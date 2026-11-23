@@ -240,6 +240,15 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   getRunMode: { module: "runmode", action: "查询执行模式" },
   recordRunCheckpoint: { module: "runmode", action: "记录检查点" },
   switchRunMode: { module: "runmode", action: "切换执行模式" },
+  getDesignSystem: { module: "designsystem", action: "查询设计系统" },
+  createDesignSystem: { module: "designsystem", action: "新建设计系统" },
+  forkDesignSystem: { module: "designsystem", action: "派生设计系统" },
+  updateDesignSystem: { module: "designsystem", action: "修改设计系统" },
+  deleteDesignSystem: { module: "designsystem", action: "删除设计系统" },
+  intakeUnit: { module: "designsystem", action: "吸纳单元" },
+  updateUnit: { module: "designsystem", action: "修改单元" },
+  removeUnit: { module: "designsystem", action: "删除单元" },
+  setUnitStatus: { module: "designsystem", action: "变更单元状态" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

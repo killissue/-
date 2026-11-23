@@ -145,12 +145,17 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
   return { vendored, systems, units, issues };
 }
 
-let cached: DesignRegistry | undefined;
+const cache = new Map<string, DesignRegistry>();
 
-// 进程内缓存；资料文件变化后传 refresh = true 重新扫描。
-export function getDesignRegistry(refresh = false): DesignRegistry {
-  if (refresh || !cached) cached = loadDesignRegistry();
-  return cached;
+// 进程内缓存（按资料库目录）；资料文件变化后传 refresh = true 重新扫描。
+export function getDesignRegistry(refresh = false, libraryDir = DESIGN_LIBRARY_DIR): DesignRegistry {
+  const key = resolve(libraryDir);
+  let registry = cache.get(key);
+  if (refresh || !registry) {
+    registry = loadDesignRegistry(key);
+    cache.set(key, registry);
+  }
+  return registry;
 }
 
 // 继承链：父系统在前、自身在后，去重；遇到不存在的系统或循环直接报错。

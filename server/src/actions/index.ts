@@ -27,6 +27,7 @@ import { intentActions } from "./intent";
 import { annotationTagActions } from "./annotation-tags";
 import { designLibraryActions } from "./design-library";
 import { runModeActions } from "./run-mode";
+import { designAuthoringActions } from "./design-authoring";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -59,6 +60,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   annotationTags: annotationTagActions,
   designLibrary: designLibraryActions,
   runMode: runModeActions,
+  designAuthoring: designAuthoringActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -120,6 +122,10 @@ const actionsImpl = {
   // ----- 执行模式（双模式第一阶段） -----
 
   ...runModeActions,
+
+  // ----- 设计系统与单元维护（综合体第 3 期） -----
+
+  ...designAuthoringActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

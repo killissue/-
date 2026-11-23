@@ -7,6 +7,7 @@ import { type Ctx, z } from "../../../../runtime/actions";
 import { unitKindSchema, unitStatusSchema } from "../../../../shared/design-unit";
 import { reviewCaseRecordSchema } from "../../../../shared/review-case";
 import { getDesignRegistry, type RegistryUnit } from "../../design-registry";
+import { resolve } from "node:path";
 import * as schema from "../../schema";
 import { BusinessError } from "./audit";
 import { parseInterfaces } from "./capability";
@@ -40,7 +41,10 @@ function fromRegistry(unit: RegistryUnit): UnitBase {
     id: m.id, kind: m.kind, name: m.name, version: m.version, system_id: unit.system_id, origin: unit.origin,
     status: m.status, tags: m.tags, triggers: m.triggers, content_hash: unit.content_hash, ref: unit.ref,
     description: m.description, source: m.source, checks: m.checks, relations: m.relations,
-    body: { ...(m.body ?? {}), ...(m.runtime ? { runtime: m.runtime } : {}), ...(m.io ? { io: m.io } : {}) },
+    body: {
+      ...(m.body ?? {}), ...(m.runtime ? { runtime: m.runtime } : {}), ...(m.io ? { io: m.io } : {}),
+      ...(m.production_ready ? { production_ready: m.production_ready } : {}), ...(m.status_history?.length ? { status_history: m.status_history } : {}),
+    },
   };
 }
 
@@ -83,8 +87,13 @@ export async function unitReviewWarnings(ctx: Ctx): Promise<Map<string, ReviewWa
   return warnings;
 }
 
+// 设计系统目录：默认 library/design-systems；测试可通过 createApplication 的 libraryDir 指向临时资料库。
+export function designSystemsDir(ctx: Ctx): string {
+  return resolve(ctx.paths.library, "design-systems");
+}
+
 export async function loadDesignUnits(ctx: Ctx, options: { refresh?: boolean; systemId?: string | undefined } = {}) {
-  const registry = getDesignRegistry(options.refresh ?? false);
+  const registry = getDesignRegistry(options.refresh ?? false, designSystemsDir(ctx));
   const systemId = options.systemId;
   if (systemId && !registry.systems.some(system => system.id === systemId)) throw new BusinessError(`设计系统「${systemId}」不存在`);
   let units = registry.units.map(fromRegistry);

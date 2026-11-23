@@ -60,7 +60,29 @@ export const standardBodySchema = z.object({
 export const standardClassLabels = { baseline: "底线标准", goal: "目标标准", exploration: "探索标准" } as const;
 export type StandardBody = z.output<typeof standardBodySchema>;
 
-export const unitManifestSchema = z.object({
+// 状态流转（综合体第 3 期，路线图 §4 决策 1）：candidate → verified 需要已验收的交付批次作证据；
+// production_ready 只能加在 verified 单元上，并写齐适用条件、依赖版本、复现方式、最低验收和回退方式。
+export const unitEvidenceSchema = z.object({ run_id: z.number().int().positive(), batch_id: z.string().min(1).max(160) });
+export const productionReadySchema = z.object({
+  applies_when: z.array(label(200)).min(1).max(20),
+  dependencies: z.array(label(200)).max(40),
+  reproduce: label(1000),
+  acceptance: z.array(label(300)).min(1).max(20),
+  rollback: label(1000),
+  marked_at: z.iso.datetime(),
+});
+export const unitStatusEventSchema = z.object({
+  at: z.iso.datetime(),
+  kind: z.enum(["intake", "status", "production_ready", "updated"]),
+  from: unitStatusSchema.nullable(),
+  to: unitStatusSchema,
+  reason: z.string().max(1000),
+  evidence: z.array(unitEvidenceSchema).max(20).default([]),
+  version: z.string().max(60).default(""),
+});
+export type ProductionReady = z.output<typeof productionReadySchema>;
+
+export const unitManifestBaseSchema = z.object({
   schema: z.literal(UNIT_SCHEMA),
   id: unitIdSchema,
   kind: unitKindSchema,
@@ -83,12 +105,16 @@ export const unitManifestSchema = z.object({
     supersedes: z.array(unitIdSchema).max(40).default([]),
   }).default({ uses: [], conflicts: [], supersedes: [] }),
   status: unitStatusSchema.default("candidate"),
+  production_ready: productionReadySchema.optional(),
+  status_history: z.array(unitStatusEventSchema).max(200).optional(),
   body: z.record(z.string(), z.unknown()).optional(),
-}).superRefine((unit, ctx) => {
+});
+export const unitManifestSchema = unitManifestBaseSchema.superRefine((unit, ctx) => {
   if (unit.id.split("/")[0] !== `${unit.kind}s`) ctx.addIssue({ code: "custom", path: ["id"], message: `${unit.kind} 单元的 id 应以 ${unit.kind}s/ 开头` });
   for (const key of ["uses", "conflicts", "supersedes"] as const) {
     if (unit.relations[key].includes(unit.id)) ctx.addIssue({ code: "custom", path: ["relations", key], message: "单元不能关联自己" });
   }
+  if (unit.production_ready && unit.status !== "verified") ctx.addIssue({ code: "custom", path: ["production_ready"], message: "只有已验证（verified）的单元才能标记为生产就绪" });
   if (unit.kind === "standard") {
     const body = standardBodySchema.safeParse(unit.body ?? {});
     if (!body.success) for (const issue of body.error.issues) ctx.addIssue({ code: "custom", path: ["body", ...issue.path.map(String)], message: issue.message });
