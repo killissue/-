@@ -24,11 +24,15 @@ import { dataActions } from "./data";
 import { reviewCaseActions } from "./review-cases";
 import { designUnitActions } from "./design-units";
 
-const groups: Record<string, ActionsModule> = {
+// 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
+const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
+
+// 分组清单：用于重名检查和 tests/action-contract.test.ts 的一致性检查（分组动作数之和必须等于 Actions 动作数）。
+export const actionGroups: Record<string, ActionsModule> = {
   lci: lciActions,
   design: designActions,
   textReview: textReviewActions,
-  collection: makeCollectionActions(parseRunBatches, parseRunOutputs, audited),
+  collection: collectionActions,
   inbox: inboxActions,
   preferences: preferenceActions,
   presetsIndex: presetsIndexActions,
@@ -51,7 +55,7 @@ const groups: Record<string, ActionsModule> = {
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
 const seen = new Map<string, string>();
-for (const [group, mod] of Object.entries(groups)) {
+for (const [group, mod] of Object.entries(actionGroups)) {
   for (const name of Object.keys(mod)) {
     if (seen.has(name)) {
       throw new Error(`动作重名：${name}（${seen.get(name)} 与 ${group}）`);
@@ -64,7 +68,7 @@ const actionsImpl = {
   ...lciActions,
   ...designActions,
   ...textReviewActions,
-  ...makeCollectionActions(parseRunBatches, parseRunOutputs, audited),
+  ...collectionActions,
   ...inboxActions,
   ...preferenceActions,
   ...presetsIndexActions,

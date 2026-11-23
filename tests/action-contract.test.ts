@@ -8,6 +8,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describeActions } from "../runtime/action-catalog";
 import { Actions } from "../server/src/actions";
+import { actionGroups } from "../server/src/actions/index";
+import { BusinessError, classifyError, PARAM_LOG_META } from "../server/src/actions/lib/audit";
 
 const snapshotPath = resolve(import.meta.dir, "fixtures/action-contract.json");
 const additionsPath = resolve(import.meta.dir, "fixtures/action-contract-additions.json");
@@ -58,4 +60,28 @@ test("action key order matches the recorded insertion order", () => {
   const expected = [...recordedOrder, ...approvedAdditions.filter(n => !recordedOrder.includes(n))];
   const actual = Object.keys(Actions);
   expect(actual).toEqual(expected);
+});
+
+// 参数层拒绝日志只对登记在 PARAM_LOG_META 的动作生效；漏登记会静默失去参数审计。
+// 下列动作目前未登记（exportLogs / clearLogs 按既有口径不入日志，其余为历史遗留，补登记后从名单删除）。
+// 新增动作必须登记，或有意加入此名单。
+const UNLOGGED_ACTIONS = new Set(["recordLciEvents", "getLciDiagnostics", "getMusicAnalysis", "getDesignScriptComparison", "getDesignSpace", "listDesignSources", "applyDesignSpace", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts", "listCollections", "getCollection", "getCollectionMotion", "probeCollectionMotion", "analyzeCollectionMotion", "collectReviewMedia", "collectSketchShapes", "updateCollection", "removeCollection", "getProjectVersion", "queueSketchRender", "getSketchRenderRequest", "listSketchRenders", "getRunBrief", "activateRunPool", "recordRunPoolResult", "getRunRevisionPlan", "exportLogs", "clearLogs"]);
+
+test("every action is registered for parameter rejection logging unless explicitly exempted", () => {
+  const names = Object.keys(Actions);
+  const missing = names.filter(name => !PARAM_LOG_META[name] && !UNLOGGED_ACTIONS.has(name));
+  const stale = [...UNLOGGED_ACTIONS].filter(name => !names.includes(name) || PARAM_LOG_META[name]);
+  const unknown = Object.keys(PARAM_LOG_META).filter(name => !names.includes(name));
+  expect({ missing, stale, unknown }).toEqual({ missing: [], stale: [], unknown: [] });
+});
+
+test("the group list and the merged action table describe the same actions", () => {
+  const total = Object.values(actionGroups).reduce((sum, group) => sum + Object.keys(group).length, 0);
+  expect(total).toBe(Object.keys(Actions).length);
+});
+
+test("business errors are classified as rejected regardless of message language", () => {
+  expect(classifyError(new BusinessError("case is closed"))).toBe("rejected");
+  expect(classifyError(new Error("ENOENT: no such file"))).toBe("failed");
+  expect(classifyError(new Error("案件已结案"))).toBe("rejected");
 });

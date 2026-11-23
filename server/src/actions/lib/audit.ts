@@ -5,6 +5,18 @@ import * as schema from "../../schema";
 
 export type LogResult = "success" | "rejected" | "failed";
 
+// 业务拒绝（参数合法但不满足业务规则，如"案件已结案"）。audited() 据此记为 rejected。
+// 尚未改用 BusinessError 的旧代码仍按"错误信息含中文即业务拒绝"的旧口径判断，逐步迁移后再退役该口径。
+export class BusinessError extends Error {
+  override name = "BusinessError";
+}
+
+export function classifyError(error: unknown): LogResult {
+  if (error instanceof BusinessError) return "rejected";
+  const message = error instanceof Error ? error.message : String(error);
+  return /[一-鿿]/.test(message) ? "rejected" : "failed";
+}
+
 export interface LogMeta {
   module: string;
   action: string;
@@ -83,7 +95,7 @@ export async function audited<T>(
     return r;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    const result: LogResult = /[一-鿿]/.test(msg) ? "rejected" : "failed";
+    const result = classifyError(e);
     await logOp(ctx, { ...base, detail: msg }, result);
     throw e;
   }

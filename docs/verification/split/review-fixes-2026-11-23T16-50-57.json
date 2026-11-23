@@ -1,0 +1,32 @@
+﻿{
+    "label":  "review-fixes",
+    "at":  "2026-11-23T16:51:21.7462367+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  8.1
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  11.6
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.2
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2015799,
+                 "css_bytes":  125342,
+                 "entry_js_bytes":  572441,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  7135
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\review-fixes-2026-11-23T16-50-57.log"
+}
