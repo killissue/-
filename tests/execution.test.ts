@@ -1,0 +1,110 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { resolve } from "node:path";
+import { createApplication } from "../runtime/application";
+import type { RunStep } from "../shared/execution";
+import type { RunPool } from "../shared/design-pools";
+
+const root = resolve(import.meta.dir, "..");
+test("AI goals advance individually, reject conflicting active goals, and survive restart and backups", async () => {
+  const directory = mkdtempSync(resolve(root, "work/goal-tests-"));
+  let app = await createApplication(root, directory, false);
+  const restored = await createApplication(root, mkdtempSync(resolve(root, "work/goal-restored-")), false);
+  try {
+    const project = (await app.call("createProject", { name: "目标验收", goal: "验证逐项执行", script: "5 秒动画" })).data as { id: number };
+    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    await expect(app.call("planRunSteps", { run_id: run.id, steps: [{ key: "a", parent_key: "b", title: "a" }, { key: "b", parent_key: "a", title: "b" }] })).rejects.toThrow("循环");
+    await app.call("planRunSteps", { run_id: run.id, steps: [{ key: "film", title: "影片制作" }, { key: "draw", parent_key: "film", title: "绘制角色", tool: "SVG" }, { key: "animate", parent_key: "film", title: "动画", tool: "Remotion" }] });
+    await expect(app.call("planRunSteps", { run_id: run.id, steps: [{ key: "replace", title: "覆盖结果" }] })).rejects.toThrow("不能覆盖");
+    const update = (key: string, status: string, note = "真实操作说明") => app.call("updateRunStep", { run_id: run.id, key, status, note });
+    await expect(update("draw", "running")).rejects.toThrow("领取");
+    await app.call("claimRun", { id: run.id, claimed_by: "Codex" });
+    await app.call("startRun", { id: run.id });
+    await update("draw", "running");
+    await expect(update("animate", "running")).rejects.toThrow("同一时间");
+    await expect(update("film", "completed")).rejects.toThrow("子目标");
+    await expect(app.call("completeRun", { id: run.id, summary: "提前完成", outputs: [{ label: "预览", ref: "deliverables/test.html" }], check_results: [] })).rejects.toThrow("小目标未完成");
+    await app.call("updateRunStep", { run_id: run.id, key: "draw", status: "completed", note: "角色文件已保存", evidence: "deliverables/rabbit.svg" });
+    await update("animate", "running", "调用 Remotion 生成时间轴");
+    await update("animate", "waiting", "等待预览检查");
+    app.raw.close();
+    app = await createApplication(root, directory, false);
+    const getSteps = async (target: typeof app) => ((await target.call("listRuns", {})).data as { runs: { steps: RunStep[] }[] }).runs[0]!.steps;
+    const steps = await getSteps(app);
+    expect(steps[1]!.status).toBe("completed");
+    expect(steps[1]!.evidence).toBe("deliverables/rabbit.svg");
+    expect(steps[2]!.status).toBe("waiting");
+    expect(steps[2]!.updates.map(update => update.status)).toEqual(["running", "waiting"]);
+    const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
+    await restored.call("importAll", { json: exported.json });
+    expect(await getSteps(restored)).toEqual(steps);
+    const malformed = JSON.parse(exported.json);
+    malformed.runs[0].steps[1].parent_key = "missing";
+    malformed.projects[0].name = "不能写入";
+    await expect(restored.call("importAll", { json: JSON.stringify(malformed) })).rejects.toThrow("父目标不存在");
+    expect(await getSteps(restored)).toEqual(steps);
+    await update("animate", "running", "继续检查");
+    await update("animate", "completed", "已完成动画与预览检查");
+    await app.call("completeRun", { id: run.id, summary: "完成制作", outputs: [{ label: "预览", ref: "deliverables/test.html" }], check_results: [] });
+    await expect(update("animate", "running")).rejects.toThrow("终态");
+  } finally { app.raw.close(); restored.raw.close(); }
+});
+
+test("design pools recall task-specific elements and bind findings to one run batch", async () => {
+  const app = await createApplication(root, mkdtempSync(resolve(root, "work/pool-tests-")), false);
+  try {
+    const call = (name: string, args: unknown) => app.call(name, args);
+    const { id: project_id } = (await call("createProject", { name: "双池验收", goal: "验证设计", script: "" })).data as { id: number };
+    const { id: run_id } = (await call("createRun", { project_id })).data as { id: number };
+    await call("planRunSteps", { run_id, steps: [{ key: "idea", title: "设计" }, { key: "risk", title: "前置审查" }, { key: "review", title: "批次审查" }] });
+    const idea = { run_id, key: "idea", pool: "imagination", task: "注意力与光标提示", prompt_budget_chars: 200 };
+    await expect(call("activateRunPool", idea)).rejects.toThrow("领取");
+    await call("claimRun", { id: run_id, claimed_by: "test" });
+    await call("startRun", { id: run_id });
+    const update = (key: string, status: string) => call("updateRunStep", { run_id, key, status, note: "双池测试" });
+    await update("idea", "running");
+    const activated = await call("activateRunPool", idea);
+    const { activation } = activated.data as { activation: RunPool["activation"] };
+    expect(activation.elements.map(element => element.id)).toEqual(["attention"]);
+    expect(activation.prompt_chars).toBeLessThanOrEqual(200);
+    expect((await call("activateRunPool", idea)).data).toEqual(activated.data);
+    await expect(update("idea", "completed")).rejects.toThrow("先记录");
+    const hypothesis = { element_id: "attention", proposition: "把提示放在段尾", mechanism: "沿视线加入提示",
+      expected_effect: "减少找回下一行的时间", verify: "比较同机位停留帧", tradeoff: "占用一行" };
+    await expect(call("recordRunPoolResult", { run_id, key: "idea", result: {
+      pool: "imagination", hypotheses: [{ ...hypothesis, element_id: "sound" }], conclusion: "缺少来源",
+    } })).rejects.toThrow("本次召回");
+    await call("recordRunPoolResult", { run_id, key: "idea", result: { pool: "imagination", hypotheses: [hypothesis], conclusion: "保留比较方案" } });
+    await update("idea", "completed");
+
+    await update("risk", "running");
+    await call("activateRunPool", { run_id, key: "risk", pool: "review", task: "检查字幕可读性" });
+    const finding = { element_id: "legibility", claim: "可能停留太短", action: "测量有效帧数" };
+    const risk = { run_id, key: "risk" };
+    await expect(call("recordRunPoolResult", { ...risk, result: {
+      pool: "review", findings: [{ ...finding, category: "evidence_defect" }], conclusion: "缺少证据",
+    } })).rejects.toThrow("批次产物与定位");
+    await call("recordRunPoolResult", { ...risk, result: {
+      pool: "review", findings: [{ ...finding, category: "predicted_risk" }], conclusion: "待实际预览",
+    } });
+    await update("risk", "completed");
+
+    const ref = "deliverables/pool-check.webm";
+    const { batch_id } = (await call("addRunBatch", { run_id, outputs: [{ label: "样片", ref }] })).data as { batch_id: string };
+    await update("review", "running");
+    const review = { run_id, key: "review", pool: "review", task: "检查提示文字" };
+    await expect(call("activateRunPool", { ...review, batch_id: "unknown" })).rejects.toThrow("批次不存在");
+    await call("activateRunPool", { ...review, batch_id });
+    const evidence = { ref, location: "第 30 帧", observation: "完整文字只显示 10 帧" };
+    const submit = (ref: string) => call("recordRunPoolResult", { run_id, key: "review", result: {
+      pool: "review", findings: [{ ...finding, category: "evidence_defect", evidence: { ...evidence, ref } }], conclusion: "下一批延长停留",
+    } });
+    await expect(submit("deliverables/other.webm")).rejects.toThrow("属于本次绑定");
+    await submit(ref);
+    await update("review", "completed");
+    const { runs } = (await call("listRuns", { run_id })).data as { runs: { steps: RunStep[] }[] };
+    expect(runs[0]!.steps.map(step => step.design_pool?.result?.pool)).toEqual(["imagination", "review", "review"]);
+    const { design_pools } = (await call("getRunBrief", { run_id })).data as { design_pools: { basis: string; reported: boolean }[] };
+    expect(design_pools.map(item => [item.basis, item.reported])).toEqual([["planning", true], ["batch", true]]);
+  } finally { app.raw.close(); }
+});

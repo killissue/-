@@ -1,0 +1,26 @@
+{
+  "resources": [
+    {
+      "id": "public-sign-figure",
+      "kind": "character",
+      "origin": "local-design",
+      "title": "公共标志小人",
+      "author": "用户提供",
+      "summary": "用于科普示意、分镜占位和人物动效的公共标志式基础人形。原始示例包含正面、侧面、站姿、步态、表情与骨骼诊断。",
+      "keywords": ["基础人物", "公共标志", "小人", "角色", "正面", "行走", "骨骼", "步态", "SVG", "character", "rig"],
+      "source": "用户提供的 gong-gong-biao-zhi-xiao-ren-biao-zhun-shi-li.html",
+      "sha256": "54b79dc46985c8e3008e6260920fcd707c2e971bcd729a891c50a27a59b83d0a",
+      "poster": "/guides/design-assets/public-sign-figure/preview.png",
+      "archive": "/guides/design-assets/public-sign-figure/source.zip",
+      "guide": "/guides/characters/public-sign-figure.md",
+      "keep": "复用头身比例、可识别的轮廓、骨骼分组和贴地步态。在不同姿态间保持人物一致性。",
+      "replace": "按项目主题调整角色主色、背景、动作节奏和表情。导视信号的红绿语义可用于对应场景。",
+      "note": "三个 SVG 保留原示例的物理质感和骨骼分组，使用透明背景。连续动作和交互控制保存在 HTML 源码包中。",
+      "files": [
+        { "label": "正面站姿 SVG", "ref": "/guides/design-assets/public-sign-figure/front.svg" },
+        { "label": "侧面站姿 SVG", "ref": "/guides/design-assets/public-sign-figure/standing.svg" },
+        { "label": "侧面行走 SVG", "ref": "/guides/design-assets/public-sign-figure/walking.svg" }
+      ]
+    }
+  ]
+}

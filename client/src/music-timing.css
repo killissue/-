@@ -1,0 +1,23 @@
+.music-timing {min-inline-size:0;margin-block:.55rem;border:1px solid var(--border);border-radius:.6rem;
+  background:var(--surface2);color:var(--text);box-shadow:inset 0 1px 0 #ffffff2e,var(--card-shadow)}
+.music-timing summary {padding:.68rem .8rem;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.music-timing-body,.music-result {display:grid;min-inline-size:0;gap:.65rem}
+.music-timing-body {padding:0 .8rem .75rem}
+.music-timing .music-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;padding:.6rem;
+  border:1px solid var(--border);border-radius:.5rem;background:var(--surface)}
+.music-fields h4,.music-fields small {grid-column:1/-1;margin:0}
+.music-timing label {display:grid;gap:.2rem;min-inline-size:0;font-size:.83rem}
+.music-timing input,.music-timing select {inline-size:100%;min-inline-size:0;min-block-size:2.25rem;
+  padding:.25rem;border:1px solid var(--border);border-radius:.35rem;background:var(--surface);color:var(--text);font:inherit}
+.music-timing audio {display:block;max-inline-size:100%;inline-size:min(100%,26rem)}
+.music-controls,.music-summary {display:flex;gap:.45rem .8rem;flex-wrap:wrap;align-items:end;font-size:.86rem}
+.music-controls [role=group] {display:flex;gap:.35rem;flex-wrap:wrap}
+.music-controls [aria-pressed=true] {color:var(--accent);outline:1px solid var(--accent)}
+.music-summary span,.music-points small,.music-timing small {color:var(--dim);font-size:.78rem}
+.music-points {list-style:none;padding:0;margin:0;display:grid;gap:.3rem}
+.music-points li {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) max-content minmax(5.4rem,8.5rem);gap:.5rem;
+  border:1px solid var(--border);border-radius:.4rem;background:var(--surface);padding:.35rem .45rem}
+.music-points li small {display:block}
+.music-points li .app-button {white-space:normal}
+.music-timing-body > p {margin:0;font-size:.82rem}
+@media(max-width:36rem){.music-timing .music-fields{grid-template-columns:minmax(0,1fr)}.music-timing .app-button,.music-timing select{min-block-size:2.65rem}}

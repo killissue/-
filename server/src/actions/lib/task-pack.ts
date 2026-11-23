@@ -1,0 +1,357 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
+import { asc, desc, eq } from "drizzle-orm";
+import { type Ctx } from "../../../../runtime/actions";
+import { readDesignContracts } from "../../design-space";
+import { findDesignSystem } from "../../design-systems";
+import { findGuide } from "../../guides";
+import * as schema from "../../schema";
+import { colorSchemeOut } from "./color";
+import { recipeRowHash } from "./hash";
+import { normalizeTriggers, parseStringArray } from "./parse";
+import { parseGuideIds } from "./project";
+import { parseRecipeJson, validateRecipe3d } from "./recipe3d";
+import { computeSceneEvents, ensureSceneSlugs, normAnim, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
+
+/** 本项目时刻验证收据汇总：总数、按场景（时刻地址首段）计数、最近一次执行时间与验证状态 */
+export async function receiptsSummary(ctx: Ctx, projectId: number) {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.executionReceipts)
+    .where(eq(schema.executionReceipts.projectId, projectId))
+    .orderBy(desc(schema.executionReceipts.id));
+  const byScene = new Map<
+    string,
+    { scene: string; count: number; latest_at: string; latest_verified: string }
+  >();
+  for (const r of rows) {
+    const scene = r.moment.split(".")[0] || r.moment;
+    const cur = byScene.get(scene);
+    if (cur) {
+      cur.count += 1;
+    } else {
+      byScene.set(scene, {
+        scene,
+        count: 1,
+        latest_at: r.createdAt.toISOString(),
+        latest_verified: r.verified,
+      });
+    }
+  }
+  const latest = rows[0];
+  return {
+    total: rows.length,
+    by_scene: [...byScene.values()],
+    latest_at: latest ? latest.createdAt.toISOString() : null,
+    latest_verified: latest ? latest.verified : null,
+  };
+}
+
+export type TaskPackObject = {
+  title: string;
+  scenes: unknown[];
+  checks: string[];
+  check_scope?: "run";
+  designSystem?: {
+    id: string;
+    name: string;
+    source: string;
+    designMd: string;
+    tokens: string;
+  };
+} & Record<string, unknown>;
+
+export type MatchedVerifiedLesson = {
+  id: number;
+  rule: string;
+  why: string;
+  check: string;
+  matchedBy: string[];
+};
+
+export type MatchedFailedLesson = {
+  id: number;
+  rule: string;
+  failureReason: string;
+  matchedBy: string[];
+};
+
+/**
+ * 把项目全部场景的文本拼成一份匹配语料：每场的 why（intent）、constraints（keep/avoid）、
+ * 图层内容（layers[].content）与声音 cue 标识（cues[].id 与 file）。
+ * 逐条经验查其 triggers 是否作为子串命中（英文不区分大小写）：
+ * 已验证命中 → lessons；失败命中 → knownFailures（反模式警告）；候选不带入。
+ */
+export function matchLessonsForScenes(
+  sceneRows: (typeof schema.scenes.$inferSelect)[],
+  lessonRows: (typeof schema.lessons.$inferSelect)[],
+): { lessons: MatchedVerifiedLesson[]; knownFailures: MatchedFailedLesson[] } {
+  const corpus = sceneRows
+    .flatMap((s) => {
+      const layers = parseLayers(s.layersJson);
+      const cues = parseCues(s.cuesJson);
+      return [
+        s.intent,
+        s.keep,
+        s.avoid,
+        ...layers.map((l) => l.content),
+        ...cues.flatMap((c) => [c.id, c.file]),
+      ];
+    })
+    .join("\n")
+    .toLowerCase();
+  const lessons: MatchedVerifiedLesson[] = [];
+  const knownFailures: MatchedFailedLesson[] = [];
+  const sorted = [...lessonRows].sort((a, b) => a.id - b.id);
+  for (const l of sorted) {
+    if (l.status !== "verified" && l.status !== "failed") continue;
+    const triggers = normalizeTriggers(parseStringArray(l.triggersJson));
+    if (triggers.length === 0) continue;
+    const matchedBy = triggers.filter((t) =>
+      corpus.includes(t.toLowerCase()),
+    );
+    if (matchedBy.length === 0) continue;
+    if (l.status === "verified") {
+      lessons.push({
+        id: l.id,
+        rule: l.rule,
+        why: l.why,
+        check: l.checkText,
+        matchedBy,
+      });
+    } else {
+      knownFailures.push({
+        id: l.id,
+        rule: l.rule,
+        failureReason: l.failReason,
+        matchedBy,
+      });
+    }
+  }
+  return { lessons, knownFailures };
+}
+
+/** 组装任务包对象：计划（project/scenes/checks/designSystem）+ 已执行证据（receipts 汇总） */
+export async function buildPackObject(
+  ctx: Ctx,
+  projectId: number,
+): Promise<TaskPackObject> {
+  const db = ctx.db<typeof schema>();
+  const [p] = await db
+    .select()
+    .from(schema.projects)
+    .where(eq(schema.projects.id, projectId))
+    .limit(1);
+  if (!p) throw new Error("项目不存在，无法生成任务包");
+  const versions = await db
+    .select()
+    .from(schema.projectVersions)
+    .where(eq(schema.projectVersions.projectId, projectId))
+    .orderBy(desc(schema.projectVersions.versionNo));
+  const latest = versions[0];
+  const sceneRows = await ensureSceneSlugs(ctx, projectId);
+  const caps = await db.select().from(schema.capabilities);
+  const ds = p.designSystemId ? findDesignSystem(p.designSystemId) : undefined;
+  const receipts = await receiptsSummary(ctx, projectId);
+  // 经验自动带入：场景文本命中 triggers 的已验证经验与失败经验（候选不带入）
+  const lessonRows = await db.select().from(schema.lessons);
+  const matched = matchLessonsForScenes(sceneRows, lessonRows);
+  const recipeRows = await db
+    .select()
+    .from(schema.recipes3d)
+    .where(eq(schema.recipes3d.projectId, projectId))
+    .orderBy(asc(schema.recipes3d.id));
+  // 配色方案：项目有方案时全部带入任务包 design.colorSchemes（体积小，带全文角色表）；无则 design 不出现该段
+  const colorRows = await db
+    .select()
+    .from(schema.colorSchemes)
+    .where(eq(schema.colorSchemes.projectId, projectId))
+    .orderBy(asc(schema.colorSchemes.id));
+  // 每条配方关联的时刻验证收据数（receiptCount）：按 recipeId 计数本项目的收据
+  const allReceiptRows = await db
+    .select()
+    .from(schema.executionReceipts)
+    .where(eq(schema.executionReceipts.projectId, projectId));
+  const receiptCountByRecipe = new Map<number, number>();
+  for (const r of allReceiptRows) {
+    if (r.recipeId != null) {
+      receiptCountByRecipe.set(
+        r.recipeId,
+        (receiptCountByRecipe.get(r.recipeId) ?? 0) + 1,
+      );
+    }
+  }
+  const checksArr = caps.flatMap((c) =>
+    parseStringArray(c.checksJson).map((t) => `${c.name}: ${t}`),
+  );
+  const designContracts = await readDesignContracts(ctx, projectId);
+  const pack = {
+    format: "creative-harness/mograph-pack@1",
+    model:
+      "MotionHarness film.mograph.json：地址 <scene>.<layer>.<路径>，图层派生 <layer>In/Settled/Out 时刻，时间与声音皆为数据",
+    generated_at: new Date().toISOString(),
+    ...(designContracts.length ? { designContracts } : {}),
+    title: p.name,
+    fps: p.fps,
+    formats: parseFormats(p.formatsJson),
+    design:
+      colorRows.length > 0
+        ? {
+            colorSchemes: colorRows.map((r) => {
+              const o = colorSchemeOut(r);
+              return {
+                id: o.id,
+                seed: o.seed,
+                variant: o.variant,
+                light: o.light,
+                dark: o.dark,
+              };
+            }),
+          }
+        : {},
+    // 项目选了设计系统才有此段：按路径真实引用工作区内的本地契约文件，执行侧据此读取
+    ...(ds
+      ? {
+          designSystem: {
+            id: ds.id,
+            name: ds.name,
+            source: ds.source,
+            designMd: `design-systems/${ds.id}/DESIGN.md`,
+            tokens: `design-systems/${ds.id}/${ds.tokensFile}`,
+          },
+        }
+      : {}),
+    project: {
+      id: p.id,
+      goal: p.goal,
+      version: latest?.versionNo ?? null,
+      script: latest?.script ?? "",
+    },
+    // 渐进式披露索引段（本轮新增段，位于 scenes 全文之前，其余段落位置不变）：
+    // 轻量地图——执行者先读本段决定要不要展开 scenes 全文；与全文同源同批生成，计数必然一致。
+    index: {
+      project: p.name,
+      fps: p.fps,
+      formats: parseFormats(p.formatsJson),
+      scenes: sceneRows.map((s) => {
+        const layers = parseLayers(s.layersJson);
+        const marks = parseMarks(s.marksJson);
+        const ev = computeSceneEvents(
+          layers,
+          s.durFrames,
+          p.fps,
+          parseFormats(p.formatsJson),
+        );
+        return {
+          id: s.slug,
+          title: s.title,
+          dur: s.durFrames,
+          moments: [...Object.keys(ev.merged), ...marks.map((m) => m.name)],
+        };
+      }),
+      checks_total: checksArr.length,
+      checks_by_capability: caps.flatMap((c) => {
+        const n = parseStringArray(c.checksJson).length;
+        return n > 0 ? [{ capability: c.slug, name: c.name, count: n }] : [];
+      }),
+      capabilities: caps.map((c) => c.slug),
+      recipes3d: recipeRows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        content_hash: recipeRowHash(r),
+      })),
+      color_scheme_seeds: colorRows.map((r) => r.seed),
+      note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
+    },
+    scenes: sceneRows.map((s) => {
+      const layers = parseLayers(s.layersJson);
+      const marks = parseMarks(s.marksJson);
+      const cues = parseCues(s.cuesJson);
+      const ev = computeSceneEvents(
+        layers,
+        s.durFrames,
+        p.fps,
+        parseFormats(p.formatsJson),
+      );
+      return {
+        id: s.slug,
+        title: s.title,
+        dur: s.durFrames,
+        why: s.intent,
+        style: s.style,
+        camera: s.camera,
+        motion: s.motion,
+        material: s.material,
+        sound: s.sound,
+        layers: layers.map((l, i) => ({
+          id: l.id,
+          type: l.type,
+          content: l.content,
+          at: l.at,
+          in: normAnim(l.in),
+          out: normAnim(l.out),
+          formats: l.formats ?? {},
+          units: ev.layerComputed[i]?.units ?? 1,
+          spring_frames: ev.layerComputed[i]?.springFrames ?? null,
+          moments: ["In", "Settled", "Out"]
+            .map((suffix) => `${l.id}${suffix}`)
+            .filter((n) => n in ev.merged),
+        })),
+        marks: marks.map((m) => ({
+          name: m.name,
+          frame: m.frame,
+          note: m.note,
+          // 标记载荷：有值才带（普通标记不带这两字段）；生成执行单时带载荷的标记会转成预置批注
+          ...(m.prompt ? { prompt: m.prompt } : {}),
+          ...(m.skillId ? { skillId: m.skillId } : {}),
+        })),
+        // 各格式各自的事件表 + 保守合并后的时刻表（自定义标记并入 moments，与原项目 scene.events 覆盖同位）
+        eventsByFormat: ev.byFormat,
+        moments: {
+          ...ev.merged,
+          ...Object.fromEntries(marks.map((m) => [m.name, m.frame])),
+        },
+        cues,
+        // 挂载的参考指南（Modern Web Guidance 知识面）：执行侧按 path 读全文，未挂时为空数组
+        guides: parseGuideIds(s.guidesJson).flatMap((id) => {
+          const g = findGuide(id);
+          return g
+            ? [{ id: g.id, title: g.title, path: `guides/${g.id}.md` }]
+            : [];
+        }),
+        addresses: sceneAddresses(s.slug, layers),
+        constraints: {
+          keep: s.keep ? [s.keep] : [],
+          avoid: s.avoid ? [s.avoid] : [],
+        },
+      };
+    }),
+    capabilities: caps.map((c) => ({
+      id: c.slug,
+      use: c.status === "wired" ? "wired" : "manual",
+    })),
+    checks: checksArr,
+    // 已执行证据：本项目登记过的时刻验证收据汇总（按场景计数、最近执行时间与验证状态）
+    receipts,
+    // 三维配方（67js.scene）引用：只放 id / 标题 / format / 三表计数 / 关联收据数，配方全文留在配方记录里
+    recipes3d: recipeRows.map((r) => {
+      const v = validateRecipe3d(parseRecipeJson(r.recipeJson));
+      return {
+        id: r.id,
+        title: r.title,
+        format: v.format,
+        counts: v.counts,
+        receiptCount: receiptCountByRecipe.get(r.id) ?? 0,
+      };
+    }),
+    recipes3d_note:
+      "recipes3d 段只放引用与计数，配方全文留在导演台的配方记录中，执行者按 id 取全文（listRecipes3d 或全量导出备份）。",
+    // 经验自动带入（组包时按当前经验状态与 triggers 匹配冻结进包/快照）：
+    // lessons = 命中的已验证经验（执行时照做），knownFailures = 命中的失败经验（反模式警告，避开重走）
+    lessons: matched.lessons,
+    knownFailures: matched.knownFailures,
+    lessons_note:
+      "lessons / knownFailures 由组包时以项目场景文本（why / constraints / 图层内容 / cue 标识）与经验 triggers 匹配生成：已验证命中进 lessons、失败命中进 knownFailures、候选经验不自动带入；matchedBy 为命中的触发词。",
+  };
+  return pack;
+}

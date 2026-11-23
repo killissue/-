@@ -1,0 +1,101 @@
+{
+  "started_at": "2026-11-17T16:05:09.302Z",
+  "base": "http://127.0.0.1:18735",
+  "run_id": 7,
+  "read_only": true,
+  "checks": [
+    {
+      "name": "single director service",
+      "passed": true
+    },
+    {
+      "name": "review run has a frozen 900-frame timeline at 30 fps",
+      "passed": true
+    },
+    {
+      "name": "local MP4 matches its provenance hash and media report",
+      "passed": true
+    },
+    {
+      "name": "native review player decodes 30-second 1080p media",
+      "passed": true
+    },
+    {
+      "name": "play and pause use the review controls",
+      "passed": true
+    },
+    {
+      "name": "seek 17.3 seconds and move forward/back one frame",
+      "passed": true
+    },
+    {
+      "name": "annotation entrances are enabled; frame draft opens and cancels locally",
+      "passed": true
+    },
+    {
+      "name": "point annotation opens a local focused draft without saving",
+      "passed": true
+    },
+    {
+      "name": "390px mobile view has usable annotation controls and no horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "no browser errors or attempted business writes",
+      "passed": true
+    },
+    {
+      "name": "annotations and preferences are exactly unchanged",
+      "passed": true
+    }
+  ],
+  "page_errors": [],
+  "blocked_requests": [],
+  "intercepted_bootstrap_actions": [
+    "seedPresets"
+  ],
+  "screenshots": {
+    "annotation_entrance": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\docs\\verification\\single-workspace\\run-7-2026-11-17T16-05-09-292Z\\annotation-entrance.png",
+    "desktop": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\docs\\verification\\single-workspace\\run-7-2026-11-17T16-05-09-292Z\\review-desktop.png",
+    "mobile": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\docs\\verification\\single-workspace\\run-7-2026-11-17T16-05-09-292Z\\review-mobile.png"
+  },
+  "passed": true,
+  "database": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\data\\app.db",
+  "project_id": 6,
+  "timeline": {
+    "fps": 30,
+    "frames": 900
+  },
+  "media": {
+    "ref": "deliverables/harness/art_9be999e285cb4ae3b00d779fb73a847c/091c0f095ee9a75cc1d41624f41070a308b4610ee3780e92065f96fc5833b644/concept.mp4",
+    "batch_id": "batch-1",
+    "sha256": "091c0f095ee9a75cc1d41624f41070a308b4610ee3780e92065f96fc5833b644",
+    "bytes": 4246487,
+    "provenance_ref": "deliverables/harness/art_9be999e285cb4ae3b00d779fb73a847c/091c0f095ee9a75cc1d41624f41070a308b4610ee3780e92065f96fc5833b644/provenance.json",
+    "media_report_ref": "deliverables/harness/art_9be999e285cb4ae3b00d779fb73a847c/091c0f095ee9a75cc1d41624f41070a308b4610ee3780e92065f96fc5833b644/evidence/media-report.json",
+    "source_production_id": "art_9be999e285cb4ae3b00d779fb73a847c",
+    "source_revision": 15
+  },
+  "player": {
+    "duration": 30,
+    "width": 1920,
+    "height": 1080,
+    "current_src": "http://127.0.0.1:18735/deliverables/harness/art_9be999e285cb4ae3b00d779fb73a847c/091c0f095ee9a75cc1d41624f41070a308b4610ee3780e92065f96fc5833b644/concept.mp4",
+    "paused_at": 0.190134,
+    "seek_seconds": 17.3,
+    "frame": 519
+  },
+  "mobile": {
+    "width": 390,
+    "horizontal_overflow": 0
+  },
+  "annotations": {
+    "before_count": 0,
+    "after_count": 0,
+    "before_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "after_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "unchanged": true
+  },
+  "preferences_unchanged": true,
+  "finished_at": "2026-11-17T16:05:23.331Z"
+}

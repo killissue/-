@@ -1,0 +1,22 @@
+# 公共标志小人
+
+本条是导演台「设计资料库」中的基础人物，适合科普人物动作、通用场景分镜与步态演示。资源标识为 `public-sign-figure`。在视觉规划的场景指南中可搜索「公共标志小人」并挂载。
+
+## 素材
+
+- [正面站姿](/guides/design-assets/public-sign-figure/front.svg)
+- [侧面站姿](/guides/design-assets/public-sign-figure/standing.svg)
+- [侧面行走](/guides/design-assets/public-sign-figure/walking.svg)
+- [完整原始交互 HTML 压缩包](/guides/design-assets/public-sign-figure/source.zip)
+
+SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可以直接排进分镜。连续步态、表情和控制面板可以从源码包研究，按项目需要复用。
+
+## 角色使用
+
+- 使用同一图形定义保持头径、颈段、躯干和四肢比例。在镜头之间保留形态辨识度。
+- 卡片提供统一取景范围。布局时可以缩放和平移整个角色。动作变化应沿用骨骼绘制层次，并核对支撑腿接地点。
+- 绿是原示例配色。用于其他场景时，按角色的视觉层次和叙事语义选色。导视语义场景可沿用原示例的红绿对应关系。
+
+## 来源
+
+用户提供 `gong-gong-biao-zhi-xiao-ren-biao-zhun-shi-li.html`。压缩包保存原始字节，SHA-256 为 `54b79dc46985c8e3008e6260920fcd707c2e971bcd729a891c50a27a59b83d0a`。三个 SVG 由源文件的人物构建函数提取，移除了诊断叠层。

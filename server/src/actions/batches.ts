@@ -1,0 +1,268 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { type BatchItem } from "drizzle-orm/batch";
+import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
+import { parseRunSteps, runWorkflow } from "../../../shared/execution";
+import * as schema from "../schema";
+import { audited, truncVal } from "./lib/audit";
+import { asRecord, okResponse } from "./lib/parse";
+import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, type RunBatch, runBatchSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+
+export const batchActions = {
+  addRunBatch: defineAction({
+    description:
+      "给一张执行单追加一个分批交付批次：AI 做完一部分就交付一批（产物清单 + 覆盖地址 + 说明），人不必等整单完成。只能在 claimed/running 状态追加（pending 未领取、done/failed 终态拒绝）。responds_to 列出的批注必须属于本执行单（跨单/不存在点名拒绝），其中 open 的自动转 addressed 并记 addressedAt。",
+    request: z.object({
+      run_id: z.number().int().positive(),
+      note: z.string().default(""),
+      outputs: z.array(z.object({ label: z.string(), ref: z.string() })),
+      covers: z.array(z.string()).default([]),
+      responds_to: z.array(z.number().int().positive()).default([]),
+      response_versions: z.record(z.string(), z.number().int().positive()).default({}),
+      full_timeline: z.literal(true).optional(),
+      checks: batchChecksSchema.optional(),
+      audio_sync: audioSyncSchema.optional(),
+      expected_previous_batch_id: z.string().min(1).optional(),
+    }),
+    response: z.object({ batch_id: z.string(), batch_count: z.number() }),
+    async handler(ctx, args) {
+      let runTitle = "";
+      return audited(
+        ctx,
+        {
+          module: "run",
+          action: "追加交付批次",
+          targetType: "run",
+          targetId: args.run_id,
+        },
+        async () => {
+          const outputs = args.outputs
+            .map((o) => ({ label: o.label.trim(), ref: o.ref.trim() }))
+            .filter((o) => o.label || o.ref);
+          for (let i = 0; i < outputs.length; i++) {
+            const o = outputs[i];
+            if (o && (!o.label || !o.ref)) {
+              throw new Error(
+                `批次产物第 ${i + 1} 项不完整：label 与 ref 都必须填写（名称=${o.label || "（空）"}、引用=${o.ref || "（空）"}）`,
+              );
+            }
+          }
+          if (outputs.length === 0) {
+            throw new Error("追加批次必须至少带一项产物 outputs（分批交付要交得出东西）");
+          }
+          if (args.checks) verifyBatchCheckRefs(args.checks, outputs);
+          const row = await getRunRow(ctx, args.run_id);
+          runTitle = row.title;
+          if (row.status !== "claimed" && row.status !== "running") {
+            throw new Error(
+              `执行单当前状态是「${row.status}」，只有已领取/执行中的执行单可以追加批次（待领取请先领取，终态执行单的批次只读为历史、新一轮请开新执行单）`,
+            );
+          }
+          const db = ctx.db<typeof schema>();
+          // respondsTo 校验：必须全部属于本执行单
+          const respondsTo = [...new Set(args.responds_to)];
+          let addressedIds: number[] = [];
+          // 每条被回应批注当时的要求版本：转 addressed 时逐条盖 handled_req_version
+          const addressedVersions = new Map<number, number>();
+          if (respondsTo.length > 0) {
+            const anns = await db
+              .select()
+              .from(schema.annotations)
+              .where(inArray(schema.annotations.id, respondsTo));
+            const byId = new Map(anns.map((a) => [a.id, a]));
+            const bad = respondsTo.filter((id) => {
+              const a = byId.get(id);
+              return !a || a.runId !== args.run_id;
+            });
+            if (bad.length > 0) {
+              throw new Error(
+                `批次 respondsTo 含不属于本执行单的批注 id：${bad.map((id) => `#${id}`).join("、")}（不存在或属于其他执行单），已拒绝追加`,
+              );
+            }
+            for (const annotation of anns) {
+              const version = args.response_versions[String(annotation.id)];
+              if (version !== annotation.reqVersion) {
+                throw new Error(`回应批注 #${annotation.id} 必须携带当前要求版本 response_versions（当前 v${annotation.reqVersion}，提交 ${version === undefined ? "未提供" : `v${version}`}），请重读要求后再交付`);
+              }
+            }
+            addressedIds = anns
+              .filter((a) => a.status === "open" || a.handledReqVersion < a.reqVersion)
+              .map((a) => a.id);
+            for (const a of anns) {
+              if (a.status === "open" || a.handledReqVersion < a.reqVersion) addressedVersions.set(a.id, a.reqVersion);
+            }
+          }
+          const batches = parseRunBatches(row.batchesJson);
+          if (args.expected_previous_batch_id && batches.at(-1)?.id !== args.expected_previous_batch_id) throw new Error("已有新批次，请以最新交付重新核对返工范围");
+          if (args.audio_sync) {
+            if (!audioSyncMatchesOutputs(args.audio_sync,outputs)) throw new Error("声画报告、视频与试听文件必须属于同一交付批次");
+            const pack = JSON.parse(row.taskPackJson) as {fps?:number;scenes?:{dur?:number}[]};
+            const total = (pack.scenes ?? []).reduce((sum,scene)=>sum+(scene.dur ?? 0),0);
+            if (args.audio_sync.fps !== (pack.fps ?? 30) || args.audio_sync.media_start_frame+args.audio_sync.media_frames > total ||
+              (args.full_timeline && args.audio_sync.media_start_frame !== 0)) {
+              throw new Error("声画记录与冻结时间轴的帧率或覆盖范围不一致");
+            }
+          }
+          let n = batches.length + 1;
+          let batchId = `batch-${n}`;
+          while (batches.some((b) => b.id === batchId)) {
+            n += 1;
+            batchId = `batch-${n}`;
+          }
+          const batch: RunBatch = {
+            id: batchId,
+            at: new Date().toISOString(),
+            note: args.note.trim(),
+            outputs,
+            covers: args.covers.map((c) => c.trim()).filter(Boolean),
+            responds_to: respondsTo,
+            response_versions: responseVersions(args.response_versions, respondsTo),
+            ...(args.checks ? { checks: args.checks } : {}),
+            ...(args.audio_sync ? { audio_sync: args.audio_sync } : {}),
+            ...(args.full_timeline ? { full_timeline: true } : {}),
+          };
+          const now = new Date();
+          const stmts: BatchItem<"sqlite">[] = [
+            db
+              .update(schema.runs)
+              .set({
+                batchesJson: JSON.stringify(
+                  [...batches, batch].map(storedRunBatch),
+                ),
+                updatedAt: now,
+              })
+              .where(eq(schema.runs.id, args.run_id)),
+          ];
+          // 逐条盖版本：handled_req_version = 该批注当时的 req_version（要求后来再改版，旧处理不算数）
+          for (const aid of addressedIds) {
+            stmts.push(
+              db
+                .update(schema.annotations)
+                .set({
+                  status: "addressed",
+                  addressedAt: now,
+                  handledReqVersion: addressedVersions.get(aid) ?? 0,
+                })
+                .where(eq(schema.annotations.id, aid)),
+            );
+          }
+          const [first, ...rest] = stmts;
+          if (first) await db.batch([first, ...rest]);
+          ctx.invalidateQueries();
+          return {
+            batch_id: batchId,
+            batch_count: batches.length + 1,
+            addressedIds,
+            outputCount: outputs.length,
+          };
+        },
+        (r) => ({
+          targetLabel: runTitle,
+          detail: `批次 ${r.batch_id}（本单第 ${r.batch_count} 批）：产物 ${r.outputCount} 项${args.note.trim() ? `；说明：${truncVal(args.note.trim())}` : ""}${r.addressedIds.length > 0 ? `；回应批注 ${r.addressedIds.map((id) => `#${id}`).join("、")} 并置为已重渲（addressed）` : ""}`,
+        }),
+      ).then(({ batch_id, batch_count }) => ({ batch_id, batch_count }));
+    },
+  }),
+
+  recordBatchChecks: defineAction({
+    description: "为已有交付批次补充实测结果和人工审片项，证据必须引用该批次已有产物。",
+    request: z.object({ run_id: z.number().int().positive(), batch_id: z.string().min(1), checks: batchChecksSchema }),
+    response: okResponse,
+    async handler(ctx, args) {
+      return audited(ctx, { module: "run", action: "登记批次检查", targetType: "run", targetId: args.run_id }, async () => {
+        const row = await getRunRow(ctx, args.run_id);
+        const batches = parseRunBatches(row.batchesJson);
+        const batch = batches.find(item => item.id === args.batch_id);
+        if (!batch || batch.reviewed_at || row.status === "failed" || row.status === "done") throw new Error("请在可审阅的历史未验收批次上登记检查");
+        verifyBatchCheckRefs(args.checks, batch.outputs);
+        const merged = new Map((batch.checks ?? []).map(check => [check.check, check]));
+        for (const check of args.checks) merged.set(check.check, check);
+        batch.checks = batchChecksSchema.parse([...merged.values()]);
+        const db = ctx.db<typeof schema>();
+        await db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: new Date() }).where(eq(schema.runs.id, row.id));
+        ctx.invalidateQueries();
+        return { ok: true as const };
+      }, () => ({ detail: `${args.batch_id} · ${args.checks.length} 项检查` }));
+    },
+  }),
+
+  acceptRunBatch: defineAction({
+    description: "由用户明确验收最新交付批次。仍有在制小目标、未处理批注、未确认回应或失败检查时拒绝验收。",
+    request: z.object({ run_id: z.number().int().positive(), batch_id: z.string().min(1) }),
+    response: okResponse,
+    async handler(ctx, args) {
+      return audited(ctx, { module: "run", action: "用户验收批次", targetType: "run", targetId: args.run_id }, async () => {
+        const row = await getRunRow(ctx, args.run_id);
+        const batches = parseRunBatches(row.batchesJson);
+        const batch = batches.at(-1);
+        if (!batch || batch.id !== args.batch_id || !["running", "claimed", "done"].includes(row.status)) throw new Error("请刷新并验收最新交付批次");
+        const db = ctx.db<typeof schema>();
+        const annotations = await db.select().from(schema.annotations).where(eq(schema.annotations.runId, row.id));
+        const state = runWorkflow(row.status, parseRunSteps(row.stepsJson), annotations.filter(annotationBlocking).length,
+          annotations.filter(item => item.status === "addressed").length, batch, row.failureReason);
+        if (annotations.some(item => annotationBlocking(item) || item.status === "addressed") || !["review", "accepted", "completed"].includes(state.phase)) {
+          throw new Error("请先完成当前目标并处理或确认批注");
+        }
+        const steps = parseRunSteps(row.stepsJson);
+        if (row.status !== "done" && steps.some(step => step.status !== "completed" && !steps.some(child => child.parent_key === step.key))) throw new Error("仍有小目标未完成");
+        const failed = batch.checks?.find(check => check.result === "fail");
+        if (failed) throw new Error(`该批次检查未通过：${failed.check}`);
+        const snapshot = asRecord(JSON.parse(row.taskPackJson));
+        if (snapshot?.check_scope === "run" && row.status !== "done") {
+          const missing = snapshotInfo(row.taskPackJson).checks.filter(label => !batch.checks?.some(check => check.check === label));
+          if (missing.length) throw new Error(`该批次还缺少检查结果：${missing.join("、")}`);
+        }
+        if (!batch.reviewed_at) {
+          const now = new Date();
+          batch.reviewed_at = now.toISOString();
+          await db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: now }).where(eq(schema.runs.id, row.id));
+          ctx.invalidateQueries();
+        }
+        return { ok: true as const };
+      }, () => ({ detail: args.batch_id }));
+    },
+  }),
+
+  getRunRevisionPlan: defineAction({
+    description: "读取待返工批注的当前要求及全片帧范围。使用冻结场景顺序和批注画面锚点；无锚点时按时刻地址定位。end_frame 为开区间，不包含该帧。",
+    request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100) }),
+    response: z.object({
+      run_id: z.number(), project_id: z.number(), fps: z.number(), total_frames: z.number(),
+      source_batch: runBatchSchema.nullable(), annotations: z.array(annotationOutSchema),
+      response_versions: z.record(z.string(), z.number()),
+      scenes: z.array(z.object({ id: z.string(), title: z.string(), start_frame: z.number(), end_frame: z.number(), annotation_ids: z.array(z.number()) })),
+      unmapped_annotation_ids: z.array(z.number()),
+    }),
+    async handler(ctx, args) {
+      const run = await getRunRow(ctx, args.run_id);
+      if (run.status !== "running" && run.status !== "claimed") throw new Error("可写执行单才可准备返工");
+      const snapshot = JSON.parse(run.taskPackJson) as { fps?: number; scenes?: { id: string; title?: string; dur: number }[] };
+      let end = 0;
+      const scenes = (snapshot.scenes ?? []).map(scene => {
+        const start = end;
+        end += Math.max(0, Math.trunc(scene.dur));
+        return { id: scene.id, title: scene.title || scene.id, start_frame: start, end_frame: end, annotation_ids: [] as number[] };
+      });
+      const ids = [...new Set(args.annotation_ids)];
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.annotations)
+        .where(and(eq(schema.annotations.runId, args.run_id), inArray(schema.annotations.id, ids))).orderBy(asc(schema.annotations.id));
+      if (rows.length !== ids.length || rows.some(row => row.status !== "open" && !annotationStaleHandled(row))) throw new Error("请选择本执行单仍待处理的批注");
+      const annotations = rows.map(row => annotationOut(row));
+      const unmapped = [];
+      for (const annotation of annotations) {
+        const frame = annotation.anchor?.frame;
+        const scene = frame !== undefined ? scenes.find(item => frame >= item.start_frame && frame < item.end_frame)
+          : scenes.filter(item => annotation.address === item.id || annotation.address.startsWith(`${item.id}.`)).sort((a, b) => b.id.length - a.id.length)[0];
+        if (scene && scene.end_frame > scene.start_frame) scene.annotation_ids.push(annotation.id);
+        else unmapped.push(annotation.id);
+      }
+      const source = parseRunBatches(run.batchesJson).reverse().find(batch => batch.outputs.some(output => /\.(mp4|webm)$/i.test(output.ref)));
+      return { run_id: run.id, project_id: run.projectId, fps: snapshot.fps ?? 30, total_frames: end,
+        source_batch: source ?? null, annotations,
+        response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),
+        scenes: scenes.filter(scene => scene.annotation_ids.length), unmapped_annotation_ids: unmapped };
+    },
+  }),
+} satisfies ActionsModule;

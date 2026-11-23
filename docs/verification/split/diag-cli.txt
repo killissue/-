@@ -1,0 +1,33 @@
+server: http://127.0.0.1:12190/
+node: v24.16.0  where: C:\Program Files\nodejs\node.exe
+
+=== node director.mjs actions --name updateRunStep -> exit 0
+stdout: {
+  "appId": "director-desk-local",
+  "ok": true,
+  "data": {
+    "query": "",
+    "lessons": []
+  },
+  "actions": [
+    {
+      "name": "updateRunStep",
+      "request": {
+        "type": "object"
+      },
+      "response": {
+        "type": "object"
+      }
+    }
+  ]
+}
+
+stderr: 
+
+=== node director.mjs lessons --query test -> exit 0
+stdout: {
+  "query": "",
+  "lessons": []
+}
+
+stderr: 

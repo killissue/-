@@ -1,0 +1,107 @@
+import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { get67jsIntegration } from "../runtime/67js-status";
+import { assertFrozenRecipe, deliveryDirectory, loadRecipe, reviewShots } from "../scripts/67js.mjs";
+import { McpSession, runtimeOptions } from "../scripts/lib/67js-runtime.mjs";
+
+const appRoot = resolve(import.meta.dir, "..");
+const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+const temporary = () => mkdtempSync(resolve(appRoot, "work/67js-test-"));
+function put(path: string, content: string) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); }
+
+function verifiedFixture() {
+  const root = temporary();
+  const directory = resolve(root, "integrations/67js");
+  const browser = resolve(root, "browser.exe");
+  put(browser, "browser fixture");
+  put(resolve(directory, "node_modules/67js/package.json"), JSON.stringify({ version: "0.19.0" }));
+  put(resolve(directory, "node_modules/67js/bin/67js-mcp.mjs"), "engine fixture");
+  const config = resolve(directory, "config.json");
+  put(config, JSON.stringify({ schemaVersion: 1, packageVersion: "0.19.0", backend: "cpu", browser }));
+  const ffmpeg = resolve(directory, "ffmpeg.exe");
+  const ffprobe = resolve(directory, "ffprobe.exe");
+  put(ffmpeg, "ffmpeg fixture"); put(ffprobe, "ffprobe fixture");
+  const artifacts = ["preview.png", "review.png", "render.mp4"].map(name => {
+    const path = resolve(root, "deliverables/check", name);
+    put(path, name);
+    return { path, sha256: hash(readFileSync(path)) };
+  });
+  const manifest = "deliverables/check/manifest.json";
+  put(resolve(root, manifest), JSON.stringify({ version: "0.19.0", backend: "cpu", checks: { preview: true, review: true, render: true, videoDecoded: true }, artifacts }));
+  put(resolve(directory, "verified.json"), JSON.stringify({ schemaVersion: 1, version: "0.19.0", backend: "cpu", config_sha256: hash(readFileSync(config)), verified_at: "2026-11-16T16:00:00.000Z", manifest, manifest_sha256: hash(readFileSync(resolve(root, manifest))), ffmpeg, ffprobe }));
+  return { root, directory, config, manifest, artifacts, browser };
+}
+
+test("67js health requires verified local dependencies and unchanged evidence", () => {
+  expect(get67jsIntegration(temporary()).status).toBe("registered-manual");
+  const fixture = verifiedFixture();
+  expect(get67jsIntegration(fixture.root)).toMatchObject({ status: "wired", version: "0.19.0", backend: "cpu" });
+  writeFileSync(fixture.config, readFileSync(fixture.config, "utf8").replace('"cpu"', '"gpu"'));
+  expect(get67jsIntegration(fixture.root).status).toBe("registered-manual");
+});
+
+test("67js health downgrades changed media, missing browser and incompatible engine", () => {
+  for (const change of [
+    (fixture: ReturnType<typeof verifiedFixture>) => writeFileSync(fixture.artifacts[2]!.path, "different video"),
+    (fixture: ReturnType<typeof verifiedFixture>) => unlinkSync(fixture.browser),
+    (fixture: ReturnType<typeof verifiedFixture>) => put(resolve(fixture.directory, "node_modules/67js/package.json"), '{"version":"0.20.0"}'),
+    (fixture: ReturnType<typeof verifiedFixture>) => unlinkSync(resolve(fixture.root, fixture.manifest)),
+  ]) {
+    const fixture = verifiedFixture();
+    change(fixture);
+    expect(get67jsIntegration(fixture.root).status).toBe("registered-manual");
+  }
+});
+
+test("67js preserves previous batches and rejects output outside deliverables", () => {
+  const root = temporary();
+  const output = deliveryDirectory("deliverables/batch-1", root);
+  put(resolve(output, "old.mp4"), "old render");
+  expect(() => deliveryDirectory("deliverables/batch-1", root)).toThrow("已存在");
+  expect(() => deliveryDirectory("../escape", root)).toThrow("deliverables");
+  expect(readFileSync(resolve(output, "old.mp4"), "utf8")).toBe("old render");
+  expect(existsSync(deliveryDirectory("deliverables/batch-2", root))).toBe(true);
+});
+
+test("67js validates the actual frozen index hash and rejects unbound or stale recipes", () => {
+  const source = { recipe_id: 2, content_hash: "latest" };
+  const frozen = { index: { recipes3d: [{ id: 2, content_hash: "latest" }] }, recipes3d: [{ id: 2, counts: {} }] };
+  expect(() => assertFrozenRecipe(frozen, source)).not.toThrow();
+  expect(() => assertFrozenRecipe({ ...frozen, index: { recipes3d: [{ id: 2, content_hash: "old" }] } }, source)).toThrow("偏离");
+  expect(() => assertFrozenRecipe({ recipes3d: [{ id: 2 }] }, source)).toThrow("未引用");
+});
+
+test("67js recipe lookup rejects cross-project IDs before opening an engine", async () => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() { return Response.json({ ok: true, data: { recipes: [{ id: 2, valid: true, content_hash: "hash", recipe: { format: "67js.scene" } }] } }); } });
+  try {
+    const recipe = await loadRecipe({ "project-id": "5", "recipe-id": "2" }, server.url.href);
+    expect(recipe.source).toMatchObject({ project_id: 5, recipe_id: 2, content_hash: "hash" });
+    await expect(loadRecipe({ "project-id": "5", "recipe-id": "99" }, server.url.href)).rejects.toThrow("不属于");
+    await expect(loadRecipe({ "project-id": "0", "recipe-id": "2" }, server.url.href)).rejects.toThrow("正整数");
+  } finally { server.stop(true); }
+});
+
+test("67js jobs are isolated between CLI and persistent MCP launches", () => {
+  const cli = runtimeOptions(appRoot);
+  const other = runtimeOptions(appRoot);
+  const mcp = runtimeOptions(appRoot, "mcp");
+  expect(cli.jobs).not.toBe(other.jobs);
+  expect(cli.jobs).not.toBe(mcp.jobs);
+  expect(mcp.jobs).toContain("mcp-");
+});
+
+test("67js review supports valid partial camera configurations", () => {
+  for (const camera of [{}, { fov: 45 }, { projection: "orthographic", orthoScale: 4 }]) {
+    const shots = reviewShots(camera);
+    expect(shots).toHaveLength(3);
+    expect(shots.every(shot => shot.camera.eye.every(Number.isFinite))).toBe(true);
+  }
+});
+
+test("a failed MCP process launch closes without hanging", async () => {
+  const session = new McpSession({ command: resolve(temporary(), "missing-engine.exe"), args: [] });
+  await expect(session.initialize()).rejects.toThrow();
+  await session.close();
+});

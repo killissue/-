@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+const id = z.number().int().positive();
+export const textRangeSchema = z.object({
+  version_id: id,
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+}).refine(({start, end}) => end > start && end - start <= 4000, "请选择 1 至 4000 个字符");
+
+const anchorSchema = textRangeSchema.safeExtend({
+  version_no: id,
+  quote: z.string().min(1).max(4000),
+  before: z.string().max(32),
+  after: z.string().max(32),
+});
+const body = z.string().trim().min(1).max(4000);
+const author = z.string().trim().min(1).max(80).default("用户");
+export const textNoteStateSchema = z.object({
+  revision: id,
+  text: body,
+  author,
+  at: z.iso.datetime(),
+  original: anchorSchema,
+  anchor: anchorSchema,
+  resolved: z.boolean(),
+  replies: z.array(z.object({ body, author, at: z.iso.datetime() })),
+});
+export const textNoteBackupSchema = z.object({ id, project_id: id, state: textNoteStateSchema });
+export const textNoteSchema = textNoteStateSchema.extend({
+  id,
+  location: z.object({
+    status: z.enum(["anchored","relocated","orphaned"]),
+    start: z.number().int().nonnegative().nullable(),
+    end: z.number().int().positive().nullable(),
+  }),
+});
+export const textNoteOperationSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("reattach"), range: textRangeSchema }),
+  z.object({ kind: z.literal("reply"), body, author }),
+  z.object({ kind: z.literal("set_resolved"), resolved: z.boolean() }),
+]);
+export const textReviewSchema = z.object({
+  version: z.object({ id, number: id }).nullable(),
+  notes: z.array(textNoteSchema),
+});
+export type TextAnchor = z.infer<typeof anchorSchema>;
+export type TextRange = z.infer<typeof textRangeSchema>;
+export type TextNote = z.infer<typeof textNoteSchema>;
+export type TextNoteOperation = z.input<typeof textNoteOperationSchema>;
+
+export const normalizeScript = (text: string) => text.replace(/\r\n?/g, "\n");
+
+export function locateTextAnchor(anchor: TextAnchor, script: string, versionId: number) {
+  const at = (status: "anchored" | "relocated", start: number) => ({ status, start, end: start + anchor.quote.length });
+  if (versionId === anchor.version_id && script.slice(anchor.start, anchor.end) === anchor.quote) return at("anchored", anchor.start);
+
+  let best = -1;
+  let score = -1;
+  let tied = false;
+  let matches = 0;
+  for (let start = script.indexOf(anchor.quote); start >= 0; start = script.indexOf(anchor.quote, start + 1)) {
+    matches++;
+    const end = start + anchor.quote.length;
+    let left = 0;
+    let right = 0;
+    while (left < anchor.before.length && start > left && script[start - left - 1] === anchor.before[anchor.before.length - left - 1]) left++;
+    while (right < anchor.after.length && script[end + right] === anchor.after[right]) right++;
+    const strength = left + right;
+    if (strength > score) { best = start; score = strength; tied = false; }
+    else if (strength === score) tied = true;
+  }
+  if (best >= 0 && (matches === 1 || (!tied && score >= 2))) return at("relocated", best);
+  return { status: "orphaned" as const, start: null, end: null };
+}

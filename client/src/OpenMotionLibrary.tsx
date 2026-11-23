@@ -1,0 +1,153 @@
+import { useId, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  findOpenMotionResources, localDesignCatalogPath, openMotionBrief, openMotionCatalogPath, resourceKinds,
+  type MotionCatalog, type MotionResource, type ResourceKind,
+} from "../../shared/openmotion-resources.mjs";
+import { api } from "./api";
+import CollectionLibrary from "./CollectionLibrary";
+import "./openmotion-library.css";
+
+const pageSize = 12;
+const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
+
+function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource; commit: string; initiallyOpen: boolean }) {
+  const [notice, setNotice] = useState("");
+  const creating = useRef(false);
+  const brief = openMotionBrief(entry, commit);
+  const localDesign = entry.origin === "local-design";
+  const localPreview = entry.preview?.startsWith("/guides/openmotion/previews/") ? entry.preview : undefined;
+  const draft = useMutation({
+    mutationFn: () => api.createProject({ name: entry.title + " · 改编草稿", goal: "参考 OpenMotion 资源「" + entry.title + "」进行改编", script: brief }),
+    onSettled: () => { creating.current = false; },
+  });
+  async function copyBrief() {
+    try {
+      await navigator.clipboard.writeText(brief);
+      setNotice("已复制创作引用。");
+    } catch {
+      setNotice("剪贴板不可用，可从下方创作引用中手动复制。");
+    }
+  }
+  return <li>
+    <details className="motion-resource-card" open={initiallyOpen || undefined}>
+      <summary>
+        <span className="motion-resource-summary">
+          <span className="motion-resource-title">{entry.title}</span>
+          <span className="motion-resource-meta">
+            {resourceKinds[entry.kind]}{entry.author ? " · " + entry.author : ""}
+            {entry.duration ? " · " + durationFormat.format(entry.duration) + " 秒" : ""}
+          </span>
+        </span>
+      </summary>
+      <div className="motion-resource-content">
+        {localPreview ? <video src={localPreview} poster={entry.poster} controls playsInline preload="none" width="640" height="360"
+          aria-label={entry.title + "无声预览"} />
+          : entry.poster ? <img src={entry.poster} alt={localDesign ? entry.title + "姿态预览" : ""} width="640" height="360" loading="lazy" /> : null}
+        <p>{entry.summary}</p>
+        {(entry.keep || entry.replace || entry.note) ? <dl>
+          {entry.keep ? <div><dt>保留</dt><dd>{entry.keep}</dd></div> : null}
+          {entry.replace ? <div><dt>替换</dt><dd>{entry.replace}</dd></div> : null}
+          {entry.note ? <div><dt>使用范围</dt><dd>{entry.note}</dd></div> : null}
+        </dl> : null}
+        <div className="motion-resource-links">
+          {entry.archive ? <a href={entry.archive} download className="app-button">下载本地源码</a> : null}
+          {entry.files?.map(file => <a key={file.ref} href={file.ref} download className="app-button">{file.label}</a>)}
+          {entry.preview && !localPreview ? <a href={entry.preview} target="_blank" rel="noreferrer" className="app-button">观看预览 ↗</a> : null}
+          {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">阅读制作资料</a> : null}
+          {!localDesign ? <a href={entry.source} target="_blank" rel="noreferrer" className="app-button">上游文件</a> : null}
+          {entry.original ? <a href={entry.original} target="_blank" rel="noreferrer" className="app-button">查看原作</a> : null}
+        </div>
+        <div className="motion-resource-links">
+          <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
+          {!localDesign && (draft.data ? <a className="app-button" href={"/?module=projects&project=" + draft.data.id} target="_blank" rel="noreferrer">打开创作草稿</a>
+            : <button type="button" className="app-button motion-resource-create" disabled={draft.isPending} onClick={() => {
+              if (creating.current) return;
+              creating.current = true;
+              setNotice("");
+              draft.mutate();
+            }}>{draft.isPending ? "正在建立草稿…" : "建立改编草稿"}</button>)}
+        </div>
+        {draft.error ? <p role="alert">{draft.error.message}</p> : null}
+        <p className="motion-resource-meta" role="status">{notice || (draft.data ? "已在导演台建立创作草稿。" : "")}</p>
+        {notice.startsWith("剪贴板") ? <textarea aria-label="创作引用" rows={6} readOnly value={brief} /> : null}
+      </div>
+    </details>
+  </li>;
+}
+
+export default function OpenMotionLibrary() {
+  const heading = useId();
+  const queryId = useId();
+  const typeId = useId();
+  const [requested] = useState(() => new URLSearchParams(window.location.search).get("asset") ?? "");
+  const [mine,setMine]=useState(()=>new URLSearchParams(window.location.search).get("collection")==="mine");
+  const [query, setQuery] = useState(requested);
+  const [kind, setKind] = useState<ResourceKind | "">("");
+  const [page, setPage] = useState(0);
+  const catalog = useQuery({
+    queryKey: ["design-resource-catalog"],
+    enabled:!mine,
+    staleTime: "static",
+    queryFn: async ({ signal }) => {
+      const loadCatalog = async (path: string) => {
+        const response = await fetch(path, { signal });
+        if (!response.ok) throw new Error("无法读取设计资料目录。");
+        const result: MotionCatalog = await response.json();
+        if (!Array.isArray(result.resources)) throw new Error("设计资料目录格式无效。");
+        return result;
+      };
+      const [upstream, local] = await Promise.all([loadCatalog(openMotionCatalogPath), loadCatalog(localDesignCatalogPath)]);
+      return { commit: upstream.commit, resources: [...local.resources, ...upstream.resources] };
+    },
+  });
+  const entries = catalog.data?.resources ?? [];
+  const results = findOpenMotionResources(entries, query, kind);
+  const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
+  const pages = Math.ceil(results.length / pageSize);
+  const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";
+
+  return <section className="motion-resource-library" aria-labelledby={heading}>
+    <header className="motion-resource-heading">
+      <div>
+        <h2 id={heading}>设计资料库</h2>
+        <p>查找基础人物、动效参考和可复用源码。</p>
+      </div>
+      {source && !mine ? <a href={source} target="_blank" rel="noreferrer">查看上游资源库 ↗</a> : null}
+    </header>
+    <div className="collection-actions" role="group" aria-label="资料库视图">
+      <button type="button" className="app-button" aria-pressed={!mine} onClick={()=>setMine(false)}>资源目录</button>
+      <button type="button" className="app-button" aria-pressed={mine} onClick={()=>setMine(true)}>我的收藏</button>
+    </div>
+    {mine ? <CollectionLibrary/> : <>
+    <search className="motion-resource-filter" aria-label="搜索设计资料">
+      <div className="motion-resource-field">
+        <label htmlFor={queryId}>关键词</label>
+        <input id={queryId} type="search" value={query} maxLength={150} autoComplete="off" spellCheck={false}
+          placeholder="基础人物、字幕、产品发布、粒子…" onChange={event => { setQuery(event.target.value); setPage(0); }} />
+      </div>
+      <div className="motion-resource-field">
+        <label htmlFor={typeId}>资源类型</label>
+        <select id={typeId} value={kind} onChange={event => { setKind(event.target.value as ResourceKind | ""); setPage(0); }}>
+          <option value="">全部资源（{entries.length}）</option>
+          {(Object.keys(resourceKinds) as ResourceKind[]).map(type => (
+            <option key={type} value={type}>{resourceKinds[type]}（{count(type)}）</option>
+          ))}
+        </select>
+      </div>
+    </search>
+    {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
+      <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
+    ) : <p role="status" className="motion-resource-meta">
+      {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (page + 1) + " / " + pages + " 页" : "") : "没有匹配的资源。"}
+    </p>}
+    <ul className="motion-resource-results">
+      {catalog.data && results.slice(page * pageSize, (page + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} />)}
+    </ul>
+    {pages > 1 ? <nav className="motion-resource-links" aria-label="资源分页">
+      <button type="button" className="app-button" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>
+      <button type="button" className="app-button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+    </nav> : null}
+    </>}
+  </section>;
+}

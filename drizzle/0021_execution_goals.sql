@@ -1,0 +1,1 @@
+ALTER TABLE runs ADD COLUMN steps_json TEXT NOT NULL DEFAULT '[]';

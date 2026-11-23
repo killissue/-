@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "packageVersion": "0.19.0",
+  "backend": "cpu",
+  "memory": 256,
+  "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+}

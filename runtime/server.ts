@@ -1,0 +1,152 @@
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { resolve, relative, isAbsolute, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { createApplication } from "./application";
+import { isSameOrigin } from "./security";
+import { byteRange } from "./file-response";
+import { describeActions } from "./action-catalog";
+import { get67jsIntegration } from "./67js-status";
+import { materialColorIntegration } from "../shared/local-capabilities";
+import { collectionMediaKey } from "../shared/collection";
+import { musicKeyPattern } from "../shared/music-timing";
+import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
+
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
+const port = Number(process.env["DIRECTOR_PORT"] || 18735);
+const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"));
+const eventClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+const encoder = new TextEncoder();
+const securityHeaders = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "SAMEORIGIN" };
+
+function json(value: unknown, status = 200) {
+  return Response.json(value, { status, headers: { ...securityHeaders, "Cache-Control": "no-store" } });
+}
+
+function permittedPath(base: string, path: string): string | undefined {
+  const full = resolve(base, path);
+  const rel = relative(base, full);
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith("..\\") && !rel.startsWith("../") ? full : undefined;
+}
+
+async function serveFile(base: string, path: string, request?: Request) {
+  const full = permittedPath(base, path);
+  if (!full) return json({ ok: false, error: "无效的文件路径" }, 400);
+  const file = Bun.file(full);
+  if (!await file.exists()) return json({ ok: false, error: "文件不存在" }, 404);
+  const headers: Record<string, string> = { ...securityHeaders, "Content-Type": file.type || "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache" };
+  const range = byteRange(request?.headers.get("range") ?? null, file.size);
+  if (range === "invalid") return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${file.size}` } });
+  if (range) return new Response(request?.method === "HEAD" ? null : file.slice(range.start, range.end + 1), { status: 206, headers: { ...headers, "Content-Range": `bytes ${range.start}-${range.end}/${file.size}`, "Content-Length": String(range.end - range.start + 1) } });
+  return new Response(request?.method === "HEAD" ? null : file, { headers: { ...headers, "Content-Length": String(file.size) } });
+}
+
+app.listeners.add(keys => {
+  const event = encoder.encode(`data: ${JSON.stringify({ keys: keys ?? null })}\n\n`);
+  for (const client of eventClients) {
+    try { client.enqueue(event); } catch { eventClients.delete(client); }
+  }
+});
+
+const keepAlive = setInterval(() => {
+  for (const client of eventClients) {
+    try { client.enqueue(encoder.encode(": heartbeat\n\n")); } catch { eventClients.delete(client); }
+  }
+}, 20_000);
+keepAlive.unref();
+
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port,
+  maxRequestBodySize: 16 * 1024 * 1024,
+  idleTimeout: 90,
+  async fetch(request) {
+    const url = new URL(request.url);
+    try {
+      if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
+      if (request.method === "POST") {
+        const origin = request.headers.get("origin");
+        if ((origin && !isSameOrigin(origin, url.origin)) || request.headers.get("sec-fetch-site") === "cross-site") {
+          return json({ ok: false, error: "拒绝来自其他网站的写入请求" }, 403);
+        }
+        if (url.pathname === "/api/music-analysis") {
+          if(!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地音频文件"},415);
+          return json({ok:true,data:await analyzeMusicUpload(root,dirname(app.databasePath),request)});
+        }
+        if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/actions" || url.pathname === "/api/actions") {
+          const body = z.object({ action: z.string().min(1), args: z.unknown().optional() }).parse(await request.json());
+          return json({ ok: true, ...await app.call(body.action, body.args ?? {}) });
+        }
+        if (url.pathname === "/api/backup") return json({ ok: true, ...app.backup() });
+        return json({ ok: false, error: "接口不存在" }, 404);
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") return json({ ok: false, error: "请求方法不支持" }, 405);
+      if (url.pathname === "/api/health") {
+        const viz3d = get67jsIntegration(root);
+        return json({ appId: "director-desk-local", status: "ready", pid: process.pid, port, database: app.databasePath, migrations: (app.raw.query("SELECT count(*) AS count FROM __local_migrations").get() as {count: number}).count,
+          integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready", viz3d: viz3d.status, materialColors: materialColorIntegration.status }, viz3d });
+      }
+      if (url.pathname === "/api/actions") {
+        return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });
+      }
+      if (url.pathname === "/events") {
+        let controller: ReadableStreamDefaultController<Uint8Array>;
+        const stream = new ReadableStream<Uint8Array>({
+          start(c) { controller = c; eventClients.add(c); c.enqueue(encoder.encode(": connected\n\n")); },
+          cancel() { eventClients.delete(controller); },
+        });
+        return new Response(stream, { headers: { ...securityHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" } });
+      }
+      if (url.pathname.startsWith("/collection-media/")) {
+        const file=url.pathname.slice("/collection-media/".length);
+        if (!collectionMediaKey.test(file)) return json({ok:false,error:"收藏文件不存在"},404);
+        return serveFile(resolve(dirname(app.databasePath),"collection-media"),file,request);
+      }
+      if (url.pathname.startsWith("/music-media/")) {
+        const key=url.pathname.slice("/music-media/".length);
+        if (!musicKeyPattern.test(key)) return json({ok:false,error:"音乐文件不存在"},404);
+        return serveFile(musicDirectory(dirname(app.databasePath)),`${key}.m4a`,request);
+      }
+      const mounts: [string, string][] = [
+        ["/design-systems/", "library/design-systems"],
+        ["/guides/", "library/guides"],
+        ["/viz3d-run/", "library/试跑证据"],
+        ["/architecture/", "handover/architecture"],
+        ["/handover/", "handover"],
+        ["/research/", "library/研读笔记"],
+        ["/deliverables/", process.env["DIRECTOR_DELIVERABLES_DIR"] || "deliverables"],
+      ];
+      for (const [prefix, folder] of mounts) {
+        if (url.pathname.startsWith(prefix)) return serveFile(resolve(root, folder), decodeURIComponent(url.pathname.slice(prefix.length)), request);
+      }
+      if (url.pathname === "/icon.webp") return serveFile(root, "icon.webp", request);
+      if (url.pathname.startsWith("/assets/")) return serveFile(clientDist, decodeURIComponent(url.pathname.slice(1)), request);
+      if (url.pathname === "/" || url.pathname === "/index.html") return serveFile(clientDist, "index.html", request);
+      return json({ ok: false, error: "页面不存在" }, 404);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`${new Date().toISOString()} ${request.method} ${url.pathname}: ${message}`);
+      return json({ ok: false, error: message }, 400);
+    }
+  },
+});
+
+const statePath = resolve(app.databasePath, "../server.json");
+writeFileSync(statePath, JSON.stringify({ appId: "director-desk-local", pid: process.pid, port, started_at: new Date().toISOString() }, null, 2));
+console.log(`导演台本地版已启动：http://127.0.0.1:${server.port}`);
+console.log(`数据库：${app.databasePath}`);
+
+function shutdown() {
+  server.stop(true);
+  clearInterval(keepAlive);
+  for (const client of eventClients) { try { client.close(); } catch { /* disconnected */ } }
+  app.raw.close();
+  if (existsSync(statePath)) {
+    try { if (JSON.parse(readFileSync(statePath, "utf8")).pid === process.pid) unlinkSync(statePath); } catch { /* stale state */ }
+  }
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

@@ -1,0 +1,9 @@
+{
+ "sessionId": "201a44f1-cce1-43c9-9563-cd39bbd48a83",
+ "createError": null,
+ "inspect": "{\"sessionId\":\"201a44f1-cce1-43c9-9563-cd39bbd48a83\",\"revision\":0,\"topologyRevision\":0,\"motion\":{\"duration\":8,\"loop\":true,\"tracks\":1,\"time\":0},\"physics\":null,\"boundsSpace\":\"authored-base-world\",\"counts\":{\"nodes\":7,\"parts\":6,\"geometries\":3,\"materials\":6,\"vertices\":2129},\"geometryBytes\":99328,\"estimatedGeometryBytes\":119224,\"residentGeometryBytes\":99328,\"residentGeometryVertices\":2129,\"look\":{\"world\"",
+ "lookBytes": 71447,
+ "reviewBytes": 118457,
+ "ok": true,
+ "stderrTail": ""
+}

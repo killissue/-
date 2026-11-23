@@ -1,0 +1,381 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
+import { eq } from "drizzle-orm";
+import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { findGuide } from "../guides";
+import * as schema from "../schema";
+import { audited, diffSummary, logOp } from "./lib/audit";
+import { okResponse } from "./lib/parse";
+import { parseGuideIds } from "./lib/project";
+import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseFormats, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
+
+export const sceneActions = {
+  listScenes: defineAction({
+    description:
+      "列出某项目的全部视觉规划场景卡（含图层/标记/声音 cue 与派生地址、时刻清单），按排序返回；旧场景自动补齐稳定地址 id。同时返回项目 fps。",
+    request: z.object({ project_id: z.number().int().positive() }),
+    response: z.object({
+      fps: z.number(),
+      formats: z.array(z.string()),
+      scenes: z.array(sceneOutSchema),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [p] = await db
+        .select()
+        .from(schema.projects)
+        .where(eq(schema.projects.id, args.project_id))
+        .limit(1);
+      const fps = p?.fps ?? 30;
+      const formats = p ? parseFormats(p.formatsJson) : ["wide", "vertical"];
+      const rows = await ensureSceneSlugs(ctx, args.project_id);
+      return { fps, formats, scenes: rows.map((r) => sceneOut(r, fps, formats)) };
+    },
+  }),
+
+  setProjectFormats: defineAction({
+    description:
+      "设置项目级格式列表（如 wide 横屏 / vertical 竖屏，至少一项、名称唯一）：场景事件按格式逐个计算再保守合并。",
+    request: z.object({
+      project_id: z.number().int().positive(),
+      formats: z.array(z.string()).min(1).max(8),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let detail = "";
+      return audited(
+        ctx,
+        {
+          module: "project",
+          action: "设置格式列表",
+          targetType: "project",
+          targetId: args.project_id,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const formats = args.formats.map((f) => f.trim());
+          for (const f of formats) {
+            if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(f)) {
+              throw new Error(
+                `格式名「${f}」须以英文字母开头，只含字母、数字、下划线与连字符（如 wide、vertical）`,
+              );
+            }
+          }
+          if (new Set(formats).size !== formats.length) {
+            throw new Error("格式名不能重复");
+          }
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.projects)
+            .where(eq(schema.projects.id, args.project_id))
+            .limit(1);
+          await db
+            .update(schema.projects)
+            .set({ formatsJson: JSON.stringify(formats), updatedAt: new Date() })
+            .where(eq(schema.projects.id, args.project_id));
+          detail = `格式列表：${old ? parseFormats(old.formatsJson).join("、") : "—"} → ${formats.join("、")}`;
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ detail }),
+      );
+    },
+  }),
+
+  setProjectFps: defineAction({
+    description: "设置项目级帧率 fps（1–120，默认 30）；场景时长按它换算秒显示。",
+    request: z.object({
+      project_id: z.number().int().positive(),
+      fps: z.number().int().min(1).max(120),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let detail = "";
+      return audited(
+        ctx,
+        {
+          module: "project",
+          action: "设置帧率",
+          targetType: "project",
+          targetId: args.project_id,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.projects)
+            .where(eq(schema.projects.id, args.project_id))
+            .limit(1);
+          await db
+            .update(schema.projects)
+            .set({ fps: args.fps, updatedAt: new Date() })
+            .where(eq(schema.projects.id, args.project_id));
+          detail = `帧率 fps：${old?.fps ?? "—"} → ${args.fps}`;
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ detail }),
+      );
+    },
+  }),
+
+  upsertScene: defineAction({
+    description:
+      "新增或更新一张场景规划卡（mograph 模型：稳定地址 id、时长帧、图层、时刻标记、声音 cue、挂载的参考指南 id 一并保存；地址在项目内唯一校验，指南 id 须在指南库索引内）。新建场景必填只剩意图 why：标题留空自动生成「场景 N」，地址 id 留空自动生成 scene-序号（避开已占用，保证唯一）。",
+    request: sceneInput,
+    response: z.object({ id: z.number() }),
+    async handler(ctx, args) {
+      let logDetail = "";
+      const guideDeltaBox: {
+        v: { added: string[]; removed: string[] } | null;
+      } = { v: null };
+      const result = await audited(
+        ctx,
+        {
+          module: "scene",
+          action: args.id ? "更新场景" : "新建场景",
+          targetType: "scene",
+          targetId: args.id ?? null,
+          targetLabel: args.title.trim() || "（自动命名场景）",
+        },
+        async () => {
+      const db = ctx.db<typeof schema>();
+      let slug = args.slug.trim();
+      // 新建场景必填只剩意图 why：标题与地址 id 留空时在下方自动生成；
+      // 编辑既有场景仍要求标题非空（与此前口径一致）。
+      if (args.id && !args.title.trim()) throw new Error("场景标题不能为空");
+      if (!args.id && !args.intent.trim()) {
+        throw new Error(
+          "新建场景必须填写表达意图（why）；标题、地址 id、时长等其余项都有默认，可建后再补",
+        );
+      }
+      if (slug && !SLUG_RE.test(slug)) {
+        throw new Error(
+          "场景地址须以英文字母开头，只含字母、数字、下划线与连字符（如 hook、scene-2）",
+        );
+      }
+      // 图层 id / 标记名 / cue id 在场景内唯一；标记名不得与派生时刻名冲突
+      const layerIds = args.layers.map((l) => l.id);
+      if (new Set(layerIds).size !== layerIds.length) {
+        throw new Error("同一场景内图层 id 不能重复");
+      }
+      const derived = new Set(
+        args.layers.flatMap((l) => layerMomentNames(l)),
+      );
+      const markNames = args.marks.map((m) => m.name);
+      if (new Set(markNames).size !== markNames.length) {
+        throw new Error("同一场景内标记名不能重复");
+      }
+      for (const name of markNames) {
+        if (!MARK_NAME_RE.test(name)) {
+          throw new Error(`标记名「${name}」须以英文字母开头，只含字母、数字、下划线与连字符`);
+        }
+        if (derived.has(name)) {
+          throw new Error(`标记名「${name}」与图层派生时刻名冲突，请换名`);
+        }
+      }
+      const cueIds = args.cues.map((c) => c.id);
+      if (new Set(cueIds).size !== cueIds.length) {
+        throw new Error("同一场景内声音 cue id 不能重复");
+      }
+      // 参考指南 id 必须在指南库索引内（去重保序）
+      const guideIds: string[] = [];
+      for (const gid of args.guide_ids) {
+        if (!findGuide(gid)) {
+          throw new Error(`指南库中没有 id「${gid}」`);
+        }
+        if (!guideIds.includes(gid)) guideIds.push(gid);
+      }
+      // 标记载荷的着重技能 skillId 必须引用能力中心真实存在的 slug（悬空拒绝并点名到标记）
+      for (const m of args.marks) {
+        const sid = (m.skillId ?? "").trim();
+        if (!sid) continue;
+        const [cap] = await db
+          .select()
+          .from(schema.capabilities)
+          .where(eq(schema.capabilities.slug, sid))
+          .limit(1);
+        if (!cap) {
+          throw new Error(
+            `标记「${m.name}」的着重技能 skillId「${sid}」在能力中心不存在，已拒绝保存场景（请从已登记的 slug 中选）`,
+          );
+        }
+      }
+
+      const siblings = await db
+        .select()
+        .from(schema.scenes)
+        .where(eq(schema.scenes.projectId, args.project_id));
+      // 新建且未填地址 id：自动生成 scene-序号（避开同项目已占用），保证唯一
+      if (!slug && !args.id) {
+        const usedSlugs = new Set(
+          siblings.map((s) => s.slug).filter((x) => x !== ""),
+        );
+        let n = siblings.length + 1;
+        while (usedSlugs.has(`scene-${n}`)) n += 1;
+        slug = `scene-${n}`;
+      }
+      const title = args.title.trim() || `场景 ${siblings.length + 1}`;
+      const clash = siblings.find(
+        (s) => s.slug === slug && slug !== "" && s.id !== args.id,
+      );
+      if (clash) {
+        throw new Error(`场景地址「${slug}」已被同项目其他场景占用`);
+      }
+
+      const normalizedMarks = args.marks.map((m) => ({
+        name: m.name,
+        frame: m.frame,
+        note: m.note,
+        prompt: (m.prompt ?? "").trim(),
+        skillId: (m.skillId ?? "").trim(),
+      }));
+      const values = {
+        projectId: args.project_id,
+        title,
+        slug,
+        durFrames: args.dur_frames,
+        intent: args.intent,
+        style: args.style,
+        camera: args.camera,
+        motion: args.motion,
+        material: args.material,
+        sound: args.sound,
+        keep: args.keep,
+        avoid: args.avoid,
+        layersJson: JSON.stringify(args.layers),
+        marksJson: JSON.stringify(normalizedMarks),
+        cuesJson: JSON.stringify(args.cues),
+        guidesJson: JSON.stringify(guideIds),
+      };
+      // 日志详情：与旧场景做字段级 diff（新建则记计数摘要）；指南挂载变化另行单独成条
+      {
+        const counts = `图层 ${args.layers.length} 个、标记 ${args.marks.length} 个、cue ${args.cues.length} 个、指南 ${guideIds.length} 篇`;
+        if (args.id) {
+          const [oldRow] = await db
+            .select()
+            .from(schema.scenes)
+            .where(eq(schema.scenes.id, args.id))
+            .limit(1);
+          if (oldRow) {
+            const d = diffSummary(
+              {
+                title: oldRow.title, slug: oldRow.slug, dur: oldRow.durFrames,
+                intent: oldRow.intent, style: oldRow.style, camera: oldRow.camera,
+                motion: oldRow.motion, material: oldRow.material, sound: oldRow.sound,
+                keep: oldRow.keep, avoid: oldRow.avoid,
+              },
+              {
+                title, slug, dur: args.dur_frames,
+                intent: args.intent, style: args.style, camera: args.camera,
+                motion: args.motion, material: args.material, sound: args.sound,
+                keep: args.keep, avoid: args.avoid,
+              },
+              [
+                ["title", "标题"], ["slug", "地址"], ["dur", "时长帧"],
+                ["intent", "意图"], ["style", "风格"], ["camera", "运镜"],
+                ["motion", "运动"], ["material", "材质"], ["sound", "声音"],
+                ["keep", "保留"], ["avoid", "避免"],
+              ],
+            );
+            const oldGuides = parseGuideIds(oldRow.guidesJson);
+            const added = guideIds.filter((g) => !oldGuides.includes(g));
+            const removed = oldGuides.filter((g) => !guideIds.includes(g));
+            if (added.length > 0 || removed.length > 0) {
+              guideDeltaBox.v = { added, removed };
+            }
+            const structParts = [
+              oldRow.layersJson !== JSON.stringify(args.layers) ? "图层有变更" : "",
+              oldRow.marksJson !== JSON.stringify(args.marks) ? "标记有变更" : "",
+              oldRow.cuesJson !== JSON.stringify(args.cues) ? "cue 有变更" : "",
+            ].filter(Boolean);
+            logDetail =
+              [d, ...structParts, counts].filter(Boolean).join("；") || "无变化";
+          } else {
+            logDetail = counts;
+          }
+        } else {
+          logDetail = `新建场景；${counts}`;
+          if (guideIds.length > 0) guideDeltaBox.v = { added: guideIds, removed: [] };
+        }
+      }
+      if (args.id) {
+        await db
+          .update(schema.scenes)
+          .set({ ...values, updatedAt: new Date() })
+          .where(eq(schema.scenes.id, args.id));
+        ctx.invalidateQueries();
+        return { id: args.id };
+      }
+      const [row] = await db
+        .insert(schema.scenes)
+        .values({ ...values, sortOrder: siblings.length })
+        .returning({ id: schema.scenes.id });
+      if (!row) throw new Error("upsertScene: insert returned no rows");
+      ctx.invalidateQueries();
+      return { id: row.id };
+        },
+        (r) => ({ targetId: r.id, detail: logDetail }),
+      );
+      // 指南挂载变化单独记一条（模块=指南），便于按模块筛选定位
+      const gd = guideDeltaBox.v;
+      if (gd && (gd.added.length > 0 || gd.removed.length > 0)) {
+        const parts: string[] = [];
+        if (gd.added.length > 0) {
+          parts.push(`挂载：${gd.added.join("、")}`);
+        }
+        if (gd.removed.length > 0) {
+          parts.push(`移除：${gd.removed.join("、")}`);
+        }
+        await logOp(
+          ctx,
+          {
+            module: "guide",
+            action: "变更场景指南挂载",
+            targetType: "scene",
+            targetId: result.id,
+            targetLabel: args.title,
+            detail: parts.join("；"),
+          },
+          "success",
+        );
+      }
+      return result;
+    },
+  }),
+
+  deleteScene: defineAction({
+    description: "删除一张场景规划卡。",
+    request: z.object({ id: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let label = "";
+      return audited(
+        ctx,
+        {
+          module: "scene",
+          action: "删除场景",
+          targetType: "scene",
+          targetId: args.id,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.scenes)
+            .where(eq(schema.scenes.id, args.id))
+            .limit(1);
+          label = old ? `${old.title}（${old.slug}）` : "";
+          await db.batch([
+            db
+              .delete(schema.comparisonScenes)
+              .where(eq(schema.comparisonScenes.sceneId, args.id)),
+            db.delete(schema.scenes).where(eq(schema.scenes.id, args.id)),
+          ]);
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ targetLabel: label }),
+      );
+    },
+  }),
+} satisfies ActionsModule;

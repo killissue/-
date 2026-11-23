@@ -1,0 +1,32 @@
+﻿{
+    "label":  "after-step-9-final",
+    "at":  "2026-11-22T20:32:09.3526734+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  8.6
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  1,
+                      "seconds":  2.9
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.7
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2015773,
+                 "css_bytes":  125342,
+                 "entry_js_bytes":  572415,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  7134
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\after-step-9-final-2026-11-22T20-31-52.log"
+}

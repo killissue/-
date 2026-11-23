@@ -1,0 +1,24 @@
+{
+  "schema": "director-design-system/v1",
+  "id": "core",
+  "name": "核心设计系统",
+  "origin": "core",
+  "version": "0.1.0",
+  "description": "所有设计系统默认继承的通用层，放跨风格通用的工具、算法、指南和经验。第 1 期只登记示例单元，现有能力、指南、OpenMotion 模板在第 2 期迁入。",
+  "extends": [],
+  "units": [
+    "units/algorithms/music-beats"
+  ],
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "display": {
+    "category": "核心",
+    "color": "",
+    "font": "",
+    "badge": ""
+  }
+}

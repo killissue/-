@@ -1,0 +1,142 @@
+.ceramic-review {
+  container-type: inline-size;
+  color: var(--review-text);
+}
+.ceramic-switch, .ceramic-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ceramic-switch { padding-block-end: 10px; border-block-end: 1px solid var(--review-line); }
+.ceramic-switch button[aria-pressed="true"] { border-color: var(--review-accent); color: var(--review-accent); }
+.ceramic-review .ceramic-description { margin: 11px 0; color: var(--review-muted); font-size: .87rem; }
+.ceramic-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ceramic-card {
+  min-inline-size: 0;
+  display: grid;
+  padding: 12px;
+  gap: 8px;
+  border: 1px solid #bab6a6;
+  border-radius: 10px;
+  background: #e1dccc;
+  color: #24302c;
+}
+.ceramic-card > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ceramic-card h3 { font-size: .95rem; font-weight: 650; }
+.ceramic-card header span, .ceramic-card > p, .ceramic-card > label { font-size: .8rem; color: #46564e; }
+.ceramic-card output { font: 600 1.2rem ui-monospace, monospace; }
+.ceramic-card output span { font-size: .72rem; }
+.ceramic-plinth {
+  min-block-size: 228px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #eee9da;
+  border-radius: 7px;
+  background: radial-gradient(ellipse at 30% 14%, #fcf9ec, #d5cfb8 80%, #c5bfae);
+  box-shadow: inset 0 1px 0 #fff9, inset 0 0 24px #aba2873b;
+}
+.ceramic-review .ceramic-plinth .ceramic-push {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  inline-size: 151px;
+  block-size: 114px;
+  border: 1px solid #c1b9a3;
+  border-radius: 23px;
+  background: linear-gradient(147deg, #a5a48c, #e5dfcb 68%, #fff7e5);
+  box-shadow: inset 0 4px 12px #3d423d65, 0 1px 2px #fff9;
+}
+.ceramic-review .ceramic-push:focus-visible { outline: 3px solid #225b50; outline-offset: 4px; }
+.ceramic-cap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  inline-size: 132px;
+  block-size: 95px;
+  border: 1px solid #f5edda;
+  border-radius: 18px;
+  transform: translateY(-7px);
+  transition: transform var(--travel) cubic-bezier(.24,.65,.31,1);
+  background: radial-gradient(ellipse at 23% 9%, #fffef2, transparent 58%), linear-gradient(142deg,#eae5ce,#bfb7a1);
+  box-shadow: inset 1px 2px 3px #fffc, inset -2px -4px 7px #887d6959, 2px 10px 13px #4a443b76;
+}
+.ceramic-push[data-depressed="true"] .ceramic-cap { transform: translateY(1px); }
+.ceramic-push-glaze {
+  position: absolute;
+  inset: -6px;
+  opacity: 0;
+  scale: .45;
+  background: radial-gradient(ellipse, #407c70ed 0 12%, #588c78db 27%, #75a392bd 50%, #9dc0a77d 71%, #9dc0a700 88%);
+  transition: opacity var(--release) linear, scale var(--release) cubic-bezier(.23,.55,.38,1);
+}
+.ceramic-push[data-depressed="true"] .ceramic-push-glaze { opacity: 1; scale: 1.18; transition-duration: var(--apply); }
+.ceramic-etch { position: relative; inline-size: 20px; block-size: 5px; border-radius: 9px; background: #475652; box-shadow: 0 1px 0 #f7f0dd; }
+.ceramic-dial {
+  position: relative;
+  inline-size: min(184px, 88%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+.ceramic-dial:active { cursor: grabbing; }
+.ceramic-dial-track { position: absolute; inset: 0; pointer-events: none; }
+.ceramic-dial-track i {
+  position: absolute;
+  inset: 0 49.4%;
+}
+.ceramic-dial-track i::before { content: ""; display: block; block-size: 11px; border-radius: 2px; background: #a19c86; }
+.ceramic-mechanic-indexed i[data-lit="true"]::before { background: #276459; }
+.ceramic-dial-ceramic {
+  position: relative;
+  overflow: hidden;
+  inline-size: 74%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #b3ad96;
+  background: radial-gradient(circle at 27% 22%, #fffdef 4%, #ebe5d1 44%, #b2aa90 100%);
+  box-shadow: 0 0 0 5px #a6a68e71, 4px 10px 12px #62574478, inset -6px -6px 10px #89877571, inset 2px 3px 5px #fffd;
+}
+.ceramic-dial-glaze { position: absolute; inset: 0; border-radius: inherit; }
+.ceramic-mechanic-indexed .ceramic-dial-glaze {
+  inset: 42%;
+  background: #629c88;
+  opacity: calc(var(--intensity) * .86);
+  box-shadow: inset 0 1px 4px #366c5f85, 0 1px 0 #fff8;
+}
+.ceramic-mechanic-glaze .ceramic-dial-glaze {
+  opacity: calc(var(--intensity) * .9);
+  scale: calc(.56 + var(--intensity) * .54);
+  background: radial-gradient(ellipse at 54% 45%, #35786b 6%, #619482c9 34%, #83b2a1b0 62%, #c6d4b900 79%);
+  transition: opacity 240ms ease-out, scale 520ms cubic-bezier(.22,.6,.38,1);
+}
+.ceramic-dial-needle { position: absolute; inset: 0; rotate: var(--dial-angle); pointer-events: none; }
+.ceramic-dial-needle::before { content: ""; position: absolute; inset: 13% auto auto calc(50% - 2px); inline-size: 4px; block-size: 17%; border-radius: 3px; background: #23473d; }
+.ceramic-card input[type="range"] { inline-size: 100%; accent-color: #2c6d5d; }
+.ceramic-card input[type="range"]:focus-visible { outline-color: #225b50; }
+.ceramic-presets { margin-block: 12px; }
+.ceramic-feedback, .ceramic-result { padding: 12px; border-radius: 7px; border: 1px solid var(--review-line); background: var(--review-panel); }
+.ceramic-feedback fieldset { display: grid; gap: 10px; min-inline-size: 0; }
+.ceramic-feedback fieldset > label { display: grid; gap: 5px; }
+.ceramic-feedback button { justify-self: start; }
+.ceramic-feedback textarea { inline-size: 100%; }
+.ceramic-choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.ceramic-choices label { display: flex; align-items: center; gap: 4px; }
+.ceramic-feedback legend { margin-block-end: 4px; font-weight: 650; }
+.ceramic-result { margin-block-start: 10px; font-size: .88rem; }
+.ceramic-result button { margin-block: 6px; }
+@container (width < 520px) {
+  .ceramic-pair { grid-template-columns: 1fr; }
+  .ceramic-plinth { min-block-size: 186px; }
+  .ceramic-dial { inline-size: min(145px, 84%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ceramic-cap, .ceramic-push-glaze, .ceramic-mechanic-glaze .ceramic-dial-glaze { transition: none; }
+}

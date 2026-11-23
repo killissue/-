@@ -1,0 +1,627 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { type BatchItem } from "drizzle-orm/batch";
+import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { DESIGN_SYSTEMS, findDesignSystem } from "../design-systems";
+import { GUIDES } from "../guides";
+import * as schema from "../schema";
+import { audited, diffSummary, truncVal } from "./lib/audit";
+import { okResponse } from "./lib/parse";
+import { appendProjectVersion, BADGE_LABEL, designSystemOut, guideOut, projectOut, projectOutSchema, projectSummary, recommendGuideList, versionOutSchema } from "./lib/project";
+import { annotationBlocking, runPurpose } from "./lib/run";
+
+export const projectActions = {
+  listProjects: defineAction({
+    description: "列出全部创作项目（含版本数与最新版本号），按最近更新倒序。",
+    request: z.object({}),
+    response: z.object({ projects: z.array(projectOutSchema) }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.projects)
+        .orderBy(desc(schema.projects.updatedAt));
+      const out = [];
+      for (const row of rows) {
+        const s = await projectSummary(ctx, row.id);
+        out.push(projectOut(row, s.count, s.latest));
+      }
+      return { projects: out };
+    },
+  }),
+
+  createProject: defineAction({
+    description: "新建创作项目，并以给定文案生成第 1 个版本。",
+    request: z.object({
+      name: z.string(),
+      goal: z.string(),
+      script: z.string(),
+    }),
+    response: z.object({ id: z.number() }),
+    async handler(ctx, args) {
+      return audited(
+        ctx,
+        {
+          module: "project",
+          action: "新建项目",
+          targetType: "project",
+          targetLabel: args.name,
+        },
+        async () => {
+          if (!args.name.trim()) throw new Error("项目名称不能为空");
+          const db = ctx.db<typeof schema>();
+          const [p] = await db
+            .insert(schema.projects)
+            .values({ name: args.name, goal: args.goal })
+            .returning({ id: schema.projects.id });
+          if (!p) throw new Error("createProject: insert returned no rows");
+          await db.insert(schema.projectVersions).values({
+            projectId: p.id,
+            versionNo: 1,
+            script: args.script,
+            changeReason: "初始版本",
+            sourceVersionNo: null,
+          });
+          ctx.invalidateQueries();
+          return { id: p.id };
+        },
+        (r) => ({
+          targetId: r.id,
+          detail: `创作目标：${truncVal(args.goal)}；已生成 v1 初始版本`,
+        }),
+      );
+    },
+  }),
+
+  updateProject: defineAction({
+    description: "修改项目的名称与创作目标（文案走版本管理，不在此改）。",
+    request: z.object({
+      id: z.number().int().positive(),
+      name: z.string().min(1),
+      goal: z.string(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let detail = "";
+      return audited(
+        ctx,
+        {
+          module: "project",
+          action: "更新项目",
+          targetType: "project",
+          targetId: args.id,
+          targetLabel: args.name,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.projects)
+            .where(eq(schema.projects.id, args.id))
+            .limit(1);
+          await db
+            .update(schema.projects)
+            .set({ name: args.name, goal: args.goal, updatedAt: new Date() })
+            .where(eq(schema.projects.id, args.id));
+          detail = old
+            ? diffSummary(
+                { name: old.name, goal: old.goal },
+                { name: args.name, goal: args.goal },
+                [
+                  ["name", "名称"],
+                  ["goal", "创作目标"],
+                ],
+              ) || "无字段变化"
+            : "项目不存在或已删除，仅执行了更新";
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ detail }),
+      );
+    },
+  }),
+
+  listGuides: defineAction({
+    description:
+      "列出指南库内置只读索引（Modern Web Guidance，209 篇：id 即相对路径 / 分类 / 标题 / 摘要），可按 id、分类、标题、摘要关键词搜索。索引为外部库快照，不可编辑；返回 total 为全库条数。",
+    request: z.object({ query: z.string().default("") }),
+    response: z.object({ total: z.number(), guides: z.array(guideOut) }),
+    async handler(_ctx, args) {
+      const q = args.query.trim().toLowerCase();
+      // 子串命中，或词干前缀命中（animation → anim*，连同 animate / animated 一并找出）
+      const stem = q.replace(/(ation|tion|ing|ed|es|s)$/, "");
+      const filtered = q
+        ? GUIDES.filter((g) => {
+            const text = [g.id, g.category, g.title, g.summary]
+              .join(" ")
+              .toLowerCase();
+            if (text.includes(q)) return true;
+            if (stem.length >= 4 && stem !== q) {
+              return (text.match(/[a-z0-9][a-z0-9-]*/g) ?? []).some((w) =>
+                w.startsWith(stem),
+              );
+            }
+            return false;
+          })
+        : GUIDES;
+      return {
+        total: GUIDES.length,
+        guides: filtered.map((g) => ({
+          id: g.id,
+          category: g.category,
+          title: g.title,
+          summary: g.summary,
+        })),
+      };
+    },
+  }),
+
+  recommendGuides: defineAction({
+    description:
+      "按关键词重叠为场景推荐参考指南：拿场景文本（意图 why / 风格 / 运镜 / 运动 / 材质 / 声音 / 约束 / 图层内容）与指南库的标题、分类、id、摘要做词重叠计分，返回最相关的前 8 篇（排除已挂载的）。这是关键词匹配，不是语义理解。",
+    request: z.object({
+      text: z.string(),
+      exclude_ids: z.array(z.string()).default([]),
+    }),
+    response: z.object({
+      recommendations: z.array(
+        guideOut.extend({
+          score: z.number(),
+          matched: z.array(z.string()),
+        }),
+      ),
+    }),
+    async handler(_ctx, args) {
+      return {
+        recommendations: recommendGuideList(args.text, args.exclude_ids),
+      };
+    },
+  }),
+
+  listDesignSystems: defineAction({
+    description:
+      "列出设计系统库内置只读索引（158 套：官方组 4 套置顶 — Google Material Design 3 / IBM Carbon / GitHub Primer / Ant Design 官方 token，底座组 2 套紧随 — Radix Colors / Open Props，其余 152 套 OpenDesign；id / 名称 / 类别 / 主色 / 主字体 / 标记 badge / 来源 source），可按名称、类别、id、字体、标记（官方 / 底座）关键词搜索。索引为外部库快照，不可编辑。",
+    request: z.object({ query: z.string().default("") }),
+    response: z.object({ systems: z.array(designSystemOut) }),
+    async handler(_ctx, args) {
+      const q = args.query.trim().toLowerCase();
+      const filtered = q
+        ? DESIGN_SYSTEMS.filter((d) =>
+            [d.id, d.name, d.category, d.font, d.source, BADGE_LABEL[d.badge] ?? ""]
+              .join(" ")
+              .toLowerCase()
+              .includes(q),
+          )
+        : DESIGN_SYSTEMS;
+      return {
+        systems: filtered.map((d) => ({
+          id: d.id,
+          name: d.name,
+          category: d.category,
+          color: d.color,
+          font: d.font,
+          official: d.official,
+          badge: d.badge,
+          source: d.source,
+        })),
+      };
+    },
+  }),
+
+  setProjectDesignSystem: defineAction({
+    description:
+      "给项目选择一套设计系统（designSystemId，须为设计系统库索引中的 id），或传空字符串清空选择；任务包将按此真实引用契约文件。",
+    request: z.object({
+      id: z.number().int().positive(),
+      design_system_id: z.string(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let detail = "";
+      return audited(
+        ctx,
+        {
+          module: "project",
+          action: "设置设计系统",
+          targetType: "project",
+          targetId: args.id,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const dsId = args.design_system_id.trim();
+          if (dsId !== "" && !findDesignSystem(dsId)) {
+            throw new Error(`设计系统库中没有 id「${dsId}」`);
+          }
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.projects)
+            .where(eq(schema.projects.id, args.id))
+            .limit(1);
+          await db
+            .update(schema.projects)
+            .set({ designSystemId: dsId, updatedAt: new Date() })
+            .where(eq(schema.projects.id, args.id));
+          const labelOf = (id: string) =>
+            id === "" ? "（未选择）" : (findDesignSystem(id)?.name ?? id);
+          detail = `设计系统：${labelOf(old?.designSystemId ?? "")} → ${labelOf(dsId)}`;
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ detail }),
+      );
+    },
+  }),
+
+  deleteProject: defineAction({
+    description: "删除一个项目及其全部版本、场景、评价、执行单与验证收据记录；其场景在各对比中的关联一并移除（对比本身保留）。",
+    request: z.object({ id: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let label = "";
+      return audited(
+        ctx,
+        {
+          module: "project",
+          action: "删除项目",
+          targetType: "project",
+          targetId: args.id,
+          detail: "连同其版本、场景、评价、执行单与验证收据一并删除",
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.projects)
+            .where(eq(schema.projects.id, args.id))
+            .limit(1);
+          label = old?.name ?? "";
+          const projScenes = await db
+            .select({ id: schema.scenes.id })
+            .from(schema.scenes)
+            .where(eq(schema.scenes.projectId, args.id));
+          const projSceneIds = projScenes.map((s) => s.id);
+          const deleteStmts: BatchItem<"sqlite">[] = [
+            ...(projSceneIds.length > 0
+              ? [
+                  db
+                    .delete(schema.comparisonScenes)
+                    .where(
+                      inArray(schema.comparisonScenes.sceneId, projSceneIds),
+                    ),
+                ]
+              : []),
+            db.delete(schema.reviews).where(eq(schema.reviews.projectId, args.id)),
+            db
+              .delete(schema.annotations)
+              .where(eq(schema.annotations.projectId, args.id)),
+            db
+              .delete(schema.executionReceipts)
+              .where(eq(schema.executionReceipts.projectId, args.id)),
+            db.delete(schema.runs).where(eq(schema.runs.projectId, args.id)),
+            db.delete(schema.recipes3d).where(eq(schema.recipes3d.projectId, args.id)),
+            db.delete(schema.colorSchemes).where(eq(schema.colorSchemes.projectId, args.id)),
+            db.delete(schema.scenes).where(eq(schema.scenes.projectId, args.id)),
+            db
+              .delete(schema.projectVersions)
+              .where(eq(schema.projectVersions.projectId, args.id)),
+            db.delete(schema.projects).where(eq(schema.projects.id, args.id)),
+          ];
+          const [firstDel, ...restDel] = deleteStmts;
+          if (firstDel) await db.batch([firstDel, ...restDel]);
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ targetLabel: label }),
+      );
+    },
+  }),
+
+  getProject: defineAction({
+    description:
+      "读取一个项目的详情与全部历史版本（只增不改，倒序），并附该项目执行单的状态计数与最近一张执行单摘要，以及「下一步建议」suggestions：按项目当前状态实时计算（不存状态、无忽略功能），固定顺序——无场景→先建场景（跳视觉规划）；有场景无执行单→生成执行单（跳视觉规划任务包区）；有已完成执行单但无评价→写评价（跳评价中心）；存在无任何时刻验证收据的场景→补执行验证（跳执行收据）；有三维配方但无关联收据→跑端到端回填证据（跳视觉规划三维配方区）；其后追加协同批注两条：本项目有 open 批注→「有 N 条批注待 AI 处理」、有 addressed 未 resolved 批注→「有批注已重渲，待你确认」（均跳执行收据对应执行单，anchor 为 run-<id>）。每条含 key/text/reason/target_module/target_anchor，一条不触发时为空数组。",
+    request: z.object({ id: z.number().int().positive(), include_history_body: z.boolean().default(true) }),
+    response: z.object({
+      project: projectOutSchema.nullable(),
+      versions: z.array(versionOutSchema),
+      suggestions: z.array(
+        z.object({
+          key: z.string(),
+          text: z.string(),
+          reason: z.string(),
+          target_module: z.enum(["plan", "reviews", "runs"]),
+          target_anchor: z.string(),
+        }),
+      ),
+      runs: z.object({
+        counts: z.object({
+          total: z.number(),
+          pending: z.number(),
+          claimed: z.number(),
+          running: z.number(),
+          done: z.number(),
+          failed: z.number(),
+        }),
+        latest: z
+          .object({
+            id: z.number(),
+            title: z.string(),
+            status: z.enum([
+              "pending",
+              "claimed",
+              "running",
+              "done",
+              "failed",
+            ]),
+            summary: z.string(),
+            created_at: z.string(),
+            finished_at: z.string().nullable(),
+          })
+          .nullable(),
+      }),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const emptyRuns = {
+        counts: {
+          total: 0,
+          pending: 0,
+          claimed: 0,
+          running: 0,
+          done: 0,
+          failed: 0,
+        },
+        latest: null,
+      };
+      const [p] = await db
+        .select()
+        .from(schema.projects)
+        .where(eq(schema.projects.id, args.id))
+        .limit(1);
+      if (!p)
+        return { project: null, versions: [], suggestions: [], runs: emptyRuns };
+      const v = schema.projectVersions;
+      const versions = await db.select({id:v.id,versionNo:v.versionNo,changeReason:v.changeReason,
+        sourceVersionNo:v.sourceVersionNo,createdAt:v.createdAt,script:args.include_history_body ? v.script : sql<string>`
+          CASE WHEN ${v.versionNo} = (SELECT MAX(recent.version_no) FROM project_versions AS recent WHERE recent.project_id = ${args.id})
+          THEN ${v.script} ELSE '' END`})
+        .from(v).where(eq(v.projectId, args.id)).orderBy(desc(v.versionNo));
+      const s = await projectSummary(ctx, args.id);
+      const allRunRows = await db
+        .select()
+        .from(schema.runs)
+        .where(eq(schema.runs.projectId, args.id))
+        .orderBy(desc(schema.runs.id));
+      const runRows = allRunRows.filter(row => runPurpose(row.taskPackJson) === "production");
+      const counts = { ...emptyRuns.counts, total: runRows.length };
+      for (const r of runRows) counts[r.status] += 1;
+      const latestRun = runRows[0];
+      // ----- 下一步建议（调度建议，实时计算、不落库、固定顺序） -----
+      const sceneRows = await db
+        .select()
+        .from(schema.scenes)
+        .where(eq(schema.scenes.projectId, args.id))
+        .orderBy(asc(schema.scenes.sortOrder), asc(schema.scenes.id));
+      const reviewRows = await db
+        .select({ id: schema.reviews.id })
+        .from(schema.reviews)
+        .where(eq(schema.reviews.projectId, args.id));
+      const receiptRows = await db
+        .select()
+        .from(schema.executionReceipts)
+        .where(eq(schema.executionReceipts.projectId, args.id));
+      const recipeRows = await db
+        .select()
+        .from(schema.recipes3d)
+        .where(eq(schema.recipes3d.projectId, args.id))
+        .orderBy(asc(schema.recipes3d.id));
+      type Suggestion = {
+        key: string;
+        text: string;
+        reason: string;
+        target_module: "plan" | "reviews" | "runs";
+        target_anchor: string;
+      };
+      const suggestions: Suggestion[] = [];
+      if (sceneRows.length === 0) {
+        suggestions.push({
+          key: "no-scenes",
+          text: "先去视觉规划建第一个场景",
+          reason: "项目还没有任何场景，任务包没有可执行的内容",
+          target_module: "plan",
+          target_anchor: "scenes",
+        });
+      }
+      if (sceneRows.length > 0 && runRows.length === 0) {
+        suggestions.push({
+          key: "no-runs",
+          text: "生成一张执行单把计划发出去",
+          reason: `已有 ${sceneRows.length} 个场景，但还没有执行单，计划尚未被发出执行`,
+          target_module: "plan",
+          target_anchor: "taskpack",
+        });
+      }
+      if (counts.done > 0 && reviewRows.length === 0) {
+        suggestions.push({
+          key: "done-no-review",
+          text: "对照执行结果写评价",
+          reason: `已有 ${counts.done} 张已完成执行单，但项目还没有任何评价记录`,
+          target_module: "reviews",
+          target_anchor: "",
+        });
+      }
+      if (sceneRows.length > 0) {
+        const receiptScenes = new Set(
+          receiptRows.map((r) => r.moment.split(".")[0] || r.moment),
+        );
+        const uncovered = sceneRows.filter(
+          (sc) => sc.slug && !receiptScenes.has(sc.slug),
+        );
+        if (uncovered.length > 0) {
+          suggestions.push({
+            key: "scene-no-receipt",
+            text: "补该场景的执行验证",
+            reason: `场景 ${uncovered.map((sc) => sc.slug || sc.title).join("、")} 尚无任何时刻验证收据`,
+            target_module: "runs",
+            target_anchor: "receipts",
+          });
+        }
+      }
+      if (recipeRows.length > 0) {
+        const receiptRecipeIds = new Set(
+          receiptRows
+            .map((r) => r.recipeId)
+            .filter((x): x is number => x != null),
+        );
+        const uncoveredRecipes = recipeRows.filter(
+          (r) => !receiptRecipeIds.has(r.id),
+        );
+        if (uncoveredRecipes.length > 0) {
+          suggestions.push({
+            key: "recipe-no-receipt",
+            text: "跑一次端到端并回填执行证据",
+            reason: `三维配方 ${uncoveredRecipes.map((r) => `「${r.title}」`).join("、")} 尚无关联收据`,
+            target_module: "plan",
+            target_anchor: "recipes3d",
+          });
+        }
+      }
+      // ----- 协同批注建议（排在既有五条之后）：open 待 AI 处理 / addressed 待人确认 -----
+      const annRows = await db
+        .select()
+        .from(schema.annotations)
+        .where(eq(schema.annotations.projectId, args.id))
+        .orderBy(asc(schema.annotations.id));
+      const openAnns = annRows.filter((a) => annotationBlocking(a));
+      if (openAnns.length > 0) {
+        const firstRunId = openAnns[0]?.runId;
+        const runTitle =
+          allRunRows.find((r) => r.id === firstRunId)?.title ?? `执行单 #${firstRunId}`;
+        suggestions.push({
+          key: "annotations-open",
+          text: `有 ${openAnns.length} 条批注待 AI 处理`,
+          reason: `执行单「${runTitle}」等有未处理的阻断批注（实时批注与预置指令型）未被重渲批次回应（这类批注会拦住执行单完成；预置强调型不计）`,
+          target_module: "runs",
+          target_anchor: firstRunId ? `run-${firstRunId}` : "runs",
+        });
+      }
+      const addressedAnns = annRows.filter((a) => a.status === "addressed");
+      if (addressedAnns.length > 0) {
+        const firstRunId = addressedAnns[0]?.runId;
+        const runTitle =
+          allRunRows.find((r) => r.id === firstRunId)?.title ?? `执行单 #${firstRunId}`;
+        suggestions.push({
+          key: "annotations-addressed",
+          text: "有批注已重渲，待你确认",
+          reason: `执行单「${runTitle}」等有 ${addressedAnns.length} 条批注已被重渲批次回应（addressed），等你确认解决或重新打开`,
+          target_module: "runs",
+          target_anchor: firstRunId ? `run-${firstRunId}` : "runs",
+        });
+      }
+      return {
+        project: projectOut(p, s.count, s.latest),
+        suggestions,
+        versions: versions.map((v) => ({
+          id: v.id,
+          version_no: v.versionNo,
+          script: v.script,
+          change_reason: v.changeReason,
+          source_version_no: v.sourceVersionNo,
+          created_at: v.createdAt.toISOString(),
+        })),
+        runs: {
+          counts,
+          latest: latestRun
+            ? {
+                id: latestRun.id,
+                title: latestRun.title,
+                status: latestRun.status,
+                summary: latestRun.summary,
+                created_at: latestRun.createdAt.toISOString(),
+                finished_at: latestRun.finishedAt
+                  ? latestRun.finishedAt.toISOString()
+                  : null,
+              }
+            : null,
+        },
+      };
+    },
+  }),
+
+  getProjectVersion: defineAction({
+    description: "读取本项目指定文案版本的完整正文和版本信息。getProject 使用 include_history_body=false 时可按需加载历史正文。",
+    request: z.object({project_id:z.number().int().positive(),version_id:z.number().int().positive()}),
+    response: versionOutSchema,
+    async handler(ctx,args) {
+      const v=schema.projectVersions;
+      const [row]=await ctx.db<typeof schema>().select().from(v).where(and(eq(v.projectId,args.project_id),eq(v.id,args.version_id)));
+      if (!row) throw new Error("找不到本项目的指定文案版本");
+      return {id:row.id,version_no:row.versionNo,script:row.script,change_reason:row.changeReason,
+        source_version_no:row.sourceVersionNo,created_at:row.createdAt.toISOString()};
+    },
+  }),
+
+  saveVersion: defineAction({
+    description: "为项目保存一个新版本；修改原因必填，历史版本永不被覆盖。",
+    request: z.object({
+      project_id: z.number().int().positive(),
+      script: z.string(),
+      change_reason: z.string(),
+      expected_version_id: z.number().int().positive().nullable().optional(),
+    }),
+    response: z.object({ version_no: z.number() }),
+    async handler(ctx, args) {
+      return audited(
+        ctx,
+        {
+          module: "version",
+          action: "保存新版本",
+          targetType: "version",
+          targetId: args.project_id,
+        },
+        async () => {
+          if (!args.script.trim()) throw new Error("文案不能为空");
+          if (!args.change_reason.trim()) {
+            throw new Error("保存版本必须填写修改原因");
+          }
+          return appendProjectVersion(ctx, args.project_id, args.script, args.change_reason, null, args.expected_version_id);
+        },
+        () => null,
+      );
+    },
+  }),
+
+  restoreVersion: defineAction({
+    description:
+      "把某个历史版本恢复为新版本：复制其文案生成新版本，并在修改原因中注明来源版本号。",
+    request: z.object({
+      project_id: z.number().int().positive(),
+      version_id: z.number().int().positive(),
+      expected_version_id: z.number().int().positive().nullable().optional(),
+    }),
+    response: z.object({ version_no: z.number() }),
+    async handler(ctx, args) {
+      return audited(
+        ctx,
+        {
+          module: "version",
+          action: "恢复历史版本",
+          targetType: "version",
+          targetId: args.project_id,
+        },
+        async () => {
+          const db = ctx.db<typeof schema>();
+          const [v] = await db
+            .select()
+            .from(schema.projectVersions)
+            .where(eq(schema.projectVersions.id, args.version_id))
+            .limit(1);
+          if (!v || v.projectId !== args.project_id) {
+            throw new Error("要恢复的版本不存在或不属于该项目");
+          }
+          return appendProjectVersion(ctx, args.project_id, v.script, `恢复自 v${v.versionNo}`, v.versionNo, args.expected_version_id);
+        },
+        () => null,
+      );
+    },
+  }),
+} satisfies ActionsModule;

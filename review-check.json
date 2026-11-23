@@ -1,0 +1,357 @@
+{
+  "date": "2026-11-16",
+  "url": "http://127.0.0.1:18735",
+  "running": true,
+  "migrations": 21,
+  "actions": 73,
+  "coreTestsPassed": 35,
+  "typecheck": "passed",
+  "productionBuild": "passed",
+  "pageRegression": {
+    "passed": true,
+    "primaryModules": 3,
+    "modules": 11,
+    "legacyLinks": true,
+    "browserHistory": true,
+    "mobileOverflow": 0,
+    "runCards": 1,
+    "checked": [
+      "项目",
+      "设置",
+      "工作台",
+      "创作项目",
+      "视觉规划",
+      "能力与资料",
+      "经验沉淀",
+      "设置/数据管理",
+      "设置/日志",
+      "/design-systems/material-3/DESIGN.md",
+      "/guides/accessibility/accessibility.md",
+      "/architecture/INDEX.md",
+      "/viz3d-run/trial/render-hero4.png",
+      "/api/actions?schema=1"
+    ],
+    "errors": []
+  },
+  "reviewAndSettings": {
+    "passed": true,
+    "fixture": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\review-browser-FfMXlI",
+    "checks": [
+      "video playhead sync",
+      "frame stepping",
+      "pointer scrubbing",
+      "uncovered video time",
+      "video byte ranges",
+      "point annotation",
+      "discussion persistence",
+      "requirement history",
+      "stale version rejection",
+      "batch comparison",
+      "resolve and reopen",
+      "reload persistence",
+      "390/320px layout",
+      "pin alignment after resize",
+      "persistent theme and density",
+      "review preference behavior",
+      "backup from settings",
+      "mobile navigation",
+      "tool windows retain batch and frame",
+      "persistent panel layout",
+      "current batch timeline",
+      "corner panel keyboard entry",
+      "corner fullscreen and settings return",
+      "touch corner targets at least 44px",
+      "shared run route across review and progress",
+      "run selection refresh back and forward",
+      "current project in planning evaluation and comparison",
+      "terminal status overrides historical running goal",
+      "current old and unknown response versions",
+      "omitted goal history disclosure",
+      "human confirmation after completed delivery"
+    ],
+    "errors": []
+  },
+  "additionalVerified": [
+    "keyboard playback and frame stepping",
+    "system theme changes and pinned override",
+    "real touch annotation with 44px target"
+  ],
+  "productionProject": {
+    "projectId": 3,
+    "runId": 4,
+    "status": "running",
+    "batches": 3,
+    "annotations": [
+      {
+        "id": 5,
+        "status": "resolved",
+        "req_version": 1,
+        "handled_req_version": 1
+      }
+    ],
+    "completedGoals": 9,
+    "totalGoals": 9
+  },
+  "integrations": {
+    "designSystems": "local-files",
+    "guides": "local-files",
+    "localDelivery": "ready",
+    "viz3d": "registered-manual",
+    "materialColors": "registered-manual"
+  },
+  "checked_at": "2026-11-16T15:58:33.292Z",
+  "assertions": 361,
+  "goalWorkflow": {
+    "passed": true,
+    "liveCompletion": true,
+    "nextGoalHighlight": true,
+    "noRefresh": true,
+    "completedGoals": 9,
+    "totalGoals": 9,
+    "embeddedPlayer": true,
+    "reviewFrames": 150,
+    "deliveryFiles": 8,
+    "mobileOverflow": 0,
+    "errors": []
+  },
+  "bunnyPreview": {
+    "passed": true,
+    "frames": 150,
+    "fps": 30,
+    "seconds": 5,
+    "play": true,
+    "pause": true,
+    "loop": true,
+    "phaseSeek": true,
+    "embed": true,
+    "viewports": [
+      {
+        "width": 390,
+        "overflow": 0
+      },
+      {
+        "width": 320,
+        "overflow": 0
+      }
+    ],
+    "errors": [],
+    "mp4": "deliverables/bunny-carrot-v2/bunny-carrot.mp4"
+  },
+  "reviewPlayback": {
+    "passed": true,
+    "runId": 4,
+    "batch": "batch-2",
+    "selection": "batch-2:deliverables/bunny-carrot-v2/bunny-carrot.mp4",
+    "metadata": {
+      "duration": 5,
+      "width": 1280,
+      "height": 720
+    },
+    "defaultVideo": true,
+    "play": true,
+    "pause": true,
+    "seekFrame90": true,
+    "frameStep": true,
+    "annotationReady": true,
+    "byteRange": true,
+    "mobileOverflow": 0,
+    "errors": []
+  },
+  "studioLayout": {
+    "date": "2026-11-16",
+    "passed": true,
+    "primaryNavigation": [
+      "工作台",
+      "项目",
+      "设置"
+    ],
+    "defaultPage": "runs",
+    "retainedFrame": 62,
+    "realVideoFilmstrip": true,
+    "currentBatchTimeline": true,
+    "toolWindows": true,
+    "persistentLayout": true,
+    "mobileWidths": [
+      390,
+      320
+    ],
+    "horizontalOverflow": 0,
+    "errors": []
+  },
+  "batchFileProtection": {
+    "mismatchedTargetRejected": true,
+    "overwriteRejected": true,
+    "oldVideoUnchanged": true
+  },
+  "contextHandoff": {
+    "verified_at": "2026-11-16T14:06:07.8084604Z",
+    "command": "node scripts/director.mjs context --run 4",
+    "service": {
+      "appId": "director-desk-local",
+      "status": "ready",
+      "pid": 12732,
+      "port": 18735,
+      "database": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\data\\app.db",
+      "migrations": 21,
+      "integrations": {
+        "designSystems": "local-files",
+        "guides": "local-files",
+        "localDelivery": "ready",
+        "viz3d": "registered-manual",
+        "materialColors": "registered-manual"
+      }
+    },
+    "context": {
+      "run_id": 4,
+      "title": "小兔子拔萝卜 · 5s 制作与交付",
+      "status": "running",
+      "read_ms": 55,
+      "goal_count": 13,
+      "progress": {
+        "completed": 8,
+        "total": 9,
+        "current": [
+          "workspace.verify"
+        ],
+        "waiting": [],
+        "failed": [],
+        "pending": []
+      },
+      "recent_operations": 8,
+      "omitted_operations": 29,
+      "pending_annotations": 0,
+      "resolved_count": 1,
+      "omitted_resolved": 0,
+      "checks": {
+        "results": [],
+        "total": 29,
+        "without_result_count": 29,
+        "by_capability": [
+          {
+            "capability": "open-design",
+            "name": "OpenDesign",
+            "count": 2
+          },
+          {
+            "capability": "viz3d",
+            "name": "viz3d 三维可视化",
+            "count": 6
+          },
+          {
+            "capability": "motion-harness",
+            "name": "MotionHarness",
+            "count": 3
+          },
+          {
+            "capability": "modern-web-guidance",
+            "name": "Modern Web Guidance",
+            "count": 4
+          },
+          {
+            "capability": "open-design-design-systems",
+            "name": "OpenDesign 设计系统库",
+            "count": 3
+          },
+          {
+            "capability": "material-color-utilities",
+            "name": "Material Color Utilities 配色算法",
+            "count": 1
+          },
+          {
+            "capability": "procedural-audio-synthesis",
+            "name": "程序化音频合成（Web Audio / numpy）",
+            "count": 2
+          },
+          {
+            "capability": "ffmpeg-editing",
+            "name": "ffmpeg 剪辑合成",
+            "count": 2
+          },
+          {
+            "capability": "muse-file-distribution",
+            "name": "本地文件交付",
+            "count": 2
+          },
+          {
+            "capability": "motionharness-studio",
+            "name": "MotionHarness Studio（motionharness.top）",
+            "count": 2
+          },
+          {
+            "capability": "architecture-refs",
+            "name": "架构参考库（AI 调配）",
+            "count": 2
+          }
+        ]
+      },
+      "frozen_plan_present": true,
+      "drift": "same",
+      "frozen_plan_note": "执行单创建时冻结任务包的摘要；省略图层、时刻、声音 cue 等细节，全文见 read_more.execution。",
+      "drift_scope": "仅比较场景 id、时刻名集合与 checks；same 不表示脚本、样式、时长等全部一致。",
+      "progress_url": "http://127.0.0.1:18735/?module=overview"
+    },
+    "inbox_cursor_unchanged": true,
+    "cursor_directory": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\inbox-cursors",
+    "cursor_file_count": 1,
+    "cursor_snapshot": [
+      {
+        "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\inbox-cursors\\127.0.0.1-18735-4.json",
+        "length": 25,
+        "last_write_utc": "2026-11-16T10:33:48.2790037Z",
+        "sha256": "73C5B4CD159EC8B96B255D52E85A2CAB223B72EE51C388227DC99EBF5757476D"
+      }
+    ],
+    "validation": {
+      "focused_tests": "4 passed, 65 assertions",
+      "typecheck": "passed",
+      "full_tests": "20 passed, 160 assertions"
+    }
+  },
+  "cornerControls": {
+    "passed": true,
+    "corners": [
+      {
+        "label": "批次与素材",
+        "width": 36,
+        "height": 36
+      },
+      {
+        "label": "批注面板",
+        "width": 36,
+        "height": 36
+      },
+      {
+        "label": "工作台设置",
+        "width": 36,
+        "height": 36
+      },
+      {
+        "label": "放大审片",
+        "width": 36,
+        "height": 36
+      }
+    ],
+    "filmstripImages": 5,
+    "retainsFrame": true,
+    "fullscreenSettingsReturn": true,
+    "mobileTargetMin": 44,
+    "screenshot": "工作台角标.png"
+  },
+  "contextReadAfterCompletion": {
+    "read_ms": 60,
+    "completed": 9,
+    "total": 9,
+    "pendingAnnotations": 0,
+    "resolvedAnnotations": 1
+  },
+  "architectureReview": {
+    "passed": true,
+    "runId": 5,
+    "projectId": 4,
+    "rounds": 3,
+    "completedGoals": 9,
+    "totalGoals": 9,
+    "report": "deliverables/architecture-review-r5-v1/架构评估与优化.md",
+    "verification": "deliverables/architecture-review-r5-v1/验证记录.json"
+  }
+}

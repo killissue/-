@@ -1,0 +1,209 @@
+accessibility/accessibility	accessibility	Accessibility Coding Guidelines	This guide provides actionable DOs and DON'Ts
+accessibility/accessible-error-announcement	accessibility	Accessible Error Announcement	Standard HTML5 validation provides visual fee
+accessibility/accessible-generated-content	accessibility	Accessible generated content	**ONLY** use the alt text argument when the t
+accessibility/respect-os-text-scale	accessibility	Respect Operating System Text Scale	Users with visual impairments often configure
+built-in-ai/language-detection	built-in-ai	Language Detection	The **Language Detector API** is a client-sid
+built-in-ai/language-model	built-in-ai	Language Model	The Prompt API allows developers to run natur
+built-in-ai/prompt-api	built-in-ai	Language Model	The Prompt API allows developers to run natur
+built-in-ai/summarizer	built-in-ai	Summarizer	The **Summarizer API** allows web developers 
+built-in-ai/translator	built-in-ai	Translator	The **Translator API** allows developers to p
+css/animate-to-intrinsic-sizes	css	Animate to Intrinsic Sizes	Animating elements to dynamic sizes like `blo
+css/atrule-support-conditionals	css	Conditionally Apply CSS Based on At-Rule Support	Use `@supports at-rule(@<at-rule name>) {…}` 
+css/calculate-with-intrinsic-sizes	css	Calculate With Intrinsic Sizes	`calc-size()` is a CSS function for performin
+css/child-state-based-styling	css	Child State Based Styling	Historically, CSS selectors could only traver
+css/content-based-styling	css	Content Based Styling	Historically, applying different layouts to a
+css/css-layout	css	CSS Layouts and Responsive Design	1. [1 Fundamentals](#1-fundamentals)
+css/css	css	CSS: Modern Architecture	These guidelines provide a high-density refer
+css/design-token-reactivity	css	Design Token Reactivity	Often an author will need to make contextual 
+css/dynamic-sibling-styling	css	Styling siblings based on count and index	Historically, applying unique styles to each 
+css/fluid-scaling	css	Fluid Scaling	Fluid scaling allows components to adjust the
+css/individual-transform-properties	css	Individual Transform Properties	The `transform` property allows you to apply 
+css/overflow-clipping-control	css	Overflow Clipping Control	While `overflow: hidden` is a "blunt instrume
+css/reduce-style-repetition	css	Reduce Style Repetition with CSS Functions	Maintaining large stylesheets often leads to 
+css/responsive-design	css	Responsive design	For the layout mechanics behind responsive UI
+css/selector-atrule-combinations	css	Selector & @-rule Combinations	We often need to combine filtering criteria o
+css/size-aware-styling	css	Size Aware Styling	Size-aware styling allows components to chang
+css/style-parent-with-has	css	Style a Form Group When a Field Is Invalid with :has()	Often, an error state requires styling elemen
+css/usage-aware-component-variations	css	Semantic Component Adaptation	Use style queries (`@container style()`) to t
+forms/animated-select-picker	forms	Animated Select Picker	The customizable select API offers a declarat
+forms/autofill-address-form	forms	Build an address form that follows best practice	Create a form that makes it as easy as possib
+forms/autofill-highlight-inputs	forms	Customize the styling of autofilled form fields	Use the CSS `:autofill` pseudo-class to repla
+forms/autofill-payment-form	forms	Build a payment form that follows best practice	Payment forms are the single most critical pa
+forms/autofill-sign-in-form	forms	Build a sign-in form that follows best practice	Use cross-platform browser features to build 
+forms/autofill-sign-up-form	forms	Build a sign-up form that follows best practice	Use cross-platform browser features to build 
+forms/brand-consistent-forms	forms	Brand-Consistent Forms	Customizing standard HTML form elements like 
+forms/branded-select-styling	forms	Branded Select Styling	The customizable select API offers a declarat
+forms/custom-select-picker-layouts	forms	Custom Select Picker Layouts	The CSS property `appearance: base-select` un
+forms/form-fields-automatically-fit-contents	forms	Form Fields Automatically Fit Contents	By default, form controls like `<input>`, `<t
+forms/forms	forms	Forms	```html
+forms/ime-safe-enter-submit	forms	IME-safe enter-to-submit	Many chat interfaces submit their message whe
+forms/required-field-feedback	forms	Required Field Feedback	Marking required fields with an error state i
+forms/rich-media-picker	forms	Rich Media Picker (Customizable Select)	The native `<select>` element was historicall
+forms/select-menu-interaction	forms	Select Menu Interaction	For mandatory dropdowns (e.g., "Choose a Coun
+forms/slider	forms	Brand-Consistent Range Slider	Use a labeled `<input type="range">` rather t
+forms/sms-otp-form	forms	SMS OTP form verification	Delivering a one-time passcode (OTP) via SMS 
+forms/switch	forms	Build Accessible Switch Controls	Use the HTML `switch` attribute on `<input ty
+forms/validate-input-after-interaction	forms	Validate Input After Interaction	Displaying validation errors the moment a use
+html/accessible-web-components	html	Accessible Web Components	A shadow boundary changes how semantics and A
+html/custom-elements	html	Custom Elements	A custom element is a class registered agains
+html/form-associated-custom-elements	html	Form-Associated Custom Elements	Do not fall back to a hidden `<input>` to sur
+html/html	html	HTML	1. Fundamental Semantics and Validation
+html/prerendering-custom-elements	html	Pre-rendering custom elements	Pre-rendering means shipping a custom element
+html/shadow-dom	html	Shadow DOM, Templates & Slots	A shadow root is an encapsulated DOM subtree 
+html/styling-web-components	html	Styling Web Components	Shadow DOM is a style boundary: page rules do
+html/web-components	html	Web Components Orientation	Web Components are Custom Elements, Shadow DO
+js/calculate-event-differentials	js	Calculating Event Differentials and Formatting Durations with Temporal	Calculating the time elapsed or remaining bet
+js/capture-location-agnostic-data	js	Capturing Location-Agnostic Data and Partial Dates with Temporal	Recording chronological data that should rema
+js/coordinate-global-events	js	Coordinating Global Events with Temporal	Scheduling events across different time zones
+js/sort-high-precision-timestamps	js	Sorting High-Precision Timestamps with Temporal.Instant	Log viewers, audit timelines, and telemetry U
+js/support-global-calendar-systems	js	Supporting Global Calendar Systems with Temporal	The traditional JavaScript `Date` object is b
+performance/batch-analytics-events	performance	Debounce and batch multiple analytics events	Most analytics, telemetry, and Core Web Vital
+performance/break-up-long-tasks	performance	Break Up Long Tasks	Heavy computations or long loops can block th
+performance/calculate-total-foreground-time	performance	Calculate total foreground time	This guide details how to accurately calculat
+performance/conditional-async-dependencies	performance	Conditional Async Dependencies	Top-level `await` allows modules to act as as
+performance/defer-rendering-heavy-content	performance	Defer rendering heavy content	Web pages with extensive content—such as infi
+performance/defer-work-until-scroll-ends	performance	Defer Work Until Scroll Ends	Scrolling on the web should be smooth and res
+performance/deliver-optimized-decorative-images	performance	Deliver Optimized Decorative Images	Delivering optimized decorative images via CS
+performance/deprioritize-background-fetches	performance	Deprioritize background fetches	When a page performs multiple simultaneous ne
+performance/detect-initial-visibility-state	performance	Detect Initial Visibility State	Determining if a page was initially loaded in
+performance/efficient-background-processing	performance	Efficient Background Processing	Pause heavy background tasks when a component
+performance/faster-spa-view-transitions	performance	Faster SPA View Transitions via State Caching	Enable instant navigation between views in a 
+performance/flicker-free-client-side-ab-testing	performance	Flicker-Free Client-Side A/B Testing	Client-side A/B testing tools work by loading
+performance/full-session-analytics	performance	Reliably measure full-session analytics and telemetry	To reliably track analytics, Core Web Vitals,
+performance/identify-heavy-scripts	performance	Identify heavy-running JavaScript	Heavy-running JavaScript can have a detriment
+performance/identify-inp-causes	performance	Identify causes of poor INP	Poor responsiveness to interactions leads to 
+performance/improve-next-page-load-performance	performance	Improve next page load performance	One of the most effective ways to improve pag
+performance/interaction-paint-timing	performance	Measure interaction and soft-navigation paint timing	Standard paint and responsiveness metrics lea
+performance/interactions-in-complex-layouts	performance	Optimizing Interactions in Complex Layouts	Maintain high frame rates (60FPS) and elimina
+performance/lazy-load-video-and-audio	performance	Lazy load video and audio	Media elements (`<video>` and `<audio>`) and 
+performance/optimize-image-priority	performance	Optimize image priority	Browsers use heuristics to assign loading pri
+performance/optimize-preload-priority	performance	Optimize preload priority	Preloading resources with `<link rel="preload
+performance/optimize-script-priority	performance	Optimize script priority	Browsers assign default priorities to scripts
+performance/out-of-order-html-streaming	performance	Out-of-Order (OOO) HTML Streaming	Out-of-Order (OOO) HTML Streaming (also known
+performance/performance	performance	Performance	The Critical Rendering Path dictates how quic
+performance/resolution-optimized-pseudo-elements	performance	Resolution Optimized Pseudo Elements	Using resolution-optimized images in CSS pseu
+performance/schedule-tasks-by-priority	performance	Schedule Tasks By Priority	When building complex web applications, tasks
+privacy/privacy	privacy	Web Privacy Guidelines for Developers	Web application developers must treat privacy
+pwa/install-web-app	pwa	Installing web applications	Use the Web Install API to give users an expl
+pwa/migrate-web-app-origin	pwa	Migrating the Origin of an Installed Web App	Transferring an installed web app (PWA) to a 
+security/client-side-encryption	security	Encrypt data client-side with WebCrypto	Use the Web Cryptography API (`crypto.subtle`
+security/digital-signatures	security	Sign and verify data with WebCrypto	Use the Web Cryptography API (`crypto.subtle`
+security/local-network-access	security	Local Network Access	When a web application served from a `public`
+security/passkey-authentication	security	Passkey Authentication	This guide details how to implement returning
+security/passkey-conditional-create	security	Passkey Conditional Create (Post-Login Promotion)	This guide details how to automatically and s
+security/passkey-management	security	Passkey Management	This guide details how to enable users to vie
+security/passkey-reauthentication	security	Passkey Reauthentication	This delta-focused guide details how to imple
+security/passkey-registration	security	Passkey Registration	This guide details how to enable users to reg
+security/passkeys	security	Passkeys Orientation	This guide provides high-density, action-orie
+security/quick-sign-ins	security	Quick sign-ins with immediate UI mode	Navigating an unauthenticated user to a dedic
+security/restrict-outbound-connections	security	Restrict outbound network connections with Connection Allowlists	The `Connection-Allowlist` HTTP response head
+security/sanitize-untrusted-html	security	Sanitizing Untrusted HTML	Safely displaying user-generated HTML is a co
+security/secure-external-subresources	security	Secure external subresources with Subresource Integrity, CORS, and Referrer Policy	When loading scripts, stylesheets, fonts, or 
+security/security	security	Web Security	Guidelines for implementing preventative secu
+security/trusted-types	security	Prevent DOM-based XSS attacks with Trusted Types	Trusted Types is a security feature that help
+security/validate-origins	security	Compare and validate web origins and sites	While comparing `event.origin` against a fixe
+security/verify-email-ownership	security	Verify email address ownership	When collecting an email address during sign-
+ui-atoms/carousel-slide-effects	ui-atoms	Build Carousel Slide Effects	Carousel slide effects are a great way to add
+ui-atoms/component-specific-light-dark-theme	ui-atoms	Component-specific light/dark themes	While more commonly set on the root, the `col
+ui-atoms/icons	ui-atoms	Using and managing icons	Icon storage and rendering are separate choic
+ui-atoms/position-aware-tooltips	ui-atoms	Position Aware Tooltips	When building tooltips or popovers with CSS A
+ui-atoms/pull-to-reveal	ui-atoms	Pull to Reveal	"Pull to reveal" is a UI pattern where conten
+ui-atoms/responsive-table	ui-atoms	Responsive tables	Large data tables often become unreadable on 
+ui-atoms/scroll-position-aware-elements	ui-atoms	Scroll Position Aware Elements	Improve the user experience of floating butto
+ui-atoms/scroll-progress-indicator	ui-atoms	Build a Scroll Progress Indicator	A scroll progress indicator is a common user 
+ui-atoms/scrollability-affordance-hints	ui-atoms	Scrollability Affordance Hints	Scrollability hints show users that a region 
+ui-atoms/shrinking-header-on-scroll	ui-atoms	Shrinking header on scroll	A shrinking header on scroll is a common UI p
+ui-atoms/single-line-overflow	ui-atoms	Single-line text overflow	Text that has to stay on one line (tab and ch
+ui-atoms/state-aware-sticky-headers	ui-atoms	State-Aware Sticky Headers	Sticky headers are a common UI pattern, but t
+ui-atoms/viewport-aware-dropdowns	ui-atoms	Viewport-Aware Dropdowns	A revealed action panel or popover button gro
+ui-behaviors/2d-panning	ui-behaviors	Two-Dimensional Panning	When a user scrolls a two-dimensional scroll 
+ui-behaviors/anchor-positioning-tab-underline	ui-behaviors	Anchor Positioning Tab Underline	In a tab menu, provide a visual indicator sho
+ui-behaviors/animate-element-entry-exit	ui-behaviors	Animate Element Entry and Exit	In the past, CSS transitions could not animat
+ui-behaviors/animate-to-from-top-layer	ui-behaviors	Animate Elements To and From Top Layer	Elements that render in the "top layer" (like
+ui-behaviors/carousel-snap-highlights	ui-behaviors	Carousel Snap Highlights	Scroll-state container queries allow you to s
+ui-behaviors/consistent-cross-document-transitions	ui-behaviors	Consistent Cross-Document Transitions	Cross-document view transitions animate eleme
+ui-behaviors/cross-document-transitions	ui-behaviors	Cross-Document Transitions	Cross-document view transitions allow you to 
+ui-behaviors/custom-button-actions	ui-behaviors	Custom Button Actions	The Invoker Commands API allows buttons to tr
+ui-behaviors/declarative-dialog-popover-control	ui-behaviors	Declarative Dialog and Popover Control	Use the Invoker Commands API to toggle the vi
+ui-behaviors/directional-navigation-transitions	ui-behaviors	Directional Navigation Transitions	Single Page Applications (SPAs) provide the a
+ui-behaviors/drag-and-drop	ui-behaviors	Rearrange Items with Drag and Drop	Add reordering to an existing list or row, ve
+ui-behaviors/drag	ui-behaviors	Build a Draggable Element	Add dragging to an existing floating element 
+ui-behaviors/dynamic-sibling-animations	ui-behaviors	Creating a stagger animation	Stagger animations provide an interesting eff
+ui-behaviors/dynamic-sort	ui-behaviors	Handling dynamic user-triggered changes to sort order	Use this pattern when a user action reorders 
+ui-behaviors/group-element-transitions	ui-behaviors	Smoothly rearrange cards, lists, and groups of elements on add, remove, or reorder	As items are added or removed from a list, or
+ui-behaviors/highlight-text-ranges	ui-behaviors	Highlight Text Ranges	The CSS Custom Highlight API lets you style a
+ui-behaviors/interactive-content-reveal	ui-behaviors	Interactive Content Reveal	Add performant, interactive reveal effects to
+ui-behaviors/interest-triggered-action-previews	ui-behaviors	Interest Triggered Action Previews	It can be beneficial to provide users a previ
+ui-behaviors/interest-triggered-tooltips	ui-behaviors	Show a tooltip when hovering	Users expect to see additional related inform
+ui-behaviors/light-dismiss-a-dialog	ui-behaviors	Light-Dismiss a Dialog	Modern modal dialogs often support "light-dis
+ui-behaviors/motion	ui-behaviors	Motion	```css
+ui-behaviors/move-dom-element-without-losing-state	ui-behaviors	Move DOM Element Without Losing State	When reparenting DOM elements using tradition
+ui-behaviors/parallax-scroll-effects	ui-behaviors	Build a Parallax Effect on Scroll	A parallax effect on scroll is a visual techn
+ui-behaviors/persistent-top-layer-ui	ui-behaviors	Persistent Top Layer UI	When moving an open `<dialog>`, `popover`, or
+ui-behaviors/physics-based-easing	ui-behaviors	Physics Based Easing	Traditional CSS easing functions like `ease-i
+ui-behaviors/platform-controls-dismiss-dialog	ui-behaviors	Platform Controls Dismiss Dialog	When a modal dialog is open, users expect to 
+ui-behaviors/prevent-page-scroll-under-modal-dialog	ui-behaviors	Prevent the Page Underneath a Modal Dialog from Scrolling	When a `<dialog>` element is opened as a moda
+ui-behaviors/same-document-transitions	ui-behaviors	Same Document Transitions	Web sites often provide multiple views of an 
+ui-behaviors/scoped-component-transitions	ui-behaviors	Scoped Component Transitions	Starting a view transition with `document.sta
+ui-behaviors/scroll-completion-effects	ui-behaviors	Triggering Effects After Programmatic Scrolling Completes	When programmatically scrolling to a section 
+ui-behaviors/scroll-entry-exit-effects	ui-behaviors	Add entry and exit effects to elements as they enter or exit the scrollport	Entry and exit effects are animations that ar
+ui-behaviors/scroll-snap-realtime-feedback	ui-behaviors	Scroll Snap Real-Time Feedback	Users expect immediate visual feedback when i
+ui-behaviors/scroll-snap-state-sync	ui-behaviors	Scroll Snap State Sync	Synchronizing UI state with a scrollable cont
+ui-behaviors/scroll-target-on-load	ui-behaviors	Set a scroll target for the initial render	The CSS property `scroll-initial-target` offe
+ui-behaviors/scrollytelling	ui-behaviors	Scrollytelling	Scrollytelling is a popular technique used to
+ui-behaviors/search-hidden-content	ui-behaviors	Search hidden content	Web interfaces often hide content from view t
+ui-behaviors/sortable-table	ui-behaviors	Sortable Table	Use this pattern to let users sort a data tab
+ui-behaviors/spatial-navigation	ui-behaviors	Spatial Navigation (Directional Keypad Focus)	Directional focus navigation (using arrow key
+ui-behaviors/swipe-to-remove	ui-behaviors	Swipe to remove	Swipe-to-remove patterns are common in mobile
+ui-behaviors/swipe-to-reveal	ui-behaviors	Swipe to reveal	Swipe-to-reveal patterns let users slide a fo
+ui-components/accordion	ui-components	Accordion	Build accordions from a set of adjacent `deta
+ui-components/app-menus	ui-components	Build an application menu bar	An application menu bar (File, Edit, View, He
+ui-components/breadcrumbs	ui-components	Build breadcrumbs	Breadcrumbs show where the user is in a site 
+ui-components/card	ui-components	Build a Card	A card groups one related piece of content or
+ui-components/carousel	ui-components	Build a carousel	Build a carousel for a finite set of related 
+ui-components/checkbox	ui-components	Styling Checkboxes	Use semantic, accessible HTML with each check
+ui-components/copy-button	ui-components	Copy button	Build a button that copies the text of anothe
+ui-components/dark-mode-toggle	ui-components	Dark mode toggles	A dark mode toggle lets users override the sy
+ui-components/dialog	ui-components	Dialog	Use the native `<dialog>` element for modal a
+ui-components/hovercard	ui-components	Build an interactive hovercard	Hovercards provide an interactive preview of 
+ui-components/menu	ui-components	Build a popup menu	This guide covers one popup menu: a list of c
+ui-components/navbar	ui-components	Responsive Site Navigation	Build a site navigation bar that uses one sem
+ui-components/navigation-drawer	ui-components	Navigation Drawer	A navigation drawer is a panel that slides in
+ui-components/persistent-app-tours	ui-components	Creating Persistent App Tours	Onboarding tours require overlays that persis
+ui-components/persistent-toast-notifications	ui-components	Creating Toast Notifications	Toast notifications are transient status mess
+ui-components/progress-ring	ui-components	Progress ring	A progress ring (or circular progress bar) pr
+ui-components/progress	ui-components	Build a Styled Progress Bar	The `<progress>` element is the semantic way 
+ui-components/scrollspy	ui-components	Build a Scrollspy Navigation	A scrollspy navigation is a common UI pattern
+ui-components/spinner	ui-components	Loading spinner	A loading spinner (or activity indicator) inf
+ui-components/stack-drill-down	ui-components	Stack Drill Down	A stack drill-down is a hierarchical navigati
+ui-components/tabs	ui-components	Tabbed interfaces	Instead of manually implementing a roving tab
+ui-components/toolbar	ui-components	Build a toolbar	A toolbar groups related controls (formatting
+user-experience/content-first-noise-reduction	user-experience	Maximize content and reduce noise	Users come for the content. Keep the page fra
+user-experience/form-factor-adaptation	user-experience	Adapt to the form factor	The same interface runs on phones, laptops, a
+user-experience/natural-interactions	user-experience	Implement natural interactions	Interfaces feel natural when every input gets
+visual-design/adapt-scrollbar-to-contrast-preferences	visual-design	Adapt scrollbar to high-contrast preferences	Users who enable high-contrast modes in their
+visual-design/apply-webgl-shaders	visual-design	Apply WebGL shaders to HTML content	WebGL shaders provide powerful GPU-accelerate
+visual-design/browser-ui-theming	visual-design	Theming browser-generated UI	Most browser-generated UI can be customized t
+visual-design/color	visual-design	Color	**Don't use color alone to indicate the prese
+visual-design/complex-shapes	visual-design	Complex Shapes	To clip elements to complex, free-form shapes
+visual-design/contrast-color	visual-design	Ensure text readability with dynamic background colors	When building reusable UI components (like ba
+visual-design/custom-text-decorations	visual-design	Custom text decorations	Use the native `text-decoration` properties t
+visual-design/customize-scrollbar-color-and-thickness	visual-design	Customize the color or thickness of a scrollbar	You can customize the appearance of scrollbar
+visual-design/dark-mode	visual-design	Dark mode	The `color-scheme` property indicates which c
+visual-design/equal-width-text-lines	visual-design	Equal-Width Text Lines	Poster-style lockups where each line is scale
+visual-design/export-html-media-from-canvas	visual-design	Export HTML content from canvas	Web applications frequently need to capture a
+visual-design/expose-canvas-content-to-browser-features	visual-design	Expose canvas content to browser features	Regular `<canvas>` content is not exposed to 
+visual-design/improve-text-layout-and-legibility	visual-design	Improve Text Layout and Legibility	The layout of text, particularly at the ends 
+visual-design/interactive-content-in-3d-scenes	visual-design	Enable interactive HTML content in 3D scenes	The HTML-in-Canvas API allows rendering real 
+visual-design/precise-text-alignment	visual-design	Precise Text Alignment	Browsers automatically add extra whitespace a
+visual-design/shaped-cutouts	visual-design	Shaped Cutouts	CSS Masking allows you to clip an element to 
+visual-design/soft-edge-content-fade	visual-design	Soft Edge Content Fade	To apply a transparency gradient to the edges
+visual-design/typography	visual-design	Typography	```css
+visual-design/visual-effects	visual-design	Visual effects	```css
+visual-design/visually-stable-font-fallbacks	visual-design	Visually Stable Font Fallbacks	When web fonts load, they often replace a fal
+visual-design/visually-stable-mixed-fonts	visual-design	Visually Stable Mixed Fonts	When mixing different font families, for inst
+visual-design/visually-texture-content	visual-design	Visually Texture Content	To apply realistic weathering or texture patt
+wasm/cpp-on-the-web	wasm	Compiling C and C++ to WebAssembly with Emscripten	Use Emscripten (`emcc` and `em++`) to compile
+webmcp/agentic-forms	webmcp	Agentic Forms	The Declarative API transforms standard HTML 
+webmcp/agentic-javascript-tools	webmcp	Agentic JavaScript Tools	The Imperative API uses `document.modelContex
+webmcp/webmcp	webmcp	WebMCP	WebMCP is a browser-native JavaScript API tha

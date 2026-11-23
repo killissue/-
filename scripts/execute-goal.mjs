@@ -1,0 +1,61 @@
+// Run one concrete operation and report its real outcome to the goal tree.
+// Usage: node scripts/execute-goal.mjs <JSON specification>
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { z } from "zod";
+import { protectRenderCommand } from "./render-command.mjs";
+import { lciTool } from "../shared/lci-event.mjs";
+import { traceLciTool } from "./lci-trace.mjs";
+const spec = z.object({
+  run_id: z.number().int().positive(), key: z.string().min(1),
+  tool: z.string().min(1), note: z.string().min(1), result: z.string().min(1),
+  cwd: z.string().min(1), command: z.array(z.string()).min(1),
+  evidence_file: z.string().optional(), evidence: z.string().default(""),
+  diagnostic: lciTool.omit({ source: true, timing: true }).optional(),
+}).parse(JSON.parse(readFileSync(resolve(process.argv[2] || ""), "utf8")));
+const protectedCommand = protectRenderCommand(spec);
+const base = new URL(process.env.DIRECTOR_URL || "http://127.0.0.1:18735");
+if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal updates require the local Director Desk");
+async function sendUpdate(status, note) {
+  const response = await fetch(new URL("/actions", base), {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.ok) throw new Error(payload.error || "Goal update failed");
+}
+let reports = Promise.resolve();
+function update(status, note) {
+  // Drain any in-flight heartbeat before the final state, including after a failed request.
+  const request = reports.catch(() => {}).then(() => sendUpdate(status, note));
+  reports = request;
+  return request;
+}
+await update("running", spec.note);
+const trace = spec.diagnostic ? traceLciTool(spec.run_id, { ...spec.diagnostic, timing: "adapter" }, base.href) : undefined;
+let errorCode = "process_start";
+let traced = false;
+const heartbeat = setInterval(() => { void update("running", spec.note).catch(error => process.stderr.write(`Goal heartbeat: ${error.message}\n`)); }, 30000);
+try {
+  const result = await new Promise((done, reject) => {
+    const child = spawn(protectedCommand[0], protectedCommand.slice(1), { cwd: resolve(spec.cwd), stdio: "inherit", windowsHide: true, shell: false });
+    child.on("error", reject);
+    child.on("exit", (code, signal) => done({ code, signal }));
+  });
+  clearInterval(heartbeat);
+  errorCode = "process_exit";
+  if (result.code !== 0) throw new Error(`操作退出：${result.signal || result.code}`);
+  errorCode = "missing_output";
+  if (spec.evidence_file && !existsSync(resolve(spec.cwd, spec.evidence_file))) throw new Error("操作结束，但预期产物文件不存在");
+  await trace?.("success");
+  traced = true;
+  await update("completed", spec.result);
+  process.stdout.write(`Goal completed: ${spec.key}\n`);
+} catch (error) {
+  clearInterval(heartbeat);
+  if (!traced) await trace?.("failed", { error_code: errorCode });
+  await update("failed", `${spec.note}；${error.message}`).catch(() => {});
+  throw error;
+}

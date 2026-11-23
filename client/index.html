@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>try { var scheme = localStorage.getItem("director.color-scheme"); if (scheme === "dark" || scheme === "light") document.querySelector('meta[name="color-scheme"]').content = scheme; } catch (_) {}</script>
+    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
+         lives outside the space's routes and fails auth. -->
+    <link rel="icon" href="/icon.webp" />
+    <title>导演台 Creative Harness</title>
+    <script src="./src/main.tsx" type="module"></script>
+  </head>
+  <body>
+    <div
+      data-director-root=""
+    ></div>
+  </body>
+</html>

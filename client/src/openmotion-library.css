@@ -1,0 +1,131 @@
+.motion-resource-library {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding-block: .5rem 1rem;
+}
+
+.motion-resource-heading,
+.motion-resource-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+}
+
+.motion-resource-heading {
+  justify-content: space-between;
+}
+
+.motion-resource-heading h2 {
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+  font-weight: 700;
+}
+
+.motion-resource-heading p,
+.motion-resource-meta {
+  font-size: .875rem;
+  color: var(--dim);
+}
+
+.motion-resource-heading a {
+  color: var(--accent);
+}
+
+.motion-resource-filter,
+.motion-resource-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: .75rem;
+}
+
+.motion-resource-field {
+  display: grid;
+  gap: .3rem;
+  color: var(--dim);
+  font-size: .875rem;
+}
+
+.motion-resource-library :is(input, select, textarea) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 3rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.motion-resource-results {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  list-style: none;
+  align-items: start;
+}
+
+.motion-resource-card {
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.motion-resource-card summary {
+  padding: .8rem .85rem;
+  cursor: pointer;
+}
+
+.motion-resource-summary {
+  display: inline-grid;
+  max-inline-size: calc(100% - 1.4rem);
+  vertical-align: middle;
+}
+
+.motion-resource-title {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.motion-resource-content {
+  display: grid;
+  gap: .65rem;
+  padding: .85rem;
+  border-block-start: 1px solid var(--border);
+  font-size: .875rem;
+  line-height: 1.6;
+}
+
+.motion-resource-content :is(img, video) {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border-radius: .45rem;
+  background: var(--surface2);
+}
+
+.motion-resource-content dl div {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: .4rem;
+  margin-block: .2rem;
+}
+
+.motion-resource-content dt {
+  color: var(--dim);
+}
+
+.motion-resource-content [role="status"]:empty {
+  display: none;
+}
+
+.motion-resource-links .motion-resource-create {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.motion-resource-library :is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

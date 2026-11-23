@@ -1,0 +1,36 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/music-beats",
+  "kind": "algorithm",
+  "name": "音乐节拍分析",
+  "version": "0.1.0",
+  "description": "从本地音频提取节拍时间，供段落节拍候选和动效对齐使用。实现见 server/src/music-analysis.ts 与 integrations/librosa/analyze.py。",
+  "source": {
+    "origin": "librosa",
+    "url": "https://librosa.org",
+    "license": "ISC",
+    "attribution": "librosa 开发团队"
+  },
+  "tags": [
+    "音乐",
+    "节奏",
+    "动效"
+  ],
+  "triggers": [
+    "节拍",
+    "卡点",
+    "beat"
+  ],
+  "runtime": {
+    "type": "python",
+    "entry": "integrations/librosa/analyze.py",
+    "requires": [
+      "librosa"
+    ]
+  },
+  "checks": [
+    "节拍时间单调递增",
+    "节拍时间不超出音频时长"
+  ],
+  "status": "candidate"
+}

@@ -1,0 +1,657 @@
+{
+  "format": "director-action-contract@1",
+  "count": 108,
+  "names": [
+    "acceptRunBatch",
+    "activateRunPool",
+    "addAnnotationComment",
+    "addComparisonScene",
+    "addReceipt",
+    "addRunBatch",
+    "analyzeCollectionMotion",
+    "applyDesignSpace",
+    "buildTaskPack",
+    "claimRun",
+    "clearLogs",
+    "collectReviewMedia",
+    "collectSketchShapes",
+    "completeRun",
+    "createAnnotation",
+    "createColorScheme",
+    "createComparison",
+    "createProject",
+    "createReview",
+    "createRun",
+    "createTextReviewNote",
+    "deleteCapability",
+    "deleteColorScheme",
+    "deleteComparison",
+    "deleteLesson",
+    "deleteProject",
+    "deleteReceipt",
+    "deleteRecipe3d",
+    "deleteReview",
+    "deleteRun",
+    "deleteScene",
+    "exportAll",
+    "exportLogs",
+    "failRun",
+    "getCollection",
+    "getCollectionMotion",
+    "getComparison",
+    "getDesignCandidateContext",
+    "getDesignContracts",
+    "getDesignScriptComparison",
+    "getDesignSpace",
+    "getIndex",
+    "getLciDiagnostics",
+    "getLesson",
+    "getMusicAnalysis",
+    "getPreferences",
+    "getProject",
+    "getProjectTextReview",
+    "getProjectVersion",
+    "getReviewInbox",
+    "getRunBrief",
+    "getRunRevisionPlan",
+    "getSketchRenderRequest",
+    "importAll",
+    "importColorScheme",
+    "importRecipeEvidence",
+    "listAnnotations",
+    "listCapabilities",
+    "listCollections",
+    "listColorSchemes",
+    "listComparisons",
+    "listDesignRevisions",
+    "listDesignSources",
+    "listDesignSystems",
+    "listGuides",
+    "listLessons",
+    "listLogs",
+    "listProjectAddresses",
+    "listProjects",
+    "listReceipts",
+    "listRecipes3d",
+    "listReviews",
+    "listRuns",
+    "listScenes",
+    "listSketchRenders",
+    "planRunSteps",
+    "probeCollectionMotion",
+    "queueSketchRender",
+    "recommendGuides",
+    "recordBatchChecks",
+    "recordLciEvents",
+    "recordRunDecision",
+    "recordRunPoolResult",
+    "removeCollection",
+    "removeComparisonScene",
+    "resetPreferences",
+    "resolveMoment",
+    "restoreVersion",
+    "saveVersion",
+    "searchLessons",
+    "seedPresets",
+    "setAnnotationStatus",
+    "setLessonStatus",
+    "setLogCap",
+    "setProjectDesignSystem",
+    "setProjectFormats",
+    "setProjectFps",
+    "startRun",
+    "updateAnnotationRequirement",
+    "updateCollection",
+    "updatePreferences",
+    "updateProject",
+    "updateRunStep",
+    "updateTextReviewNote",
+    "upsertCapability",
+    "upsertLesson",
+    "upsertRecipe3d",
+    "upsertScene"
+  ],
+  "actions": {
+    "acceptRunBatch": {
+      "description": "8b6809d5c20c96e4",
+      "request": "53045026cf0ca699",
+      "response": "8b28b9832db90dc6"
+    },
+    "activateRunPool": {
+      "description": "76809a1d727207c6",
+      "request": "9d204b3229304e57",
+      "response": "801d0ac3b6829f5f"
+    },
+    "addAnnotationComment": {
+      "description": "d17660908dfcc64d",
+      "request": "0d6592502fc67ad4",
+      "response": "d8c2e2c0470e622a"
+    },
+    "addComparisonScene": {
+      "description": "7f2caa936e2a8ab8",
+      "request": "8094784d09d91529",
+      "response": "a3f738574aca0b93"
+    },
+    "addReceipt": {
+      "description": "f625e18e375fabfa",
+      "request": "e59ccc45dedc3b54",
+      "response": "d8c2e2c0470e622a"
+    },
+    "addRunBatch": {
+      "description": "4a0ba4a5e63c2b81",
+      "request": "234c364fdc001718",
+      "response": "43899abc238344f1"
+    },
+    "analyzeCollectionMotion": {
+      "description": "52f4b4bb87a49958",
+      "request": "4d554305e3e907c6",
+      "response": "1c5f17c4e160bd60"
+    },
+    "applyDesignSpace": {
+      "description": "5113d262ab18252a",
+      "request": "f5253ccc7583f69a",
+      "response": "920e8ec044d9ea6c"
+    },
+    "buildTaskPack": {
+      "description": "6c18d3516381abdd",
+      "request": "2f136986a4647305",
+      "response": "fa00fd8fbcbe488a"
+    },
+    "claimRun": {
+      "description": "6b29052ec8905c19",
+      "request": "7d92d96c6123d1fc",
+      "response": "8b28b9832db90dc6"
+    },
+    "clearLogs": {
+      "description": "0f20425c373558e7",
+      "request": "b5ceb7c3c697ea95",
+      "response": "8b28b9832db90dc6"
+    },
+    "collectReviewMedia": {
+      "description": "cedc129db56a3d37",
+      "request": "83bfdfd6b6906252",
+      "response": "604dbe3369dfb301"
+    },
+    "collectSketchShapes": {
+      "description": "df60de2a9e2fd693",
+      "request": "46f57e185c59b60e",
+      "response": "604dbe3369dfb301"
+    },
+    "completeRun": {
+      "description": "37fc1ae16539ebf7",
+      "request": "cb59138644373c09",
+      "response": "8b28b9832db90dc6"
+    },
+    "createAnnotation": {
+      "description": "e8a04dcb6c167e35",
+      "request": "f8b86bfa348003f0",
+      "response": "d8c2e2c0470e622a"
+    },
+    "createColorScheme": {
+      "description": "5ecf28a2e546e8f8",
+      "request": "25576d06d21b1af2",
+      "response": "379048b431e7213c"
+    },
+    "createComparison": {
+      "description": "d443aa3dc12d4f57",
+      "request": "796aa66343a1b151",
+      "response": "d8c2e2c0470e622a"
+    },
+    "createProject": {
+      "description": "f2a7a8b54dbbfa9f",
+      "request": "1529a9f255b920e6",
+      "response": "d8c2e2c0470e622a"
+    },
+    "createReview": {
+      "description": "e745cecb1109b43e",
+      "request": "c5a9e7befac198c3",
+      "response": "d8c2e2c0470e622a"
+    },
+    "createRun": {
+      "description": "04e1a76fdda2fa2e",
+      "request": "a8c55bffdf43ef7e",
+      "response": "d0cf6206deb0bf4a"
+    },
+    "createTextReviewNote": {
+      "description": "4f978cd2af307905",
+      "request": "27d95ac595df7a51",
+      "response": "e8869092460ee888"
+    },
+    "deleteCapability": {
+      "description": "f567a773a0a36d0a",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteColorScheme": {
+      "description": "771a5363ba956ba0",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteComparison": {
+      "description": "a77f2d43cd97dafe",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteLesson": {
+      "description": "78b40c6e7e17e806",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteProject": {
+      "description": "8c3e0ff517b27fe7",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteReceipt": {
+      "description": "96a05b66ecd3084f",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteRecipe3d": {
+      "description": "cd83f0625b90e6c1",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteReview": {
+      "description": "994ff812e7021cd8",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteRun": {
+      "description": "838ecf86bc753eb7",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "deleteScene": {
+      "description": "0718ec833a970585",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "exportAll": {
+      "description": "8b1b7b0ff462f8e3",
+      "request": "26ee05403615d0f4",
+      "response": "fa00fd8fbcbe488a"
+    },
+    "exportLogs": {
+      "description": "b38053a567593e39",
+      "request": "97ca014390c4a57c",
+      "response": "4beb953ea13ea002"
+    },
+    "failRun": {
+      "description": "8f3e9754b524b2c3",
+      "request": "edaf7589c7f9aea1",
+      "response": "8b28b9832db90dc6"
+    },
+    "getCollection": {
+      "description": "0e9b5185d471ef09",
+      "request": "58e750e168096864",
+      "response": "fc2534fc5c54fca7"
+    },
+    "getCollectionMotion": {
+      "description": "c006e800c866c90e",
+      "request": "58e750e168096864",
+      "response": "b7844c9267629f56"
+    },
+    "getComparison": {
+      "description": "28383a19726367cf",
+      "request": "ae6b0578397900d4",
+      "response": "dec2650e0daca329"
+    },
+    "getDesignCandidateContext": {
+      "description": "14469a4008c388b0",
+      "request": "5cc277bd0b033f83",
+      "response": "264dcd5a609a7515"
+    },
+    "getDesignContracts": {
+      "description": "cb34669bef818bbf",
+      "request": "2f136986a4647305",
+      "response": "fa00fd8fbcbe488a"
+    },
+    "getDesignScriptComparison": {
+      "description": "a6e4783689631125",
+      "request": "d81d9febf797c9fe",
+      "response": "d86325e919df50ac"
+    },
+    "getDesignSpace": {
+      "description": "2054ce9178ed7a2a",
+      "request": "2f136986a4647305",
+      "response": "920e8ec044d9ea6c"
+    },
+    "getIndex": {
+      "description": "6ad8635b4c698f74",
+      "request": "b5ceb7c3c697ea95",
+      "response": "dc88e24ef68a2865"
+    },
+    "getLciDiagnostics": {
+      "description": "913a499232e2c901",
+      "request": "a3daf783bf82b2bb",
+      "response": "6641a04cc45c66fa"
+    },
+    "getLesson": {
+      "description": "4a72f5e1b63a69b5",
+      "request": "ae6b0578397900d4",
+      "response": "9865640e37a328b0"
+    },
+    "getMusicAnalysis": {
+      "description": "daccfe0bcc875eb2",
+      "request": "5449e1dff4554aa3",
+      "response": "f15f24f54a9aafa7"
+    },
+    "getPreferences": {
+      "description": "f8f48fdb1cd1249c",
+      "request": "b5ceb7c3c697ea95",
+      "response": "ca1a1b3ab66ccdea"
+    },
+    "getProject": {
+      "description": "f61798e5779c9717",
+      "request": "5ed1853432d848fd",
+      "response": "010263798504904f"
+    },
+    "getProjectTextReview": {
+      "description": "fb316b490a2c7c80",
+      "request": "2f136986a4647305",
+      "response": "a761f49dd84956e3"
+    },
+    "getProjectVersion": {
+      "description": "d86c2cb3f169a17e",
+      "request": "3fd4e0c144dad3fa",
+      "response": "e8fa68b8cd7778d9"
+    },
+    "getReviewInbox": {
+      "description": "83ee8cd2c9329e39",
+      "request": "4dd9d02404e83f49",
+      "response": "7a8c240775bf8760"
+    },
+    "getRunBrief": {
+      "description": "85144a5fb886194f",
+      "request": "c3b1e6e4ff4d373f",
+      "response": "9165befd2ec4f7bd"
+    },
+    "getRunRevisionPlan": {
+      "description": "00442935fbe955e0",
+      "request": "38c078f1e183c33b",
+      "response": "17b83328ed177eb1"
+    },
+    "getSketchRenderRequest": {
+      "description": "5137b3bed63295d1",
+      "request": "567b192d6f2e4233",
+      "response": "bb4e97756994703e"
+    },
+    "importAll": {
+      "description": "e881448261448987",
+      "request": "5387519536eab526",
+      "response": "8b28b9832db90dc6"
+    },
+    "importColorScheme": {
+      "description": "cd340e5a967830df",
+      "request": "25576d06d21b1af2",
+      "response": "379048b431e7213c"
+    },
+    "importRecipeEvidence": {
+      "description": "614b76abf472fa03",
+      "request": "864c97a83c5bbdb1",
+      "response": "a373395b81117ea1"
+    },
+    "listAnnotations": {
+      "description": "b471a4598b94caa0",
+      "request": "932013654c50ab57",
+      "response": "23699e98d80b2c82"
+    },
+    "listCapabilities": {
+      "description": "4dccf9ff31b17ed6",
+      "request": "e245edc35e710616",
+      "response": "fbac23e72e3979c3"
+    },
+    "listCollections": {
+      "description": "3feb75e42410728f",
+      "request": "b9b570808fff629a",
+      "response": "ea8e4a1c27958808"
+    },
+    "listColorSchemes": {
+      "description": "c666c180a192cd5a",
+      "request": "2f136986a4647305",
+      "response": "70973841b1693c2a"
+    },
+    "listComparisons": {
+      "description": "fc4c8711266131f9",
+      "request": "b5ceb7c3c697ea95",
+      "response": "4b5868ef96ed62ed"
+    },
+    "listDesignRevisions": {
+      "description": "797e0e2b352066b3",
+      "request": "7a76130ee36cf49a",
+      "response": "9dbf3279c885e89e"
+    },
+    "listDesignSources": {
+      "description": "3a92f143429d0430",
+      "request": "690a8e71f21e4c8d",
+      "response": "ab2cfade06441509"
+    },
+    "listDesignSystems": {
+      "description": "af73762aa553947c",
+      "request": "e245edc35e710616",
+      "response": "c8718940cd2a8696"
+    },
+    "listGuides": {
+      "description": "de43c1a21c1bb7cd",
+      "request": "e245edc35e710616",
+      "response": "61f3ab08152cfa9b"
+    },
+    "listLessons": {
+      "description": "e0b2921743bfb83d",
+      "request": "7d83bdc1568e21cb",
+      "response": "27849f2d5b2dd976"
+    },
+    "listLogs": {
+      "description": "4edcea72fc3efcde",
+      "request": "5d33fb97c31c1a4f",
+      "response": "262150cde072f0b5"
+    },
+    "listProjectAddresses": {
+      "description": "a4bd01ce0fc485fa",
+      "request": "2f136986a4647305",
+      "response": "db94b5f9d62ee9de"
+    },
+    "listProjects": {
+      "description": "3639f363143fd985",
+      "request": "b5ceb7c3c697ea95",
+      "response": "be22208184d89a70"
+    },
+    "listReceipts": {
+      "description": "e6406e5b5b37e2a8",
+      "request": "42ac0d1fe94d4af3",
+      "response": "e2a119356e13e704"
+    },
+    "listRecipes3d": {
+      "description": "e01f18278a45b21e",
+      "request": "2f136986a4647305",
+      "response": "590d30bae1703ae3"
+    },
+    "listReviews": {
+      "description": "60972812faa53a65",
+      "request": "42ac0d1fe94d4af3",
+      "response": "ed6f17e23dfda1d7"
+    },
+    "listRuns": {
+      "description": "7db438b8b3b578bf",
+      "request": "7a08a215876852bd",
+      "response": "c79f0c965f283601"
+    },
+    "listScenes": {
+      "description": "114ed8fc1debce6a",
+      "request": "2f136986a4647305",
+      "response": "bc59b1f4245b1362"
+    },
+    "listSketchRenders": {
+      "description": "7e52d06d0ef0832f",
+      "request": "749daaec10db2613",
+      "response": "ba3ce8a278cc7425"
+    },
+    "planRunSteps": {
+      "description": "9d5fee43d6062852",
+      "request": "36ae690e02e5d9d5",
+      "response": "8b28b9832db90dc6"
+    },
+    "probeCollectionMotion": {
+      "description": "d0569262dab39fdd",
+      "request": "58e750e168096864",
+      "response": "9ca678475a9effed"
+    },
+    "queueSketchRender": {
+      "description": "2c1832fa97538d8f",
+      "request": "3655e11306b517b2",
+      "response": "cf69c94b17fbe5a6"
+    },
+    "recommendGuides": {
+      "description": "09515e856accde8c",
+      "request": "61b2eb1cbcc0524c",
+      "response": "4020e6860fddd645"
+    },
+    "recordBatchChecks": {
+      "description": "d9df258f8221d99e",
+      "request": "eceefbf50cc45f01",
+      "response": "8b28b9832db90dc6"
+    },
+    "recordLciEvents": {
+      "description": "4675f5505b49d401",
+      "request": "bcf4fc4630abd147",
+      "response": "5c9786c670ca88d3"
+    },
+    "recordRunDecision": {
+      "description": "ec6ee38abcb95e1c",
+      "request": "df4ee3c67bc3cb28",
+      "response": "8b28b9832db90dc6"
+    },
+    "recordRunPoolResult": {
+      "description": "1d5f908e54fd65aa",
+      "request": "c6797d56ef9f7304",
+      "response": "8b28b9832db90dc6"
+    },
+    "removeCollection": {
+      "description": "925d8ccab6eba9b9",
+      "request": "58e750e168096864",
+      "response": "0a48fc7fd2bac396"
+    },
+    "removeComparisonScene": {
+      "description": "1712face21f9b9e8",
+      "request": "debad47582425740",
+      "response": "8b28b9832db90dc6"
+    },
+    "resetPreferences": {
+      "description": "1a29a10c0375fc8b",
+      "request": "b5ceb7c3c697ea95",
+      "response": "ca1a1b3ab66ccdea"
+    },
+    "resolveMoment": {
+      "description": "2ca2be8e45b253ce",
+      "request": "c4d201e7d50d30d3",
+      "response": "70e9b87fea9d91bf"
+    },
+    "restoreVersion": {
+      "description": "4fd911fbc4fa0e21",
+      "request": "a5b3517bfaa355c9",
+      "response": "2b58e6140f60e8f3"
+    },
+    "saveVersion": {
+      "description": "a6fc55ae13cec95c",
+      "request": "8127d405a4a748f8",
+      "response": "2b58e6140f60e8f3"
+    },
+    "searchLessons": {
+      "description": "d732add815e221bf",
+      "request": "6b07678a4a5f9d78",
+      "response": "5d14bb23944d3ff7"
+    },
+    "seedPresets": {
+      "description": "f069981e04f12366",
+      "request": "b5ceb7c3c697ea95",
+      "response": "d860d7f6102bc793"
+    },
+    "setAnnotationStatus": {
+      "description": "d2cc8897bf50f8b7",
+      "request": "7b61fcdee598616f",
+      "response": "8b28b9832db90dc6"
+    },
+    "setLessonStatus": {
+      "description": "0525a489bf223077",
+      "request": "efe503b45c37f59d",
+      "response": "8b28b9832db90dc6"
+    },
+    "setLogCap": {
+      "description": "6ae373a7f88ac9ed",
+      "request": "85adf70bbff9d21e",
+      "response": "8b28b9832db90dc6"
+    },
+    "setProjectDesignSystem": {
+      "description": "4f0f1b1f44e85f62",
+      "request": "7a19b92befd50924",
+      "response": "8b28b9832db90dc6"
+    },
+    "setProjectFormats": {
+      "description": "4f940e01a8cd3e0d",
+      "request": "3e9b4591a8a42463",
+      "response": "8b28b9832db90dc6"
+    },
+    "setProjectFps": {
+      "description": "0737ffa33609e8f1",
+      "request": "eef5e9675a537460",
+      "response": "8b28b9832db90dc6"
+    },
+    "startRun": {
+      "description": "6539703b1b585d7d",
+      "request": "ae6b0578397900d4",
+      "response": "8b28b9832db90dc6"
+    },
+    "updateAnnotationRequirement": {
+      "description": "c43e4a6457685a27",
+      "request": "a6dd568982c3308c",
+      "response": "fead3b5e01963ecc"
+    },
+    "updateCollection": {
+      "description": "838b188483dbb552",
+      "request": "3d95918d836aaa8b",
+      "response": "604dbe3369dfb301"
+    },
+    "updatePreferences": {
+      "description": "ec2811f48724c7f0",
+      "request": "3d4edf5bdac330dc",
+      "response": "ca1a1b3ab66ccdea"
+    },
+    "updateProject": {
+      "description": "fbad04149644ed53",
+      "request": "e5e0909850e37dcd",
+      "response": "8b28b9832db90dc6"
+    },
+    "updateRunStep": {
+      "description": "734f581c0478e1b9",
+      "request": "b0124b563dcb40ab",
+      "response": "8b28b9832db90dc6"
+    },
+    "updateTextReviewNote": {
+      "description": "30102a36a6b6557a",
+      "request": "e2364abbc8a3db0e",
+      "response": "78e275c80b9ea623"
+    },
+    "upsertCapability": {
+      "description": "916ee3045adf540b",
+      "request": "b774f201d41e9c55",
+      "response": "d8c2e2c0470e622a"
+    },
+    "upsertLesson": {
+      "description": "93f4ba11f4e3ab94",
+      "request": "fab1ce34da8d168e",
+      "response": "d8c2e2c0470e622a"
+    },
+    "upsertRecipe3d": {
+      "description": "b89e343c5771463a",
+      "request": "a981fe73c47fa06e",
+      "response": "43a8197da1210e6e"
+    },
+    "upsertScene": {
+      "description": "c5d26af03f8e2e34",
+      "request": "0e6ae8761ed3cba4",
+      "response": "d8c2e2c0470e622a"
+    }
+  },
+  "recorded_at": "2026-11-22T09:30:01.107Z"
+}

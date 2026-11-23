@@ -1,0 +1,71 @@
+.sketch { display:grid; gap:12px; min-inline-size:0; }
+.sketch-switcher,.sketch-toolbar,.sketch-tools,.sketch-settings {
+  display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px;
+}
+.sketch-switcher,.sketch-toolbar { justify-content:space-between; }
+.sketch-switcher label,.sketch-settings label,.sketch-fields > label,.sketch-position label {
+  display:grid; gap:4px; min-inline-size:0; font-size:.78rem; color:var(--dim);
+}
+.sketch-switcher select { max-inline-size:min(100%, 33rem); }
+.sketch-settings { align-items:end; }
+.sketch-settings label:has(input[type=number]) { inline-size:7.5rem; }
+.sketch-settings input[type=color] { inline-size:3.2rem; block-size:2rem; padding:3px; }
+.sketch-settings .sketch-check,.sketch-check {
+  display:inline-flex; align-items:center; gap:.38rem; min-block-size:2rem; color:var(--text);
+}
+.sketch-body {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,260px); gap:12px; align-items:start;
+}
+.sketch-stage {
+  display:grid; place-items:center; min-inline-size:0; padding:clamp(6px,1.1cqi,14px);
+  min-block-size:0; border:1px solid var(--border); border-radius:12px; background:var(--surface2);
+  box-shadow:inset 0 1px 0 #ffffff15, var(--card-shadow);
+}
+.sketch-picture { display:block; inline-size:100%; block-size:auto; font-family:var(--font-sans,system-ui); border-radius:5px; }
+.sketch-stage[data-aspect="portrait"] .sketch-picture { inline-size:min(100%, 18rem); }
+.sketch-stage[data-aspect="square"] .sketch-picture { inline-size:min(100%, 30rem); }
+.sketch-stage .sketch-picture {
+  box-shadow:0 5px 18px #0a0d1640, 0 0 0 1px #ffffff24;
+}
+.sketch-stage [data-shape], .sketch-resize, .sketch-rotate { touch-action:none; -webkit-user-select:none; user-select:none; }
+.sketch-stage [data-shape] { cursor:grab; }
+.sketch-stage [data-shape]:active { cursor:grabbing; }
+.sketch-stage [data-shape]:focus-visible { outline:2px solid #ffd775; outline-offset:3px; }
+.sketch-selection { stroke:#ffd775; stroke-width:1.5; }
+.sketch-resize { fill:#f7db8c; stroke:#263744; cursor:nwse-resize; }
+.sketch-rotate { cursor:grab; }
+.sketch-rotate:active { cursor:grabbing; }
+.sketch-rotate circle { fill:#f7db8c; stroke:#263744; }
+.sketch-rotate path { stroke:#263744; pointer-events:none; }
+.sketch-rotate:hover circle { fill:#fff1bc; }
+.sketch-pin { fill:#f3be69; stroke:#172436; stroke-width:2; }
+.sketch-inspector {
+  min-inline-size:0; display:grid; gap:10px; padding:10px 11px;
+  border:1px solid var(--border); border-radius:9px; background:var(--surface);
+}
+.sketch-layer-list,.sketch-fields { display:grid; gap:7px; min-inline-size:0; }
+.sketch-layer-list { max-block-size:9rem; overflow:auto; align-content:start; }
+.sketch-layer-list button { text-align:start; justify-content:flex-start; }
+.sketch-position { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.sketch-position input,.sketch-frame-note input { inline-size:100%; }
+.sketch-swatches { display:flex; flex-wrap:wrap; gap:7px; }
+.sketch-swatches button { inline-size:1.65rem; block-size:1.65rem; border:1px solid var(--border); border-radius:50%; }
+.sketch-swatches button[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:2px; }
+.sketch-locks { display:flex; flex-wrap:wrap; gap:0 8px; font-size:.75rem; min-inline-size:0; }
+.sketch-locks legend { color:var(--dim); }
+.sketch-keyframes {
+  display:grid; gap:9px; padding:10px; min-inline-size:0;
+  border:1px solid var(--border); border-radius:9px; background:var(--surface2);
+}
+.sketch-frame-strip { display:flex; overflow:auto; gap:8px; padding:2px; }
+.sketch-frame-strip button {
+  flex:none; inline-size:118px; display:grid; gap:5px; padding:5px;
+  border:1px solid var(--border); border-radius:6px; font-size:.75rem; text-align:start; background:var(--surface);
+}
+.sketch-frame-strip button[aria-pressed=true],.sketch-layer-list button[aria-pressed=true] { border-color:var(--accent); }
+.sketch-thumb { display:grid; place-items:center; min-inline-size:0; block-size:56px; overflow:hidden; border-radius:4px; }
+.sketch-thumb svg { inline-size:100%; block-size:100%; }
+.sketch-frame-note { flex:1 1 240px; }
+@container (width < 860px) { .sketch-body { grid-template-columns:minmax(0,1fr) minmax(0,190px); } }
+@container (width < 600px) { .sketch-body { grid-template-columns:minmax(0,1fr); } }
+@media(pointer:coarse) { .sketch :is(button,.sketch-check) { min-block-size:44px; } .sketch-swatches button { inline-size:44px; } }

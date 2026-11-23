@@ -1,0 +1,32 @@
+﻿{
+    "label":  "ds-phase1",
+    "at":  "2026-11-23T16:29:32.3876030+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  9.5
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  11.7
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  5.2
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2015773,
+                 "css_bytes":  125342,
+                 "entry_js_bytes":  572415,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  7134
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\ds-phase1-2026-11-23T16-29-05.log"
+}

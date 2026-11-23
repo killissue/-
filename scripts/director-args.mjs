@@ -1,0 +1,101 @@
+const usage = "命令：context --run 编号 [--full | --scene 场景ID] | inbox [--run 编号] [--all] | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+function fail(message) { throw new Error(`${message}。${usage}`); }
+function positiveId(value) {
+  const id = Number(value);
+  if (!/^\d+$/.test(value ?? "") || !Number.isSafeInteger(id) || id <= 0) fail("--run 后需要正整数执行单编号");
+  return id;
+}
+
+function integerOption(value, option, min, max = Number.MAX_SAFE_INTEGER) {
+  const number = Number(value);
+  if (!/^\d+$/.test(value ?? "") || !Number.isSafeInteger(number) || number < min || number > max) fail(`${option} 需要 ${min}..${max} 范围内的整数`);
+  return number;
+}
+
+export function parseActionInput(text) {
+  const value = JSON.parse(text);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("动作参数必须是 JSON 对象");
+  return value;
+}
+
+export function parseDirectorArgs(argv) {
+  const [command = "index", ...args] = argv;
+  if (["index", "health", "backup"].includes(command)) {
+    if (args.length) fail(`${command} 不接受额外参数`);
+    return { command };
+  }
+  if (command === "actions") {
+    if (!args.length) return { command };
+    if (args.length !== 2 || args[0] !== "--name" || !actionName.test(args[1] ?? "")) fail("actions 只支持 --name 动作名");
+    return { command, name: args[1] };
+  }
+  if (command === "resources") {
+    if (!args.length) return { command, query: "" };
+    const [option, value, ...extra] = args;
+    if (extra.length || !value?.trim() || value.startsWith("--") || value.length > 150) fail("resources 需要一个资源 ID 或搜索词");
+    if (option === "--id" && /^[a-z0-9][a-z0-9.-]*$/.test(value)) return { command, id: value };
+    if (option === "--query") return { command, query: value.trim() };
+    fail("resources 只接受 --query 关键词或 --id 资源ID");
+  }
+  if (command === "lessons") {
+    const seen = new Set();
+    let lessonId;
+    let query = "";
+    let status;
+    let limit = 8;
+    let offset = 0;
+    for (let i = 0; i < args.length; i++) {
+      const option = args[i];
+      if (!["--id", "--query", "--status", "--limit", "--offset"].includes(option) || seen.has(option)) fail(`未知或重复参数：${option}`);
+      seen.add(option);
+      const value = args[++i];
+      if (value === undefined || value.startsWith("--")) fail(`${option} 缺少参数值`);
+      if (option === "--id") lessonId = integerOption(value, option, 1);
+      else if (option === "--query") {
+        query = value.trim();
+        if (query.length > 500) fail("--query 去除两端空白后不能超过 500 个字符");
+      } else if (option === "--status") {
+        if (!["candidate", "verified", "failed"].includes(value)) fail("--status 只能是 candidate、verified 或 failed");
+        status = value;
+      } else if (option === "--limit") limit = integerOption(value, option, 1, 50);
+      else offset = integerOption(value, option, 0);
+    }
+    if (lessonId !== undefined) {
+      if (seen.size !== 1) fail("lessons --id 不能与搜索选项混用");
+      return { command, lessonId };
+    }
+    return { command, lessonSearch: { query, ...(status ? { status } : {}), limit, offset } };
+  }
+  if (command === "context" || command === "inbox") {
+    let runId;
+    let all = false;
+    let full = false;
+    let sceneId;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--run" && runId === undefined) runId = positiveId(args[++i]);
+      else if (command === "inbox" && args[i] === "--all" && !all) all = true;
+      else if (command === "context" && args[i] === "--full" && !full && !sceneId) full = true;
+      else if (command === "context" && args[i] === "--scene" && !full && !sceneId) {
+        sceneId = args[++i]?.trim();
+        if (!sceneId || sceneId.startsWith("--") || sceneId.length > 160) fail("--scene 需要场景 ID");
+      }
+      else fail(`未知或重复参数：${args[i]}`);
+    }
+    if (command === "context" && runId === undefined) fail("context 必须指定 --run 编号");
+    return { command, runId, all, ...(full ? { full } : {}), ...(sceneId ? { sceneId } : {}) };
+  }
+  if (command === "read") {
+    if (args.length > 1 || (args.length && (!/^\/(?!\/)/.test(args[0]) || args[0].includes("\\")))) fail("read 需要一个以 / 开头的本地 HTTP 路径");
+    return { command, path: args[0] ?? "/architecture/INDEX.md" };
+  }
+  if (command === "call") {
+    const [action, mode, input, ...extra] = args;
+    if (!actionName.test(action ?? "")) fail("call 需要动作名");
+    if (mode === undefined) return { command, action, input: {} };
+    if (extra.length || !["--json", "--args-file"].includes(mode) || input === undefined || !input.trim()) fail("call 只接受一组 --json JSON 或 --args-file 文件，不支持 --dry-run 等额外选项");
+    return mode === "--json" ? { command, action, input: parseActionInput(input) } : { command, action, argsFile: input };
+  }
+  fail(`未知命令：${command}`);
+}

@@ -1,0 +1,333 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 6 组，2026-11-22），逻辑未改。
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import * as schema from "../schema";
+import { audited, truncVal } from "./lib/audit";
+import { capabilityNameBySlug } from "./lib/capability";
+import { okResponse } from "./lib/parse";
+import { annotationOut, annotationOutSchema, commentOut, getRunRow, parseRunBatches, visualAnchorSchema } from "./lib/run";
+
+export const annotationActions = {
+  listAnnotations: defineAction({
+    description:
+      "列出协同批注（可按执行单或项目筛选），按时间正序（回路时间线口径）；含状态与 addressed/resolved 时间戳。",
+    request: z.object({
+      run_id: z.number().int().positive().optional(),
+      project_id: z.number().int().positive().optional(),
+    }),
+    response: z.object({ annotations: z.array(annotationOutSchema) }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.annotations)
+        .where(and(args.run_id ? eq(schema.annotations.runId, args.run_id) : undefined, args.project_id ? eq(schema.annotations.projectId, args.project_id) : undefined))
+        .orderBy(asc(schema.annotations.id));
+      const nameBySlug = await capabilityNameBySlug(ctx);
+      const comments = rows.length ? await db.select().from(schema.annotationComments).where(inArray(schema.annotationComments.annotationId, rows.map((r) => r.id))).orderBy(asc(schema.annotationComments.id)) : [];
+      return {
+        annotations: rows.map((r) =>
+          annotationOut(r, r.skillId ? (nameBySlug.get(r.skillId) ?? null) : null, comments.filter((c) => c.annotationId === r.id).map(commentOut)),
+        ),
+      };
+    },
+  }),
+
+  createAnnotation: defineAction({
+    description:
+      "对一张执行单已交付的部分新建一条协同批注：可定位到某批次（batch_id）、某件产物（output_label）与时刻地址（address）；kind 三选一 problem 问题 / change 修改 / keep 保留（沿用评价词汇）；text 必填。可选载荷 prompt（提示词/重渲指令，多行）与 skill_id（着重技能，能力中心 slug；保存时校验能力必须存在，不存在拒绝并点名）。只能在执行单 claimed/running 时新建（终态只读为历史）。新建即 open 待 AI 处理，且 open 批注会拦住执行单完成（prompt/skill 不改变计数口径）。",
+    request: z.object({
+      project_id: z.number().int().positive(),
+      run_id: z.number().int().positive(),
+      batch_id: z.string().nullable().optional(),
+      output_label: z.string().default(""),
+      address: z.string().default(""),
+      anchor: visualAnchorSchema.nullable().optional(),
+      kind: z.enum(["problem", "change", "keep"]),
+      text: z.string(),
+      prompt: z.string().default(""),
+      skill_id: z.string().default(""),
+    }),
+    response: z.object({ id: z.number() }),
+    async handler(ctx, args) {
+      let runTitle = "";
+      return audited(
+        ctx,
+        {
+          module: "annotation",
+          action: "新建批注",
+          targetType: "annotation",
+          targetLabel: args.text.trim().slice(0, 60),
+        },
+        async () => {
+          if (!args.text.trim()) {
+            throw new Error("批注内容 text 不能为空");
+          }
+          const row = await getRunRow(ctx, args.run_id);
+          runTitle = row.title;
+          if (row.projectId !== args.project_id) {
+            throw new Error(
+              `执行单「${row.title}」不属于项目 #${args.project_id}，不能在其下建批注`,
+            );
+          }
+          if (row.status !== "claimed" && row.status !== "running") {
+            throw new Error(
+              `执行单当前状态是「${row.status}」，只有已领取/执行中的执行单可以新建批注（终态执行单的批注只读为历史，新一轮请开新执行单）`,
+            );
+          }
+          const batchId = args.batch_id?.trim() ? args.batch_id.trim() : null;
+          if (batchId !== null) {
+            const batches = parseRunBatches(row.batchesJson);
+            if (!batches.some((b) => b.id === batchId)) {
+              throw new Error(
+                `批次 ${batchId} 不存在于执行单「${row.title}」的批次中（已有批次：${batches.map((b) => b.id).join("、") || "无"}）`,
+              );
+            }
+          }
+          if (args.anchor) {
+            const batch = parseRunBatches(row.batchesJson).find((b) => b.id === batchId);
+            if (!batch || !batch.outputs.some((o) => o.ref === args.anchor?.output_ref && o.label === args.output_label.trim())) {
+              throw new Error("画面批注必须指向所选批次中的真实产物（output_ref / output_label）");
+            }
+            const snapshot = JSON.parse(row.taskPackJson) as { scenes?: { dur?: number }[] };
+            const total = (snapshot.scenes ?? []).reduce((sum, scene) => sum + Math.max(0, scene.dur ?? 0), 0);
+            if (args.anchor.frame >= total) throw new Error(`批注帧 ${args.anchor.frame} 超出任务包时间轴（${total} 帧）`);
+          }
+          const db = ctx.db<typeof schema>();
+          // 着重技能校验：skill_id 非空时必须是能力中心真实存在的 slug
+          const skillId = args.skill_id.trim();
+          let skillName = "";
+          if (skillId) {
+            const [cap] = await db
+              .select()
+              .from(schema.capabilities)
+              .where(eq(schema.capabilities.slug, skillId))
+              .limit(1);
+            if (!cap) {
+              throw new Error(
+                `着重技能 skillId「${skillId}」在能力中心不存在，已拒绝保存批注（请从能力中心已登记的 slug 中选）`,
+              );
+            }
+            skillName = cap.name;
+          }
+          const [ins] = await db
+            .insert(schema.annotations)
+            .values({
+              projectId: args.project_id,
+              runId: args.run_id,
+              batchId,
+              outputLabel: args.output_label.trim(),
+              anchorJson: args.anchor ? JSON.stringify(args.anchor) : "",
+              address: args.address.trim(),
+              kind: args.kind,
+              text: args.text.trim(),
+              prompt: args.prompt.trim(),
+              skillId,
+              status: "open",
+              reqVersion: 1,
+              handledReqVersion: 0,
+            })
+            .returning({ id: schema.annotations.id });
+          if (!ins) throw new Error("createAnnotation: insert returned no rows");
+          ctx.invalidateQueries();
+          return { id: ins.id, skillName };
+        },
+        (r) => ({
+          targetId: r.id,
+          detail: `执行单「${runTitle}」；类型 ${args.kind}；状态 open${args.batch_id ? `；批次 ${args.batch_id}` : ""}${args.output_label.trim() ? `；产物 ${truncVal(args.output_label.trim())}` : ""}${args.address.trim() ? `；地址 ${truncVal(args.address.trim())}` : ""}${args.prompt.trim() ? `；带提示词 prompt（${args.prompt.trim().length} 字）` : ""}${args.skill_id.trim() ? `；着重技能 ${args.skill_id.trim()}（${r.skillName}）` : ""}；内容：${truncVal(args.text.trim())}`,
+        }),
+      ).then(({ id }) => ({ id }));
+    },
+  }),
+
+  addAnnotationComment: defineAction({
+    description: "给批注追加跟进讨论，保留作者与所针对的要求版本。讨论本身不代表完成，也不改变要求；实质改要求使用 updateAnnotationRequirement。",
+    request: z.object({ annotation_id: z.number().int().positive(), body: z.string().trim().min(1).max(10000), author: z.string().trim().min(1).max(80).default("用户"), req_version: z.number().int().positive() }),
+    response: z.object({ id: z.number() }),
+    async handler(ctx, args) {
+      return audited(ctx, { module: "annotation", action: "跟进批注", targetType: "annotation", targetId: args.annotation_id }, async () => {
+        const db = ctx.db<typeof schema>();
+        const [annotation] = await db.select().from(schema.annotations).where(eq(schema.annotations.id, args.annotation_id));
+        if (!annotation) throw new Error("批注不存在");
+        const run = await getRunRow(ctx, annotation.runId);
+        if (run.status !== "claimed" && run.status !== "running") throw new Error("终态执行单的讨论只读，新一轮请开新执行单");
+        if (args.req_version !== annotation.reqVersion) throw new Error(`批注要求已变为 v${annotation.reqVersion}，请刷新后跟进`);
+        const [comment] = await db.insert(schema.annotationComments).values({ annotationId: annotation.id, author: args.author, body: args.body, reqVersion: annotation.reqVersion, kind: "note" }).returning({ id: schema.annotationComments.id });
+        if (!comment) throw new Error("保存跟进失败");
+        ctx.invalidateQueries();
+        return { id: comment.id };
+      }, () => ({ detail: `批注 #${args.annotation_id} · 要求 v${args.req_version} · ${args.author}（${args.body.length} 字）` }));
+    },
+  }),
+
+  updateAnnotationRequirement: defineAction({
+    description:
+      "修改一条协同批注的要求（text / prompt / skill_id 任一实际变化才算）：保存新值、req_version 递增 1、status 强制回到 open 并清 addressedAt/resolvedAt（针对旧版本的处理/确认不算数）；三项都无变化则拒绝。仅当所属执行单 claimed/running 时可用（与新建批注同门禁）；skill_id 非空时仍校验能力存在。版本递增与状态回退写入操作日志（详情含旧→新版本号）。",
+    request: z.object({
+      id: z.number().int().positive(),
+      text: z.string().optional(),
+      prompt: z.string().optional(),
+      skill_id: z.string().optional(),
+      expected_req_version: z.number().int().positive().optional(),
+    }),
+    response: z.object({ id: z.number(), req_version: z.number() }),
+    async handler(ctx, args) {
+      let annText = "";
+      let oldVersion = 0;
+      let newVersion = 0;
+      let changedFields: string[] = [];
+      return audited(
+        ctx,
+        {
+          module: "annotation",
+          action: "修改批注要求",
+          targetType: "annotation",
+          targetId: args.id,
+        },
+        async () => {
+          const db = ctx.db<typeof schema>();
+          const [ann] = await db
+            .select()
+            .from(schema.annotations)
+            .where(eq(schema.annotations.id, args.id))
+            .limit(1);
+          if (!ann) throw new Error(`批注 #${args.id} 不存在`);
+          if (args.expected_req_version !== undefined && args.expected_req_version !== ann.reqVersion) throw new Error(`批注要求已变为 v${ann.reqVersion}，请刷新后再修改`);
+          annText = ann.text;
+          oldVersion = ann.reqVersion;
+          const run = await getRunRow(ctx, ann.runId);
+          if (run.status !== "claimed" && run.status !== "running") {
+            throw new Error(
+              `执行单当前状态是「${run.status}」，只有已领取/执行中的执行单可以修改批注要求（终态执行单的批注只读为历史，新一轮请开新执行单）`,
+            );
+          }
+          const newText =
+            args.text !== undefined ? args.text.trim() : ann.text;
+          if (args.text !== undefined && !newText) {
+            throw new Error("批注内容 text 不能为空");
+          }
+          const newPrompt =
+            args.prompt !== undefined ? args.prompt.trim() : ann.prompt;
+          const newSkillId =
+            args.skill_id !== undefined ? args.skill_id.trim() : ann.skillId;
+          changedFields = [];
+          if (newText !== ann.text) changedFields.push("text");
+          if (newPrompt !== ann.prompt) changedFields.push("prompt");
+          if (newSkillId !== ann.skillId) changedFields.push("skill_id");
+          if (changedFields.length === 0) {
+            throw new Error(
+              `修改被拒：批注 #${args.id} 的 text / prompt / skill_id 与现值完全相同，没有实际变化，未递增要求版本（当前 v${ann.reqVersion}）`,
+            );
+          }
+          if (newSkillId) {
+            const [cap] = await db
+              .select()
+              .from(schema.capabilities)
+              .where(eq(schema.capabilities.slug, newSkillId))
+              .limit(1);
+            if (!cap) {
+              throw new Error(
+                `着重技能 skillId「${newSkillId}」在能力中心不存在，已拒绝修改批注要求（请从能力中心已登记的 slug 中选）`,
+              );
+            }
+          }
+          newVersion = ann.reqVersion + 1;
+          await db.batch([
+            db.insert(schema.annotationComments).values({ annotationId: ann.id, author: "系统", body: `${ann.text}${ann.prompt ? `\n\n修改指令：${ann.prompt}` : ""}`, kind: "previous_requirement", reqVersion: ann.reqVersion }),
+            db
+            .update(schema.annotations)
+            .set({
+              text: newText,
+              prompt: newPrompt,
+              skillId: newSkillId,
+              reqVersion: newVersion,
+              status: "open",
+              addressedAt: null,
+              resolvedAt: null,
+            })
+            .where(eq(schema.annotations.id, args.id)),
+          ]);
+          ctx.invalidateQueries();
+          return { id: args.id, req_version: newVersion };
+        },
+        () => ({
+          targetLabel: annText.slice(0, 60),
+          detail: `要求版本：v${oldVersion} → v${newVersion}；变更字段：${changedFields.join("、")}；状态回退 open（清 addressedAt/resolvedAt，旧版本处理/确认不算数）`,
+        }),
+      );
+    },
+  }),
+
+  setAnnotationStatus: defineAction({
+    description:
+      "人工确认批注状态：action=resolve 把 addressed（已重渲）批注标为 resolved（确认已解决，记 resolvedAt，并把 handled_req_version 盖为当前 req_version——确认针对的是当前要求版本）；action=reopen 把 resolved 批注重新打开为 open（重渲没修好时用，清 resolvedAt/addressedAt，重新拦住完成）。其余流转拒绝并点名当前状态。",
+    request: z.object({
+      id: z.number().int().positive(),
+      action: z.enum(["resolve", "reopen"]),
+      expected_req_version: z.number().int().positive().optional(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let annText = "";
+      return audited(
+        ctx,
+        {
+          module: "annotation",
+          action: args.action === "resolve" ? "确认批注已解决" : "重新打开批注",
+          targetType: "annotation",
+          targetId: args.id,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const db = ctx.db<typeof schema>();
+          const [ann] = await db
+            .select()
+            .from(schema.annotations)
+            .where(eq(schema.annotations.id, args.id))
+            .limit(1);
+          if (!ann) throw new Error(`批注 #${args.id} 不存在`);
+          annText = ann.text;
+          if (args.action === "reopen") {
+            const run = await getRunRow(ctx, ann.runId);
+            if (run.status === "done" || run.status === "failed") throw new Error("终态执行单的批注不能重新打开，请创建新执行单继续修改；历史确认保持只读");
+          }
+          if (args.expected_req_version !== undefined && args.expected_req_version !== ann.reqVersion) throw new Error(`批注要求已变为 v${ann.reqVersion}，旧版本确认无效，请刷新后重看画面`);
+          if (args.action === "resolve" && ann.handledReqVersion !== ann.reqVersion) throw new Error("当前要求尚未被处理，不能用旧版本的回应确认解决");
+          if (args.action === "resolve") {
+            if (ann.status !== "addressed") {
+              throw new Error(
+                `批注 #${args.id} 当前状态是「${ann.status}」，只有已重渲（addressed）的批注可以确认解决；open 的要先由 AI 追加批次回应`,
+              );
+            }
+            await db
+              .update(schema.annotations)
+              .set({
+                status: "resolved",
+                resolvedAt: new Date(),
+                handledReqVersion: ann.reqVersion,
+              })
+              .where(eq(schema.annotations.id, args.id));
+          } else {
+            if (ann.status !== "resolved") {
+              throw new Error(
+                `批注 #${args.id} 当前状态是「${ann.status}」，只有已确认解决（resolved）的批注可以重新打开`,
+              );
+            }
+            await db
+              .update(schema.annotations)
+              .set({ status: "open", resolvedAt: null, addressedAt: null })
+              .where(eq(schema.annotations.id, args.id));
+          }
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({
+          targetLabel: annText.slice(0, 60),
+          detail:
+            args.action === "resolve"
+              ? "状态：addressed → resolved（人工确认重渲已解决）"
+              : "状态：resolved → open（重渲未修好，重新打开待 AI 处理）",
+        }),
+      );
+    },
+  }),
+} satisfies ActionsModule;

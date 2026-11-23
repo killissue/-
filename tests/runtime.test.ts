@@ -1,0 +1,70 @@
+import { beforeAll, afterAll, test, expect } from "bun:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createApplication } from "../runtime/application";
+import { findImportFile } from "../runtime/database";
+import { isSameOrigin } from "../runtime/security";
+import * as schema from "../server/src/schema";
+
+const root = resolve(import.meta.dir, "..");
+const fixture = mkdtempSync(resolve(root, "work/director-tests-"));
+let app: Awaited<ReturnType<typeof createApplication>>;
+beforeAll(async () => { app = await createApplication(root, fixture); });
+afterAll(() => { app.raw.close(); });
+
+test("restores relational data and all 26 migrations", async () => {
+  expect((app.raw.query("SELECT count(*) AS n FROM __local_migrations").get() as {n: number}).n).toBe(26);
+  for (const [table, count] of [["projects", 2], ["runs", 2], ["annotations", 4], ["capabilities", 11], ["lessons", 3], ["recipes3d", 1]] as const) {
+    expect((app.raw.query(`SELECT count(*) AS n FROM ${table}`).get() as {n: number}).n).toBe(count);
+  }
+  const running = app.raw.query("SELECT status, batches_json FROM runs WHERE id=2").get() as {status: string; batches_json: string};
+  expect(running.status).toBe("running");
+  expect(JSON.parse(running.batches_json)).toHaveLength(3);
+});
+
+test("keeps historical project and run creation dates", () => {
+  const backup = JSON.parse(readFileSync(findImportFile(resolve(root, "handover"))!, "utf8"));
+  for (const table of ["projects", "runs", "annotations", "recipes3d"] as const) {
+    for (const original of backup[table]) {
+      const saved = app.raw.query(`SELECT created_at FROM ${table} WHERE id=?`).get(original.id) as {created_at: number};
+      expect(saved.created_at).toBe(new Date(original.created_at).getTime());
+    }
+  }
+});
+
+test("can create a consistent SQLite backup while running", () => {
+  const result = app.backup();
+  expect(readFileSync(result.path).subarray(0, 15).toString()).toBe("SQLite format 3");
+});
+
+test("batch writes roll back together on a constraint failure", async () => {
+  await expect(app.db.batch([
+    app.db.insert(schema.settings).values({ key: "rollback-probe", value: "first" }),
+    app.db.insert(schema.settings).values({ key: "rollback-probe", value: "duplicate" }),
+  ])).rejects.toThrow();
+  expect(app.raw.query("SELECT * FROM settings WHERE key='rollback-probe'").get()).toBeNull();
+});
+
+test("invalid action parameters leave state intact and write a rejection log", async () => {
+  await expect(app.call("claimRun", { id: 1 })).rejects.toThrow("claimed_by");
+  expect((app.raw.query("SELECT status FROM runs WHERE id=1").get() as {status:string}).status).toBe("pending");
+  expect((app.raw.query("SELECT result FROM op_logs ORDER BY id DESC LIMIT 1").get() as {result:string}).result).toBe("rejected");
+});
+
+test("request changes invalidate previous handling and prevent stale completion", async () => {
+  await app.call("updateAnnotationRequirement", { id: 2, text: "本地验证的新要求" });
+  const annotation = app.raw.query("SELECT req_version, handled_req_version, status FROM annotations WHERE id=2").get() as {req_version:number;handled_req_version:number;status:string};
+  expect(annotation).toEqual({ req_version: 2, handled_req_version: 1, status: "open" });
+  app.raw.query("UPDATE annotations SET status='addressed' WHERE id=2").run();
+  const row = app.raw.query("SELECT task_pack_json FROM runs WHERE id=2").get() as {task_pack_json:string};
+  const pack = JSON.parse(row.task_pack_json);
+  await expect(app.call("completeRun", { id: 2, summary: "拒绝过期处理的测试", outputs: [{ label: "fixture", ref: "fixture.png" }], check_results: pack.checks.map((check:string) => ({ check, result: "pass", note: "fixture" })) })).rejects.toThrow("处理已过期");
+  expect((app.raw.query("SELECT status FROM runs WHERE id=2").get() as {status:string}).status).toBe("running");
+});
+
+test("origin checks reject lookalike domains and opaque origins", () => {
+  expect(isSameOrigin("http://127.0.0.1:18735/path", "http://127.0.0.1:18735")).toBe(true);
+  expect(isSameOrigin("http://127.0.0.1.attacker.example:18735", "http://127.0.0.1:18735")).toBe(false);
+  expect(isSameOrigin("null", "null")).toBe(false);
+  expect(isSameOrigin("data:text/plain,test", "data:text/plain,test")).toBe(false);
+});

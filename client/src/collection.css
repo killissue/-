@@ -1,0 +1,29 @@
+.collection-disclosure,.collection-card {
+  min-inline-size:0; border:1px solid var(--border); border-radius:8px;
+  background:var(--surface2); box-shadow:inset 0 1px 0 #ffffff14, var(--card-shadow);
+}
+.collection-disclosure > summary,.collection-card summary { padding:.56rem .75rem; cursor:pointer; }
+.collection-disclosure > :not(summary) { margin:.25rem .65rem .65rem; }
+.collection-form,.collection-library,.collection-content { display:grid; gap:.55rem; min-inline-size:0; }
+.collection-form,.collection-content { padding:.65rem; }
+.collection-form label,.collection-library label { display:grid; gap:.22rem; min-inline-size:0; font-size:.82rem; }
+.collection-form :is(input,textarea),.collection-library :is(input,select) {
+  min-inline-size:0; max-inline-size:100%; padding:.4rem .55rem; border:1px solid var(--border); border-radius:5px;
+  color:var(--text); background:var(--surface);
+}
+.collection-actions { display:flex; flex-wrap:wrap; align-items:end; gap:.45rem .65rem; }
+.collection-list,.collection-tags { list-style:none; margin:0; padding:0; }
+.collection-list { display:grid; gap:.55rem; }
+.collection-card summary strong { margin-inline-start:.4rem; overflow-wrap:anywhere; }
+.collection-summary-tags { margin-inline-start:.65rem; color:var(--dim); font-size:.75rem; overflow-wrap:anywhere; }
+.collection-kind,.collection-source { color:var(--dim); font-size:.8rem; overflow-wrap:anywhere; }
+.collection-content { grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); align-items:start; gap:.7rem; }
+.collection-preview,.collection-meta { min-inline-size:0; }
+.collection-meta { display:grid; gap:.5rem; }
+.collection-content :is(video,img,.sketch-picture) { display:block; inline-size:min(100%,32rem); block-size:auto; max-block-size:18rem; object-fit:contain; object-position:left; border-radius:5px; background:#263b52; }
+.collection-tags { display:flex; flex-wrap:wrap; gap:.35rem; }
+.collection-tags li { border:1px solid var(--border); border-radius:5px; padding:.15rem .4rem; font-size:.75rem; overflow-wrap:anywhere; }
+.collection-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.collection-select-shapes { display:grid; gap:.3rem; max-block-size:11rem; overflow:auto; }
+.collection-select-shapes label { display:flex; align-items:center; gap:.5rem; min-block-size:1.7rem; }
+.review-collection { inline-size:min(100%,35rem); margin-block-start:.5rem; }

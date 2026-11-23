@@ -1,0 +1,429 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { normalizeScript, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
+import { api, type ApiResponse } from "./api";
+import { scriptChanges } from "./script-layout";
+import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
+import "./text-editor.css";
+
+type Version = ApiResponse<typeof api, "getProject">["versions"][number];
+type Draft = { base: number | null; script: string; reason: string };
+type Position = { start: number; end: number; scroll: number };
+const views = { read:"读稿", edit:"改稿", compare:"对照" } as const;
+type View = keyof typeof views;
+const tabDrafts = new Map<string, string>();
+const labels = { anchored: "已定位", relocated: "已随文案迁移", orphaned: "待重新挂接" };
+
+function readLocal<T>(key: string): T | null {
+  try {
+    const stored = tabDrafts.get(key) ?? sessionStorage.getItem(key);
+    return stored ? JSON.parse(stored) as T : null;
+  } catch { return null; }
+}
+
+function writeLocal(key: string, value: unknown) {
+  const data = JSON.stringify(value);
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, data);
+    tabDrafts.delete(key);
+    return true;
+  } catch {
+    tabDrafts.set(key, data);
+    return false;
+  }
+}
+
+function selectText(area: HTMLTextAreaElement, start: number, end: number) {
+  area.focus({preventScroll:true});
+  area.setSelectionRange(start, end);
+  const style = getComputedStyle(area);
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position:"fixed", visibility:"hidden", boxSizing:"border-box", width:`${area.clientWidth}px`,
+    padding:style.padding, font:style.font, lineHeight:style.lineHeight, letterSpacing:style.letterSpacing,
+    whiteSpace:"pre-wrap", overflowWrap:"break-word", tabSize:style.tabSize,
+  });
+  const marker = document.createElement("span");
+  marker.textContent = "\u200b";
+  mirror.append(area.value.slice(0, start), marker, area.value.slice(start));
+  document.body.append(mirror);
+  area.scrollTop = marker.offsetTop - area.clientHeight / 3;
+  mirror.remove();
+}
+
+function TextDifference({ before, after, left, right }: { before:string; after:string; left:string; right:string }) {
+  const blocks = useMemo(() => scriptChanges(before, after), [before, after]);
+  if (!blocks.length) return <p className="text-editor-muted">两份正文一致。</p>;
+  const passage = (lines:string[]) => lines.length ? lines.join("\n") || "（空行）" : "（此处无文字）";
+  return <div className="text-editor-diff">
+    <p className="text-editor-muted">{blocks.length} 处改动</p>
+    {blocks.map(({oldStart,newStart,removed,added}) => <div className="text-editor-diff-block" key={`${oldStart}-${newStart}`}>
+      <h4>{removed.length && added.length ? "改写" : added.length ? "新增" : "删除"}</h4>
+      <section><h5>{left} · 第 {oldStart} 行</h5><pre className="text-editor-removed">{passage(removed)}</pre></section>
+      <section><h5>{right} · 第 {newStart} 行</h5><pre className="text-editor-added">{passage(added)}</pre></section>
+    </div>)}
+  </div>;
+}
+
+function readerOffset(container: HTMLElement, node: Node, offset: number) {
+  const content = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-text-start]");
+  if (!content || !container.contains(content)) return null;
+  const range = document.createRange();
+  range.selectNodeContents(content);
+  range.setEnd(node, offset);
+  return Number(content.dataset.textStart) + range.toString().length;
+}
+
+function highlighted(paragraph: ScriptParagraph, focus: ScriptSpan | null) {
+  if (!focus || focus.end <= paragraph.start || focus.start >= paragraph.end) return paragraph.text;
+  const start = Math.max(0, focus.start - paragraph.start), end = focus.end - paragraph.start;
+  return <>{paragraph.text.slice(0, start)}<mark>{paragraph.text.slice(start, end)}</mark>{paragraph.text.slice(end)}</>;
+}
+
+function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
+  note: TextNote; draftKey: string; canAttach: boolean; pending: boolean; onLocate?: () => void;
+  onUpdate: (operation: TextNoteOperation | "reattach", success?: () => void) => void;
+}) {
+  const [reply, setReply] = useState(() => readLocal<string>(draftKey) ?? "");
+  const editReply = (next:string) => {setReply(next);writeLocal(draftKey,next || null);};
+  return <article className="text-editor-note">
+    <div className="text-editor-row">
+      <span className="text-editor-tag" data-state={note.location.status}>{labels[note.location.status]}</span>
+      {note.resolved ? <span className="text-editor-tag">已解决</span> : null}
+      <span className="text-editor-muted">{note.author} · 原文 v{note.original.version_no}</span>
+    </div>
+    <blockquote title={note.original.quote}>{note.original.quote}</blockquote>
+    {note.anchor.version_id !== note.original.version_id || note.anchor.start !== note.original.start ? (
+      <p className="text-editor-muted">重新挂接 v{note.anchor.version_no} · {note.anchor.quote}</p>
+    ) : null}
+    <p>{note.text}</p>
+    <div className="text-editor-row">
+      {onLocate ? <button type="button" className="app-button" onClick={onLocate}>定位原文</button> : null}
+      {note.location.status === "orphaned" ? <button type="button" className="app-button" disabled={!canAttach || pending} onClick={() => onUpdate("reattach")}>挂接到所选文字</button> : null}
+      <button type="button" className="app-button" disabled={pending} onClick={() => onUpdate({ kind:"set_resolved", resolved:!note.resolved })}>{note.resolved ? "重新打开" : "确认已解决"}</button>
+    </div>
+    <details>
+      <summary>回复{note.replies.length ? ` · ${note.replies.length}` : ""}</summary>
+      {note.replies.map((entry, i) => <p key={i}><strong>{entry.author}</strong> · {entry.body}</p>)}
+      <form onSubmit={event => {event.preventDefault();onUpdate({kind:"reply", body:reply}, () => editReply(""));}}>
+        <label>回复内容<textarea rows={2} maxLength={4000} value={reply} onChange={event => editReply(event.target.value)} /></label>
+        <button type="submit" className="app-button" disabled={pending || !reply.trim()}>发送回复</button>
+      </form>
+    </details>
+  </article>;
+}
+
+export default function ProjectTextEditor({ projectId, projectKey, versions }: { projectId:number; projectKey:string; versions:Version[] }) {
+  const client = useQueryClient();
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const manuscript = useRef<HTMLElement>(null);
+  const noteInput = useRef<HTMLTextAreaElement>(null);
+  const group = useId();
+  const key = `director.text.v1.${projectId}.${projectKey}`;
+  const [mode, setMode] = useState<View>(() => readLocal<View>(key+".view") ?? "read");
+  const [editRange, setEditRange] = useState<ScriptSpan|null>(null);
+  const [activePart, setActivePart] = useState<number|null>(null);
+  const [located, setLocated] = useState<(ScriptSpan & {version:number|null})|null>(null);
+  const [noteScope, setNoteScope] = useState<ScriptSpan|null>(null);
+  const [reviewOpen, setReviewOpen] = useState(() => Boolean(readLocal(key+".note") ?? readLocal(key+".review")));
+  const [draft, setDraft] = useState(() => readLocal<Draft>(key));
+  const [savedPosition] = useState(() => readLocal<Position>(key+".position") ?? {start:0,end:0,scroll:0});
+  const position = useRef(savedPosition);
+  const [selection, setSelection] = useState({start:0,end:0,version:versions[0]?.id ?? null});
+  const [storageIssue, setStorageIssue] = useState(false);
+  const [compareId, setCompareId] = useState(0);
+  const [compareDraft, setCompareDraft] = useState(false);
+  const [restoreArmed, setRestoreArmed] = useState(false);
+  const [discardArmed, setDiscardArmed] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [noteDraft, setNoteDraft] = useState(() => readLocal<{range:TextRange & {quote:string};body:string}>(key+".note"));
+  const rangeDraft = noteDraft?.range ?? null;
+  const noteBody = noteDraft?.body ?? "";
+  const latest = versions[0];
+  const versionId = latest?.id ?? null;
+  const saved = normalizeScript(latest?.script ?? "");
+  const text = draft?.script ?? saved;
+  const reason = draft?.reason ?? "";
+  const conflict = draft !== null && draft.base !== versionId;
+  const changed = text !== saved;
+  const paragraphs = useMemo(() => scriptParagraphs(text), [text]);
+  const localEdit = mode === "edit" && editRange;
+  const visible = localEdit ? [...scriptParagraphs(text.slice(0,localEdit.start)),
+    { ...localEdit, text:text.slice(localEdit.start,localEdit.end), title:"当前段落" },
+    ...scriptParagraphs(text.slice(localEdit.end),localEdit.end)] : paragraphs;
+  const history = versions.find(version => version.id === compareId) ?? versions[1];
+  const historyDocument = useQuery({ queryKey:["project-version",projectId,projectKey,history?.id],
+    queryFn:()=>api.getProjectVersion({project_id:projectId,version_id:history!.id}),
+    enabled:mode==="compare" && !compareDraft && !!history, staleTime:Infinity });
+  const panel = useQuery({ queryKey:["text-review", projectId], queryFn:() => api.getProjectTextReview({project_id:projectId}) });
+  const refresh = () => Promise.all([
+    client.invalidateQueries({queryKey:["project",projectId]}),
+    client.invalidateQueries({queryKey:["text-review",projectId]}),
+  ]);
+  const storeDraft = (next: Draft | null) => { setDraft(next);setStorageIssue(!writeLocal(key, next)); };
+  const storeNoteDraft = (next: typeof noteDraft) => {setNoteDraft(next);writeLocal(key+".note",next);};
+  function showMode(next: View, range: ScriptSpan|null = null) {
+    setMode(next);
+    writeLocal(key+".view",next);
+    setRestoreArmed(false);
+    if (next === "edit") { setEditRange(range);setLocated(null);setNoteScope(null); }
+    if (next === "read") setSelection({start:0,end:0,version:versionId});
+  }
+  function showReview(open: boolean, scope: ScriptSpan|null = null) {
+    setReviewOpen(open);
+    setNoteScope(scope);
+    writeLocal(key+".review",open);
+  }
+  function goToPart(start:number, focus = true) {
+    setActivePart(start);
+    requestAnimationFrame(() => {
+      const target = manuscript.current?.querySelector<HTMLElement>(`[data-paragraph="${start}"]`);
+      target?.scrollIntoView({block:"nearest"});
+      if (focus) target?.focus({preventScroll:true});
+    });
+  }
+  function editPart(part: ScriptSpan) {
+    showMode("edit", {start:part.start,end:part.end});
+    goToPart(part.start,false);
+    requestAnimationFrame(() => editor.current?.focus());
+  }
+  const edit = (script: string, reason: string) => {
+    const base = draft ? draft.base : versionId;
+    storeDraft(script === saved && !reason && base === versionId ? null : {base,script,reason});
+    setDiscardArmed(false);
+  };
+  const save = useMutation({
+    mutationFn: () => api.saveVersion({project_id:projectId,script:text,change_reason:reason.trim(),expected_version_id:draft?.base ?? versionId}),
+    onSuccess: async result => {
+      await refresh();storeDraft(null);setNotice(`已保存为 v${result.version_no}`);
+      if (mode === "compare") showMode("edit");
+    },
+  });
+  const restore = useMutation({
+    mutationFn: (version_id:number) => api.restoreVersion({project_id:projectId,version_id,expected_version_id:versionId}),
+    onSuccess: async result => { await refresh();setRestoreArmed(false);setNotice(`已恢复为 v${result.version_no}`); },
+  });
+  const addNote = useMutation({
+    mutationFn: (range: TextRange) => api.createTextReviewNote({project_id:projectId,range,text:noteBody}),
+    onSuccess: async () => {storeNoteDraft(null);setNotice("文字批注已保存");await refresh();},
+  });
+  const updateNote = useMutation({
+    mutationFn: ({note, operation}: {note:TextNote;operation:TextNoteOperation}) =>
+      api.updateTextReviewNote({project_id:projectId,note_id:note.id,expected_revision:note.revision,operation}),
+    onSuccess: refresh,
+  });
+  const busy = save.isPending || restore.isPending;
+  const selectedText = text.slice(selection.start,selection.end);
+  const canAttach = versionId !== null && selection.version === versionId && !changed && !conflict && !busy && !!selectedText.trim() && selectedText.length <= 4000;
+  const currentRange = () => ({version_id:versionId!, start:selection.start, end:selection.end});
+  const noteError = addNote.error ?? updateNote.error ?? panel.error;
+  const notes = panel.data?.notes ?? [];
+  const marks = useMemo(() => {
+    const byParagraph = new Map<number,number>();
+    if (changed || panel.data?.version?.id !== versionId) return byParagraph;
+    for (const note of panel.data?.notes ?? []) {
+      const {start,end} = note.location;
+      if (note.resolved || start === null || end === null) continue;
+      const part = paragraphs.find(part => part.end > start && part.start < end);
+      if (part) byParagraph.set(part.start,(byParagraph.get(part.start) ?? 0)+1);
+    }
+    return byParagraph;
+  },[changed,panel.data,versionId,paragraphs]);
+  const visibleNotes = noteScope && !changed ? notes.filter(note => note.location.start !== null && note.location.end !== null &&
+    note.location.start < noteScope.end && note.location.end > noteScope.start) : notes;
+  const startNote = () => {
+    storeNoteDraft({range:{...currentRange(),quote:selectedText},body:noteBody});
+    showReview(true);
+    requestAnimationFrame(() => noteInput.current?.focus());
+  };
+  const recordPosition = () => {
+    const area = editor.current;
+    if (!area) return;
+    const offset = editRange?.start ?? 0;
+    const next = {start:area.selectionStart+offset,end:area.selectionEnd+offset,scroll:area.scrollTop};
+    const previous = position.current;
+    setSelection(current => current.version===versionId && current.start===next.start && current.end===next.end ? current
+      : {start:next.start,end:next.end,version:versionId});
+    if (next.start === previous.start && next.end === previous.end && next.scroll === previous.scroll) return;
+    position.current = next;
+    writeLocal(key+".position",next);
+  };
+  useLayoutEffect(() => {
+    const area = editor.current;
+    if (!area) return;
+    const offset = editRange?.start ?? 0;
+    area.setSelectionRange(Math.max(0,position.current.start-offset),Math.max(0,position.current.end-offset));
+    if (!editRange) area.scrollTop = position.current.scroll;
+    recordPosition();
+  }, [key,mode,editRange?.start]);
+
+  useEffect(() => {
+    const area = editor.current;
+    if (!area) return;
+    area.addEventListener("selectionchange",recordPosition);
+    return () => area.removeEventListener("selectionchange",recordPosition);
+  },[mode,editRange?.start,versionId]);
+
+  useEffect(() => {
+    if (mode !== "read") return;
+    const readSelection = () => {
+      const host = manuscript.current, range = window.getSelection();
+      if (!host || !range?.rangeCount) return;
+      const { startContainer, startOffset, endContainer, endOffset } = range.getRangeAt(0);
+      const start = readerOffset(host,startContainer,startOffset), end = readerOffset(host,endContainer,endOffset);
+      if (start !== null && end !== null) setSelection({start,end,version:versionId});
+    };
+    document.addEventListener("selectionchange",readSelection);
+    return () => document.removeEventListener("selectionchange",readSelection);
+  },[mode,versionId]);
+
+  function locate(note:TextNote) {
+    const { start, end } = note.location;
+    if (start === null || end === null) return;
+    if (mode === "edit" && !editRange && editor.current) {
+      selectText(editor.current,start,end);
+      recordPosition();
+      return;
+    }
+    const part = paragraphs.find(part => part.end > start && part.start < end);
+    if (!part) return;
+    showMode("read");
+    setLocated({start,end,version:versionId});
+    goToPart(part.start);
+  }
+
+  const canSave = !busy && !conflict && changed && !!text.trim() && !!reason.trim();
+  const compareWithDraft = compareDraft || !history;
+  const openCompare = (withDraft: boolean) => { setCompareDraft(withDraft);showMode("compare"); };
+  const editBody = <label>{localEdit ? "本段正文" : "文案正文"}<textarea ref={editor} className="text-editor-body" aria-label={localEdit ? "本段正文" : "文案正文"}
+    rows={localEdit ? Math.min(9,Math.max(3,Math.ceil((localEdit.end-localEdit.start)/35))) : 14}
+    value={localEdit ? text.slice(localEdit.start,localEdit.end) : text} readOnly={busy}
+    onChange={event => {
+      const body = event.target.value;
+      if (localEdit) {
+        edit(text.slice(0,localEdit.start)+body+text.slice(localEdit.end),reason);
+        setEditRange({start:localEdit.start,end:localEdit.start+body.length});
+      } else edit(body,reason);
+      recordPosition();
+    }} onSelect={recordPosition} onScroll={recordPosition} onBlur={recordPosition} /></label>;
+  const noteButton = <button type="button" className="app-button" onClick={startNote} disabled={!canAttach}>批注所选文字</button>;
+  const saveControls = <div className="text-editor-save">
+    <label>修改原因<input aria-label="修改原因" value={reason} readOnly={busy} onChange={event => edit(text,event.target.value)} /></label>
+    <div className="text-editor-row">
+      <button type="submit" className="app-button is-primary" disabled={!canSave}>保存为新版本</button>
+      {draft ? <button type="button" className="app-button" disabled={busy} onClick={() => {
+        if (!discardArmed) {setDiscardArmed(true);return;}
+        storeDraft(null);showMode("edit");setDiscardArmed(false);setNotice("已返回当前保存版本");
+      }}>{discardArmed ? "确认丢弃草稿" : "放弃草稿"}</button> : null}
+    </div>
+  </div>;
+
+  return <section className="text-editor" aria-label="文案编辑">
+    <header className="text-editor-header">
+      <div><h3>文案</h3><p className="text-editor-muted">{latest ? "当前 v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p></div>
+      <span className="text-editor-muted" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
+    </header>
+    <div className="text-editor-toolbar">
+      <fieldset className="text-editor-views">
+        <legend className="text-editor-sr-only">文案视图</legend>
+        {(Object.keys(views) as View[]).map(view => <label key={view}>
+          <input type="radio" name={group} checked={mode===view} onChange={() => view==="compare" ? openCompare(changed) : showMode(view)}/>
+          <span>{views[view]}</span>
+        </label>)}
+      </fieldset>
+      {mode==="read" ? <div className="text-editor-row">{noteButton}
+        <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"}
+          onClick={() => showReview(!reviewOpen)}>文字批注{notes.length ? " · "+notes.filter(note=>!note.resolved).length : ""}</button>
+      </div> : mode==="edit" ? <div className="text-editor-row">{noteButton}
+        <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"} onClick={() => showReview(!reviewOpen)}>文字批注</button>
+        {changed ? <button type="button" className="app-button" onClick={() => openCompare(true)}>对照编辑稿</button> : null}
+      </div> : null}
+    </div>
+    {conflict ? <div className="text-editor-alert" role="status">
+      <p>正文已有更新。请对照当前版，核对草稿后再保存。</p>
+      <div className="text-editor-row"><button type="button" className="app-button" onClick={() => openCompare(true)}>对照当前版与草稿</button>
+      {mode==="compare" && compareWithDraft ? <button type="button" className="app-button" onClick={() => storeDraft({base:versionId,script:text,reason})}>保留草稿并采用当前版本为基准</button> : null}</div>
+    </div> : null}
+
+    <form className="text-editor-form" onSubmit={event => {event.preventDefault();if (canSave) save.mutate();}}
+      onKeyDown={event => {if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && !event.nativeEvent.isComposing) {event.preventDefault();if (canSave) save.mutate();}}}>
+      {mode==="compare" ? <section className="text-editor-history" aria-label="文案版本对照">
+        <div className="text-editor-row">
+          {versions.length > 1 ? <label>历史版本<select aria-label="选择历史版本" value={compareWithDraft ? "" : history?.id ?? ""} onChange={event => {
+            setCompareId(Number(event.target.value));setCompareDraft(false);setRestoreArmed(false);
+          }}><option value="" disabled>选择版本</option>{versions.slice(1).map(version => <option value={version.id} key={version.id}>v{version.version_no} · {version.change_reason}</option>)}</select></label> : null}
+          {changed && !compareWithDraft ? <button type="button" className="app-button" onClick={() => openCompare(true)}>对照编辑稿</button> : null}
+        </div>
+        {compareWithDraft && changed ? <TextDifference before={saved} after={text} left={"当前 v"+(latest?.version_no ?? "—")} right="编辑稿" />
+          : history ? <>
+            <p className="text-editor-muted">v{history.version_no} · {history.change_reason}{history.source_version_no ? " · 恢复自 v"+history.source_version_no : ""}</p>
+            {historyDocument.isError ? <p role="alert">历史正文读取失败。<button type="button" className="app-button" onClick={()=>void historyDocument.refetch()}>重试</button></p>
+              : historyDocument.data ? <>
+                <TextDifference before={normalizeScript(historyDocument.data.script)} after={saved} left={"历史 v"+history.version_no} right={"当前 v"+latest?.version_no} />
+                <details><summary>查看历史正文</summary><pre>{normalizeScript(historyDocument.data.script)}</pre></details>
+              </> : <p role="status">正在读取历史正文…</p>}
+            <button type="button" className="app-button" disabled={!!draft || busy} onClick={() => restoreArmed ? restore.mutate(history.id) : setRestoreArmed(true)}>
+              {restoreArmed ? "确认以 v"+history.version_no+" 创建新版本" : "恢复为新版本"}
+            </button>
+          </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
+      </section> : mode==="edit" && !localEdit ? editBody
+        : <div className="text-editor-spread">
+          {paragraphs.length ? <details className="text-editor-outline" open>
+            <summary>段落目录</summary>
+            <nav aria-label="段落目录"><ol>{paragraphs.map((part,index) => <li key={part.start}>
+              <button type="button" aria-current={activePart===part.start ? "location" : undefined}
+                onClick={() => mode==="edit" ? editPart(part) : goToPart(part.start)}><span>{index+1}.</span> {part.title}</button>
+            </li>)}</ol></nav>
+          </details> : null}
+          <article className="text-editor-manuscript" ref={manuscript} aria-label="读稿正文">
+            {visible.map((part) => {
+              const count = marks.get(part.start) ?? 0;
+              const editing = localEdit && part.start===localEdit.start;
+              return <section className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
+                key={part.start} tabIndex={-1}>
+                {editing ? <div className="text-editor-part-edit">
+                  {editBody}<div className="text-editor-row">
+                    <button type="button" className="app-button" onClick={() => {showMode("read");goToPart(part.start);}}>返回读稿</button>
+                    <button type="button" className="app-button" onClick={() => {showMode("edit");requestAnimationFrame(()=>editor.current?.focus());}}>编辑全文</button>
+                  </div></div>
+                  : <><p data-text-start={part.start}>{highlighted(part, !changed && located?.version===versionId ? located : null)}</p>
+                    <div className="text-editor-margin">
+                      {count ? <button type="button" className="text-editor-pin" aria-label={"查看本段 "+count+" 条批注"} title="查看本段批注"
+                        onClick={() => {
+                          showReview(true,part);setActivePart(part.start);
+                          requestAnimationFrame(() => document.getElementById(group+"-review-title")?.focus());
+                        }}>{count}</button> : null}
+                      <button type="button" className="text-editor-edit-part" title="编辑本段" onClick={() => editPart(part)}>编辑本段</button>
+                    </div></>}
+              </section>;
+            })}
+            {!visible.length ? <p className="text-editor-muted">还没有正文。切换到「改稿」开始写作。</p> : null}
+          </article>
+        </div>}
+      {mode==="edit" || (mode==="compare" && !!draft) ? saveControls : null}
+      {save.error || restore.error ? <p role="alert">{(save.error ?? restore.error)?.message}</p> : null}
+    </form>
+
+    <aside id={group+"-review"} className="text-editor-review" aria-label="文字批注" hidden={!reviewOpen || mode==="compare"}>
+      <div className="text-editor-row"><h4 id={group+"-review-title"} tabIndex={-1}>{noteScope && !changed ? "本段批注" : "文字批注"}</h4>
+        {noteScope && !changed ? <button type="button" className="app-button" onClick={() => showReview(true)}>查看全部批注</button> : null}
+        <button type="button" className="app-button" onClick={() => showReview(false)}>收起批注</button>
+      </div>
+      {rangeDraft ? <form className="text-editor-form" onSubmit={event => {event.preventDefault();if (noteBody.trim()) addNote.mutate(rangeDraft);}}>
+        <blockquote>{rangeDraft.quote}</blockquote>
+        <label>批注内容<textarea ref={noteInput} aria-label="批注内容" rows={3} value={noteBody} maxLength={4000} onChange={event => storeNoteDraft({range:rangeDraft,body:event.target.value})} /></label>
+        <div className="text-editor-row"><button type="submit" className="app-button is-primary" disabled={!noteBody.trim() || addNote.isPending || rangeDraft.version_id !== versionId}>保存批注</button>
+          <button type="button" className="app-button" onClick={() => storeNoteDraft(null)}>取消</button></div>
+        {rangeDraft.version_id !== versionId ? <p className="text-editor-muted">正文已更新，请重新选择批注范围。</p> : null}
+      </form> : null}
+      {noteError ? <p role="alert">{noteError.message}</p> : null}
+      {!visibleNotes.length && !rangeDraft && !panel.isPending ? <p className="text-editor-muted">暂无文字批注。</p> : null}
+      <div className="text-editor-notes">{visibleNotes.map(note => <NoteCard key={note.id} note={note} draftKey={key+".reply."+note.id} canAttach={canAttach}
+        pending={updateNote.isPending}
+        onLocate={panel.data?.version?.id === versionId && !changed && note.location.start !== null ? () => locate(note) : undefined}
+        onUpdate={(operation,success) => updateNote.mutate({note,operation:operation === "reattach" ? {kind:"reattach",range:currentRange()} : operation},{onSuccess:success})}
+      />)}</div>
+    </aside>
+  </section>;
+}

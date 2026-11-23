@@ -1,0 +1,10 @@
+{
+ "sessionId": "d31ee005-cc09-48ea-b92b-819445e9bc2f",
+ "jobId": "097a7883-a124-4514-b815-de5055a1ee5d",
+ "submitError": null,
+ "finalState": "{\"jobId\":\"097a7883-a124-4514-b815-de5055a1ee5d\",\"state\":\"completed\",\"frames\":8,\"frameCount\":8,\"artifacts\":[\"frame-0.png\",\"frame-1.png\",\"frame-2.png\",\"frame-3.png\",\"frame-4.png\",\"frame-5.png\",\"frame-6.",
+ "resultText": "{\"jobId\":\"097a7883-a124-4514-b815-de5055a1ee5d\",\"sourceRevision\":0,\"artifacts\":[{\"filename\":\"frame-0.png\",\"mimeType\":\"image/png\",\"bytes\":149585,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/097a7883-a124-4514-b815-de5055a1ee5d/frame-0.png\"},{\"filename\":\"frame-1.png\",\"mimeType\":\"image",
+ "renderBytes": 149585,
+ "ok": true,
+ "stderrTail": ""
+}

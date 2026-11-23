@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-17",
+  "passed": true,
+  "tests": 44,
+  "assertions": 552,
+  "typecheck": "passed",
+  "build": "passed",
+  "actionCount": 75,
+  "libraryCount": 5,
+  "statusCounts": {
+    "candidate": 1,
+    "verified": 4,
+    "failed": 0
+  },
+  "renderQuery": {
+    "terms": [
+      "remotion",
+      "导出"
+    ],
+    "ids": [
+      7
+    ]
+  },
+  "strategyQuery": {
+    "terms": [
+      "选择",
+      "插件"
+    ],
+    "ids": [
+      8,
+      4,
+      5
+    ]
+  },
+  "fullDetailId": 7,
+  "pagesDistinct": true,
+  "noUnrelatedFallback": true,
+  "readOnly": true,
+  "frozenPacksUnchanged": true,
+  "inboxCursorsUnchanged": true,
+  "contextRunId": 6,
+  "contextHasSearchPointer": true,
+  "indexPointer": "searchLessons / getLesson",
+  "cliCallsTotalMs": 703,
+  "pageRegression": {
+    "passed": true,
+    "primaryModules": 3,
+    "moduleEntries": 11,
+    "mobileOverflow": 0
+  },
+  "chineseSingleCharacterNoiseFixed": true,
+  "checked_at": "2026-11-16T16:36:39.931Z"
+}

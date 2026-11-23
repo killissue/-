@@ -1,0 +1,288 @@
+{
+  "keep": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk",
+  "media_sha256": "091c0f095ee9a75cc1d41624f41070a308b4610ee3780e92065f96fc5833b644",
+  "items": [
+    {
+      "directory": true,
+      "relative": "outputs/creative-harness-phase01",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\creative-harness-phase01",
+      "status": "deleted",
+      "deleted_at": "2026-11-18T00:15:17.8272895+08:00"
+    },
+    {
+      "directory": true,
+      "relative": "outputs/workbench-promo",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\workbench-promo",
+      "status": "deleted",
+      "deleted_at": "2026-11-18T00:15:17.8527138+08:00"
+    },
+    {
+      "directory": true,
+      "relative": "outputs/bunny-carrot",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\bunny-carrot",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\outputs\\bunny-carrot"
+    },
+    {
+      "directory": false,
+      "relative": "outputs/Creative_Harness_Phase01_源码与验收.zip",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\Creative_Harness_Phase01_源码与验收.zip",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\outputs\\Creative_Harness_Phase01_源码与验收.zip"
+    },
+    {
+      "directory": false,
+      "relative": "outputs/Creative_Harness_概念宣传片_工程与成片.zip",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\Creative_Harness_概念宣传片_工程与成片.zip",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\outputs\\Creative_Harness_概念宣传片_工程与成片.zip"
+    },
+    {
+      "directory": true,
+      "relative": "work/app-source-inspection",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\app-source-inspection",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\app-source-inspection"
+    },
+    {
+      "directory": true,
+      "relative": "work/restore-bunny-v2",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\restore-bunny-v2",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\restore-bunny-v2"
+    },
+    {
+      "directory": true,
+      "relative": "work/promo-scaffold-install-db885a4fc0b84771a473ba06d394b500",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\promo-scaffold-install-db885a4fc0b84771a473ba06d394b500",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\promo-scaffold-install-db885a4fc0b84771a473ba06d394b500"
+    },
+    {
+      "directory": true,
+      "relative": "work/bunny-frames",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\bunny-frames",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\bunny-frames"
+    },
+    {
+      "directory": false,
+      "relative": "work/build-bunny-goal.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\build-bunny-goal.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\build-bunny-goal.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/bunny-plan-drift-check.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\bunny-plan-drift-check.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\bunny-plan-drift-check.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/bunny-preview-check.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\bunny-preview-check.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\bunny-preview-check.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/bunny-task.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\bunny-task.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\bunny-task.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/BunnyCarrot-before-annotation-5.tsx",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\BunnyCarrot-before-annotation-5.tsx",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\BunnyCarrot-before-annotation-5.tsx"
+    },
+    {
+      "directory": false,
+      "relative": "work/render-bunny-goal.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\render-bunny-goal.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\render-bunny-goal.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/render-bunny-v3-goal.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\render-bunny-v3-goal.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\render-bunny-v3-goal.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/finalize_phase01.py",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\finalize_phase01.py",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\finalize_phase01.py"
+    },
+    {
+      "directory": false,
+      "relative": "work/phase01-implementation-state.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-implementation-state.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-implementation-state.json"
+    },
+    {
+      "directory": false,
+      "relative": "work/single-workspace-migration.json",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\single-workspace-migration.json",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\single-workspace-migration.json"
+    },
+    {
+      "directory": true,
+      "relative": "outputs/director-desk/deliverables/bunny-carrot-v1",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\deliverables\\bunny-carrot-v1",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\outputs\\director-desk\\deliverables\\bunny-carrot-v1"
+    },
+    {
+      "directory": true,
+      "relative": "outputs/director-desk/deliverables/bunny-carrot-v2",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\deliverables\\bunny-carrot-v2",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\outputs\\director-desk\\deliverables\\bunny-carrot-v2"
+    },
+    {
+      "directory": true,
+      "relative": "outputs/director-desk/deliverables/bunny-carrot-v3",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\deliverables\\bunny-carrot-v3",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\outputs\\director-desk\\deliverables\\bunny-carrot-v3"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-acceptance-jv2y6ufk",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-acceptance-jv2y6ufk",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-acceptance-jv2y6ufk"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-dZY7b2",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-dZY7b2",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-dZY7b2"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-edgecases-1fv9ky",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-edgecases-1fv9ky",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-edgecases-1fv9ky"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-edgecases-4GzbXU",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-edgecases-4GzbXU",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-edgecases-4GzbXU"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-edgecases-ergpTo",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-edgecases-ergpTo",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-edgecases-ergpTo"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-edgecases-KM85zV",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-edgecases-KM85zV",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-edgecases-KM85zV"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-edgecases-qKM89h",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-edgecases-qKM89h",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-edgecases-qKM89h"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-browser-VhhjXV",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-browser-VhhjXV",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-browser-VhhjXV"
+    },
+    {
+      "directory": true,
+      "relative": "work/phase01-tests",
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\phase01-tests",
+      "status": "archived",
+      "archived_at": "2026-11-21T00:17:19.0959113+08:00",
+      "archive_path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\导演台清理归档-20261121-001611-fe29c7\\work\\phase01-tests"
+    }
+  ],
+  "created_at": "2026-11-18T00:05:04.4630437+08:00",
+  "review_run": 7,
+  "workspace": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x",
+  "authorized_scope": "User explicitly confirmed keeping only director-desk and deleting other creative projects",
+  "blocked_attempts": [
+    {
+      "reason": "blocked by policy",
+      "executed": false,
+      "action": "verified bulk recursive deletion"
+    },
+    {
+      "reason": "blocked by policy",
+      "executed": false,
+      "action": "literal-path junction unlinking"
+    }
+  ],
+  "unlinked_entries": [
+    {
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\workbench-promo\\node_modules",
+      "operation": "unlink-only",
+      "target": [
+        "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\bunny-carrot\\node_modules"
+      ]
+    },
+    {
+      "path": "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\work\\restore-bunny-v2\\node_modules",
+      "operation": "unlink-only",
+      "target": [
+        "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\bunny-carrot\\node_modules"
+      ]
+    }
+  ],
+  "execution_status": "archived_reversibly",
+  "started_at": "2026-11-18T00:15:17.3276874+08:00",
+  "completed_at": "2026-11-21T00:17:19.0959113+08:00",
+  "archive": "C:/Users/17796/Documents/Codex/2026-11-15/导演台清理归档-20261121-001611-fe29c7"
+}

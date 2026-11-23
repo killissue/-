@@ -1,0 +1,85 @@
+{
+ "steps": [
+  {
+   "name": "initialize",
+   "server": {
+    "name": "67js-scene",
+    "version": "0.19.0"
+   }
+  },
+  {
+   "name": "tools/list",
+   "count": 24,
+   "names": [
+    "scene_capabilities",
+    "scene_create",
+    "scene_asset_catalog",
+    "scene_create_asset",
+    "scene_inspect",
+    "scene_walkmap",
+    "mesh_inspect",
+    "mesh_edit",
+    "mesh_stack",
+    "scene_apply",
+    "scene_look",
+    "scene_review",
+    "scene_checkpoint",
+    "scene_restore",
+    "scene_release_checkpoint",
+    "scene_export_recipe",
+    "scene_export_glb",
+    "scene_export_web",
+    "scene_dispose",
+    "scene_render_submit",
+    "scene_render_status",
+    "scene_render_cancel",
+    "scene_render_result",
+    "scene_render_release"
+   ]
+  },
+  {
+   "name": "scene_create",
+   "isError": false,
+   "text": "{\"sessionId\":\"287fcda2-3260-45c8-8262-6e0ac539cfd7\",\"revision\":0,\"topologyRevision\":0,\"inspection\":{\"revision\":0,\"topologyRevision\":0,\"motion\":null,\"physics\":null,\"boundsSpace\":\"authored-base-world\",\"counts\":{\"nodes\":2,\"parts\":1,\"geometries\":1,\"materials\":1,\"vertices\":24},\"geometryBytes\":720,\"estimatedGeometryBytes\":1344,\"residentGeometryBytes\":720,\"residentGeometryVertices\":24,\"look\":{\"world\":fal"
+  },
+  {
+   "name": "scene_look",
+   "pngBytes": 15235,
+   "meta": "{\"sessionId\":\"287fcda2-3260-45c8-8262-6e0ac539cfd7\",\"revision\":0,\"topologyRevision\":0,\"motionTime\":null,\"graphics\":\"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader"
+  },
+  {
+   "name": "scene_dispose",
+   "isError": false
+  }
+ ],
+ "toolNames": [
+  "scene_capabilities",
+  "scene_create",
+  "scene_asset_catalog",
+  "scene_create_asset",
+  "scene_inspect",
+  "scene_walkmap",
+  "mesh_inspect",
+  "mesh_edit",
+  "mesh_stack",
+  "scene_apply",
+  "scene_look",
+  "scene_review",
+  "scene_checkpoint",
+  "scene_restore",
+  "scene_release_checkpoint",
+  "scene_export_recipe",
+  "scene_export_glb",
+  "scene_export_web",
+  "scene_dispose",
+  "scene_render_submit",
+  "scene_render_status",
+  "scene_render_cancel",
+  "scene_render_result",
+  "scene_render_release"
+ ],
+ "sessionId": "287fcda2-3260-45c8-8262-6e0ac539cfd7",
+ "pngBytes": 15235,
+ "ok": true,
+ "stderrTail": ""
+}

@@ -1,0 +1,56 @@
+import { z } from "zod";
+
+const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
+const percent = z.number().min(0).max(100);
+const color = z.string().regex(/^#[a-f0-9]{6}$/i);
+export const sketchKindSchema = z.enum(["rect", "ellipse", "line", "arrow", "text", "figure"]);
+export const sketchAspectSchema = z.enum(["wide", "portrait", "square"]);
+export const sketchPoseSchema = z.enum(["front", "standing", "walking"]);
+export const sketchPoseFiles = {
+  front: "/guides/design-assets/public-sign-figure/front.svg",
+  standing: "/guides/design-assets/public-sign-figure/standing.svg",
+  walking: "/guides/design-assets/public-sign-figure/walking.svg",
+} as const;
+export const sketchShapeSchema = z.object({
+  id, kind: sketchKindSchema, name: z.string().trim().min(1).max(80),
+  x: percent, y: percent, w: percent.min(2), h: percent.min(2),
+  rotation: z.number().min(-180).max(180), fill: color, stroke: color,
+  border: z.boolean(), shadow: z.boolean(), opacity: percent,
+  text: z.string().max(150), note: z.string().max(500),
+  pose: sketchPoseSchema.optional(),
+  locks: z.object({ position: z.boolean(), color: z.boolean(), order: z.boolean() }),
+}).refine(shape => shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
+  (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效");
+
+export const sketchKeyframeSchema = z.object({
+  id, frame: z.number().int().nonnegative(), background: color, lockBackground: z.boolean(),
+  note: z.string().max(500), shapes: z.array(sketchShapeSchema).max(36),
+}).refine(frame => new Set(frame.shapes.map(shape => shape.id)).size === frame.shapes.length, "同帧元素标识重复");
+export const sketchAnchorSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("segment"), segment_id: id }),
+  z.object({ kind: z.literal("frame"), frame: z.number().int().min(0).max(10_000_000) }),
+]);
+export const sketchDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  anchor: sketchAnchorSchema.nullable(),
+  aspect: sketchAspectSchema,
+  fps: z.number().int().min(1).max(120),
+  frames: z.number().int().min(2).max(14400),
+  keyframes: z.array(sketchKeyframeSchema).min(1).max(24),
+}).refine(sketch => sketch.keyframes[0]?.frame === 0 &&
+  sketch.keyframes.every((frame, i) => frame.frame < sketch.frames && (!i || frame.frame > sketch.keyframes[i-1]!.frame)) &&
+  new Set(sketch.keyframes.map(frame => frame.id)).size === sketch.keyframes.length, "关键帧须从第 0 帧开始，时间连续递增且在片段范围内");
+
+export const sketchSubmissionSchema = z.object({
+  sketch_id: id,
+  title: sketchDocumentSchema.shape.title,
+  anchor: sketchDocumentSchema.shape.anchor,
+  design_revision: z.number().int().positive(),
+  keyframe_count: z.number().int().min(1).max(24),
+});
+export const sketchDraftSchema = z.object({ id, revision: sketchSubmissionSchema.shape.design_revision, sketch: sketchDocumentSchema });
+
+export type SketchDocument = z.infer<typeof sketchDocumentSchema>;
+export type SketchShape = z.infer<typeof sketchShapeSchema>;
+export type SketchKeyframe = z.infer<typeof sketchKeyframeSchema>;
+export const sketchHeights = { wide: 562.5, portrait: 1777.7778, square: 1000 } as const;

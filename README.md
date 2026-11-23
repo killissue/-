@@ -1,0 +1,63 @@
+# 导演台 · Codex 本地版
+
+导演台把项目、草图、AI 执行进度、视频输出和逐帧批注放在同一个本地工作台。
+
+## 启动和使用
+
+双击 **启动导演台.cmd** 打开工作台。关闭网页后服务仍在运行，双击 **停止导演台.cmd** 可停止服务。浏览器也可以直接打开 [本地导演台](http://127.0.0.1:18735/)。
+
+| 入口 | 用途 |
+| --- | --- |
+| [预览与标注](http://127.0.0.1:18735/?module=runs) | 播放当前批次，逐帧定位，在当前帧或画面位置写批注，查看回应和对照 |
+| [AI 执行进度](http://127.0.0.1:18735/?module=overview) | 查看正在使用的软件、小目标、操作明细和双池结果 |
+| [创作项目](http://127.0.0.1:18735/?module=projects) | 管理目标、文案、历史版本和文字批注 |
+| [设计空间](http://127.0.0.1:18735/?module=design) | 画关键帧草图，选择帧或段落参考，按版本提交预演，管理候选与设计规则 |
+| [我的收藏](http://127.0.0.1:18735/?module=capabilities&resource=design&collection=mine) | 搜索、播放和管理已收录的成片、静帧与画布图形组 |
+| [设置](http://127.0.0.1:18735/?module=settings) | 调整界面和播放偏好，管理数据、备份和日志 |
+
+视觉规划、评价与复盘、方案对比也可从审片的「工具与资料」打开。关闭工具窗会回到当前批次和播放帧。
+
+## Codex 接手
+
+在导演台目录先读 [AGENTS.md](AGENTS.md)。用 `index` 确定当前项目或执行单编号，再按任务读取摘要和特定资料。
+
+```text
+node scripts/director.mjs index
+node scripts/director.mjs context --run <执行单编号>
+node scripts/director.mjs inbox --run <执行单编号>
+node scripts/director.mjs actions --name <动作名>
+node scripts/director.mjs lessons --query "具体问题"
+node scripts/director.mjs resources --query "素材或工具"
+```
+
+`context` 读取已保存的目标、工具及结果，`inbox` 读取新增或改版的批注。执行单编号和工具可用状态以本机查询为准。查运行状态用 `node scripts/director.mjs health`。
+
+## 文档
+
+| 需要查找 | 文档 |
+| --- | --- |
+| 系统架构、数据流和源码位置 | [当前系统架构](docs/架构评估与优化.md) |
+| 接手续做、读取摘要和批注 | [执行单上下文接手](docs/context-handoff.md) |
+| 草图画布、候选和设计契约 | [连续设计空间](docs/连续设计空间.md) |
+| 设计系统统一管理（技能、工具、模板、算法、数据） | [设计系统综合体方案](docs/设计系统综合体方案.md) |
+| 审查池归因、趋势审查与优势沉淀 | [审查池系统归因与能力进化机制](docs/审查池系统归因与能力进化机制.md) |
+| 经验怎样检索、何时进入任务包 | [经验资源库检索](docs/经验资源库检索.md) |
+| 资源检索和复用 | [本地资料库](library/00-资料包说明.md) · [OpenMotion 资源](docs/OpenMotion资源接入.md) |
+| 本机 3D 和诊断 | [67js 接入](docs/67js接入.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
+| 历史研究、初次迁移和清理状态 | [架构参考库](handover/architecture/INDEX.md) · [原始交接](handover/00-交接说明.md) · [旧工程收敛记录](docs/项目收敛与清理.md) |
+
+## 本机维护与恢复
+
+- 业务数据库为 `data/app.db`。运行中用 `node scripts/director.mjs backup` 创建一致性快照，备份在 `data/backups/`。界面的 JSON 导出用于迁移，导入会替换当前业务数据，导入前会自动备份。
+- 视频、静帧和其他交付文件在 `deliverables/`。迁移整套应用时先停止服务，一并保留 `data/`、`deliverables/`、`library/` 和 `handover/`。数据库中的文件引用需要对应文件。空库启动时可恢复原交接导出。
+- 服务只监听本机回环地址，未配置开机启动。服务错误详见 `data/server-error.log`，操作日志在「设置 → 日志」。
+
+```powershell
+npm.cmd ci
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Start-Director.ps1 -NoBrowser
+```
+
+前端修改后重新构建，服务端修改后重启服务。业务回归使用独立临时数据库。

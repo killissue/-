@@ -1,0 +1,120 @@
+import { z } from "zod";
+import { runPoolSchema } from "./design-pools";
+import { sketchSubmissionSchema } from "./design-sketch";
+
+export const stepStatusSchema = z.enum(["pending", "running", "completed", "waiting", "failed"]);
+export type StepStatus = z.infer<typeof stepStatusSchema>;
+export const stepProgressSchema = z.object({
+  done: z.number().int().nonnegative(), total: z.number().int().positive(), unit: z.string().trim().min(1).max(20),
+}).refine(progress => progress.done <= progress.total, "进度不能超过总量");
+export const decisionInputSchema = z.object({
+  source: z.enum(["user", "ai"]),
+  choice: z.string().trim().min(1).max(600),
+  reason: z.string().trim().min(1).max(600),
+  lesson_ids: z.array(z.number().int().positive()).max(10).default([]),
+  next: z.string().trim().max(600).default(""),
+});
+export const decisionSchema = decisionInputSchema.extend({ at: z.iso.datetime() });
+export const stepPlanSchema = z.object({
+  key: z.string().regex(/^[a-z][a-z0-9._-]{0,63}$/i),
+  parent_key: z.string().nullable().default(null),
+  title: z.string().trim().min(1).max(100),
+  tool: z.string().trim().min(1).max(200).default("Codex"),
+});
+export const stepUpdateSchema = z.object({
+  at: z.iso.datetime(),
+  status: stepStatusSchema,
+  tool: z.string().max(200),
+  note: z.string().max(2000),
+  evidence: z.string().max(2000).default(""),
+  progress: stepProgressSchema.optional(),
+});
+export const runStepSchema = stepPlanSchema.extend({
+  status: stepStatusSchema.default("pending"),
+  note: z.string().max(2000).default(""),
+  evidence: z.string().max(2000).default(""),
+  progress: stepProgressSchema.optional(),
+  decisions: z.array(decisionSchema).max(100).optional(),
+  design_pool: runPoolSchema.optional(),
+  sketch_request: sketchSubmissionSchema.optional(),
+  updates: z.array(stepUpdateSchema).max(500).default([]),
+  omitted_updates: z.number().int().nonnegative().default(0),
+  started_at: z.iso.datetime().nullable().default(null),
+  completed_at: z.iso.datetime().nullable().default(null),
+  updated_at: z.iso.datetime().nullable().default(null),
+});
+export type RunStep = z.infer<typeof runStepSchema>;
+
+export const runStepsSchema = z.array(runStepSchema).max(100).superRefine((steps, ctx) => {
+  const byKey = new Map(steps.map(step => [step.key, step]));
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (byKey.size !== steps.length) issue("小目标 key 不能重复");
+  let running = 0;
+  for (const step of steps) {
+    if (step.parent_key && !byKey.has(step.parent_key)) issue(`小目标 ${step.key} 的父目标不存在`);
+    const seen = new Set<string>([step.key]);
+    let parent = step.parent_key;
+    while (parent && byKey.has(parent)) {
+      if (seen.has(parent)) { issue("目标树不能循环引用"); break; }
+      seen.add(parent);
+      if (seen.size > 6) { issue("目标树最多 6 层"); break; }
+      parent = byKey.get(parent)!.parent_key;
+    }
+    const hasChildren = steps.some(child => child.parent_key === step.key);
+    if (hasChildren && step.status !== "pending") issue("分组进度由子目标汇总，不能直接标记完成");
+    if (!hasChildren && step.status === "running") running++;
+    if (step.status === "completed" && (!step.note.trim() || !step.completed_at)) issue("完成小目标必须有结果说明和完成时间");
+  }
+  if (running > 1) issue("一张执行单同一时间只能突出一个正在执行的小目标");
+});
+
+export function parseRunSteps(raw: string | null | undefined): RunStep[] {
+  try { return runStepsSchema.parse(JSON.parse(raw || "[]")); } catch { return []; }
+}
+
+export function goalSummary(steps: RunStep[]) {
+  const parents = new Set(steps.map(step => step.parent_key));
+  const leaves = steps.filter(step => !parents.has(step.key));
+  const complete = leaves.filter(step => step.status === "completed").length;
+  const current = leaves.find(step => step.status === "running");
+  const waiting = leaves.find(step => step.status === "waiting");
+  const failed = leaves.find(step => step.status === "failed");
+  return { leaves, complete, total: leaves.length, current, waiting, failed };
+}
+
+export function groupStatus(step: RunStep, steps: RunStep[]): StepStatus {
+  const children = steps.filter(child => child.parent_key === step.key);
+  if (!children.length) return step.status;
+  const states = children.map(child => groupStatus(child, steps));
+  if (states.includes("running")) return "running";
+  if (states.includes("failed")) return "failed";
+  if (states.includes("waiting")) return "waiting";
+  return states.every(status => status === "completed") ? "completed" : "pending";
+}
+
+export const workflowSchema = z.object({
+  phase: z.enum(["queued", "working", "blocked", "review", "revision", "accepted", "completed"]),
+  actor: z.enum(["ai", "user", "none"]),
+  label: z.string(),
+});
+
+export function runWorkflow(status: string, steps: RunStep[], blocking: number, awaiting: number,
+  delivery: { reviewed_at?: string | null } | undefined, failure = ""): z.infer<typeof workflowSchema> {
+  const result = (phase: z.infer<typeof workflowSchema>["phase"], actor: z.infer<typeof workflowSchema>["actor"], label: string) => ({ phase, actor, label });
+  const goals = goalSummary(steps);
+  if (status === "failed") return result("blocked", "none", failure ? `执行单已失败：${failure}` : "执行单已失败");
+  if (status === "done" && !awaiting) return delivery?.reviewed_at
+    ? result("accepted", "none", "用户已验收") : result("completed", "none", "执行单已完成");
+  if (goals.current && status !== "done") return result("working", "ai", `正在执行：${goals.current.title}`);
+  if (goals.failed && status !== "done") return result("blocked", "ai", `执行遇阻：${goals.failed.title}`);
+  if (status !== "done" && goals.leaves.some(step => step.status === "pending" && step.sketch_request)) {
+    return result("queued", "ai", "草图已提交，等待 AI 渲染");
+  }
+  if (goals.waiting && status !== "done") return result("review", "user", `等待确认：${goals.waiting.title}`);
+  if (blocking && status !== "done") return result("revision", "ai", `有 ${blocking} 条批注，等 AI 修改`);
+  if (awaiting) return result("review", "user", `有 ${awaiting} 条批注回应，等你确认`);
+  if (status !== "pending" && goals.total > goals.complete) return result("queued", "ai", "等待 AI 开始下一目标");
+  if (delivery?.reviewed_at) return result("accepted", "none", "用户已验收");
+  if (delivery) return result("review", "user", "已交付，等你审片");
+  return result("queued", "ai", goals.total ? "等待 AI 开始执行" : "等待 AI 拆分小目标");
+}

@@ -1,0 +1,47 @@
+{
+ "steps": [
+  {
+   "name": "initialize",
+   "ok": true
+  },
+  {
+   "name": "scene_create",
+   "sessionId": "f8c2c223-2c1b-49e1-93fd-12c20f9c9530",
+   "revision": 0
+  },
+  {
+   "name": "scene_review",
+   "pngBytes": 37824
+  },
+  {
+   "name": "scene_render_submit",
+   "isError": false,
+   "text": "{\"schemaVersion\":1,\"jobId\":\"d98beb3c-16e3-4aac-8877-11ebf8949486\",\"sourceRevision\":0,\"state\":\"queued\",\"settings\":{\"kind\":\"stills\",\"width\":960,\"height\":540,\"fps\":24,\"duration\":1,\"frameCount\":8,\"rendererTime\":{\"start\":0,\"rate\":1}},\"progress\":{\"frames\":0,\"maximumPendingFrames\":0},\"artifacts\":[]}"
+  },
+  {
+   "name": "scene_render_status",
+   "poll": 0,
+   "state": "running"
+  },
+  {
+   "name": "scene_render_status",
+   "poll": 3,
+   "state": "completed"
+  },
+  {
+   "name": "scene_render_result",
+   "isError": false,
+   "text": "{\"jobId\":\"d98beb3c-16e3-4aac-8877-11ebf8949486\",\"sourceRevision\":0,\"artifacts\":[{\"filename\":\"frame-0.png\",\"mimeType\":\"image/png\",\"bytes\":28954,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/d98beb3c-16e3-4aac-8877-11ebf8949486/frame-0.png\"},{\"filename\":\"frame-1.png\",\"mimeType\":\"image/png\",\"bytes\":28954,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/d98beb3c-16e3-4aac-"
+  },
+  {
+   "name": "scene_dispose",
+   "ok": true
+  }
+ ],
+ "reviewPngBytes": 37824,
+ "jobId": "d98beb3c-16e3-4aac-8877-11ebf8949486",
+ "renderResultText": "{\"jobId\":\"d98beb3c-16e3-4aac-8877-11ebf8949486\",\"sourceRevision\":0,\"artifacts\":[{\"filename\":\"frame-0.png\",\"mimeType\":\"image/png\",\"bytes\":28954,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/d98beb3c-16e3-4aac-8877-11ebf8949486/frame-0.png\"},{\"filename\":\"frame-1.png\",\"mimeType\":\"image/png\",\"bytes\":28954,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/d98beb3c-16e3-4aac-8877-11ebf8949486/frame-1.png\"},{\"filename\":\"frame-2.png\",\"mimeType\":\"image/png\",\"bytes\":28954,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/d98beb3c-16e3-4aac-8877-11ebf8949486/frame-2.png\"},{\"filename\":\"frame-3.png\",\"mimeType\":\"image/png\",\"bytes\":28954,\"path\":\"/home/hatch/workspace/creative-harness/viz3d-run/jobs/d98beb3c-16e3-4aac-8877-11ebf8949486/frame-3.png\"},{\"filename\":\"fra",
+ "renderPngBytes": 28954,
+ "ok": true,
+ "stderrTail": ""
+}

@@ -1,0 +1,13 @@
+{
+  "name": "director-desk-dual-engine-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@remotion/bundler": "4.0.543",
+    "@remotion/renderer": "4.0.543",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "remotion": "4.0.543",
+    "three": "0.182.0"
+  }
+}

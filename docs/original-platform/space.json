@@ -1,0 +1,8 @@
+{
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "导演台 Creative Harness",
+  "platformVersion": 28,
+  "runtime": "typescript",
+  "slug": "dao-yan-tai-creative-harness"
+}

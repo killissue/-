@@ -1,0 +1,152 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 2 组，2026-11-22），逻辑未改。
+import { asc, eq } from "drizzle-orm";
+import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import * as schema from "../schema";
+import { audited, diffSummary } from "./lib/audit";
+import { capabilityInput, capabilityOut, capOut } from "./lib/capability";
+import { okResponse, parseStringArray } from "./lib/parse";
+
+export const capabilityActions = {
+  listCapabilities: defineAction({
+    description: "列出能力注册表全部记录，可按关键词过滤（名称/触发词/简介）。",
+    request: z.object({ query: z.string().default("") }),
+    response: z.object({ capabilities: z.array(capabilityOut) }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.capabilities)
+        .orderBy(asc(schema.capabilities.id));
+      const q = args.query.trim().toLowerCase();
+      const filtered = q
+        ? rows.filter((r) => {
+            const hay = [
+              r.name,
+              r.description,
+              r.slug,
+              ...parseStringArray(r.triggersJson),
+            ]
+              .join(" ")
+              .toLowerCase();
+            return hay.includes(q);
+          })
+        : rows;
+      return { capabilities: filtered.map(capOut) };
+    },
+  }),
+
+  upsertCapability: defineAction({
+    description: "新增或编辑一条能力注册记录（接口面可多选、状态如实标注）。",
+    request: capabilityInput,
+    response: z.object({ id: z.number() }),
+    async handler(ctx, args) {
+      let logDetail = "";
+      return audited(
+        ctx,
+        {
+          module: "capability",
+          action: args.id ? "更新能力" : "登记能力",
+          targetType: "capability",
+          targetId: args.id ?? null,
+          targetLabel: args.name,
+        },
+        async () => {
+          const db = ctx.db<typeof schema>();
+          const values = {
+            slug: args.slug,
+            name: args.name,
+            description: args.description,
+            version: args.version,
+            repoUrl: args.repo_url,
+            license: args.license,
+            attribution: args.attribution,
+            kind: args.kind,
+            interfacesJson: JSON.stringify(args.interfaces),
+            inputs: args.inputs,
+            outputs: args.outputs,
+            checksJson: JSON.stringify(args.checks),
+            triggersJson: JSON.stringify(args.triggers),
+            status: args.status,
+            notes: args.notes,
+          };
+          if (args.id) {
+            const [old] = await db
+              .select()
+              .from(schema.capabilities)
+              .where(eq(schema.capabilities.id, args.id))
+              .limit(1);
+            await db
+              .update(schema.capabilities)
+              .set({ ...values, updatedAt: new Date() })
+              .where(eq(schema.capabilities.id, args.id));
+            logDetail = old
+              ? diffSummary(
+                  {
+                    name: old.name, slug: old.slug, status: old.status,
+                    version: old.version, kind: old.kind,
+                    description: old.description, inputs: old.inputs,
+                    outputs: old.outputs, notes: old.notes,
+                  },
+                  {
+                    name: args.name, slug: args.slug, status: args.status,
+                    version: args.version, kind: args.kind,
+                    description: args.description, inputs: args.inputs,
+                    outputs: args.outputs, notes: args.notes,
+                  },
+                  [
+                    ["name", "名称"], ["slug", "slug"], ["status", "状态"],
+                    ["version", "版本"], ["kind", "类型"], ["description", "简介"],
+                    ["inputs", "输入"], ["outputs", "输出"], ["notes", "备注"],
+                  ],
+                ) || "无字段变化"
+              : "原记录不存在，仅执行了更新";
+            ctx.invalidateQueries();
+            return { id: args.id };
+          }
+          const [row] = await db
+            .insert(schema.capabilities)
+            .values(values)
+            .returning({ id: schema.capabilities.id });
+          if (!row) throw new Error("upsertCapability: insert returned no rows");
+          logDetail = `状态：${args.status === "wired" ? "已接通" : "仅登记"}；接口面 ${args.interfaces.length} 个；验收法 ${args.checks.length} 条`;
+          ctx.invalidateQueries();
+          return { id: row.id };
+        },
+        (r) => ({ targetId: r.id, detail: logDetail }),
+      );
+    },
+  }),
+
+  deleteCapability: defineAction({
+    description: "删除一条能力注册记录。",
+    request: z.object({ id: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      let label = "";
+      return audited(
+        ctx,
+        {
+          module: "capability",
+          action: "删除能力",
+          targetType: "capability",
+          targetId: args.id,
+        },
+        async (): Promise<z.infer<typeof okResponse>> => {
+          const db = ctx.db<typeof schema>();
+          const [old] = await db
+            .select()
+            .from(schema.capabilities)
+            .where(eq(schema.capabilities.id, args.id))
+            .limit(1);
+          label = old?.name ?? "";
+          await db
+            .delete(schema.capabilities)
+            .where(eq(schema.capabilities.id, args.id));
+          ctx.invalidateQueries();
+          return { ok: true };
+        },
+        () => ({ targetLabel: label }),
+      );
+    },
+  }),
+} satisfies ActionsModule;

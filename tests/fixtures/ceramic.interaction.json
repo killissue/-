@@ -1,0 +1,15 @@
+{
+  "format": "director-desk/ceramic-review@1",
+  "title": "陶瓷反馈迁移实验",
+  "source": "依据 V14 会话记录重建",
+  "timing": {
+    "travel": 115,
+    "apply": 760,
+    "slowRelease": 760,
+    "quickRelease": 240
+  },
+  "variants": [
+    "indexed",
+    "glaze"
+  ]
+}

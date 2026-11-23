@@ -1,0 +1,30 @@
+{
+  "label": "baseline-static",
+  "at": "2026-11-22T17:20:53+08:00",
+  "note": "拆分前静态基线（未运行 typecheck/test/build，需用 scripts/split-baseline.ps1 补跑）。client/dist 为上一次构建产物。",
+  "backups": {
+    "database": "data/backups/before-split-2026-11-22T17-20-53.db",
+    "source": "data/backups/source-before-split-2026-11-22T17-20-53.zip",
+    "source_scope": "除 node_modules、data、client/dist、integrations/librosa/venv 外的全部文件，共 1478 个，约 10.3MB",
+    "restore": "停止服务后解压 source zip 覆盖项目目录；数据库复制为 data/app.db（先删除 app.db-wal、app.db-shm）"
+  },
+  "line_counts": {
+    "client/src/App.tsx": 7134,
+    "server/src/actions.ts": 8732,
+    "client/src/review/ReviewWorkspace.tsx": 1196,
+    "server/src/design-systems.ts": 1770,
+    "server/src/guides.ts": 1281
+  },
+  "actions_ts_define_action_count": 86,
+  "dist_previous_build": {
+    "entry_js": { "file": "assets/index-DVT6dJNN.js", "bytes": 572415 },
+    "largest_lazy_js": { "file": "assets/EffectTuning-hIuFslTO.js", "bytes": 1326256 },
+    "index_css_bytes": 98940,
+    "total_bytes": 2142020,
+    "files": 15
+  },
+  "observations": [
+    "项目目录不是 git 仓库，拆分期间以 data/backups 中的源码包作为回滚点；建议先 git init 并提交一次基线。",
+    "EffectTuning 懒加载包 1.3MB（three.js / postprocessing / tweakpane），不在首屏，但可作为后续优化项。"
+  ]
+}

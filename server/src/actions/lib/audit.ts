@@ -1,0 +1,254 @@
+// 由 server/src/actions.ts 原样迁出（拆分第 1 步，2026-11-22），逻辑未改。
+import { asc, eq, inArray } from "drizzle-orm";
+import { type ActionDefinition, type Ctx, z } from "../../../../runtime/actions";
+import * as schema from "../../schema";
+
+export type LogResult = "success" | "rejected" | "failed";
+
+export interface LogMeta {
+  module: string;
+  action: string;
+  targetType?: string;
+  targetId?: number | null;
+  targetLabel?: string;
+  detail?: string;
+}
+
+export const LOG_CAP_DEFAULT = 2000;
+export const LOG_CAP_MIN = 500;
+export const LOG_CAP_MAX = 10000;
+
+export async function getLogCap(ctx: Ctx): Promise<number> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const [row] = await db
+      .select()
+      .from(schema.settings)
+      .where(eq(schema.settings.key, "log_cap"))
+      .limit(1);
+    const n = row ? Number.parseInt(row.value, 10) : Number.NaN;
+    if (Number.isNaN(n)) return LOG_CAP_DEFAULT;
+    return Math.min(LOG_CAP_MAX, Math.max(LOG_CAP_MIN, n));
+  } catch {
+    return LOG_CAP_DEFAULT;
+  }
+}
+
+export async function pruneLogs(ctx: Ctx): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  const cap = await getLogCap(ctx);
+  const rows = await db
+    .select({ id: schema.opLogs.id })
+    .from(schema.opLogs)
+    .orderBy(asc(schema.opLogs.id));
+  if (rows.length <= cap) return;
+  const excess = rows.slice(0, rows.length - cap).map((r) => r.id);
+  for (let i = 0; i < excess.length; i += 500) {
+    await db
+      .delete(schema.opLogs)
+      .where(inArray(schema.opLogs.id, excess.slice(i, i + 500)));
+  }
+}
+
+export async function logOp(ctx: Ctx, meta: LogMeta, result: LogResult): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    await db.insert(schema.opLogs).values({
+      module: meta.module,
+      action: meta.action,
+      targetType: meta.targetType ?? "",
+      targetId: meta.targetId ?? null,
+      targetLabel: meta.targetLabel ?? "",
+      result,
+      detail: (meta.detail ?? "").slice(0, 4000),
+    });
+    await pruneLogs(ctx);
+  } catch {
+    // 日志失败不阻断主操作
+  }
+}
+
+// 包裹一个写操作/关键动作：成功 → success 日志（refine 可按返回值补对象 id 与详情）；
+// 抛错 → 中文业务校验错误标 rejected、其余标 failed，原因原文入 detail，然后原样抛出
+export async function audited<T>(
+  ctx: Ctx,
+  base: LogMeta,
+  fn: () => Promise<T>,
+  refine?: (r: T) => Partial<LogMeta> | null,
+): Promise<T> {
+  try {
+    const r = await fn();
+    const details = refine?.(r);
+    if (details !== null) await logOp(ctx, { ...base, ...details }, "success");
+    return r;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const result: LogResult = /[一-鿿]/.test(msg) ? "rejected" : "failed";
+    await logOp(ctx, { ...base, detail: msg }, result);
+    throw e;
+  }
+}
+
+// 日志详情里的单值呈现：字符串直用、其余 JSON 化，超过 120 字截断
+export function truncVal(v: unknown): string {
+  if (v === null || v === undefined) return "（空）";
+  const s = typeof v === "string" ? v : (JSON.stringify(v) ?? String(v));
+  return s.length > 120 ? `${s.slice(0, 120)}…` : s;
+}
+
+// 字段级变更摘要：只列真正变了的字段，label：from → to
+export function diffSummary(
+  oldR: Record<string, unknown>,
+  newR: Record<string, unknown>,
+  fields: [string, string][],
+): string {
+  const parts: string[] = [];
+  for (const [key, label] of fields) {
+    if (JSON.stringify(oldR[key] ?? null) !== JSON.stringify(newR[key] ?? null)) {
+      parts.push(`${label}：${truncVal(oldR[key])} → ${truncVal(newR[key])}`);
+    }
+  }
+  return parts.join("；");
+}
+
+// ---------- 参数层（zod）拒绝统一入日志 ----------
+// 运行时在调用 handler 之前先用 request schema 校验参数：校验不过时 handler 根本不执行，
+// audited() 无从记录——V1.0 收官验收的观察项正是这类拒绝（例：评价锚定图 shots[0].ref
+// 缺失）在操作日志里追溯不到。解法（见文件末尾的包装）：给每个动作的 request 包一层
+// 联合 schema——严格 schema 在前（合法参数走原路，解析输出与改前逐字一致），任意值
+// 兜底在后（非法参数原样透传进 handler）；handler 入口先用严格 schema 复检，失败即经
+// audited() 同一通道落一条 rejected 再原样抛出。detail 纪律与既有日志一致：只记字段
+// 路径、错误原文与问题计数，绝不记提交全文。
+// 防重复：参数被拒时原 handler 不执行，不会再产生 handler 层记录；参数合法时复检必过、
+// 不产生参数层记录——同一请求全程至多一条 rejected。
+// module/action 与各 handler 内 audited() 的映射同一张表（按动作名索引）；upsert 类动作
+// 在 handler 层按新建/更新分名，参数层尚分不出（参数本身可能就是错的），合并记名。
+// exportLogs / clearLogs 按既有口径自身不入日志，不在此表内。
+export const PARAM_LOG_META: Record<string, LogMeta> = {
+  seedPresets: { module: "system", action: "写入预置数据" },
+  listProjects: { module: "project", action: "查询项目列表" },
+  createProject: { module: "project", action: "新建项目" },
+  updateProject: { module: "project", action: "更新项目" },
+  getProjectTextReview: { module: "annotation", action: "查询文字批注" },
+  createTextReviewNote: { module: "annotation", action: "新建文字批注" },
+  updateTextReviewNote: { module: "annotation", action: "更新文字批注" },
+  listGuides: { module: "guide", action: "查询指南" },
+  recommendGuides: { module: "guide", action: "推荐参考指南" },
+  listDesignSystems: { module: "system", action: "查询设计系统" },
+  setProjectDesignSystem: { module: "project", action: "设置设计系统" },
+  deleteProject: { module: "project", action: "删除项目" },
+  getProject: { module: "project", action: "读取项目详情" },
+  saveVersion: { module: "version", action: "保存新版本" },
+  restoreVersion: { module: "version", action: "恢复历史版本" },
+  listScenes: { module: "scene", action: "查询场景" },
+  setProjectFormats: { module: "project", action: "设置格式列表" },
+  setProjectFps: { module: "project", action: "设置帧率" },
+  upsertScene: { module: "scene", action: "新建/更新场景" },
+  deleteScene: { module: "scene", action: "删除场景" },
+  listRecipes3d: { module: "recipe3d", action: "查询三维配方" },
+  upsertRecipe3d: { module: "recipe3d", action: "新建/更新三维配方" },
+  deleteRecipe3d: { module: "recipe3d", action: "删除三维配方" },
+  listColorSchemes: { module: "colorscheme", action: "查询配色方案" },
+  importColorScheme: { module: "colorscheme", action: "导入配色方案" },
+  createColorScheme: { module: "colorscheme", action: "导入配色方案" },
+  deleteColorScheme: { module: "colorscheme", action: "删除配色方案" },
+  buildTaskPack: { module: "taskpack", action: "生成任务包" },
+  createRun: { module: "run", action: "生成执行单" },
+  listRuns: { module: "run", action: "查询执行单" },
+  planRunSteps: { module: "run", action: "拆分执行小目标" },
+  updateRunStep: { module: "run", action: "推进执行小目标" },
+  recordRunDecision: { module: "run", action: "记录创作决定" },
+  recordBatchChecks: { module: "run", action: "登记批次检查" },
+  acceptRunBatch: { module: "run", action: "用户验收批次" },
+  claimRun: { module: "run", action: "领取执行单" },
+  startRun: { module: "run", action: "开始执行" },
+  completeRun: { module: "run", action: "完成执行单" },
+  failRun: { module: "run", action: "标记执行单失败" },
+  deleteRun: { module: "run", action: "删除执行单" },
+  addRunBatch: { module: "run", action: "追加交付批次" },
+  listAnnotations: { module: "annotation", action: "查询批注" },
+  getReviewInbox: { module: "annotation", action: "增量读取批注" },
+  createAnnotation: { module: "annotation", action: "新建批注" },
+  addAnnotationComment: { module: "annotation", action: "跟进批注" },
+  updateAnnotationRequirement: { module: "annotation", action: "修改批注要求" },
+  setAnnotationStatus: { module: "annotation", action: "流转批注状态" },
+  listReceipts: { module: "receipt", action: "查询时刻验证收据" },
+  addReceipt: { module: "receipt", action: "登记时刻验证收据" },
+  importRecipeEvidence: { module: "receipt", action: "导入执行证据" },
+  deleteReceipt: { module: "receipt", action: "删除时刻验证收据" },
+  listProjectAddresses: { module: "scene", action: "查询项目地址" },
+  listCapabilities: { module: "capability", action: "查询能力" },
+  upsertCapability: { module: "capability", action: "登记/更新能力" },
+  deleteCapability: { module: "capability", action: "删除能力" },
+  listReviews: { module: "review", action: "查询评价" },
+  createReview: { module: "review", action: "新增评价" },
+  deleteReview: { module: "review", action: "删除评价" },
+  resolveMoment: { module: "review", action: "解析时刻地址" },
+  listComparisons: { module: "comparison", action: "查询对比" },
+  getComparison: { module: "comparison", action: "读取对比详情" },
+  createComparison: { module: "comparison", action: "新建对比" },
+  addComparisonScene: { module: "comparison", action: "对比加入场景" },
+  removeComparisonScene: { module: "comparison", action: "对比移除场景" },
+  deleteComparison: { module: "comparison", action: "删除对比" },
+  listLessons: { module: "lesson", action: "查询经验" },
+  searchLessons: { module: "lesson", action: "检索经验资源" },
+  getLesson: { module: "lesson", action: "读取经验详情" },
+  upsertLesson: { module: "lesson", action: "新增/更新经验" },
+  setLessonStatus: { module: "lesson", action: "流转经验状态" },
+  deleteLesson: { module: "lesson", action: "删除经验" },
+  exportAll: { module: "data", action: "导出全量备份" },
+  importAll: { module: "data", action: "导入全量备份" },
+  listLogs: { module: "log", action: "查询日志" },
+  setLogCap: { module: "log", action: "设置日志上限" },
+  getIndex: { module: "system", action: "查询总览索引" },
+  getPreferences: { module: "system", action: "读取设置" },
+  updatePreferences: { module: "system", action: "修改设置" },
+  resetPreferences: { module: "system", action: "恢复默认设置" },
+  listReviewCases: { module: "reviewcase", action: "查询审查案件" },
+  getReviewCase: { module: "reviewcase", action: "读取审查案件" },
+  openReviewCase: { module: "reviewcase", action: "立案" },
+  recordReviewFinding: { module: "reviewcase", action: "记录案件发现" },
+  resolveReviewCase: { module: "reviewcase", action: "案件结案" },
+};
+
+// zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）
+export function formatIssuePath(path: readonly PropertyKey[]): string {
+  let out = "";
+  for (const seg of path) {
+    if (typeof seg === "number") out += `[${seg}]`;
+    else out += out ? `.${String(seg)}` : String(seg);
+  }
+  return out || "（根）";
+}
+
+// 给一个动作包上参数层拒绝日志：request 换成「严格 schema ∪ 任意值兜底」，
+// handler 入口复检——不过则经 audited() 落一条 rejected（detail = 字段路径 + 错误
+// 原文 + 问题计数）后原样抛出，过则把严格解析结果交回原 handler。
+export function withParamRejectLog<Req extends z.ZodType, Res extends z.ZodType>(
+  name: string,
+  def: ActionDefinition<Req, Res>,
+): ActionDefinition<Req, Res> {
+  const meta = PARAM_LOG_META[name];
+  if (!meta) return def;
+  const strict = def.request;
+  const request = z.union([strict, z.unknown()]) as unknown as Req;
+  return {
+    ...def,
+    request,
+    handler: async (ctx, args) => {
+      const reparsed = strict.safeParse(args);
+      if (!reparsed.success) {
+        const issues = reparsed.error.issues;
+        const detail =
+          `参数校验拒绝（共 ${issues.length} 个字段问题）：` +
+          issues
+            .map((i) => `${formatIssuePath(i.path)}：${i.message}`)
+            .join("；");
+        return audited(ctx, { ...meta }, async (): Promise<never> => {
+          throw new Error(detail);
+        });
+      }
+      return def.handler(ctx, reparsed.data);
+    },
+  };
+}

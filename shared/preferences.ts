@@ -1,0 +1,49 @@
+import { z } from "zod";
+
+export const preferencesSchema = z
+  .object({
+    theme: z.enum(["system", "light", "dark"]),
+    density: z.enum(["comfortable", "compact"]),
+    start_page: z.enum(["overview", "projects", "runs"]),
+    review_muted: z.boolean(),
+    review_rate: z.union([
+      z.literal(0.5),
+      z.literal(1),
+      z.literal(1.5),
+      z.literal(2),
+    ]),
+    show_markers: z.boolean(),
+    show_resolved: z.boolean(),
+    studio_library: z.enum(["auto", "show", "hide"]),
+    studio_inspector: z.boolean(),
+    studio_filmstrip: z.boolean(),
+    studio_all_batches: z.boolean(),
+    lci_capture: z.boolean(),
+  })
+  .strict();
+export type Preferences = z.infer<typeof preferencesSchema>;
+export const DEFAULT_PREFERENCES: Preferences = {
+  theme: "system",
+  density: "comfortable",
+  start_page: "runs",
+  review_muted: true,
+  review_rate: 1,
+  show_markers: true,
+  show_resolved: true,
+  studio_library: "auto",
+  studio_inspector: true,
+  studio_filmstrip: true,
+  studio_all_batches: false,
+  lci_capture: true,
+};
+export function parsePreferences(raw: string | null | undefined): Preferences {
+  try {
+    const parsed = preferencesSchema.safeParse({
+      ...DEFAULT_PREFERENCES,
+      ...JSON.parse(raw || "{}"),
+    });
+    return parsed.success ? parsed.data : { ...DEFAULT_PREFERENCES };
+  } catch {
+    return { ...DEFAULT_PREFERENCES };
+  }
+}

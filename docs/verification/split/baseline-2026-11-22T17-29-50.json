@@ -1,0 +1,41 @@
+﻿{
+    "label":  "baseline",
+    "at":  "2026-11-22T17:30:15.1891930+08:00",
+    "steps":  [
+                  [
+                      "typecheck  exit=0 9.5s",
+                      {
+                          "name":  "typecheck",
+                          "exit":  0,
+                          "seconds":  9.5
+                      }
+                  ],
+                  [
+                      "test       exit=0 9.5s",
+                      {
+                          "name":  "test",
+                          "exit":  0,
+                          "seconds":  9.5
+                      }
+                  ],
+                  [
+                      "build      exit=0 5.3s",
+                      {
+                          "name":  "build",
+                          "exit":  0,
+                          "seconds":  5.3
+                      }
+                  ]
+              ],
+    "dist":  {
+                 "js_bytes":  2015773,
+                 "css_bytes":  125342,
+                 "entry_js_bytes":  572415,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  8615,
+                        "client\\src\\App.tsx":  7134
+                    },
+    "log":  "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\docs\\verification\\split\\baseline-2026-11-22T17-29-50.log"
+}

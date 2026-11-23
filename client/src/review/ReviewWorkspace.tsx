@@ -1,0 +1,1196 @@
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type ApiResponse } from "../api";
+import { usePreferences, usePreferenceMutation } from "../preferences";
+import { MediaStage } from "./MediaStage";
+import { TimelineStrip } from "./TimelineStrip";
+import { ReviewLibrary } from "./ReviewLibrary";
+import { MediaFilmstrip } from "./MediaFilmstrip";
+import { DeliveryChecks } from "./DeliveryChecks";
+import { runWorkflow } from "../../../shared/execution";
+import { mediaCollectionFormat } from "../../../shared/collection";
+import { CollectionForm } from "../CollectionForm";
+import { MotionCompare } from "./MotionCompare";
+import { AudioSyncPanel } from "./AudioSyncPanel";
+import { MusicTimingReview } from "./MusicTimingReview";
+import { effectRecipePath } from "../../../shared/effect-tuning";
+import {
+  addressFrame,
+  assetsFor,
+  clampFrame,
+  frameAddress,
+  parseTimeline,
+  timecode,
+  type Asset,
+} from "./model";
+import "./review.css";
+import "./studio.css";
+
+const CeramicReview = lazy(() => import("./CeramicReview"));
+const EffectTuning = lazy(() => import("./EffectTuning"));
+const ceramicRecipePath = /^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.interaction\.json$/i;
+
+function CollectReviewAsset({runId,asset,offset,pause}: {runId:number;asset:Asset;offset:number;pause:()=>void}) {
+  const [captured,setCaptured]=useState<number|null>(null);
+  if(!mediaCollectionFormat(asset.ref)||/^https?:/i.test(asset.ref)) return null;
+  return <details className="collection-disclosure review-collection" onToggle={event=>{
+    if(event.currentTarget.open){pause();setCaptured(offset);}else setCaptured(null);
+  }}>
+    <summary>{asset.type==="video"?"收藏当前视频":"收藏当前静帧"}</summary>
+    {captured!==null ? <CollectionForm initial={{title:asset.label.slice(0,120),tags:[],note:""}}
+      save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
+      <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
+    </CollectionForm>:null}
+  </details>;
+}
+
+type Run = ApiResponse<typeof api, "listRuns">["runs"][number];
+type Annotation = ApiResponse<
+  typeof api,
+  "listAnnotations"
+>["annotations"][number];
+type Anchor = NonNullable<Annotation["anchor"]>;
+type Draft = {
+  assetKey: string;
+  batchId: string;
+  label: string;
+  frame: number;
+  anchor: Anchor | null;
+};
+const STATUS: Record<Annotation["status"], string> = {
+  open: "待处理",
+  addressed: "待确认",
+  resolved: "已解决",
+};
+const KIND = { problem: "问题", change: "修改", keep: "保留" };
+const dateText = (value: string) =>
+  new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
+
+export type StudioTool = "plan" | "design" | "evaluation" | "compare" | "capabilities" | "settings";
+
+export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onTool?: (tool: StudioTool) => void; visible?: boolean }) {
+  const queryClient = useQueryClient();
+  const { preferences } = usePreferences();
+  const preferenceChange = usePreferenceMutation();
+  const timeline = useMemo(
+    () => parseTimeline(run.task_pack_json),
+    [run.task_pack_json],
+  );
+  const assets = useMemo(
+    () => assetsFor(run.batches, run.outputs, timeline),
+    [run.batches, run.outputs, timeline],
+  );
+  const [assetKey, setAssetKey] = useState(() => {
+    const params=new URLSearchParams(location.search);
+    const requested=Number(params.get("run"))===run.id&&params.get("fx")==="1"?params.get("fxBatch"):null;
+    return assets.find(item=>item.batchId===requested&&item.type==="video")?.key??assets.at(-1)?.key??"";
+  });
+  const asset =
+    assets.find((item) => item.key === assetKey) ?? assets.at(-1) ?? null;
+  const [compareKey, setCompareKey] = useState("");
+  const [compare, setCompare] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(() => preferences.studio_library === "auto" ? window.matchMedia("(min-width:1100px)").matches : preferences.studio_library === "show");
+  const [showInspector, setShowInspector] = useState(preferences.studio_inspector);
+  const comparison =
+    assets.find((item) => item.key === compareKey) ??
+    assets.find((item) => item.batchId !== asset?.batchId) ??
+    null;
+  const [frame, setFrame] = useState(
+    () => asset?.stillFrame ?? asset?.start ?? 0,
+  );
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(preferences.review_muted);
+  const [rate, setRate] = useState<number>(preferences.review_rate);
+  const [showMarkers, setShowMarkers] = useState(preferences.show_markers);
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  const [annotate, setAnnotate] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [filter, setFilter] = useState(
+    preferences.show_resolved ? "all" : "unresolved",
+  );
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftText, setDraftText] = useState("");
+  const [draftKind, setDraftKind] = useState<Annotation["kind"]>("problem");
+  const [draftPrompt, setDraftPrompt] = useState("");
+  const [draftSkill, setDraftSkill] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
+  const [edit, setEdit] = useState<{
+    id: number;
+    version: number;
+    text: string;
+    prompt: string;
+  } | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const textArea = useRef<HTMLTextAreaElement>(null);
+  const workspace = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const interactionDialog = useRef<HTMLDialogElement>(null);
+  const effectDialog=useRef<HTMLDialogElement>(null);
+  const [effectOpen,setEffectOpen]=useState(()=>{
+    const params=new URLSearchParams(location.search);
+    return params.get("fx")==="1"&&Number(params.get("run"))===run.id;
+  });
+  const [interactionOpen, setInteractionOpen] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("interaction") === "1" && Number(params.get("run")) === run.id;
+  });
+  const latest = useRef(assets.at(-1)?.key);
+  const canWrite = run.status === "claimed" || run.status === "running";
+  const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
+  const audioSync = selectedBatch?.audio_sync;
+  const interaction = selectedBatch?.outputs.find(output => ceramicRecipePath.test(output.ref));
+  const effectRecipe = selectedBatch?.outputs.find(output=>effectRecipePath.test(output.ref));
+  const latestBatch = run.batches.at(-1);
+  const workflow = run.workflow ?? runWorkflow(run.status, run.steps, run.blocking_annotation_count,
+    run.addressed_annotation_count, latestBatch, run.failure_reason);
+  const canAccept = !!run.workflow && selectedBatch?.id === latestBatch?.id && !selectedBatch?.reviewed_at &&
+    ["review", "completed"].includes(workflow.phase) &&
+    !selectedBatch?.checks?.some(check => check.result === "fail") &&
+    !run.blocking_annotation_count && !run.addressed_annotation_count &&
+    (run.status === "done" || run.steps.every(step => step.status === "completed" || run.steps.some(child => child.parent_key === step.key))) &&
+    (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
+  const duration = asset ? durations[asset.key] : undefined;
+  const hasFrame =
+    !!asset &&
+    (asset.type === "image" ||
+      (duration !== undefined &&
+        frame >= asset.start &&
+        frame < asset.start + Math.ceil(duration * timeline.fps)));
+  const mediaMetadata = useCallback(
+    (key: string, seconds: number) =>
+      setDurations((values) =>
+        values[key] === seconds ? values : { ...values, [key]: seconds },
+      ),
+    [],
+  );
+  const annotationsQuery = useQuery({
+    queryKey: ["annotations", run.id],
+    queryFn: () => api.listAnnotations({ run_id: run.id }),
+    enabled: visible,
+  });
+  const annotations = annotationsQuery.data?.annotations ?? [];
+  const openCount = annotations.filter(annotation => annotation.status === "open").length;
+  useEffect(() => {
+    const dialog = interactionDialog.current;
+    if (!dialog) return;
+    if (visible && interactionOpen && interaction && !dialog.open) dialog.showModal();
+    else if ((!visible || !interactionOpen || !interaction) && dialog.open) dialog.close();
+  }, [visible,interactionOpen,interaction]);
+  useEffect(()=>{
+    const dialog=effectDialog.current;
+    if(!dialog) return;
+    if(visible&&effectOpen&&effectRecipe&&!dialog.open) dialog.showModal();
+    else if((!visible||!effectOpen)&&dialog.open) dialog.close();
+  },[visible,effectOpen,effectRecipe]);
+  const addressedCount = annotations.filter(annotation => annotation.status === "addressed").length;
+  const selected =
+    annotations.find((annotation) => annotation.id === selectedId) ?? null;
+  const capabilities = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => api.listCapabilities({}),
+    enabled: canWrite && visible,
+  });
+  const visibleAnnotations = annotations.filter(
+    (annotation) =>
+      filter === "all" ||
+      (filter === "unresolved"
+        ? annotation.status !== "resolved"
+        : annotation.status === filter),
+  );
+
+  useEffect(
+    () => setMuted(preferences.review_muted),
+    [preferences.review_muted],
+  );
+  useEffect(() => setShowInspector(preferences.studio_inspector), [preferences.studio_inspector]);
+  useEffect(() => {
+    if (preferences.studio_library !== "auto") { setShowLibrary(preferences.studio_library === "show"); return; }
+    const media = window.matchMedia("(min-width:1100px)");
+    const sync = () => setShowLibrary(media.matches); sync(); media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [preferences.studio_library]);
+  useEffect(() => setRate(preferences.review_rate), [preferences.review_rate]);
+  useEffect(() => { if (!visible) setPlaying(false); }, [visible]);
+  useEffect(
+    () => setShowMarkers(preferences.show_markers),
+    [preferences.show_markers],
+  );
+  useEffect(
+    () => setFilter(preferences.show_resolved ? "all" : "unresolved"),
+    [preferences.show_resolved],
+  );
+
+  useEffect(() => {
+    const key = assets.at(-1)?.key;
+    if (latest.current && key && key !== latest.current)
+      setNotice("有新的交付批次，可以切换预览或对照回应。");
+    latest.current = key;
+  }, [assets]);
+  useEffect(() => {
+    if (frame >= timeline.total - 1 && playing) setPlaying(false);
+  }, [frame, timeline.total, playing]);
+  useEffect(() => {
+    if (draft && selectedId === null) textArea.current?.focus();
+  }, [draft, selectedId]);
+  useEffect(() => {
+    const update = () =>
+      setExpanded(document.fullscreenElement === workspace.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries();
+  };
+  const onError = (e: unknown) => {
+    setError(e instanceof Error ? e.message : String(e));
+  };
+  const accept = useMutation({
+    mutationFn: (id: string) => api.acceptRunBatch({ run_id: run.id, batch_id: id }),
+    onSuccess: async () => { setNotice("当前批次已验收。"); setError(""); await refresh(); },
+    onError,
+  });
+  const create = useMutation({
+    mutationFn: async () => {
+      if (!draft) throw new Error("先选择批注的画面或时刻");
+      return api.createAnnotation({
+        project_id: run.project_id,
+        run_id: run.id,
+        batch_id: draft.batchId,
+        output_label: draft.label,
+        address: frameAddress(draft.frame, timeline),
+        anchor: draft.anchor,
+        text: draftText.trim(),
+        kind: draftKind,
+        prompt: draftPrompt,
+        skill_id: draftSkill,
+      });
+    },
+    onSuccess: async (result) => {
+      setDraft(null);
+      setDraftText("");
+      setDraftPrompt("");
+      setDraftSkill("");
+      setError("");
+      setSelectedId(result.id);
+      setNotice(`批注 #${result.id} 已保存，等待处理。`);
+      await refresh();
+    },
+    onError,
+  });
+  const comment = useMutation({
+    mutationFn: async (annotation: Annotation) =>
+      api.addAnnotationComment({
+        annotation_id: annotation.id,
+        body: (replyDrafts[annotation.id] ?? "").trim(),
+        req_version: annotation.req_version,
+        author: "用户",
+      }),
+    onSuccess: async (_result, annotation) => {
+      setReplyDrafts((value) => ({ ...value, [annotation.id]: "" }));
+      setError("");
+      setNotice("跟进已保存。");
+      await refresh();
+    },
+    onError,
+  });
+  const changeStatus = useMutation({
+    mutationFn: async ({
+      annotation,
+      action,
+    }: {
+      annotation: Annotation;
+      action: "resolve" | "reopen";
+    }) =>
+      api.setAnnotationStatus({
+        id: annotation.id,
+        action,
+        expected_req_version: annotation.req_version,
+      }),
+    onSuccess: async () => {
+      setError("");
+      setNotice("批注状态已更新。");
+      await refresh();
+    },
+    onError,
+  });
+  const changeRequirement = useMutation({
+    mutationFn: async () => {
+      if (!edit) throw new Error("先填写新要求");
+      return api.updateAnnotationRequirement({
+        id: edit.id,
+        text: edit.text,
+        prompt: edit.prompt,
+        expected_req_version: edit.version,
+      });
+    },
+    onSuccess: async (result) => {
+      setEdit(null);
+      setError("");
+      setNotice(
+        `要求已更新到 v${result.req_version}，旧回应保留，新要求待处理。`,
+      );
+      await refresh();
+    },
+    onError,
+  });
+  const busy =
+    create.isPending ||
+    comment.isPending ||
+    changeStatus.isPending ||
+    changeRequirement.isPending;
+
+  const seek = useCallback(
+    (next: number) => {
+      setPlaying(false);
+      setFrame(clampFrame(next, timeline.total));
+    },
+    [timeline.total],
+  );
+  const chooseAsset = (next: Asset) => {
+    setPlaying(false);
+    setAssetKey(next.key);
+    if (next.stillFrame !== null) setFrame(next.stillFrame);
+    setAnnotate(false);
+  };
+  const originalAsset = (annotation: Annotation) =>
+    assets.find(
+      (item) =>
+        item.batchId === annotation.batch_id &&
+        (annotation.anchor
+          ? item.ref === annotation.anchor.output_ref
+          : item.label === annotation.output_label),
+    ) ??
+    assets.find((item) => item.batchId === annotation.batch_id) ??
+    null;
+  const jump = (annotation: Annotation) => {
+    setShowInspector(true);
+    setSelectedId(annotation.id);
+    setAnnotate(false);
+    setPlaying(false);
+    setError("");
+    const original = originalAsset(annotation);
+    if (original) setAssetKey(original.key);
+    seek(
+      annotation.anchor?.frame ??
+        addressFrame(annotation.address, timeline) ??
+        original?.stillFrame ??
+        frame,
+    );
+  };
+  const beginDraft = (
+    point: { x: number; y: number } | null = null,
+    mediaTime: number | null = null,
+  ) => {
+    if (!asset || !canWrite || !hasFrame || asset.batchId === "final") return;
+    setShowInspector(true);
+    setPlaying(false);
+    setSelectedId(null);
+    setError("");
+    setAnnotate(false);
+    setDraft({
+      assetKey: asset.key,
+      batchId: asset.batchId,
+      label: asset.label,
+      frame,
+      anchor: point
+        ? { ...point, frame, output_ref: asset.ref, media_time: mediaTime }
+        : null,
+    });
+  };
+  const compareResponse = (annotation: Annotation, batchId: string) => {
+    const original = originalAsset(annotation);
+    const revised =
+      assets.find(
+        (item) => item.batchId === batchId && item.type === original?.type,
+      ) ?? assets.find((item) => item.batchId === batchId);
+    if (!revised) {
+      setNotice("这一批尚没有可预览的图片或视频，请在下方批次列表查看文件。");
+      return;
+    }
+    jump(annotation);
+    if (original) setAssetKey(original.key);
+    else setAssetKey(revised.key);
+    setCompareKey(revised.key);
+    setCompare(!!original && original.key !== revised.key);
+  };
+  const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      setAnnotate(false);
+      return;
+    }
+    const target = event.target as HTMLElement;
+    if (target.closest("input, textarea, select, button, a, [role=slider]"))
+      return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      seek(
+        frame +
+          (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 10 : 1),
+      );
+    }
+    if (event.key === " " && asset?.type === "video") {
+      event.preventDefault();
+      setPlaying((value) => !value);
+    }
+  };
+  const markers = annotations.flatMap((annotation) => {
+    const location =
+      annotation.anchor?.frame ?? addressFrame(annotation.address, timeline);
+    return location !== null
+      ? [
+          {
+            id: annotation.id,
+            frame: clampFrame(location, timeline.total),
+            status: annotation.status,
+          },
+        ]
+      : [];
+  });
+  const pins = annotations.flatMap((annotation) =>
+    annotation.anchor &&
+    annotation.anchor.output_ref === asset?.ref &&
+    (asset?.type === "image" || Math.abs(annotation.anchor.frame - frame) <= 1)
+      ? [
+          {
+            id: annotation.id,
+            x: annotation.anchor.x,
+            y: annotation.anchor.y,
+            text: annotation.text,
+            selected: selectedId === annotation.id,
+            status: annotation.status,
+          },
+        ]
+      : [],
+  );
+  const responses = selected
+    ? run.batches.filter((batch) => batch.responds_to.includes(selected.id))
+    : [];
+  const currentResponses = selected ? responses.filter(batch => batch.response_versions[String(selected.id)] === selected.req_version) : [];
+  const historicalResponses = responses.filter(batch => !currentResponses.includes(batch));
+  const draftVisible = draft && selectedId === null;
+  const selectedFrame =
+    selected?.anchor?.frame ??
+    (selected ? addressFrame(selected.address, timeline) : null);
+
+  return (
+    <div
+      ref={workspace}
+      className="review-workspace"
+      role="group"
+      aria-label={`执行单${run.id}审片工作窗`}
+      tabIndex={0}
+      data-testid={`review-workspace-${run.id}`}
+      onKeyDown={keyboard}
+      onPointerDown={(event) => {
+        if (
+          !(event.target as HTMLElement).closest(
+            "button, input, select, textarea, a, dialog, [role=slider]",
+          )
+        )
+          workspace.current?.focus({ preventScroll: true });
+      }}
+    >
+      <header className="review-header">
+        <div>
+          <span className="review-eyebrow">
+            执行单 #{run.id}
+          </span>
+          <h3>预览与标注</h3>
+        </div>
+        <span className="review-ai-status" role="status"><i aria-hidden="true" />{workflow.label}</span>
+      </header>
+      <div className="review-toolbar">
+        <label className="review-asset-select">
+          预览批次
+          <select
+            aria-label={`执行单${run.id}预览产物`}
+            value={asset?.key ?? ""}
+            onChange={(event) => {
+              const next = assets.find(
+                (item) => item.key === event.target.value,
+              );
+              if (next) chooseAsset(next);
+            }}
+          >
+            {!assets.length ? (
+              <option value="">暂无媒体</option>
+            ) : (
+              assets.map((item) => (
+                <option key={item.key} value={item.key}>
+                  第 {item.batchIndex + 1} 批 · {item.label}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+        <button
+          type="button"
+          aria-pressed={compare}
+          disabled={assets.length < 2}
+          onClick={() => {
+            setCompare((value) => !value);
+            setPlaying(false);
+          }}
+        >
+          双画面对照
+        </button>
+        <button
+          type="button"
+          aria-pressed={showMarkers}
+          onClick={() => setShowMarkers((value) => !value)}
+        >
+          标记{showMarkers ? "开" : "关"}
+        </button>
+        {interaction ? <button type="button" aria-haspopup="dialog" onClick={()=>{setPlaying(false);setInteractionOpen(true);}}>打开交互审阅</button> : null}
+        {effectRecipe ? <button type="button" aria-haspopup="dialog" onClick={()=>{setPlaying(false);setEffectOpen(true);}}>特效调参</button> : null}
+      </div>
+      {selectedBatch && (selectedBatch.checks?.length || (run.check_scope === "run" && run.checks.length) || canAccept || selectedBatch.reviewed_at) ? (
+        <div className="review-delivery-checks">
+          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} required={run.check_scope === "run" ? run.checks : []} />
+          {canAccept ? (
+            <button type="button" className="review-primary review-accept" disabled={accept.isPending || !hasFrame} onClick={() => accept.mutate(selectedBatch.id)}>
+              {accept.isPending ? "验收中…" : "验收此版"}
+            </button>
+          ) : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">用户已验收</span> : null}
+        </div>
+      ) : null}
+      <div className="review-body" data-library={showLibrary ? "visible" : "hidden"} data-inspector={showInspector ? "visible" : "hidden"}>
+        {showLibrary ? <ReviewLibrary assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} /> : null}
+        <div className="review-viewer-column">
+          <div className="review-corner-actions" role="group" aria-label="预览窗口角标入口">
+            <button type="button" className="review-corner review-corner--library" aria-label="批次与素材" aria-expanded={showLibrary} aria-controls={`review-library-${run.id}`} title={showLibrary ? "收起批次与素材" : "打开批次与素材"} onClick={() => { const next = !showLibrary; setShowLibrary(next); preferenceChange.mutate({ studio_library: next ? "show" : "hide" }, { onError }); }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" /></svg>
+            </button>
+            <button type="button" className="review-corner review-corner--inspector" aria-label="批注面板" aria-expanded={showInspector} aria-controls={`review-inspector-${run.id}`} title={`${showInspector ? "收起" : "打开"}批注与跟进 · ${openCount} 条待处理 · ${addressedCount} 条待确认`} onClick={() => { const next = !showInspector; setShowInspector(next); preferenceChange.mutate({ studio_inspector: next }, { onError }); }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><path d="M7 9h10M7 13h6" /></svg>
+              {openCount + addressedCount > 0 ? <span className="review-corner-count" aria-hidden="true">{Math.min(99, openCount + addressedCount)}</span> : null}
+            </button>
+            <button type="button" className="review-corner review-corner--settings" aria-label="工作台设置" aria-haspopup="dialog" title="打开工作台设置" disabled={!onTool} onClick={() => { setPlaying(false); const open = async () => { if (document.fullscreenElement === workspace.current) await document.exitFullscreen(); onTool?.("settings"); }; void open().catch(onError); }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" /><circle cx="8" cy="7" r="2" fill="var(--review-bg)" /><circle cx="16" cy="17" r="2" fill="var(--review-bg)" /></svg>
+            </button>
+            {document.fullscreenEnabled ? <button type="button" className="review-corner review-corner--expand" aria-label={expanded ? "退出全屏" : "放大审片"} aria-pressed={expanded} title={expanded ? "退出全屏审片" : "放大审片"} onClick={() => { const operation = expanded ? document.exitFullscreen() : workspace.current?.requestFullscreen(); void operation?.catch(onError); }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded ? "M9 3v6H3m18 6h-6v6M9 9 3 3m12 12 6 6" : "M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6"} /></svg>
+            </button> : null}
+          </div>
+          <div
+            className={`review-viewers ${compare && comparison ? "is-compare" : ""}`}
+          >
+            <figure>
+              <figcaption>
+                {compare ? "A · 原画面" : "预览"}
+                <span>{asset?.label ?? "等待交付"}</span>
+              </figcaption>
+              <MediaStage
+                asset={asset}
+                frame={frame}
+                fps={timeline.fps}
+                total={timeline.total}
+                playing={playing}
+                muted={muted}
+                rate={rate}
+                primary
+                annotate={annotate}
+                pins={showMarkers ? pins : []}
+                pending={
+                  draft && draft.assetKey === asset?.key ? draft.anchor : null
+                }
+                onFrame={setFrame}
+                onPlaying={setPlaying}
+                onMetadata={mediaMetadata}
+                onPoint={(point, time) => beginDraft(point, time)}
+                onPin={(id) => {
+                  const annotation = annotations.find((item) => item.id === id);
+                  if (annotation) jump(annotation);
+                }}
+              />
+            </figure>
+            {compare && comparison ? (
+              <figure>
+                <figcaption>
+                  B · 对照画面
+                  <select
+                    aria-label={`执行单${run.id}对照产物`}
+                    value={comparison.key}
+                    onChange={(event) => {
+                      setCompareKey(event.target.value);
+                      setPlaying(false);
+                    }}
+                  >
+                    {assets
+                      .filter((item) => item.key !== asset?.key)
+                      .map((item) => (
+                        <option key={item.key} value={item.key}>
+                          第 {item.batchIndex + 1} 批 · {item.label}
+                        </option>
+                      ))}
+                  </select>
+                </figcaption>
+                <MediaStage
+                  asset={comparison}
+                  frame={frame}
+                  fps={timeline.fps}
+                  total={timeline.total}
+                  playing={playing && comparison.type === "video"}
+                  muted
+                  rate={rate}
+                  onFrame={setFrame}
+                  onPlaying={setPlaying}
+                />
+              </figure>
+            ) : null}
+          </div>
+          <div className="review-transport">
+            <button
+              type="button"
+              aria-label="后退一帧"
+              disabled={!timeline.total || frame === 0}
+              onClick={() => seek(frame - 1)}
+            >
+              ‹ 帧
+            </button>
+            <button
+              type="button"
+              aria-label={playing ? "暂停预览" : "播放预览"}
+              disabled={asset?.type !== "video"}
+              onClick={() => {
+                if (!hasFrame || frame >= timeline.total - 1)
+                  setFrame(asset?.start ?? 0);
+                setPlaying((value) => !value);
+              }}
+            >
+              {playing ? "Ⅱ 暂停" : "▶ 播放"}
+            </button>
+            <button
+              type="button"
+              aria-label="前进一帧"
+              disabled={!timeline.total || frame >= timeline.total - 1}
+              onClick={() => seek(frame + 1)}
+            >
+              帧 ›
+            </button>
+            <label className="review-speed">
+              速度
+              <select
+                aria-label="审片播放速度"
+                value={rate}
+                onChange={(event) => setRate(Number(event.target.value))}
+              >
+                {[0.5, 1, 1.5, 2].map((value) => (
+                  <option key={value} value={value}>
+                    {value}×
+                  </option>
+                ))}
+              </select>
+            </label>
+            <output className="review-timecode" data-testid="review-timecode">
+              {timecode(frame, timeline.fps)}
+            </output>
+            <label className="review-frame-input">
+              帧
+              <input
+                aria-label={`执行单${run.id}当前帧`}
+                type="number"
+                min={0}
+                max={Math.max(0, timeline.total - 1)}
+                value={frame}
+                onChange={(event) => seek(Number(event.target.value) || 0)}
+              />
+            </label>
+            {asset?.type === "video" ? (
+              <button
+                type="button"
+                aria-pressed={muted}
+                onClick={() => setMuted((value) => !value)}
+              >
+                {muted ? "静音" : "有声"}
+              </button>
+            ) : (
+              <span className="review-static-note">
+                静帧画面固定，时间轴用于定位批注
+              </span>
+            )}
+          </div>
+          {preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={timeline.total} frame={frame} onSeek={seek} /> : null}
+          {annotate ? (
+            <p className="review-instruction">
+              点击画面要修改的位置。键盘可聚焦画面，用方向键移动十字，回车确认。
+            </p>
+          ) : null}
+          <TimelineStrip
+            timeline={timeline}
+            batches={run.batches}
+            frame={frame}
+            onSeek={seek}
+            markers={showMarkers ? markers : []}
+            onMarker={(id) => {
+              const annotation = annotations.find((item) => item.id === id);
+              if (annotation) jump(annotation);
+            }}
+            activeBatchId={asset?.batchId}
+            showAllBatches={preferences.studio_all_batches}
+            onBatch={(id, position) => {
+              const item =
+                assets.find(
+                  (candidate) =>
+                    candidate.batchId === id && candidate.type === asset?.type,
+                ) ?? assets.find((candidate) => candidate.batchId === id);
+              if (item) {
+                chooseAsset(item);
+                if (item.type === "video") seek(position);
+              }
+            }}
+          />
+          <p className="review-current-address">
+            <span>{frameAddress(frame, timeline)}</span>
+            <span>
+              {asset
+                ? run.batches.find((batch) => batch.id === asset.batchId)
+                    ?.note || "已交付产物"
+                : "时间轴采用这张执行单的任务包快照。"}
+            </span>
+          </p>
+        </div>
+        {showInspector ? <aside
+          id={`review-inspector-${run.id}`}
+          className="review-inspector"
+          aria-label={`执行单${run.id}批注与跟进`}
+        >
+          <div className="review-inspector-heading">
+            <h4>
+              批注与跟进 <span>{annotations.length}</span>
+            </h4>
+            <select
+              aria-label={`执行单${run.id}筛选批注`}
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            >
+              <option value="all">全部</option>
+              <option value="unresolved">未解决</option>
+              <option value="open">待处理</option>
+              <option value="addressed">待确认</option>
+              <option value="resolved">已解决</option>
+            </select>
+          </div>
+          {annotationsQuery.isError ? (
+            <p role="alert">批注读取失败，请刷新重试。</p>
+          ) : null}
+          <ol className="review-annotation-list">
+            {visibleAnnotations.map((annotation) => (
+              <li key={annotation.id}>
+                <button
+                  type="button"
+                  className={selectedId === annotation.id ? "is-selected" : ""}
+                  onClick={() => jump(annotation)}
+                  aria-pressed={selectedId === annotation.id}
+                >
+                  <span className="review-annotation-meta">
+                    <b>#{annotation.id}</b>
+                    <span className={`review-status is-${annotation.status}`}>
+                      {STATUS[annotation.status]}
+                    </span>
+                    <small>v{annotation.req_version}</small>
+                  </span>
+                  <span className="review-annotation-text">
+                    {annotation.text}
+                  </span>
+                  <small>
+                    {annotation.anchor
+                      ? timecode(annotation.anchor.frame, timeline.fps)
+                      : annotation.address || "整单批注"}
+                    {annotation.comments.length
+                      ? ` · ${annotation.comments.length} 条跟进`
+                      : ""}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {!visibleAnnotations.length ? (
+            <p className="review-muted">
+              {annotations.length
+                ? "这个状态下还没有批注。"
+                : "在画面或时间轴上选一个位置，开始第一条批注。"}
+            </p>
+          ) : null}
+
+          {draftVisible ? (
+            <form
+              className="review-draft"
+              onSubmit={(event) => {
+                event.preventDefault();
+                create.mutate();
+              }}
+            >
+              <h4>新增批注</h4>
+              <p className="review-muted">
+                第{" "}
+                {Math.max(
+                  1,
+                  (assets.find((item) => item.key === draft.assetKey)
+                    ?.batchIndex ?? 0) + 1,
+                )}{" "}
+                批 · {timecode(draft.frame, timeline.fps)} ·{" "}
+                {draft.anchor ? "已标记画面位置" : "时间定位"}
+              </p>
+              <label>
+                批注类型
+                <select
+                  value={draftKind}
+                  onChange={(event) =>
+                    setDraftKind(event.target.value as Annotation["kind"])
+                  }
+                >
+                  {Object.entries(KIND).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                批注内容
+                <textarea
+                  ref={textArea}
+                  aria-label={`执行单${run.id}画面批注内容`}
+                  rows={3}
+                  required
+                  value={draftText}
+                  onChange={(event) => setDraftText(event.target.value)}
+                  placeholder="这里需要怎么调整？"
+                />
+              </label>
+              <details>
+                <summary>修改指令与着重技能</summary>
+                <label>
+                  修改指令
+                  <textarea
+                    rows={2}
+                    value={draftPrompt}
+                    onChange={(event) => setDraftPrompt(event.target.value)}
+                  />
+                </label>
+                <label>
+                  着重技能
+                  <select
+                    value={draftSkill}
+                    onChange={(event) => setDraftSkill(event.target.value)}
+                  >
+                    <option value="">由 Codex 判断</option>
+                    {capabilities.data?.capabilities.map((capability) => (
+                      <option key={capability.slug} value={capability.slug}>
+                        {capability.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </details>
+              <div className="review-action-row">
+                <button
+                  type="submit"
+                  className="review-primary"
+                  disabled={busy || !draftText.trim()}
+                >
+                  保存批注
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(null);
+                    setDraftText("");
+                    setDraftPrompt("");
+                    setDraftSkill("");
+                  }}
+                >
+                  取消批注
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {draft && selectedId !== null ? (
+            <button
+              type="button"
+              className="review-return-draft"
+              onClick={() => setSelectedId(null)}
+            >
+              继续未提交的批注
+            </button>
+          ) : null}
+
+          {selected ? (
+            <div className="review-thread" data-testid="review-thread">
+              <div className="review-thread-heading">
+                <h4>批注 #{selected.id}</h4>
+                <span className={`review-status is-${selected.status}`}>
+                  {STATUS[selected.status]}
+                </span>
+              </div>
+              <p className="review-thread-time">
+                {selectedFrame !== null
+                  ? timecode(selectedFrame, timeline.fps)
+                  : "未记录精确帧"}{" "}
+                · {KIND[selected.kind]} · 要求 v{selected.req_version}
+              </p>
+              <p className="review-thread-requirement">{selected.text}</p>
+              {selected.prompt ? (
+                <details>
+                  <summary>修改指令</summary>
+                  <p className="review-thread-body">{selected.prompt}</p>
+                </details>
+              ) : null}
+              {!selected.anchor ? (
+                <p className="review-muted">
+                  这条历史批注没有画面位置标记，已按批次与地址定位。
+                </p>
+              ) : null}
+              <div className="review-response-links">
+                <button type="button" onClick={() => jump(selected)}>
+                  查看原画面
+                </button>
+                {currentResponses.map((batch) => (
+                  <button
+                    type="button"
+                    key={batch.id}
+                    aria-label={`对照第 ${run.batches.indexOf(batch) + 1} 批回应`}
+                    onClick={() => compareResponse(selected, batch.id)}
+                  >
+                    对照第 {run.batches.indexOf(batch) + 1} 批回应 · v{selected.req_version}
+                  </button>
+                ))}
+              </div>
+              {!currentResponses.length && responses.length ? <p className="review-muted">当前要求 v{selected.req_version} 尚无已知版本回应。</p> : null}
+              {historicalResponses.length ? <details className="review-historical-responses"><summary>历史回应 · {historicalResponses.length} 批</summary><div className="review-response-links">{historicalResponses.map(batch => <button type="button" key={batch.id} onClick={() => compareResponse(selected, batch.id)}>查看第 {run.batches.indexOf(batch) + 1} 批历史回应 · {batch.response_versions[String(selected.id)] ? `旧要求 v${batch.response_versions[String(selected.id)]}` : "要求版本未知"}</button>)}</div></details> : null}
+              <ol className="review-comments">
+                {selected.comments.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className={
+                      entry.kind === "previous_requirement" ? "is-history" : ""
+                    }
+                  >
+                    <div>
+                      <strong>
+                        {entry.kind === "previous_requirement"
+                          ? "已替换的要求"
+                          : entry.author}
+                      </strong>
+                      <small>
+                        v{entry.req_version} · {dateText(entry.created_at)}
+                      </small>
+                    </div>
+                    <p>{entry.body}</p>
+                  </li>
+                ))}
+              </ol>
+              {selected.status === "addressed" && (canWrite || run.status === "done" || run.status === "failed") ? (
+                <div className="review-action-row">
+                      <button
+                        type="button"
+                        className="review-primary"
+                        disabled={
+                          busy ||
+                          selected.handled_req_version !== selected.req_version
+                        }
+                        onClick={() =>
+                          changeStatus.mutate({
+                            annotation: selected,
+                            action: "resolve",
+                          })
+                        }
+                      >
+                        确认已解决
+                      </button>
+                </div>
+              ) : null}
+              {canWrite ? (
+                <>
+                  <div className="review-action-row">
+                    {selected.status === "resolved" ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          changeStatus.mutate({
+                            annotation: selected,
+                            action: "reopen",
+                          })
+                        }
+                      >
+                        重新打开
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        setEdit({
+                          id: selected.id,
+                          version: selected.req_version,
+                          text: selected.text,
+                          prompt: selected.prompt,
+                        })
+                      }
+                    >
+                      修改要求
+                    </button>
+                  </div>
+                  {edit?.id === selected.id ? (
+                    <form
+                      className="review-edit-requirement"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        changeRequirement.mutate();
+                      }}
+                    >
+                      <label>
+                        新要求（基于 v{edit.version}）
+                        <textarea
+                          aria-label="新批注要求"
+                          value={edit.text}
+                          onChange={(event) =>
+                            setEdit({ ...edit, text: event.target.value })
+                          }
+                          rows={3}
+                          required
+                        />
+                      </label>
+                      <label>
+                        修改指令
+                        <textarea
+                          value={edit.prompt}
+                          onChange={(event) =>
+                            setEdit({ ...edit, prompt: event.target.value })
+                          }
+                          rows={2}
+                        />
+                      </label>
+                      <p className="review-muted">
+                        保存会生成新版本并回到待处理，旧回应继续保留。
+                      </p>
+                      <div className="review-action-row">
+                        <button
+                          type="submit"
+                          disabled={busy || !edit.text.trim()}
+                          className="review-primary"
+                        >
+                          保存新要求
+                        </button>
+                        <button type="button" onClick={() => setEdit(null)}>
+                          取消修改
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+                  <form
+                    className="review-reply"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      comment.mutate(selected);
+                    }}
+                  >
+                    <label>
+                      继续跟进
+                      <textarea
+                        aria-label={`跟进批注${selected.id}`}
+                        rows={2}
+                        value={replyDrafts[selected.id] ?? ""}
+                        onChange={(event) =>
+                          setReplyDrafts((value) => ({
+                            ...value,
+                            [selected.id]: event.target.value,
+                          }))
+                        }
+                        placeholder="补充说明，或记录复查结果"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={
+                        busy || !(replyDrafts[selected.id] ?? "").trim()
+                      }
+                    >
+                      发送跟进
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <p className="review-muted">执行单已结束，要求和讨论只读。{run.status === "done" && selected.status === "addressed" ? "仍可确认当前版本的处理结果。" : ""}</p>
+              )}
+            </div>
+          ) : !draftVisible ? (
+            <div className="review-inspector-empty">
+              <span>
+                选择一条批注查看回应，
+                <br />
+                或在画面上开始新批注。
+              </span>
+            </div>
+          ) : null}
+          {error ? (
+            <p className="review-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <p className="review-notice" role="status">
+            {notice}
+          </p>
+        </aside> : null}
+      </div>
+      {interaction && selectedBatch ? <dialog className="studio-tool-dialog" ref={interactionDialog} aria-labelledby={`ceramic-title-${run.id}`} onClose={()=>setInteractionOpen(false)}>
+        <header><h2 id={`ceramic-title-${run.id}`}>陶瓷反馈迁移实验</h2><form method="dialog"><button type="submit" autoFocus>返回审片 ×</button></form></header>
+        <div className="studio-tool-content">
+          {interactionOpen ? <Suspense fallback={<p role="status">正在打开交互审阅…</p>}>
+            <CeramicReview key={interaction.ref} refPath={interaction.ref} label={interaction.label} runId={run.id} projectId={run.project_id} batchId={selectedBatch.id} writable={canWrite}
+              priorFeedback={annotations.some(note=>note.batch_id===selectedBatch.id && note.output_label===interaction.label && note.address.startsWith("陶瓷盲看 · "))}/>
+          </Suspense> : null}
+        </div>
+      </dialog> : null}
+      {effectRecipe&&selectedBatch?<dialog className="studio-tool-dialog" ref={effectDialog}
+        aria-labelledby={`effects-title-${run.id}`} onClose={()=>setEffectOpen(false)}>
+        <header><h2 id={`effects-title-${run.id}`}>特效调参</h2>
+          <form method="dialog"><button type="submit" autoFocus>返回审片 ×</button></form>
+        </header>
+        <div className="studio-tool-content">{effectOpen&&visible?<Suspense fallback={<p role="status">正在加载特效工具…</p>}>
+          <EffectTuning key={effectRecipe.ref} refPath={effectRecipe.ref} initialFrame={frame-(asset?.start??0)}
+            projectId={run.project_id} runId={run.id} batchId={selectedBatch.id}/>
+        </Suspense>:null}</div>
+      </dialog>:null}
+      <footer className="review-tool-shelf" aria-label="审片快捷工具">
+        <span className="review-shelf-label">REVIEW TOOLS</span>
+        <button type="button" className="review-primary" disabled={!canWrite || !hasFrame || !timeline.total} aria-pressed={annotate} onClick={() => { setAnnotate(value => !value); setPlaying(false); }}><span aria-hidden="true">⌖</span>点画面批注</button>
+        <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}><span aria-hidden="true">◇</span>当前帧批注</button>
+        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>工具与资料</summary><div>
+          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: "能力库" }] as const).map(tool => <button type="button" key={tool.key} onClick={() => { setPlaying(false); onTool?.(tool.key); }}>{tool.label} ↗</button>)}
+        </div></details>
+        <span className="review-shelf-status"><i aria-hidden="true" /> 本地保存</span>
+      </footer>
+      {asset?<CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
+        offset={asset.type==="video"?Math.max(0,(frame-asset.start)/timeline.fps):0} pause={()=>setPlaying(false)}/>:null}
+      {visible&&asset?.type==="video"&&audioSync?.asset_ref===asset.ref&&audioSync.fps===timeline.fps&&
+        audioSync.media_start_frame===asset.start&&asset.start+audioSync.media_frames<=asset.end?
+          <AudioSyncPanel key={asset.key} report={audioSync} runId={run.id} playing={playing} seek={seek}/>:null}
+      {visible&&asset?.type==="video"?<MotionCompare key={run.id} projectId={run.project_id} runId={run.id} asset={asset}
+        fps={timeline.fps} endFrame={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))} seek={seek}/>:null}
+      {visible&&asset?.type==="video"?<MusicTimingReview key={run.id} runId={run.id} projectId={run.project_id}
+        fps={timeline.fps} start={asset.start} end={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))}
+        seek={seek} playing={playing} pause={()=>setPlaying(false)}/>:null}
+    </div>
+  );
+}

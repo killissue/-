@@ -1,0 +1,246 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "./api";
+import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
+import { findingLabels, poolLabels, type RunPool } from "../../shared/design-pools";
+import { mediaHref } from "./review/model";
+import { DeliveryChecks } from "./review/DeliveryChecks";
+
+const statusLabels: Record<StepStatus, string> = {
+  pending: "待开始", running: "正在执行", completed: "已完成", waiting: "等待确认", failed: "执行遇阻",
+};
+const clock = (value: string | null) => value ? new Date(value).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
+
+const poolDetailId = (runId: number, key: string) => `goal-pool-${runId}-${key}`;
+
+function revealPool(id: string) {
+  const details = document.getElementById(id);
+  if (!(details instanceof HTMLDetailsElement)) return;
+  details.open = true;
+  for (let parent = details.parentElement?.closest("details"); parent; parent = parent.parentElement?.closest("details")) {
+    parent.open = true;
+  }
+  const summary = details.querySelector("summary");
+  summary?.focus({ preventScroll: true });
+  summary?.scrollIntoView({ block: "nearest" });
+}
+
+function PoolOverview({ runId, steps, terminal, emptyText }: {
+  runId?: number;
+  steps: RunStep[];
+  terminal: boolean;
+  emptyText: string;
+}) {
+  const recent = [...steps].sort((a, b) =>
+    (b.design_pool?.activation.at ?? "").localeCompare(a.design_pool?.activation.at ?? ""));
+
+  return <div className="dashboard-pools" role="group" aria-label="双池状态">
+    {(["imagination", "review"] as const).map(kind => {
+      const step = recent.find(item => item.design_pool?.activation.pool === kind);
+      const record = step?.design_pool;
+      if (!record || !step || runId === undefined) return <div key={kind} className="dashboard-pool">
+        <strong>{poolLabels[kind]}</strong><span>{emptyText}</span>
+      </div>;
+
+      const result = record.result;
+      const state = result ? "reported" : step.status === "failed" ? "failed" : step.status === "running" && !terminal ? "active" : "recalled";
+      const label = result?.pool === "imagination" ? `已记录 · ${result.hypotheses.length} 个假设`
+        : result?.pool === "review" ? `已记录 · ${result.findings.length} 条发现`
+        : `${state === "active" ? "处理中 · " : state === "failed" ? "执行遇阻 · " : ""}已召回 ${record.activation.elements.length} 项`;
+      const id = poolDetailId(runId, step.key);
+      return <button key={kind} type="button" className="dashboard-pool" data-state={state} aria-controls={id} onClick={() => revealPool(id)}>
+        <strong>{poolLabels[kind]}</strong><span>{label}</span><span className="dashboard-pool-arrow" aria-hidden="true">↘</span>
+      </button>;
+    })}
+  </div>;
+}
+
+function PoolDetails({ id, record }: { id: string; record: RunPool }) {
+  const { activation, result } = record;
+  return <details className="goal-pool" id={id}>
+    <summary><strong>{poolLabels[activation.pool]}</strong> · {result ? "已记录结果" : "已召回，等待结果"} · {activation.elements.length} 项</summary>
+    <p>{activation.task}{activation.scene_id ? ` · ${activation.scene_id}` : ""}</p>
+    <p>{activation.pool === "review" ? activation.batch ? `审查批次 ${activation.batch.id} · ` : "基于规划，仅记录预测风险 · " : ""}
+      召回内容 {activation.prompt_chars} / {activation.prompt_budget_chars} 字符</p>
+    {activation.elements.length ? <ul>{activation.elements.map(element =>
+      <li key={element.id}><strong>{element.title}</strong> · 命中 {element.matches.join("、")}<br />{element.question}</li>
+    )}</ul> : <p>当前任务没有命中的要素。</p>}
+    {result ? <p><strong>AI 结论</strong> · {result.conclusion}</p> : null}
+    {result?.pool === "imagination" && result.hypotheses.length ? <ul>{result.hypotheses.map((item, index) =>
+      <li key={index}><strong>{item.proposition}</strong><br />{item.mechanism}<br />预期效果 · {item.expected_effect}<br />检验 · {item.verify}<br />取舍 · {item.tradeoff}</li>
+      )}</ul> : null}
+    {result?.pool === "review" && result.findings.length ? <ul>{result.findings.map((item, index) =>
+      <li key={index}><strong>{findingLabels[item.category]}</strong> · {item.claim}<br />处理 · {item.action}
+        {item.evidence ? <><br />证据 · {activation.batch?.outputs.find(output => output.ref === item.evidence?.ref)?.label ?? item.evidence.ref}，{item.evidence.location}，{item.evidence.observation}</> : null}
+      </li>
+      )}</ul> : null}
+  </details>;
+}
+
+function DecisionForm({ runId, stepKey }: { runId: number; stepKey: string }) {
+  const query = useQueryClient();
+  const save = useMutation({
+    mutationFn: (decision: { choice: string; reason: string; next: string }) => api.recordRunDecision({ run_id: runId, key: stepKey, decision: { source: "user", ...decision } }),
+    onSuccess: () => query.invalidateQueries({ queryKey: ["runs"] }),
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    save.mutate({ choice: String(data.get("choice")), reason: String(data.get("reason")), next: String(data.get("next")) }, { onSuccess: () => form.reset() });
+  }
+  return <details className="goal-decision-form"><summary>记录你的决定</summary>
+    <form onSubmit={submit}>
+      <label>已确认的决定<input name="choice" required maxLength={600} /></label>
+      <label>理由<input name="reason" required maxLength={600} /></label>
+      <label>接手时要做的事<input name="next" maxLength={600} /></label>
+      <button type="submit" className="app-button" disabled={save.isPending}>保存决定</button>
+      {save.isError ? <p role="alert">{String(save.error)}</p> : null}
+    </form>
+  </details>;
+}
+
+function GoalBranch({ step, steps, runId, terminal = false }: { step: RunStep; steps: RunStep[]; runId: number; terminal?: boolean }) {
+  const children = steps.filter(child => child.parent_key === step.key);
+  const status = groupStatus(step, steps);
+  const historical = terminal && (status === "running" || status === "waiting");
+  return <li className={`goal-node is-${historical ? "pending" : status}`} data-goal={step.key}>
+    {children.length ? <details open>
+      <summary><span className="goal-mark" aria-hidden="true">{status === "completed" ? "✓" : "◇"}</span><strong>{step.title}</strong><span className="goal-state">{statusLabels[status]}{historical ? "（最后记录）" : ""}</span></summary>
+      <ol className="goal-branches">{children.map(child => <GoalBranch key={child.key} step={child} steps={steps} terminal={terminal} runId={runId} />)}</ol>
+    </details> : <>
+      <div className="goal-leaf" aria-current={status === "running" && !terminal ? "step" : undefined}>
+        <span className="goal-mark" aria-hidden="true">{status === "completed" ? "✓" : status === "running" && !terminal ? "→" : status === "failed" ? "!" : "·"}</span>
+        <div className="goal-description"><strong>{step.title}</strong><span className="goal-tool">{step.tool}</span></div>
+        <span className="goal-state">{statusLabels[status]}{historical ? "（最后记录）" : ""}</span>
+      </div>
+      {step.note ? <p className="goal-result">{step.note}</p> : null}
+      {step.design_pool ? <PoolDetails id={poolDetailId(runId, step.key)} record={step.design_pool} /> : null}
+      {step.updates.length || step.decisions?.length || !terminal ? <details className="goal-updates">
+        <summary>操作明细 · {step.updates.length + step.omitted_updates} 次更新{step.completed_at ? ` · ${clock(step.completed_at)} 完成` : ""}</summary>
+        {step.omitted_updates > 0 ? <p className="goal-evidence">保留最近 {step.updates.length} 次；另有 {step.omitted_updates} 次较早更新已滚动省略。</p> : null}
+        <ol>{step.updates.map((update, i) => <li key={`${update.at}-${i}`}>
+          <div><time dateTime={update.at}>{clock(update.at)}</time><b>{statusLabels[update.status]}</b><span>{update.tool}</span></div>
+          <p>{update.note}</p>
+          {update.progress ? <p>{update.progress.done} / {update.progress.total} {update.progress.unit}</p> : null}
+          {update.evidence ? <p className="goal-evidence">结果：{update.evidence}</p> : null}
+        </li>)}</ol>
+        {step.decisions?.length ? <ul className="goal-decisions">{step.decisions.map((decision, index) => <li key={`${decision.at}-${index}`}>
+          <div><time dateTime={decision.at}>{clock(decision.at)}</time><b>{decision.source === "user" ? "用户已确认" : "AI 决定"}</b></div>
+          <p><strong>{decision.choice}</strong></p><p>{decision.reason}</p>
+          {decision.lesson_ids.length ? <p>采用经验 {decision.lesson_ids.map(id => `#${id}`).join("、")}</p> : null}
+          {decision.next ? <p>接手动作 · {decision.next}</p> : null}
+        </li>)}</ul> : null}
+        {!terminal ? <DecisionForm runId={runId} stepKey={step.key} /> : null}
+      </details> : null}
+    </>}
+  </li>;
+}
+
+export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun }: {
+  onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
+  onProject: (id: number) => void;
+  onRun: (id: number) => void;
+  runId: number | null;
+  onSelectRun: (id: number | null, replace?: boolean) => void;
+}) {
+  const index = useQuery({ queryKey: ["index"], queryFn: () => api.getIndex({}) });
+  const runs = useQuery({ queryKey: ["runs", "dashboard"], queryFn: () => api.listRuns({}), refetchInterval: 15_000 });
+  const [now, setNow] = useState(Date.now());
+  const groups = index.data?.groups ?? [];
+  const projects = groups.find(group => group.key === "projects");
+  const count = (key: string) => groups.find(group => group.key === key)?.count ?? 0;
+  const allRuns = runs.data?.runs ?? [];
+  const productionRuns = allRuns.filter(run=>run.purpose==="production");
+  const defaultRuns = productionRuns.length ? productionRuns : allRuns;
+  const goalRuns = defaultRuns.filter(run => run.steps.length);
+  const activeRuns = goalRuns.filter(run => run.status === "running" || run.status === "claimed");
+  const preferred = activeRuns.find(run => run.steps.some(step => step.status === "running")) ?? activeRuns[0] ?? goalRuns[0] ?? defaultRuns[0];
+  const selected = runId ? allRuns.find(run => run.id === runId) : preferred;
+  useEffect(() => { if (!runId && selected) onSelectRun(selected.id, true); }, [runId, selected?.id, onSelectRun]);
+  const summary = goalSummary(selected?.steps ?? []);
+  const terminal = selected?.status === "failed" || selected?.status === "done";
+  const current = terminal ? undefined : summary.current;
+  useEffect(() => {
+    if (!current) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [current?.key, current?.updated_at]);
+  const latestUpdate = selected?.steps.map(step => step.updated_at).filter((at): at is string => !!at).sort().at(-1);
+  const stale = current?.updated_at && now - Date.parse(current.updated_at) > 120_000;
+  const finished = summary.total > 0 && summary.complete === summary.total;
+  const pending = allRuns.filter(run => run.status === "running" || run.status === "claimed").reduce((sum, run) => sum + run.blocking_annotation_count, 0);
+  const awaiting = allRuns.reduce((sum, run) => sum + run.addressed_annotation_count, 0);
+  const outputs = selected ? [...selected.batches].reverse().flatMap(batch => batch.outputs).concat(selected.outputs) : [];
+  const video = outputs.find(output => /\.(mp4|webm)(?:\?|$)/i.test(output.ref));
+  const preview = outputs.find(output => /index\.html(?:\?|$)/i.test(output.ref));
+  const poster = outputs.find(output => /poster\.(png|webp|jpg)(?:\?|$)/i.test(output.ref));
+  const videoUrl = video ? mediaHref(video.ref, window.location.origin) : null;
+  const previewUrl = preview ? mediaHref(preview.ref, window.location.origin) : null;
+  const posterUrl = poster ? mediaHref(poster.ref, window.location.origin) : null;
+  const latestBatch = selected?.batches.at(-1);
+  const workflow = selected ? selected.workflow ?? runWorkflow(selected.status, selected.steps, selected.blocking_annotation_count,
+    selected.addressed_annotation_count, latestBatch, selected.failure_reason) : undefined;
+  const toolProgress = current?.progress;
+  const requiredChecks = selected && selected.check_scope === "run" ? selected.checks : [];
+
+  return <div className="dashboard dashboard-focus">
+    <header className="page-heading dashboard-heading">
+      <div><span className="page-eyebrow">DIRECTOR DESK</span><h1>创作总览</h1></div>
+      <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
+      <PoolOverview runId={selected?.id} steps={selected?.steps ?? []} terminal={terminal}
+        emptyText={selected ? "尚未调用" : runs.isPending ? "读取中" : runs.isError ? "读取失败" : "暂无执行单"} />
+    </header>
+    {index.isError || runs.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
+    <div className="dashboard-stats" aria-label="工作台摘要">
+      <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>
+      <button type="button" onClick={() => onNavigate("runs")}><strong>{pending}</strong> 条待处理批注</button>
+      <button type="button" onClick={() => onNavigate("runs")}><strong>{awaiting}</strong> 条待确认批注</button>
+    </div>
+    <section className="execution-panel" aria-labelledby="execution-title">
+      <div className="execution-heading"><div><span className="page-eyebrow">AI WORKFLOW</span><h2 id="execution-title">AI 工作流程</h2></div>
+        {allRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="">选择执行单</option> : null}{allRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
+      </div>
+      {selected ? <>
+        <div className="execution-project"><button type="button" onClick={() => onProject(selected.project_id)}>{selected.project_name} ↗</button><span>{selected.claimed_by || "AI"} · 执行单 #{selected.id}</span></div>
+        <div className={`execution-current ${current ? "is-working" : finished ? "is-finished" : ""}`}>
+          <div role="status"><strong>{workflow?.label}</strong>{current ? <span>使用工具 · {current.tool}</span> : null}</div>
+          {toolProgress ? <div className="execution-progress"><span>{toolProgress.done} / {toolProgress.total} {toolProgress.unit}</span><progress aria-label="当前工具进度" value={toolProgress.done} max={toolProgress.total} /></div> : null}
+          {summary.total ? <div className="execution-progress"><span><b>{summary.complete}</b> / {summary.total} 小目标完成</span><progress aria-label="小目标完成进度" value={summary.complete} max={summary.total} /></div> : null}
+        </div>
+        {stale ? <p className="execution-stale" role="status">当前目标超过 2 分钟没有更新；保留最后状态，等待 AI 回报新进度。</p> : null}
+        <div className={`execution-body ${videoUrl || previewUrl ? "has-preview" : ""}`}>
+          {selected.steps.length ? <ol className="goal-tree" aria-label="AI 小目标树">{selected.steps.filter(step => !step.parent_key).map(step => <GoalBranch key={step.key} step={step} steps={selected.steps} terminal={terminal} runId={selected.id} />)}</ol> : <p className="settings-note">{terminal ? "这张执行单没有保存小目标记录。" : "执行单已创建。AI 拆分小目标后，操作和工具记录会在这里显示。"}</p>}
+          {videoUrl || previewUrl ? <aside className="execution-delivery"><h3>最新交付</h3>
+            {videoUrl ? <video src={videoUrl} poster={posterUrl ?? undefined} width={1280} height={720} controls preload="metadata" /> : previewUrl && new URL(previewUrl).origin === window.location.origin ? <iframe title="视频交互预览" src={`${previewUrl}?embed=1`} loading="lazy" /> : null}
+            <button type="button" className="app-button is-primary" onClick={() => onRun(selected.id)}>打开审片与批注 ↗</button>
+            {latestBatch ? <DeliveryChecks batch={latestBatch} required={requiredChecks} /> : null}
+            {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer">打开交互预览 ↗</a> : null}
+          </aside> : null}
+        </div>
+        <footer className="execution-footer"><span>{latestUpdate ? `最近更新 ${clock(latestUpdate)}` : "AI 尚未开始执行"} · 完成后逐项目标打勾</span><button type="button" onClick={() => onRun(selected.id)}>查看执行单 ↗</button></footer>
+      </> : <div className="execution-empty">
+        {runs.isPending ? <strong>正在读取任务…</strong> : runs.isError ? <>
+          <strong>执行进度读取失败</strong><button type="button" className="app-button" onClick={() => void runs.refetch()}>重新读取</button>
+        </> : <>
+          <strong>{runId ? `执行单 #${runId} 不存在` : "还没有执行单"}</strong>
+          <p>从项目的视觉规划生成执行单后，这里会显示 AI 正在做的事和实际使用的工具。</p>
+          <button type="button" className="app-button" onClick={() => onNavigate("plan")}>去视觉规划</button>
+          {allRuns.length ? <button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看已有执行单</button> : null}
+        </>}
+      </div>}
+    </section>
+    <div className="dashboard-compact-grid">
+      <section className="dashboard-card"><div className="dashboard-card-heading"><h2>最近项目</h2><button type="button" onClick={() => onNavigate("projects")}>全部项目 ↗</button></div>
+        <div className="compact-project-list">{projects?.entities.slice(0, 3).map(project => <button type="button" key={project.ref} onClick={() => onProject(Number(project.ref))}><span className="project-monogram" aria-hidden="true">{project.name.slice(0, 1)}</span><strong>{project.name}</strong><span aria-hidden="true">↗</span></button>)}{!index.isPending && !projects?.entities.length ? <p className="settings-note">暂无项目</p> : null}</div>
+      </section>
+      <section className="dashboard-card dashboard-shortcuts"><div className="dashboard-card-heading"><h2>创作工具</h2></div><div className="compact-shortcuts">
+        <button type="button" onClick={() => onNavigate("plan")}>设计系统库 <span>{count("designSystems")} ↗</span></button>
+        <button type="button" onClick={() => onNavigate("plan")}>指南库 <span>{count("guides")} ↗</span></button>
+        <button type="button" onClick={() => onNavigate("capabilities")}>能力中心 <span>{count("capabilities")} ↗</span></button>
+        <button type="button" onClick={() => onNavigate("lessons")}>经验沉淀 <span>{count("lessons")} ↗</span></button>
+      </div></section>
+    </div>
+  </div>;
+}
