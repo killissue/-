@@ -7,6 +7,7 @@ import { collectionEntry } from "../../../shared/collection";
 import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
 import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../../shared/preferences";
+import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../shared/review-case";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
@@ -58,6 +59,8 @@ export const dataActions = {
         textNoteRows,
         collectionRows,
         reviewCaseRows,
+        intentRows,
+        changeRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -79,6 +82,8 @@ export const dataActions = {
         db.select().from(schema.textReviewNotes).orderBy(asc(schema.textReviewNotes.id)),
         db.select().from(schema.collectionEntries).orderBy(asc(schema.collectionEntries.createdAt),asc(schema.collectionEntries.id)),
         db.select().from(schema.reviewCases).orderBy(asc(schema.reviewCases.id)),
+        db.select().from(schema.intentContracts).orderBy(asc(schema.intentContracts.id)),
+        db.select().from(schema.changeRequests).orderBy(asc(schema.changeRequests.id)),
       ]);
       const data = {
         format: "creative-harness/export@1",
@@ -89,6 +94,8 @@ export const dataActions = {
         textNotes: textNoteRows.map(row => ({ id: row.id, project_id: row.projectId, state: JSON.parse(row.stateJson) })),
         collections: collectionRows.map(row => collectionEntry.parse(JSON.parse(row.recordJson))),
         reviewCases: reviewCaseRows.map(row => reviewCaseRecordSchema.parse(JSON.parse(row.recordJson))),
+        intentContracts: intentRows.map(row => intentRecordSchema.parse(JSON.parse(row.recordJson))),
+        changeRequests: changeRows.map(row => changeRecordSchema.parse(JSON.parse(row.recordJson))),
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
@@ -847,6 +854,20 @@ export const dataActions = {
         for (let offset = 0; offset < cases.length; offset += 50) stmts.push(db.insert(schema.reviewCases).values(cases.slice(offset, offset + 50)
           .map(record => ({ id: record.id, kind: record.kind, status: record.status, projectId: record.project_id, fingerprint: record.fingerprint,
             createdAt: record.created_at, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
+      }
+      if (Object.hasOwn(data, "intentContracts")) {
+        const intents = z.array(intentRecordSchema).parse(data["intentContracts"]);
+        stmts.push(db.delete(schema.intentContracts));
+        for (let offset = 0; offset < intents.length; offset += 50) stmts.push(db.insert(schema.intentContracts).values(intents.slice(offset, offset + 50)
+          .map(record => ({ id: record.id, projectId: record.project_id, target: record.target, version: record.version, status: record.status,
+            updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
+      }
+      if (Object.hasOwn(data, "changeRequests")) {
+        const changes = z.array(changeRecordSchema).parse(data["changeRequests"]);
+        stmts.push(db.delete(schema.changeRequests));
+        for (let offset = 0; offset < changes.length; offset += 50) stmts.push(db.insert(schema.changeRequests).values(changes.slice(offset, offset + 50)
+          .map(record => ({ id: record.id, projectId: record.project_id, runId: record.run_id, intentId: record.intent_id, status: record.status,
+            updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
       }
       const [first, ...rest] = stmts;
       if (first) await db.batch([first, ...rest]);

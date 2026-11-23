@@ -23,6 +23,7 @@ import { presetsIndexActions } from "./presets-index";
 import { dataActions } from "./data";
 import { reviewCaseActions } from "./review-cases";
 import { designUnitActions } from "./design-units";
+import { intentActions } from "./intent";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -51,6 +52,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   data: dataActions,
   reviewCases: reviewCaseActions,
   designUnits: designUnitActions,
+  intent: intentActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -96,6 +98,10 @@ const actionsImpl = {
   // ----- 设计单元（设计系统综合体第 2 期） -----
 
   ...designUnitActions,
+
+  // ----- 意图契约与受控修改（意图内核 P0） -----
+
+  ...intentActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

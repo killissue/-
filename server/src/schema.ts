@@ -69,6 +69,28 @@ export const reviewCases = sqliteTable("review_cases", {
   recordJson: text("record_json").notNull(),
 });
 
+// 意图契约（意图内核 P0）：完整记录存 record_json，列只放检索字段。按 id 引用项目，不设外键，删除项目后保留历史。
+export const intentContracts = sqliteTable("intent_contracts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").notNull(),
+  target: text("target").notNull(),
+  version: integer("version").notNull(),
+  status: text("status", { enum: ["proposed", "confirmed", "superseded", "rejected"] }).notNull(),
+  updatedAt: text("updated_at").notNull(),
+  recordJson: text("record_json").notNull(),
+});
+
+// 受控修改（意图内核 P0）：修改前登记 target / change / preserve / allowed_files，修改后回报保留项与检查结果。
+export const changeRequests = sqliteTable("change_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").notNull(),
+  runId: integer("run_id"),
+  intentId: integer("intent_id"),
+  status: text("status", { enum: ["planned", "needs_approval", "verified", "failed", "cancelled"] }).notNull(),
+  updatedAt: text("updated_at").notNull(),
+  recordJson: text("record_json").notNull(),
+});
+
 export const scenes = sqliteTable("scenes", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   projectId: integer("project_id")

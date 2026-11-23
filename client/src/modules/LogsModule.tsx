@@ -8,6 +8,8 @@ export type OpLog = ApiResponse<typeof api, "listLogs">["logs"][number];
 
 export const LOG_MODULE_LABEL: Record<string, string> = {
   reviewcase: "审查案件",
+  intent: "意图契约",
+  change: "受控修改",
   project: "项目",
   version: "版本",
   scene: "场景",

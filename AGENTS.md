@@ -14,6 +14,12 @@
 - 要使用段落的音乐节拍时，先从 `getDesignCandidateContext` 读用户选定的点和用途，需核对候选再用 `getMusicAnalysis`。拟案与成片检查可在双池按任务召回编排和动效审查问题，结合已确认的视觉经验与实际画面帧。详见 [音乐节拍](docs/连续设计空间.md#音乐节拍)。
 - 本机特效调参只在有相应配方的镜头出现。制作返工时从 `getDesignCandidateContext` 查 `effect_tuning` 及来源批次。使用 three.quarks 做有粒子需求的 Three.js 镜头，react-postprocessing 用于 R3F 镜头，试调通过 Tweakpane 确认后写入设计修订。详见 [特效调参](docs/连续设计空间.md#特效调参)。
 
+## 意图契约与受控修改
+
+- 动手修改一个可复用元素（组件、镜头、交互）之前，先用 `listIntentContracts` 找它的意图契约。没有契约时用 `draftIntentContract` 起草：写明目的、不变量（本次必须保持的关系）、可调项，以及语义索引（源码文件、可调参数、场景地址）。起草后请用户确认。
+- `getIntentContract` 返回的 `index_state` 显示有文件过期时，先核对源码，再决定是否用 `adjustIntentContract` 更新索引。只调整可调项的值也用这个动作，不需要用户确认。修改不变量必须用 `supersedes_id` 起草新版本，并经用户确认。
+- 修改前用 `planChange` 登记要改的项、要保持的关系和允许修改的文件；修改后用 `recordChangeResult` 逐项回报。判为"保持"或"通过"时必须附上实际运行或渲染证据，没有实际执行就如实写 `unverified` 或 `skipped`。越界修改、未验证项交用户处理，`resolveChangeRequest` 只能在用户决定后调用。
+
 ## 审查池案件
 
 - 批次验收失败、同类问题第二次出现、用户标记优秀效果，或用户要求归因时，用 `openReviewCase` 立案，证据填批注 id、审查池结论或观察。用 `recordReviewFinding` 写入执行审计、候选归因和对照实验，写入时带上最新的 `expected_updated_at`。规则见 [审查池归因机制](docs/审查池系统归因与能力进化机制.md)。

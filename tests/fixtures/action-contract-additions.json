@@ -7,6 +7,15 @@
     "recordReviewFinding",
     "resolveReviewCase",
     "listDesignUnits",
-    "getDesignUnit"
+    "getDesignUnit",
+    "listIntentContracts",
+    "getIntentContract",
+    "draftIntentContract",
+    "confirmIntentContract",
+    "adjustIntentContract",
+    "listChangeRequests",
+    "planChange",
+    "recordChangeResult",
+    "resolveChangeRequest"
   ]
 }

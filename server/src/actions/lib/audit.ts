@@ -223,6 +223,15 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   resolveReviewCase: { module: "reviewcase", action: "案件结案" },
   listDesignUnits: { module: "system", action: "查询设计单元" },
   getDesignUnit: { module: "system", action: "读取设计单元" },
+  listIntentContracts: { module: "intent", action: "查询意图契约" },
+  getIntentContract: { module: "intent", action: "读取意图契约" },
+  draftIntentContract: { module: "intent", action: "起草意图契约" },
+  confirmIntentContract: { module: "intent", action: "确认意图契约" },
+  adjustIntentContract: { module: "intent", action: "调整意图契约" },
+  listChangeRequests: { module: "change", action: "查询受控修改" },
+  planChange: { module: "change", action: "登记受控修改" },
+  recordChangeResult: { module: "change", action: "回报受控修改结果" },
+  resolveChangeRequest: { module: "change", action: "处理受控修改" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）
