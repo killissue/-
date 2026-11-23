@@ -1,24 +1,4 @@
 {
-  "note": "已经用户同意新增、尚未写入 action-contract.json 的动作（按 Actions 中的顺序）。重新生成契约快照后可清空。",
-  "approved": [
-    "listReviewCases",
-    "getReviewCase",
-    "openReviewCase",
-    "recordReviewFinding",
-    "resolveReviewCase",
-    "proposeUnitRevision",
-    "listDesignUnits",
-    "getDesignUnit",
-    "listIntentContracts",
-    "getIntentContract",
-    "draftIntentContract",
-    "confirmIntentContract",
-    "adjustIntentContract",
-    "listChangeRequests",
-    "planChange",
-    "recordChangeResult",
-    "resolveChangeRequest",
-    "setAnnotationTags",
-    "listAnnotationTags"
-  ]
+  "note": "Actions approved by the user but not yet in action-contract.json, in Actions order. Clear after regenerating the snapshot.",
+  "approved": []
 }
