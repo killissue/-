@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 162,
+  "count": 164,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -49,6 +49,7 @@
     "getCollection",
     "getCollectionMotion",
     "getComparison",
+    "getCreativeBrief",
     "getDesignCandidateContext",
     "getDesignContracts",
     "getDesignScriptComparison",
@@ -138,6 +139,7 @@
     "rollbackUnit",
     "saveDesignResource",
     "saveVersion",
+    "scaffoldScenesFromStructure",
     "searchLessons",
     "seedPresets",
     "setAnnotationStatus",
@@ -217,9 +219,9 @@
       "response": "fa00fd8fbcbe488a"
     },
     "checkProjectContinuity": {
-      "description": "1105764a1e0c2455",
+      "description": "c994c5c0d546f30c",
       "request": "2f136986a4647305",
-      "response": "50289c2c65303435"
+      "response": "4d2b7222104bf261"
     },
     "checkRunDesignStack": {
       "description": "e584b2d829ab16fb",
@@ -400,6 +402,11 @@
       "description": "28383a19726367cf",
       "request": "ae6b0578397900d4",
       "response": "dec2650e0daca329"
+    },
+    "getCreativeBrief": {
+      "description": "c30961104ccfdfd0",
+      "request": "2f136986a4647305",
+      "response": "e04145467c437711"
     },
     "getDesignCandidateContext": {
       "description": "14469a4008c388b0",
@@ -612,9 +619,9 @@
       "response": "1fc4de1e5702ce7e"
     },
     "listFilmTypes": {
-      "description": "271632a22bf60925",
+      "description": "4530aec908d1f466",
       "request": "b5ceb7c3c697ea95",
-      "response": "95f1a74e80e0ebf8"
+      "response": "462866c0fbcade72"
     },
     "listGuides": {
       "description": "de43c1a21c1bb7cd",
@@ -846,6 +853,11 @@
       "request": "8127d405a4a748f8",
       "response": "2b58e6140f60e8f3"
     },
+    "scaffoldScenesFromStructure": {
+      "description": "2281826be637839c",
+      "request": "853309f8744d4848",
+      "response": "976a02418156a2be"
+    },
     "searchLessons": {
       "description": "d732add815e221bf",
       "request": "6b07678a4a5f9d78",
@@ -977,5 +989,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-23T12:43:03.236Z"
+  "recorded_at": "2026-11-23T13:34:31.011Z"
 }

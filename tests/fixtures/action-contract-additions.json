@@ -1,11 +1,5 @@
 {
   "note": "approved: actions approved by the user but not yet in action-contract.json (in Actions order); changed: existing actions whose interface change was approved. Both are cleared after regenerating the snapshot.",
-  "approved": [
-    "scaffoldScenesFromStructure",
-    "getCreativeBrief"
-  ],
-  "changed": [
-    "checkProjectContinuity",
-    "listFilmTypes"
-  ]
+  "approved": [],
+  "changed": []
 }
