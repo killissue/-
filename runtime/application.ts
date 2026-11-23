@@ -2,19 +2,44 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Actions } from "../server/src/actions";
 import type { ActionDefinition, Ctx, LocalDatabase } from "./actions";
-import { openDatabase, findImportFile } from "./database";
+import { openDatabase, openReadConnection, findImportFile } from "./database";
 import * as schema from "../server/src/schema";
 import type { z } from "zod";
 import { materialColorIntegration } from "../shared/local-capabilities";
 
-export async function createApplication(root: string, dataDirectory = resolve(root, "data"), restore = true) {
+// 只读动作：不写库、不写文件、不调用外部进程。参数合法时绕开写入队列，用只读连接直接执行；
+// 执行中若尝试写库（只读连接报错）则自动改走写入队列。参数不合法时也走队列，以保留参数拒绝日志。
+// 新增只读动作时加入此表；tests/runtime-read-bypass.test.ts 检查表内名字都是真实动作。
+export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
+  "getDesignScriptComparison", "getDesignSpace", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts",
+  "getLciDiagnostics", "getProjectTextReview", "getReviewInbox", "getPreferences", "getIndex",
+  "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
+  "listScenes", "listRecipes3d", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
+  "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
+  "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
+  "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",
+]);
+
+export interface ApplicationOptions {
+  // 测试用：写入队列中每个动作执行前先等待它，用来模拟耗时写入。
+  writeGate?: () => Promise<void>;
+}
+
+function isReadOnlyViolation(error: unknown) {
+  const code = (error as { code?: unknown } | null)?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  return code === "SQLITE_READONLY" || /readonly database|query_only/i.test(message);
+}
+
+export async function createApplication(root: string, dataDirectory = resolve(root, "data"), restore = true, options: ApplicationOptions = {}) {
   dataDirectory = resolve(dataDirectory);
   const database = openDatabase(dataDirectory, resolve(root, "drizzle"));
+  const reader = openReadConnection(database.databasePath);
   const restoredMarker = resolve(dataDirectory, "initialized.json");
   let queue: Promise<unknown> = Promise.resolve();
   const listeners = new Set<(keys?: string[]) => void>();
 
-  async function execute(name: string, args: unknown) {
+  async function execute(name: string, args: unknown, readOnly = false) {
     if (!Object.hasOwn(Actions, name)) throw new Error(`未知动作：${name}`);
     // 已恢复的数据不再被旧平台的启动预置逻辑改写。
     if (name === "seedPresets" && existsSync(restoredMarker)) return { data: { seeded: false }, invalidated: false };
@@ -25,7 +50,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     const keys = new Set<string>();
     const ctx: Ctx = {
       paths: { root, data:dataDirectory, deliverables:resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables") },
-      db: <T extends Record<string, unknown>>() => database.db as unknown as LocalDatabase<T>,
+      db: <T extends Record<string, unknown>>() => (readOnly ? reader.db : database.db) as unknown as LocalDatabase<T>,
       invalidateQueries(scopes) {
         invalidated = true;
         if (!scopes?.length) fullInvalidation = true;
@@ -69,10 +94,26 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     }
   }
 
-  function call(name: string, args: unknown = {}) {
-    const pending = queue.then(() => execute(name, args));
+  function enqueue(name: string, args: unknown) {
+    const pending = queue.then(async () => {
+      await options.writeGate?.();
+      return execute(name, args);
+    });
     queue = pending.catch(() => undefined);
     return pending;
+  }
+
+  function call(name: string, args: unknown = {}) {
+    if (READ_ONLY_ACTIONS.has(name) && Object.hasOwn(Actions, name)) {
+      const action = Actions[name as keyof typeof Actions] as ActionDefinition;
+      if ((action.publicRequest ?? action.request).safeParse(args).success) {
+        return execute(name, args, true).catch(error => {
+          if (isReadOnlyViolation(error)) return enqueue(name, args);
+          throw error;
+        });
+      }
+    }
+    return enqueue(name, args);
   }
 
   const projectCount = (database.raw.query("SELECT count(*) AS n FROM projects").get() as { n: number }).n;
@@ -92,5 +133,5 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     return { filename, path: resolve(backupDirectory, filename) };
   }
 
-  return { ...database, call, listeners, backup, actions: Actions, schema };
+  return { ...database, reader, call, listeners, backup, actions: Actions, schema };
 }

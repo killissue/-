@@ -1,0 +1,32 @@
+﻿{
+    "label":  "read-bypass",
+    "at":  "2026-11-23T16:58:12.4832848+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  10.6
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  13.9
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.4
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2015799,
+                 "css_bytes":  125342,
+                 "entry_js_bytes":  572441,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  7135
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\read-bypass-2026-11-23T16-57-43.log"
+}
