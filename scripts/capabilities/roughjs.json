@@ -1,0 +1,37 @@
+{
+  "slug": "roughjs",
+  "name": "Rough.js 手绘草图图形",
+  "description": "不到 9 kB 的图形库：把线、曲线、弧、多边形、圆、椭圆和 SVG 路径画成手绘草图的样子，支持 Canvas 和 SVG。填充有排线、实心、锯齿、交叉线、点、虚线等样式；粗糙度（roughness）和弯曲度（bowing）控制手绘感强弱。适合草图预演、白板讲解、涂鸦风格的画面，让草图一眼看出不是定稿。",
+  "version": "npm roughjs（2026-11 登记）",
+  "repo_url": "https://github.com/rough-stuff/rough",
+  "license": "MIT",
+  "attribution": "Preet Shihn",
+  "kind": "graphics-library",
+  "interfaces": [
+    {
+      "face": "file",
+      "note": "npm 包 roughjs（CommonJS / ESM / 浏览器 IIFE 三种打包）；在 Canvas 或 SVG 上调用 rectangle、circle、ellipse、line、polygon、arc、curve、path，选项含 fill、fillStyle、roughness、bowing、stroke、strokeWidth、hachureAngle、hachureGap"
+    }
+  ],
+  "inputs": "几何参数或 SVG 路径，以及填充与手绘程度选项",
+  "outputs": "绘制在 Canvas 上的图形，或可写入 SVG 的节点",
+  "checks": [
+    "同一组参数加固定随机种子（seed）时，重复渲染结果一致",
+    "手绘线条在成片分辨率下不发糊、不断线",
+    "排线填充的颜色和对比度满足画面可读性"
+  ],
+  "triggers": [
+    "手绘",
+    "草图",
+    "白板",
+    "涂鸦",
+    "手绘风",
+    "速写",
+    "sketch",
+    "hand-drawn",
+    "rough.js",
+    "roughjs"
+  ],
+  "status": "registered-manual",
+  "notes": "【登记 2026-11-23】项目依赖里尚未加入 roughjs，按仅登记处理。使用时在对应渲染工程里安装 npm 包 roughjs（AI 不代为安装，先问用户）。逐帧渲染要固定 seed，否则每帧的抖动不同会闪烁。接通条件：在一个实际镜头里用它出图并回写成片或静帧路径作为证据，再升级为已接通。"
+}
