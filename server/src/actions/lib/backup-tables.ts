@@ -1,0 +1,159 @@
+// 全量备份的「按表登记」：以记录 JSON 存放的表在这里登记一次，导出、导入、备份格式校验都从这份清单生成。
+// 新增这类表时只需在 BACKUP_RECORD_TABLES 里加一项；tests/backup-tables.test.ts 会检查数据库里的每张表
+// 都已登记在这里，或列在 LEGACY_BACKUP_TABLES（由 data.ts 逐表手写导入导出的老表）。
+import { asc, getTableName } from "drizzle-orm";
+import { type BatchItem } from "drizzle-orm/batch";
+import { type LocalDatabase, z } from "../../../../runtime/actions";
+import { annotationTagBackupSchema } from "../../../../shared/annotation-tags";
+import { capabilityProposalSchema } from "../../../../shared/capability-proposal";
+import { collectionEntry } from "../../../../shared/collection";
+import { designStackRecordSchema } from "../../../../shared/design-stack";
+import { changeRecordSchema, intentRecordSchema } from "../../../../shared/intent";
+import { reviewCaseRecordSchema } from "../../../../shared/review-case";
+import { runModeRecordSchema } from "../../../../shared/run-mode";
+import * as schema from "../../schema";
+
+type Db = LocalDatabase<typeof schema>;
+type Data = Record<string, unknown>;
+type Statement = BatchItem<"sqlite">;
+
+export interface BackupTable {
+  // 备份 JSON 里的键名
+  key: string;
+  // 数据库表名
+  table: string;
+  exportRows(db: Db): Promise<unknown[]>;
+  // 备份里没有这个键时返回空数组（不动现有数据）；有就先清空再按块写入
+  importStatements(db: Db, data: Data): Statement[];
+}
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let offset = 0; offset < items.length; offset += size) out.push(items.slice(offset, offset + size));
+  return out;
+}
+
+// 备份里某张老表的 id 集合：外键随删除级联的表，只恢复仍存在的父记录对应的行
+export function backupIds(data: Data, key: string): Set<number> {
+  const rows = Array.isArray(data[key]) ? (data[key] as unknown[]) : [];
+  return new Set(rows.flatMap(row => {
+    const id = row && typeof row === "object" ? (row as Record<string, unknown>)["id"] : undefined;
+    return typeof id === "number" ? [id] : [];
+  }));
+}
+
+function recordTable<T, Row>(def: {
+  key: string;
+  table: Parameters<typeof getTableName>[0];
+  schema: z.ZodType<T>;
+  chunk?: number;
+  select(db: Db): Promise<Row[]>;
+  fromRow(row: Row): unknown;
+  remove(db: Db): Statement;
+  insert(db: Db, records: T[]): Statement;
+  keep?(record: T, data: Data): boolean;
+}): BackupTable {
+  return {
+    key: def.key,
+    table: getTableName(def.table),
+    async exportRows(db) { return (await def.select(db)).map(def.fromRow); },
+    importStatements(db, data) {
+      if (!Object.hasOwn(data, def.key)) return [];
+      const records = z.array(def.schema).parse(data[def.key]).filter(record => def.keep?.(record, data) ?? true);
+      return [def.remove(db), ...chunks(records, def.chunk ?? 50).map(part => def.insert(db, part))];
+    },
+  };
+}
+
+const parseJson = (raw: string): unknown => JSON.parse(raw);
+
+export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key: "collections", table: schema.collectionEntries, schema: collectionEntry,
+    select: async db => await db.select().from(schema.collectionEntries).orderBy(asc(schema.collectionEntries.createdAt), asc(schema.collectionEntries.id)),
+    fromRow: row => collectionEntry.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.collectionEntries),
+    insert: (db, records) => db.insert(schema.collectionEntries).values(records.map(record => ({ id: record.id, createdAt: record.created_at, recordJson: JSON.stringify(record) }))),
+  }),
+  recordTable({
+    key: "reviewCases", table: schema.reviewCases, schema: reviewCaseRecordSchema,
+    select: async db => await db.select().from(schema.reviewCases).orderBy(asc(schema.reviewCases.id)),
+    fromRow: row => reviewCaseRecordSchema.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.reviewCases),
+    insert: (db, records) => db.insert(schema.reviewCases).values(records.map(record => ({
+      id: record.id, kind: record.kind, status: record.status, projectId: record.project_id, fingerprint: record.fingerprint,
+      createdAt: record.created_at, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+  }),
+  recordTable({
+    key: "intentContracts", table: schema.intentContracts, schema: intentRecordSchema,
+    select: async db => await db.select().from(schema.intentContracts).orderBy(asc(schema.intentContracts.id)),
+    fromRow: row => intentRecordSchema.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.intentContracts),
+    insert: (db, records) => db.insert(schema.intentContracts).values(records.map(record => ({
+      id: record.id, projectId: record.project_id, target: record.target, version: record.version, status: record.status,
+      updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+  }),
+  recordTable({
+    key: "changeRequests", table: schema.changeRequests, schema: changeRecordSchema,
+    select: async db => await db.select().from(schema.changeRequests).orderBy(asc(schema.changeRequests.id)),
+    fromRow: row => changeRecordSchema.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.changeRequests),
+    insert: (db, records) => db.insert(schema.changeRequests).values(records.map(record => ({
+      id: record.id, projectId: record.project_id, runId: record.run_id, intentId: record.intent_id, status: record.status,
+      updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+  }),
+  recordTable({
+    // 批注删除时标签随之级联删除；只恢复备份中仍存在的批注的标签
+    key: "annotationTags", table: schema.annotationTags, schema: annotationTagBackupSchema,
+    select: async db => await db.select().from(schema.annotationTags).orderBy(asc(schema.annotationTags.annotationId)),
+    fromRow: row => ({ annotation_id: row.annotationId, tags: parseJson(row.tagsJson), updated_at: row.updatedAt }),
+    remove: db => db.delete(schema.annotationTags),
+    insert: (db, records) => db.insert(schema.annotationTags).values(records.map(row => ({ annotationId: row.annotation_id, tagsJson: JSON.stringify(row.tags), updatedAt: row.updated_at }))),
+    keep: (record, data) => backupIds(data, "annotations").has(record.annotation_id),
+  }),
+  recordTable({
+    // 删除执行单时执行模式随之级联删除；只恢复备份中仍存在的执行单的记录
+    key: "runModes", table: schema.runModes, schema: runModeRecordSchema,
+    select: async db => await db.select().from(schema.runModes).orderBy(asc(schema.runModes.runId)),
+    fromRow: row => runModeRecordSchema.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.runModes),
+    insert: (db, records) => db.insert(schema.runModes).values(records.map(record => ({
+      runId: record.run_id, projectId: record.project_id, mode: record.mode, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+    keep: (record, data) => backupIds(data, "runs").has(record.run_id),
+  }),
+  recordTable({
+    // 删除项目时设计系统栈随之级联删除；只恢复备份中仍存在的项目的栈
+    key: "projectDesignStacks", table: schema.projectDesignStacks, schema: designStackRecordSchema,
+    select: async db => await db.select().from(schema.projectDesignStacks).orderBy(asc(schema.projectDesignStacks.projectId)),
+    fromRow: row => designStackRecordSchema.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.projectDesignStacks),
+    insert: (db, records) => db.insert(schema.projectDesignStacks).values(records.map(record => ({
+      projectId: record.project_id, version: record.version, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+    keep: (record, data) => backupIds(data, "projects").has(record.project_id),
+  }),
+  recordTable({
+    key: "capabilityProposals", table: schema.capabilityProposals, schema: capabilityProposalSchema, chunk: 20,
+    select: async db => await db.select().from(schema.capabilityProposals).orderBy(asc(schema.capabilityProposals.id)),
+    fromRow: row => capabilityProposalSchema.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.capabilityProposals),
+    insert: (db, records) => db.insert(schema.capabilityProposals).values(records.map(record => ({
+      id: record.id, projectId: record.project_id, runId: record.run_id, status: record.status, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+  }),
+];
+
+export const BACKUP_RECORD_KEYS = BACKUP_RECORD_TABLES.map(table => table.key);
+
+export async function exportRecordTables(db: Db): Promise<Record<string, unknown[]>> {
+  const out: Record<string, unknown[]> = {};
+  for (const table of BACKUP_RECORD_TABLES) out[table.key] = await table.exportRows(db);
+  return out;
+}
+
+// 由 data.ts 逐表手写导入导出的老表（表名）；新表请登记到 BACKUP_RECORD_TABLES，不要加在这里
+export const LEGACY_BACKUP_TABLES = [
+  "projects", "project_versions", "scenes", "capabilities", "reviews", "lessons", "runs", "execution_receipts", "recipes3d",
+  "color_schemes", "comparisons", "comparison_scenes", "annotations", "annotation_comments", "op_logs", "settings",
+  "lci_events", "design_revisions", "text_review_notes",
+];
+// 不进备份的内部表
+export const UNBACKED_TABLES = ["__local_migrations", "sqlite_sequence"];

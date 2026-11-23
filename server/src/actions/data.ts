@@ -3,23 +3,17 @@ import { asc, desc, eq } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { parseBackup } from "../../../shared/backup-format";
-import { collectionEntry } from "../../../shared/collection";
 import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
 import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../../shared/preferences";
-import { annotationTagBackupSchema } from "../../../shared/annotation-tags";
-import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
-import { reviewCaseRecordSchema } from "../../../shared/review-case";
-import { runModeRecordSchema } from "../../../shared/run-mode";
 import { filmTypeSchema } from "../../../shared/film-types";
-import { designStackRecordSchema } from "../../../shared/design-stack";
-import { capabilityProposalSchema } from "../../../shared/capability-proposal";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
 import { findDesignSystem } from "../design-systems";
 import { findGuide } from "../guides";
 import { lciStoredEvent } from "../lci";
 import * as schema from "../schema";
+import { BACKUP_RECORD_KEYS, BACKUP_RECORD_TABLES, exportRecordTables } from "./lib/backup-tables";
 import { audited, getLogCap, LOG_CAP_MAX, LOG_CAP_MIN, logOp, pruneLogs } from "./lib/audit";
 import { parseInterfaces } from "./lib/capability";
 import { colorSchemeOut } from "./lib/color";
@@ -62,14 +56,6 @@ export const dataActions = {
         lciRows,
         designRows,
         textNoteRows,
-        collectionRows,
-        reviewCaseRows,
-        intentRows,
-        changeRows,
-        annotationTagRows,
-        runModeRows,
-        stackRows,
-        proposalRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -89,15 +75,9 @@ export const dataActions = {
         db.select().from(schema.lciEvents).orderBy(asc(schema.lciEvents.at), asc(schema.lciEvents.id)),
         db.select().from(schema.designRevisions).orderBy(asc(schema.designRevisions.projectId), asc(schema.designRevisions.revision)),
         db.select().from(schema.textReviewNotes).orderBy(asc(schema.textReviewNotes.id)),
-        db.select().from(schema.collectionEntries).orderBy(asc(schema.collectionEntries.createdAt),asc(schema.collectionEntries.id)),
-        db.select().from(schema.reviewCases).orderBy(asc(schema.reviewCases.id)),
-        db.select().from(schema.intentContracts).orderBy(asc(schema.intentContracts.id)),
-        db.select().from(schema.changeRequests).orderBy(asc(schema.changeRequests.id)),
-        db.select().from(schema.annotationTags).orderBy(asc(schema.annotationTags.annotationId)),
-        db.select().from(schema.runModes).orderBy(asc(schema.runModes.runId)),
-        db.select().from(schema.projectDesignStacks).orderBy(asc(schema.projectDesignStacks.projectId)),
-        db.select().from(schema.capabilityProposals).orderBy(asc(schema.capabilityProposals.id)),
       ]);
+      // 以记录 JSON 存放的表按 lib/backup-tables.ts 的登记统一导出
+      const recordTables = await exportRecordTables(db);
       const data = {
         format: "creative-harness/export@1",
         exported_at: new Date().toISOString(),
@@ -105,14 +85,7 @@ export const dataActions = {
         lciEvents: lciRows.map(row => JSON.parse(row.payloadJson)),
         designRevisions: designRows.map(row => ({ project_id: row.projectId, revision: row.revision, at: row.at, event: JSON.parse(row.eventJson), state: JSON.parse(row.stateJson) })),
         textNotes: textNoteRows.map(row => ({ id: row.id, project_id: row.projectId, state: JSON.parse(row.stateJson) })),
-        collections: collectionRows.map(row => collectionEntry.parse(JSON.parse(row.recordJson))),
-        reviewCases: reviewCaseRows.map(row => reviewCaseRecordSchema.parse(JSON.parse(row.recordJson))),
-        intentContracts: intentRows.map(row => intentRecordSchema.parse(JSON.parse(row.recordJson))),
-        changeRequests: changeRows.map(row => changeRecordSchema.parse(JSON.parse(row.recordJson))),
-        annotationTags: annotationTagRows.map(row => ({ annotation_id: row.annotationId, tags: JSON.parse(row.tagsJson), updated_at: row.updatedAt })),
-        runModes: runModeRows.map(row => runModeRecordSchema.parse(JSON.parse(row.recordJson))),
-        projectDesignStacks: stackRows.map(row => designStackRecordSchema.parse(JSON.parse(row.recordJson))),
-        capabilityProposals: proposalRows.map(row => capabilityProposalSchema.parse(JSON.parse(row.recordJson))),
+        ...recordTables,
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
@@ -332,7 +305,7 @@ export const dataActions = {
         ctx,
         { module: "data", action: "导入全量备份", targetType: "data" },
         async (): Promise<z.infer<typeof okResponse>> => {
-      const data = parseBackup(args.json);
+      const data = parseBackup(args.json, BACKUP_RECORD_KEYS);
       const arr = (key: string): Record<string, unknown>[] => {
         const v = data[key];
         if (!Array.isArray(v)) return [];
@@ -865,63 +838,8 @@ export const dataActions = {
       const textNotes = z.array(textNoteBackupSchema).parse(data["textNotes"] ?? []);
       for (let offset = 0; offset < textNotes.length; offset += 50) stmts.push(db.insert(schema.textReviewNotes).values(textNotes.slice(offset, offset + 50)
         .map(note => ({id:note.id, projectId:note.project_id, stateJson:JSON.stringify(note.state)}))));
-      if (Object.hasOwn(data,"collections")) {
-        const collections=z.array(collectionEntry).parse(data["collections"]);
-        stmts.push(db.delete(schema.collectionEntries));
-        for(let offset=0;offset<collections.length;offset+=50) stmts.push(db.insert(schema.collectionEntries).values(collections.slice(offset,offset+50)
-          .map(record=>({id:record.id,createdAt:record.created_at,recordJson:JSON.stringify(record)}))));
-      }
-      if (Object.hasOwn(data, "reviewCases")) {
-        const cases = z.array(reviewCaseRecordSchema).parse(data["reviewCases"]);
-        stmts.push(db.delete(schema.reviewCases));
-        for (let offset = 0; offset < cases.length; offset += 50) stmts.push(db.insert(schema.reviewCases).values(cases.slice(offset, offset + 50)
-          .map(record => ({ id: record.id, kind: record.kind, status: record.status, projectId: record.project_id, fingerprint: record.fingerprint,
-            createdAt: record.created_at, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
-      }
-      if (Object.hasOwn(data, "intentContracts")) {
-        const intents = z.array(intentRecordSchema).parse(data["intentContracts"]);
-        stmts.push(db.delete(schema.intentContracts));
-        for (let offset = 0; offset < intents.length; offset += 50) stmts.push(db.insert(schema.intentContracts).values(intents.slice(offset, offset + 50)
-          .map(record => ({ id: record.id, projectId: record.project_id, target: record.target, version: record.version, status: record.status,
-            updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
-      }
-      if (Object.hasOwn(data, "changeRequests")) {
-        const changes = z.array(changeRecordSchema).parse(data["changeRequests"]);
-        stmts.push(db.delete(schema.changeRequests));
-        for (let offset = 0; offset < changes.length; offset += 50) stmts.push(db.insert(schema.changeRequests).values(changes.slice(offset, offset + 50)
-          .map(record => ({ id: record.id, projectId: record.project_id, runId: record.run_id, intentId: record.intent_id, status: record.status,
-            updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
-      }
-      if (Object.hasOwn(data, "annotationTags")) {
-        // 批注删除时标签随之级联删除；只恢复备份中仍存在的批注的标签
-        const knownAnnotations = new Set(arr("annotations").map(a => num(a, "id")));
-        const tagRows = z.array(annotationTagBackupSchema).parse(data["annotationTags"]).filter(row => knownAnnotations.has(row.annotation_id));
-        stmts.push(db.delete(schema.annotationTags));
-        for (let offset = 0; offset < tagRows.length; offset += 50) stmts.push(db.insert(schema.annotationTags).values(tagRows.slice(offset, offset + 50)
-          .map(row => ({ annotationId: row.annotation_id, tagsJson: JSON.stringify(row.tags), updatedAt: row.updated_at }))));
-      }
-      if (Object.hasOwn(data, "runModes")) {
-        // 删除执行单时执行模式随之级联删除；只恢复备份中仍存在的执行单的记录
-        const knownRuns = new Set(arr("runs").map(r => num(r, "id")));
-        const modes = z.array(runModeRecordSchema).parse(data["runModes"]).filter(record => knownRuns.has(record.run_id));
-        stmts.push(db.delete(schema.runModes));
-        for (let offset = 0; offset < modes.length; offset += 50) stmts.push(db.insert(schema.runModes).values(modes.slice(offset, offset + 50)
-          .map(record => ({ runId: record.run_id, projectId: record.project_id, mode: record.mode, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
-      }
-      if (Object.hasOwn(data, "projectDesignStacks")) {
-        // 删除项目时设计系统栈随之级联删除；只恢复备份中仍存在的项目的栈
-        const knownProjects = new Set(arr("projects").map(p => num(p, "id")));
-        const stacks = z.array(designStackRecordSchema).parse(data["projectDesignStacks"]).filter(record => knownProjects.has(record.project_id));
-        stmts.push(db.delete(schema.projectDesignStacks));
-        for (let offset = 0; offset < stacks.length; offset += 50) stmts.push(db.insert(schema.projectDesignStacks).values(stacks.slice(offset, offset + 50)
-          .map(record => ({ projectId: record.project_id, version: record.version, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
-      }
-      if (Object.hasOwn(data, "capabilityProposals")) {
-        const proposals = z.array(capabilityProposalSchema).parse(data["capabilityProposals"]);
-        stmts.push(db.delete(schema.capabilityProposals));
-        for (let offset = 0; offset < proposals.length; offset += 20) stmts.push(db.insert(schema.capabilityProposals).values(proposals.slice(offset, offset + 20)
-          .map(record => ({ id: record.id, projectId: record.project_id, runId: record.run_id, status: record.status, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
-      }
+      // 以记录 JSON 存放的表按 lib/backup-tables.ts 的登记统一导入
+      for (const table of BACKUP_RECORD_TABLES) stmts.push(...table.importStatements(db, data));
       const [first, ...rest] = stmts;
       if (first) await db.batch([first, ...rest]);
       // 日志合并：既有 + 备份按 created_at 升序合并写回，超上限滚动删最旧

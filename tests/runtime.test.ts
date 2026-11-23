@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, test, expect } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { findImportFile } from "../runtime/database";
@@ -12,8 +12,9 @@ let app: Awaited<ReturnType<typeof createApplication>>;
 beforeAll(async () => { app = await createApplication(root, fixture); });
 afterAll(() => { app.raw.close(); });
 
-test("restores relational data and all 33 migrations", async () => {
-  expect((app.raw.query("SELECT count(*) AS n FROM __local_migrations").get() as {n: number}).n).toBe(33);
+test("restores relational data and all migrations", async () => {
+  const migrations = readdirSync(resolve(root, "drizzle")).filter(name => /^\d+.*\.sql$/.test(name)).length;
+  expect((app.raw.query("SELECT count(*) AS n FROM __local_migrations").get() as {n: number}).n).toBe(migrations);
   for (const [table, count] of [["projects", 2], ["runs", 2], ["annotations", 4], ["capabilities", 11], ["lessons", 3], ["recipes3d", 1]] as const) {
     expect((app.raw.query(`SELECT count(*) AS n FROM ${table}`).get() as {n: number}).n).toBe(count);
   }
