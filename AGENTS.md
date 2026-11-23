@@ -109,3 +109,8 @@
 
 - 任务包命中 `styles/*` 单元时，按它的 `STYLE.md` 和 `body` 做画面与声音；故事、内容和顺序仍以项目为准。
 - `essence` 里的每一条都不能改；`adjustable` 可以按项目调整；`character` 里的改动要先问用户。
+
+## 场景衔接
+
+- 规划场景时给每个交接处写衔接：上一场的 `carry.out`（留下什么）或下一场的 `carry.in`（从什么长出来），并在需要停顿的场景写 `carry.hold_frames`。
+- 生成任务包前看一眼 `checkProjectContinuity` 或任务包 `index.continuity`：交接处没有衔接、各场时长相差不到 4 倍、没有静止段落都会提示。只是提示，有理由可以不改，但要在执行单里说明。

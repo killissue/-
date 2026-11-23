@@ -11,7 +11,8 @@ import { recipeRowHash } from "./hash";
 import { normalizeTriggers, parseStringArray } from "./parse";
 import { parseGuideIds } from "./project";
 import { parseRecipeJson, validateRecipe3d } from "./recipe3d";
-import { computeSceneEvents, ensureSceneSlugs, normAnim, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
+import { checkContinuity } from "./continuity";
+import { carryIsEmpty, computeSceneEvents, ensureSceneSlugs, normAnim, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
 
 /** 本项目时刻验证收据汇总：总数、按场景（时刻地址首段）计数、最近一次执行时间与验证状态 */
 export async function receiptsSummary(ctx: Ctx, projectId: number) {
@@ -276,6 +277,8 @@ export async function buildPackObject(
         content_hash: recipeRowHash(r),
       })),
       color_scheme_seeds: colorRows.map((r) => r.seed),
+      // 规划阶段的连贯与节奏检查（只提示）：交接处衔接、时长差、静止段落
+      continuity: checkContinuity(sceneRows, p.fps),
       note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
     },
     scenes: sceneRows.map((s) => {
@@ -339,6 +342,8 @@ export async function buildPackObject(
           keep: s.keep ? [s.keep] : [],
           avoid: s.avoid ? [s.avoid] : [],
         },
+        // 衔接：只在填写过时出现，没写衔接的旧场景任务包与以前一致
+        ...(carryIsEmpty(parseCarry(s.carryJson)) ? {} : { carry: parseCarry(s.carryJson) }),
       };
     }),
     capabilities: caps.map((c) => ({

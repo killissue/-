@@ -31,6 +31,7 @@
     "0028_annotation_tags.sql": "7b532420defcb159834ddea9c80100ad9aafb7525db5b2b7945177a1b21f73c6",
     "0029_run_modes.sql": "b93043067cb07930723850a8db1b2faee386b32ca0f8fbd7262e5310fd3abc13",
     "0030_project_design_stacks.sql": "5b7d64bc78f21eab3783c8629e484c661d69cfdf8adbb26aa8650b18436f2894",
-    "0031_capability_proposals.sql": "bc34249e0f7ddf0a7c63ae247b997a0913645ce1e980cc3f50a743905c51b676"
+    "0031_capability_proposals.sql": "bc34249e0f7ddf0a7c63ae247b997a0913645ce1e980cc3f50a743905c51b676",
+    "0032_scene_carry.sql": "c32fd62029353daa47a26996bbf22f494462f9fbdaa77a82272841001ee430de"
   }
 }

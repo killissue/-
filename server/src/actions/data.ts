@@ -27,7 +27,7 @@ import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./l
 import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
 import { commentOut, parsedAnchor, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
-import { parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
+import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
 
 export const dataActions = {
   exportAll: defineAction({
@@ -149,6 +149,7 @@ export const dataActions = {
           marks: parseMarks(s.marksJson),
           cues: parseCues(s.cuesJson),
           guide_ids: parseGuideIds(s.guidesJson),
+          carry: parseCarry(s.carryJson),
           sort_order: s.sortOrder,
         })),
         capabilities: caps.map((c) => ({
@@ -483,6 +484,8 @@ export const dataActions = {
                 (x): x is string => typeof x === "string" && !!findGuide(x),
               ),
             ),
+            // 衔接：旧导出没有此字段时为空
+            carryJson: JSON.stringify(carrySchema.safeParse(s["carry"] ?? {}).data ?? EMPTY_CARRY),
             sortOrder: num(s, "sort_order"),
           }),
         );

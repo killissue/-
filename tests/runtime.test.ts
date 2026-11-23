@@ -12,8 +12,8 @@ let app: Awaited<ReturnType<typeof createApplication>>;
 beforeAll(async () => { app = await createApplication(root, fixture); });
 afterAll(() => { app.raw.close(); });
 
-test("restores relational data and all 31 migrations", async () => {
-  expect((app.raw.query("SELECT count(*) AS n FROM __local_migrations").get() as {n: number}).n).toBe(31);
+test("restores relational data and all 32 migrations", async () => {
+  expect((app.raw.query("SELECT count(*) AS n FROM __local_migrations").get() as {n: number}).n).toBe(32);
   for (const [table, count] of [["projects", 2], ["runs", 2], ["annotations", 4], ["capabilities", 11], ["lessons", 3], ["recipes3d", 1]] as const) {
     expect((app.raw.query(`SELECT count(*) AS n FROM ${table}`).get() as {n: number}).n).toBe(count);
   }

@@ -1,0 +1,1 @@
+ALTER TABLE scenes ADD COLUMN carry_json TEXT NOT NULL DEFAULT '{}';

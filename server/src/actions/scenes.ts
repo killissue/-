@@ -6,7 +6,7 @@ import * as schema from "../schema";
 import { audited, diffSummary, logOp } from "./lib/audit";
 import { okResponse } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
-import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseFormats, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
+import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseFormats, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
 
 export const sceneActions = {
   listScenes: defineAction({
@@ -120,7 +120,7 @@ export const sceneActions = {
 
   upsertScene: defineAction({
     description:
-      "新增或更新一张场景规划卡（mograph 模型：稳定地址 id、时长帧、图层、时刻标记、声音 cue、挂载的参考指南 id 一并保存；地址在项目内唯一校验，指南 id 须在指南库索引内）。新建场景必填只剩意图 why：标题留空自动生成「场景 N」，地址 id 留空自动生成 scene-序号（避开已占用，保证唯一）。",
+      "新增或更新一张场景规划卡（mograph 模型：稳定地址 id、时长帧、图层、时刻标记、声音 cue、挂载的参考指南 id、衔接 carry（从上一场带进来什么、留给下一场什么、计划静止帧数）一并保存；地址在项目内唯一校验，指南 id 须在指南库索引内）。新建场景必填只剩意图 why：标题留空自动生成「场景 N」，地址 id 留空自动生成 scene-序号（避开已占用，保证唯一）。",
     request: sceneInput,
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -246,6 +246,7 @@ export const sceneActions = {
         marksJson: JSON.stringify(normalizedMarks),
         cuesJson: JSON.stringify(args.cues),
         guidesJson: JSON.stringify(guideIds),
+        carryJson: JSON.stringify(args.carry),
       };
       // 日志详情：与旧场景做字段级 diff（新建则记计数摘要）；指南挂载变化另行单独成条
       {
@@ -287,6 +288,7 @@ export const sceneActions = {
               oldRow.layersJson !== JSON.stringify(args.layers) ? "图层有变更" : "",
               oldRow.marksJson !== JSON.stringify(args.marks) ? "标记有变更" : "",
               oldRow.cuesJson !== JSON.stringify(args.cues) ? "cue 有变更" : "",
+              JSON.stringify(parseCarry(oldRow.carryJson)) !== JSON.stringify(args.carry) ? "衔接有变更" : "",
             ].filter(Boolean);
             logDetail =
               [d, ...structParts, counts].filter(Boolean).join("；") || "无变化";

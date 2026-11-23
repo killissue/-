@@ -30,6 +30,7 @@ import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
 import { debugLoopActions, standardOverrideActions } from "./debug-loop";
+import { continuityActions } from "./continuity";
 import { capabilityIntakeActions } from "./capability-intake";
 import { designAdminActions } from "./design-admin";
 
@@ -71,6 +72,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   unitVersions: unitVersionActions,
   designAdmin: designAdminActions,
   standardOverrides: standardOverrideActions,
+  continuity: continuityActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -157,6 +159,10 @@ const actionsImpl = {
   // ----- 判断标准推翻记录 -----
 
   ...standardOverrideActions,
+
+  // ----- 规划阶段的连贯与节奏检查 -----
+
+  ...continuityActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

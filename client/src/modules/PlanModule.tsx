@@ -1,5 +1,6 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
+import { ContinuityPanel } from "./plan/ContinuityPanel";
 import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { AdvancedFold } from "./plan/AdvancedFold";
@@ -174,6 +175,7 @@ export function PlanModule({
           fadeOut: Math.max(0, numOr(c.fadeOut, 0)),
         })),
         guide_ids: form.guideIds,
+        carry: { in: form.carryIn.trim(), out: form.carryOut.trim(), hold_frames: Math.max(0, intOr(form.holdFrames, 0)) },
       }),
     onSuccess: () => {
       setEditing(null);
@@ -272,6 +274,9 @@ export function PlanModule({
         fadeOut: String(c.fadeOut),
       })),
       guideIds: s.guides.map((g) => g.id),
+      carryIn: s.carry.in,
+      carryOut: s.carry.out,
+      holdFrames: String(s.carry.hold_frames),
     });
   };
 
@@ -348,6 +353,8 @@ export function PlanModule({
         事件先按格式逐个计算再保守合并（In 取最早、Settled 取最晚、Out 取最早），
         保证在 Settled 那一帧所有格式都已落定。
       </p>
+
+      {activeId !== null ? <ContinuityPanel projectId={activeId} /> : null}
 
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div className="w-full max-w-sm">
@@ -773,6 +780,19 @@ export function PlanModule({
                     />
                   </Field>
                 ))}
+              </div>
+
+              {/* 衔接：每个交接处要有东西带过去，避免像翻幻灯片 */}
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <Field label="从上一场带进来" hint="上一场留下的哪个东西变成本场的开头">
+                  <TextInput aria-label="从上一场带进来" value={form.carryIn} maxLength={300} onChange={(e) => setForm({ ...form, carryIn: e.target.value })} />
+                </Field>
+                <Field label="留给下一场" hint="本场结尾哪个东西活下来、长成下一场">
+                  <TextInput aria-label="留给下一场" value={form.carryOut} maxLength={300} onChange={(e) => setForm({ ...form, carryOut: e.target.value })} />
+                </Field>
+                <Field label="计划静止帧数" hint="完全静止的帧数，有停顿动作才落得下来">
+                  <TextInput aria-label="计划静止帧数" type="number" min={0} value={form.holdFrames} onChange={(e) => setForm({ ...form, holdFrames: e.target.value })} />
+                </Field>
               </div>
 
               {/* 参考指南挂载（Modern Web Guidance 知识面） */}

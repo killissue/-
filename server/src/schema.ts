@@ -151,6 +151,8 @@ export const scenes = sqliteTable("scenes", {
   cuesJson: text("cues_json").notNull().default("[]"),
   // 挂载的参考指南 id JSON（字符串数组）：Modern Web Guidance 指南库索引 id（如 css/fluid-scaling），任务包按 guides/<id>.md 引用全文
   guidesJson: text("guides_json").notNull().default("[]"),
+  // 衔接 JSON: {in, out, hold_frames}：从上一场带进来什么、留给下一场什么、本场计划的静止帧数（借鉴 feitangyuan/onetake 的交接设计）
+  carryJson: text("carry_json").notNull().default("{}"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })

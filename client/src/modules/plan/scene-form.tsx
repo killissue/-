@@ -68,6 +68,9 @@ export type SceneFormState = {
   marks: MarkForm[];
   cues: CueForm[];
   guideIds: string[];
+  carryIn: string;
+  carryOut: string;
+  holdFrames: string;
 };
 
 export const emptySceneForm: SceneFormState = {
@@ -86,6 +89,9 @@ export const emptySceneForm: SceneFormState = {
   marks: [],
   cues: [],
   guideIds: [],
+  carryIn: "",
+  carryOut: "",
+  holdFrames: "0",
 };
 
 export const LAYER_TYPE_LABEL: Record<Layer["type"], string> = {

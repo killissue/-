@@ -260,6 +260,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   getRunExecutionPlan: { module: "runmode", action: "查询执行计划" },
   recordRunAttempt: { module: "runmode", action: "记录执行尝试" },
   recordStandardOverride: { module: "runmode", action: "推翻判断标准" },
+  checkProjectContinuity: { module: "scene", action: "检查规划连贯与节奏" },
   proposeCapability: { module: "intake", action: "提出能力沉淀建议" },
   listCapabilityProposals: { module: "intake", action: "查询能力沉淀建议" },
   resolveCapabilityProposal: { module: "intake", action: "处理能力沉淀建议" },

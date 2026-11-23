@@ -760,6 +760,7 @@ export function sceneOut(row: SceneRow, fps: number, formats: string[]) {
     marks,
     cues,
     guides,
+    carry: parseCarry(row.carryJson),
     addresses: sceneAddresses(row.slug, layers),
     moments: sceneMomentNames(row.slug, layers, ev.merged, marks),
     events: Object.entries(ev.merged).map(([name, frame]) => ({
@@ -794,6 +795,7 @@ export const sceneOutSchema = z.object({
   guides: z.array(
     z.object({ id: z.string(), title: z.string(), category: z.string() }),
   ),
+  carry: z.object({ in: z.string(), out: z.string(), hold_frames: z.number() }),
   addresses: z.array(z.string()),
   moments: z.array(z.string()),
   events: z.array(
@@ -806,6 +808,19 @@ export const sceneOutSchema = z.object({
   events_by_format: z.record(z.string(), z.record(z.string(), z.number())),
   sort_order: z.number(),
 });
+
+// 场景衔接：in 从上一场带进来什么，out 留给下一场什么，hold_frames 本场计划的静止帧数
+export const carrySchema = z.object({
+  in: z.string().trim().max(300).default(""),
+  out: z.string().trim().max(300).default(""),
+  hold_frames: z.number().int().min(0).max(100000).default(0),
+});
+export type SceneCarry = z.output<typeof carrySchema>;
+export const EMPTY_CARRY: SceneCarry = { in: "", out: "", hold_frames: 0 };
+export function parseCarry(raw: string | null | undefined): SceneCarry {
+  try { return carrySchema.parse(JSON.parse(raw || "{}")); } catch { return { ...EMPTY_CARRY }; }
+}
+export const carryIsEmpty = (carry: SceneCarry) => !carry.in && !carry.out && carry.hold_frames === 0;
 
 export const sceneInput = z.object({
   id: z.number().int().positive().optional(),
@@ -826,6 +841,8 @@ export const sceneInput = z.object({
   cues: z.array(cueSchema),
   // 挂载的参考指南 id（指南库索引 id，如 css/fluid-scaling）；旧客户端不传时按空数组
   guide_ids: z.array(z.string()).default([]),
+  // 场景衔接；旧客户端不传时为空
+  carry: carrySchema.default({ in: "", out: "", hold_frames: 0 }),
 });
 
 export const SLUG_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
