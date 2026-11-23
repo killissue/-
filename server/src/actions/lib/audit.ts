@@ -249,6 +249,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   updateUnit: { module: "designsystem", action: "修改单元" },
   removeUnit: { module: "designsystem", action: "删除单元" },
   setUnitStatus: { module: "designsystem", action: "变更单元状态" },
+  listUnitVersions: { module: "designsystem", action: "查询单元版本" },
+  rollbackUnit: { module: "designsystem", action: "回退单元版本" },
   getProjectDesignStack: { module: "project", action: "查询设计系统栈" },
   previewDesignStack: { module: "project", action: "预览设计系统栈" },
   setProjectDesignStack: { module: "project", action: "设置设计系统栈" },
@@ -257,6 +259,9 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   revertChange: { module: "change", action: "回退受控修改" },
   getRunExecutionPlan: { module: "runmode", action: "查询执行计划" },
   recordRunAttempt: { module: "runmode", action: "记录执行尝试" },
+  proposeCapability: { module: "intake", action: "提出能力沉淀建议" },
+  listCapabilityProposals: { module: "intake", action: "查询能力沉淀建议" },
+  resolveCapabilityProposal: { module: "intake", action: "处理能力沉淀建议" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

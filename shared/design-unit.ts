@@ -73,7 +73,7 @@ export const productionReadySchema = z.object({
 });
 export const unitStatusEventSchema = z.object({
   at: z.iso.datetime(),
-  kind: z.enum(["intake", "status", "production_ready", "updated"]),
+  kind: z.enum(["intake", "status", "production_ready", "updated", "rollback"]),
   from: unitStatusSchema.nullable(),
   to: unitStatusSchema,
   reason: z.string().max(1000),

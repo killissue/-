@@ -13,11 +13,13 @@ export const stackEntrySchema = z.object({ system_id: systemIdSchema, role: stac
 export const stackPinsSchema = z.object({
   units: z.record(z.string().min(1).max(200), systemIdSchema).default({}),
   tokens: z.record(z.string().min(1).max(120), systemIdSchema).default({}),
+  // 指定单元用哪个历史版本（单元 id → 版本号），用于引用已验收的旧版本或回退（双模式第四阶段）
+  versions: z.record(z.string().min(1).max(200), z.string().min(1).max(60)).default({}),
 });
 export const designStackInputSchema = z.object({
   entries: z.array(stackEntrySchema).max(10).default([]),
   include_core: z.boolean().default(true),
-  pins: stackPinsSchema.default({ units: {}, tokens: {} }),
+  pins: stackPinsSchema.default({ units: {}, tokens: {}, versions: {} }),
 }).superRefine((stack, ctx) => {
   const ids = stack.entries.map(entry => entry.system_id);
   const dup = ids.find((id, index) => ids.indexOf(id) !== index);
@@ -25,7 +27,7 @@ export const designStackInputSchema = z.object({
   if (ids.includes("core")) ctx.addIssue({ code: "custom", path: ["entries"], message: "core 总在栈底，用 include_core 开关，不要放进 entries" });
 });
 export type DesignStackInput = z.output<typeof designStackInputSchema>;
-export const EMPTY_STACK: DesignStackInput = { entries: [], include_core: true, pins: { units: {}, tokens: {} } };
+export const EMPTY_STACK: DesignStackInput = { entries: [], include_core: true, pins: { units: {}, tokens: {}, versions: {} } };
 
 export const designStackRecordSchema = z.object({
   project_id: positive,

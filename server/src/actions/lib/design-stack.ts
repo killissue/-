@@ -9,10 +9,10 @@ import {
   designStackRecordSchema, EMPTY_STACK, type DesignStackInput, type DesignStackRecord, type StackResolution,
 } from "../../../../shared/design-stack";
 import { systemManifestSchema } from "../../../../shared/design-unit";
-import { extendsChain } from "../../design-registry";
+import { extendsChain, loadArchivedUnits, type RegistryUnit } from "../../design-registry";
 import * as schema from "../../schema";
 import { BusinessError } from "./audit";
-import { designSystemsDir, loadDesignUnits, type UnitDetail } from "./design-unit-lookup";
+import { designSystemsDir, fromRegistry, loadDesignUnits, type UnitDetail } from "./design-unit-lookup";
 import { stableStringify } from "./hash";
 
 type Layer = { system_id: string; role: DesignStackInput["entries"][number]["role"]; via: string };
@@ -110,6 +110,20 @@ export async function resolveDesignStack(ctx: Ctx, input: DesignStackInput, corp
     table.set(unitId, { unit, position, pinned: true });
   }
 
+  // 版本钉选：用该单元的历史版本（修改或回退时存下的旧版本）替换当前版本。
+  for (const [unitId, version] of Object.entries(input.pins.versions)) {
+    const slot = table.get(unitId);
+    if (!slot) { warnings.push(`版本钉选无效：栈中没有生效的单元 ${unitId}`); continue; }
+    if (slot.unit.version === version) continue;
+    const owner = registry.units.find(item => item.origin === "manifest" && item.system_id === slot.unit.system_id && item.manifest.id === unitId);
+    const archived = owner ? loadArchivedUnits(owner as RegistryUnit, designSystemsDir(ctx)).find(item => item.manifest.version === version) : undefined;
+    if (!archived) { warnings.push(`版本钉选无效：${unitId}（${slot.unit.system_id}）没有历史版本 ${version}`); continue; }
+    if (archived.manifest.status === "deprecated") warnings.push(`版本钉选的 ${unitId}@${version} 已废弃`);
+    conflicts.push({ kind: "pin", unit_id: unitId, winner: `${slot.unit.system_id}@${version}`, loser: `${slot.unit.system_id}@${slot.unit.version}`, reason: `钉选历史版本 ${version}（当前为 ${slot.unit.version}）` });
+    const base = fromRegistry(archived);
+    table.set(unitId, { ...slot, unit: { ...base, open_case_ids: slot.unit.open_case_ids, review_warnings: slot.unit.review_warnings } });
+  }
+
   // 互斥冲突：从栈顶往下看，保留靠上（或钉选）的一方，停用另一方；只警告，不阻止建执行单。
   const ordered = [...table.values()].sort((a, b) => b.position - a.position || a.unit.id.localeCompare(b.unit.id));
   for (const item of ordered) {
@@ -191,7 +205,9 @@ export async function resolveDesignStack(ctx: Ctx, input: DesignStackInput, corp
   const legacy = [...foundations].reverse().find(item => byId.get(item.system_id)?.origin === "vendored")?.system_id ?? "";
   const active = [...table.values()].map(slot => slot.unit).sort((a, b) => a.id.localeCompare(b.id));
   const fingerprint = sha256(stableStringify({
-    stack: input, layers: layerOut.map(layer => [layer.system_id, layer.version, layer.manifest_hash, layer.role]),
+    // 没有版本钉选时不带 versions 键，与加入版本钉选之前冻结的指纹一致
+    stack: Object.keys(input.pins.versions).length ? input : { ...input, pins: { units: input.pins.units, tokens: input.pins.tokens } },
+    layers: layerOut.map(layer => [layer.system_id, layer.version, layer.manifest_hash, layer.role]),
     units: active.map(unit => [unit.system_id, unit.id, unit.content_hash]), conflicts, tokens: overridden, pinned,
   }));
   const resolution: StackResolution = {

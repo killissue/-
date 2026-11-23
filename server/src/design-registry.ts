@@ -56,6 +56,50 @@ export function loadVendoredIndex(libraryDir = DESIGN_LIBRARY_DIR): VendoredSyst
   return vendoredIndexSchema.parse(JSON.parse(readFileSync(resolve(libraryDir, "registry.json"), "utf8"))).systems;
 }
 
+// 内容哈希 = unit.json 原文 + 所引用文件（io 相对单元目录，runtime.entry 相对项目根）的 SHA-256
+function unitContentHash(unitDir: string, unitText: string, unit: UnitManifest, projectRoot: string): { hash: string; problems: string[] } {
+  const parts = [unitText];
+  const problems: string[] = [];
+  const referenced: [string, string][] = [];
+  if (unit.io?.input) referenced.push(["io.input", resolve(unitDir, unit.io.input)]);
+  if (unit.io?.output) referenced.push(["io.output", resolve(unitDir, unit.io.output)]);
+  if (unit.runtime?.entry) referenced.push(["runtime.entry", resolve(projectRoot, unit.runtime.entry)]);
+  for (const [key, file] of referenced) {
+    const inside = relative(projectRoot, file);
+    if (inside.startsWith("..") || /^[A-Za-z]:/.test(inside)) { problems.push(`${key} 越出项目目录`); continue; }
+    if (!existsSync(file) || !statSync(file).isFile()) { problems.push(`${key} 指向的文件不存在（${inside.replaceAll("\\", "/")}）`); continue; }
+    parts.push(`${key}\0${sha256(readFileSync(file))}`);
+  }
+  return { hash: sha256(parts.join("\n")), problems };
+}
+
+// 单元的历史版本（双模式第四阶段）：修改或回退单元时，旧版本整目录存到 <单元目录>/.versions/<版本号>/，
+// 不参与注册表扫描。这里按当前单元的 dir（<系统目录>/<单元相对目录>）读出各历史版本，内容哈希算法与当前版本相同。
+export const UNIT_VERSIONS_DIR = ".versions";
+export interface ArchivedUnit extends RegistryUnit { archived_at: string; archive_reason: string }
+export function loadArchivedUnits(unit: RegistryUnit, libraryDir = DESIGN_LIBRARY_DIR): ArchivedUnit[] {
+  const base = resolve(libraryDir, unit.dir, UNIT_VERSIONS_DIR);
+  if (!existsSync(base)) return [];
+  const projectRoot = resolve(libraryDir, "../..");
+  const out: ArchivedUnit[] = [];
+  for (const version of readdirSync(base).sort()) {
+    const dir = resolve(base, version);
+    const file = resolve(dir, "unit.json");
+    if (!statSync(dir).isDirectory() || !existsSync(file)) continue;
+    const text = readFileSync(file, "utf8");
+    const parsed = unitManifestSchema.safeParse(JSON.parse(text));
+    if (!parsed.success || parsed.data.id !== unit.manifest.id) continue;
+    let meta: { archived_at?: string; reason?: string } = {};
+    try { meta = JSON.parse(readFileSync(resolve(dir, "archived.json"), "utf8")); } catch { /* 旧归档没有说明 */ }
+    const where = `${unit.dir}/${UNIT_VERSIONS_DIR}/${version}`;
+    out.push({
+      system_id: unit.system_id, dir: where, origin: "manifest", ref: `library/design-systems/${where}/unit.json`, manifest: parsed.data,
+      content_hash: unitContentHash(dir, text, parsed.data, projectRoot).hash, archived_at: meta.archived_at ?? "", archive_reason: meta.reason ?? "",
+    });
+  }
+  return out;
+}
+
 export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegistry {
   const issues: string[] = [];
   const vendored = loadVendoredIndex(libraryDir);
@@ -90,20 +134,10 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
       try { unit = unitManifestSchema.parse(JSON.parse(unitText)); }
       catch (error) { issues.push(`${where}/unit.json：${describeError(error)}`); continue; }
       if (unitIds.includes(unit.id)) { issues.push(`${where}/unit.json：单元 id「${unit.id}」在 ${name} 内重复`); continue; }
-      // 内容哈希 = unit.json 原文 + 所引用文件（io 相对单元目录，runtime.entry 相对项目根）的 SHA-256
-      const parts = [unitText];
-      const referenced: [string, string][] = [];
-      if (unit.io?.input) referenced.push(["io.input", resolve(dir, unitDir, unit.io.input)]);
-      if (unit.io?.output) referenced.push(["io.output", resolve(dir, unitDir, unit.io.output)]);
-      if (unit.runtime?.entry) referenced.push(["runtime.entry", resolve(projectRoot, unit.runtime.entry)]);
-      for (const [key, file] of referenced) {
-        const inside = relative(projectRoot, file);
-        if (inside.startsWith("..") || /^[A-Za-z]:/.test(inside)) { issues.push(`${where}/unit.json：${key} 越出项目目录`); continue; }
-        if (!existsSync(file) || !statSync(file).isFile()) { issues.push(`${where}/unit.json：${key} 指向的文件不存在（${inside.replaceAll("\\", "/")}）`); continue; }
-        parts.push(`${key}\0${sha256(readFileSync(file))}`);
-      }
+      const hashed = unitContentHash(resolve(dir, unitDir), unitText, unit, projectRoot);
+      issues.push(...hashed.problems.map(problem => `${where}/unit.json：${problem}`));
       unitIds.push(unit.id);
-      units.push({ system_id: name, dir: where, origin: "manifest", ref: `library/design-systems/${where}/unit.json`, manifest: unit, content_hash: sha256(parts.join("\n")) });
+      units.push({ system_id: name, dir: where, origin: "manifest", ref: `library/design-systems/${where}/unit.json`, manifest: unit, content_hash: hashed.hash });
     }
     for (const source of manifest.catalogs) {
       const projected = catalogUnits(source, resolve(libraryDir, ".."));

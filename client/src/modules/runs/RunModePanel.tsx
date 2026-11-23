@@ -39,6 +39,39 @@ function ExecutionPlan({ run }: { run: Run }) {
   );
 }
 
+function CapabilityProposals({ run }: { run: Run }) {
+  const query = useQuery({ queryKey: ["capability-proposals", run.id], queryFn: () => api.listCapabilityProposals({ run_id: run.id }) });
+  const [note, setNote] = useState("");
+  const [promote, setPromote] = useState(false);
+  const resolve = useMutation({
+    mutationFn: (args: { id: number; updated_at: string; decision: "accept" | "reject" }) =>
+      api.resolveCapabilityProposal({ id: args.id, expected_updated_at: args.updated_at, decision: args.decision, note: note.trim(), promote_verified: promote }),
+    onSuccess: () => { setNote(""); void query.refetch(); },
+  });
+  const items = query.data?.proposals ?? [];
+  if (!items.length) return null;
+  const pending = items.filter(item => item.status === "proposed").length;
+  return (
+    <details className="mt-3" open={pending > 0 || undefined}>
+      <summary className="cursor-pointer text-xs">能力沉淀建议（{items.length}）{pending ? <> · <Badge tone="accent">待你确认 {pending}</Badge></> : null}</summary>
+      <ul className="mt-1 grid gap-2 text-xs">
+        {items.map(item => <li key={item.id}>
+          <p>#{item.id} {item.unit_name}（{item.unit_id}@{item.version}，{item.unit_kind}）→ {item.system_id} · {({ proposed: "待确认", accepted: "已入库", rejected: "已驳回" } as const)[item.status]}</p>
+          <p style={{ color: "var(--dim)" }}>{item.purpose} · 证据：批次 {item.evidence.batch_ids.join("、") || "无"}，受控修改 {item.evidence.change_ids.map(id => `#${id}`).join("、") || "无"}{item.file_count ? ` · 附带文件 ${item.file_count} 个` : ""}</p>
+          {item.accepted_unit ? <p style={{ color: "var(--dim)" }}>已入库为 {item.accepted_unit.system_id}/{item.accepted_unit.id}@{item.accepted_unit.version}（{item.accepted_unit.status}）</p> : null}
+          {item.status === "proposed" ? <div className="mt-1 flex flex-wrap items-center gap-2">
+            <TextInput aria-label="处理说明" placeholder="处理说明（必填）" value={note} maxLength={1000} onChange={event => setNote(event.target.value)} />
+            <label className="flex items-center gap-1"><input type="checkbox" checked={promote} onChange={event => setPromote(event.target.checked)} />同时升为已验证（需要已验收的批次）</label>
+            <PrimaryButton disabled={!note.trim() || resolve.isPending} onClick={() => resolve.mutate({ id: item.id, updated_at: item.updated_at, decision: "accept" })}>入库</PrimaryButton>
+            <GhostButton danger disabled={!note.trim() || resolve.isPending} onClick={() => resolve.mutate({ id: item.id, updated_at: item.updated_at, decision: "reject" })}>驳回</GhostButton>
+          </div> : null}
+        </li>)}
+      </ul>
+      {resolve.error ? <p role="alert" className="text-xs">{resolve.error.message}</p> : null}
+    </details>
+  );
+}
+
 export function RunModePanel({ run }: { run: Run }) {
   const query = useQuery({ queryKey: ["run-mode", run.id], queryFn: () => api.getRunMode({ run_id: run.id }) });
   const [stage, setStage] = useState<Stage>("manual");
@@ -103,6 +136,7 @@ export function RunModePanel({ run }: { run: Run }) {
       </div> : null}
       {err ? <p role="alert" className="mt-2 text-xs">{err}</p> : null}
       <ExecutionPlan run={run} />
+      <CapabilityProposals run={run} />
       {state.switches.length ? <div className="mt-3">
         <p className="text-xs font-bold">切换记录</p>
         <ul className="text-xs" style={{ color: "var(--dim)" }}>

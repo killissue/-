@@ -27,9 +27,10 @@ import { intentActions } from "./intent";
 import { annotationTagActions } from "./annotation-tags";
 import { designLibraryActions } from "./design-library";
 import { runModeActions } from "./run-mode";
-import { designAuthoringActions } from "./design-authoring";
+import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
 import { debugLoopActions } from "./debug-loop";
+import { capabilityIntakeActions } from "./capability-intake";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -65,6 +66,8 @@ export const actionGroups: Record<string, ActionsModule> = {
   designAuthoring: designAuthoringActions,
   designStack: designStackActions,
   debugLoop: debugLoopActions,
+  capabilityIntake: capabilityIntakeActions,
+  unitVersions: unitVersionActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -138,6 +141,11 @@ const actionsImpl = {
   // ----- 双模式第二、三阶段：调试闭环与极速闭环 -----
 
   ...debugLoopActions,
+
+  // ----- 双模式第四阶段：能力沉淀；单元历史版本与回退 -----
+
+  ...capabilityIntakeActions,
+  ...unitVersionActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

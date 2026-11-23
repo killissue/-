@@ -10,16 +10,17 @@ type Role = keyof typeof stackRoleLabels;
 const originLabel: Record<string, string> = { vendored: "上游", core: "核心", user: "自建", fork: "派生" };
 
 function pinsText(stack: DesignStackInput): string {
-  return [...Object.entries(stack.pins.units).map(([id, sys]) => `单元 ${id} = ${sys}`), ...Object.entries(stack.pins.tokens).map(([name, sys]) => `Token ${name} = ${sys}`)].join("\n");
+  return [...Object.entries(stack.pins.units).map(([id, sys]) => `单元 ${id} = ${sys}`), ...Object.entries(stack.pins.tokens).map(([name, sys]) => `Token ${name} = ${sys}`),
+    ...Object.entries(stack.pins.versions).map(([id, version]) => `版本 ${id} = ${version}`)].join("\n");
 }
 function parsePins(text: string): { pins: DesignStackInput["pins"]; error: string } {
-  const pins: DesignStackInput["pins"] = { units: {}, tokens: {} };
+  const pins: DesignStackInput["pins"] = { units: {}, tokens: {}, versions: {} };
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
-    const match = /^(单元|Token)\s+(\S+)\s*=\s*(\S+)$/i.exec(line);
-    if (!match) return { pins, error: `看不懂这一行：「${line}」，格式为「单元 <单元 id> = <设计系统 id>」或「Token <名称> = <设计系统 id>」` };
-    (match[1] === "单元" ? pins.units : pins.tokens)[match[2]!] = match[3]!;
+    const match = /^(单元|Token|版本)\s+(\S+)\s*=\s*(\S+)$/i.exec(line);
+    if (!match) return { pins, error: `看不懂这一行：「${line}」，格式为「单元 <单元 id> = <设计系统 id>」「Token <名称> = <设计系统 id>」或「版本 <单元 id> = <版本号>」` };
+    (match[1] === "单元" ? pins.units : match[1] === "版本" ? pins.versions : pins.tokens)[match[2]!] = match[3]!;
   }
   return { pins, error: "" };
 }
@@ -98,7 +99,7 @@ export function DesignStackPanel({ projectId }: { projectId: number }) {
         </Select>
         <GhostButton disabled={!adding || draft.entries.length >= 10} onClick={() => { update({ entries: [...draft.entries, { system_id: adding, role: "full" }] }); setAdding(""); }}>加入栈顶</GhostButton>
       </div>
-      <label className="mt-2 block text-xs">钉选（每行一条：「单元 &lt;单元 id&gt; = &lt;设计系统 id&gt;」或「Token &lt;名称&gt; = &lt;设计系统 id&gt;」）
+      <label className="mt-2 block text-xs">钉选（每行一条：「单元 &lt;单元 id&gt; = &lt;设计系统 id&gt;」「Token &lt;名称&gt; = &lt;设计系统 id&gt;」或「版本 &lt;单元 id&gt; = &lt;版本号&gt;」指定历史版本）
         <TextArea rows={3} value={pins} onChange={event => { setMsg(""); setPins(event.target.value); }} />
       </label>
       {parsed.error ? <p role="alert" className="text-xs">{parsed.error}</p> : null}

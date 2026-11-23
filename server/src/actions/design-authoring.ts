@@ -3,7 +3,7 @@
 // - 只有目录里的 unit.json 单元能改；资料目录投影的单元在设计资料库里管理，能力表单元在能力模块管理。
 // - 并发保护：设计系统带 expected_hash（清单哈希），单元带 expected_hash（内容哈希）；与当前不一致即拒绝。
 // - 写入后重新扫描注册表；扫描发现本次写入引入的问题时恢复原文件并报错。
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { eq } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
@@ -11,7 +11,7 @@ import {
   productionReadySchema, SYSTEM_SCHEMA, systemDisplaySchema, systemIdSchema, systemManifestSchema, UNIT_SCHEMA, unitEvidenceSchema,
   unitIdSchema, unitManifestBaseSchema, unitManifestSchema, unitStatusSchema, type SystemManifest, type UnitManifest,
 } from "../../../shared/design-unit";
-import { type DesignRegistry, extendsChain, getDesignRegistry, type RegistrySystem, type RegistryUnit } from "../design-registry";
+import { type DesignRegistry, extendsChain, getDesignRegistry, loadArchivedUnits, type RegistrySystem, type RegistryUnit, UNIT_VERSIONS_DIR } from "../design-registry";
 import { designStackRecordSchema } from "../../../shared/design-stack";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
@@ -21,7 +21,7 @@ import { parseRunBatches } from "./lib/run";
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const label = (max: number) => z.string().trim().min(1).max(max);
 
-const unitDraftSchema = unitManifestBaseSchema.omit({ schema: true, status: true, production_ready: true, status_history: true });
+export const unitDraftSchema = unitManifestBaseSchema.omit({ schema: true, status: true, production_ready: true, status_history: true });
 const unitFileSchema = z.object({
   path: z.string().trim().min(1).max(300),
   data_base64: z.string().max(15_000_000),
@@ -125,11 +125,40 @@ function decodeFiles(unitDir: string, files: z.infer<typeof unitFileSchema>[]) {
     const full = resolve(unitDir, rel);
     if (!inside(unitDir, full) || rel.split("/").includes("..")) throw new BusinessError(`文件路径越出单元目录：${file.path}`);
     if (rel === "unit.json") throw new BusinessError("unit.json 由清单生成，不能直接上传");
+    if (rel.split("/")[0] === UNIT_VERSIONS_DIR) throw new BusinessError(`${UNIT_VERSIONS_DIR}/ 存放历史版本，不能直接上传`);
     const bytes = Buffer.from(file.data_base64, "base64");
     total += bytes.length;
     if (total > MAX_UPLOAD_BYTES) throw new BusinessError("单元文件合计超过 10MB 上限");
     return { rel, full, bytes };
   });
+}
+
+// 把单元目录（不含历史版本）整体存为 .versions/<版本号>/；返回是否新建了这个归档（供失败时清理）。
+function archiveUnitDir(unitDir: string, version: string, reason: string, at: string): { dir: string; created: boolean } {
+  const target = resolve(unitDir, UNIT_VERSIONS_DIR, version);
+  const created = !existsSync(target);
+  rmSync(target, { recursive: true, force: true });
+  mkdirSync(target, { recursive: true });
+  for (const name of readdirSync(unitDir)) {
+    if (name === UNIT_VERSIONS_DIR) continue;
+    cpSync(resolve(unitDir, name), resolve(target, name), { recursive: true });
+  }
+  writeFileSync(resolve(target, "archived.json"), json({ archived_at: at, reason }), "utf8");
+  return { dir: target, created };
+}
+
+// 清空单元目录（保留历史版本），再把 source 目录的内容（不含 archived.json）拷回来。
+function replaceUnitDir(unitDir: string, source: string) {
+  for (const name of readdirSync(unitDir)) if (name !== UNIT_VERSIONS_DIR) rmSync(resolve(unitDir, name), { recursive: true, force: true });
+  for (const name of readdirSync(source)) {
+    if (name === "archived.json" || name === UNIT_VERSIONS_DIR) continue;
+    cpSync(resolve(source, name), resolve(unitDir, name), { recursive: true });
+  }
+}
+
+function unitDirOf(ctx: Ctx, registry: DesignRegistry, systemId: string, unit: RegistryUnit): string {
+  const system = registry.systems.find(item => item.id === systemId)!;
+  return resolve(designSystemsDir(ctx), system.dir, unit.dir.slice(system.dir.length + 1));
 }
 
 // 已验收（用户验收过）的交付批次才算状态升级证据。
@@ -315,7 +344,7 @@ export const designAuthoringActions = {
   }),
 
   updateUnit: defineAction({
-    description: "修改设计系统里的一个 unit.json 单元（不含资料目录投影和能力表单元）：用新的清单整体替换，可附带新增或覆盖的文件。版本号必须提高。已验证的单元内容改动后退回 candidate 并去掉生产就绪标记，需要重新验收；状态记录保留。expected_hash 为读取时的内容哈希。",
+    description: "修改设计系统里的一个 unit.json 单元（不含资料目录投影和能力表单元）：用新的清单整体替换，可附带新增或覆盖的文件。版本号必须提高；旧版本整目录存为历史版本（listUnitVersions 可查，项目可指定引用，rollbackUnit 可回退）。已验证的单元内容改动后退回 candidate 并去掉生产就绪标记，需要重新验收；状态记录保留。expected_hash 为读取时的内容哈希。",
     request: z.object({
       system_id: systemIdSchema, expected_hash: z.string().min(1).max(80), unit: unitDraftSchema,
       files: z.array(unitFileSchema).max(40).default([]), reason: z.string().trim().min(1).max(1000),
@@ -342,8 +371,11 @@ export const designAuthoringActions = {
         const unitDir = resolve(designSystemsDir(ctx), system.dir, current.dir.slice(system.dir.length + 1));
         const unitFile = resolve(unitDir, "unit.json");
         if (!existsSync(unitFile)) throw new BusinessError(`找不到单元文件 ${current.ref}`);
+        if (existsSync(resolve(unitDir, UNIT_VERSIONS_DIR, args.unit.version))) throw new BusinessError(`历史版本里已有 ${args.unit.version}，请用更高的版本号`);
         const files = decodeFiles(unitDir, args.files);
         const oldText = readFileSync(unitFile, "utf8");
+        // 旧版本整目录存为历史版本，供项目指定版本引用和回退
+        const archive = archiveUnitDir(unitDir, old.version, args.reason, now);
         const oldFiles = files.map(file => ({ ...file, previous: existsSync(file.full) ? readFileSync(file.full) : null }));
         for (const file of files) { mkdirSync(dirname(file.full), { recursive: true }); writeFileSync(file.full, file.bytes); }
         writeAtomic(unitFile, json(manifest));
@@ -353,6 +385,7 @@ export const designAuthoringActions = {
             if (file.previous) writeFileSync(file.full, file.previous);
             else rmSync(file.full, { force: true });
           }
+          if (archive.created) rmSync(archive.dir, { recursive: true, force: true });
         });
         return unitResult(after, args.system_id, manifest.id);
       }, result => ({ detail: `${result.version}${result.status === "candidate" ? " · 状态 candidate" : ""}` }));
@@ -435,6 +468,67 @@ export const designAuthoringActions = {
         const after = rescanOrRestore(ctx, before, [args.system_id, args.id], () => writeAtomic(unitFile, oldText));
         return { ...unitResult(after, args.system_id, args.id), production_ready: Boolean(productionReady) };
       }, result => ({ detail: `→ ${result.status}${result.production_ready ? " · 生产就绪" : ""}${args.evidence.length ? ` · 证据 ${args.evidence.length} 批` : ""}` }));
+    },
+  }),
+} satisfies ActionsModule;
+
+// 单元历史版本与回退（双模式第四阶段）。单独成组，排在动作表末尾，不改变已有动作的顺序。
+export const unitVersionActions = {
+  listUnitVersions: defineAction({
+    description: "列出一个 unit.json 单元的当前版本和历史版本（修改或回退时存下的旧版本）：版本号、状态、是否生产就绪、内容哈希、归档时间和原因、状态记录条数。项目设计系统栈可用 pins.versions 指定引用某个历史版本；rollbackUnit 可把单元回退到历史版本。只读。",
+    request: z.object({ system_id: systemIdSchema, id: unitIdSchema }),
+    response: z.object({
+      current: z.object({ version: z.string(), status: unitStatusSchema, production_ready: z.boolean(), content_hash: z.string() }),
+      archived: z.array(z.object({ version: z.string(), status: unitStatusSchema, production_ready: z.boolean(), content_hash: z.string(), archived_at: z.string(), reason: z.string() })),
+    }),
+    async handler(ctx, args) {
+      const registry = registryOf(ctx);
+      const current = findManifestUnit(registry, args.system_id, args.id);
+      const archived = loadArchivedUnits(current, designSystemsDir(ctx)).map(item => ({
+        version: item.manifest.version, status: item.manifest.status, production_ready: Boolean(item.manifest.production_ready),
+        content_hash: item.content_hash, archived_at: item.archived_at, reason: item.archive_reason,
+      })).sort((x, y) => (newer(x.version, y.version) ? -1 : newer(y.version, x.version) ? 1 : 0));
+      return {
+        current: { version: current.manifest.version, status: current.manifest.status, production_ready: Boolean(current.manifest.production_ready), content_hash: current.content_hash },
+        archived,
+      };
+    },
+  }),
+
+  rollbackUnit: defineAction({
+    description: "把 unit.json 单元回退到一个历史版本：当前版本先存为历史版本，再用历史版本的内容（清单和文件）替换当前单元。回退后的状态和生产就绪标记沿用该历史版本当时的值（已验收过的版本回退后仍是 verified），状态记录保留并追加一条回退记录。有未结审查池案件时，回退到 verified 版本会被拒绝。expected_hash 为读取时的内容哈希。只在用户同意后调用。",
+    request: z.object({ system_id: systemIdSchema, id: unitIdSchema, expected_hash: z.string().min(1).max(80), version: z.string().min(1).max(60), reason: label(1000) }),
+    response: unitResultSchema.extend({ production_ready: z.boolean(), archived_version: z.string() }),
+    async handler(ctx, args) {
+      return audited(ctx, { module: "designsystem", action: "回退单元版本", targetType: "design_unit", targetLabel: `${args.system_id}/${args.id}` }, async () => {
+        const before = registryOf(ctx, true);
+        editableSystem(before, args.system_id);
+        const current = findManifestUnit(before, args.system_id, args.id);
+        if (current.content_hash !== args.expected_hash) throw new BusinessError(`单元「${args.id}」已被修改，请刷新后再操作`);
+        if (args.version === current.manifest.version) throw new BusinessError(`单元已经是 ${args.version}`);
+        const target = loadArchivedUnits(current, designSystemsDir(ctx)).find(item => item.manifest.version === args.version);
+        if (!target) throw new BusinessError(`单元「${args.id}」没有历史版本 ${args.version}`);
+        if (target.manifest.status === "verified") {
+          const open = (await unitReviewWarnings(ctx)).get(args.id) ?? [];
+          if (open.length) throw new BusinessError(`单元有未结的审查池案件（${open.map(item => `#${item.case_id}`).join("、")}），结案后才能回退到已验证版本`);
+        }
+        const now = new Date().toISOString();
+        const unitDir = unitDirOf(ctx, before, args.system_id, current);
+        const old = current.manifest;
+        const archive = archiveUnitDir(unitDir, old.version, `回退到 ${args.version} 前的版本：${args.reason}`, now);
+        const targetDir = resolve(designSystemsDir(ctx), target.dir);
+        replaceUnitDir(unitDir, targetDir);
+        const history = [...(old.status_history ?? []), {
+          at: now, kind: "rollback" as const, from: old.status, to: target.manifest.status,
+          reason: `从 ${old.version} 回退到 ${args.version}：${args.reason}`, evidence: [], version: args.version,
+        }].slice(-200);
+        writeAtomic(resolve(unitDir, "unit.json"), json(unitManifestSchema.parse({ ...target.manifest, status_history: history })));
+        const after = rescanOrRestore(ctx, before, [args.system_id, args.id], () => {
+          replaceUnitDir(unitDir, archive.dir);
+          if (archive.created) rmSync(archive.dir, { recursive: true, force: true });
+        });
+        return { ...unitResult(after, args.system_id, args.id), production_ready: Boolean(target.manifest.production_ready), archived_version: old.version };
+      }, result => ({ detail: `${result.archived_version} → ${result.version} · ${result.status}` }));
     },
   }),
 } satisfies ActionsModule;

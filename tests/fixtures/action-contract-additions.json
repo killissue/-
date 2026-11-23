@@ -4,9 +4,18 @@
     "compareChange",
     "revertChange",
     "getRunExecutionPlan",
-    "recordRunAttempt"
+    "recordRunAttempt",
+    "proposeCapability",
+    "listCapabilityProposals",
+    "resolveCapabilityProposal",
+    "listUnitVersions",
+    "rollbackUnit"
   ],
   "changed": [
-    "getRunMode"
+    "getProjectDesignStack",
+    "getRunMode",
+    "previewDesignStack",
+    "setProjectDesignStack",
+    "updateUnit"
   ]
 }

@@ -12,6 +12,7 @@ import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../shared/review-case";
 import { runModeRecordSchema } from "../../../shared/run-mode";
 import { designStackRecordSchema } from "../../../shared/design-stack";
+import { capabilityProposalSchema } from "../../../shared/capability-proposal";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
 import { findDesignSystem } from "../design-systems";
@@ -67,6 +68,7 @@ export const dataActions = {
         annotationTagRows,
         runModeRows,
         stackRows,
+        proposalRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -93,6 +95,7 @@ export const dataActions = {
         db.select().from(schema.annotationTags).orderBy(asc(schema.annotationTags.annotationId)),
         db.select().from(schema.runModes).orderBy(asc(schema.runModes.runId)),
         db.select().from(schema.projectDesignStacks).orderBy(asc(schema.projectDesignStacks.projectId)),
+        db.select().from(schema.capabilityProposals).orderBy(asc(schema.capabilityProposals.id)),
       ]);
       const data = {
         format: "creative-harness/export@1",
@@ -108,6 +111,7 @@ export const dataActions = {
         annotationTags: annotationTagRows.map(row => ({ annotation_id: row.annotationId, tags: JSON.parse(row.tagsJson), updated_at: row.updatedAt })),
         runModes: runModeRows.map(row => runModeRecordSchema.parse(JSON.parse(row.recordJson))),
         projectDesignStacks: stackRows.map(row => designStackRecordSchema.parse(JSON.parse(row.recordJson))),
+        capabilityProposals: proposalRows.map(row => capabilityProposalSchema.parse(JSON.parse(row.recordJson))),
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
@@ -904,6 +908,12 @@ export const dataActions = {
         stmts.push(db.delete(schema.projectDesignStacks));
         for (let offset = 0; offset < stacks.length; offset += 50) stmts.push(db.insert(schema.projectDesignStacks).values(stacks.slice(offset, offset + 50)
           .map(record => ({ projectId: record.project_id, version: record.version, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
+      }
+      if (Object.hasOwn(data, "capabilityProposals")) {
+        const proposals = z.array(capabilityProposalSchema).parse(data["capabilityProposals"]);
+        stmts.push(db.delete(schema.capabilityProposals));
+        for (let offset = 0; offset < proposals.length; offset += 20) stmts.push(db.insert(schema.capabilityProposals).values(proposals.slice(offset, offset + 20)
+          .map(record => ({ id: record.id, projectId: record.project_id, runId: record.run_id, status: record.status, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
       }
       const [first, ...rest] = stmts;
       if (first) await db.batch([first, ...rest]);

@@ -35,7 +35,7 @@ type ReviewWarning = z.infer<typeof reviewWarningSchema>;
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "");
 
-function fromRegistry(unit: RegistryUnit): UnitBase {
+export function fromRegistry(unit: RegistryUnit): UnitBase {
   const m = unit.manifest;
   return {
     id: m.id, kind: m.kind, name: m.name, version: m.version, system_id: unit.system_id, origin: unit.origin,

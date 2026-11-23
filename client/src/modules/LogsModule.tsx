@@ -11,6 +11,7 @@ export const LOG_MODULE_LABEL: Record<string, string> = {
   library: "设计资料库",
   runmode: "执行模式",
   designsystem: "设计系统",
+  intake: "能力沉淀",
   intent: "意图契约",
   change: "受控修改",
   project: "项目",

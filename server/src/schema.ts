@@ -91,6 +91,16 @@ export const changeRequests = sqliteTable("change_requests", {
   recordJson: text("record_json").notNull(),
 });
 
+// 能力沉淀建议（双模式第四阶段）：AI 从调试成果提出，用户确认后吸纳为设计单元。按 id 引用执行单，不设外键，删除执行单后保留历史。
+export const capabilityProposals = sqliteTable("capability_proposals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").notNull(),
+  runId: integer("run_id").notNull(),
+  status: text("status", { enum: ["proposed", "accepted", "rejected"] }).notNull(),
+  updatedAt: text("updated_at").notNull(),
+  recordJson: text("record_json").notNull(),
+});
+
 // 项目设计系统栈（综合体第 4 期）：每个项目一行，record_json 存有序的栈、用法和钉选。删除项目时随之删除。
 export const projectDesignStacks = sqliteTable("project_design_stacks", {
   projectId: integer("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
