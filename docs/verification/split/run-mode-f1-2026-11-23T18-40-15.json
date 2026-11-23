@@ -1,0 +1,32 @@
+﻿{
+    "label":  "run-mode-f1",
+    "at":  "2026-11-23T18:40:42.0712687+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  8.7
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  1,
+                      "seconds":  13.4
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.4
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2038120,
+                 "css_bytes":  125699,
+                 "entry_js_bytes":  588773,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  251
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\run-mode-f1-2026-11-23T18-40-15.log"
+}
