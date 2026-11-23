@@ -1,0 +1,32 @@
+﻿{
+    "label":  "manim-capability",
+    "at":  "2026-11-23T21:02:56.9980757+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  9.5
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  21.3
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.3
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2101648,
+                 "css_bytes":  127171,
+                 "entry_js_bytes":  623638,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\manim-capability-2026-11-23T21-02-21.log"
+}

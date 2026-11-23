@@ -1,0 +1,43 @@
+{
+  "slug": "manim",
+  "name": "Manim 数学与讲解动画引擎",
+  "description": "Manim 社区版：用 Python 代码精确生成讲解类动画（3Blue1Brown 的数学视频即用其原版制作）。擅长几何图形、公式、坐标系、函数图像、流程与数据变化；图形之间可以直接变形（Transform），适合做跨场衔接。适合讲解片、数据故事这类特效克制、要求精确的片子。",
+  "version": "社区版（2026-11 登记）",
+  "repo_url": "https://github.com/ManimCommunity/manim",
+  "license": "MIT（双许可：3blue1brown LLC 与 Manim Community Developers）",
+  "attribution": "3blue1brown LLC 与 Manim Community Developers",
+  "kind": "motion-engine",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "manim -ql <文件>.py <场景类>：低质量快速预览；-qh / -qk 出高质量成片；-s 只渲染最后一帧（适合交关键帧）；-n <序号> 从第 n 个动画开始渲染（局部重渲）；-p 渲染后打开"
+    },
+    {
+      "face": "file",
+      "note": "输入为 Python 场景文件（class XxxScene(Scene) 的 construct 方法）；输出默认在 media/videos/<文件名>/<画质>/ 下的 MP4，-s 时为 PNG"
+    }
+  ],
+  "inputs": "Python 场景文件（场景类与动画调用），可选 LaTeX 公式、SVG、图片素材",
+  "outputs": "MP4 视频（预览或成片）、PNG 最后一帧",
+  "checks": [
+    "-ql 预览能实际播放，时长与计划一致",
+    "-s 输出的最后一帧与关键帧要求一致",
+    "成片能解码，分辨率和帧率符合项目设置",
+    "公式、数字与提供的资料一致，没有编造"
+  ],
+  "triggers": [
+    "Manim",
+    "manim",
+    "数学动画",
+    "公式",
+    "坐标系",
+    "函数图像",
+    "几何",
+    "图表动画",
+    "讲解动画",
+    "数据可视化",
+    "3Blue1Brown"
+  ],
+  "status": "registered-manual",
+  "notes": "【登记 2026-11-23】本机尚未安装，按仅登记处理。需要 Python 3 和 Manim 社区版本身；使用 LaTeX 公式时另需本机 LaTeX 发行版。安装步骤按官方文档对应操作系统的说明进行（AI 不代为安装，缺什么先问用户）。接通条件：在本机实际跑通一次 manim -ql 渲染并回写成片路径作为证据，再升级为已接通。注意：社区版与 3b1b/manim 原版的安装方式不能混用。"
+}
