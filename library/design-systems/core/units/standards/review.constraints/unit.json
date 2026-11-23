@@ -1,0 +1,52 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.constraints",
+  "kind": "standard",
+  "name": "核对硬约束",
+  "version": "1.0.0",
+  "description": "底线标准，由审查池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "底线标准",
+    "审查池"
+  ],
+  "triggers": [
+    "约束",
+    "契约",
+    "确认",
+    "规格",
+    "帧率",
+    "导出",
+    "保留",
+    "constraint"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "baseline",
+    "baseline_type": "engineering",
+    "question": "逐项对照冻结的用户约束和已确认设计。若判定为硬错误，写明违反哪项及其产物位置。",
+    "applies_when": [
+      "存在冻结的用户约束或已确认设计"
+    ],
+    "evidence": [
+      "frozen-constraints",
+      "batch-output"
+    ],
+    "failure": "产物违反冻结约束或已确认设计",
+    "severity": "high",
+    "override_policy": "none",
+    "suggested_actions": [
+      "fix-violation"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "constraints",
+      "order": 1
+    }
+  }
+}

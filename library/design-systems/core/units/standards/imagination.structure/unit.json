@@ -1,0 +1,50 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/imagination.structure",
+  "kind": "standard",
+  "name": "重组表达结构",
+  "version": "1.0.0",
+  "description": "探索标准，由想象池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "探索标准",
+    "想象池"
+  ],
+  "triggers": [
+    "叙事",
+    "分镜",
+    "镜头",
+    "回切",
+    "段落",
+    "布局",
+    "structure"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "exploration",
+    "question": "能否交换事件和说明的顺序，或让两个时刻共享同一画面？给出观众理解路径不同的备选。",
+    "applies_when": [
+      "叙事结构或分镜顺序有调整空间"
+    ],
+    "evidence": [
+      "sketch",
+      "comparison"
+    ],
+    "failure": "只沿用了单一叙事顺序，没有比较其他理解路径",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "propose-alternative"
+    ],
+    "pool": {
+      "kind": "imagination",
+      "element_id": "structure",
+      "order": 1
+    }
+  }
+}

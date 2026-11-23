@@ -1,0 +1,53 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.continuity",
+  "kind": "standard",
+  "name": "动作与镜头连续性",
+  "version": "1.0.0",
+  "description": "底线标准，由审查池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "底线标准",
+    "审查池"
+  ],
+  "triggers": [
+    "同机位",
+    "回切",
+    "镜头",
+    "滚动",
+    "打字",
+    "动作",
+    "衔接",
+    "continuity"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "baseline",
+    "baseline_type": "design-default",
+    "question": "对照切点前后，确认机位、光标、背景状态及动作因果是否连贯。标明对照位置和观察结果。",
+    "applies_when": [
+      "存在切点、回切或连续动作"
+    ],
+    "evidence": [
+      "batch-frame",
+      "comparison"
+    ],
+    "failure": "切点前后机位、状态或动作因果不连贯",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "align-state",
+      "adjust-cut"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "continuity",
+      "order": 3
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.deliverable",
+  "kind": "standard",
+  "name": "交付与制作成本",
+  "version": "1.0.0",
+  "description": "底线标准，由审查池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "底线标准",
+    "审查池"
+  ],
+  "triggers": [
+    "交付",
+    "导出",
+    "mp4",
+    "批次",
+    "逐帧",
+    "工具",
+    "性能",
+    "render"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "baseline",
+    "baseline_type": "engineering",
+    "question": "以实际解码或预览证据检查交付参数。工具注册状态不能替代本次调用或验证结果。",
+    "applies_when": [
+      "需要导出或交付成品"
+    ],
+    "evidence": [
+      "decode-probe",
+      "preview"
+    ],
+    "failure": "交付参数与要求不符，或只有工具登记没有实际验证",
+    "severity": "high",
+    "override_policy": "none",
+    "suggested_actions": [
+      "re-export",
+      "verify-decode"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "deliverable",
+      "order": 6
+    }
+  }
+}

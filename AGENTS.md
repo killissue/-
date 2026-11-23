@@ -55,3 +55,9 @@
 - 维护前用 `node scripts/director.mjs backup`。服务默认地址为 `http://127.0.0.1:18735`，启动、构建和恢复见 [README](README.md)。
 - 修改应用后运行 `npm run typecheck`、`npm test` 和 `npm run build`。用工作区 `work/` 的隔离数据库验收写操作。审片回归用 `node tests/review-browser.mjs`，本机页面回归用 `node tests/browser.mjs`。
 - 67js 入口和能力边界见 [本机接入](docs/67js接入.md)。诊断入口和采集范围见 [LCI](docs/LCI本地能力诊断.md)。历史配方、来源与证据保留原有链接。旧工程清理进度以 [收敛记录](docs/项目收敛与清理.md) 和其清单为准。
+
+## 判断标准
+
+- 想象池、审查池的要素是 core 设计系统的判断标准单元（`library/design-systems/core/units/standards/*/unit.json`，kind `standard`），不要再在代码里写死要素。
+- 新增或修改标准：写全 `body` 的类别、适用条件、证据、失败说明、例外政策；工程硬约束不允许例外。改动召回内容时提高单元版本，并同步 `tests/fixtures/design-pools-legacy.json`。
+- 接口有意变化（已有动作的描述或请求/响应结构变了）时，把动作名写进 `tests/fixtures/action-contract-additions.json` 的 `changed`，经用户同意后再运行 `更新接口快照.cmd` 重建快照。

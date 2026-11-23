@@ -1,0 +1,55 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.legibility",
+  "kind": "standard",
+  "name": "画面可读性与焦点",
+  "version": "1.0.0",
+  "description": "底线标准，由审查池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "底线标准",
+    "审查池"
+  ],
+  "triggers": [
+    "光标",
+    "文字",
+    "提示",
+    "字幕",
+    "文档",
+    "遮挡",
+    "可读",
+    "焦点",
+    "legibility"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "baseline",
+    "baseline_type": "design-default",
+    "question": "在实际播放速度下，观众能否看到该看的文字和焦点？记录具体帧、对象、可读驻留时间。",
+    "applies_when": [
+      "画面包含需要被读到的文字、提示或焦点"
+    ],
+    "evidence": [
+      "batch-frame",
+      "playback"
+    ],
+    "failure": "实际播放速度下关键文字或焦点看不清、停留不够",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "extend-dwell",
+      "raise-contrast",
+      "move-element"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "legibility",
+      "order": 2
+    }
+  }
+}

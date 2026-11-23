@@ -1,0 +1,49 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/imagination.sound",
+  "kind": "standard",
+  "name": "声画错位",
+  "version": "1.0.0",
+  "description": "探索标准，由想象池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "探索标准",
+    "想象池"
+  ],
+  "triggers": [
+    "旁白",
+    "音效",
+    "声音",
+    "配音",
+    "节奏",
+    "audio"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "exploration",
+    "question": "提前或延后声音提示，会怎样改变观看者预测下一步的时机？选一个明确的比较切点。",
+    "applies_when": [
+      "作品包含旁白、音效或节奏"
+    ],
+    "evidence": [
+      "timeline",
+      "comparison"
+    ],
+    "failure": "声画始终同步，没有比较提前或延后的效果",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "propose-alternative"
+    ],
+    "pool": {
+      "kind": "imagination",
+      "element_id": "sound",
+      "order": 6
+    }
+  }
+}

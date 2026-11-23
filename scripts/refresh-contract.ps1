@@ -16,8 +16,8 @@ if ($LASTEXITCODE -ne 0) { Fail 'could not load the action table' }
 
 Write-Host '===== [2/4] Clear approved additions =====' -ForegroundColor Cyan
 $additions = Join-Path $root 'tests\fixtures\action-contract-additions.json'
-$note = 'Actions approved by the user but not yet in action-contract.json, in Actions order. Clear after regenerating the snapshot.'
-$content = '{' + "`n" + '  "note": "' + $note + '",' + "`n" + '  "approved": []' + "`n" + '}' + "`n"
+$note = 'approved: actions approved by the user but not yet in action-contract.json (in Actions order); changed: existing actions whose interface change was approved. Both are cleared after regenerating the snapshot.'
+$content = '{' + "`n" + '  "note": "' + $note + '",' + "`n" + '  "approved": [],' + "`n" + '  "changed": []' + "`n" + '}' + "`n"
 [System.IO.File]::WriteAllText($additions, $content, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host '===== [3/4] Regenerate contract snapshot =====' -ForegroundColor Cyan

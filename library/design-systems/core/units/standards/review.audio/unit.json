@@ -1,0 +1,51 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.audio",
+  "kind": "standard",
+  "name": "声音和画面时序",
+  "version": "1.0.0",
+  "description": "目标标准，由审查池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "目标标准",
+    "审查池"
+  ],
+  "triggers": [
+    "音效",
+    "旁白",
+    "声音",
+    "配音",
+    "音轨",
+    "节奏",
+    "audio"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "goal",
+    "question": "核对关键声音与具体动作的先后关系及旁白可听性。说明观察时间和影响。",
+    "applies_when": [
+      "作品包含旁白、音效或配乐"
+    ],
+    "evidence": [
+      "timeline",
+      "audio-track"
+    ],
+    "failure": "关键声音与动作的先后关系不对，或旁白听不清",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "shift-audio",
+      "rebalance-mix"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "audio",
+      "order": 5
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.motion-quality",
+  "kind": "standard",
+  "name": "核对缓动、焦点和空间层次",
+  "version": "1.0.0",
+  "description": "目标标准，由审查池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "目标标准",
+    "审查池"
+  ],
+  "triggers": [
+    "动效审查",
+    "缓动",
+    "重复淡入",
+    "层次",
+    "构图",
+    "平铺",
+    "边衬线",
+    "近似色",
+    "情绪背景",
+    "焦点",
+    "easing"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "goal",
+    "question": "把起势、峰值、停稳逐帧对照，指出重复淡入或速度雷同的位置。遮住标题看主体是否清楚，再核对边衬线、投影、主要元素色相和明暗分工，以及背景变色前后的焦点。结论附批次帧和可改动作，审美取舍标为审美差异。",
+    "applies_when": [
+      "作品包含需要审查的动效"
+    ],
+    "evidence": [
+      "batch-frame",
+      "keyframes"
+    ],
+    "failure": "缓动雷同、重复淡入、主体不清或空间层次混乱",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "adjust-easing",
+      "restage-elements",
+      "separate-hue-value"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "motion-quality",
+      "order": 4
+    }
+  }
+}

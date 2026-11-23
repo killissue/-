@@ -1,0 +1,54 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/imagination.choreography",
+  "kind": "standard",
+  "name": "编排主体和陪衬的出场",
+  "version": "1.0.0",
+  "description": "探索标准，由想象池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "探索标准",
+    "想象池"
+  ],
+  "triggers": [
+    "编舞",
+    "动效",
+    "动效审查",
+    "缓动",
+    "层次",
+    "构图",
+    "焦点",
+    "主次",
+    "情绪背景",
+    "节奏",
+    "easing"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "exploration",
+    "question": "先说明观众该看哪里，再确定主体动作时机、停留和缓动；给出两种构图或运动语言明显不同的备选。从最难的一幕选关键帧，把辅助元素和背景反应安排在主体动作前后。",
+    "applies_when": [
+      "动效需要区分主体和陪衬"
+    ],
+    "evidence": [
+      "keyframes",
+      "comparison"
+    ],
+    "failure": "主体和陪衬同时出场，没有明确观看顺序",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "propose-alternative"
+    ],
+    "pool": {
+      "kind": "imagination",
+      "element_id": "choreography",
+      "order": 5
+    }
+  }
+}

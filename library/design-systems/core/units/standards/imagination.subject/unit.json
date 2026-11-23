@@ -1,0 +1,51 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/imagination.subject",
+  "kind": "standard",
+  "name": "改变观察尺度",
+  "version": "1.0.0",
+  "description": "探索标准，由想象池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "探索标准",
+    "想象池"
+  ],
+  "triggers": [
+    "相机",
+    "俯拍",
+    "近景",
+    "远景",
+    "遮挡",
+    "镜头",
+    "空间",
+    "camera"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "exploration",
+    "question": "切换观察尺度能否揭示当前镜头看不见的关系？比较细节可读性和空间连续性的代价。",
+    "applies_when": [
+      "镜头尺度或空间关系可以改变"
+    ],
+    "evidence": [
+      "sketch",
+      "comparison"
+    ],
+    "failure": "观察尺度固定，没有检验其他尺度能否揭示关系",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "propose-alternative"
+    ],
+    "pool": {
+      "kind": "imagination",
+      "element_id": "subject",
+      "order": 3
+    }
+  }
+}

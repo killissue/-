@@ -3,11 +3,23 @@
   "id": "core",
   "name": "核心设计系统",
   "origin": "core",
-  "version": "0.2.0",
-  "description": "所有设计系统默认继承的通用层：跨风格通用的工具、算法、指南、模板和经验。第 2 期起，Modern Web Guidance 指南、OpenMotion 模板与配方、本地设计资料由资料目录投影为单元；能力表在查询时作为工具单元加入。",
+  "version": "0.3.0",
+  "description": "所有设计系统默认继承的通用层：跨风格通用的工具、算法、指南、模板和经验。第 2 期起，Modern Web Guidance 指南、OpenMotion 模板与配方、本地设计资料由资料目录投影为单元；能力表在查询时作为工具单元加入。第 3 阶段（路线图 E）起，判断标准作为 standard 单元放在 units/standards/，想象池与审查池从这里召回要素。",
   "extends": [],
   "units": [
-    "units/algorithms/music-beats"
+    "units/algorithms/music-beats",
+    "units/standards/imagination.structure",
+    "units/standards/imagination.attention",
+    "units/standards/imagination.subject",
+    "units/standards/imagination.motion",
+    "units/standards/imagination.choreography",
+    "units/standards/imagination.sound",
+    "units/standards/review.constraints",
+    "units/standards/review.legibility",
+    "units/standards/review.continuity",
+    "units/standards/review.motion-quality",
+    "units/standards/review.audio",
+    "units/standards/review.deliverable"
   ],
   "source": {
     "origin": "director-desk",

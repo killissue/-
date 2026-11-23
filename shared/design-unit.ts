@@ -8,7 +8,7 @@ export const UNIT_SCHEMA = "director-unit/v1" as const;
 export const SYSTEM_SCHEMA = "director-design-system/v1" as const;
 export const VENDORED_INDEX_SCHEMA = "director-design-system-index/v1" as const;
 
-export const unitKindSchema = z.enum(["skill", "tool", "template", "algorithm", "dataset", "guide", "recipe", "lesson"]);
+export const unitKindSchema = z.enum(["skill", "tool", "template", "algorithm", "dataset", "guide", "recipe", "lesson", "standard"]);
 export const unitStatusSchema = z.enum(["candidate", "verified", "deprecated"]);
 export const systemOriginSchema = z.enum(["vendored", "core", "user", "fork"]);
 export const systemBadgeSchema = z.enum(["official", "base", ""]);
@@ -30,6 +30,35 @@ export const sourceSchema = z.object({
   license: z.string().max(200).default(""),
   attribution: z.string().max(500).default(""),
 });
+
+// 判断标准（kind = standard，路线图阶段 E，《AI 设计判断与意图控制内核》§3）：
+// - baseline 底线：engineering 工程硬约束（失败原则上阻止交付）或 design-default 设计默认约束（可为明确的艺术意图设例外）；
+// - goal 目标：按任务意图检查的具体关系；
+// - exploration 探索：发现设计机会，默认不自动覆盖现有作品。
+// 触发词写在单元的 triggers；pool 表示由想象池或审查池按触发词召回（element_id 为召回记录里的要素 id，order 决定同分时的顺序）。
+export const standardClassSchema = z.enum(["baseline", "goal", "exploration"]);
+export const standardBodySchema = z.object({
+  class: standardClassSchema,
+  baseline_type: z.enum(["engineering", "design-default"]).optional(),
+  question: label(260),
+  applies_when: z.array(label(200)).min(1).max(12),
+  evidence: z.array(label(60)).min(1).max(12),
+  failure: label(300),
+  severity: z.enum(["low", "medium", "high"]),
+  override_policy: z.enum(["none", "explainable", "user-approved"]),
+  suggested_actions: z.array(label(80)).max(12).default([]),
+  pool: z.object({
+    kind: z.enum(["imagination", "review"]),
+    element_id: z.string().min(1).max(60).regex(/^[a-z0-9][a-z0-9-]*$/, "要素 id 只能使用小写字母、数字和连字符"),
+    order: z.number().int().min(1).max(999),
+  }).optional(),
+}).superRefine((body, ctx) => {
+  if (body.class === "baseline" && !body.baseline_type) ctx.addIssue({ code: "custom", path: ["baseline_type"], message: "底线标准需要写明 engineering 或 design-default" });
+  if (body.class !== "baseline" && body.baseline_type) ctx.addIssue({ code: "custom", path: ["baseline_type"], message: "只有底线标准才有 baseline_type" });
+  if (body.baseline_type === "engineering" && body.override_policy !== "none") ctx.addIssue({ code: "custom", path: ["override_policy"], message: "工程硬约束不允许例外（override_policy 应为 none）" });
+});
+export const standardClassLabels = { baseline: "底线标准", goal: "目标标准", exploration: "探索标准" } as const;
+export type StandardBody = z.output<typeof standardBodySchema>;
 
 export const unitManifestSchema = z.object({
   schema: z.literal(UNIT_SCHEMA),
@@ -59,6 +88,11 @@ export const unitManifestSchema = z.object({
   if (unit.id.split("/")[0] !== `${unit.kind}s`) ctx.addIssue({ code: "custom", path: ["id"], message: `${unit.kind} 单元的 id 应以 ${unit.kind}s/ 开头` });
   for (const key of ["uses", "conflicts", "supersedes"] as const) {
     if (unit.relations[key].includes(unit.id)) ctx.addIssue({ code: "custom", path: ["relations", key], message: "单元不能关联自己" });
+  }
+  if (unit.kind === "standard") {
+    const body = standardBodySchema.safeParse(unit.body ?? {});
+    if (!body.success) for (const issue of body.error.issues) ctx.addIssue({ code: "custom", path: ["body", ...issue.path.map(String)], message: issue.message });
+    if (body.success && body.data.pool && !unit.triggers.length) ctx.addIssue({ code: "custom", path: ["triggers"], message: "由双池召回的标准需要触发词" });
   }
 });
 

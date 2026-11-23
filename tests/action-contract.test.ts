@@ -14,7 +14,10 @@ import { BusinessError, classifyError, PARAM_LOG_META } from "../server/src/acti
 const snapshotPath = resolve(import.meta.dir, "fixtures/action-contract.json");
 const additionsPath = resolve(import.meta.dir, "fixtures/action-contract-additions.json");
 // 用户同意新增的动作：允许出现在当前名单里、但还不在快照中；已有动作仍必须逐字一致。
-const approvedAdditions: string[] = existsSync(additionsPath) ? (JSON.parse(readFileSync(additionsPath, "utf8")) as { approved: string[] }).approved : [];
+const additionsFile = existsSync(additionsPath) ? (JSON.parse(readFileSync(additionsPath, "utf8")) as { approved: string[]; changed?: string[] }) : { approved: [] };
+const approvedAdditions: string[] = additionsFile.approved;
+// 用户同意修改接口的已有动作（描述或请求/响应结构有意变化）；重新生成快照后清空。
+const approvedChanges: string[] = additionsFile.changed ?? [];
 
 function hash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex").slice(0, 16);
@@ -45,7 +48,10 @@ test("action names and request/response contracts match the recorded snapshot", 
   const approvedMissing = approvedAdditions.filter(n => !recorded.names.includes(n) && !current.names.includes(n));
   expect({ added, removed, approvedMissing }).toEqual({ added: [], removed: [], approvedMissing: [] });
   const changed = recorded.names.filter(n => JSON.stringify(current.actions[n]) !== JSON.stringify(recorded.actions[n]));
-  expect(changed).toEqual([]);
+  const unexpected = changed.filter(n => !approvedChanges.includes(n));
+  // 名单里写了但实际没变的动作也报出来，避免名单变成永久豁免
+  const unchangedApproved = approvedChanges.filter(n => !changed.includes(n));
+  expect({ unexpected, unchangedApproved }).toEqual({ unexpected: [], unchangedApproved: [] });
 });
 
 test("every action key is unique and non-empty across merged modules", () => {

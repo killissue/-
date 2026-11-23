@@ -1,0 +1,51 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/imagination.motion",
+  "kind": "standard",
+  "name": "用环境反应表现动作",
+  "version": "1.0.0",
+  "description": "探索标准，由想象池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "探索标准",
+    "想象池"
+  ],
+  "triggers": [
+    "动效",
+    "动画",
+    "交互",
+    "震动",
+    "滚动",
+    "打字",
+    "动作",
+    "motion"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "exploration",
+    "question": "能否用环境、光线或其他对象的反应表现动作？对照直接表现，给出可做短样的检验。",
+    "applies_when": [
+      "作品包含动作、交互或动效"
+    ],
+    "evidence": [
+      "sketch",
+      "comparison"
+    ],
+    "failure": "动作只用直接表现，没有尝试环境反应的备选",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "propose-alternative"
+    ],
+    "pool": {
+      "kind": "imagination",
+      "element_id": "motion",
+      "order": 4
+    }
+  }
+}

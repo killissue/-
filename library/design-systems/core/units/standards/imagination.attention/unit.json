@@ -1,0 +1,51 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/imagination.attention",
+  "kind": "standard",
+  "name": "迁移注意力提示",
+  "version": "1.0.0",
+  "description": "探索标准，由想象池召回。迁自 server/src/design-pools.ts 的双池注册表（registry_version 2），内容与顺序不变。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "探索标准",
+    "想象池"
+  ],
+  "triggers": [
+    "注意力",
+    "光标",
+    "提示",
+    "留一句",
+    "通知",
+    "焦点",
+    "重读",
+    "attention"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "exploration",
+    "question": "把使用者当下需要找回的信息移到另一位置或另一感官。两种放置方式分别如何被发现？",
+    "applies_when": [
+      "需要观众重新找回某条信息"
+    ],
+    "evidence": [
+      "sketch",
+      "comparison"
+    ],
+    "failure": "关键信息只有一种放置方式，没有比较发现路径",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "propose-alternative"
+    ],
+    "pool": {
+      "kind": "imagination",
+      "element_id": "attention",
+      "order": 2
+    }
+  }
+}
