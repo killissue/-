@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 157,
+  "count": 162,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -12,6 +12,7 @@
     "analyzeCollectionMotion",
     "applyDesignSpace",
     "buildTaskPack",
+    "checkProjectContinuity",
     "checkRunDesignStack",
     "claimRun",
     "clearLogs",
@@ -90,6 +91,7 @@
     "listDesignSystemCatalog",
     "listDesignSystems",
     "listDesignUnits",
+    "listFilmTypes",
     "listGuides",
     "listIntentContracts",
     "listLessons",
@@ -112,6 +114,7 @@
     "proposeCapability",
     "proposeUnitRevision",
     "queueSketchRender",
+    "recommendForProject",
     "recommendGuides",
     "recordBatchChecks",
     "recordChangeResult",
@@ -121,6 +124,7 @@
     "recordRunCheckpoint",
     "recordRunDecision",
     "recordRunPoolResult",
+    "recordStandardOverride",
     "removeCollection",
     "removeComparisonScene",
     "removeUnit",
@@ -142,6 +146,7 @@
     "setLogCap",
     "setProjectDesignStack",
     "setProjectDesignSystem",
+    "setProjectFilmType",
     "setProjectFormats",
     "setProjectFps",
     "setUnitStatus",
@@ -210,6 +215,11 @@
       "description": "6c18d3516381abdd",
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
+    },
+    "checkProjectContinuity": {
+      "description": "1105764a1e0c2455",
+      "request": "2f136986a4647305",
+      "response": "50289c2c65303435"
     },
     "checkRunDesignStack": {
       "description": "e584b2d829ab16fb",
@@ -419,7 +429,7 @@
     "getDesignUnit": {
       "description": "1fe7bf54e3a0148c",
       "request": "d816a4992dda4369",
-      "response": "00328ae2e1026b8e"
+      "response": "5510849b3c9faf56"
     },
     "getDesignUnitUsage": {
       "description": "7eecf89c7a60b3b8",
@@ -459,12 +469,12 @@
     "getProject": {
       "description": "f61798e5779c9717",
       "request": "5ed1853432d848fd",
-      "response": "010263798504904f"
+      "response": "a55fae56cfefc268"
     },
     "getProjectDesignStack": {
       "description": "0bfebd6f4273c66c",
       "request": "2f136986a4647305",
-      "response": "040190a673f61fbb"
+      "response": "35e618072c162d6d"
     },
     "getProjectTextReview": {
       "description": "fb316b490a2c7c80",
@@ -494,12 +504,12 @@
     "getRunExecutionPlan": {
       "description": "4a08c835e2f6c78d",
       "request": "16c297011dc0cefa",
-      "response": "ad76931a0b012674"
+      "response": "d20b38ddbd3a4b5a"
     },
     "getRunMode": {
       "description": "4be92abc26cb9992",
       "request": "16c297011dc0cefa",
-      "response": "c6402932c80544ed"
+      "response": "6a5a48d15918aa78"
     },
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
@@ -533,7 +543,7 @@
     },
     "intakeUnit": {
       "description": "5dd3608e97025695",
-      "request": "6c346361f3b28eae",
+      "request": "1f843ab966b52cce",
       "response": "37cf91359612dabd"
     },
     "listAnnotationTags": {
@@ -598,8 +608,13 @@
     },
     "listDesignUnits": {
       "description": "8c46adc490d41596",
-      "request": "93128ae908fadcb0",
-      "response": "d6416a053a343ec2"
+      "request": "2c9d2265faa6df0a",
+      "response": "1fc4de1e5702ce7e"
+    },
+    "listFilmTypes": {
+      "description": "271632a22bf60925",
+      "request": "b5ceb7c3c697ea95",
+      "response": "95f1a74e80e0ebf8"
     },
     "listGuides": {
       "description": "de43c1a21c1bb7cd",
@@ -629,7 +644,7 @@
     "listProjects": {
       "description": "3639f363143fd985",
       "request": "b5ceb7c3c697ea95",
-      "response": "be22208184d89a70"
+      "response": "4820b694dd50999c"
     },
     "listReceipts": {
       "description": "e6406e5b5b37e2a8",
@@ -659,7 +674,7 @@
     "listScenes": {
       "description": "114ed8fc1debce6a",
       "request": "2f136986a4647305",
-      "response": "bc59b1f4245b1362"
+      "response": "44837e445802f89c"
     },
     "listSketchRenders": {
       "description": "7e52d06d0ef0832f",
@@ -689,7 +704,7 @@
     "previewDesignStack": {
       "description": "e07fbf95e76dea37",
       "request": "09447fc3f5bf089f",
-      "response": "9f31cba7dc68e834"
+      "response": "9753aeff88a66d83"
     },
     "probeCollectionMotion": {
       "description": "d0569262dab39fdd",
@@ -698,7 +713,7 @@
     },
     "proposeCapability": {
       "description": "57980e22557113ec",
-      "request": "cfd95cbc4ad8ead0",
+      "request": "5ef9c8d9a4d203a7",
       "response": "a0afa42602e3c25c"
     },
     "proposeUnitRevision": {
@@ -710,6 +725,11 @@
       "description": "2c1832fa97538d8f",
       "request": "3655e11306b517b2",
       "response": "cf69c94b17fbe5a6"
+    },
+    "recommendForProject": {
+      "description": "890866f52d8461ce",
+      "request": "2f136986a4647305",
+      "response": "6a60d3eaeaa47597"
     },
     "recommendGuides": {
       "description": "09515e856accde8c",
@@ -755,6 +775,11 @@
       "description": "1d5f908e54fd65aa",
       "request": "c6797d56ef9f7304",
       "response": "8b28b9832db90dc6"
+    },
+    "recordStandardOverride": {
+      "description": "3815fad31e732ed2",
+      "request": "b78ccc5b86dc4c6b",
+      "response": "d0ccc7be5de10d9c"
     },
     "removeCollection": {
       "description": "925d8ccab6eba9b9",
@@ -861,6 +886,11 @@
       "request": "7a19b92befd50924",
       "response": "8b28b9832db90dc6"
     },
+    "setProjectFilmType": {
+      "description": "e8c83449934df75e",
+      "request": "618eb2d2dd549e63",
+      "response": "109b141a237a24c7"
+    },
     "setProjectFormats": {
       "description": "4f940e01a8cd3e0d",
       "request": "3e9b4591a8a42463",
@@ -923,7 +953,7 @@
     },
     "updateUnit": {
       "description": "703744078ff14637",
-      "request": "8cb5f03da55d74fb",
+      "request": "4e0dbf8ddbd438e9",
       "response": "37cf91359612dabd"
     },
     "upsertCapability": {
@@ -942,10 +972,10 @@
       "response": "43a8197da1210e6e"
     },
     "upsertScene": {
-      "description": "c5d26af03f8e2e34",
-      "request": "0e6ae8761ed3cba4",
+      "description": "8d690f489c2b49c2",
+      "request": "59b6fed4c3f51197",
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-23T11:56:24.265Z"
+  "recorded_at": "2026-11-23T12:43:03.236Z"
 }
