@@ -6,6 +6,7 @@
     "openReviewCase",
     "recordReviewFinding",
     "resolveReviewCase",
+    "proposeUnitRevision",
     "listDesignUnits",
     "getDesignUnit",
     "listIntentContracts",
@@ -16,6 +17,8 @@
     "listChangeRequests",
     "planChange",
     "recordChangeResult",
-    "resolveChangeRequest"
+    "resolveChangeRequest",
+    "setAnnotationTags",
+    "listAnnotationTags"
   ]
 }

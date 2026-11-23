@@ -7,6 +7,7 @@ import { collectionEntry } from "../../../shared/collection";
 import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
 import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../../shared/preferences";
+import { annotationTagBackupSchema } from "../../../shared/annotation-tags";
 import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../shared/review-case";
 import { textNoteBackupSchema } from "../../../shared/text-review";
@@ -61,6 +62,7 @@ export const dataActions = {
         reviewCaseRows,
         intentRows,
         changeRows,
+        annotationTagRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -84,6 +86,7 @@ export const dataActions = {
         db.select().from(schema.reviewCases).orderBy(asc(schema.reviewCases.id)),
         db.select().from(schema.intentContracts).orderBy(asc(schema.intentContracts.id)),
         db.select().from(schema.changeRequests).orderBy(asc(schema.changeRequests.id)),
+        db.select().from(schema.annotationTags).orderBy(asc(schema.annotationTags.annotationId)),
       ]);
       const data = {
         format: "creative-harness/export@1",
@@ -96,6 +99,7 @@ export const dataActions = {
         reviewCases: reviewCaseRows.map(row => reviewCaseRecordSchema.parse(JSON.parse(row.recordJson))),
         intentContracts: intentRows.map(row => intentRecordSchema.parse(JSON.parse(row.recordJson))),
         changeRequests: changeRows.map(row => changeRecordSchema.parse(JSON.parse(row.recordJson))),
+        annotationTags: annotationTagRows.map(row => ({ annotation_id: row.annotationId, tags: JSON.parse(row.tagsJson), updated_at: row.updatedAt })),
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
@@ -868,6 +872,14 @@ export const dataActions = {
         for (let offset = 0; offset < changes.length; offset += 50) stmts.push(db.insert(schema.changeRequests).values(changes.slice(offset, offset + 50)
           .map(record => ({ id: record.id, projectId: record.project_id, runId: record.run_id, intentId: record.intent_id, status: record.status,
             updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
+      }
+      if (Object.hasOwn(data, "annotationTags")) {
+        // 批注删除时标签随之级联删除；只恢复备份中仍存在的批注的标签
+        const knownAnnotations = new Set(arr("annotations").map(a => num(a, "id")));
+        const tagRows = z.array(annotationTagBackupSchema).parse(data["annotationTags"]).filter(row => knownAnnotations.has(row.annotation_id));
+        stmts.push(db.delete(schema.annotationTags));
+        for (let offset = 0; offset < tagRows.length; offset += 50) stmts.push(db.insert(schema.annotationTags).values(tagRows.slice(offset, offset + 50)
+          .map(row => ({ annotationId: row.annotation_id, tagsJson: JSON.stringify(row.tags), updatedAt: row.updated_at }))));
       }
       const [first, ...rest] = stmts;
       if (first) await db.batch([first, ...rest]);

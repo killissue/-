@@ -232,6 +232,9 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   planChange: { module: "change", action: "登记受控修改" },
   recordChangeResult: { module: "change", action: "回报受控修改结果" },
   resolveChangeRequest: { module: "change", action: "处理受控修改" },
+  proposeUnitRevision: { module: "reviewcase", action: "提出修订提案" },
+  setAnnotationTags: { module: "annotation", action: "设置批注标签" },
+  listAnnotationTags: { module: "annotation", action: "查询批注标签" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

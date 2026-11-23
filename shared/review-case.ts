@@ -24,7 +24,10 @@ export const causeSchema = z.object({
   layer: reviewLayerSchema,
   description: text(1000),
   unit_id: z.string().trim().max(200).nullable().default(null),
-  unit_version: z.string().trim().max(40).nullable().default(null),
+  unit_version: z.string().trim().max(80).nullable().default(null),
+  // V0.2：记录嫌疑时绑定单元所在设计系统与当时的内容哈希；未填时按当前单元自动补齐
+  system_id: z.string().trim().max(80).nullable().default(null),
+  unit_content_hash: z.string().trim().max(80).nullable().default(null),
   capability_slug: z.string().trim().max(120).nullable().default(null),
   supporting_evidence: z.array(text(1000)).max(20).default([]),
   contrary_evidence: z.array(text(1000)).max(20).default([]),
@@ -44,6 +47,22 @@ export const strengthProfileSchema = z.object({
 });
 export const resolutionSchema = z.object({ decision: resolveDecisionSchema, note: text(1000), by: z.literal("user"), at: z.iso.datetime() });
 
+// 修订提案（V0.2）：绑定提出时单元的版本与内容哈希；确认前单元发生变化即失效，需要重新提出。
+export const proposalInputSchema = z.object({
+  unit_id: text(200),
+  system_id: z.string().trim().min(1).max(80).optional(),
+  change: text(2000),
+  not_changed: text(1000),
+  side_effects: text(1000),
+  rollback: text(1000),
+  acceptance: text(1000),
+});
+export const proposalSchema = z.object({
+  unit_id: z.string(), system_id: z.string(), target_version: z.string(), target_content_hash: z.string(),
+  change: z.string(), not_changed: z.string(), side_effects: z.string(), rollback: z.string(), acceptance: z.string(),
+  at: z.iso.datetime(),
+});
+
 export const reviewCaseRecordSchema = z.object({
   id: positive,
   kind: reviewCaseKindSchema,
@@ -62,6 +81,7 @@ export const reviewCaseRecordSchema = z.object({
   candidate_causes: z.array(causeSchema).max(30),
   experiments: z.array(experimentSchema).max(50),
   strength_profile: strengthProfileSchema.nullable(),
+  proposal: proposalSchema.nullable().default(null),
   lesson_ids: z.array(positive).max(50),
   notes: z.array(z.object({ at: z.iso.datetime(), text: text(1000) })).max(200),
   resolution: resolutionSchema.nullable(),

@@ -5,12 +5,13 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { parseRunSteps } from "../../../shared/execution";
 import {
-  causeSchema, experimentInputSchema, observationSchema, poolFindingRefSchema, resolveDecisionSchema,
+  causeSchema, experimentInputSchema, observationSchema, proposalInputSchema, poolFindingRefSchema, resolveDecisionSchema,
   reviewCaseKindSchema, reviewCaseRecordSchema, reviewCaseStatusSchema, reviewVerdictSchema, strengthProfileSchema,
   terminalReviewStatuses, verifiedVerdictProblem, type ReviewCaseRecord,
 } from "../../../shared/review-case";
 import * as schema from "../schema";
-import { audited } from "./lib/audit";
+import { audited, BusinessError } from "./lib/audit";
+import { findDesignUnit } from "./lib/design-unit-lookup";
 import { parseRunBatches } from "./lib/run";
 
 const positive = z.number().int().positive();
@@ -64,6 +65,25 @@ function assertEditable(record: ReviewCaseRecord, expected: string) {
   if (record.updated_at !== expected) throw new Error(`案件 #${record.id} 已被更新（当前 ${record.updated_at}），请重新读取后再写入`);
 }
 
+const proposalStateSchema = z.object({
+  stale: z.boolean(), reason: z.string(), current_version: z.string().nullable(), current_content_hash: z.string().nullable(),
+});
+
+// 修订提案是否仍指向单元的当前版本：版本号或内容哈希任一变化即失效。
+async function proposalState(ctx: Ctx, record: ReviewCaseRecord): Promise<z.infer<typeof proposalStateSchema> | null> {
+  const proposal = record.proposal;
+  if (!proposal) return null;
+  try {
+    const unit = await findDesignUnit(ctx, proposal.unit_id, proposal.system_id);
+    const versionChanged = unit.version !== proposal.target_version;
+    const contentChanged = unit.content_hash !== proposal.target_content_hash;
+    const reason = versionChanged ? `单元版本已从 ${proposal.target_version} 变为 ${unit.version}` : contentChanged ? `单元内容已变化（版本仍为 ${unit.version}）` : "";
+    return { stale: versionChanged || contentChanged, reason, current_version: unit.version, current_content_hash: unit.content_hash };
+  } catch {
+    return { stale: true, reason: `单元「${proposal.unit_id}」已不存在`, current_version: null, current_content_hash: null };
+  }
+}
+
 export const reviewCaseActions = {
   listReviewCases: defineAction({
     description: "检索审查池案件（缺陷、趋势、优势），可按类型、状态、执行单筛选，按最近更新排序并分页。只读。",
@@ -82,11 +102,12 @@ export const reviewCaseActions = {
   }),
 
   getReviewCase: defineAction({
-    description: "读取一个审查池案件的完整证据链：关联执行单、批次、批注、双池结论、观察、候选归因、对照实验、优势描述、结案记录。只读。",
+    description: "读取一个审查池案件的完整证据链：关联执行单、批次、批注、双池结论、观察、候选归因、对照实验、优势描述、修订提案、结案记录。修订提案附带 proposal_state：单元自提案后版本或内容已变化时 stale 为 true，提案失效，需重新提出。只读。",
     request: z.object({ id: positive }),
-    response: z.object({ case: reviewCaseRecordSchema }),
+    response: z.object({ case: reviewCaseRecordSchema, proposal_state: proposalStateSchema.nullable() }),
     async handler(ctx, args) {
-      return { case: await readCase(ctx, args.id) };
+      const record = await readCase(ctx, args.id);
+      return { case: record, proposal_state: await proposalState(ctx, record) };
     },
   }),
 
@@ -160,7 +181,7 @@ export const reviewCaseActions = {
           project_id: projects[0] ?? args.project_id ?? null, run_ids: runIds, batch_ids: batchIds, annotation_ids: annotationIds,
           pool_findings: poolFindings,
           task_pack_hashes: Object.fromEntries(runs.map(row => [String(row.id), createHash("sha256").update(row.taskPackJson).digest("hex")])),
-          observations: args.observations, candidate_causes: [], experiments: [], strength_profile: null, lesson_ids: [],
+          observations: args.observations, candidate_causes: [], experiments: [], strength_profile: null, proposal: null, lesson_ids: [],
           notes: args.note ? [{ at, text: args.note }] : [], resolution: null, created_at: at, updated_at: at,
         };
         await writeCase(ctx, record, true);
@@ -200,10 +221,16 @@ export const reviewCaseActions = {
           if (missing.length) throw new Error(`方案对比不存在：${missing.map(id => `#${id}`).join("、")}`);
         }
         const at = nextTimestamp(record.updated_at);
+        // 嫌疑指向单元时绑定其设计系统、当前版本与内容哈希（已填写的历史版本保持不变）
+        const causes = args.candidate_causes ? await Promise.all(args.candidate_causes.map(async cause => {
+          if (!cause.unit_id || (cause.unit_version && cause.unit_content_hash)) return cause;
+          const unit = await findDesignUnit(ctx, cause.unit_id, cause.system_id ?? undefined);
+          return { ...cause, unit_id: unit.id, system_id: unit.system_id, unit_version: cause.unit_version ?? unit.version, unit_content_hash: cause.unit_content_hash ?? unit.content_hash };
+        })) : undefined;
         const next: ReviewCaseRecord = {
           ...record,
           observations: [...record.observations, ...args.observations],
-          candidate_causes: args.candidate_causes ?? record.candidate_causes,
+          candidate_causes: causes ?? record.candidate_causes,
           experiments: [...record.experiments, ...args.experiments.map(item => ({ ...item, at }))],
           verdict: args.verdict ?? record.verdict,
           fingerprint: args.fingerprint ?? record.fingerprint,
@@ -246,6 +273,8 @@ export const reviewCaseActions = {
         const db = ctx.db<typeof schema>();
         if (args.decision === "confirm") {
           if (record.status !== "awaiting_approval") throw new Error("只有待确认的案件可以确认");
+          const state = await proposalState(ctx, record);
+          if (state?.stale) throw new BusinessError(`修订提案已失效：${state.reason}。请重新评估，再用 proposeUnitRevision 重新提出`);
           if (record.kind === "strength") {
             const keepRows = record.annotation_ids.length
               ? (await db.select().from(schema.annotations).where(inArray(schema.annotations.id, record.annotation_ids))).filter(row => row.kind === "keep")
@@ -270,6 +299,39 @@ export const reviewCaseActions = {
         ctx.invalidateQueries();
         return { status, updated_at: at };
       }, result => ({ detail: `${args.decision} → ${result.status} · ${args.note.slice(0, 120)}` }));
+    },
+  }),
+
+  proposeUnitRevision: defineAction({
+    description: "审查池为未结案件提出单元修订提案：绑定单元当前的版本和内容哈希，写明改什么、不改什么、可能的副作用、回退办法和验收标准，案件转为待确认。缺陷和趋势案件的判定不能是未定位，提案单元必须出现在候选归因中且未被排除。确认前单元版本或内容发生变化，提案即失效，需重新提出；再次调用会替换原提案。",
+    request: z.object({ id: positive, expected_updated_at: z.iso.datetime(), proposal: proposalInputSchema, note: z.string().trim().max(1000).default("") }),
+    response: z.object({ status: reviewCaseStatusSchema, updated_at: z.iso.datetime(), target_version: z.string(), target_content_hash: z.string() }),
+    async handler(ctx, args) {
+      return audited(ctx, { module: "reviewcase", action: "提出修订提案", targetType: "review_case", targetId: args.id }, async () => {
+        const record = await readCase(ctx, args.id);
+        assertEditable(record, args.expected_updated_at);
+        const unit = await findDesignUnit(ctx, args.proposal.unit_id, args.proposal.system_id);
+        if (record.kind !== "strength") {
+          if (record.verdict === "undetermined") throw new BusinessError("未定位的案件不能提出修订提案，请先记录判定");
+          const suspected = record.candidate_causes.some(cause => cause.unit_id === unit.id && cause.confidence !== "ruled_out");
+          if (!suspected) throw new BusinessError(`单元「${unit.id}」不在案件的候选归因中（或已被排除），请先记录归因证据`);
+        }
+        const at = nextTimestamp(record.updated_at);
+        const p = args.proposal;
+        const next: ReviewCaseRecord = {
+          ...record,
+          proposal: {
+            unit_id: unit.id, system_id: unit.system_id, target_version: unit.version, target_content_hash: unit.content_hash,
+            change: p.change, not_changed: p.not_changed, side_effects: p.side_effects, rollback: p.rollback, acceptance: p.acceptance, at,
+          },
+          status: "awaiting_approval",
+          notes: args.note ? [...record.notes, { at, text: args.note }] : record.notes,
+          updated_at: at,
+        };
+        await writeCase(ctx, next);
+        ctx.invalidateQueries();
+        return { status: "awaiting_approval" as const, updated_at: at, target_version: unit.version, target_content_hash: unit.content_hash };
+      }, result => ({ detail: `${args.proposal.unit_id} @ ${result.target_version}` }));
     },
   }),
 } satisfies ActionsModule;

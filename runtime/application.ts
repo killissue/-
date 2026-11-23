@@ -18,7 +18,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
   "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
   "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",
-  "listIntentContracts", "getIntentContract", "listChangeRequests",
+  "listIntentContracts", "getIntentContract", "listChangeRequests", "listAnnotationTags",
 ]);
 
 export interface ApplicationOptions {

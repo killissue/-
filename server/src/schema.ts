@@ -91,6 +91,13 @@ export const changeRequests = sqliteTable("change_requests", {
   recordJson: text("record_json").notNull(),
 });
 
+// 批注分类标签（审查池 V0.2）：问题指纹或优势特征，整体替换。删除批注时随之删除。
+export const annotationTags = sqliteTable("annotation_tags", {
+  annotationId: integer("annotation_id").primaryKey().references(() => annotations.id, { onDelete: "cascade" }),
+  tagsJson: text("tags_json").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export const scenes = sqliteTable("scenes", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   projectId: integer("project_id")
