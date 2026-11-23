@@ -1,0 +1,287 @@
+// 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
+import { api } from "../api";
+import { Badge, Chip, EmptyNote, Field, fmtDate, GhostButton, type Lesson, LESSON_STATUS_LABEL, type LessonStatus, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+
+export function LessonsModule() {
+  const invalidate = useInvalidate();
+  const [filter, setFilter] = useState<LessonStatus | "all">("all");
+  const lessons = useQuery({
+    queryKey: ["lessons", filter],
+    queryFn: () => api.listLessons(filter === "all" ? {} : { status: filter }),
+  });
+  const lessonList: Lesson[] = lessons.data?.lessons ?? [];
+
+  const [editing, setEditing] = useState<number | "new" | null>(null);
+  const [rule, setRule] = useState("");
+  const [why, setWhy] = useState("");
+  const [check, setCheck] = useState("");
+  const [triggersText, setTriggersText] = useState("");
+  const [status, setStatus] = useState<LessonStatus>("candidate");
+  const [failReason, setFailReason] = useState("");
+  const [source, setSource] = useState("");
+  const [err, setErr] = useState("");
+  const [failDraft, setFailDraft] = useState<{ id: number; reason: string } | null>(null);
+
+  const upsert = useMutation({
+    mutationFn: async () =>
+      await api.upsertLesson({
+        id: typeof editing === "number" ? editing : undefined,
+        rule: rule.trim(),
+        why: why.trim(),
+        check_text: check.trim(),
+        triggers: triggersText
+          .split(/[、,，;；\s]+/)
+          .map((t) => t.trim())
+          .filter(Boolean),
+        status,
+        fail_reason: status === "failed" ? failReason.trim() : "",
+        source_project: source.trim(),
+      }),
+    onSuccess: () => {
+      setEditing(null);
+      setErr("");
+      invalidate();
+    },
+    onError: (e) => setErr(String(e)),
+  });
+  const setSt = useMutation({
+    mutationFn: async (args: { id: number; status: LessonStatus; fail_reason?: string }) =>
+      await api.setLessonStatus({
+        id: args.id,
+        status: args.status,
+        fail_reason: args.fail_reason ?? "",
+      }),
+    onSuccess: () => {
+      setFailDraft(null);
+      invalidate();
+    },
+    onError: (e) => setErr(String(e)),
+  });
+  const del = useMutation({
+    mutationFn: async (id: number) => await api.deleteLesson({ id }),
+    onSuccess: () => invalidate(),
+  });
+
+  const startEdit = (l: Lesson) => {
+    setEditing(l.id);
+    setRule(l.rule);
+    setWhy(l.why);
+    setCheck(l.check_text);
+    setTriggersText(l.triggers.join("、"));
+    setStatus(l.status);
+    setFailReason(l.fail_reason);
+    setSource(l.source_project);
+    setErr("");
+  };
+
+  const tone = (s: LessonStatus): "dim" | "ok" | "danger" =>
+    s === "verified" ? "ok" : s === "failed" ? "danger" : "dim";
+
+  return (
+    <div>
+      <SectionTitle
+        right={
+          <PrimaryButton
+            onClick={() => {
+              setEditing("new");
+              setRule("");
+              setWhy("");
+              setCheck("");
+              setTriggersText("");
+              setStatus("candidate");
+              setFailReason("");
+              setSource("");
+              setErr("");
+            }}
+          >
+            ＋ 记一条经验
+          </PrimaryButton>
+        }
+      >
+        经验沉淀
+      </SectionTitle>
+
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="按状态筛选经验">
+        {(["all", "candidate", "verified", "failed"] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={filter === s}
+            onClick={() => setFilter(s)}
+            className="rounded-full border px-4 py-1.5 text-sm"
+            style={{
+              borderColor: filter === s ? "var(--accent)" : "var(--border)",
+              color: filter === s ? "var(--accent)" : "var(--text)",
+              background: filter === s ? "var(--surface2)" : "transparent",
+            }}
+          >
+            {s === "all" ? "全部" : LESSON_STATUS_LABEL[s]}
+          </button>
+        ))}
+      </div>
+
+      {editing !== null ? (
+        <div
+          className="mb-6 rounded-lg border p-4"
+          style={{ background: "var(--surface)", borderColor: "var(--accent-dim)" }}
+        >
+          <p className="font-display mb-3 text-lg font-bold">
+            {editing === "new" ? "新经验" : "编辑经验"}
+          </p>
+          <div className="grid gap-3">
+            <Field label="规则 Rule（必填）">
+              <TextArea aria-label="经验规则" rows={2} value={rule} onChange={(e) => setRule(e.target.value)} />
+            </Field>
+            <Field label="为什么 Why（必填）" hint="引评价结论或当时的原话">
+              <TextArea aria-label="经验为什么" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} />
+            </Field>
+            <Field label="怎么验 Check（必填）" hint="可测量的验收法">
+              <TextArea aria-label="经验怎么验" rows={2} value={check} onChange={(e) => setCheck(e.target.value)} />
+            </Field>
+            <Field
+              label="触发词 triggers"
+              hint="用顿号 / 逗号分隔；生成任务包时以场景文本匹配——已验证命中自动带入包、失败命中作反模式警告、候选不带入"
+            >
+              <TextInput
+                aria-label="经验触发词"
+                placeholder="如 尾帧、拼接、视频段"
+                value={triggersText}
+                onChange={(e) => setTriggersText(e.target.value)}
+              />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="状态">
+                <Select aria-label="经验状态" value={status} onChange={(e) => setStatus(e.target.value as LessonStatus)}>
+                  <option value="candidate">候选</option>
+                  <option value="verified">已验证</option>
+                  <option value="failed">失败</option>
+                </Select>
+              </Field>
+              <Field label="来源项目">
+                <TextInput aria-label="经验来源项目" value={source} onChange={(e) => setSource(e.target.value)} />
+              </Field>
+            </div>
+            {status === "failed" ? (
+              <Field label="失败原因（必填）">
+                <TextArea aria-label="经验失败原因" rows={2} value={failReason} onChange={(e) => setFailReason(e.target.value)} />
+              </Field>
+            ) : null}
+          </div>
+          {err ? (
+            <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{err}</p>
+          ) : null}
+          <div className="mt-4 flex gap-2">
+            <PrimaryButton
+              disabled={
+                !rule.trim() || !why.trim() || !check.trim() ||
+                (status === "failed" && !failReason.trim()) || upsert.isPending
+              }
+              onClick={() => upsert.mutate()}
+            >
+              保存经验
+            </PrimaryButton>
+            <GhostButton onClick={() => setEditing(null)}>取消</GhostButton>
+          </div>
+        </div>
+      ) : null}
+
+      {lessons.isPending ? (
+        <p style={{ color: "var(--dim)" }}>加载中…</p>
+      ) : lessonList.length === 0 ? (
+        <EmptyNote>这个状态下还没有经验条目。</EmptyNote>
+      ) : (
+        <div className="space-y-3">
+          {lessonList.map((l) => (
+            <div
+              key={l.id}
+              className="rounded-lg border p-4"
+              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={tone(l.status)}>{LESSON_STATUS_LABEL[l.status]}</Badge>
+                {l.source_project ? <Badge>{l.source_project}</Badge> : null}
+                <span className="text-xs" style={{ color: "var(--dim)" }}>
+                  {fmtDate(l.created_at)}
+                </span>
+              </div>
+              <dl className="mt-3 space-y-2 text-sm">
+                <div>
+                  <dt className="font-mono2 text-xs font-bold" style={{ color: "var(--accent)" }}>RULE</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap text-base">{l.rule}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono2 text-xs font-bold" style={{ color: "var(--dim)" }}>WHY</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap">{l.why}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono2 text-xs font-bold" style={{ color: "var(--dim)" }}>CHECK</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap">{l.check_text}</dd>
+                </div>
+                {l.status === "failed" && l.fail_reason ? (
+                  <div>
+                    <dt className="font-mono2 text-xs font-bold" style={{ color: "var(--danger)" }}>失败原因</dt>
+                    <dd className="mt-0.5 whitespace-pre-wrap">{l.fail_reason}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt className="font-mono2 text-xs font-bold" style={{ color: "var(--dim)" }}>触发词 TRIGGERS</dt>
+                  <dd className="mt-1">
+                    {l.triggers.length > 0 ? (
+                      <span className="flex flex-wrap gap-1.5">
+                        {l.triggers.map((t) => (
+                          <Chip key={t}>{t}</Chip>
+                        ))}
+                      </span>
+                    ) : (
+                      <span style={{ color: "var(--dim)" }}>
+                        未设置（不会被任务包自动带入）
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              {failDraft?.id === l.id ? (
+                <div className="mt-3 rounded-md border p-3" style={{ borderColor: "var(--danger)", background: "var(--surface2)" }}>
+                  <Field label="失败原因（必填）">
+                    <TextArea
+                      aria-label="转失败的原因"
+                      rows={2}
+                      value={failDraft.reason}
+                      onChange={(e) => setFailDraft({ id: l.id, reason: e.target.value })}
+                    />
+                  </Field>
+                  <div className="mt-2 flex gap-2">
+                    <PrimaryButton
+                      disabled={!failDraft.reason.trim() || setSt.isPending}
+                      onClick={() => setSt.mutate({ id: l.id, status: "failed", fail_reason: failDraft.reason.trim() })}
+                    >
+                      确认转失败
+                    </PrimaryButton>
+                    <GhostButton onClick={() => setFailDraft(null)}>取消</GhostButton>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {l.status !== "candidate" ? (
+                    <GhostButton onClick={() => setSt.mutate({ id: l.id, status: "candidate" })}>转候选</GhostButton>
+                  ) : null}
+                  {l.status !== "verified" ? (
+                    <GhostButton onClick={() => setSt.mutate({ id: l.id, status: "verified" })}>转已验证</GhostButton>
+                  ) : null}
+                  {l.status !== "failed" ? (
+                    <GhostButton danger onClick={() => setFailDraft({ id: l.id, reason: "" })}>转失败</GhostButton>
+                  ) : null}
+                  <GhostButton onClick={() => startEdit(l)}>编辑</GhostButton>
+                  <GhostButton danger onClick={() => del.mutate(l.id)}>删除</GhostButton>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

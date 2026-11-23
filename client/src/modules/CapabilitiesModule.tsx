@@ -1,0 +1,386 @@
+// 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
+import { LciDiagnostics } from "../LciDiagnostics";
+import { api } from "../api";
+import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useState } from "react";
+
+export const OpenMotionLibrary = lazy(() => import("../OpenMotionLibrary"));
+
+export type CapFormState = {
+  slug: string;
+  name: string;
+  description: string;
+  version: string;
+  repo_url: string;
+  license: string;
+  attribution: string;
+  kind: string;
+  inputs: string;
+  outputs: string;
+  notes: string;
+  status: CapStatus;
+  triggersText: string;
+  checksText: string;
+  faces: Record<string, string>; // face -> note（存在即勾选）
+};
+
+export const emptyCapForm: CapFormState = {
+  slug: "",
+  name: "",
+  description: "",
+  version: "",
+  repo_url: "",
+  license: "",
+  attribution: "",
+  kind: "",
+  inputs: "",
+  outputs: "",
+  notes: "",
+  status: "registered-manual",
+  triggersText: "",
+  checksText: "",
+  faces: {},
+};
+
+export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
+  const [view, setView] = useState<"registry" | "diagnostics" | "openmotion">(openResources ? "openmotion" : "registry");
+  useEffect(() => { if (openResources) setView("openmotion"); }, [openResources]);
+  return <div className="min-w-0">
+    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="能力中心视图">
+      {([{ key: "registry", label: "能力登记" }, { key: "diagnostics", label: "贡献诊断" }, { key: "openmotion", label: "设计资料库" }] as const).map(item => (
+        <button key={item.key} type="button" className={view === item.key ? "app-button is-primary" : "app-button"}
+          aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
+      ))}
+    </div>
+    <div hidden={view !== "registry"}><CapabilityRegistry /></div>
+    {view === "diagnostics" ? <LciDiagnostics /> : null}
+    {view === "openmotion" ? <Suspense fallback={<p role="status">正在打开资源库…</p>}>
+      <OpenMotionLibrary />
+    </Suspense> : null}
+  </div>;
+}
+
+export function CapabilityRegistry() {
+  const invalidate = useInvalidate();
+  const [query, setQuery] = useState("");
+  const list = useQuery({
+    queryKey: ["capabilities", query],
+    queryFn: () => api.listCapabilities({ query }),
+  });
+  const caps: Capability[] = list.data?.capabilities ?? [];
+
+  const [editing, setEditing] = useState<number | "new" | null>(null);
+  const [form, setForm] = useState<CapFormState>(emptyCapForm);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [err, setErr] = useState("");
+
+  const upsert = useMutation({
+    mutationFn: async () =>
+      await api.upsertCapability({
+        id: typeof editing === "number" ? editing : undefined,
+        slug: form.slug.trim(),
+        name: form.name.trim(),
+        description: form.description,
+        version: form.version,
+        repo_url: form.repo_url,
+        license: form.license,
+        attribution: form.attribution,
+        kind: form.kind,
+        interfaces: Object.entries(form.faces).map(([face, note]) => ({ face, note })),
+        inputs: form.inputs,
+        outputs: form.outputs,
+        checks: form.checksText.split("\n").map((s) => s.trim()).filter(Boolean),
+        triggers: form.triggersText.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        status: form.status,
+        notes: form.notes,
+      }),
+    onSuccess: () => {
+      setEditing(null);
+      setErr("");
+      invalidate();
+    },
+    onError: (e) => setErr(String(e)),
+  });
+  const del = useMutation({
+    mutationFn: async (id: number) => await api.deleteCapability({ id }),
+    onSuccess: () => {
+      setConfirmDelete(null);
+      invalidate();
+    },
+  });
+
+  const startEdit = (c: Capability) => {
+    const faces: Record<string, string> = {};
+    for (const i of c.interfaces) faces[i.face] = i.note;
+    setForm({
+      slug: c.slug,
+      name: c.name,
+      description: c.description,
+      version: c.version,
+      repo_url: c.repo_url,
+      license: c.license,
+      attribution: c.attribution,
+      kind: c.kind,
+      inputs: c.inputs,
+      outputs: c.outputs,
+      notes: c.notes,
+      status: c.status,
+      triggersText: c.triggers.join("，"),
+      checksText: c.checks.join("\n"),
+      faces,
+    });
+    setEditing(c.id);
+    setErr("");
+  };
+
+  return (
+    <div>
+      <SectionTitle
+        right={
+          <PrimaryButton
+            onClick={() => {
+              setEditing("new");
+              setForm(emptyCapForm);
+              setErr("");
+            }}
+          >
+            ＋ 登记新能力
+          </PrimaryButton>
+        }
+      >
+        能力中心
+      </SectionTitle>
+
+      <div className="mb-5 max-w-md">
+        <TextInput
+          aria-label="按关键词搜索能力"
+          placeholder="按名称 / 触发关键词搜索，如：三维、抽帧、规范"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      {editing !== null ? (
+        <div
+          className="mb-6 rounded-lg border p-4"
+          style={{ background: "var(--surface)", borderColor: "var(--accent-dim)" }}
+        >
+          <p className="font-display mb-3 text-lg font-bold">
+            {editing === "new" ? "登记新能力" : "编辑能力记录"}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="名称（必填）">
+              <TextInput aria-label="能力名称" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Field>
+            <Field label="标识 slug（必填）" hint="全系统寻址用，如 viz3d">
+              <TextInput aria-label="能力 slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+            </Field>
+            <Field label="类型 kind" hint="skill / skill-pack / mcp-server / cli / knowledge-base …">
+              <TextInput aria-label="能力类型" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} />
+            </Field>
+            <Field label="版本 / commit">
+              <TextInput aria-label="能力版本" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
+            </Field>
+            <Field label="仓库地址">
+              <TextInput aria-label="能力仓库地址" value={form.repo_url} onChange={(e) => setForm({ ...form, repo_url: e.target.value })} />
+            </Field>
+            <Field label="许可证">
+              <TextInput aria-label="能力许可证" value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })} />
+            </Field>
+            <Field label="归属声明">
+              <TextInput aria-label="能力归属声明" value={form.attribution} onChange={(e) => setForm({ ...form, attribution: e.target.value })} />
+            </Field>
+            <Field label="状态">
+              <Select aria-label="能力状态" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as CapStatus })}>
+                <option value="registered-manual">仅登记·手动调用</option>
+                <option value="wired">已接通</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="mt-3">
+            <Field label="简介">
+              <TextArea aria-label="能力简介" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </Field>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="输入格式">
+              <TextArea aria-label="能力输入格式" rows={2} value={form.inputs} onChange={(e) => setForm({ ...form, inputs: e.target.value })} />
+            </Field>
+            <Field label="输出格式">
+              <TextArea aria-label="能力输出格式" rows={2} value={form.outputs} onChange={(e) => setForm({ ...form, outputs: e.target.value })} />
+            </Field>
+            <Field label="触发关键词" hint="逗号分隔">
+              <TextInput aria-label="能力触发关键词" value={form.triggersText} onChange={(e) => setForm({ ...form, triggersText: e.target.value })} />
+            </Field>
+            <Field label="备注">
+              <TextInput aria-label="能力备注" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </Field>
+          </div>
+          <div className="mt-3">
+            <Field label="验收法 checks" hint="一行一条">
+              <TextArea aria-label="能力验收法" rows={3} value={form.checksText} onChange={(e) => setForm({ ...form, checksText: e.target.value })} />
+            </Field>
+          </div>
+          <fieldset className="mt-3">
+            <legend className="mb-1 text-sm" style={{ color: "var(--dim)" }}>
+              接口面（可多选，各填一句调用说明）
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {FACES.map((face) => {
+                const checked = face in form.faces;
+                return (
+                  <div
+                    key={face}
+                    className="flex items-center gap-2 rounded-md border px-3 py-2"
+                    style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
+                  >
+                    <input
+                      type="checkbox"
+                      id={`face-${face}`}
+                      checked={checked}
+                      onChange={(e) => {
+                        const faces = { ...form.faces };
+                        if (e.target.checked) faces[face] = "";
+                        else delete faces[face];
+                        setForm({ ...form, faces });
+                      }}
+                      className="h-5 w-5 shrink-0"
+                    />
+                    <label htmlFor={`face-${face}`} className="shrink-0 text-sm font-semibold">
+                      {FACE_LABEL[face]}
+                    </label>
+                    <input
+                      aria-label={`${FACE_LABEL[face]}接口说明`}
+                      placeholder="调用说明"
+                      disabled={!checked}
+                      value={form.faces[face] ?? ""}
+                      onChange={(e) => setForm({ ...form, faces: { ...form.faces, [face]: e.target.value } })}
+                      className="min-w-0 flex-1 rounded border px-2 py-1 text-sm disabled:opacity-40"
+                      style={{ background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
+          {err ? (
+            <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>
+              {err}
+            </p>
+          ) : null}
+          <div className="mt-4 flex gap-2">
+            <PrimaryButton
+              disabled={!form.name.trim() || !form.slug.trim() || upsert.isPending}
+              onClick={() => upsert.mutate()}
+            >
+              保存能力记录
+            </PrimaryButton>
+            <GhostButton onClick={() => setEditing(null)}>取消</GhostButton>
+          </div>
+        </div>
+      ) : null}
+
+      {list.isPending ? (
+        <p style={{ color: "var(--dim)" }}>加载中…</p>
+      ) : caps.length === 0 ? (
+        <EmptyNote>没有匹配的能力记录。</EmptyNote>
+      ) : (
+        <div className="space-y-3">
+          {caps.map((c) => (
+            <div
+              key={c.id}
+              className="rounded-lg border p-4"
+              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-display text-lg font-bold">{c.name}</p>
+                <span className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
+                  {c.slug}
+                  {c.version ? ` · ${c.version}` : ""}
+                </span>
+                <Badge tone={c.status === "wired" ? "ok" : "accent"}>
+                  {CAP_STATUS_LABEL[c.status]}
+                </Badge>
+                {c.license ? <Badge>{c.license}</Badge> : null}
+              </div>
+              <p className="mt-2 text-sm">{c.description}</p>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {c.interfaces.map((i) => (
+                  <span
+                    key={i.face}
+                    className="rounded-md border px-2 py-1 text-xs"
+                    style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
+                    title={i.note}
+                  >
+                    <strong style={{ color: "var(--accent)" }}>
+                      {FACE_LABEL[i.face] ?? i.face}
+                    </strong>
+                    {i.note ? <span style={{ color: "var(--dim)" }}> · {i.note}</span> : null}
+                  </span>
+                ))}
+              </div>
+
+              <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                <div className="flex gap-2">
+                  <dt className="shrink-0" style={{ color: "var(--dim)" }}>输入</dt>
+                  <dd>{c.inputs || "—"}</dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="shrink-0" style={{ color: "var(--dim)" }}>输出</dt>
+                  <dd>{c.outputs || "—"}</dd>
+                </div>
+              </dl>
+
+              {c.checks.length > 0 ? (
+                <div className="mt-3 text-sm">
+                  <p style={{ color: "var(--dim)" }}>验收法</p>
+                  <ul className="mt-1 list-inside list-disc space-y-0.5">
+                    {c.checks.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {c.triggers.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {c.triggers.map((t) => (
+                    <Badge key={t}>{t}</Badge>
+                  ))}
+                </div>
+              ) : null}
+
+              <p className="font-mono2 mt-3 text-xs" style={{ color: "var(--dim)" }}>
+                {c.repo_url ? (
+                  <a href={c.repo_url} target="_blank" rel="noreferrer" className="underline">
+                    {c.repo_url}
+                  </a>
+                ) : null}
+                {c.attribution ? <span> · {c.attribution}</span> : null}
+                {c.notes ? <span> · {c.notes}</span> : null}
+              </p>
+
+              <div className="mt-3 flex gap-2">
+                <GhostButton onClick={() => startEdit(c)}>编辑</GhostButton>
+                {confirmDelete === c.id ? (
+                  <>
+                    <GhostButton danger onClick={() => del.mutate(c.id)}>
+                      确认删除
+                    </GhostButton>
+                    <GhostButton onClick={() => setConfirmDelete(null)}>取消</GhostButton>
+                  </>
+                ) : (
+                  <GhostButton danger onClick={() => setConfirmDelete(c.id)}>
+                    删除
+                  </GhostButton>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

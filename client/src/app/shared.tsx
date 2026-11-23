@@ -1,8 +1,8 @@
 // 由 App.tsx 迁出（前端拆分第 1 组，2026-11-23）：共享类型、文案常量、格式化与基础组件。逻辑未改。
 import { PRIMARY_MODULES } from "../SectionNavigation";
-import { type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "../api";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode } from "react";
 
 // ---------- 类型 ----------
 export type Project = ApiResponse<typeof api, "listProjects">["projects"][number];
@@ -279,5 +279,36 @@ export function ColorSwatch({ color }: { color: string }) {
         borderColor: "var(--border)",
       }}
     />
+  );
+}
+
+export function intOr(v: string, fallback: number): number {
+  const n = Number.parseInt(v, 10);
+  return Number.isNaN(n) ? fallback : n;
+}
+
+export function Chip({ children, accent }: { children: ReactNode; accent?: boolean }) {
+  return (
+    <span
+      className="font-mono2 inline-block rounded border px-1.5 py-0.5 text-xs"
+      style={{
+        borderColor: accent ? "var(--accent-dim)" : "var(--border)",
+        color: accent ? "var(--accent)" : "var(--dim)",
+        background: "var(--surface2)",
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function ScoreDots({ label, value }: { label: string; value: number }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span style={{ color: "var(--dim)" }}>{label}</span>
+      <span className="font-mono2 font-bold" style={{ color: "var(--accent)" }}>
+        {value}/5
+      </span>
+    </span>
   );
 }
