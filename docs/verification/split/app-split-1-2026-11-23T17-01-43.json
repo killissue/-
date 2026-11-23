@@ -1,0 +1,32 @@
+﻿{
+    "label":  "app-split-1",
+    "at":  "2026-11-23T17:02:05.1061437+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  2,
+                      "seconds":  8.3
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  11.5
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  1,
+                      "seconds":  2.1
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2015799,
+                 "css_bytes":  125342,
+                 "entry_js_bytes":  572441,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  6859
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\app-split-1-2026-11-23T17-01-43.log"
+}
