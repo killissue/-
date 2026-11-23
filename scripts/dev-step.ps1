@@ -5,7 +5,14 @@
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-function Fail($m) { Write-Host "FAILED: $m" -ForegroundColor Red; exit 1 }
+function Clear-TestTemp {
+  # Remove test temp folders (work\<name>-XXXXXX) left by the test suite; keeps stage-*, applied and other files.
+  $w = Join-Path $root 'work'
+  $dirs = @(Get-ChildItem $w -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^.+-[A-Za-z0-9]{6}$' -and $_.Name -notlike 'stage-*' -and $_.Name -ne 'applied' })
+  foreach ($d in $dirs) { Remove-Item $d.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+  if ($dirs.Count) { Write-Host ("Cleaned {0} test temp folders under work\" -f $dirs.Count) }
+}
+function Fail($m) { Clear-TestTemp; Write-Host "FAILED: $m" -ForegroundColor Red; exit 1 }
 
 if (git status --porcelain) {
   Write-Host 'Uncommitted changes found; verifying and committing them first.' -ForegroundColor Yellow
@@ -45,6 +52,7 @@ foreach ($stage in $stages) {
   Move-Item $stage.FullName (Join-Path $applied ("{0}-{1}" -f $stage.Name, (Get-Date -Format 'yyyyMMdd-HHmmss')))
 }
 
+Clear-TestTemp
 Write-Host '===== Push to GitHub =====' -ForegroundColor Cyan
 git push
 if ($LASTEXITCODE -ne 0) { Fail 'push failed; the commits are saved locally, run this again later' }

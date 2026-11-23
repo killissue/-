@@ -6,7 +6,14 @@
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-function Fail($m) { Write-Host "FAILED: $m" -ForegroundColor Red; exit 1 }
+function Clear-TestTemp {
+  # Remove test temp folders (work\<name>-XXXXXX) left by the test suite; keeps stage-*, applied and other files.
+  $w = Join-Path $root 'work'
+  $dirs = @(Get-ChildItem $w -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^.+-[A-Za-z0-9]{6}$' -and $_.Name -notlike 'stage-*' -and $_.Name -ne 'applied' })
+  foreach ($d in $dirs) { Remove-Item $d.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+  if ($dirs.Count) { Write-Host ("Cleaned {0} test temp folders under work\" -f $dirs.Count) }
+}
+function Fail($m) { Clear-TestTemp; Write-Host "FAILED: $m" -ForegroundColor Red; exit 1 }
 $bun = Join-Path $root 'node_modules\bun\bin\bun.exe'
 if (-not (Test-Path $bun)) { Fail 'node_modules\bun\bin\bun.exe not found; run npm ci first' }
 
@@ -33,6 +40,7 @@ git diff --stat -- tests/fixtures | Out-Host
 Write-Host '===== [4/4] Verify, commit and push =====' -ForegroundColor Cyan
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'verify-and-commit.ps1') -Label 'contract-refresh' -Message ("test: accept current interface as baseline - regenerate action contract and order snapshots ({0} actions), clear approved additions" -f $snapshot.count) | Out-Host
 if ($LASTEXITCODE -ne 0) { git checkout -- tests/fixtures; Fail 'verification failed; fixtures restored, nothing committed' }
+Clear-TestTemp
 git push
 if ($LASTEXITCODE -ne 0) { Fail 'push failed; the commit is saved locally, run git push later' }
 git log --oneline -2
