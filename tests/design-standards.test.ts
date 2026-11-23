@@ -17,19 +17,25 @@ test("the dual pools read from standard units equal the former hard-coded regist
   const pools = poolStandards(registry);
   expect(pools.issues).toEqual([]);
   for (const pool of ["imagination", "review"] as const) {
-    expect(pools[pool].map(item => item.element)).toEqual(legacy[pool]);
+    // 迁移来的 6 + 6 条内容与顺序不变；审查池之后追加了 AI 痕迹审查组（order 7 起）
+    expect(pools[pool].slice(0, legacy[pool].length).map(item => item.element)).toEqual(legacy[pool]);
     for (const item of pools[pool]) {
       expect(item.unit_id).toBe(`standards/${pool}.${item.element.id}`);
       expect(item.content_hash).toMatch(/^[0-9a-f]{64}$/);
     }
   }
   expect(pools.imagination.every(item => item.body.class === "exploration")).toBe(true);
-  const classes = Object.fromEntries(pools.review.map(item => [item.element.id, [item.body.class, item.body.baseline_type ?? ""]]));
+  const classes = Object.fromEntries(pools.review.slice(0, legacy.review.length).map(item => [item.element.id, [item.body.class, item.body.baseline_type ?? ""]]));
   expect(classes).toEqual({
     constraints: ["baseline", "engineering"], legibility: ["baseline", "design-default"], continuity: ["baseline", "design-default"],
     "motion-quality": ["goal", ""], audio: ["goal", ""], deliverable: ["baseline", "engineering"],
   });
   for (const item of [...pools.imagination, ...pools.review]) expect(item.body.applies_when.length).toBeGreaterThan(0);
+  const added = Object.fromEntries(pools.review.slice(legacy.review.length).map(item => [item.element.id, item.body.class]));
+  expect(added).toEqual({
+    "tell-fade-all": "reflex", "tell-slow-push": "reflex", "tell-text-pop": "reflex", "tell-end-card": "reflex", "tell-glow-fill": "reflex",
+    "tell-one-word": "reflex", "no-invented-facts": "baseline", "finish-detail": "finish",
+  });
 });
 
 test("activations keep registry_version 2, explain why each element applies and skip deprecated standards", () => {
@@ -61,6 +67,9 @@ test("standard manifests validate class, baseline type, override policy and trig
   expect(broken({ class: "goal" })).toContain("只有底线标准");
   expect(broken({ override_policy: "explainable" })).toContain("工程硬约束不允许例外");
   expect(broken({}, { triggers: [] })).toContain("需要触发词");
+  expect(broken({ class: "reflex", baseline_type: undefined, override_policy: "none" })).toContain("惯性标准有理由就可以推翻");
+  expect(broken({ class: "finish", baseline_type: undefined, override_policy: "explainable", severity: "medium" })).toContain("收尾检查只提示不拦截");
+  expect(unitManifestSchema.safeParse({ ...base, body: { ...base.body, class: "reflex", baseline_type: undefined, override_policy: "explainable", severity: "medium" } }).success).toBe(true);
   expect(unitManifestSchema.safeParse({ ...base, body: undefined }).success).toBe(false);
 });
 
@@ -68,7 +77,7 @@ test("standards are listed and described through the design unit actions", async
   const app = await createApplication(root, mkdtempSync(resolve(root, "work/standards-")), false);
   try {
     const list = (await app.call("listDesignUnits", { kind: "standard", limit: 50 })).data as { total: number; units: { id: string; kind: string }[] };
-    expect(list.total).toBe(12);
+    expect(list.total).toBe(20);
     expect(list.units.every(unit => unit.kind === "standard")).toBe(true);
     const unit = (await app.call("getDesignUnit", { id: "standards/review.constraints" })).data as { unit: { body: Record<string, unknown>; triggers: string[] } };
     expect(unit.unit.body).toMatchObject({ class: "baseline", baseline_type: "engineering", override_policy: "none", pool: { kind: "review", element_id: "constraints" } });

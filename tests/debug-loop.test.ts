@@ -87,7 +87,7 @@ test("the production loop blocks unverified units, keeps baseline checks, shows 
   expect(current.mode).toBe("debug");
   expect(current.units.usable).toContainEqual(expect.objectContaining({ id: "algorithms/music-beats", note: "未验证，使用时标注风险" }));
   expect(current.baseline_checks.map(item => item.unit_id)).toEqual([
-    "standards/review.constraints", "standards/review.continuity", "standards/review.deliverable", "standards/review.legibility",
+    "standards/review.constraints", "standards/review.continuity", "standards/review.deliverable", "standards/review.legibility", "standards/review.no-invented-facts",
   ]);
   expect(current.changed_scenes).toEqual([]);
   await app.call("upsertScene", { project_id: projectId, title: "片头", slug: "intro", dur_frames: 90, intent: "节拍落点", style: "", camera: "", motion: "",

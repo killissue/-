@@ -36,7 +36,9 @@ export const sourceSchema = z.object({
 // - goal 目标：按任务意图检查的具体关系；
 // - exploration 探索：发现设计机会，默认不自动覆盖现有作品。
 // 触发词写在单元的 triggers；pool 表示由想象池或审查池按触发词召回（element_id 为召回记录里的要素 id，order 决定同分时的顺序）。
-export const standardClassSchema = z.enum(["baseline", "goal", "exploration"]);
+// reflex 惯性：模型容易落入的默认套路（借鉴 Nutlope/hallmark 的 Reflex gates），有理由就可以推翻，但必须留记录；
+// finish 收尾：工艺细节，只提示，从不阻止交付。
+export const standardClassSchema = z.enum(["baseline", "goal", "exploration", "reflex", "finish"]);
 export const standardBodySchema = z.object({
   class: standardClassSchema,
   baseline_type: z.enum(["engineering", "design-default"]).optional(),
@@ -56,8 +58,10 @@ export const standardBodySchema = z.object({
   if (body.class === "baseline" && !body.baseline_type) ctx.addIssue({ code: "custom", path: ["baseline_type"], message: "底线标准需要写明 engineering 或 design-default" });
   if (body.class !== "baseline" && body.baseline_type) ctx.addIssue({ code: "custom", path: ["baseline_type"], message: "只有底线标准才有 baseline_type" });
   if (body.baseline_type === "engineering" && body.override_policy !== "none") ctx.addIssue({ code: "custom", path: ["override_policy"], message: "工程硬约束不允许例外（override_policy 应为 none）" });
+  if (body.class === "reflex" && body.override_policy === "none") ctx.addIssue({ code: "custom", path: ["override_policy"], message: "惯性标准有理由就可以推翻（override_policy 不能为 none）" });
+  if (body.class === "finish" && (body.severity !== "low" || body.override_policy === "none")) ctx.addIssue({ code: "custom", path: ["severity"], message: "收尾检查只提示不拦截（severity 应为 low，且可推翻）" });
 });
-export const standardClassLabels = { baseline: "底线标准", goal: "目标标准", exploration: "探索标准" } as const;
+export const standardClassLabels = { baseline: "底线标准", goal: "目标标准", exploration: "探索标准", reflex: "惯性标准", finish: "收尾检查" } as const;
 export type StandardBody = z.output<typeof standardBodySchema>;
 
 // 状态流转（综合体第 3 期，路线图 §4 决策 1）：candidate → verified 需要已验收的交付批次作证据；

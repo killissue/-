@@ -1,0 +1,53 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.no-invented-facts",
+  "kind": "standard",
+  "name": "不编造事实和数字",
+  "version": "1.0.0",
+  "description": "底线标准，由审查池召回。AI 痕迹审查组：借鉴 Nutlope/hallmark（MIT）把“看起来像机器做的”套路写成可检查的清单，按动效和视频改写。",
+  "source": {
+    "origin": "director-desk",
+    "url": "https://github.com/Nutlope/hallmark",
+    "license": "自制（思路借鉴 MIT 项目）",
+    "attribution": "导演台本地；思路来自 Nutlope/hallmark"
+  },
+  "tags": [
+    "底线标准",
+    "审查池",
+    "AI 痕迹"
+  ],
+  "triggers": [
+    "数据",
+    "数字",
+    "统计",
+    "客户",
+    "用户评价",
+    "引用",
+    "奖项"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "baseline",
+    "baseline_type": "engineering",
+    "question": "画面里的数字、统计、客户名、评价、引用和奖项是不是都来自用户提供的资料？凡是没有来源的，列出位置并去掉或换成占位标记。",
+    "applies_when": [
+      "画面出现事实、数字、客户或引用"
+    ],
+    "evidence": [
+      "batch-frame",
+      "frozen-constraints"
+    ],
+    "failure": "出现了用户没有提供、无法核实的数字或事实",
+    "severity": "high",
+    "override_policy": "none",
+    "suggested_actions": [
+      "remove-claim",
+      "ask-for-source"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "no-invented-facts",
+      "order": 13
+    }
+  }
+}

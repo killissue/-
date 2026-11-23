@@ -32,6 +32,9 @@ function ExecutionPlan({ run }: { run: Run }) {
         {plan.units.blocked.length ? <p>拦下：{plan.units.blocked.map(unit => `${unit.id}@${unit.version}（${unit.reason}）`).join("、")}</p> : null}
         {plan.review_pending.length ? <p>待复核：{plan.review_pending.map(item => `${item.unit_id}（案件 ${item.case_ids.map(id => `#${id}`).join("、")}）`).join("、")}</p> : null}
         <p>不可省略的底线检查：{plan.baseline_checks.map(check => check.title).join("、") || "无"}；任务包检查 {plan.run_checks} 条</p>
+        {plan.reflex_checks.length ? <p>惯性标准（AI 痕迹，有理由可推翻）：{plan.reflex_checks.map(check => check.overridden ? `${check.title}（已推翻）` : check.title).join("、")}</p> : null}
+        {plan.finish_checks.length ? <p>收尾检查（只提示）：{plan.finish_checks.map(check => check.title).join("、")}</p> : null}
+        {plan.overrides.length ? <ul>{plan.overrides.map(item => <li key={item.at + item.unit_id}>推翻 {item.unit_id}{item.step_key ? `（${item.step_key}）` : ""} · {item.by === "user" ? "用户" : "AI"}：{item.reason}</li>)}</ul> : null}
         {plan.changed_scenes.length ? <p>与当前规划相比：{plan.changed_scenes.map(scene => `${scene.id}（${({ added: "新增", changed: "改动", removed: "删除" } as const)[scene.kind]}）`).join("、")}</p> : null}
         {plan.steps.filter(step => step.consecutive_failures > 0).map(step => <p key={step.step_key}>{step.title}：连续失败 {step.consecutive_failures} 次，剩余自动重试 {step.retries_left} 次{step.escalate ? "，需要升级" : ""}</p>)}
       </div>

@@ -29,7 +29,7 @@ export async function loadRecord(ctx: Ctx, run: RunRow): Promise<{ record: RunMo
   const now = new Date(run.createdAt).toISOString();
   return {
     stored: false,
-    record: { run_id: run.id, project_id: run.projectId, mode: DEFAULT_RUN_MODE, policy: DEFAULT_RUN_POLICIES[DEFAULT_RUN_MODE], checkpoints: [], switches: [], attempts: [], created_at: now, updated_at: now },
+    record: { run_id: run.id, project_id: run.projectId, mode: DEFAULT_RUN_MODE, policy: DEFAULT_RUN_POLICIES[DEFAULT_RUN_MODE], checkpoints: [], switches: [], attempts: [], overrides: [], created_at: now, updated_at: now },
   };
 }
 

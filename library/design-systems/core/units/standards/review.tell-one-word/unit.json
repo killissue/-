@@ -1,0 +1,47 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.tell-one-word",
+  "kind": "standard",
+  "name": "标题只给一个词上色",
+  "version": "1.0.0",
+  "description": "惯性标准，由审查池召回。AI 痕迹审查组：借鉴 Nutlope/hallmark（MIT）把“看起来像机器做的”套路写成可检查的清单，按动效和视频改写。",
+  "source": {
+    "origin": "director-desk",
+    "url": "https://github.com/Nutlope/hallmark",
+    "license": "自制（思路借鉴 MIT 项目）",
+    "attribution": "导演台本地；思路来自 Nutlope/hallmark"
+  },
+  "tags": [
+    "惯性标准",
+    "审查池",
+    "AI 痕迹"
+  ],
+  "triggers": [
+    "高亮",
+    "关键词上色",
+    "强调色",
+    "一个词上色"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "reflex",
+    "question": "标题是不是习惯性地只把一个词换成强调色？说明被强调的词是否真的是观众最该记住的，否则去掉或换一种强调方式。（惯性门槛：有理由可以保留，但要记录理由）",
+    "applies_when": [
+      "画面有带强调的标题"
+    ],
+    "evidence": [
+      "batch-frame"
+    ],
+    "failure": "标题里机械地给一个词上强调色",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "drop-highlight"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "tell-one-word",
+      "order": 12
+    }
+  }
+}

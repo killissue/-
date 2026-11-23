@@ -1,0 +1,49 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.tell-text-pop",
+  "kind": "standard",
+  "name": "文字一律同一种弹出",
+  "version": "1.0.0",
+  "description": "惯性标准，由审查池召回。AI 痕迹审查组：借鉴 Nutlope/hallmark（MIT）把“看起来像机器做的”套路写成可检查的清单，按动效和视频改写。",
+  "source": {
+    "origin": "director-desk",
+    "url": "https://github.com/Nutlope/hallmark",
+    "license": "自制（思路借鉴 MIT 项目）",
+    "attribution": "导演台本地；思路来自 Nutlope/hallmark"
+  },
+  "tags": [
+    "惯性标准",
+    "审查池",
+    "AI 痕迹"
+  ],
+  "triggers": [
+    "文字弹出",
+    "文字动画",
+    "逐字",
+    "打字机",
+    "标题动画"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "reflex",
+    "question": "所有标题和文字是不是都用同一种弹出、逐字或打字机效果？说明哪些文字其实应该直接出现，哪些值得单独设计。（惯性门槛：有理由可以保留，但要记录理由）",
+    "applies_when": [
+      "画面里有标题或说明文字动画"
+    ],
+    "evidence": [
+      "batch-frame",
+      "timeline"
+    ],
+    "failure": "不同层级的文字用同一种出现动画",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "vary-type-motion"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "tell-text-pop",
+      "order": 9
+    }
+  }
+}

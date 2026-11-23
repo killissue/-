@@ -29,7 +29,7 @@ import { designLibraryActions } from "./design-library";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
-import { debugLoopActions } from "./debug-loop";
+import { debugLoopActions, standardOverrideActions } from "./debug-loop";
 import { capabilityIntakeActions } from "./capability-intake";
 import { designAdminActions } from "./design-admin";
 
@@ -70,6 +70,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   capabilityIntake: capabilityIntakeActions,
   unitVersions: unitVersionActions,
   designAdmin: designAdminActions,
+  standardOverrides: standardOverrideActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -152,6 +153,10 @@ const actionsImpl = {
   // ----- 设计系统管理界面（综合体第 5 期） -----
 
   ...designAdminActions,
+
+  // ----- 判断标准推翻记录 -----
+
+  ...standardOverrideActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

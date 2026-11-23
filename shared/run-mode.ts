@@ -94,6 +94,18 @@ export function attemptState(attempts: RunAttempt[], stepKey: string, maxRetries
   return { consecutive_failures: failures, retries_left: Math.max(0, maxRetries + 1 - failures), escalate: failures > maxRetries };
 }
 
+// 推翻记录：惯性标准、可例外的底线、收尾检查在本执行单里有理由不照做时留下的记录（工程硬约束不能推翻）。
+export const standardOverrideSchema = z.object({
+  at,
+  unit_id: text(200),
+  system_id: text(80),
+  class: z.string().max(40),
+  step_key: z.string().max(64).nullable(),
+  reason: text(1000),
+  by: z.enum(["user", "ai"]),
+});
+export type StandardOverride = z.infer<typeof standardOverrideSchema>;
+
 export const runModeRecordSchema = z.object({
   run_id: positive,
   project_id: positive,
@@ -102,6 +114,7 @@ export const runModeRecordSchema = z.object({
   checkpoints: z.array(checkpointSchema).max(200),
   switches: z.array(modeSwitchSchema).max(200),
   attempts: z.array(runAttemptSchema).max(500).default([]),
+  overrides: z.array(standardOverrideSchema).max(200).default([]),
   created_at: at,
   updated_at: at,
 });

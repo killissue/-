@@ -3,10 +3,10 @@
 // - 极速闭环：按执行策略给出可用与被拦下的单元、不可省略的底线检查、增量范围；记录尝试，连续失败时升级。
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { standardBodySchema } from "../../../shared/design-unit";
-import { attemptState, runModeLabels, runModeSchema, runPolicySchema } from "../../../shared/run-mode";
+import { attemptState, runModeLabels, runModeSchema, runPolicySchema, standardOverrideSchema } from "../../../shared/run-mode";
 import { audited, BusinessError } from "./lib/audit";
 import { compareSnapshot, readChangeSnapshot, restoreSnapshot } from "./lib/change-snapshot";
-import { loadDesignUnits } from "./lib/design-unit-lookup";
+import { findDesignUnit, loadDesignUnits } from "./lib/design-unit-lookup";
 import { stableStringify } from "./lib/hash";
 import { asRecord } from "./lib/parse";
 import { getRunRow, runPurpose } from "./lib/run";
@@ -102,6 +102,10 @@ export const debugLoopActions = {
       }),
       review_pending: z.array(z.object({ unit_id: z.string(), system_id: z.string(), case_ids: z.array(positive) })),
       baseline_checks: z.array(z.object({ unit_id: z.string(), title: z.string(), question: z.string(), baseline_type: z.string(), override_policy: z.string() })),
+      // 惯性标准（可推翻但要留记录）与收尾检查（只提示），以及本执行单已有的推翻记录
+      reflex_checks: z.array(z.object({ unit_id: z.string(), title: z.string(), question: z.string(), overridden: z.boolean() })),
+      finish_checks: z.array(z.object({ unit_id: z.string(), title: z.string(), question: z.string() })),
+      overrides: z.array(standardOverrideSchema),
       run_checks: z.number().int().nonnegative(),
       changed_scenes: z.array(z.object({ id: z.string(), kind: z.enum(["added", "changed", "removed"]) })),
       steps: z.array(z.object({ step_key: z.string(), title: z.string(), status: z.string(), consecutive_failures: z.number().int(), retries_left: z.number().int(), escalate: z.boolean() })),
@@ -142,6 +146,13 @@ export const debugLoopActions = {
       });
       const systems = new Set(layers.length ? layers : ["core"]);
       const { units } = await loadDesignUnits(ctx);
+      const standardsInStack = units.filter(unit => unit.kind === "standard" && unit.status !== "deprecated" && systems.has(unit.system_id))
+        .flatMap(unit => { const body = standardBodySchema.safeParse(unit.body); return body.success ? [{ unit, body: body.data }] : []; })
+        .sort((a, b) => a.unit.id.localeCompare(b.unit.id));
+      const overriddenIds = new Set(record.overrides.map(item => item.unit_id));
+      const reflex = standardsInStack.filter(item => item.body.class === "reflex")
+        .map(item => ({ unit_id: item.unit.id, title: item.unit.name, question: item.body.question, overridden: overriddenIds.has(item.unit.id) }));
+      const finish = standardsInStack.filter(item => item.body.class === "finish").map(item => ({ unit_id: item.unit.id, title: item.unit.name, question: item.body.question }));
       const baseline = units.flatMap(unit => {
         if (unit.kind !== "standard" || unit.status === "deprecated" || !systems.has(unit.system_id)) return [];
         const body = standardBodySchema.safeParse(unit.body);
@@ -177,6 +188,7 @@ export const debugLoopActions = {
         : `小目标 ${escalated.join("、")} 失败：先用受控修改的对照定位原因，必要时回退`);
       return {
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
+        reflex_checks: reflex, finish_checks: finish, overrides: record.overrides,
         run_checks: list(pack?.["checks"]).length, changed_scenes: changedScenes, steps, notes,
       };
     },
@@ -208,6 +220,40 @@ export const debugLoopActions = {
           : "调试模式不自动重试：用受控修改的对照定位原因，必要时回退后再试";
         return { ...state, suggestion };
       }, result => ({ detail: `${args.step_key} · ${args.result}${result.escalate ? " · 需要升级" : ""}` }));
+    },
+  }),
+} satisfies ActionsModule;
+
+// 判断标准的推翻记录（惯性标准与 AI 痕迹审查）。单独成组，排在动作表末尾。
+export const standardOverrideActions = {
+  recordStandardOverride: defineAction({
+    description: "在本执行单里有理由不照某条判断标准做时留下推翻记录：惯性标准（reflex，模型容易落入的默认套路）和收尾检查（finish）写明理由即可推翻；可例外的设计默认底线（override_policy explainable）同样可以；要求用户同意的标准（user-approved）只能由用户推翻（by user）；工程硬约束（override_policy none）不能推翻。记录随执行模式一起保存，执行计划里会标出已推翻的惯性标准。",
+    request: z.object({
+      run_id: positive, unit_id: z.string().trim().min(1).max(200), system_id: z.string().trim().min(1).max(80).optional(),
+      step_key: z.string().trim().min(1).max(64).optional(), reason: z.string().trim().min(1).max(1000), by: z.enum(["user", "ai"]).default("ai"),
+    }),
+    response: z.object({ override: standardOverrideSchema, total: z.number().int() }),
+    async handler(ctx, args) {
+      return audited(ctx, { module: "runmode", action: "推翻判断标准", targetType: "run", targetId: args.run_id }, async () => {
+        const run = await getRunRow(ctx, args.run_id);
+        if (run.status === "done" || run.status === "failed") throw new BusinessError(`执行单已${run.status === "done" ? "完成" : "失败"}，不能再记录推翻`);
+        if (args.step_key && !parseRunSteps(run.stepsJson).some(step => step.key === args.step_key)) throw new BusinessError(`执行单没有小目标「${args.step_key}」`);
+        const unit = await findDesignUnit(ctx, args.unit_id, args.system_id);
+        if (unit.kind !== "standard") throw new BusinessError(`单元「${unit.id}」不是判断标准`);
+        const body = standardBodySchema.safeParse(unit.body);
+        if (!body.success) throw new BusinessError(`判断标准「${unit.id}」格式无效`);
+        if (body.data.override_policy === "none") throw new BusinessError(`「${unit.name}」是工程硬约束，不能推翻`);
+        if (body.data.override_policy === "user-approved" && args.by !== "user") throw new BusinessError(`「${unit.name}」需要用户同意才能推翻`);
+        const { record, stored } = await loadRecord(ctx, run);
+        const previous = record.updated_at;
+        const at = nextTimestamp(previous);
+        const override = { at, unit_id: unit.id, system_id: unit.system_id, class: body.data.class, step_key: args.step_key ?? null, reason: args.reason, by: args.by };
+        record.overrides = [...record.overrides, override].slice(-200);
+        record.updated_at = at;
+        await saveRecord(ctx, record, stored, previous);
+        ctx.invalidateQueries(["run-mode", "runs", "logs"]);
+        return { override, total: record.overrides.length };
+      }, result => ({ detail: `${result.override.unit_id}（${result.override.class}）· ${args.reason.slice(0, 80)}` }));
     },
   }),
 } satisfies ActionsModule;

@@ -1,0 +1,48 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.tell-end-card",
+  "kind": "standard",
+  "name": "结尾一律标志定格",
+  "version": "1.0.0",
+  "description": "惯性标准，由审查池召回。AI 痕迹审查组：借鉴 Nutlope/hallmark（MIT）把“看起来像机器做的”套路写成可检查的清单，按动效和视频改写。",
+  "source": {
+    "origin": "director-desk",
+    "url": "https://github.com/Nutlope/hallmark",
+    "license": "自制（思路借鉴 MIT 项目）",
+    "attribution": "导演台本地；思路来自 Nutlope/hallmark"
+  },
+  "tags": [
+    "惯性标准",
+    "审查池",
+    "AI 痕迹"
+  ],
+  "triggers": [
+    "结尾",
+    "片尾",
+    "logo",
+    "定格",
+    "口号"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "reflex",
+    "question": "结尾是不是不管内容都落在“标志定格加口号”？对照作品目的，说明结尾应该让观众记住或去做什么。（惯性门槛：有理由可以保留，但要记录理由）",
+    "applies_when": [
+      "作品有结尾或片尾"
+    ],
+    "evidence": [
+      "batch-frame"
+    ],
+    "failure": "结尾套用标志定格加口号，和作品目的无关",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "rethink-ending"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "tell-end-card",
+      "order": 10
+    }
+  }
+}

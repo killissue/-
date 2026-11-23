@@ -1,0 +1,48 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.finish-detail",
+  "kind": "standard",
+  "name": "收尾细节",
+  "version": "1.0.0",
+  "description": "收尾检查，由审查池召回。AI 痕迹审查组：借鉴 Nutlope/hallmark（MIT）把“看起来像机器做的”套路写成可检查的清单，按动效和视频改写。",
+  "source": {
+    "origin": "director-desk",
+    "url": "https://github.com/Nutlope/hallmark",
+    "license": "自制（思路借鉴 MIT 项目）",
+    "attribution": "导演台本地；思路来自 Nutlope/hallmark"
+  },
+  "tags": [
+    "收尾检查",
+    "审查池",
+    "AI 痕迹"
+  ],
+  "triggers": [
+    "收尾",
+    "细节打磨",
+    "字距",
+    "光学对齐",
+    "阴影一致"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "finish",
+    "question": "字距、光学对齐、阴影方向和圆角是否一致？这些只作提示，不阻止交付；列出值得顺手修的地方。",
+    "applies_when": [
+      "作品进入交付前的打磨"
+    ],
+    "evidence": [
+      "batch-frame"
+    ],
+    "failure": "字距、对齐、阴影或圆角有细小不一致",
+    "severity": "low",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "polish-details"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "finish-detail",
+      "order": 14
+    }
+  }
+}

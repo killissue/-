@@ -1,0 +1,49 @@
+{
+  "schema": "director-unit/v1",
+  "id": "standards/review.tell-glow-fill",
+  "kind": "standard",
+  "name": "用光晕渐变粒子填画面",
+  "version": "1.0.0",
+  "description": "惯性标准，由审查池召回。AI 痕迹审查组：借鉴 Nutlope/hallmark（MIT）把“看起来像机器做的”套路写成可检查的清单，按动效和视频改写。",
+  "source": {
+    "origin": "director-desk",
+    "url": "https://github.com/Nutlope/hallmark",
+    "license": "自制（思路借鉴 MIT 项目）",
+    "attribution": "导演台本地；思路来自 Nutlope/hallmark"
+  },
+  "tags": [
+    "惯性标准",
+    "审查池",
+    "AI 痕迹"
+  ],
+  "triggers": [
+    "渐变",
+    "光晕",
+    "粒子",
+    "霓虹",
+    "发光"
+  ],
+  "status": "candidate",
+  "body": {
+    "class": "reflex",
+    "question": "背景或空白处是不是靠光晕、渐变、粒子、霓虹来填满？指出没有表达作用的装饰，说明去掉后画面是否更清楚。（惯性门槛：有理由可以保留，但要记录理由）",
+    "applies_when": [
+      "画面使用装饰性背景或特效"
+    ],
+    "evidence": [
+      "batch-frame"
+    ],
+    "failure": "装饰性的光晕、渐变或粒子没有表达作用，只是填充画面",
+    "severity": "medium",
+    "override_policy": "explainable",
+    "suggested_actions": [
+      "remove-decoration",
+      "simplify-background"
+    ],
+    "pool": {
+      "kind": "review",
+      "element_id": "tell-glow-fill",
+      "order": 11
+    }
+  }
+}
