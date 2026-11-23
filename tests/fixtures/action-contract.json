@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 145,
+  "count": 154,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -17,6 +17,7 @@
     "clearLogs",
     "collectReviewMedia",
     "collectSketchShapes",
+    "compareChange",
     "completeRun",
     "confirmIntentContract",
     "createAnnotation",
@@ -66,6 +67,7 @@
     "getReviewCase",
     "getReviewInbox",
     "getRunBrief",
+    "getRunExecutionPlan",
     "getRunMode",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
@@ -76,6 +78,7 @@
     "listAnnotationTags",
     "listAnnotations",
     "listCapabilities",
+    "listCapabilityProposals",
     "listChangeRequests",
     "listCollections",
     "listColorSchemes",
@@ -97,11 +100,13 @@
     "listRuns",
     "listScenes",
     "listSketchRenders",
+    "listUnitVersions",
     "openReviewCase",
     "planChange",
     "planRunSteps",
     "previewDesignStack",
     "probeCollectionMotion",
+    "proposeCapability",
     "proposeUnitRevision",
     "queueSketchRender",
     "recommendGuides",
@@ -109,6 +114,7 @@
     "recordChangeResult",
     "recordLciEvents",
     "recordReviewFinding",
+    "recordRunAttempt",
     "recordRunCheckpoint",
     "recordRunDecision",
     "recordRunPoolResult",
@@ -116,10 +122,13 @@
     "removeComparisonScene",
     "removeUnit",
     "resetPreferences",
+    "resolveCapabilityProposal",
     "resolveChangeRequest",
     "resolveMoment",
     "resolveReviewCase",
     "restoreVersion",
+    "revertChange",
+    "rollbackUnit",
     "saveDesignResource",
     "saveVersion",
     "searchLessons",
@@ -223,6 +232,11 @@
       "description": "df60de2a9e2fd693",
       "request": "46f57e185c59b60e",
       "response": "604dbe3369dfb301"
+    },
+    "compareChange": {
+      "description": "274f0d442d5502a8",
+      "request": "ae6b0578397900d4",
+      "response": "386de15d2ad25b3d"
     },
     "completeRun": {
       "description": "37fc1ae16539ebf7",
@@ -442,7 +456,7 @@
     "getProjectDesignStack": {
       "description": "0bfebd6f4273c66c",
       "request": "2f136986a4647305",
-      "response": "51b3f50de063bc99"
+      "response": "040190a673f61fbb"
     },
     "getProjectTextReview": {
       "description": "fb316b490a2c7c80",
@@ -469,10 +483,15 @@
       "request": "c3b1e6e4ff4d373f",
       "response": "9165befd2ec4f7bd"
     },
+    "getRunExecutionPlan": {
+      "description": "4a08c835e2f6c78d",
+      "request": "16c297011dc0cefa",
+      "response": "ad76931a0b012674"
+    },
     "getRunMode": {
       "description": "4be92abc26cb9992",
       "request": "16c297011dc0cefa",
-      "response": "34edff744491839c"
+      "response": "c6402932c80544ed"
     },
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
@@ -518,6 +537,11 @@
       "description": "4dccf9ff31b17ed6",
       "request": "e245edc35e710616",
       "response": "fbac23e72e3979c3"
+    },
+    "listCapabilityProposals": {
+      "description": "f8136b2b1e1d1502",
+      "request": "8447eca8a2213996",
+      "response": "ef71f1e3c35345bd"
     },
     "listChangeRequests": {
       "description": "744a3704ab1784e8",
@@ -624,6 +648,11 @@
       "request": "749daaec10db2613",
       "response": "ba3ce8a278cc7425"
     },
+    "listUnitVersions": {
+      "description": "02374ddfa8302254",
+      "request": "904eabaa5d4d761a",
+      "response": "c2c5e930f9cbf30b"
+    },
     "openReviewCase": {
       "description": "179111c5ed61abe1",
       "request": "174c3e4e3c98ffcd",
@@ -641,13 +670,18 @@
     },
     "previewDesignStack": {
       "description": "e07fbf95e76dea37",
-      "request": "85829003f68bee6d",
-      "response": "5faa2f7f53a8aa41"
+      "request": "09447fc3f5bf089f",
+      "response": "9f31cba7dc68e834"
     },
     "probeCollectionMotion": {
       "description": "d0569262dab39fdd",
       "request": "58e750e168096864",
       "response": "9ca678475a9effed"
+    },
+    "proposeCapability": {
+      "description": "57980e22557113ec",
+      "request": "cfd95cbc4ad8ead0",
+      "response": "a0afa42602e3c25c"
     },
     "proposeUnitRevision": {
       "description": "18907120e58e872e",
@@ -684,6 +718,11 @@
       "request": "642f55ff875687a6",
       "response": "dc75d981d29df91c"
     },
+    "recordRunAttempt": {
+      "description": "ca13dbd619039fbb",
+      "request": "7b0c5ab80a7cf0c1",
+      "response": "2c78e36740dcd6a2"
+    },
     "recordRunCheckpoint": {
       "description": "321beea354db3721",
       "request": "127d73fc56e3223c",
@@ -719,6 +758,11 @@
       "request": "b5ceb7c3c697ea95",
       "response": "ca1a1b3ab66ccdea"
     },
+    "resolveCapabilityProposal": {
+      "description": "d9b04c9c365c575e",
+      "request": "2bc83824cd04f906",
+      "response": "a2132377d529690a"
+    },
     "resolveChangeRequest": {
       "description": "e321842392fed4ec",
       "request": "378322d8035f6ae6",
@@ -738,6 +782,16 @@
       "description": "4fd911fbc4fa0e21",
       "request": "a5b3517bfaa355c9",
       "response": "2b58e6140f60e8f3"
+    },
+    "revertChange": {
+      "description": "62ebaff86858539c",
+      "request": "f37ad1994226d5cd",
+      "response": "54417e77a29a1df2"
+    },
+    "rollbackUnit": {
+      "description": "1f7adb84c8ee6a4d",
+      "request": "b27036274fbbc955",
+      "response": "6b6af09266f496e3"
     },
     "saveDesignResource": {
       "description": "e63bd533d3aca0b4",
@@ -781,7 +835,7 @@
     },
     "setProjectDesignStack": {
       "description": "8a671503d252f831",
-      "request": "337bda2e67208e44",
+      "request": "3aae39c71ae1ebb6",
       "response": "d9ff7ead3a21a465"
     },
     "setProjectDesignSystem": {
@@ -850,7 +904,7 @@
       "response": "78e275c80b9ea623"
     },
     "updateUnit": {
-      "description": "5cacd47334c8e5b4",
+      "description": "703744078ff14637",
       "request": "8cb5f03da55d74fb",
       "response": "37cf91359612dabd"
     },
@@ -875,5 +929,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-23T11:16:07.153Z"
+  "recorded_at": "2026-11-23T11:40:15.236Z"
 }
