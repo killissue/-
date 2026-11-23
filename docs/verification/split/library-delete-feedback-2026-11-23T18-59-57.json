@@ -1,0 +1,32 @@
+﻿{
+    "label":  "library-delete-feedback",
+    "at":  "2026-11-23T19:00:28.9532417+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  12.1
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  14.9
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.9
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2039774,
+                 "css_bytes":  125699,
+                 "entry_js_bytes":  589696,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  251
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\library-delete-feedback-2026-11-23T18-59-57.log"
+}

@@ -82,10 +82,12 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
         </div>
         <div className="motion-resource-links" role="group" aria-label="管理资料">
           <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
-          {deleting ? null : <button type="button" className="app-button" disabled={remove.isPending} onClick={() => { remove.reset(); setDeleting(true); }}>{remove.isPending ? "正在删除…" : "删除"}</button>}
+          {deleting || remove.isSuccess ? null : <button type="button" className="app-button" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
         </div>
-        {deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
+        {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{remove.data.removed_files.length ? "，同时删除了 " + remove.data.removed_files.length + " 个本地文件" : ""}，列表正在刷新。</p>
+          : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
           <p className="motion-resource-meta">删除资料「{entry.title}」？{upstream ? "这会直接修改上游 OpenMotion 目录。" : ""}</p>
+          {remove.isPending ? <span className="motion-resource-meta" role="status">正在删除…</span> : null}
           {hasFiles ? <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button> : null}
           <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(false)}>{hasFiles ? "只从目录移除，保留文件" : "确认删除"}</button>
           <button type="button" className="app-button" disabled={remove.isPending} onClick={() => setDeleting(false)}>取消</button>
