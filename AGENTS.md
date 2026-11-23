@@ -95,3 +95,7 @@
 - 单元的每次修改都会把旧版本存为历史版本（`listUnitVersions`）。项目要固定用某个已验收的旧版本时，在设计系统栈的 `pins.versions` 里指定；回退单元用 `rollbackUnit`，需用户同意。
 - 复用单元时以任务包 `designStack.selected_units` 冻结的版本为准；单元 `body.provenance` 记着它来自哪条建议、哪张执行单和哪些批次。
 - 升级单元前可用 `getDesignUnitUsage` 查看哪些执行单冻结了它、哪些批次已验收，作为 `setUnitStatus` 的证据；修改单元前用 `getUnitManifest` 取原始清单和 `expected_hash`。
+
+## 迁移文件
+
+- 已发布的迁移（`drizzle/*.sql`）不要再修改；需要改表结构就新增一个编号更大的迁移，并把文件名和 SHA-256（按 LF 换行计算）追加到 `tests/fixtures/migration-hashes.json`。

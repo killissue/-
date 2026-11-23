@@ -67,7 +67,21 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     return { data, invalidated, ...(invalidationKeys ? { invalidation_keys:invalidationKeys } : {}) };
   }
 
+  // 能力对账（把原执行环境的能力记录改成本机口径）只在导入数据后，或本机还没对账过时运行一次；
+  // 对账过的数据目录留下 capabilities-reconciled.json，之后启动不再查询能力表。
+  const reconciledMarker = resolve(dataDirectory, "capabilities-reconciled.json");
+  const RECONCILE_VERSION = 1;
+  function reconciledAlready(): boolean {
+    try { return (JSON.parse(readFileSync(reconciledMarker, "utf8")) as { version?: number }).version === RECONCILE_VERSION; }
+    catch { return false; }
+  }
+
   async function reconcileLocalCapabilities() {
+    await reconcileCapabilityRecords();
+    writeFileSync(reconciledMarker, JSON.stringify({ version: RECONCILE_VERSION, reconciled_at: new Date().toISOString() }, null, 2));
+  }
+
+  async function reconcileCapabilityRecords() {
     const current = (await execute("listCapabilities", {})).data as z.output<typeof Actions.listCapabilities.response>;
     const mark = "【Codex 本地部署】";
     const pending = current.capabilities.filter(c => c.slug === materialColorIntegration.slug
@@ -126,7 +140,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     else await call("seedPresets", {});
     writeFileSync(restoredMarker, JSON.stringify({ initialized_at: new Date().toISOString(), imported_from: importFile ?? "presets" }, null, 2));
   }
-  if (restore) await reconcileLocalCapabilities();
+  if (restore && !reconciledAlready()) await reconcileLocalCapabilities();
 
   function backup() {
     const backupDirectory = resolve(dataDirectory, "backups");

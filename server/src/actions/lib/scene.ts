@@ -3,8 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import { findGuide } from "../../guides";
 import * as schema from "../../schema";
-import { asRecord, parseJsonArray, parseStringArray } from "./parse";
-import { parseGuideIds } from "./project";
+import { asRecord, parseGuideIds, parseJsonArray } from "./parse";
 
 export const staggerSchema = z.object({
   by: z.enum(["word", "char", "line", "item"]),
@@ -389,13 +388,6 @@ export function computeSceneEvents(
 }
 
 /** 解析项目 formats_json；旧数据/坏数据回退默认 [wide, vertical] */
-export function parseFormats(raw: string): string[] {
-  const arr = parseStringArray(raw).filter((s) =>
-    /^[A-Za-z][A-Za-z0-9_-]*$/.test(s),
-  );
-  const uniq = [...new Set(arr)];
-  return uniq.length > 0 ? uniq : ["wide", "vertical"];
-}
 
 // 场景的地址清单：场景本身、场景属性、每层的 <scene>.<layer> 与 .at / .in / .out
 export function sceneAddresses(slug: string, layers: LayerData[]): string[] {
@@ -864,3 +856,6 @@ export async function ensureSceneSlugs(ctx: Ctx, projectId: number) {
   }
   return rows;
 }
+
+// 兼容原导出位置（2026-11-23 为消除 project ↔ scene 循环依赖迁到 ./parse）
+export { parseFormats } from "./parse";

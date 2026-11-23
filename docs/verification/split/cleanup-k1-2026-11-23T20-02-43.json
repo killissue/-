@@ -1,0 +1,32 @@
+﻿{
+    "label":  "cleanup-k1",
+    "at":  "2026-11-23T20:03:21.3180892+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  12.9
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  20.1
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  5
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2082716,
+                 "css_bytes":  127083,
+                 "entry_js_bytes":  606208,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\cleanup-k1-2026-11-23T20-02-43.log"
+}

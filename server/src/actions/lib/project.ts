@@ -1,11 +1,10 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { desc, eq, sql } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
-import { findGuide, GUIDES } from "../../guides";
+import { GUIDES } from "../../guides";
 import * as schema from "../../schema";
 import { pruneLogs, truncVal } from "./audit";
-import { parseJsonArray } from "./parse";
-import { parseFormats } from "./scene";
+import { parseFormats } from "./parse";
 
 export function projectOut(
   row: typeof schema.projects.$inferSelect,
@@ -62,17 +61,6 @@ export const guideOut = z.object({
 });
 
 // 解析场景已挂指南 id：只保留索引中真实存在、去重保序（脏数据自动剔除，读时不报错）
-export function parseGuideIds(raw: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of parseJsonArray(raw)) {
-    if (typeof v === "string" && findGuide(v) && !seen.has(v)) {
-      seen.add(v);
-      out.push(v);
-    }
-  }
-  return out;
-}
 
 // 关键词分词：英文/数字词（≥2 字符，去停用词）+ 中文二元组（场景文案多为中文，英文指南靠英文词与 id 词命中）
 export const MATCH_STOPWORDS = new Set([
@@ -173,3 +161,6 @@ export const versionOutSchema = z.object({
   source_version_no: z.number().nullable(),
   created_at: z.string(),
 });
+
+// 兼容原导出位置（2026-11-23 为消除 project ↔ scene 循环依赖迁到 ./parse）
+export { parseGuideIds } from "./parse";
