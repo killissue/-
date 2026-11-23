@@ -1,7 +1,4 @@
 {
   "note": "Actions approved by the user but not yet in action-contract.json, in Actions order. Clear after regenerating the snapshot.",
-  "approved": [
-    "saveDesignResource",
-    "deleteDesignResource"
-  ]
+  "approved": []
 }

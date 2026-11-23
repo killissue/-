@@ -1,0 +1,32 @@
+﻿{
+    "label":  "contract-refresh",
+    "at":  "2026-11-23T18:30:10.8256398+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  8.5
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  13.3
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.2
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2021864,
+                 "css_bytes":  125699,
+                 "entry_js_bytes":  572517,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  251
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\contract-refresh-2026-11-23T18-29-44.log"
+}
