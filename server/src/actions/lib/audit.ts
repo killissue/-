@@ -237,6 +237,9 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   listAnnotationTags: { module: "annotation", action: "查询批注标签" },
   saveDesignResource: { module: "library", action: "保存设计资料" },
   deleteDesignResource: { module: "library", action: "删除设计资料" },
+  getRunMode: { module: "runmode", action: "查询执行模式" },
+  recordRunCheckpoint: { module: "runmode", action: "记录检查点" },
+  switchRunMode: { module: "runmode", action: "切换执行模式" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

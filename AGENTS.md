@@ -61,3 +61,9 @@
 - 想象池、审查池的要素是 core 设计系统的判断标准单元（`library/design-systems/core/units/standards/*/unit.json`，kind `standard`），不要再在代码里写死要素。
 - 新增或修改标准：写全 `body` 的类别、适用条件、证据、失败说明、例外政策；工程硬约束不允许例外。改动召回内容时提高单元版本，并同步 `tests/fixtures/design-pools-legacy.json`。
 - 接口有意变化（已有动作的描述或请求/响应结构变了）时，把动作名写进 `tests/fixtures/action-contract-additions.json` 的 `changed`，经用户同意后再运行 `更新接口快照.cmd` 重建快照。
+
+## 执行模式（调试 / 极速）
+
+- 接手执行单时用 `getRunMode` 看当前模式与策略：调试模式（debug）在检查点暂停给用户看、深入诊断、可用未验证资源并标注风险、完整记录；极速模式（production）低风险步骤自动推进、增量检查、只用已验证资源、最小留痕。两种模式都不能跳过底线标准和必要检查。
+- 在规划、生成、构建、渲染、审查、提交前等安全暂停点用 `recordRunCheckpoint` 记录检查点（没有 running 的小目标、没有已登记未回报的受控修改），引用的设计单元写进 `unit_refs` 锁定版本。
+- 切换模式用 `switchRunMode`，必须指定最新检查点且之后状态没有变化；极速模式连续失败、自动重试用完时，保留现场并建议用户切回调试模式，不要重新开一张执行单。

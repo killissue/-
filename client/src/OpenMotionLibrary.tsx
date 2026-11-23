@@ -15,6 +15,7 @@ const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1
 function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource; commit: string; initiallyOpen: boolean }) {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const refresh = useRefreshDesignCatalog();
   const remove = useMutation({
     mutationFn: (deleteFiles: boolean) => api.deleteDesignResource({
@@ -22,13 +23,8 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
     }),
     onSuccess: () => refresh(),
   });
-  function confirmDelete() {
-    const upstream = catalogOf(entry) === "openmotion";
-    if (!window.confirm("删除资料「" + entry.title + "」？" + (upstream ? "\n这会直接修改上游 OpenMotion 目录。" : ""))) return;
-    const hasFiles = !upstream || Boolean(entry.poster || entry.archive || entry.preview || entry.files?.length);
-    const deleteFiles = hasFiles && window.confirm("同时删除这条资料的本地文件吗？\n选择“取消”只从目录中移除，文件保留。");
-    remove.mutate(deleteFiles);
-  }
+  const upstream = catalogOf(entry) === "openmotion";
+  const hasFiles = !upstream || Boolean(entry.poster || entry.archive || entry.preview || entry.files?.length);
   const creating = useRef(false);
   const brief = openMotionBrief(entry, commit);
   const localDesign = entry.origin === "local-design";
@@ -86,8 +82,14 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
         </div>
         <div className="motion-resource-links" role="group" aria-label="管理资料">
           <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
-          <button type="button" className="app-button" disabled={remove.isPending} onClick={confirmDelete}>{remove.isPending ? "正在删除…" : "删除"}</button>
+          {deleting ? null : <button type="button" className="app-button" disabled={remove.isPending} onClick={() => { remove.reset(); setDeleting(true); }}>{remove.isPending ? "正在删除…" : "删除"}</button>}
         </div>
+        {deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
+          <p className="motion-resource-meta">删除资料「{entry.title}」？{upstream ? "这会直接修改上游 OpenMotion 目录。" : ""}</p>
+          {hasFiles ? <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button> : null}
+          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(false)}>{hasFiles ? "只从目录移除，保留文件" : "确认删除"}</button>
+          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => setDeleting(false)}>取消</button>
+        </div> : null}
         {remove.error ? <p role="alert">{remove.error.message}</p> : null}
         {editing ? <DesignResourceEditor entry={entry} onClose={() => setEditing(false)} /> : null}
         {draft.error ? <p role="alert">{draft.error.message}</p> : null}

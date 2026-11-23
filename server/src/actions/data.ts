@@ -10,6 +10,7 @@ import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../
 import { annotationTagBackupSchema } from "../../../shared/annotation-tags";
 import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../shared/review-case";
+import { runModeRecordSchema } from "../../../shared/run-mode";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
 import { findDesignSystem } from "../design-systems";
@@ -63,6 +64,7 @@ export const dataActions = {
         intentRows,
         changeRows,
         annotationTagRows,
+        runModeRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -87,6 +89,7 @@ export const dataActions = {
         db.select().from(schema.intentContracts).orderBy(asc(schema.intentContracts.id)),
         db.select().from(schema.changeRequests).orderBy(asc(schema.changeRequests.id)),
         db.select().from(schema.annotationTags).orderBy(asc(schema.annotationTags.annotationId)),
+        db.select().from(schema.runModes).orderBy(asc(schema.runModes.runId)),
       ]);
       const data = {
         format: "creative-harness/export@1",
@@ -100,6 +103,7 @@ export const dataActions = {
         intentContracts: intentRows.map(row => intentRecordSchema.parse(JSON.parse(row.recordJson))),
         changeRequests: changeRows.map(row => changeRecordSchema.parse(JSON.parse(row.recordJson))),
         annotationTags: annotationTagRows.map(row => ({ annotation_id: row.annotationId, tags: JSON.parse(row.tagsJson), updated_at: row.updatedAt })),
+        runModes: runModeRows.map(row => runModeRecordSchema.parse(JSON.parse(row.recordJson))),
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
@@ -880,6 +884,14 @@ export const dataActions = {
         stmts.push(db.delete(schema.annotationTags));
         for (let offset = 0; offset < tagRows.length; offset += 50) stmts.push(db.insert(schema.annotationTags).values(tagRows.slice(offset, offset + 50)
           .map(row => ({ annotationId: row.annotation_id, tagsJson: JSON.stringify(row.tags), updatedAt: row.updated_at }))));
+      }
+      if (Object.hasOwn(data, "runModes")) {
+        // 删除执行单时执行模式随之级联删除；只恢复备份中仍存在的执行单的记录
+        const knownRuns = new Set(arr("runs").map(r => num(r, "id")));
+        const modes = z.array(runModeRecordSchema).parse(data["runModes"]).filter(record => knownRuns.has(record.run_id));
+        stmts.push(db.delete(schema.runModes));
+        for (let offset = 0; offset < modes.length; offset += 50) stmts.push(db.insert(schema.runModes).values(modes.slice(offset, offset + 50)
+          .map(record => ({ runId: record.run_id, projectId: record.project_id, mode: record.mode, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
       }
       const [first, ...rest] = stmts;
       if (first) await db.batch([first, ...rest]);

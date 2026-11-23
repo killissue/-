@@ -3,6 +3,8 @@ import { OutputReference } from "../OutputReference";
 import { api } from "../api";
 import { type Annotation, ANNOTATION_KIND_LABEL, ANNOTATION_STATUS_LABEL, Badge, type Capability, Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, type Receipt, RECEIPT_BY_LABEL, RECEIPT_VERIFIED_LABEL, type Recipe3d, type Run, RUN_STATUS_LABEL, type RunBatch, type RunStatus, RunStatusBadge, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ReviewWorkspace, type StudioTool } from "../review/ReviewWorkspace";
+import { IntentPanel } from "./runs/IntentPanel";
+import { RunModePanel } from "./runs/RunModePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -864,6 +866,9 @@ export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (t
         {run.finished_at ? ` · 结束 ${fmtDate(run.finished_at)}` : ""}
       </p>
       </details>
+
+      <RunModePanel run={run} />
+      <IntentPanel run={run} />
 
       {run.status === "done" ? (
         <div className="mt-3 space-y-2 text-sm">

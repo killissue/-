@@ -1,5 +1,5 @@
 const requiredTables = ["projects", "versions", "scenes", "capabilities", "reviews", "lessons"];
-const optionalTables = ["runs", "annotations", "annotationComments", "receipts", "recipes3d", "colorSchemes", "comparisons", "logs", "lciEvents", "designRevisions", "textNotes", "collections", "reviewCases", "intentContracts", "changeRequests", "annotationTags"];
+const optionalTables = ["runs", "annotations", "annotationComments", "receipts", "recipes3d", "colorSchemes", "comparisons", "logs", "lciEvents", "designRevisions", "textNotes", "collections", "reviewCases", "intentContracts", "changeRequests", "annotationTags", "runModes"];
 
 export function parseBackup(json: string): Record<string, unknown> {
   let parsed: unknown;
