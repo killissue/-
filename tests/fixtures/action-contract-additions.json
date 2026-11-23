@@ -1,14 +1,5 @@
 {
-  "note": "approved: 用户同意新增、还不在 action-contract.json 里的动作（按 Actions 顺序）；changed: 用户同意修改接口的已有动作。重新生成快照（更新接口快照.cmd）后两个名单都清空。",
-  "approved": [
-    "saveDesignResource",
-    "deleteDesignResource",
-    "getRunMode",
-    "recordRunCheckpoint",
-    "switchRunMode"
-  ],
-  "changed": [
-    "getDesignUnit",
-    "listDesignUnits"
-  ]
+  "note": "approved: actions approved by the user but not yet in action-contract.json (in Actions order); changed: existing actions whose interface change was approved. Both are cleared after regenerating the snapshot.",
+  "approved": [],
+  "changed": []
 }

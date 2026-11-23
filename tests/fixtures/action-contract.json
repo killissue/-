@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 129,
+  "count": 132,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -60,6 +60,7 @@
     "getReviewCase",
     "getReviewInbox",
     "getRunBrief",
+    "getRunMode",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
     "importAll",
@@ -100,6 +101,7 @@
     "recordChangeResult",
     "recordLciEvents",
     "recordReviewFinding",
+    "recordRunCheckpoint",
     "recordRunDecision",
     "recordRunPoolResult",
     "removeCollection",
@@ -121,6 +123,7 @@
     "setProjectFormats",
     "setProjectFps",
     "startRun",
+    "switchRunMode",
     "updateAnnotationRequirement",
     "updateCollection",
     "updatePreferences",
@@ -359,9 +362,9 @@
       "response": "920e8ec044d9ea6c"
     },
     "getDesignUnit": {
-      "description": "04983a1c6f2184d6",
+      "description": "1fe7bf54e3a0148c",
       "request": "d816a4992dda4369",
-      "response": "7b60e70fb64dcebf"
+      "response": "00328ae2e1026b8e"
     },
     "getIndex": {
       "description": "6ad8635b4c698f74",
@@ -422,6 +425,11 @@
       "description": "85144a5fb886194f",
       "request": "c3b1e6e4ff4d373f",
       "response": "9165befd2ec4f7bd"
+    },
+    "getRunMode": {
+      "description": "4be92abc26cb9992",
+      "request": "16c297011dc0cefa",
+      "response": "34edff744491839c"
     },
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
@@ -499,9 +507,9 @@
       "response": "c8718940cd2a8696"
     },
     "listDesignUnits": {
-      "description": "7a18a89aab6e370b",
-      "request": "d75ddd01bbf9dd21",
-      "response": "6b26933e70531b65"
+      "description": "8c46adc490d41596",
+      "request": "93128ae908fadcb0",
+      "response": "d6416a053a343ec2"
     },
     "listGuides": {
       "description": "de43c1a21c1bb7cd",
@@ -623,6 +631,11 @@
       "request": "642f55ff875687a6",
       "response": "dc75d981d29df91c"
     },
+    "recordRunCheckpoint": {
+      "description": "321beea354db3721",
+      "request": "127d73fc56e3223c",
+      "response": "8c1cfc3cb265ec82"
+    },
     "recordRunDecision": {
       "description": "ec6ee38abcb95e1c",
       "request": "df4ee3c67bc3cb28",
@@ -728,6 +741,11 @@
       "request": "ae6b0578397900d4",
       "response": "8b28b9832db90dc6"
     },
+    "switchRunMode": {
+      "description": "a0c296ebcd51a4ee",
+      "request": "2025823d73f37ff0",
+      "response": "5d620b4ba5659639"
+    },
     "updateAnnotationRequirement": {
       "description": "c43e4a6457685a27",
       "request": "a6dd568982c3308c",
@@ -779,5 +797,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-23T10:29:44.312Z"
+  "recorded_at": "2026-11-23T10:47:42.493Z"
 }
