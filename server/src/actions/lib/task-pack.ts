@@ -280,7 +280,7 @@ export async function buildPackObject(
       })),
       color_scheme_seeds: colorRows.map((r) => r.seed),
       // 规划阶段的连贯与节奏检查（只提示）：交接处衔接、时长差、静止段落
-      continuity: checkContinuity(sceneRows, p.fps),
+      continuity: checkContinuity(sceneRows, p.fps, p.filmType),
       note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
     },
     scenes: sceneRows.map((s) => {

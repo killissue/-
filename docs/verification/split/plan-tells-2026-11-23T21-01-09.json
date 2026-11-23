@@ -1,0 +1,32 @@
+﻿{
+    "label":  "plan-tells",
+    "at":  "2026-11-23T21:01:44.5225227+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  11.3
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  19.3
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.6
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2095665,
+                 "css_bytes":  127171,
+                 "entry_js_bytes":  617655,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\plan-tells-2026-11-23T21-01-09.log"
+}
