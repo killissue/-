@@ -73,6 +73,27 @@ export const modeSwitchSchema = z.object({
   // 切换时仍未解决的风险：未验证或已废弃的资源、待确认的修改、待确认的意图
   risks: z.array(z.string()).max(100),
 });
+// 尝试记录（双模式第三阶段）：小目标每次执行的成败；连续失败超过 max_auto_retries 次即升级（极速转调试、调试定位原因）。
+export const runAttemptSchema = z.object({
+  at,
+  step_key: z.string().max(64),
+  mode: runModeSchema,
+  result: z.enum(["success", "fail"]),
+  note: z.string().max(1000),
+  evidence: z.string().max(2000).default(""),
+});
+export type RunAttempt = z.infer<typeof runAttemptSchema>;
+
+// 某个小目标从最近一次成功之后的连续失败次数、剩余自动重试次数、是否该升级。
+export function attemptState(attempts: RunAttempt[], stepKey: string, maxRetries: number) {
+  let failures = 0;
+  for (const attempt of attempts) {
+    if (attempt.step_key !== stepKey) continue;
+    failures = attempt.result === "fail" ? failures + 1 : 0;
+  }
+  return { consecutive_failures: failures, retries_left: Math.max(0, maxRetries + 1 - failures), escalate: failures > maxRetries };
+}
+
 export const runModeRecordSchema = z.object({
   run_id: positive,
   project_id: positive,
@@ -80,6 +101,7 @@ export const runModeRecordSchema = z.object({
   policy: runPolicySchema,
   checkpoints: z.array(checkpointSchema).max(200),
   switches: z.array(modeSwitchSchema).max(200),
+  attempts: z.array(runAttemptSchema).max(500).default([]),
   created_at: at,
   updated_at: at,
 });

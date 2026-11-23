@@ -14,6 +14,31 @@ const policyText: Record<string, Record<string, string>> = {
   recording: { full: "完整记录", minimal: "最小留痕" },
 };
 
+function ExecutionPlan({ run }: { run: Run }) {
+  const query = useQuery({ queryKey: ["run-mode", run.id, "plan"], queryFn: () => api.getRunExecutionPlan({ run_id: run.id }) });
+  if (query.isPending) return null;
+  if (query.isError) return <p role="alert" className="mt-2 text-xs">{query.error.message}</p>;
+  const plan = query.data;
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-xs">
+        执行计划 · 可用单元 {plan.units.usable.length} · 拦下 {plan.units.blocked.length} · 底线检查 {plan.baseline_checks.length}
+        {plan.changed_scenes.length ? ` · 改动场景 ${plan.changed_scenes.length}` : ""}
+        {plan.steps.some(step => step.escalate) ? <> · <Badge tone="danger">需要升级</Badge></> : null}
+      </summary>
+      <div className="mt-1 grid gap-1 text-xs" style={{ color: "var(--dim)" }}>
+        {plan.notes.map(note => <p key={note}>· {note}</p>)}
+        {plan.units.usable.length ? <p>可用：{plan.units.usable.map(unit => `${unit.id}@${unit.version}（${unit.note}）`).join("、")}</p> : null}
+        {plan.units.blocked.length ? <p>拦下：{plan.units.blocked.map(unit => `${unit.id}@${unit.version}（${unit.reason}）`).join("、")}</p> : null}
+        {plan.review_pending.length ? <p>待复核：{plan.review_pending.map(item => `${item.unit_id}（案件 ${item.case_ids.map(id => `#${id}`).join("、")}）`).join("、")}</p> : null}
+        <p>不可省略的底线检查：{plan.baseline_checks.map(check => check.title).join("、") || "无"}；任务包检查 {plan.run_checks} 条</p>
+        {plan.changed_scenes.length ? <p>与当前规划相比：{plan.changed_scenes.map(scene => `${scene.id}（${({ added: "新增", changed: "改动", removed: "删除" } as const)[scene.kind]}）`).join("、")}</p> : null}
+        {plan.steps.filter(step => step.consecutive_failures > 0).map(step => <p key={step.step_key}>{step.title}：连续失败 {step.consecutive_failures} 次，剩余自动重试 {step.retries_left} 次{step.escalate ? "，需要升级" : ""}</p>)}
+      </div>
+    </details>
+  );
+}
+
 export function RunModePanel({ run }: { run: Run }) {
   const query = useQuery({ queryKey: ["run-mode", run.id], queryFn: () => api.getRunMode({ run_id: run.id }) });
   const [stage, setStage] = useState<Stage>("manual");
@@ -77,6 +102,7 @@ export function RunModePanel({ run }: { run: Run }) {
         {!can_switch && !blockers.length ? <p className="text-xs" style={{ color: "var(--dim)" }}>已开始执行的执行单需要先在当前状态记录检查点，才能切换。</p> : null}
       </div> : null}
       {err ? <p role="alert" className="mt-2 text-xs">{err}</p> : null}
+      <ExecutionPlan run={run} />
       {state.switches.length ? <div className="mt-3">
         <p className="text-xs font-bold">切换记录</p>
         <ul className="text-xs" style={{ color: "var(--dim)" }}>

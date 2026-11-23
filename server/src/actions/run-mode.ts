@@ -18,22 +18,22 @@ const positive = z.number().int().positive();
 const queries = ["run-mode", "runs", "logs"] as const;
 const unitRefSchema = z.object({ id: z.string().trim().min(1).max(200), system_id: z.string().trim().min(1).max(80).optional() });
 
-function nextTimestamp(previous?: string): string {
+export function nextTimestamp(previous?: string): string {
   const floor = previous ? Date.parse(previous) + 1 : 0;
   return new Date(Math.max(Date.now(), floor)).toISOString();
 }
 
-async function loadRecord(ctx: Ctx, run: RunRow): Promise<{ record: RunModeRecord; stored: boolean }> {
+export async function loadRecord(ctx: Ctx, run: RunRow): Promise<{ record: RunModeRecord; stored: boolean }> {
   const [row] = await ctx.db<typeof schema>().select().from(schema.runModes).where(eq(schema.runModes.runId, run.id)).limit(1);
   if (row) return { record: runModeRecordSchema.parse(JSON.parse(row.recordJson)), stored: true };
   const now = new Date(run.createdAt).toISOString();
   return {
     stored: false,
-    record: { run_id: run.id, project_id: run.projectId, mode: DEFAULT_RUN_MODE, policy: DEFAULT_RUN_POLICIES[DEFAULT_RUN_MODE], checkpoints: [], switches: [], created_at: now, updated_at: now },
+    record: { run_id: run.id, project_id: run.projectId, mode: DEFAULT_RUN_MODE, policy: DEFAULT_RUN_POLICIES[DEFAULT_RUN_MODE], checkpoints: [], switches: [], attempts: [], created_at: now, updated_at: now },
   };
 }
 
-async function saveRecord(ctx: Ctx, record: RunModeRecord, stored: boolean, previousUpdatedAt: string) {
+export async function saveRecord(ctx: Ctx, record: RunModeRecord, stored: boolean, previousUpdatedAt: string) {
   const parsed = runModeRecordSchema.parse(record);
   const db = ctx.db<typeof schema>();
   const values = { mode: parsed.mode, updatedAt: parsed.updated_at, recordJson: JSON.stringify(parsed) };

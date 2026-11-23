@@ -1,0 +1,32 @@
+﻿{
+    "label":  "dual-mode-h2h3",
+    "at":  "2026-11-23T19:25:41.5114086+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  8.8
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  17.7
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.3
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2053124,
+                 "css_bytes":  125699,
+                 "entry_js_bytes":  603046,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  251
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\dual-mode-h2h3-2026-11-23T19-25-10.log"
+}

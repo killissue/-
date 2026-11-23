@@ -12,13 +12,14 @@ import {
 } from "../../../shared/intent";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
+import { takeChangeSnapshot } from "./lib/change-snapshot";
 
 const positive = z.number().int().positive();
 const text = (max: number) => z.string().trim().min(1).max(max);
 const unique = <T,>(items: T[]) => [...new Set(items)];
 const normPath = (path: string) => path.trim().replaceAll("\\", "/").replace(/^\.\//, "");
 
-function nextTimestamp(previous?: string): string {
+export function nextTimestamp(previous?: string): string {
   const floor = previous ? Date.parse(previous) + 1 : 0;
   return new Date(Math.max(Date.now(), floor)).toISOString();
 }
@@ -60,7 +61,7 @@ function buildIndex(root: string, input: z.output<typeof intentIndexInputSchema>
   return { ...input, files, file_hashes: hashFiles(root, paths), verified_at: paths.length ? at : null };
 }
 
-async function readIntent(ctx: Ctx, id: number): Promise<IntentRecord> {
+export async function readIntent(ctx: Ctx, id: number): Promise<IntentRecord> {
   const [row] = await ctx.db<typeof schema>().select().from(schema.intentContracts).where(eq(schema.intentContracts.id, id)).limit(1);
   if (!row) throw new BusinessError(`意图契约 #${id} 不存在`);
   return intentRecordSchema.parse(JSON.parse(row.recordJson));
@@ -77,13 +78,13 @@ async function writeIntent(ctx: Ctx, record: IntentRecord, insert = false) {
   else await db.update(schema.intentContracts).set(values).where(eq(schema.intentContracts.id, parsed.id));
 }
 
-async function readChange(ctx: Ctx, id: number): Promise<ChangeRecord> {
+export async function readChange(ctx: Ctx, id: number): Promise<ChangeRecord> {
   const [row] = await ctx.db<typeof schema>().select().from(schema.changeRequests).where(eq(schema.changeRequests.id, id)).limit(1);
   if (!row) throw new BusinessError(`受控修改 #${id} 不存在`);
   return changeRecordSchema.parse(JSON.parse(row.recordJson));
 }
 
-async function writeChange(ctx: Ctx, record: ChangeRecord, insert = false) {
+export async function writeChange(ctx: Ctx, record: ChangeRecord, insert = false) {
   const parsed = changeRecordSchema.parse(record);
   const values = {
     projectId: parsed.project_id, runId: parsed.run_id, intentId: parsed.intent_id, status: parsed.status,
@@ -94,7 +95,7 @@ async function writeChange(ctx: Ctx, record: ChangeRecord, insert = false) {
   else await db.update(schema.changeRequests).set(values).where(eq(schema.changeRequests.id, parsed.id));
 }
 
-function assertFresh(updatedAt: string, expected: string, label: string) {
+export function assertFresh(updatedAt: string, expected: string, label: string) {
   if (updatedAt !== expected) throw new BusinessError(`${label}已被更新（当前 ${updatedAt}），请重新读取后再写入`);
 }
 
@@ -346,6 +347,8 @@ export const intentActions = {
           annotation_ids: annotationIds, reason: args.reason, status: "planned", result: null, approval_reasons: [], approval: null,
           created_at: at, updated_at: at,
         };
+        // 修改前快照（调试闭环）：供 compareChange 对照、revertChange 回退
+        takeChangeSnapshot(ctx, record.id, allowedFiles, at);
         await writeChange(ctx, record, true);
         ctx.invalidateQueries();
         return { id: record.id, preserve, allowed_files: allowedFiles, updated_at: at };

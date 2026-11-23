@@ -253,6 +253,10 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   previewDesignStack: { module: "project", action: "预览设计系统栈" },
   setProjectDesignStack: { module: "project", action: "设置设计系统栈" },
   checkRunDesignStack: { module: "run", action: "核对冻结的设计系统栈" },
+  compareChange: { module: "change", action: "对照受控修改" },
+  revertChange: { module: "change", action: "回退受控修改" },
+  getRunExecutionPlan: { module: "runmode", action: "查询执行计划" },
+  recordRunAttempt: { module: "runmode", action: "记录执行尝试" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

@@ -29,6 +29,7 @@ import { designLibraryActions } from "./design-library";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
+import { debugLoopActions } from "./debug-loop";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -63,6 +64,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   runMode: runModeActions,
   designAuthoring: designAuthoringActions,
   designStack: designStackActions,
+  debugLoop: debugLoopActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -132,6 +134,10 @@ const actionsImpl = {
   // ----- 项目设计系统栈（综合体第 4 期） -----
 
   ...designStackActions,
+
+  // ----- 双模式第二、三阶段：调试闭环与极速闭环 -----
+
+  ...debugLoopActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

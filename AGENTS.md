@@ -81,3 +81,10 @@
 - `conflicts` 里的互斥停用是自动处理的结果，不要擅自改用被停用的一方；需要换就请用户钉选或调整栈顺序。
 - `review_pending` 里的单元正被审查池复核，使用前先看对应案件。
 - 接手已有执行单时可用 `checkRunDesignStack` 核对冻结的栈；单元改过、废弃或正被复核时先告诉用户，再决定是否按新版本执行。
+
+## 调试闭环与极速闭环
+
+- 登记受控修改（`planChange`）时会自动保存允许修改文件的修改前快照。改完后、回报结果前先用 `compareChange` 对照：`other_controls_touched` 不为空说明改到了本次不该改的参数，`unreported_files` 是实际改了却没写进 `files_changed` 的文件，回报前要处理。
+- 回退（`revertChange`）只在用户同意后调用；已通过的修改不能回退，要撤销就另登记一次受控修改。
+- 开始执行前用 `getRunExecutionPlan` 看本模式能用哪些单元、哪些被拦下，以及不可省略的底线检查；极速模式不要使用被拦下的单元。
+- 每个小目标执行成功或失败都用 `recordRunAttempt` 记一次；返回 `escalate: true` 时停止自动重试，按 `suggestion` 处理（极速模式：保留现场、记录检查点、建议用户切换到调试模式）。
