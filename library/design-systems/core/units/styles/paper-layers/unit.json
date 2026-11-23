@@ -1,0 +1,133 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/paper-layers",
+  "kind": "style",
+  "name": "剪纸分层",
+  "version": "1.0.0",
+  "description": "导演台自制的示例影片风格：彩纸分层叠出画面，阴影表现层距，纸片被手拨动般弹出落位，配纸张拟音和木琴拨弦。用来说明 style 单元的写法，也可直接使用。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "剪纸",
+    "插画"
+  ],
+  "triggers": [
+    "剪纸",
+    "纸艺",
+    "剪纸风",
+    "paper cutout",
+    "纸片动画"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/paper-layers/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "每个物体都有切口描边和层阴影",
+    "同一画面强调色不超过一种",
+    "镜头没有推近或旋转"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "传统工艺",
+    "look": {
+      "palette": "米白底纸，加 3–4 种中等饱和的纸色，同一画面最多一种强调色",
+      "typography": "粗圆无衬线体剪成的纸条，不加描边",
+      "materials": "有厚度的彩纸，边缘浅色切口",
+      "rendering": "平涂色块，3–6 层叠放，层距用短而柔的投影表现，不用透视"
+    },
+    "camera": "只做平移和层间视差，不推近不旋转",
+    "rhythm": "每 1.5–3 秒一个落位，跟着配乐的拍点",
+    "sound": "纸张摩擦、翻动、轻拍的拟音配每个落位；配乐用木琴、拨弦和手鼓",
+    "signature_moves": [
+      "纸片沿层弹出落位并轻微回弹",
+      "前景纸层整张滑出作为转场",
+      "文字纸条从画外滑进来贴住"
+    ],
+    "suits": [
+      "讲解短片",
+      "儿童内容",
+      "品牌故事",
+      "节日贺卡"
+    ],
+    "avoid_for": [
+      "新闻纪实",
+      "需要写实画面的产品展示"
+    ],
+    "essence": [
+      "一切都是有厚度的纸，层距靠阴影表现",
+      "运动像被手拨动：快起势、回弹落位",
+      "二维层叠，不用三维透视"
+    ],
+    "adjustable": [
+      {
+        "key": "palette",
+        "label": "纸色",
+        "description": "换成品牌色，保持中等饱和",
+        "options": [
+          "暖色",
+          "冷色",
+          "品牌色"
+        ]
+      },
+      {
+        "key": "pace",
+        "label": "节奏",
+        "description": "落位间隔",
+        "options": [
+          "轻快",
+          "舒缓"
+        ]
+      },
+      {
+        "key": "type",
+        "label": "字体",
+        "description": "粗圆无衬线体之内换字体",
+        "options": []
+      },
+      {
+        "key": "score",
+        "label": "配乐乐器",
+        "description": "木琴、拨弦、手鼓之外可换成钢片琴或口琴",
+        "options": []
+      }
+    ],
+    "character": [
+      {
+        "key": "material",
+        "label": "纸张材质",
+        "description": "换成卡纸、牛皮纸、半透明纸会改变整体气质",
+        "options": [
+          "牛皮纸",
+          "半透明纸"
+        ]
+      },
+      {
+        "key": "camera",
+        "label": "镜头语法",
+        "description": "允许推近或三维视差后会更像立体书",
+        "options": []
+      }
+    ],
+    "frame": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 24
+    },
+    "demo": {
+      "stills": [],
+      "note": "还没有样片：第一次在执行单里用它并验收后，把样片和剧照加进来"
+    }
+  }
+}

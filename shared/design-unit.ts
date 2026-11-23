@@ -8,7 +8,7 @@ export const UNIT_SCHEMA = "director-unit/v1" as const;
 export const SYSTEM_SCHEMA = "director-design-system/v1" as const;
 export const VENDORED_INDEX_SCHEMA = "director-design-system-index/v1" as const;
 
-export const unitKindSchema = z.enum(["skill", "tool", "template", "algorithm", "dataset", "guide", "recipe", "lesson", "standard"]);
+export const unitKindSchema = z.enum(["skill", "tool", "template", "algorithm", "dataset", "guide", "recipe", "lesson", "standard", "style"]);
 export const unitStatusSchema = z.enum(["candidate", "verified", "deprecated"]);
 export const systemOriginSchema = z.enum(["vendored", "core", "user", "fork"]);
 export const systemBadgeSchema = z.enum(["official", "base", ""]);
@@ -61,6 +61,38 @@ export const standardBodySchema = z.object({
   if (body.class === "reflex" && body.override_policy === "none") ctx.addIssue({ code: "custom", path: ["override_policy"], message: "惯性标准有理由就可以推翻（override_policy 不能为 none）" });
   if (body.class === "finish" && (body.severity !== "low" || body.override_policy === "none")) ctx.addIssue({ code: "custom", path: ["severity"], message: "收尾检查只提示不拦截（severity 应为 low，且可推翻）" });
 });
+// 影片风格（kind = style，id 形如 styles/<名称>；借鉴 lemomo-ai/lemo-opuscar 的 STYLE.md 分工）：
+// 只写画面看起来、听起来什么样和招牌动作，不写内容和顺序——故事来自项目。
+// 改风格时分三档：essence 本质（不能改，改了就是另一种风格）、adjustable 可放心改、character 会改变性格（需要用户确认）。
+const styleKeySchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "键名只能使用小写字母、数字和连字符，以字母开头");
+const styleKnobSchema = z.object({ key: styleKeySchema, label: label(60), description: z.string().trim().max(300).default(""), options: z.array(label(80)).max(10).default([]) });
+export const filmStyleBodySchema = z.object({
+  category: label(40),
+  look: z.object({
+    palette: label(400),
+    typography: z.string().trim().max(400).default(""),
+    materials: z.string().trim().max(400).default(""),
+    rendering: label(600),
+  }),
+  camera: z.string().trim().max(600).default(""),
+  rhythm: z.string().trim().max(400).default(""),
+  sound: label(600),
+  signature_moves: z.array(label(200)).min(1).max(12),
+  suits: z.array(label(80)).min(1).max(20),
+  avoid_for: z.array(label(80)).max(20).default([]),
+  essence: z.array(label(300)).min(1).max(10),
+  adjustable: z.array(styleKnobSchema).min(1).max(20),
+  character: z.array(styleKnobSchema).max(20).default([]),
+  frame: z.object({ width: z.number().int().min(16).max(7680), height: z.number().int().min(16).max(7680), fps: z.number().min(1).max(120) }).optional(),
+  // 样片与剧照（相对单元目录）；扫描时检查文件存在，并计入内容哈希
+  demo: z.object({ film: relPathSchema.optional(), stills: z.array(relPathSchema).max(12).default([]), note: z.string().trim().max(300).default("") }).optional(),
+}).superRefine((body, ctx) => {
+  const keys = [...body.adjustable, ...body.character].map(item => item.key);
+  const dup = keys.find((key, index) => keys.indexOf(key) !== index);
+  if (dup) ctx.addIssue({ code: "custom", path: ["adjustable"], message: `「${dup}」不能同时出现两次，也不能既可放心改又会改变性格` });
+});
+export type FilmStyleBody = z.output<typeof filmStyleBodySchema>;
+
 export const standardClassLabels = { baseline: "底线标准", goal: "目标标准", exploration: "探索标准", reflex: "惯性标准", finish: "收尾检查" } as const;
 export type StandardBody = z.output<typeof standardBodySchema>;
 
@@ -119,6 +151,10 @@ export const unitManifestSchema = unitManifestBaseSchema.superRefine((unit, ctx)
     if (unit.relations[key].includes(unit.id)) ctx.addIssue({ code: "custom", path: ["relations", key], message: "单元不能关联自己" });
   }
   if (unit.production_ready && unit.status !== "verified") ctx.addIssue({ code: "custom", path: ["production_ready"], message: "只有已验证（verified）的单元才能标记为生产就绪" });
+  if (unit.kind === "style") {
+    const body = filmStyleBodySchema.safeParse(unit.body ?? {});
+    if (!body.success) for (const issue of body.error.issues) ctx.addIssue({ code: "custom", path: ["body", ...issue.path.map(String)], message: issue.message });
+  }
   if (unit.kind === "standard") {
     const body = standardBodySchema.safeParse(unit.body ?? {});
     if (!body.success) for (const issue of body.error.issues) ctx.addIssue({ code: "custom", path: ["body", ...issue.path.map(String)], message: issue.message });

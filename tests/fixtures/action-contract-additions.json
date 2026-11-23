@@ -4,7 +4,14 @@
     "recordStandardOverride"
   ],
   "changed": [
+    "getDesignUnit",
+    "getProjectDesignStack",
     "getRunExecutionPlan",
-    "getRunMode"
+    "getRunMode",
+    "intakeUnit",
+    "listDesignUnits",
+    "previewDesignStack",
+    "proposeCapability",
+    "updateUnit"
   ]
 }

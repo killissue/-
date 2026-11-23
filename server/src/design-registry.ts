@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { z } from "zod";
 import {
-  systemManifestSchema, unitManifestSchema, vendoredIndexSchema,
+  filmStyleBodySchema, systemManifestSchema, unitManifestSchema, vendoredIndexSchema,
   type SystemManifest, type UnitManifest, type VendoredSystem,
 } from "../../shared/design-unit";
 import { catalogUnits } from "./design-catalogs";
@@ -64,6 +64,11 @@ function unitContentHash(unitDir: string, unitText: string, unit: UnitManifest, 
   if (unit.io?.input) referenced.push(["io.input", resolve(unitDir, unit.io.input)]);
   if (unit.io?.output) referenced.push(["io.output", resolve(unitDir, unit.io.output)]);
   if (unit.runtime?.entry) referenced.push(["runtime.entry", resolve(projectRoot, unit.runtime.entry)]);
+  if (unit.kind === "style") {
+    const demo = filmStyleBodySchema.safeParse(unit.body ?? {}).data?.demo;
+    if (demo?.film) referenced.push(["demo.film", resolve(unitDir, demo.film)]);
+    for (const [index, still] of (demo?.stills ?? []).entries()) referenced.push([`demo.stills[${index}]`, resolve(unitDir, still)]);
+  }
   for (const [key, file] of referenced) {
     const inside = relative(projectRoot, file);
     if (inside.startsWith("..") || /^[A-Za-z]:/.test(inside)) { problems.push(`${key} 越出项目目录`); continue; }

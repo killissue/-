@@ -3,7 +3,7 @@ import { Badge } from "../../app/shared";
 
 export const ORIGIN_LABEL: Record<string, string> = { vendored: "上游", core: "核心", user: "自建", fork: "派生" };
 export const KIND_LABEL: Record<string, string> = {
-  skill: "技能", tool: "工具", template: "模板", algorithm: "算法", dataset: "数据", guide: "指南", recipe: "配方", lesson: "经验", standard: "判断标准",
+  skill: "技能", tool: "工具", template: "模板", algorithm: "算法", dataset: "数据", guide: "指南", recipe: "配方", lesson: "经验", standard: "判断标准", style: "影片风格",
 };
 export const STATUS_LABEL: Record<string, string> = { candidate: "未验证", verified: "已验证", deprecated: "已废弃" };
 export const UNIT_ORIGIN_LABEL: Record<string, string> = { manifest: "单元文件", catalog: "资料目录", capability: "能力表" };

@@ -1,0 +1,32 @@
+﻿{
+    "label":  "film-style-units",
+    "at":  "2026-11-23T20:41:17.5984021+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  9.2
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  18.6
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.4
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2086687,
+                 "css_bytes":  127083,
+                 "entry_js_bytes":  608677,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\film-style-units-2026-11-23T20-40-45.log"
+}

@@ -3,8 +3,8 @@
   "id": "core",
   "name": "核心设计系统",
   "origin": "core",
-  "version": "0.4.0",
-  "description": "所有设计系统默认继承的通用层：跨风格通用的工具、算法、指南、模板和经验。第 2 期起，Modern Web Guidance 指南、OpenMotion 模板与配方、本地设计资料由资料目录投影为单元；能力表在查询时作为工具单元加入。第 3 阶段（路线图 E）起，判断标准作为 standard 单元放在 units/standards/，想象池与审查池从这里召回要素。第 4 版起审查池增加 AI 痕迹审查组：6 条惯性标准（可推翻并留记录）、1 条底线（不编造事实和数字）、1 条收尾检查（只提示）。",
+  "version": "0.5.0",
+  "description": "所有设计系统默认继承的通用层：跨风格通用的工具、算法、指南、模板和经验。第 2 期起，Modern Web Guidance 指南、OpenMotion 模板与配方、本地设计资料由资料目录投影为单元；能力表在查询时作为工具单元加入。第 3 阶段（路线图 E）起，判断标准作为 standard 单元放在 units/standards/，想象池与审查池从这里召回要素。第 4 版起审查池增加 AI 痕迹审查组：6 条惯性标准（可推翻并留记录）、1 条底线（不编造事实和数字）、1 条收尾检查（只提示）。第 5 版起加入影片风格单元（units/styles/），首个为自制示例「剪纸分层」。",
   "extends": [],
   "units": [
     "units/algorithms/music-beats",
@@ -27,7 +27,8 @@
     "units/standards/review.tell-glow-fill",
     "units/standards/review.tell-one-word",
     "units/standards/review.no-invented-facts",
-    "units/standards/review.finish-detail"
+    "units/standards/review.finish-detail",
+    "units/styles/paper-layers"
   ],
   "source": {
     "origin": "director-desk",

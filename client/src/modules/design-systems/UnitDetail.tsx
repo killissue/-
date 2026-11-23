@@ -139,6 +139,29 @@ function VersionsPanel({ systemId, id, hash, editable }: { systemId: string; id:
   );
 }
 
+function StyleSection({ body }: { body: Record<string, unknown> }) {
+  const list = (key: string) => (Array.isArray(body[key]) ? body[key] as unknown[] : []);
+  const knobs = (key: string) => list(key).map(item => item as { key: string; label: string; description?: string });
+  const look = (body["look"] && typeof body["look"] === "object" ? body["look"] : {}) as Record<string, string>;
+  const demo = (body["demo"] && typeof body["demo"] === "object" ? body["demo"] : {}) as { film?: string; stills?: string[]; note?: string };
+  return (
+    <section className="design-admin-section text-xs">
+      <h4>影片风格 · {String(body["category"] ?? "")}</h4>
+      <p>画面：{[look["palette"], look["materials"], look["rendering"]].filter(Boolean).join("；")}</p>
+      {look["typography"] ? <p>字体：{look["typography"]}</p> : null}
+      {body["camera"] ? <p>镜头：{String(body["camera"])}</p> : null}
+      {body["rhythm"] ? <p>节奏：{String(body["rhythm"])}</p> : null}
+      <p>声音：{String(body["sound"] ?? "")}</p>
+      <p>招牌动作：{list("signature_moves").join("；")}</p>
+      <p>适合：{list("suits").join("、")}{list("avoid_for").length ? ` · 不适合：${list("avoid_for").join("、")}` : ""}</p>
+      <p><b>本质（不能改）</b>：{list("essence").join("；")}</p>
+      <p><b>可放心改</b>：{knobs("adjustable").map(item => item.label).join("、")}</p>
+      {knobs("character").length ? <p><b>会改变性格（需确认）</b>：{knobs("character").map(item => item.label).join("、")}</p> : null}
+      {demo.film || demo.stills?.length ? <p>样片：{[demo.film, ...(demo.stills ?? [])].filter(Boolean).join("、")}</p> : demo.note ? <p style={{ color: "var(--dim)" }}>{demo.note}</p> : null}
+    </section>
+  );
+}
+
 export function UnitDetail({ systemId, id, systemEditable, onRemoved }: { systemId: string; id: string; systemEditable: boolean; onRemoved: () => void }) {
   const invalidate = useInvalidate();
   const detail = useQuery({ queryKey: ["design-unit", systemId, id], queryFn: () => api.getDesignUnit({ id, system_id: systemId }) });
@@ -180,6 +203,7 @@ export function UnitDetail({ systemId, id, systemEditable, onRemoved }: { system
         </p> : null}
         <p style={{ color: "var(--dim)" }}>文件：{unit.ref} · 内容哈希 {unit.content_hash.slice(0, 12)}</p>
       </section>
+      {unit.kind === "style" ? <StyleSection body={body} /> : null}
       {ready ? <section className="design-admin-section text-xs">
         <h4>生产就绪</h4>
         {(["applies_when", "dependencies", "acceptance"] as const).map(key => Array.isArray(ready[key]) && (ready[key] as string[]).length
