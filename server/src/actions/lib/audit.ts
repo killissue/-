@@ -264,6 +264,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   listFilmTypes: { module: "project", action: "查询项目类型" },
   setProjectFilmType: { module: "project", action: "设置项目类型" },
   recommendForProject: { module: "project", action: "按类型推荐" },
+  scaffoldScenesFromStructure: { module: "scene", action: "按结构生成场景" },
+  getCreativeBrief: { module: "project", action: "读取创作简报" },
   proposeCapability: { module: "intake", action: "提出能力沉淀建议" },
   listCapabilityProposals: { module: "intake", action: "查询能力沉淀建议" },
   resolveCapabilityProposal: { module: "intake", action: "处理能力沉淀建议" },

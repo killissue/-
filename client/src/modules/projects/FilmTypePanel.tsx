@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api";
-import { Badge, Select, useInvalidate } from "../../app/shared";
+import { Badge, GhostButton, Select, TextInput, useInvalidate } from "../../app/shared";
 
 const EFFECTS_LABEL: Record<string, string> = { restrained: "特效克制", moderate: "特效适中", rich: "特效可以放开" };
 
@@ -17,6 +17,14 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
     onError: error => setMsg(`保存失败：${String(error)}`),
   });
   const data = rec.data;
+  const type = types.data?.types.find(item => item.id === current);
+  const [seconds, setSeconds] = useState("");
+  const brief = useQuery({ queryKey: ["creative-brief", projectId, current], queryFn: () => api.getCreativeBrief({ project_id: projectId }), enabled: Boolean(current) });
+  const scaffold = useMutation({
+    mutationFn: (append: boolean) => api.scaffoldScenesFromStructure({ project_id: projectId, append, ...(Number(seconds) > 0 ? { total_seconds: Number(seconds) } : {}) }),
+    onSuccess: result => { setMsg(`已生成 ${result.created.length} 个空场景：${result.created.map(item => item.title).join("、")}，到视觉规划里补内容`); invalidate(); },
+    onError: error => setMsg(String(error).includes("已有") ? `${String(error).replace(/^Error:\s*/, "")}。可以点「接在后面生成」。` : `生成失败：${String(error)}`),
+  });
   return (
     <div>
       <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>项目类型<span className="ml-2 text-xs">按类型推荐风格、判断标准和特效分寸，只是推荐</span></span>
@@ -28,12 +36,32 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
       {data?.type ? <div className="mt-2 grid gap-1 text-xs">
         <p><Badge tone="accent">{EFFECTS_LABEL[data.type.effects] ?? data.type.effects}</Badge> <span style={{ color: "var(--dim)" }}>{data.duration.note}</span></p>
         {data.type.guidance.length ? <ul>{data.type.guidance.map(item => <li key={item}>· {item}</li>)}</ul> : null}
+        {type?.structure.length ? <div>
+          <p>推荐结构：{type.structure.map(beat => `${beat.title} ${Math.round(beat.share * 100)}%`).join(" → ")}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <TextInput aria-label="总时长（秒）" placeholder={`总时长秒数（默认 ${Math.round((type.duration[0] + type.duration[1]) / 2)}）`} value={seconds} onChange={event => setSeconds(event.target.value)} />
+            <GhostButton disabled={scaffold.isPending} onClick={() => scaffold.mutate(false)}>按结构生成空场景</GhostButton>
+            <GhostButton disabled={scaffold.isPending} onClick={() => scaffold.mutate(true)}>接在后面生成</GhostButton>
+          </div>
+        </div> : null}
+        {type?.avoid.length ? <p>这一类要避免：{type.avoid.join("；")}</p> : null}
         {data.standards.length ? <p>优先核对的判断标准：{data.standards.map(item => item.name).join("、")}</p> : null}
         {data.styles.length ? <p>推荐的影片风格：{data.styles.map(item => `${item.name}（${item.system_id}${item.reason === "explicit" ? "，声明适合" : `，命中 ${item.matched_by.join("、")}`}）`).join("；")}</p>
           : <p style={{ color: "var(--dim)" }}>资料库里还没有标明适合这个类型的影片风格。</p>}
         {data.units.length ? <details>
           <summary className="cursor-pointer">相关的技能、模板和其他单元（{data.units.length}）</summary>
           <ul style={{ color: "var(--dim)" }}>{data.units.map(item => <li key={item.system_id + item.id}>{item.name}（{item.id}，{item.system_id}）· {item.reason === "explicit" ? "声明适合" : item.matched_by.join("、")}</li>)}</ul>
+        </details> : null}
+        {brief.data?.brief ? <details>
+          <summary className="cursor-pointer">创作简报（任务包里同样带上，AI 开工前先读）</summary>
+          <div className="mt-1 grid gap-1">
+            <p>结构：{brief.data.brief.structure.beats.map(beat => `${beat.title}${beat.target_seconds !== null ? ` ${beat.target_seconds}s` : ""}`).join(" → ")}</p>
+            <p style={{ color: "var(--dim)" }}>现有场景：{brief.data.brief.structure.current_scenes.map(scene => `${scene.title}${scene.seconds !== null ? ` ${scene.seconds}s` : ""}`).join(" → ") || "还没有"}</p>
+            {brief.data.brief.styles.length ? <p>风格：{brief.data.brief.styles.map(item => `${item.name}（${item.source === "stack" ? "设计系统栈" : "按类型推荐"}）`).join("、")}</p> : null}
+            <p>要避免：{brief.data.brief.avoid.map(item => item.item).join("；")}</p>
+            <p>交付前清单：</p>
+            <ul>{brief.data.brief.checklist.map(item => <li key={item.source + item.item}>☐ {item.item} <span style={{ color: "var(--dim)" }}>· {item.source}</span></li>)}</ul>
+          </div>
         </details> : null}
         {data.not_for.length ? <details>
           <summary className="cursor-pointer">不适合这个类型的单元（{data.not_for.length}）</summary>

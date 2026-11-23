@@ -1,55 +1,25 @@
 // 项目类型与按类型推荐（借鉴 Leonxlnx/taste-skill：先判断是哪一类片子，再决定风格、标准和特效分寸）。
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
-import { FILM_TYPES, filmTypeLabels, filmTypeSchema, findFilmType, type FilmTypeDef } from "../../../shared/film-types";
+import { FILM_TYPES, filmTypeLabels, filmTypeSchema, findFilmType } from "../../../shared/film-types";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
-import { loadDesignUnits, type UnitDetail } from "./lib/design-unit-lookup";
+import { buildCreativeBrief, briefSchema, classify, durationNote, itemSchema, LIMIT, notForSchema } from "./lib/creative-brief";
+import { checkContinuity } from "./lib/continuity";
+import { readProjectStack, resolveDesignStack, stackCorpus } from "./lib/design-stack";
+import { loadDesignUnits } from "./lib/design-unit-lookup";
+import { ensureSceneSlugs } from "./lib/scene";
+import { sceneActions } from "./scenes";
 
 const positive = z.number().int().positive();
-const itemSchema = z.object({
-  id: z.string(), system_id: z.string(), kind: z.string(), name: z.string(), version: z.string(), status: z.string(),
-  // explicit：单元声明适合该类型；keyword：名称、说明、标签、触发词或影片风格的适用场景命中类型关键词
-  reason: z.enum(["explicit", "keyword"]), matched_by: z.array(z.string()),
-});
-const notForSchema = z.object({ id: z.string(), system_id: z.string(), kind: z.string(), name: z.string(), reason: z.string() });
-const LIMIT = 20;
-
-function text(unit: UnitDetail): string {
-  const suits = unit.kind === "style" && Array.isArray(unit.body["suits"]) ? (unit.body["suits"] as unknown[]).join(" ") : "";
-  return [unit.id, unit.name, unit.description, ...unit.tags, ...unit.triggers, suits].join(" ").toLowerCase();
-}
-
-function classify(units: UnitDetail[], type: FilmTypeDef) {
-  const picked: z.infer<typeof itemSchema>[] = [];
-  const notFor: z.infer<typeof notForSchema>[] = [];
-  for (const unit of units) {
-    if (unit.status === "deprecated") continue;
-    const base = { id: unit.id, system_id: unit.system_id, kind: unit.kind, name: unit.name };
-    const avoid = unit.kind === "style" && Array.isArray(unit.body["avoid_for"]) ? (unit.body["avoid_for"] as unknown[]).map(String) : [];
-    const avoided = avoid.filter(item => type.keywords.some(word => item.toLowerCase().includes(word.toLowerCase())) || item.includes(type.label));
-    if (unit.film_types.length && !unit.film_types.includes(type.id)) {
-      notFor.push({ ...base, reason: `声明只适合：${unit.film_types.map(id => filmTypeLabels[id as keyof typeof filmTypeLabels] ?? id).join("、")}` });
-      continue;
-    }
-    if (avoided.length) { notFor.push({ ...base, reason: `风格写明不适合：${avoided.join("、")}` }); continue; }
-    if (unit.film_types.includes(type.id)) { picked.push({ ...base, version: unit.version, status: unit.status, reason: "explicit", matched_by: [type.label] }); continue; }
-    const haystack = text(unit);
-    const matched = [...new Set([type.label, ...type.keywords].filter(word => word && haystack.includes(word.toLowerCase())))];
-    if (matched.length) picked.push({ ...base, version: unit.version, status: unit.status, reason: "keyword", matched_by: matched });
-  }
-  picked.sort((a, b) => Number(b.reason === "explicit") - Number(a.reason === "explicit") || Number(b.status === "verified") - Number(a.status === "verified") ||
-    b.matched_by.length - a.matched_by.length || a.id.localeCompare(b.id));
-  return { picked, notFor };
-}
-
 export const filmTypeActions = {
   listFilmTypes: defineAction({
-    description: "列出可选的项目类型（发布片、预告片、功能演示、讲解片、品牌片、数据故事、MV、社媒短视频、其他）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准和制作要点。只读。",
+    description: "列出可选的项目类型（发布片、预告片、功能演示、讲解片、品牌片、数据故事、MV、社媒短视频、其他）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
     request: z.object({}),
     response: z.object({ types: z.array(z.object({
       id: filmTypeSchema, label: z.string(), description: z.string(), duration: z.tuple([z.number(), z.number()]),
       effects: z.enum(["restrained", "moderate", "rich"]), keywords: z.array(z.string()), standards: z.array(z.string()), guidance: z.array(z.string()),
+      structure: z.array(z.object({ key: z.string(), title: z.string(), share: z.number(), intent: z.string() })), avoid: z.array(z.string()),
     })) }),
     async handler() {
       return { types: FILM_TYPES };
@@ -102,10 +72,7 @@ export const filmTypeActions = {
         const unit = units.find(item => item.id === id && item.status !== "deprecated");
         return unit ? [{ id: unit.id, name: unit.name, class: String(unit.body["class"] ?? "") }] : [];
       });
-      const [min, max] = type.duration;
-      const note = total === null ? `还没设场景时长；${type.label}常见 ${min}–${max} 秒`
-        : total < min ? `各场合计 ${total} 秒，比${type.label}常见的 ${min}–${max} 秒短` : total > max ? `各场合计 ${total} 秒，比${type.label}常见的 ${min}–${max} 秒长`
-        : `各场合计 ${total} 秒，在${type.label}常见的 ${min}–${max} 秒之内`;
+      const note = durationNote(type, total);
       return {
         film_type: type.id,
         type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: type.guidance },
@@ -115,6 +82,62 @@ export const filmTypeActions = {
         not_for: notFor.slice(0, LIMIT),
         duration: { total_seconds: total, note },
       };
+    },
+  }),
+  scaffoldScenesFromStructure: defineAction({
+    description: "按项目类型推荐的段落结构生成空场景：每段一张场景卡，标题、地址 id 和意图取自结构，时长按各段比例分配 total_seconds（不填取该类型常见时长的中间值）。项目已有场景时需要 append 为 true，新场景接在后面，地址 id 重复时自动加序号。之后在视觉规划里补图层、镜头和衔接。",
+    request: z.object({ project_id: positive, total_seconds: z.number().positive().max(3600).optional(), append: z.boolean().default(false) }),
+    response: z.object({ created: z.array(z.object({ id: positive, slug: z.string(), title: z.string(), dur_frames: z.number().int() })) }),
+    async handler(ctx, args) {
+      return audited(ctx, { module: "scene", action: "按结构生成场景", targetType: "project", targetId: args.project_id }, async () => {
+        const db = ctx.db<typeof schema>();
+        const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
+        if (!project) throw new BusinessError(`项目 #${args.project_id} 不存在`);
+        const type = findFilmType(project.filmType);
+        if (!type) throw new BusinessError("请先设项目类型，再按结构生成场景");
+        if (!type.structure.length) throw new BusinessError(`「${type.label}」没有推荐的段落结构`);
+        const existing = await ensureSceneSlugs(ctx, args.project_id);
+        if (existing.length && !args.append) throw new BusinessError(`项目已有 ${existing.length} 个场景；要接在后面请传 append: true`);
+        const total = args.total_seconds ?? (type.duration[0] + type.duration[1]) / 2;
+        const used = new Set(existing.map(scene => scene.slug));
+        const upsert = sceneActions.upsertScene;
+        const created: { id: number; slug: string; title: string; dur_frames: number }[] = [];
+        for (const beat of type.structure) {
+          let slug = beat.key;
+          for (let n = 2; used.has(slug); n++) slug = `${beat.key}-${n}`;
+          used.add(slug);
+          const dur = Math.max(1, Math.round(total * beat.share * project.fps));
+          const { id } = await upsert.handler(ctx, upsert.request.parse({
+            project_id: args.project_id, title: beat.title, slug, dur_frames: dur, intent: beat.intent,
+            style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [],
+          }));
+          created.push({ id, slug, title: beat.title, dur_frames: dur });
+        }
+        ctx.invalidateQueries();
+        return { created };
+      }, result => ({ detail: `${result.created.map(item => item.slug).join("、")}` }));
+    },
+  }),
+
+  getCreativeBrief: defineAction({
+    description: "读取项目的创作简报：项目类型和说明、特效分寸、常见时长与现有总时长对照、制作要点、推荐的段落结构（每段建议秒数）与现有场景、影片风格（优先取设计系统栈命中的风格，没有时按类型推荐）、要避免的做法（类型常见问题、特效分寸、惯性标准）、交付前清单（底线标准、类型建议核对的标准、连贯与节奏提示、规划里的 AI 痕迹、收尾检查）。没设项目类型时 brief 为 null。设了类型的项目，任务包里也带同样的 brief。只读。",
+    request: z.object({ project_id: positive }),
+    response: z.object({ brief: briefSchema.nullable() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
+      if (!project) throw new BusinessError(`项目 #${args.project_id} 不存在`);
+      if (!findFilmType(project.filmType)) return { brief: null };
+      const scenes = await ensureSceneSlugs(ctx, args.project_id);
+      const { units } = await loadDesignUnits(ctx);
+      const stack = await readProjectStack(ctx, args.project_id);
+      let stackStyles: { id: string; system_id: string }[] = [];
+      if (stack) {
+        const [latest] = await db.select().from(schema.projectVersions).where(eq(schema.projectVersions.projectId, args.project_id)).orderBy(desc(schema.projectVersions.versionNo)).limit(1);
+        const resolved = await resolveDesignStack(ctx, stack.stack, stackCorpus(project, latest?.script ?? "", scenes));
+        stackStyles = resolved.selected_units.filter(item => item.kind === "style").map(item => ({ id: item.id, system_id: item.system_id }));
+      }
+      return { brief: buildCreativeBrief({ filmType: project.filmType, fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType) }) };
     },
   }),
 } satisfies ActionsModule;

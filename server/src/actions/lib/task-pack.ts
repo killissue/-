@@ -12,6 +12,8 @@ import { normalizeTriggers, parseStringArray } from "./parse";
 import { parseGuideIds } from "./project";
 import { parseRecipeJson, validateRecipe3d } from "./recipe3d";
 import { checkContinuity } from "./continuity";
+import { buildCreativeBrief } from "./creative-brief";
+import { loadDesignUnits } from "./design-unit-lookup";
 import { carryIsEmpty, computeSceneEvents, ensureSceneSlugs, normAnim, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
 
 /** 本项目时刻验证收据汇总：总数、按场景（时刻地址首段）计数、最近一次执行时间与验证状态 */
@@ -190,6 +192,14 @@ export async function buildPackObject(
   // 设计系统栈（综合体第 4 期）：项目保存过栈才冻结解析结果；没有栈的项目任务包与以前完全一样。
   const stackRecord = await readProjectStack(ctx, projectId);
   const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
+  const continuity = checkContinuity(sceneRows, p.fps, p.filmType);
+  // 创作简报：只在设了项目类型时组装并带入任务包，没设类型的项目任务包与以前一致
+  const brief = p.filmType
+    ? buildCreativeBrief({
+        filmType: p.filmType, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
+        stackStyles: (stackResolved?.selected_units ?? []).filter((item) => item.kind === "style").map((item) => ({ id: item.id, system_id: item.system_id })),
+      })
+    : null;
   const pack = {
     format: "creative-harness/mograph-pack@1",
     model:
@@ -226,6 +236,7 @@ export async function buildPackObject(
           },
         }
       : {}),
+    ...(brief ? { brief } : {}),
     ...(stackResolved
       ? {
           designStack: {
@@ -280,7 +291,7 @@ export async function buildPackObject(
       })),
       color_scheme_seeds: colorRows.map((r) => r.seed),
       // 规划阶段的连贯与节奏检查（只提示）：交接处衔接、时长差、静止段落
-      continuity: checkContinuity(sceneRows, p.fps, p.filmType),
+      continuity,
       note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
     },
     scenes: sceneRows.map((s) => {
