@@ -31,6 +31,7 @@ import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
 import { debugLoopActions } from "./debug-loop";
 import { capabilityIntakeActions } from "./capability-intake";
+import { designAdminActions } from "./design-admin";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -68,6 +69,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   debugLoop: debugLoopActions,
   capabilityIntake: capabilityIntakeActions,
   unitVersions: unitVersionActions,
+  designAdmin: designAdminActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -146,6 +148,10 @@ const actionsImpl = {
 
   ...capabilityIntakeActions,
   ...unitVersionActions,
+
+  // ----- 设计系统管理界面（综合体第 5 期） -----
+
+  ...designAdminActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

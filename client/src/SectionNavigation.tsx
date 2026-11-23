@@ -5,13 +5,14 @@ export const PRIMARY_MODULES = [
   { key: "design", label: "设计空间", sub: "段落 · 候选 · 确认" },
   { key: "runs", label: "执行与审片", sub: "审片 · 复盘 · 方案对比" },
   { key: "capabilities", label: "能力中心", sub: "统一注册表" },
+  { key: "systems", label: "设计系统", sub: "系统 · 单元 · 版本 · 证据" },
   { key: "lessons", label: "经验沉淀", sub: "候选 / 已验证 / 失败" },
   { key: "settings", label: "设置", sub: "常规 · 数据 · 日志" },
 ] as const;
 export type ModuleKey = (typeof PRIMARY_MODULES)[number]["key"];
 export const PRIMARY_NAVIGATION = [
   { key: "runs", label: "工作台", modules: ["overview", "runs"], sub: "审片与 AI 执行" },
-  { key: "projects", label: "项目", modules: ["projects", "plan", "design", "capabilities", "lessons"], sub: "创作与资料" },
+  { key: "projects", label: "项目", modules: ["projects", "plan", "design", "capabilities", "systems", "lessons"], sub: "创作与资料" },
   { key: "settings", label: "设置", modules: ["settings"], sub: "偏好与维护" },
 ] as const;
 

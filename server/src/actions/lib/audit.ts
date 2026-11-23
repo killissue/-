@@ -262,6 +262,9 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   proposeCapability: { module: "intake", action: "提出能力沉淀建议" },
   listCapabilityProposals: { module: "intake", action: "查询能力沉淀建议" },
   resolveCapabilityProposal: { module: "intake", action: "处理能力沉淀建议" },
+  listDesignSystemCatalog: { module: "designsystem", action: "查询设计系统目录" },
+  getUnitManifest: { module: "designsystem", action: "读取单元清单" },
+  getDesignUnitUsage: { module: "designsystem", action: "查询单元采用统计" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

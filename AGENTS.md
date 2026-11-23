@@ -94,3 +94,4 @@
 - 调试中做出值得复用的组件、模板、特征规则、Skill 或参考案例时，用 `proposeCapability` 提建议：写清用途、适用边界、依赖、示例、已知缺陷，附本执行单的交付批次或已通过的受控修改作证据。只提建议，不要自己入库；入库和是否同时升为已验证由用户在界面上决定。
 - 单元的每次修改都会把旧版本存为历史版本（`listUnitVersions`）。项目要固定用某个已验收的旧版本时，在设计系统栈的 `pins.versions` 里指定；回退单元用 `rollbackUnit`，需用户同意。
 - 复用单元时以任务包 `designStack.selected_units` 冻结的版本为准；单元 `body.provenance` 记着它来自哪条建议、哪张执行单和哪些批次。
+- 升级单元前可用 `getDesignUnitUsage` 查看哪些执行单冻结了它、哪些批次已验收，作为 `setUnitStatus` 的证据；修改单元前用 `getUnitManifest` 取原始清单和 `expected_hash`。

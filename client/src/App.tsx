@@ -17,6 +17,7 @@ import { RunsModule } from "./modules/RunsModule";
 import { PlanModule } from "./modules/PlanModule";
 
 const DesignSpace = lazy(() => import("./DesignSpace"));
+const DesignSystemsModule = lazy(() => import("./modules/DesignSystemsModule"));
 
 // ---------- 模块 1：创作项目与版本 ----------
 
@@ -202,7 +203,7 @@ export function App() {
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
           {module === "overview" || module === "runs" ? <ModuleNavigation label="工作台视图" items={[{ key: "runs", label: "预览与标注" }, { key: "overview", label: "AI 执行进度" }]} active={module} runId={selectedRunId} onSelect={navigateModule} /> : null}
-          {(["projects", "plan", "design", "capabilities", "lessons"] as ModuleKey[]).includes(module) ? <ModuleNavigation label="项目子选项" items={[{key:"projects",label:"创作项目"},{key:"plan",label:"视觉规划"},{key:"design",label:"设计空间"},{key:"capabilities",label:"能力与资料"},{key:"lessons",label:"经验沉淀"}]} active={module} onSelect={navigateModule} /> : null}
+          {(["projects", "plan", "design", "capabilities", "systems", "lessons"] as ModuleKey[]).includes(module) ? <ModuleNavigation label="项目子选项" items={[{key:"projects",label:"创作项目"},{key:"plan",label:"视觉规划"},{key:"design",label:"设计空间"},{key:"capabilities",label:"能力与资料"},{key:"systems",label:"设计系统"},{key:"lessons",label:"经验沉淀"}]} active={module} onSelect={navigateModule} /> : null}
           {module === "overview" ? (
             <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => { setOpenProjectId(id); navigateModule("projects"); }} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
@@ -227,7 +228,8 @@ export function App() {
           </div> : null}
           {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}
-          {module === "lessons" ? <LessonsModule /> : null}
+          {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
+        {module === "lessons" ? <LessonsModule /> : null}
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
             <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={openSettings} />
