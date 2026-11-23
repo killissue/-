@@ -40,5 +40,8 @@ $result = [ordered]@{
 }
 $json = Join-Path $outDir "$Label-$stamp.json"
 $result | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $json
+# Keep only the 10 newest logs locally (logs are git-ignored; json summaries are kept and committed)
+$oldLogs = @(Get-ChildItem $outDir -Filter '*.log' -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 10)
+foreach ($f in $oldLogs) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue }
 Write-Output "Result: $json"
 Write-Output "Log:    $log"

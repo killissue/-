@@ -1,0 +1,37 @@
+﻿{
+    "label":  "docs-cleanup",
+    "at":  "2026-11-23T21:32:21.7454768+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  9.9
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  21.1
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.8
+                  },
+                  {
+                      "name":  "ui",
+                      "exit":  0,
+                      "seconds":  4.8
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2101648,
+                 "css_bytes":  127171,
+                 "entry_js_bytes":  623638,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\docs-cleanup-2026-11-23T21-31-41.log"
+}

@@ -17,3 +17,5 @@ __pycache__/
 .tsbuildinfo*
 *.tsbuildinfo
 integrations/67js/verified.json
+# 验证日志只在本机保留最近 10 个（scripts/split-baseline.ps1 自动清理），不提交；json 摘要照常提交
+docs/verification/split/*.log
