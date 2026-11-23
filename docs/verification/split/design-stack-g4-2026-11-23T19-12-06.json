@@ -1,0 +1,32 @@
+﻿{
+    "label":  "design-stack-g4",
+    "at":  "2026-11-23T19:12:35.0151761+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  2,
+                      "seconds":  8.7
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  15.3
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.3
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2048415,
+                 "css_bytes":  125699,
+                 "entry_js_bytes":  598337,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  251
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\design-stack-g4-2026-11-23T19-12-06.log"
+}
