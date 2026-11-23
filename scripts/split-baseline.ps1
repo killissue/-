@@ -1,4 +1,4 @@
-# Split baseline: run typecheck, tests and build; record results and client bundle size.
+# Split baseline: run typecheck, tests, build and the browser UI smoke test; record results and client bundle size.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\split-baseline.ps1 [-Label after-step-1]
 param([string]$Label = 'baseline')
 $ErrorActionPreference = 'Continue'
@@ -22,7 +22,8 @@ function Step($name, [string[]]$cmd) {
 $steps = @(
   (Step 'typecheck' @('npm.cmd', 'run', 'typecheck')),
   (Step 'test'      @('npm.cmd', 'test')),
-  (Step 'build'     @('npm.cmd', 'run', 'build'))
+  (Step 'build'     @('npm.cmd', 'run', 'build')),
+  (Step 'ui'        @('node', 'tests/ui-smoke.mjs'))
 )
 
 $assets = Get-ChildItem -Path (Join-Path $root 'client\dist\assets') -File -ErrorAction SilentlyContinue

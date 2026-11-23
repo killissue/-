@@ -54,6 +54,6 @@
 
 ## 运行与验证
 
-- 维护前 `node scripts/director.mjs backup`；改应用后跑 `npm run typecheck`、`npm test`、`npm run build`，写操作用 `work/` 下的隔离数据库验收。用户本机用 `开发验证.cmd` 验证并提交。
+- 维护前 `node scripts/director.mjs backup`；改应用后跑 `npm run typecheck`、`npm test`、`npm run build` 和界面冒烟 `node tests/ui-smoke.mjs`，写操作用 `work/` 下的隔离数据库验收。用户本机用 `开发验证.cmd` 验证并提交。
 - 已发布的迁移不再修改，新增迁移要登记到 `tests/fixtures/migration-hashes.json`。新表要进全量备份时，在 `server/src/actions/lib/backup-tables.ts` 登记一处即可。接口有意变化时把动作名写进 `tests/fixtures/action-contract-additions.json`，经用户同意后运行 `更新接口快照.cmd`。
 - 不替用户安装软件，缺什么先问。本文件和详解里提到的动作、脚本、文件由 `tests/agents-docs.test.ts` 核对必须真实存在。

@@ -1,0 +1,37 @@
+﻿{
+    "label":  "ui-smoke",
+    "at":  "2026-11-23T21:27:19.8012491+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  13.1
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  23
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  5.9
+                  },
+                  {
+                      "name":  "ui",
+                      "exit":  0,
+                      "seconds":  4
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2101648,
+                 "css_bytes":  127171,
+                 "entry_js_bytes":  623638,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\ui-smoke-2026-11-23T21-26-33.log"
+}
