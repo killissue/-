@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 154,
+  "count": 157,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -54,6 +54,7 @@
     "getDesignSpace",
     "getDesignSystem",
     "getDesignUnit",
+    "getDesignUnitUsage",
     "getIndex",
     "getIntentContract",
     "getLciDiagnostics",
@@ -71,6 +72,7 @@
     "getRunMode",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
+    "getUnitManifest",
     "importAll",
     "importColorScheme",
     "importRecipeEvidence",
@@ -85,6 +87,7 @@
     "listComparisons",
     "listDesignRevisions",
     "listDesignSources",
+    "listDesignSystemCatalog",
     "listDesignSystems",
     "listDesignUnits",
     "listGuides",
@@ -418,6 +421,11 @@
       "request": "d816a4992dda4369",
       "response": "00328ae2e1026b8e"
     },
+    "getDesignUnitUsage": {
+      "description": "7eecf89c7a60b3b8",
+      "request": "5d9c57fc8a501b39",
+      "response": "109fb649e81bb42a"
+    },
     "getIndex": {
       "description": "6ad8635b4c698f74",
       "request": "b5ceb7c3c697ea95",
@@ -503,6 +511,11 @@
       "request": "567b192d6f2e4233",
       "response": "bb4e97756994703e"
     },
+    "getUnitManifest": {
+      "description": "461383fba0f13928",
+      "request": "904eabaa5d4d761a",
+      "response": "d61db22b3e2a3281"
+    },
     "importAll": {
       "description": "e881448261448987",
       "request": "5387519536eab526",
@@ -572,6 +585,11 @@
       "description": "3a92f143429d0430",
       "request": "690a8e71f21e4c8d",
       "response": "ab2cfade06441509"
+    },
+    "listDesignSystemCatalog": {
+      "description": "930ecf992300f9fb",
+      "request": "48b1bfb89e1271cb",
+      "response": "40886bc04e4caecf"
     },
     "listDesignSystems": {
       "description": "af73762aa553947c",
@@ -929,5 +947,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-23T11:40:15.236Z"
+  "recorded_at": "2026-11-23T11:56:24.265Z"
 }
