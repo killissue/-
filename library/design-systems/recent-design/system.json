@@ -1,0 +1,46 @@
+{
+  "schema": "director-design-system/v1",
+  "id": "recent-design",
+  "name": "Recent.design 设计技能",
+  "origin": "user",
+  "version": "0.1.0",
+  "description": "recent.design「Design Agent Skills」页面收录的设计、开发、动效技能（2026-11-23 快照），每个技能一个 skill 单元，原文件不改。继承 core。web-design-guidelines 因许可不明未导入。",
+  "extends": [
+    "core"
+  ],
+  "units": [
+    "units/skills/canvas-design",
+    "units/skills/impeccable",
+    "units/skills/prototype",
+    "units/skills/ibelick-ui-skills",
+    "units/skills/emil-design-eng",
+    "units/skills/make-interfaces-feel-better",
+    "units/skills/userinterface-wiki",
+    "units/skills/oklch-skill",
+    "units/skills/extract-design-system",
+    "units/skills/grill-me",
+    "units/skills/frontend-design",
+    "units/skills/shadcn",
+    "units/skills/agent-browser",
+    "units/skills/typescript-advanced-types",
+    "units/skills/tailwind-design-system",
+    "units/skills/react-best-practices",
+    "units/skills/react-native-skills",
+    "units/skills/composition-patterns",
+    "units/skills/apple-design",
+    "units/skills/animation-vocabulary",
+    "units/skills/review-animations"
+  ],
+  "source": {
+    "origin": "https://recent.design/skills",
+    "url": "https://recent.design/skills",
+    "license": "各单元分别声明",
+    "attribution": "各技能原作者"
+  },
+  "display": {
+    "category": "技能",
+    "color": "",
+    "font": "",
+    "badge": ""
+  }
+}
