@@ -9,7 +9,7 @@ export type LocalDatabase<T extends Record<string, unknown>> = BunSQLiteDatabase
 };
 
 export interface Ctx {
-  paths: { root:string; data:string; deliverables:string };
+  paths: { root:string; data:string; deliverables:string; library:string };
   db<T extends Record<string, unknown>>(): LocalDatabase<T>;
   invalidateQueries(keys?: readonly string[]): void;
 }

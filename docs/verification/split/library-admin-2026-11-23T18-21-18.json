@@ -1,0 +1,32 @@
+﻿{
+    "label":  "library-admin",
+    "at":  "2026-11-23T18:21:46.1198046+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  10.4
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  12.7
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.3
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2021864,
+                 "css_bytes":  125699,
+                 "entry_js_bytes":  572517,
+                 "files":  14
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  251
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\library-admin-2026-11-23T18-21-18.log"
+}

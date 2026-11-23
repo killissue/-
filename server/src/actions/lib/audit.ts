@@ -235,6 +235,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   proposeUnitRevision: { module: "reviewcase", action: "提出修订提案" },
   setAnnotationTags: { module: "annotation", action: "设置批注标签" },
   listAnnotationTags: { module: "annotation", action: "查询批注标签" },
+  saveDesignResource: { module: "library", action: "保存设计资料" },
+  deleteDesignResource: { module: "library", action: "删除设计资料" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

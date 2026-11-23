@@ -24,6 +24,8 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
 export interface ApplicationOptions {
   // 测试用：写入队列中每个动作执行前先等待它，用来模拟耗时写入。
   writeGate?: () => Promise<void>;
+  // 测试用：资料库目录（默认为项目下的 library/），设计资料管理动作在这里读写。
+  libraryDir?: string;
 }
 
 function isReadOnlyViolation(error: unknown) {
@@ -50,7 +52,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     let fullInvalidation = false;
     const keys = new Set<string>();
     const ctx: Ctx = {
-      paths: { root, data:dataDirectory, deliverables:resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables") },
+      paths: { root, data:dataDirectory, deliverables:resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables"), library:options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library") },
       db: <T extends Record<string, unknown>>() => (readOnly ? reader.db : database.db) as unknown as LocalDatabase<T>,
       invalidateQueries(scopes) {
         invalidated = true;

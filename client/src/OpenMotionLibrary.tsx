@@ -6,6 +6,7 @@ import {
 } from "../../shared/openmotion-resources.mjs";
 import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
+import { catalogOf, DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
 import "./openmotion-library.css";
 
 const pageSize = 12;
@@ -13,6 +14,21 @@ const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1
 
 function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource; commit: string; initiallyOpen: boolean }) {
   const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState(false);
+  const refresh = useRefreshDesignCatalog();
+  const remove = useMutation({
+    mutationFn: (deleteFiles: boolean) => api.deleteDesignResource({
+      catalog: catalogOf(entry), id: entry.id, expected: entry as unknown as Record<string, unknown>, delete_files: deleteFiles,
+    }),
+    onSuccess: () => refresh(),
+  });
+  function confirmDelete() {
+    const upstream = catalogOf(entry) === "openmotion";
+    if (!window.confirm("删除资料「" + entry.title + "」？" + (upstream ? "\n这会直接修改上游 OpenMotion 目录。" : ""))) return;
+    const hasFiles = !upstream || Boolean(entry.poster || entry.archive || entry.preview || entry.files?.length);
+    const deleteFiles = hasFiles && window.confirm("同时删除这条资料的本地文件吗？\n选择“取消”只从目录中移除，文件保留。");
+    remove.mutate(deleteFiles);
+  }
   const creating = useRef(false);
   const brief = openMotionBrief(entry, commit);
   const localDesign = entry.origin === "local-design";
@@ -68,6 +84,12 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
               draft.mutate();
             }}>{draft.isPending ? "正在建立草稿…" : "建立改编草稿"}</button>)}
         </div>
+        <div className="motion-resource-links" role="group" aria-label="管理资料">
+          <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
+          <button type="button" className="app-button" disabled={remove.isPending} onClick={confirmDelete}>{remove.isPending ? "正在删除…" : "删除"}</button>
+        </div>
+        {remove.error ? <p role="alert">{remove.error.message}</p> : null}
+        {editing ? <DesignResourceEditor entry={entry} onClose={() => setEditing(false)} /> : null}
         {draft.error ? <p role="alert">{draft.error.message}</p> : null}
         <p className="motion-resource-meta" role="status">{notice || (draft.data ? "已在导演台建立创作草稿。" : "")}</p>
         {notice.startsWith("剪贴板") ? <textarea aria-label="创作引用" rows={6} readOnly value={brief} /> : null}
@@ -85,13 +107,14 @@ export default function OpenMotionLibrary() {
   const [query, setQuery] = useState(requested);
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
+  const [adding, setAdding] = useState(false);
   const catalog = useQuery({
     queryKey: ["design-resource-catalog"],
     enabled:!mine,
     staleTime: "static",
     queryFn: async ({ signal }) => {
       const loadCatalog = async (path: string) => {
-        const response = await fetch(path, { signal });
+        const response = await fetch(path, { signal, cache: "no-cache" });
         if (!response.ok) throw new Error("无法读取设计资料目录。");
         const result: MotionCatalog = await response.json();
         if (!Array.isArray(result.resources)) throw new Error("设计资料目录格式无效。");
@@ -120,6 +143,10 @@ export default function OpenMotionLibrary() {
       <button type="button" className="app-button" aria-pressed={mine} onClick={()=>setMine(true)}>我的收藏</button>
     </div>
     {mine ? <CollectionLibrary/> : <>
+    <div className="motion-resource-links">
+      <button type="button" className="app-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起新增" : "新增本地资料"}</button>
+    </div>
+    {adding ? <DesignResourceEditor entry={null} onClose={() => setAdding(false)} /> : null}
     <search className="motion-resource-filter" aria-label="搜索设计资料">
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
