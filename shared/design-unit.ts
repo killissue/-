@@ -12,6 +12,8 @@ export const unitKindSchema = z.enum(["skill", "tool", "template", "algorithm", 
 export const unitStatusSchema = z.enum(["candidate", "verified", "deprecated"]);
 export const systemOriginSchema = z.enum(["vendored", "core", "user", "fork"]);
 export const systemBadgeSchema = z.enum(["official", "base", ""]);
+// 由现有资料目录投影出的单元来源（第 2 期）：不复制文件，扫描时按目录生成单元。
+export const catalogSourceSchema = z.enum(["guides", "openmotion", "design-assets"]);
 
 export const systemIdSchema = z.string().max(80).regex(/^[a-z0-9][a-z0-9._-]*$/, "只能使用小写字母、数字、点、下划线和连字符");
 export const unitIdSchema = z.string().max(160).regex(/^[a-z]+\/[a-z0-9][a-z0-9._-]*$/, "单元 id 形如 <类型复数>/<名称>，例如 algorithms/music-beats");
@@ -79,6 +81,7 @@ export const systemManifestSchema = z.object({
   forked_from: z.object({ id: systemIdSchema, version: z.string().max(40).default("") }).optional(),
   foundation: z.object({ design: relPathSchema.optional(), tokens: relPathSchema.optional() }).default({}),
   units: z.array(relPathSchema).max(500).default([]),
+  catalogs: z.array(catalogSourceSchema).max(10).default([]),
   source: sourceSchema,
   display: systemDisplaySchema.default({ category: "", color: "", font: "", badge: "" }),
 }).superRefine((system, ctx) => {
@@ -108,3 +111,4 @@ export const vendoredIndexSchema = z.object({
 export type UnitManifest = z.output<typeof unitManifestSchema>;
 export type SystemManifest = z.output<typeof systemManifestSchema>;
 export type VendoredSystem = z.output<typeof vendoredSystemSchema>;
+export type CatalogSource = z.output<typeof catalogSourceSchema>;

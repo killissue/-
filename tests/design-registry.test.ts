@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { extendsChain, loadDesignRegistry } from "../server/src/design-registry";
 import { DESIGN_SYSTEMS, findDesignSystem } from "../server/src/design-systems";
+import { GUIDES } from "../server/src/guides";
 import { unitManifestSchema } from "../shared/design-unit";
 
 const root = resolve(import.meta.dir, "..");
@@ -18,7 +19,14 @@ test("the design system index read from registry.json equals the former hard-cod
 test("the bundled library scans cleanly, core holds the sample unit and every upstream system inherits core", () => {
   const registry = loadDesignRegistry();
   expect(registry.issues).toEqual([]);
-  expect(registry.systems.find(system => system.id === "core")).toMatchObject({ origin: "core", extends: [], unit_ids: ["algorithms/music-beats"] });
+  const catalog = (path: string) => (JSON.parse(readFileSync(resolve(root, path), "utf8")) as { resources: unknown[] }).resources.length;
+  const core = registry.systems.find(system => system.id === "core")!;
+  expect(core).toMatchObject({ origin: "core", extends: [] });
+  expect(core.unit_ids).toHaveLength(1 + GUIDES.length + catalog("library/guides/openmotion/catalog.json") + catalog("library/guides/design-assets/catalog.json"));
+  for (const id of ["algorithms/music-beats", "guides/css.fluid-scaling", "templates/openmotion.decision-tree", "recipes/openmotion.openmotion-ad-script", "templates/assets.public-sign-figure"]) {
+    expect(core.unit_ids).toContain(id);
+  }
+  expect(registry.units.find(unit => unit.manifest.id === "algorithms/music-beats")).toMatchObject({ origin: "manifest", ref: "library/design-systems/core/units/algorithms/music-beats/unit.json" });
   for (const system of registry.systems.filter(item => item.origin === "vendored")) expect(system.extends).toEqual(["core"]);
   expect(extendsChain(registry, "stripe")).toEqual(["core", "stripe"]);
   for (const unit of registry.units) expect(unit.content_hash).toMatch(/^[0-9a-f]{64}$/);

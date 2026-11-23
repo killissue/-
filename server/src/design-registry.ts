@@ -3,18 +3,23 @@
 // 第 1 期只读：不写文件、不改任何业务数据。单元内容哈希取 unit.json 原文，供任务包冻结与漂移比较使用。
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { z } from "zod";
 import {
   systemManifestSchema, unitManifestSchema, vendoredIndexSchema,
   type SystemManifest, type UnitManifest, type VendoredSystem,
 } from "../../shared/design-unit";
+import { catalogUnits } from "./design-catalogs";
 
 export const DESIGN_LIBRARY_DIR = resolve(import.meta.dir, "../../library/design-systems");
 
 export interface RegistryUnit {
   system_id: string;
   dir: string;
+  // manifest = 目录里的 unit.json；catalog = 由资料目录投影生成
+  origin: "manifest" | "catalog";
+  // 主文件，项目相对路径
+  ref: string;
   manifest: UnitManifest;
   content_hash: string;
 }
@@ -40,7 +45,7 @@ export interface DesignRegistry {
   issues: string[];
 }
 
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 
 function describeError(error: unknown): string {
   if (error instanceof z.ZodError) return error.issues.map(issue => `${issue.path.join(".") || "（根）"}：${issue.message}`).join("；");
@@ -61,6 +66,7 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
   }));
   const seen = new Set(systems.map(system => system.id));
   const units: RegistryUnit[] = [];
+  const projectRoot = resolve(libraryDir, "../..");
 
   for (const name of readdirSync(libraryDir).sort()) {
     const dir = resolve(libraryDir, name);
@@ -84,8 +90,29 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
       try { unit = unitManifestSchema.parse(JSON.parse(unitText)); }
       catch (error) { issues.push(`${where}/unit.json：${describeError(error)}`); continue; }
       if (unitIds.includes(unit.id)) { issues.push(`${where}/unit.json：单元 id「${unit.id}」在 ${name} 内重复`); continue; }
+      // 内容哈希 = unit.json 原文 + 所引用文件（io 相对单元目录，runtime.entry 相对项目根）的 SHA-256
+      const parts = [unitText];
+      const referenced: [string, string][] = [];
+      if (unit.io?.input) referenced.push(["io.input", resolve(dir, unitDir, unit.io.input)]);
+      if (unit.io?.output) referenced.push(["io.output", resolve(dir, unitDir, unit.io.output)]);
+      if (unit.runtime?.entry) referenced.push(["runtime.entry", resolve(projectRoot, unit.runtime.entry)]);
+      for (const [key, file] of referenced) {
+        const inside = relative(projectRoot, file);
+        if (inside.startsWith("..") || /^[A-Za-z]:/.test(inside)) { issues.push(`${where}/unit.json：${key} 越出项目目录`); continue; }
+        if (!existsSync(file) || !statSync(file).isFile()) { issues.push(`${where}/unit.json：${key} 指向的文件不存在（${inside.replaceAll("\\", "/")}）`); continue; }
+        parts.push(`${key}\0${sha256(readFileSync(file))}`);
+      }
       unitIds.push(unit.id);
-      units.push({ system_id: name, dir: where, manifest: unit, content_hash: sha256(unitText) });
+      units.push({ system_id: name, dir: where, origin: "manifest", ref: `library/design-systems/${where}/unit.json`, manifest: unit, content_hash: sha256(parts.join("\n")) });
+    }
+    for (const source of manifest.catalogs) {
+      const projected = catalogUnits(source, resolve(libraryDir, ".."));
+      issues.push(...projected.issues);
+      for (const unit of projected.units) {
+        if (unitIds.includes(unit.manifest.id)) { issues.push(`${name}：资料目录 ${source} 的单元 id「${unit.manifest.id}」与已有单元重复`); continue; }
+        unitIds.push(unit.manifest.id);
+        units.push({ system_id: name, dir: unit.ref, origin: "catalog", ref: unit.ref, manifest: unit.manifest, content_hash: unit.content_hash });
+      }
     }
     systems.push({
       id: manifest.id, name: manifest.name, origin: manifest.origin, version: manifest.version,
@@ -116,6 +143,14 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
     visit(system.id);
   }
   return { vendored, systems, units, issues };
+}
+
+let cached: DesignRegistry | undefined;
+
+// 进程内缓存；资料文件变化后传 refresh = true 重新扫描。
+export function getDesignRegistry(refresh = false): DesignRegistry {
+  if (refresh || !cached) cached = loadDesignRegistry();
+  return cached;
 }
 
 // 继承链：父系统在前、自身在后，去重；遇到不存在的系统或循环直接报错。

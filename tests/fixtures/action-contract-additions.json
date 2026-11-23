@@ -5,6 +5,8 @@
     "getReviewCase",
     "openReviewCase",
     "recordReviewFinding",
-    "resolveReviewCase"
+    "resolveReviewCase",
+    "listDesignUnits",
+    "getDesignUnit"
   ]
 }

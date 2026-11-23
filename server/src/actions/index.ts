@@ -22,6 +22,7 @@ import { inboxActions } from "./index-inbox";
 import { presetsIndexActions } from "./presets-index";
 import { dataActions } from "./data";
 import { reviewCaseActions } from "./review-cases";
+import { designUnitActions } from "./design-units";
 
 const groups: Record<string, ActionsModule> = {
   lci: lciActions,
@@ -45,6 +46,7 @@ const groups: Record<string, ActionsModule> = {
   lessons: lessonActions,
   data: dataActions,
   reviewCases: reviewCaseActions,
+  designUnits: designUnitActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -86,6 +88,10 @@ const actionsImpl = {
   // ----- 审查池案件（V0.1） -----
 
   ...reviewCaseActions,
+
+  // ----- 设计单元（设计系统综合体第 2 期） -----
+
+  ...designUnitActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

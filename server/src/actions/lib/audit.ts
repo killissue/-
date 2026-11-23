@@ -209,6 +209,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   openReviewCase: { module: "reviewcase", action: "立案" },
   recordReviewFinding: { module: "reviewcase", action: "记录案件发现" },
   resolveReviewCase: { module: "reviewcase", action: "案件结案" },
+  listDesignUnits: { module: "system", action: "查询设计单元" },
+  getDesignUnit: { module: "system", action: "读取设计单元" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）
