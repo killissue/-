@@ -1,0 +1,32 @@
+﻿{
+    "label":  "effectcraft-capability",
+    "at":  "2026-11-23T20:40:44.4294302+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  9.1
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  17.8
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.4
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2083823,
+                 "css_bytes":  127083,
+                 "entry_js_bytes":  607315,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\effectcraft-capability-2026-11-23T20-40-13.log"
+}
