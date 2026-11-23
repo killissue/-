@@ -18,6 +18,8 @@ export const projects = sqliteTable("projects", {
   formatsJson: text("formats_json").notNull().default('["wide","vertical"]'),
   // 选中的设计系统 id（OpenDesign 设计系统库内置索引，"" = 未选）：任务包按此真实引用契约文件
   designSystemId: text("design_system_id").notNull().default(""),
+  // 项目类型（shared/film-types.ts，"" = 未选）：按类型推荐风格、标准和特效分寸
+  filmType: text("film_type").notNull().default(""),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()

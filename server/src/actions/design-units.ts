@@ -1,6 +1,7 @@
 // 设计系统综合体第 2 期：单元只读查询。来源与"待复核"警告的计算见 ./lib/design-unit-lookup。
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { unitKindSchema, unitStatusSchema } from "../../../shared/design-unit";
+import { filmTypeSchema } from "../../../shared/film-types";
 import { findDesignUnit, loadDesignUnits, unitDetailSchema, unitSummarySchema } from "./lib/design-unit-lookup";
 
 export const designUnitActions = {
@@ -12,6 +13,8 @@ export const designUnitActions = {
       status: unitStatusSchema.optional(),
       query: z.string().trim().max(200).default(""),
       under_review: z.boolean().optional(),
+      // 只要适合该项目类型的单元：film_types 为空（不限）或包含它
+      film_type: filmTypeSchema.optional(),
       limit: z.number().int().min(1).max(200).default(50),
       offset: z.number().int().nonnegative().default(0),
       refresh: z.boolean().default(false),
@@ -24,6 +27,7 @@ export const designUnitActions = {
         if (args.kind && unit.kind !== args.kind) return false;
         if (args.status && unit.status !== args.status) return false;
         if (args.under_review !== undefined && (unit.open_case_ids.length > 0) !== args.under_review) return false;
+        if (args.film_type && unit.film_types.length && !unit.film_types.includes(args.film_type)) return false;
         if (!words.length) return true;
         const haystack = [unit.id, unit.name, unit.description, ...unit.tags, ...unit.triggers].join(" ").normalize("NFKC").toLowerCase();
         return words.every(word => haystack.includes(word));

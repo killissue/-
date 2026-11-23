@@ -11,6 +11,7 @@ import { annotationTagBackupSchema } from "../../../shared/annotation-tags";
 import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../shared/review-case";
 import { runModeRecordSchema } from "../../../shared/run-mode";
+import { filmTypeSchema } from "../../../shared/film-types";
 import { designStackRecordSchema } from "../../../shared/design-stack";
 import { capabilityProposalSchema } from "../../../shared/capability-proposal";
 import { textNoteBackupSchema } from "../../../shared/text-review";
@@ -119,6 +120,7 @@ export const dataActions = {
           fps: p.fps,
           formats: parseFormats(p.formatsJson),
           design_system_id: p.designSystemId,
+          film_type: p.filmType,
           created_at: p.createdAt.toISOString(),
           updated_at: p.updatedAt.toISOString(),
         })),
@@ -402,6 +404,8 @@ export const dataActions = {
             designSystemId: findDesignSystem(str(p, "design_system_id"))
               ? str(p, "design_system_id")
               : "",
+            // 项目类型：旧导出没有此字段、或类型不认识时为空
+            filmType: filmTypeSchema.safeParse(p["film_type"]).success ? str(p, "film_type") : "",
           }),
         );
       }

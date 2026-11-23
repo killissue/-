@@ -1,0 +1,32 @@
+﻿{
+    "label":  "film-types",
+    "at":  "2026-11-23T20:42:27.8064626+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  9.2
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  20.3
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  4.4
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2095308,
+                 "css_bytes":  127171,
+                 "entry_js_bytes":  617298,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  253
+                    },
+    "log":  "C:\\Users\\17796\\Desktop\\director-desk\\docs\\verification\\split\\film-types-2026-11-23T20-41-53.log"
+}

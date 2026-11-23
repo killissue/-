@@ -1,0 +1,1 @@
+ALTER TABLE projects ADD COLUMN film_type TEXT NOT NULL DEFAULT '';

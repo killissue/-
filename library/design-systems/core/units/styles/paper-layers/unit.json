@@ -129,5 +129,10 @@
       "stills": [],
       "note": "还没有样片：第一次在执行单里用它并验收后，把样片和剧照加进来"
     }
-  }
+  },
+  "film_types": [
+    "explainer",
+    "brand",
+    "social"
+  ]
 }

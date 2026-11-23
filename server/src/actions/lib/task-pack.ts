@@ -240,6 +240,8 @@ export async function buildPackObject(
     project: {
       id: p.id,
       goal: p.goal,
+      // 项目类型：只在设置过时出现，没设类型的项目任务包与以前一致
+      ...(p.filmType ? { film_type: p.filmType } : {}),
       version: latest?.versionNo ?? null,
       script: latest?.script ?? "",
     },

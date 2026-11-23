@@ -17,7 +17,7 @@ export const reviewWarningSchema = z.object({ case_id: z.number().int().positive
 export const unitSummarySchema = z.object({
   id: z.string(), kind: unitKindSchema, name: z.string(), version: z.string(), system_id: z.string(),
   origin: z.enum(["manifest", "catalog", "capability"]), status: unitStatusSchema,
-  tags: z.array(z.string()), triggers: z.array(z.string()), content_hash: z.string(), ref: z.string(),
+  tags: z.array(z.string()), triggers: z.array(z.string()), film_types: z.array(z.string()), content_hash: z.string(), ref: z.string(),
   open_case_ids: z.array(z.number().int().positive()),
 });
 export const unitDetailSchema = unitSummarySchema.extend({
@@ -39,7 +39,7 @@ export function fromRegistry(unit: RegistryUnit): UnitBase {
   const m = unit.manifest;
   return {
     id: m.id, kind: m.kind, name: m.name, version: m.version, system_id: unit.system_id, origin: unit.origin,
-    status: m.status, tags: m.tags, triggers: m.triggers, content_hash: unit.content_hash, ref: unit.ref,
+    status: m.status, tags: m.tags, triggers: m.triggers, film_types: m.film_types, content_hash: unit.content_hash, ref: unit.ref,
     description: m.description, source: m.source, checks: m.checks, relations: m.relations,
     body: {
       ...(m.body ?? {}), ...(m.runtime ? { runtime: m.runtime } : {}), ...(m.io ? { io: m.io } : {}),
@@ -61,7 +61,7 @@ async function capabilityUnits(ctx: Ctx): Promise<UnitBase[]> {
     return {
       id: `tools/capability.${slug(row.slug)}`, kind: "tool" as const, name: row.name, version: row.version || "0.0.0+db",
       system_id: "core", origin: "capability" as const, status: row.status === "wired" ? "verified" as const : "candidate" as const,
-      tags: row.kind ? [row.kind] : [], triggers, ref: `db:capabilities/${row.slug}`,
+      tags: row.kind ? [row.kind] : [], triggers, film_types: [], ref: `db:capabilities/${row.slug}`,
       content_hash: sha256(JSON.stringify({ name: row.name, description: row.description, version: row.version, source, checks, triggers, body })),
       description: row.description, source, checks, relations: { uses: [], conflicts: [], supersedes: [] }, body,
     };

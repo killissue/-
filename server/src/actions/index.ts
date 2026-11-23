@@ -31,6 +31,7 @@ import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
 import { debugLoopActions, standardOverrideActions } from "./debug-loop";
 import { continuityActions } from "./continuity";
+import { filmTypeActions } from "./film-types";
 import { capabilityIntakeActions } from "./capability-intake";
 import { designAdminActions } from "./design-admin";
 
@@ -73,6 +74,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   designAdmin: designAdminActions,
   standardOverrides: standardOverrideActions,
   continuity: continuityActions,
+  filmTypes: filmTypeActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -163,6 +165,10 @@ const actionsImpl = {
   // ----- 规划阶段的连贯与节奏检查 -----
 
   ...continuityActions,
+
+  // ----- 项目类型与按类型推荐 -----
+
+  ...filmTypeActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

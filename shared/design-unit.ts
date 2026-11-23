@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { filmTypeSchema } from "./film-types";
 
 // 设计系统综合体：设计系统与单元的清单格式（docs/设计系统综合体方案.md §2–3）。
 // - 上游设计系统（OpenDesign、官方、底座）只读，登记在 library/design-systems/registry.json；
@@ -141,6 +142,8 @@ export const unitManifestBaseSchema = z.object({
     supersedes: z.array(unitIdSchema).max(40).default([]),
   }).default({ uses: [], conflicts: [], supersedes: [] }),
   status: unitStatusSchema.default("candidate"),
+  // 适合的项目类型（shared/film-types.ts）；空表示不限
+  film_types: z.array(filmTypeSchema).max(12).default([]),
   production_ready: productionReadySchema.optional(),
   status_history: z.array(unitStatusEventSchema).max(200).optional(),
   body: z.record(z.string(), z.unknown()).optional(),

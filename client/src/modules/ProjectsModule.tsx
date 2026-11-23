@@ -3,6 +3,7 @@ import { api } from "../api";
 import { Badge, Chip, ColorSwatch, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, SectionTitle, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
+import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
 
@@ -266,6 +267,12 @@ export function ProjectDetail({
             保存项目信息
           </PrimaryButton>
           {msg ? <p role="status" className="mt-2 text-sm">{msg}</p> : null}
+        </div>
+        <div
+          className="mt-4 border-t pt-4"
+          style={{ borderColor: "var(--border)" }}
+        >
+          <FilmTypePanel projectId={projectId} current={project.film_type} />
         </div>
         <div
           className="mt-4 border-t pt-4"
