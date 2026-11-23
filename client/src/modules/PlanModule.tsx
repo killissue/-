@@ -1,0 +1,1492 @@
+// 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
+import { api } from "../api";
+import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { ColorSchemesSection } from "./ColorSchemes";
+import { AdvancedFold } from "./plan/AdvancedFold";
+import { GuideAttach } from "./plan/GuideAttach";
+import { Recipes3dSection } from "./plan/Recipes3d";
+import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+
+export function PlanModule({
+  projectId,
+  setProjectId,
+  focus,
+}: {
+  projectId: number | null;
+  setProjectId: (id: number) => void;
+  focus?: { anchor: string; nonce: number } | null;
+}) {
+  const invalidate = useInvalidate();
+  // 下一步建议跳转锚点：切到本模块后滚动到目标区（scenes / taskpack / recipes3d）
+  useEffect(() => {
+    if (!focus) return;
+    const t = setTimeout(() => {
+      document
+        .getElementById(`plan-${focus.anchor}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [focus]);
+  const projects = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => api.listProjects({}),
+  });
+  const projectList: Project[] = projects.data?.projects ?? [];
+  const activeId = projectId ?? projectList[0]?.id ?? null;
+
+  const scenes = useQuery({
+    queryKey: ["scenes", activeId],
+    queryFn: () => api.listScenes({ project_id: activeId ?? 0 }),
+    enabled: activeId !== null,
+  });
+  const sceneList: Scene[] = scenes.data?.scenes ?? [];
+  const fps = scenes.data?.fps ?? 30;
+  // 能力列表（标记载荷的着重技能下拉用，与批注表单同口径：按 slug 引用）
+  const planCaps = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => api.listCapabilities({}),
+  });
+  const planCapList: Capability[] = planCaps.data?.capabilities ?? [];
+
+  const [fpsDraft, setFpsDraft] = useState("");
+  const [fpsDirty, setFpsDirty] = useState(false);
+  useEffect(() => {
+    if (!fpsDirty) setFpsDraft(String(fps));
+  }, [fps, fpsDirty, activeId]);
+  const saveFps = useMutation({
+    mutationFn: async () =>
+      await api.setProjectFps({
+        project_id: activeId ?? 0,
+        fps: Math.min(120, Math.max(1, intOr(fpsDraft, 30))),
+      }),
+    onSuccess: () => {
+      setFpsDirty(false);
+      invalidate();
+    },
+  });
+
+  // 项目级格式列表（事件按格式逐个计算再保守合并：In 取最早、Settled 取最晚、Out 取最早）
+  const formats = scenes.data?.formats ?? ["wide", "vertical"];
+  const [formatsDraft, setFormatsDraft] = useState<string[]>([]);
+  const [formatsDirty, setFormatsDirty] = useState(false);
+  useEffect(() => {
+    if (!formatsDirty) setFormatsDraft(formats);
+  }, [formats, formatsDirty, activeId]);
+  const saveFormats = useMutation({
+    mutationFn: async () =>
+      await api.setProjectFormats({
+        project_id: activeId ?? 0,
+        formats: formatsDraft.map((s) => s.trim()).filter(Boolean),
+      }),
+    onSuccess: () => {
+      setFormatsDirty(false);
+      invalidate();
+    },
+  });
+  const formatsTrimmed = formatsDraft.map((s) => s.trim()).filter(Boolean);
+  const formatsInvalid =
+    formatsTrimmed.length === 0 ||
+    new Set(formatsTrimmed).size !== formatsTrimmed.length ||
+    formatsTrimmed.some((f) => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(f));
+
+  const [fmtOpen, setFmtOpen] = useState<number | null>(null);
+
+  const [editing, setEditing] = useState<number | "new" | null>(null);
+  const [form, setForm] = useState<SceneFormState>(emptySceneForm);
+  const [formErr, setFormErr] = useState("");
+  // 渐进折叠状态（不持久化，默认收起）：每图层「高级时序」按下标、场景级「高级细项」一个开关
+  const [layerAdvOpen, setLayerAdvOpen] = useState<Record<number, boolean>>({});
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [pack, setPack] = useState("");
+  const [copied, setCopied] = useState(false);
+  // 任务包经验注入摘要（从生成的任务包 JSON 里解析 lessons / knownFailures 两段，透明展示带入了什么）
+  const [packMatch, setPackMatch] = useState<{
+    lessons: { id: number; rule: string; matchedBy: string[] }[];
+    knownFailures: { id: number; rule: string; matchedBy: string[] }[];
+  } | null>(null);
+
+  const upsert = useMutation({
+    mutationFn: async () =>
+      await api.upsertScene({
+        id: typeof editing === "number" ? editing : undefined,
+        project_id: activeId ?? 0,
+        title: form.title.trim(),
+        slug: form.slug.trim(),
+        dur_frames: Math.max(0, intOr(form.durFrames, 0)),
+        intent: form.intent,
+        style: form.style,
+        camera: form.camera,
+        motion: form.motion,
+        material: form.material,
+        sound: form.sound,
+        keep: form.keep,
+        avoid: form.avoid,
+        layers: form.layers.map((l) => ({
+          id: l.id.trim(),
+          type: l.type,
+          content: l.content,
+          at: { x: clamp01(numOr(l.x, 0.5)), y: clamp01(numOr(l.y, 0.5)) },
+          in: l.inPreset
+            ? {
+                preset: l.inPreset,
+                at: intOr(l.inAt, 0),
+                dur: Math.max(0, intOr(l.inDur, 0)),
+                stagger: l.staggerBy
+                  ? {
+                      by: l.staggerBy,
+                      each: Math.max(0, intOr(l.staggerEach, 0)),
+                      from: l.staggerFrom,
+                    }
+                  : null,
+                spring: l.springOn
+                  ? {
+                      damping: posOr(l.springDamping, 14),
+                      stiffness: posOr(l.springStiffness, 120),
+                      mass: posOr(l.springMass, 1),
+                    }
+                  : null,
+                unitCount:
+                  l.unitCount.trim() === ""
+                    ? null
+                    : Math.max(0, intOr(l.unitCount, 0)),
+              }
+            : null,
+          out: l.outPreset
+            ? { preset: l.outPreset, at: intOr(l.outAt, 0), dur: Math.max(0, intOr(l.outDur, 0)) }
+            : null,
+          formats: formToFormats(l),
+        })),
+        marks: form.marks.map((m) => ({
+          name: m.name.trim(),
+          frame: intOr(m.frame, 0),
+          note: m.note,
+          prompt: m.prompt.trim(),
+          skillId: m.skillId.trim(),
+        })),
+        cues: form.cues.map((c) => ({
+          id: c.id.trim(),
+          kind: c.kind,
+          file: c.file,
+          at: c.at.trim() || "0s",
+          gain: Math.min(1, Math.max(0, numOr(c.gain, 0.8))),
+          fadeOut: Math.max(0, numOr(c.fadeOut, 0)),
+        })),
+        guide_ids: form.guideIds,
+      }),
+    onSuccess: () => {
+      setEditing(null);
+      setForm(emptySceneForm);
+      setFormErr("");
+      invalidate();
+    },
+    onError: (e) => setFormErr(String(e)),
+  });
+  const del = useMutation({
+    mutationFn: async (id: number) => await api.deleteScene({ id }),
+    onSuccess: () => invalidate(),
+  });
+  const gen = useMutation({
+    mutationFn: async () => await api.buildTaskPack({ project_id: activeId ?? 0 }),
+    onSuccess: (r) => {
+      setPack(r.json);
+      setCopied(false);
+      try {
+        const parsed: unknown = JSON.parse(r.json);
+        const o =
+          parsed && typeof parsed === "object"
+            ? (parsed as Record<string, unknown>)
+            : {};
+        const pick = (v: unknown) =>
+          (Array.isArray(v) ? v : []).flatMap((x) => {
+            if (!x || typeof x !== "object") return [];
+            const e = x as Record<string, unknown>;
+            return [
+              {
+                id: typeof e.id === "number" ? e.id : 0,
+                rule: typeof e.rule === "string" ? e.rule : "",
+                matchedBy: (Array.isArray(e.matchedBy) ? e.matchedBy : []).filter(
+                  (t): t is string => typeof t === "string",
+                ),
+              },
+            ];
+          });
+        setPackMatch({
+          lessons: pick(o.lessons),
+          knownFailures: pick(o.knownFailures),
+        });
+      } catch {
+        setPackMatch(null);
+      }
+    },
+  });
+
+  // 以当前任务包快照生成执行单（快照冻结，之后改规划不影响它）
+  const [runTitle, setRunTitle] = useState("");
+  const [runChecks, setRunChecks] = useState("");
+  const [newRun, setNewRun] = useState<{ id: number; title: string; projectId: number } | null>(null);
+  const createRun = useMutation({
+    mutationFn: async (projectId: number) =>
+      await api.createRun({ project_id: projectId, title: runTitle,
+        acceptance_checks: runChecks.split(/\r?\n/).map(line => line.trim()).filter(Boolean) }),
+    onSuccess: (r, projectId) => {
+      setRunTitle("");
+      setRunChecks("");
+      setNewRun({ ...r, projectId });
+      invalidate();
+    },
+  });
+
+  const startEdit = (s: Scene) => {
+    setFormErr("");
+    setLayerAdvOpen({});
+    setDetailOpen(false);
+    setEditing(s.id);
+    setForm({
+      title: s.title,
+      slug: s.slug,
+      durFrames: String(s.dur_frames),
+      intent: s.intent,
+      style: s.style,
+      camera: s.camera,
+      motion: s.motion,
+      material: s.material,
+      sound: s.sound,
+      keep: s.keep,
+      avoid: s.avoid,
+      layers: s.layers.map(layerToForm),
+      marks: s.marks.map((m) => ({
+        name: m.name,
+        frame: String(m.frame),
+        note: m.note,
+        prompt: m.prompt ?? "",
+        skillId: m.skillId ?? "",
+      })),
+      cues: s.cues.map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        file: c.file,
+        at: c.at,
+        gain: String(c.gain),
+        fadeOut: String(c.fadeOut),
+      })),
+      guideIds: s.guides.map((g) => g.id),
+    });
+  };
+
+  // 表单内即时校验：地址格式与同项目唯一、图层 id 唯一、标记名不与派生时刻冲突
+  const slugVal = form.slug.trim();
+  const slugTaken = sceneList.some(
+    (s) => s.slug === slugVal && slugVal !== "" && s.id !== editing,
+  );
+  const slugBad = slugVal !== "" && !/^[A-Za-z][A-Za-z0-9_-]*$/.test(slugVal);
+  const layerIds = form.layers.map((l) => l.id.trim()).filter(Boolean);
+  const layerDup = new Set(layerIds).size !== layerIds.length;
+  const derivedNames = new Set(form.layers.flatMap(layerFormMoments));
+  const markNames = form.marks.map((m) => m.name.trim()).filter(Boolean);
+  const markDup = new Set(markNames).size !== markNames.length;
+  const markClash = markNames.some((n) => derivedNames.has(n));
+  const cueIds = form.cues.map((c) => c.id.trim()).filter(Boolean);
+  const cueDup = new Set(cueIds).size !== cueIds.length;
+  const formInvalid =
+    // 必填压减：新建只要求意图 why（标题/地址留空由服务端自动生成）；编辑既有场景仍要求标题
+    (editing === "new" ? !form.intent.trim() : !form.title.trim()) ||
+    slugTaken ||
+    slugBad ||
+    layerDup ||
+    markDup ||
+    markClash ||
+    cueDup ||
+    form.layers.some((l) => !l.id.trim()) ||
+    form.marks.some((m) => !m.name.trim()) ||
+    form.cues.some((c) => !c.id.trim());
+
+  const setLayer = (i: number, patch: Partial<LayerForm>) =>
+    setForm((f) => ({
+      ...f,
+      layers: f.layers.map((l, j) => (j === i ? { ...l, ...patch } : l)),
+    }));
+  const setMark = (i: number, patch: Partial<MarkForm>) =>
+    setForm((f) => ({
+      ...f,
+      marks: f.marks.map((m, j) => (j === i ? { ...m, ...patch } : m)),
+    }));
+  const setCue = (i: number, patch: Partial<CueForm>) =>
+    setForm((f) => ({
+      ...f,
+      cues: f.cues.map((c, j) => (j === i ? { ...c, ...patch } : c)),
+    }));
+
+  const formFps = Math.max(1, intOr(fpsDraft, fps));
+  const formDurSec =
+    intOr(form.durFrames, 0) > 0
+      ? (intOr(form.durFrames, 0) / formFps).toFixed(1)
+      : null;
+
+  return (
+    <div>
+      <SectionTitle
+        right={
+          activeId !== null ? (
+            <PrimaryButton onClick={() => gen.mutate()} disabled={gen.isPending}>
+              生成任务包 JSON
+            </PrimaryButton>
+          ) : undefined
+        }
+      >
+        视觉规划
+      </SectionTitle>
+
+      <p className="mb-5 max-w-3xl text-sm" style={{ color: "var(--dim)" }}>
+        本模块的数据模型源自 <strong style={{ color: "var(--text)" }}>MotionHarness</strong> 的
+        film.mograph.json 约定：一部片是一个结构化文件，每个场景有稳定地址 id、场景下有图层，
+        每个值都能用 <span className="font-mono2">{"<scene>.<layer>.<路径>"}</span> 寻址（如 hook.line.size）；
+        每个图层自动派生 <span className="font-mono2">{"<layer>In / <layer>Settled / <layer>Out"}</span> 时刻名，
+        场景时长（帧）与声音 cue 也都是数据。Settled 是实测停稳：算入 stagger 逐单元延迟，
+        入场选 spring 时由服务端按帧模拟弹簧停稳（dur 不再算数）；项目有多个格式时，
+        事件先按格式逐个计算再保守合并（In 取最早、Settled 取最晚、Out 取最早），
+        保证在 Settled 那一帧所有格式都已落定。
+      </p>
+
+      <div className="mb-5 flex flex-wrap items-end gap-4">
+        <div className="w-full max-w-sm">
+          <Field label="所属项目">
+            <Select
+              aria-label="规划所属项目"
+              value={activeId ?? ""}
+              onChange={(e) => setProjectId(Number(e.target.value))}
+            >
+              {projectList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {activeId !== null ? (
+          <div className="flex items-end gap-2">
+            <div className="w-28">
+              <Field label="项目帧率 fps" hint="时长按帧存、按此换算秒">
+                <TextInput
+                  aria-label="项目帧率 fps"
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={fpsDraft}
+                  onChange={(e) => {
+                    setFpsDraft(e.target.value);
+                    setFpsDirty(true);
+                  }}
+                />
+              </Field>
+            </div>
+            <GhostButton
+              onClick={() => saveFps.mutate()}
+              ariaLabel="保存帧率"
+            >
+              保存帧率
+            </GhostButton>
+          </div>
+        ) : null}
+        {activeId !== null ? (
+          <div className="w-full max-w-xl">
+            <Field
+              label="格式 formats"
+              hint="事件按格式逐个计算再合并：In 取最早、Settled 取最晚、Out 取最早"
+            >
+              <div className="space-y-2">
+                {formatsDraft.map((f, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <TextInput
+                      aria-label={`格式${i + 1}名称`}
+                      placeholder="如 wide / vertical"
+                      value={f}
+                      onChange={(e) => {
+                        setFormatsDraft((d) =>
+                          d.map((x, j) => (j === i ? e.target.value : x)),
+                        );
+                        setFormatsDirty(true);
+                      }}
+                    />
+                    <GhostButton
+                      danger
+                      ariaLabel={`删除格式${i + 1}`}
+                      onClick={() => {
+                        setFormatsDraft((d) => d.filter((_, j) => j !== i));
+                        setFormatsDirty(true);
+                      }}
+                    >
+                      删除
+                    </GhostButton>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <GhostButton
+                    onClick={() => {
+                      setFormatsDraft((d) => [...d, ""]);
+                      setFormatsDirty(true);
+                    }}
+                  >
+                    ＋ 加格式
+                  </GhostButton>
+                  <GhostButton
+                    onClick={() => {
+                      if (!formatsInvalid) saveFormats.mutate();
+                    }}
+                    ariaLabel="保存格式列表"
+                  >
+                    保存格式
+                  </GhostButton>
+                </div>
+                {formatsInvalid ? (
+                  <p className="text-sm" style={{ color: "var(--danger)" }}>
+                    格式至少保留一项，名称须以英文字母开头、只含字母数字下划线连字符且不能重复。
+                  </p>
+                ) : null}
+              </div>
+            </Field>
+          </div>
+        ) : null}
+      </div>
+
+      {activeId !== null ? (
+        <div
+          id="plan-taskpack"
+          className="mb-5 rounded-lg border p-4"
+          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+        >
+          <p className="text-sm font-semibold">生成执行单</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
+            将当前创作计划和本次验收项保存为执行单快照。标题留空时使用项目名和执行单序号。
+          </p>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <div className="min-w-56 flex-1">
+              <Field label="执行单标题（可选）">
+                <TextInput
+                  aria-label="执行单标题"
+                  placeholder="留空自动生成，如：骗局：从毛孔到破口 · 执行单 #1"
+                  value={runTitle}
+                  onChange={(e) => setRunTitle(e.target.value)}
+                />
+              </Field>
+            </div>
+            <PrimaryButton
+              disabled={createRun.isPending}
+              onClick={() => createRun.mutate(activeId)}
+            >
+              生成执行单
+            </PrimaryButton>
+          </div>
+          <div className="mt-3"><Field label="本次验收项（可选，每行一项）">
+            <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
+              aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
+          </Field></div>
+          {createRun.isError ? <p role="alert" className="settings-error">生成执行单失败。{String(createRun.error)}</p> : null}
+          {newRun?.projectId === activeId ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <p role="status">已生成「{newRun.title}」</p>
+              <a className="app-button" href={`?module=overview&run=${newRun.id}`}>查看 AI 执行进度 →</a>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {activeId === null ? (
+        <EmptyNote>先在「创作项目」里建一个项目，再为它做视觉规划。</EmptyNote>
+      ) : (
+        <>
+          <div id="plan-scenes" className="space-y-3">
+            {sceneList.map((s) => (
+              <div
+                key={s.id}
+                className="rounded-lg border p-4"
+                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-display text-lg font-bold">
+                    <span className="font-mono2 mr-2 text-sm" style={{ color: "var(--accent)" }}>
+                      {s.slug}
+                    </span>
+                    {s.title}
+                    <span className="font-mono2 ml-3 text-xs font-normal" style={{ color: "var(--dim)" }}>
+                      {s.dur_frames > 0
+                        ? `dur ${s.dur_frames}f${s.dur_seconds !== null ? ` · ${s.dur_seconds}s` : ""}`
+                        : "dur 未设定"}
+                    </span>
+                  </p>
+                  <div className="flex gap-2">
+                    <GhostButton onClick={() => startEdit(s)}>编辑</GhostButton>
+                    <GhostButton danger onClick={() => del.mutate(s.id)}>
+                      删除
+                    </GhostButton>
+                  </div>
+                </div>
+                <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                  {SCENE_FIELDS.map((f) => (
+                    <div key={f.key} className="flex gap-2">
+                      <dt className="shrink-0" style={{ color: "var(--dim)" }}>
+                        {f.label}
+                      </dt>
+                      <dd className="min-w-0 whitespace-pre-wrap">
+                        {s[f.key] || "—"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+
+                {s.layers.length > 0 ? (
+                  <div className="mt-4">
+                    <p className="mb-2 text-sm font-semibold">图层</p>
+                    <ul className="space-y-1.5 text-sm">
+                      {s.layers.map((l) => (
+                        <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <span className="font-mono2" style={{ color: "var(--accent)" }}>
+                            {s.slug}.{l.id}
+                          </span>
+                          <Badge>{LAYER_TYPE_LABEL[l.type]}</Badge>
+                          <span className="min-w-0">{l.content || "—"}</span>
+                          <span className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
+                            at ({l.at.x}, {l.at.y})
+                            {l.in ? ` · in ${l.in.preset}@${l.in.at}+${l.in.dur}f` : ""}
+                            {l.out ? ` · out ${l.out.preset}@${l.out.at}+${l.out.dur}f` : ""}
+                            {l.in?.stagger
+                              ? ` · stagger ${l.in.stagger.by}×${l.units} each ${l.in.stagger.each}/${l.in.stagger.from}`
+                              : ""}
+                            {l.in?.spring
+                              ? ` · spring 停稳 ${l.spring_frames ?? "—"}f（d${l.in.spring.damping}/k${l.in.spring.stiffness}/m${l.in.spring.mass}）`
+                              : ""}
+                            {Object.keys(l.formats).length > 0
+                              ? ` · 分格式覆盖：${Object.keys(l.formats).join("、")}`
+                              : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                <div className="mt-4">
+                  <p className="mb-2 text-sm font-semibold">地址清单</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {s.addresses.map((a) => (
+                      <Chip key={a} accent={a === s.slug}>{a}</Chip>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <p className="mb-2 text-sm font-semibold">
+                    标记
+                    <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
+                      图层派生 In/Settled/Out（帧数为多格式保守合并后的值）+ 自定义标记，可用「标记名+帧」引用，如 ruleIn+6
+                    </span>
+                  </p>
+                  {s.events.length > 0 || s.marks.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {s.events.map((e) => (
+                        <Chip key={e.name} accent={e.name.endsWith("Settled")}>
+                          {s.slug}.{e.name} · {e.frame}f
+                        </Chip>
+                      ))}
+                      {s.marks.map((m) => (
+                        <span key={m.name} className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--dim)" }}>
+                          {s.slug}.{m.name} = {m.frame >= 0 ? `+${m.frame}f` : `${m.frame}f`}
+                          {m.note ? `（${m.note}）` : ""}
+                          {m.prompt ? <Badge tone="accent">◆ 提示词</Badge> : null}
+                          {m.skillId ? <Badge tone="accent">技能 {m.skillId}</Badge> : null}
+                        </span>
+                      ))}
+                      {s.events.length > 0 && formats.length > 1 ? (
+                        <GhostButton
+                          onClick={() => setFmtOpen(fmtOpen === s.id ? null : s.id)}
+                          ariaLabel={`展开场景${s.slug}分格式时刻`}
+                        >
+                          {fmtOpen === s.id ? "收起分格式" : "分格式时刻"}
+                        </GhostButton>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-sm" style={{ color: "var(--dim)" }}>
+                      暂无标记 — 给场景加图层后会自动派生时刻标记。
+                    </p>
+                  )}
+                  {fmtOpen === s.id && s.events.length > 0 ? (
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
+                        <thead>
+                          <tr>
+                            <th className="px-2 py-1 text-left font-normal">事件</th>
+                            {formats.map((f) => (
+                              <th key={f} className="px-2 py-1 text-left font-normal">{f}</th>
+                            ))}
+                            <th className="px-2 py-1 text-left font-normal" style={{ color: "var(--accent)" }}>
+                              合并
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {s.events.map((e) => (
+                            <tr key={e.name}>
+                              <td className="px-2 py-1">{e.name}</td>
+                              {formats.map((f) => (
+                                <td key={f} className="px-2 py-1">
+                                  {e.by_format[f] != null ? `${e.by_format[f]}f` : "—"}
+                                </td>
+                              ))}
+                              <td className="px-2 py-1" style={{ color: "var(--text)" }}>
+                                {e.frame}f
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
+                        合并规则：In 取各格式最早、Settled 取最晚、Out 取最早。
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+
+                {s.cues.length > 0 ? (
+                  <div className="mt-3">
+                    <p className="mb-2 text-sm font-semibold">声音 cue</p>
+                    <ul className="space-y-1 text-sm">
+                      {s.cues.map((c) => (
+                        <li key={c.id} className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
+                          {c.id} · {c.kind} · {c.file || "（未填文件）"} · at {c.at} · gain {c.gain} · fadeOut {c.fadeOut}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {s.guides.length > 0 ? (
+                  <div className="mt-3">
+                    <p className="mb-2 text-sm font-semibold">参考指南</p>
+                    <ul className="space-y-1 text-sm">
+                      {s.guides.map((g) => (
+                        <li key={g.id} className="flex flex-wrap items-baseline gap-x-2">
+                          <span>{g.title}</span>
+                          <Badge>{g.category}</Badge>
+                          <span className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
+                            guides/{g.id}.md
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {sceneList.length === 0 ? (
+              <EmptyNote>这个项目还没有场景卡。点下方「＋ 新增场景」添加第一张。</EmptyNote>
+            ) : null}
+          </div>
+
+          {editing === null ? (
+            <div className="mt-4">
+              <PrimaryButton
+                onClick={() => {
+                  setEditing("new");
+                  setFormErr("");
+                  setForm({ ...emptySceneForm });
+                  setLayerAdvOpen({});
+                  setDetailOpen(false);
+                }}
+              >
+                ＋ 新增场景
+              </PrimaryButton>
+            </div>
+          ) : (
+            <div
+              className="mt-4 rounded-lg border p-4"
+              style={{ background: "var(--surface)", borderColor: "var(--accent-dim)" }}
+            >
+              <p className="font-display mb-3 text-lg font-bold">
+                {editing === "new" ? "新增场景卡" : "编辑场景卡"}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field
+                  label={
+                    editing === "new"
+                      ? "场景标题（可选，留空自动生成）"
+                      : "场景标题（必填）"
+                  }
+                >
+                  <TextInput
+                    aria-label="场景标题"
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  />
+                </Field>
+                <Field
+                  label="场景地址 id"
+                  hint="留空自动生成 scene-序号；稳定地址，可改，同项目内唯一"
+                >
+                  <TextInput
+                    aria-label="场景地址 id"
+                    placeholder="如 hook"
+                    value={form.slug}
+                    onChange={(e) => setForm({ ...form, slug: e.target.value })}
+                  />
+                </Field>
+                <Field
+                  label="时长 dur（帧）"
+                  hint={formDurSec ? `≈ ${formDurSec}s @ ${formFps}fps` : "0 = 未设定"}
+                >
+                  <TextInput
+                    aria-label="场景时长帧数"
+                    type="number"
+                    min={0}
+                    value={form.durFrames}
+                    onChange={(e) => setForm({ ...form, durFrames: e.target.value })}
+                  />
+                </Field>
+              </div>
+              {slugBad ? (
+                <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
+                  地址须以英文字母开头，只含字母、数字、下划线与连字符。
+                </p>
+              ) : null}
+              {slugTaken ? (
+                <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
+                  地址「{slugVal}」已被同项目其他场景占用。
+                </p>
+              ) : null}
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {SCENE_FIELDS.map((f) => (
+                  <Field
+                    key={f.key}
+                    label={
+                      f.key === "intent" && editing === "new"
+                        ? "表达意图（why · 新建必填）"
+                        : f.label
+                    }
+                  >
+                    <TextArea
+                      aria-label={`场景${f.label}`}
+                      rows={f.rows}
+                      value={form[f.key]}
+                      onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                    />
+                  </Field>
+                ))}
+              </div>
+
+              {/* 参考指南挂载（Modern Web Guidance 知识面） */}
+              <GuideAttach
+                guideIds={form.guideIds}
+                onChange={(ids) => setForm({ ...form, guideIds: ids })}
+                sceneText={[
+                  form.intent,
+                  form.style,
+                  form.camera,
+                  form.motion,
+                  form.material,
+                  form.sound,
+                  form.keep,
+                  form.avoid,
+                  ...form.layers.map((l) => l.content),
+                ].join(" ")}
+              />
+
+              {/* 图层编辑 */}
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-semibold">
+                    图层
+                    <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
+                      地址 {slugVal || "scene"}.{"<layer>"}；位置 at 为画面分数 0..1；入场/出场为预设名 + 起始帧 + 时长帧
+                    </span>
+                  </p>
+                  <GhostButton
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        layers: [
+                          ...f.layers,
+                          {
+                            ...emptyLayerForm,
+                            id: nextName(
+                              "layer",
+                              new Set(f.layers.map((x) => x.id.trim())),
+                            ),
+                          },
+                        ],
+                      }))
+                    }
+                  >
+                    ＋ 加图层
+                  </GhostButton>
+                </div>
+                {layerDup ? (
+                  <p className="mb-2 text-sm" style={{ color: "var(--danger)" }}>
+                    图层 id 在同一场景内不能重复。
+                  </p>
+                ) : null}
+                <div className="space-y-3">
+                  {form.layers.map((l, i) => (
+                    <div
+                      key={i}
+                      className="rounded-md border p-3"
+                      style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
+                    >
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Field label="图层 id">
+                          <TextInput
+                            aria-label={`图层${i + 1} id`}
+                            placeholder="如 line"
+                            value={l.id}
+                            onChange={(e) => setLayer(i, { id: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="类型">
+                          <Select
+                            aria-label={`图层${i + 1}类型`}
+                            value={l.type}
+                            onChange={(e) =>
+                              setLayer(i, { type: e.target.value as Layer["type"] })
+                            }
+                          >
+                            <option value="text">文字</option>
+                            <option value="shape">图形</option>
+                            <option value="image">画面</option>
+                            <option value="other">其他</option>
+                          </Select>
+                        </Field>
+                        <Field label="位置 x（0..1）">
+                          <TextInput
+                            aria-label={`图层${i + 1}位置 x`}
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            max={1}
+                            value={l.x}
+                            onChange={(e) => setLayer(i, { x: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="位置 y（0..1）">
+                          <TextInput
+                            aria-label={`图层${i + 1}位置 y`}
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            max={1}
+                            value={l.y}
+                            onChange={(e) => setLayer(i, { y: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      <div className="mt-2">
+                        <Field label="内容说明">
+                          <TextInput
+                            aria-label={`图层${i + 1}内容说明`}
+                            placeholder="如 主标题文案 / 金色分隔线"
+                            value={l.content}
+                            onChange={(e) => setLayer(i, { content: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                        <Field label="入场预设（空 = 无）">
+                          <Select
+                            aria-label={`图层${i + 1}入场预设`}
+                            value={l.inPreset}
+                            onChange={(e) => setLayer(i, { inPreset: e.target.value })}
+                          >
+                            <option value="">无入场</option>
+                            {IN_PRESETS.map((p) => (
+                              <option key={p} value={p}>{p}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="入场起始帧 at">
+                          <TextInput
+                            aria-label={`图层${i + 1}入场起始帧`}
+                            type="number"
+                            value={l.inAt}
+                            onChange={(e) => setLayer(i, { inAt: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="入场时长 dur（帧）">
+                          <TextInput
+                            aria-label={`图层${i + 1}入场时长`}
+                            type="number"
+                            min={0}
+                            value={l.inDur}
+                            onChange={(e) => setLayer(i, { inDur: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                        <Field label="出场预设（空 = 留到场景结束）">
+                          <Select
+                            aria-label={`图层${i + 1}出场预设`}
+                            value={l.outPreset}
+                            onChange={(e) => setLayer(i, { outPreset: e.target.value })}
+                          >
+                            <option value="">无出场</option>
+                            {OUT_PRESETS.map((p) => (
+                              <option key={p} value={p}>{p}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="出场起始帧 at（负数 = 距结尾）">
+                          <TextInput
+                            aria-label={`图层${i + 1}出场起始帧`}
+                            type="number"
+                            value={l.outAt}
+                            onChange={(e) => setLayer(i, { outAt: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="出场时长 dur（帧）">
+                          <TextInput
+                            aria-label={`图层${i + 1}出场时长`}
+                            type="number"
+                            min={0}
+                            value={l.outDur}
+                            onChange={(e) => setLayer(i, { outDur: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      <AdvancedFold
+                        label="高级时序"
+                        badges={layerAdvBadges(l, formats)}
+                        open={!!layerAdvOpen[i]}
+                        onToggle={() =>
+                          setLayerAdvOpen((s) => ({ ...s, [i]: !s[i] }))
+                        }
+                      >
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Field label="stagger 逐单元延迟（入场）">
+                          <Select
+                            aria-label={`图层${i + 1} stagger`}
+                            value={l.staggerBy}
+                            onChange={(e) =>
+                              setLayer(i, { staggerBy: e.target.value as LayerForm["staggerBy"] })
+                            }
+                          >
+                            <option value="">无 stagger</option>
+                            <option value="word">按词 word</option>
+                            <option value="char">按字 char</option>
+                            <option value="line">按行 line</option>
+                            <option value="item">按项 item</option>
+                          </Select>
+                        </Field>
+                        <Field label="每单元延迟 each（帧）">
+                          <TextInput
+                            aria-label={`图层${i + 1} stagger 间隔`}
+                            type="number"
+                            min={0}
+                            value={l.staggerEach}
+                            onChange={(e) => setLayer(i, { staggerEach: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="顺序 from">
+                          <Select
+                            aria-label={`图层${i + 1} stagger 顺序`}
+                            value={l.staggerFrom}
+                            onChange={(e) =>
+                              setLayer(i, { staggerFrom: e.target.value as LayerForm["staggerFrom"] })
+                            }
+                          >
+                            <option value="start">start 从头</option>
+                            <option value="end">end 从尾</option>
+                            <option value="center">center 从中</option>
+                          </Select>
+                        </Field>
+                        <Field label="单元数覆盖（空 = 按内容推导；item 靠它）">
+                          <TextInput
+                            aria-label={`图层${i + 1}单元数覆盖`}
+                            type="number"
+                            min={0}
+                            placeholder="自动"
+                            value={l.unitCount}
+                            onChange={(e) => setLayer(i, { unitCount: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      <div className="mt-2 grid items-end gap-2 sm:grid-cols-4">
+                        <label className="flex min-h-9 items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            aria-label={`图层${i + 1}启用弹簧`}
+                            checked={l.springOn}
+                            onChange={(e) => setLayer(i, { springOn: e.target.checked })}
+                          />
+                          spring 弹簧缓动（选了则忽略入场 dur，停稳帧数由服务端模拟实测）
+                        </label>
+                        <Field label="damping 阻尼">
+                          <TextInput
+                            aria-label={`图层${i + 1}弹簧阻尼`}
+                            type="number"
+                            step="0.5"
+                            min={0}
+                            value={l.springDamping}
+                            disabled={!l.springOn}
+                            onChange={(e) => setLayer(i, { springDamping: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="stiffness 刚度">
+                          <TextInput
+                            aria-label={`图层${i + 1}弹簧刚度`}
+                            type="number"
+                            step="5"
+                            min={0}
+                            value={l.springStiffness}
+                            disabled={!l.springOn}
+                            onChange={(e) => setLayer(i, { springStiffness: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="mass 质量">
+                          <TextInput
+                            aria-label={`图层${i + 1}弹簧质量`}
+                            type="number"
+                            step="0.1"
+                            min={0}
+                            value={l.springMass}
+                            disabled={!l.springOn}
+                            onChange={(e) => setLayer(i, { springMass: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      {formats.length > 0 ? (
+                        <div className="mt-2">
+                          <p className="mb-1 text-xs" style={{ color: "var(--dim)" }}>
+                            分格式时序覆盖（空 = 继承基础值；只覆盖时序，stagger / spring 不分格式）
+                          </p>
+                          <div className="space-y-1.5">
+                            {formats.map((f) => {
+                              const ov = l.fmtOv[f] ?? { inAt: "", inDur: "", outAt: "" };
+                              const setOv = (patch: Partial<{ inAt: string; inDur: string; outAt: string }>) =>
+                                setLayer(i, { fmtOv: { ...l.fmtOv, [f]: { ...ov, ...patch } } });
+                              return (
+                                <div key={f} className="grid items-end gap-2 sm:grid-cols-[90px_1fr_1fr_1fr]">
+                                  <span className="font-mono2 pb-2 text-xs" style={{ color: "var(--accent)" }}>
+                                    {f}
+                                  </span>
+                                  <Field label="inAt 覆盖">
+                                    <TextInput
+                                      aria-label={`图层${i + 1}在${f}的入场帧覆盖`}
+                                      type="number"
+                                      placeholder="继承"
+                                      value={ov.inAt}
+                                      onChange={(e) => setOv({ inAt: e.target.value })}
+                                    />
+                                  </Field>
+                                  <Field label="inDur 覆盖">
+                                    <TextInput
+                                      aria-label={`图层${i + 1}在${f}的入场时长覆盖`}
+                                      type="number"
+                                      min={0}
+                                      placeholder="继承"
+                                      value={ov.inDur}
+                                      onChange={(e) => setOv({ inDur: e.target.value })}
+                                    />
+                                  </Field>
+                                  <Field label="outAt 覆盖">
+                                    <TextInput
+                                      aria-label={`图层${i + 1}在${f}的出场帧覆盖`}
+                                      type="number"
+                                      placeholder="继承"
+                                      value={ov.outAt}
+                                      onChange={(e) => setOv({ outAt: e.target.value })}
+                                    />
+                                  </Field>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+                      </AdvancedFold>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs" style={{ color: "var(--dim)" }}>
+                          派生时刻：
+                          {layerFormMoments(l).length > 0
+                            ? layerFormMoments(l).join(" · ")
+                            : "（填图层 id 后自动派生）"}
+                          （保存后由服务端实测停稳帧数：含 stagger 最大单元延迟 / spring 模拟，多格式取保守合并）
+                        </span>
+                        <GhostButton
+                          danger
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              layers: f.layers.filter((_, j) => j !== i),
+                            }))
+                          }
+                        >
+                          删除图层
+                        </GhostButton>
+                      </div>
+                    </div>
+                  ))}
+                  {form.layers.length === 0 ? (
+                    <p className="text-sm" style={{ color: "var(--dim)" }}>
+                      还没有图层。图层是场景里可寻址的东西：一行文字、一块图形、一段画面。
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* 自定义标记与声音 cue 的编辑细项：收纳进「高级细项」折叠区，折叠头带计数徽标 */}
+              <AdvancedFold
+                label="高级细项 · 标记与声音 cue"
+                badges={[
+                  form.marks.length > 0 ? `${form.marks.length} 个标记` : "",
+                  form.marks.some((m) => m.prompt.trim() || m.skillId)
+                    ? `${form.marks.filter((m) => m.prompt.trim() || m.skillId).length} 个带载荷`
+                    : "",
+                  form.cues.length > 0 ? `${form.cues.length} 条 cue` : "",
+                ].filter(Boolean)}
+                open={detailOpen}
+                onToggle={() => setDetailOpen((v) => !v)}
+              >
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-semibold">
+                    自定义标记
+                    <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
+                      给场景内某个时刻起名，之后用「标记名+偏移」引用，如 ruleIn+6
+                    </span>
+                  </p>
+                  <GhostButton
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        marks: [
+                          ...f.marks,
+                          {
+                            name: nextName(
+                              "mark",
+                              new Set(f.marks.map((x) => x.name.trim())),
+                            ),
+                            frame: "0",
+                            note: "",
+                            prompt: "",
+                            skillId: "",
+                          },
+                        ],
+                      }))
+                    }
+                  >
+                    ＋ 加标记
+                  </GhostButton>
+                </div>
+                {markDup ? (
+                  <p className="mb-2 text-sm" style={{ color: "var(--danger)" }}>
+                    标记名在同一场景内不能重复。
+                  </p>
+                ) : null}
+                {markClash ? (
+                  <p className="mb-2 text-sm" style={{ color: "var(--danger)" }}>
+                    标记名与图层派生时刻名（In/Settled/Out）冲突，请换名。
+                  </p>
+                ) : null}
+                <div className="space-y-3">
+                  {form.marks.map((m, i) => (
+                    <div key={i}>
+                      <div className="grid items-end gap-2 sm:grid-cols-[1fr_120px_1fr_auto]">
+                        <Field label="标记名">
+                          <TextInput
+                            aria-label={`标记${i + 1}名称`}
+                            placeholder="如 ruleIn"
+                            value={m.name}
+                            onChange={(e) => setMark(i, { name: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="相对帧偏移">
+                          <TextInput
+                            aria-label={`标记${i + 1}相对帧`}
+                            type="number"
+                            value={m.frame}
+                            onChange={(e) => setMark(i, { frame: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="备注">
+                          <TextInput
+                            aria-label={`标记${i + 1}备注`}
+                            value={m.note}
+                            onChange={(e) => setMark(i, { note: e.target.value })}
+                          />
+                        </Field>
+                        <GhostButton
+                          danger
+                          ariaLabel={`删除标记${i + 1}`}
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              marks: f.marks.filter((_, j) => j !== i),
+                            }))
+                          }
+                        >
+                          删除
+                        </GhostButton>
+                      </div>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <Field
+                          label="提示词 prompt（可选）"
+                          hint="带 prompt 的标记会在生成执行单时转成预置指令批注（阻断完成）"
+                        >
+                          <TextArea
+                            aria-label={`标记${i + 1}提示词`}
+                            rows={2}
+                            value={m.prompt}
+                            onChange={(e) => setMark(i, { prompt: e.target.value })}
+                          />
+                        </Field>
+                        <Field
+                          label="着重技能（可选）"
+                          hint="仅带技能（无 prompt）的标记转成预置强调批注（不阻断）"
+                        >
+                          <Select
+                            aria-label={`标记${i + 1}着重技能`}
+                            value={m.skillId}
+                            onChange={(e) => setMark(i, { skillId: e.target.value })}
+                          >
+                            <option value="">不指定技能</option>
+                            {planCapList.map((c) => (
+                              <option key={c.slug} value={c.slug}>
+                                {c.name}（{c.slug}）
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      </div>
+                      {m.prompt.trim() || m.skillId ? (
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {m.prompt.trim() ? <Badge tone="accent">◆ 带提示词</Badge> : null}
+                          {m.skillId ? (
+                            <Badge tone="accent">
+                              着重技能：{planCapList.find((c) => c.slug === m.skillId)?.name ?? m.skillId}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 声音 cue 编辑 */}
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-semibold">
+                    声音 cue
+                    <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
+                      AudioCue 结构：{"{ id, kind, file, at, gain, fadeOut }"}；at 可写时刻地址，如 lineSettled
+                    </span>
+                  </p>
+                  <GhostButton
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        cues: [
+                          ...f.cues,
+                          {
+                            id: nextName(
+                              "cue",
+                              new Set(f.cues.map((x) => x.id.trim())),
+                            ),
+                            kind: "sfx",
+                            file: "",
+                            at: "0s",
+                            gain: "0.8",
+                            fadeOut: "0",
+                          },
+                        ],
+                      }))
+                    }
+                  >
+                    ＋ 加 cue
+                  </GhostButton>
+                </div>
+                {cueDup ? (
+                  <p className="mb-2 text-sm" style={{ color: "var(--danger)" }}>
+                    cue id 在同一场景内不能重复。
+                  </p>
+                ) : null}
+                <div className="space-y-2">
+                  {form.cues.map((c, i) => (
+                    <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_110px_1.4fr_1fr_90px_90px_auto]">
+                      <Field label="cue id">
+                        <TextInput
+                          aria-label={`声音 cue ${i + 1} id`}
+                          placeholder="如 click"
+                          value={c.id}
+                          onChange={(e) => setCue(i, { id: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="kind">
+                        <Select
+                          aria-label={`声音 cue ${i + 1}种类`}
+                          value={c.kind}
+                          onChange={(e) =>
+                            setCue(i, { kind: e.target.value as Cue["kind"] })
+                          }
+                        >
+                          <option value="music">music</option>
+                          <option value="sfx">sfx</option>
+                          <option value="voice">voice</option>
+                        </Select>
+                      </Field>
+                      <Field label="file">
+                        <TextInput
+                          aria-label={`声音 cue ${i + 1}文件`}
+                          placeholder="public/click.mp3"
+                          value={c.file}
+                          onChange={(e) => setCue(i, { file: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="at">
+                        <TextInput
+                          aria-label={`声音 cue ${i + 1}时刻`}
+                          placeholder="0s / lineSettled"
+                          value={c.at}
+                          onChange={(e) => setCue(i, { at: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="gain">
+                        <TextInput
+                          aria-label={`声音 cue ${i + 1}增益`}
+                          type="number"
+                          step="0.05"
+                          min={0}
+                          max={1}
+                          value={c.gain}
+                          onChange={(e) => setCue(i, { gain: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="fadeOut（秒）">
+                        <TextInput
+                          aria-label={`声音 cue ${i + 1}淡出`}
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          value={c.fadeOut}
+                          onChange={(e) => setCue(i, { fadeOut: e.target.value })}
+                        />
+                      </Field>
+                      <GhostButton
+                        danger
+                        ariaLabel={`删除声音 cue ${i + 1}`}
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            cues: f.cues.filter((_, j) => j !== i),
+                          }))
+                        }
+                      >
+                        删除
+                      </GhostButton>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              </AdvancedFold>
+
+              {!detailOpen && (markDup || markClash || cueDup) ? (
+                <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>
+                  「高级细项」里有重复或冲突的名称，展开该区检查后再保存。
+                </p>
+              ) : null}
+              {formErr ? (
+                <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{formErr}</p>
+              ) : null}
+              <div className="mt-4 flex gap-2">
+                <PrimaryButton
+                  disabled={formInvalid || upsert.isPending}
+                  onClick={() => upsert.mutate()}
+                >
+                  保存场景
+                </PrimaryButton>
+                <GhostButton onClick={() => setEditing(null)}>取消</GhostButton>
+              </div>
+            </div>
+          )}
+
+          <Recipes3dSection projectId={activeId} />
+
+          <div
+            className="mt-10 rounded-lg border p-4"
+            style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+          >
+            <h3 className="font-display mb-3 text-xl font-bold">配色方案</h3>
+            <ColorSchemesSection projectId={activeId} />
+          </div>
+
+          {pack ? (
+            <div className="mt-8">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-xl font-bold">任务包预览</h3>
+                <div className="flex gap-2">
+                  <GhostButton
+                    onClick={async () => setCopied(await copyText(pack))}
+                  >
+                    {copied ? "已复制 ✓" : "复制 JSON"}
+                  </GhostButton>
+                  <GhostButton
+                    onClick={() =>
+                      downloadText(
+                        `task-pack-project-${activeId}.json`,
+                        pack,
+                      )
+                    }
+                  >
+                    下载 JSON
+                  </GhostButton>
+                </div>
+              </div>
+              <pre
+                className="font-mono2 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border p-4 text-xs"
+                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                {pack}
+              </pre>
+              <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
+                任务包是 mograph 式结构（title / fps / design / scenes），交给 Codex 按包执行：场景以地址 id 标识，含 dur（帧）、why、图层、标记、声音 cue 与 constraints，执行方可用地址与时刻名（如 hook.lineSettled）精确定位每一处修改。
+              </p>
+              <div
+                className="mt-3 rounded-md border px-3 py-2.5 text-sm"
+                style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+                aria-label="经验注入摘要"
+              >
+                <span className="font-semibold">经验注入：</span>
+                {packMatch && (packMatch.lessons.length > 0 || packMatch.knownFailures.length > 0) ? (
+                  <span>
+                    {packMatch.lessons.map((l) => (
+                      <span key={`v${l.id}`} className="block mt-1">
+                        <Badge tone="ok">已验证</Badge>{" "}
+                        <span>{l.rule}</span>{" "}
+                        <span style={{ color: "var(--dim)" }}>
+                          （命中：{l.matchedBy.join("、")}）
+                        </span>
+                      </span>
+                    ))}
+                    {packMatch.knownFailures.map((l) => (
+                      <span key={`f${l.id}`} className="block mt-1">
+                        <Badge tone="danger">失败警告</Badge>{" "}
+                        <span>{l.rule}</span>{" "}
+                        <span style={{ color: "var(--dim)" }}>
+                          （命中：{l.matchedBy.join("、")}）
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span style={{ color: "var(--dim)" }}>无经验命中</span>
+                )}
+                <span className="block mt-1 text-xs" style={{ color: "var(--dim)" }}>
+                  组包时以本项目场景文本（意图 / 约束 / 图层内容 / cue 标识）匹配经验触发词：已验证命中进包 lessons 段、失败命中进 knownFailures 段、候选经验不自动带入。
+                </span>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

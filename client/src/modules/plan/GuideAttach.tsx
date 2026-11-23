@@ -1,0 +1,203 @@
+// 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
+import { api } from "../../api";
+import { Badge, GhostButton, type Guide, type GuideRec, TextInput } from "../../app/shared";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+
+// 参考资料挂载区（场景表单内）：项目可引用指南和人物规范。
+// 搜索点选挂载 / 可移除；「按本场景推荐」是关键词重叠匹配，界面如实标注口径
+export function GuideAttach({
+  guideIds,
+  onChange,
+  sceneText,
+}: {
+  guideIds: string[];
+  onChange: (ids: string[]) => void;
+  sceneText: string;
+}) {
+  const list = useQuery({
+    queryKey: ["guides"],
+    queryFn: () => api.listGuides({ query: "" }),
+  });
+  const all: Guide[] = list.data?.guides ?? [];
+  const total = list.data?.total ?? 0;
+  const byId = new Map(all.map((g) => [g.id, g]));
+  const [query, setQuery] = useState("");
+  const [recs, setRecs] = useState<GuideRec[]>([]);
+  const [recMsg, setRecMsg] = useState("");
+
+  const rec = useMutation({
+    mutationFn: async () =>
+      await api.recommendGuides({ text: sceneText, exclude_ids: guideIds }),
+    onSuccess: (r) => {
+      setRecs(r.recommendations);
+      setRecMsg(
+        r.recommendations.length === 0
+          ? "没有与本场景文本关键词重叠的指南，可用上方搜索手动挂载。"
+          : "",
+      );
+    },
+    onError: (e) => setRecMsg(`推荐失败：${String(e)}`),
+  });
+
+  const attach = (id: string) => {
+    if (!guideIds.includes(id)) onChange([...guideIds, id]);
+    setRecs((rs) => rs.filter((r) => r.id !== id));
+  };
+  const detach = (id: string) => onChange(guideIds.filter((g) => g !== id));
+
+  const q = query.trim().toLowerCase();
+  const results = q
+    ? all
+        .filter(
+          (g) =>
+            !guideIds.includes(g.id) &&
+            [g.id, g.category, g.title, g.summary]
+              .join(" ")
+              .toLowerCase()
+              .includes(q),
+        )
+        .slice(0, 12)
+    : [];
+
+  const guideRow = (g: Guide, extra?: ReactNode) => (
+    <div
+      key={g.id}
+      className="flex w-full flex-wrap items-center gap-2 px-3 py-2"
+      style={{ borderBottom: "1px solid var(--border)" }}
+    >
+      <span className="font-medium">{g.title}</span>
+      <Badge>{g.category}</Badge>
+      <span
+        className="font-mono2 min-w-0 flex-1 truncate text-xs"
+        style={{ color: "var(--dim)" }}
+        title={g.summary}
+      >
+        guides/{g.id}.md
+      </span>
+      {extra}
+    </div>
+  );
+
+  return (
+    <div className="mt-5">
+      <p className="text-sm font-semibold">
+        参考指南
+        <span
+          className="ml-2 text-xs font-normal"
+          style={{ color: "var(--dim)" }}
+        >
+          指南和本地设计资料{total ? `（共 ${total} 条）` : ""}。挂载后随本场进入任务包。
+        </span>
+      </p>
+
+      {guideIds.length > 0 ? (
+        <ul className="mt-2 space-y-1.5">
+          {guideIds.map((id) => {
+            const g = byId.get(id);
+            return (
+              <li key={id} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-medium">{g?.title ?? id}</span>
+                {g ? <Badge>{g.category}</Badge> : null}
+                <span
+                  className="font-mono2 text-xs"
+                  style={{ color: "var(--dim)" }}
+                >
+                  guides/{id}.md
+                </span>
+                <GhostButton
+                  ariaLabel={`移除指南 ${g?.title ?? id}`}
+                  onClick={() => detach(id)}
+                >
+                  移除
+                </GhostButton>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
+          尚未挂载参考指南 — 搜索添加，或按本场景文本自动推荐。
+        </p>
+      )}
+
+      <div className="mt-3">
+        <TextInput
+          aria-label="搜索指南库"
+          placeholder="按标题 / 摘要 / 分类 / id 搜索，如 animation、scroll、css"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {q ? (
+          <div
+            className="mt-1 max-h-64 overflow-auto rounded-md border"
+            style={{ borderColor: "var(--border)" }}
+          >
+            {results.map((g) =>
+              guideRow(
+                g,
+                <GhostButton
+                  ariaLabel={`挂载指南 ${g.title}`}
+                  onClick={() => attach(g.id)}
+                >
+                  挂载
+                </GhostButton>,
+              ),
+            )}
+            {!list.isPending && results.length === 0 ? (
+              <p
+                className="px-3 py-3 text-sm"
+                style={{ color: "var(--dim)" }}
+              >
+                没有未挂载的匹配指南，换个关键词试试。
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <GhostButton
+          ariaLabel="按本场景推荐指南"
+          onClick={() => {
+            if (!rec.isPending) rec.mutate();
+          }}
+        >
+          {rec.isPending ? "匹配中…" : "按本场景推荐"}
+        </GhostButton>
+        <span className="text-xs" style={{ color: "var(--dim)" }}>
+          按关键词匹配推荐：拿本场景的意图、约束与图层内容，与指南标题 /
+          摘要做词重叠计分，取前 8 篇 — 是关键词匹配，不是语义理解
+        </span>
+      </div>
+      {recMsg ? (
+        <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
+          {recMsg}
+        </p>
+      ) : null}
+      {recs.length > 0 ? (
+        <div
+          className="mt-2 max-h-72 overflow-auto rounded-md border"
+          style={{ borderColor: "var(--border)" }}
+        >
+          {recs.map((g) =>
+            guideRow(
+              g,
+              <>
+                <span className="text-xs" style={{ color: "var(--dim)" }}>
+                  命中：{g.matched.join("、") || "—"}
+                </span>
+                <GhostButton
+                  ariaLabel={`挂载推荐指南 ${g.title}`}
+                  onClick={() => attach(g.id)}
+                >
+                  挂载
+                </GhostButton>
+              </>,
+            ),
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
