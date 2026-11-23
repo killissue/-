@@ -12,6 +12,7 @@ import {
   unitIdSchema, unitManifestBaseSchema, unitManifestSchema, unitStatusSchema, type SystemManifest, type UnitManifest,
 } from "../../../shared/design-unit";
 import { type DesignRegistry, extendsChain, getDesignRegistry, type RegistrySystem, type RegistryUnit } from "../design-registry";
+import { designStackRecordSchema } from "../../../shared/design-stack";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { designSystemsDir, unitReviewWarnings } from "./lib/design-unit-lookup";
@@ -265,6 +266,10 @@ export const designAuthoringActions = {
         if (children.length) throw new BusinessError(`设计系统「${args.id}」被 ${children.join("、")} 继承，请先修改它们的继承`);
         const projects = await ctx.db<typeof schema>().select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.designSystemId, args.id));
         if (projects.length) throw new BusinessError(`设计系统「${args.id}」正被项目使用：${projects.map(item => item.name).join("、")}`);
+        const stacks = (await ctx.db<typeof schema>().select().from(schema.projectDesignStacks)).map(row => designStackRecordSchema.parse(JSON.parse(row.recordJson)));
+        const using = stacks.filter(record => record.stack.entries.some(entry => entry.system_id === args.id) ||
+          Object.values(record.stack.pins.units).includes(args.id) || Object.values(record.stack.pins.tokens).includes(args.id));
+        if (using.length) throw new BusinessError(`设计系统「${args.id}」在项目 ${using.map(record => `#${record.project_id}`).join("、")} 的设计系统栈里，请先从栈中移除`);
         rmSync(resolve(designSystemsDir(ctx), system.dir), { recursive: true, force: true });
         registryOf(ctx, true);
         afterWrite(ctx);

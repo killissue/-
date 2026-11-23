@@ -249,6 +249,10 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   updateUnit: { module: "designsystem", action: "修改单元" },
   removeUnit: { module: "designsystem", action: "删除单元" },
   setUnitStatus: { module: "designsystem", action: "变更单元状态" },
+  getProjectDesignStack: { module: "project", action: "查询设计系统栈" },
+  previewDesignStack: { module: "project", action: "预览设计系统栈" },
+  setProjectDesignStack: { module: "project", action: "设置设计系统栈" },
+  checkRunDesignStack: { module: "run", action: "核对冻结的设计系统栈" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

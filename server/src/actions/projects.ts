@@ -210,7 +210,7 @@ export const projectActions = {
 
   setProjectDesignSystem: defineAction({
     description:
-      "给项目选择一套设计系统（designSystemId，须为设计系统库索引中的 id），或传空字符串清空选择；任务包将按此真实引用契约文件。",
+      "给项目选择一套设计系统（designSystemId，须为设计系统库索引中的 id），或传空字符串清空选择；任务包将按此真实引用契约文件。项目保存过设计系统栈时，这一操作会删除栈、回到单选（要叠加多套请用 setProjectDesignStack）。",
     request: z.object({
       id: z.number().int().positive(),
       design_system_id: z.string(),
@@ -241,9 +241,10 @@ export const projectActions = {
             .update(schema.projects)
             .set({ designSystemId: dsId, updatedAt: new Date() })
             .where(eq(schema.projects.id, args.id));
+          const removed = await db.delete(schema.projectDesignStacks).where(eq(schema.projectDesignStacks.projectId, args.id)).returning({ id: schema.projectDesignStacks.projectId });
           const labelOf = (id: string) =>
             id === "" ? "（未选择）" : (findDesignSystem(id)?.name ?? id);
-          detail = `设计系统：${labelOf(old?.designSystemId ?? "")} → ${labelOf(dsId)}`;
+          detail = `设计系统：${labelOf(old?.designSystemId ?? "")} → ${labelOf(dsId)}${removed.length ? "（已删除设计系统栈）" : ""}`;
           ctx.invalidateQueries();
           return { ok: true };
         },

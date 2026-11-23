@@ -11,6 +11,7 @@ import { annotationTagBackupSchema } from "../../../shared/annotation-tags";
 import { changeRecordSchema, intentRecordSchema } from "../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../shared/review-case";
 import { runModeRecordSchema } from "../../../shared/run-mode";
+import { designStackRecordSchema } from "../../../shared/design-stack";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
 import { findDesignSystem } from "../design-systems";
@@ -65,6 +66,7 @@ export const dataActions = {
         changeRows,
         annotationTagRows,
         runModeRows,
+        stackRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -90,6 +92,7 @@ export const dataActions = {
         db.select().from(schema.changeRequests).orderBy(asc(schema.changeRequests.id)),
         db.select().from(schema.annotationTags).orderBy(asc(schema.annotationTags.annotationId)),
         db.select().from(schema.runModes).orderBy(asc(schema.runModes.runId)),
+        db.select().from(schema.projectDesignStacks).orderBy(asc(schema.projectDesignStacks.projectId)),
       ]);
       const data = {
         format: "creative-harness/export@1",
@@ -104,6 +107,7 @@ export const dataActions = {
         changeRequests: changeRows.map(row => changeRecordSchema.parse(JSON.parse(row.recordJson))),
         annotationTags: annotationTagRows.map(row => ({ annotation_id: row.annotationId, tags: JSON.parse(row.tagsJson), updated_at: row.updatedAt })),
         runModes: runModeRows.map(row => runModeRecordSchema.parse(JSON.parse(row.recordJson))),
+        projectDesignStacks: stackRows.map(row => designStackRecordSchema.parse(JSON.parse(row.recordJson))),
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
@@ -892,6 +896,14 @@ export const dataActions = {
         stmts.push(db.delete(schema.runModes));
         for (let offset = 0; offset < modes.length; offset += 50) stmts.push(db.insert(schema.runModes).values(modes.slice(offset, offset + 50)
           .map(record => ({ runId: record.run_id, projectId: record.project_id, mode: record.mode, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
+      }
+      if (Object.hasOwn(data, "projectDesignStacks")) {
+        // 删除项目时设计系统栈随之级联删除；只恢复备份中仍存在的项目的栈
+        const knownProjects = new Set(arr("projects").map(p => num(p, "id")));
+        const stacks = z.array(designStackRecordSchema).parse(data["projectDesignStacks"]).filter(record => knownProjects.has(record.project_id));
+        stmts.push(db.delete(schema.projectDesignStacks));
+        for (let offset = 0; offset < stacks.length; offset += 50) stmts.push(db.insert(schema.projectDesignStacks).values(stacks.slice(offset, offset + 50)
+          .map(record => ({ projectId: record.project_id, version: record.version, updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))));
       }
       const [first, ...rest] = stmts;
       if (first) await db.batch([first, ...rest]);

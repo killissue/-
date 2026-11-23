@@ -6,6 +6,7 @@ import { findDesignSystem } from "../../design-systems";
 import { findGuide } from "../../guides";
 import * as schema from "../../schema";
 import { colorSchemeOut } from "./color";
+import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { recipeRowHash } from "./hash";
 import { normalizeTriggers, parseStringArray } from "./parse";
 import { parseGuideIds } from "./project";
@@ -185,6 +186,9 @@ export async function buildPackObject(
     parseStringArray(c.checksJson).map((t) => `${c.name}: ${t}`),
   );
   const designContracts = await readDesignContracts(ctx, projectId);
+  // 设计系统栈（综合体第 4 期）：项目保存过栈才冻结解析结果；没有栈的项目任务包与以前完全一样。
+  const stackRecord = await readProjectStack(ctx, projectId);
+  const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
   const pack = {
     format: "creative-harness/mograph-pack@1",
     model:
@@ -218,6 +222,17 @@ export async function buildPackObject(
             source: ds.source,
             designMd: `design-systems/${ds.id}/DESIGN.md`,
             tokens: `design-systems/${ds.id}/${ds.tokensFile}`,
+          },
+        }
+      : {}),
+    ...(stackResolved
+      ? {
+          designStack: {
+            version: stackRecord!.version,
+            ...stackResolved.resolution,
+            selected_units: stackResolved.selected_units,
+            review_pending: stackResolved.review_pending,
+            note: "designStack 为组包时冻结的设计系统栈：layers 从低到高，靠后的优先；selected_units 为按项目目标与场景文本命中的单元（版本与内容哈希已冻结）；conflicts 为同 id 覆盖、排除、钉选和互斥停用记录（互斥只警告，保留栈顶或钉选一方）；review_pending 为其中正被审查池复核的单元，使用前先看案件；foundations 按栈顺序列出 DESIGN.md 与 Token 文件，以靠后的为准。",
           },
         }
       : {}),

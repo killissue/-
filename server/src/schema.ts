@@ -91,6 +91,14 @@ export const changeRequests = sqliteTable("change_requests", {
   recordJson: text("record_json").notNull(),
 });
 
+// 项目设计系统栈（综合体第 4 期）：每个项目一行，record_json 存有序的栈、用法和钉选。删除项目时随之删除。
+export const projectDesignStacks = sqliteTable("project_design_stacks", {
+  projectId: integer("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  recordJson: text("record_json").notNull(),
+});
+
 // 执行模式（双模式第一阶段）：每张执行单一行，记录当前模式、策略、检查点与切换记录。删除执行单时随之删除。
 export const runModes = sqliteTable("run_modes", {
   runId: integer("run_id").primaryKey().references(() => runs.id, { onDelete: "cascade" }),

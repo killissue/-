@@ -2,6 +2,7 @@
 import { api } from "../api";
 import { Badge, Chip, ColorSwatch, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, SectionTitle, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
+import { DesignStackPanel } from "./projects/DesignStackPanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
 
@@ -274,6 +275,7 @@ export function ProjectDetail({
             projectId={projectId}
             currentId={project.design_system_id}
           />
+          <DesignStackPanel projectId={projectId} />
         </div>
         <div
           className="mt-4 border-t pt-4"

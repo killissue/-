@@ -141,5 +141,7 @@ export function packFingerprint(pack: unknown, scopedChecks?: string[]): string 
     design: o.design, designSystem: o.designSystem, scenes: o.scenes,
     recipes: recipeRefs, capabilities: o.capabilities, checks: scopedChecks ?? o.checks,
     lessons: o.lessons, knownFailures: o.knownFailures, designContracts: o.designContracts,
+    // 设计系统栈只取解析指纹；没有栈的旧快照不带这个键，指纹与以前一致
+    ...(asRecord(o.designStack) ? { designStack: asRecord(o.designStack)!.fingerprint } : {}),
   }));
 }
