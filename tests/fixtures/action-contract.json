@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 141,
+  "count": 145,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -12,6 +12,7 @@
     "analyzeCollectionMotion",
     "applyDesignSpace",
     "buildTaskPack",
+    "checkRunDesignStack",
     "claimRun",
     "clearLogs",
     "collectReviewMedia",
@@ -59,6 +60,7 @@
     "getMusicAnalysis",
     "getPreferences",
     "getProject",
+    "getProjectDesignStack",
     "getProjectTextReview",
     "getProjectVersion",
     "getReviewCase",
@@ -98,6 +100,7 @@
     "openReviewCase",
     "planChange",
     "planRunSteps",
+    "previewDesignStack",
     "probeCollectionMotion",
     "proposeUnitRevision",
     "queueSketchRender",
@@ -125,6 +128,7 @@
     "setAnnotationTags",
     "setLessonStatus",
     "setLogCap",
+    "setProjectDesignStack",
     "setProjectDesignSystem",
     "setProjectFormats",
     "setProjectFps",
@@ -194,6 +198,11 @@
       "description": "6c18d3516381abdd",
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
+    },
+    "checkRunDesignStack": {
+      "description": "e584b2d829ab16fb",
+      "request": "16c297011dc0cefa",
+      "response": "51f73b841eb23a70"
     },
     "claimRun": {
       "description": "6b29052ec8905c19",
@@ -430,6 +439,11 @@
       "request": "5ed1853432d848fd",
       "response": "010263798504904f"
     },
+    "getProjectDesignStack": {
+      "description": "0bfebd6f4273c66c",
+      "request": "2f136986a4647305",
+      "response": "51b3f50de063bc99"
+    },
     "getProjectTextReview": {
       "description": "fb316b490a2c7c80",
       "request": "2f136986a4647305",
@@ -625,6 +639,11 @@
       "request": "36ae690e02e5d9d5",
       "response": "8b28b9832db90dc6"
     },
+    "previewDesignStack": {
+      "description": "e07fbf95e76dea37",
+      "request": "85829003f68bee6d",
+      "response": "5faa2f7f53a8aa41"
+    },
     "probeCollectionMotion": {
       "description": "d0569262dab39fdd",
       "request": "58e750e168096864",
@@ -760,8 +779,13 @@
       "request": "85adf70bbff9d21e",
       "response": "8b28b9832db90dc6"
     },
+    "setProjectDesignStack": {
+      "description": "8a671503d252f831",
+      "request": "337bda2e67208e44",
+      "response": "d9ff7ead3a21a465"
+    },
     "setProjectDesignSystem": {
-      "description": "4f0f1b1f44e85f62",
+      "description": "34cdaf7fb6b689a0",
       "request": "7a19b92befd50924",
       "response": "8b28b9832db90dc6"
     },
@@ -851,5 +875,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-23T11:00:14.369Z"
+  "recorded_at": "2026-11-23T11:16:07.153Z"
 }
