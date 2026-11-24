@@ -81,27 +81,34 @@ export type MatchedFailedLesson = {
 };
 
 /**
- * 把项目全部场景的文本拼成一份匹配语料：每场的 why（intent）、constraints（keep/avoid）、
- * 图层内容（layers[].content）与声音 cue 标识（cues[].id 与 file）。
+ * 匹配项目目标、场景意图、视听设计、保留与避免约束、图层内容及声音 cue 标识。
  * 逐条经验查其 triggers 是否作为子串命中（英文不区分大小写）：
  * 已验证命中 → lessons；失败命中 → knownFailures（反模式警告）；候选不带入。
  */
 export function matchLessonsForScenes(
   sceneRows: (typeof schema.scenes.$inferSelect)[],
   lessonRows: (typeof schema.lessons.$inferSelect)[],
+  projectGoal = "",
 ): { lessons: MatchedVerifiedLesson[]; knownFailures: MatchedFailedLesson[] } {
-  const corpus = sceneRows
-    .flatMap((s) => {
+  const corpus = [
+    projectGoal,
+    ...sceneRows.flatMap((s) => {
       const layers = parseLayers(s.layersJson);
       const cues = parseCues(s.cuesJson);
       return [
         s.intent,
+        s.style,
+        s.camera,
+        s.motion,
+        s.material,
+        s.sound,
         s.keep,
         s.avoid,
         ...layers.map((l) => l.content),
         ...cues.flatMap((c) => [c.id, c.file]),
       ];
-    })
+    }),
+  ]
     .join("\n")
     .toLowerCase();
   const lessons: MatchedVerifiedLesson[] = [];
@@ -157,9 +164,9 @@ export async function buildPackObject(
   const caps = await db.select().from(schema.capabilities);
   const ds = p.designSystemId ? findDesignSystem(p.designSystemId) : undefined;
   const receipts = await receiptsSummary(ctx, projectId);
-  // 经验自动带入：场景文本命中 triggers 的已验证经验与失败经验（候选不带入）
+  // 经验自动带入：项目目标与场景计划匹配 triggers（候选不带入）。
   const lessonRows = await db.select().from(schema.lessons);
-  const matched = matchLessonsForScenes(sceneRows, lessonRows);
+  const matched = matchLessonsForScenes(sceneRows, lessonRows, p.goal);
   const recipeRows = await db
     .select()
     .from(schema.recipes3d)
@@ -384,7 +391,7 @@ export async function buildPackObject(
     lessons: matched.lessons,
     knownFailures: matched.knownFailures,
     lessons_note:
-      "lessons / knownFailures 由组包时以项目场景文本（why / constraints / 图层内容 / cue 标识）与经验 triggers 匹配生成：已验证命中进 lessons、失败命中进 knownFailures、候选经验不自动带入；matchedBy 为命中的触发词。",
+      "组包时用项目目标、场景意图、视听设计、约束、图层内容及声音 cue 标识匹配经验触发词。已验证经验进入 lessons，失败做法进入 knownFailures，候选可主动检索。matchedBy 列出命中的触发词。",
   };
   return pack;
 }

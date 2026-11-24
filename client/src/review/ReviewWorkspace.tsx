@@ -8,6 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "../api";
 import { usePreferences, usePreferenceMutation } from "../preferences";
@@ -28,6 +29,7 @@ import {
   assetsFor,
   clampFrame,
   frameAddress,
+  mediaHref,
   parseTimeline,
   timecode,
   type Asset,
@@ -84,7 +86,9 @@ const dateText = (value: string) =>
 
 export type StudioTool = "plan" | "design" | "evaluation" | "compare" | "capabilities" | "settings";
 
-export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onTool?: (tool: StudioTool) => void; visible?: boolean }) {
+export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls }: {
+  run: Run; onTool?: (tool: StudioTool) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
+}) {
   const queryClient = useQueryClient();
   const { preferences } = usePreferences();
   const preferenceChange = usePreferenceMutation();
@@ -96,13 +100,18 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
     () => assetsFor(run.batches, run.outputs, timeline),
     [run.batches, run.outputs, timeline],
   );
+  const lastAsset = assets.at(-1);
+  const latestAsset = assets.find(item => item.batchId === lastAsset?.batchId && item.type === "video") ?? lastAsset;
   const [assetKey, setAssetKey] = useState(() => {
     const params=new URLSearchParams(location.search);
     const requested=Number(params.get("run"))===run.id&&params.get("fx")==="1"?params.get("fxBatch"):null;
-    return assets.find(item=>item.batchId===requested&&item.type==="video")?.key??assets.at(-1)?.key??"";
+    return assets.find(item=>item.batchId===requested&&item.type==="video")?.key??latestAsset?.key??"";
   });
   const asset =
-    assets.find((item) => item.key === assetKey) ?? assets.at(-1) ?? null;
+    assets.find((item) => item.key === assetKey) ?? latestAsset ?? null;
+  const exportVideo = asset?.type === "video" ? asset : assets.find(item => item.batchId === asset?.batchId && item.type === "video");
+  const exportHref = exportVideo ? mediaHref(exportVideo.ref, location.origin) : null;
+  const canExport = exportHref && new URL(exportHref).origin === location.origin && /^\/(?:deliverables|viz3d-run)\//.test(new URL(exportHref).pathname);
   const [compareKey, setCompareKey] = useState("");
   const [compare, setCompare] = useState(false);
   const [showLibrary, setShowLibrary] = useState(() => preferences.studio_library === "auto" ? window.matchMedia("(min-width:1100px)").matches : preferences.studio_library === "show");
@@ -141,6 +150,10 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
   const textArea = useRef<HTMLTextAreaElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [referencesOpen, setReferencesOpen] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return Number(params.get("run")) === run.id && ["motion", "rhythm", "audio"].some(name => params.get(name) === "1");
+  });
   const interactionDialog = useRef<HTMLDialogElement>(null);
   const effectDialog=useRef<HTMLDialogElement>(null);
   const [effectOpen,setEffectOpen]=useState(()=>{
@@ -167,6 +180,12 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
     (run.status === "done" || run.steps.every(step => step.status === "completed" || run.steps.some(child => child.parent_key === step.key))) &&
     (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
   const duration = asset ? durations[asset.key] : undefined;
+  const workbenchActions = <>
+    {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
+      onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
+    {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>导出视频</a>
+      : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可导出的视频">导出视频</button>}
+  </>;
   const hasFrame =
     !!asset &&
     (asset.type === "image" ||
@@ -508,6 +527,8 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
           workspace.current?.focus({ preventScroll: true });
       }}
     >
+      {visible ? actionHost ? createPortal(workbenchActions, actionHost) : <div className="workbench-actions review-local-actions">{workbenchActions}</div> : null}
+      <div className="review-topline">
       <header className="review-header">
         <div>
           <span className="review-eyebrow">
@@ -515,11 +536,11 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
           </span>
           <h3>预览与标注</h3>
         </div>
-        <span className="review-ai-status" role="status"><i aria-hidden="true" />{workflow.label}</span>
+        {selectedBatch?.reviewed_at ? null : <span className="review-ai-status" role="status"><i aria-hidden="true" />{workflow.label}</span>}
       </header>
       <div className="review-toolbar">
         <label className="review-asset-select">
-          预览批次
+          <span>预览素材</span>
           <select
             aria-label={`执行单${run.id}预览产物`}
             value={asset?.key ?? ""}
@@ -541,27 +562,16 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
             )}
           </select>
         </label>
-        <button
+        {assets.length > 1 ? <button
           type="button"
           aria-pressed={compare}
-          disabled={assets.length < 2}
           onClick={() => {
             setCompare((value) => !value);
             setPlaying(false);
           }}
         >
           双画面对照
-        </button>
-        <button
-          type="button"
-          aria-pressed={showMarkers}
-          onClick={() => setShowMarkers((value) => !value)}
-        >
-          标记{showMarkers ? "开" : "关"}
-        </button>
-        {interaction ? <button type="button" aria-haspopup="dialog" onClick={()=>{setPlaying(false);setInteractionOpen(true);}}>打开交互审阅</button> : null}
-        {effectRecipe ? <button type="button" aria-haspopup="dialog" onClick={()=>{setPlaying(false);setEffectOpen(true);}}>特效调参</button> : null}
-      </div>
+        </button> : null}
       {selectedBatch && (selectedBatch.checks?.length || (run.check_scope === "run" && run.checks.length) || canAccept || selectedBatch.reviewed_at) ? (
         <div className="review-delivery-checks">
           <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} required={run.check_scope === "run" ? run.checks : []} />
@@ -572,6 +582,8 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
           ) : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">用户已验收</span> : null}
         </div>
       ) : null}
+      </div>
+      </div>
       <div className="review-body" data-library={showLibrary ? "visible" : "hidden"} data-inspector={showInspector ? "visible" : "hidden"}>
         {showLibrary ? <ReviewLibrary assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} /> : null}
         <div className="review-viewer-column">
@@ -727,6 +739,11 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
                 静帧画面固定，时间轴用于定位批注
               </span>
             )}
+            <div className="review-annotation-actions" role="group" aria-label="批注操作">
+              <button type="button" className="review-primary" disabled={!canWrite || !hasFrame || !timeline.total} aria-pressed={annotate}
+                onClick={() => { setAnnotate(value => !value); setPlaying(false); }}>点画面批注</button>
+              <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}>当前帧批注</button>
+            </div>
           </div>
           {preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={timeline.total} frame={frame} onSeek={seek} /> : null}
           {annotate ? (
@@ -1173,24 +1190,29 @@ export function ReviewWorkspace({ run, onTool, visible = true }: { run: Run; onT
         </Suspense>:null}</div>
       </dialog>:null}
       <footer className="review-tool-shelf" aria-label="审片快捷工具">
-        <span className="review-shelf-label">REVIEW TOOLS</span>
-        <button type="button" className="review-primary" disabled={!canWrite || !hasFrame || !timeline.total} aria-pressed={annotate} onClick={() => { setAnnotate(value => !value); setPlaying(false); }}><span aria-hidden="true">⌖</span>点画面批注</button>
-        <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}><span aria-hidden="true">◇</span>当前帧批注</button>
         <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>工具与资料</summary><div>
           {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: "能力库" }] as const).map(tool => <button type="button" key={tool.key} onClick={() => { setPlaying(false); onTool?.(tool.key); }}>{tool.label} ↗</button>)}
+          <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
+          {interaction ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
+          {effectRecipe ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}
+          {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
+            onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
         </div></details>
-        <span className="review-shelf-status"><i aria-hidden="true" /> 本地保存</span>
+        {asset ? <CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
+          offset={asset.type === "video" ? Math.max(0, (frame - asset.start) / timeline.fps) : 0} pause={() => setPlaying(false)} /> : null}
       </footer>
-      {asset?<CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
-        offset={asset.type==="video"?Math.max(0,(frame-asset.start)/timeline.fps):0} pause={()=>setPlaying(false)}/>:null}
-      {visible&&asset?.type==="video"&&audioSync?.asset_ref===asset.ref&&audioSync.fps===timeline.fps&&
-        audioSync.media_start_frame===asset.start&&asset.start+audioSync.media_frames<=asset.end?
-          <AudioSyncPanel key={asset.key} report={audioSync} runId={run.id} playing={playing} seek={seek}/>:null}
-      {visible&&asset?.type==="video"?<MotionCompare key={run.id} projectId={run.project_id} runId={run.id} asset={asset}
-        fps={timeline.fps} endFrame={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))} seek={seek}/>:null}
-      {visible&&asset?.type==="video"?<MusicTimingReview key={run.id} runId={run.id} projectId={run.project_id}
-        fps={timeline.fps} start={asset.start} end={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))}
-        seek={seek} playing={playing} pause={()=>setPlaying(false)}/>:null}
+      {visible && asset?.type === "video" ? <section id={`review-references-${run.id}`} aria-label="参考对照" hidden={!referencesOpen}>
+        {referencesOpen ? <>
+          <MotionCompare key={`motion-${run.id}`} projectId={run.project_id} runId={run.id} asset={asset}
+            fps={timeline.fps} endFrame={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))} seek={seek}/>
+          <MusicTimingReview key={`music-${run.id}`} runId={run.id} projectId={run.project_id}
+            fps={timeline.fps} start={asset.start} end={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))}
+            seek={seek} playing={playing} pause={()=>setPlaying(false)}/>
+          {audioSync?.asset_ref===asset.ref&&audioSync.fps===timeline.fps&&
+            audioSync.media_start_frame===asset.start&&asset.start+audioSync.media_frames<=asset.end?
+              <AudioSyncPanel key={asset.key} report={audioSync} runId={run.id} playing={playing} seek={seek}/>:null}
+        </> : null}
+      </section> : null}
     </div>
   );
 }

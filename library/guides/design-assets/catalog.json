@@ -7,7 +7,19 @@
       "title": "公共标志小人",
       "author": "用户提供",
       "summary": "用于科普示意、分镜占位和人物动效的公共标志式基础人形。原始示例包含正面、侧面、站姿、步态、表情与骨骼诊断。",
-      "keywords": ["基础人物", "公共标志", "小人", "角色", "正面", "行走", "骨骼", "步态", "SVG", "character", "rig"],
+      "keywords": [
+        "基础人物",
+        "公共标志",
+        "小人",
+        "角色",
+        "正面",
+        "行走",
+        "骨骼",
+        "步态",
+        "SVG",
+        "character",
+        "rig"
+      ],
       "source": "用户提供的 gong-gong-biao-zhi-xiao-ren-biao-zhun-shi-li.html",
       "sha256": "54b79dc46985c8e3008e6260920fcd707c2e971bcd729a891c50a27a59b83d0a",
       "poster": "/guides/design-assets/public-sign-figure/preview.png",
@@ -17,10 +29,82 @@
       "replace": "按项目主题调整角色主色、背景、动作节奏和表情。导视信号的红绿语义可用于对应场景。",
       "note": "三个 SVG 保留原示例的物理质感和骨骼分组，使用透明背景。连续动作和交互控制保存在 HTML 源码包中。",
       "files": [
-        { "label": "正面站姿 SVG", "ref": "/guides/design-assets/public-sign-figure/front.svg" },
-        { "label": "侧面站姿 SVG", "ref": "/guides/design-assets/public-sign-figure/standing.svg" },
-        { "label": "侧面行走 SVG", "ref": "/guides/design-assets/public-sign-figure/walking.svg" }
+        {
+          "label": "正面站姿 SVG",
+          "ref": "/guides/design-assets/public-sign-figure/front.svg"
+        },
+        {
+          "label": "侧面站姿 SVG",
+          "ref": "/guides/design-assets/public-sign-figure/standing.svg"
+        },
+        {
+          "label": "侧面行走 SVG",
+          "ref": "/guides/design-assets/public-sign-figure/walking.svg"
+        }
       ]
+    },
+    {
+      "id": "ui-moments",
+      "origin": "local-design",
+      "kind": "local",
+      "title": "UI Moments · 36 款加载动效",
+      "summary": "一页 36 款 Canvas 加载动画。每款都可单独预览、暂停和调整速度，并可复制或导出为独立 HTML。适合筛选加载态、等待反馈、循环节奏和微交互。",
+      "keywords": [
+        "UI Moments",
+        "加载动效",
+        "加载态",
+        "loader",
+        "loading",
+        "微交互",
+        "循环动画",
+        "Canvas",
+        "HTML 模板",
+        "独立导出"
+      ],
+      "source": "用户提供 · ui-moments.html",
+      "guide": "/guides/design-assets/ui-moments/ui-moments.html",
+      "keep": "保留选中款的循环节奏、运动关系和连续衔接，复用时保留原文件中的来源标注。",
+      "replace": "按项目调整前景与背景配色、画布尺寸及播放速度。",
+      "note": "本地交互模板。附件未注明作者和许可信息。",
+      "files": [
+        {
+          "label": "下载原始 HTML",
+          "ref": "/guides/design-assets/ui-moments/ui-moments.html"
+        }
+      ],
+      "poster": "/guides/design-assets/ui-moments/ui-moments-poster.png"
+    },
+    {
+      "id": "prismatic-button",
+      "origin": "local-design",
+      "kind": "local",
+      "title": "Prismatic Glass · 流光按钮",
+      "summary": "深色界面的玻璃质感按钮。Canvas 绘制彩色光沿边缘流动，悬停时增亮，点击时闪亮。面板可调节流光速度、高光强度和色散幅度，支持暂停、重置和隐藏参数。",
+      "keywords": [
+        "Prismatic Glass",
+        "prismatic_button",
+        "流光按钮",
+        "玻璃按钮",
+        "动效",
+        "玻璃质感",
+        "悬停",
+        "色散",
+        "Canvas",
+        "HTML 模板",
+        "可调参数"
+      ],
+      "source": "用户提供 · prismatic_button.html",
+      "guide": "/guides/design-assets/prismatic-button/prismatic_button.html",
+      "keep": "保留暗色底座、金属边缘、流动高光与悬停和点击反馈的亮暗层次。",
+      "replace": "按项目替换按钮文字、图标和颜色，用参数面板确定速度、高光与色散。",
+      "note": "本地交互模板。附件未注明作者和许可信息。",
+      "files": [
+        {
+          "label": "下载原始 HTML",
+          "ref": "/guides/design-assets/prismatic-button/prismatic_button.html"
+        }
+      ],
+      "poster": "/guides/design-assets/prismatic-button/prismatic-button-poster.png"
     }
   ]
 }

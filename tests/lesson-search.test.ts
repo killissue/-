@@ -110,3 +110,48 @@ test("search/get actions are read-only across every status, preserve frozen task
     expect(app.raw.query("SELECT * FROM lessons ORDER BY id").all()).toEqual(before);
   } finally { app.raw.close(); }
 });
+
+test("task packs recall targeted lessons from the project goal and audiovisual plans", async () => {
+  const app = await createApplication(root, mkdtempSync(resolve(root, "work/lesson-task-pack-")), false);
+  try {
+    const args = { name: "讲解片", goal: "准备普通话配音", script: "" };
+    const { id: projectId } = (await app.call("createProject", args)).data as { id: number };
+    const { id: runId } = (await app.call("createRun", { project_id: projectId })).data as { id: number };
+    const storedPack = (id: number) => app.raw.query("SELECT task_pack_json FROM runs WHERE id=?").get(id) as { task_pack_json: string };
+    const frozen = storedPack(runId).task_pack_json;
+    const newLesson = async (phrase: string, status: "failed" | "verified" | "candidate") => {
+      const { id } = (await app.call("upsertLesson", {
+        rule: phrase, why: "验收样例", check_text: "检查试片", status, triggers: [phrase],
+        fail_reason: status === "failed" ? "原方法导致返工" : "",
+      })).data as { id: number };
+      return id;
+    };
+    const failedVoice = await newLesson("普通话配音", "failed");
+    const freshPack = async () => JSON.parse(((await app.call("buildTaskPack", { project_id: projectId })).data as { json: string }).json);
+    expect((await freshPack()).knownFailures).toEqual([expect.objectContaining({ id: failedVoice, matchedBy: ["普通话配音"] })]);
+
+    const failedMusic = await newLesson("背景音乐", "failed");
+    const verifiedPalette = await newLesson("颜色分工", "verified");
+    await newLesson("普通话配音", "candidate");
+    await newLesson("全景航拍", "failed");
+    await app.call("upsertScene", {
+      project_id: projectId, title: "解释原理", slug: "intro", dur_frames: 60,
+      intent: "解释操作与结果之间的关系", style: "节点明确颜色分工", sound: "加入独立的背景音乐",
+      camera: "", motion: "", material: "", keep: "", avoid: "", layers: [], marks: [], cues: [],
+    });
+    const expected = {
+      knownFailures: [
+        expect.objectContaining({ id: failedVoice, matchedBy: ["普通话配音"] }),
+        expect.objectContaining({ id: failedMusic, matchedBy: ["背景音乐"] }),
+      ],
+      lessons: [expect.objectContaining({ id: verifiedPalette, matchedBy: ["颜色分工"] })],
+    };
+    expect(await freshPack()).toMatchObject(expected);
+    const { id: nextRunId } = (await app.call("createRun", { project_id: projectId })).data as { id: number };
+    expect(JSON.parse(storedPack(nextRunId).task_pack_json)).toMatchObject(expected);
+    expect(storedPack(runId).task_pack_json).toBe(frozen);
+  } finally {
+    app.reader.raw.close();
+    app.raw.close();
+  }
+});

@@ -66,6 +66,7 @@ export function App() {
   const [executionSection, setExecutionSection] = useState<ExecutionSection>(() => workspaceLocation(window.location.search).execution);
   const preferences = useApplyPreferences();
   const main = useRef<HTMLElement>(null);
+  const [workbenchActions, setWorkbenchActions] = useState<HTMLDivElement | null>(null);
   const toolDialog = useRef<HTMLDialogElement>(null);
   const [studioTool, setStudioTool] = useState<StudioTool | null>(null);
   const [toolSettingsSection, setToolSettingsSection] = useState<SettingsSection>("general");
@@ -202,7 +203,10 @@ export function App() {
         </nav>
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
-          {module === "overview" || module === "runs" ? <ModuleNavigation label="工作台视图" items={[{ key: "runs", label: "预览与标注" }, { key: "overview", label: "AI 执行进度" }]} active={module} runId={selectedRunId} onSelect={navigateModule} /> : null}
+          {module === "overview" || module === "runs" ? <header className="workbench-topbar">
+            <ModuleNavigation label="工作台视图" items={[{ key: "runs", label: "预览与标注" }, { key: "overview", label: "AI 执行进度" }]} active={module} runId={selectedRunId} onSelect={navigateModule} />
+            {module === "runs" ? <div className="workbench-actions" ref={setWorkbenchActions} /> : null}
+          </header> : null}
           {(["projects", "plan", "design", "capabilities", "systems", "lessons"] as ModuleKey[]).includes(module) ? <ModuleNavigation label="项目子选项" items={[{key:"projects",label:"创作项目"},{key:"plan",label:"视觉规划"},{key:"design",label:"设计空间"},{key:"capabilities",label:"能力与资料"},{key:"systems",label:"设计系统"},{key:"lessons",label:"经验沉淀"}]} active={module} onSelect={navigateModule} /> : null}
           {module === "overview" ? (
             <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => { setOpenProjectId(id); navigateModule("projects"); }} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
@@ -224,7 +228,7 @@ export function App() {
           ) : null}
           {module === "runs" || module === "overview" ? <div className="execution-page workbench-review-view" data-active={module === "runs"} inert={module !== "runs"} aria-hidden={module !== "runs"}>
             <h1 className="sr-only">执行与审片工作台</h1>
-            <RunsModule focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
+            <RunsModule focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} actionHost={workbenchActions} />
           </div> : null}
           {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}

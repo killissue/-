@@ -83,8 +83,49 @@ try {
   await step("执行模式与意图面板", async () => {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     await page.locator(`#run-card-${runId}`).first().waitFor();
-    await page.locator(`#run-card-${runId}`).getByText(/执行模式/).first().waitFor();
-    await page.locator(`#run-card-${runId}`).getByText(/意图与受控修改/).first().waitFor();
+    const control = page.getByRole("button", { name: "执行控制", exact: true });
+    const dialog = page.getByRole("dialog", { name: "执行控制" });
+    await control.click();
+    await dialog.getByText(/执行模式：/).first().waitFor();
+    await dialog.getByRole("button", { name: "意图控制", exact: true }).click();
+    await dialog.getByText(/意图与受控修改/).first().waitFor();
+    await dialog.getByRole("button", { name: "交付与管理", exact: true }).click();
+    await dialog.getByRole("button", { name: "领取", exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "验证收据", exact: true }).click();
+    const receiptProject = dialog.getByLabel("收据所属项目");
+    await receiptProject.locator("option:checked").filter({ hasText: "界面冒烟" }).waitFor({ state: "attached" });
+    await dialog.getByLabel("收据场景时刻").fill("image.start");
+    await dialog.getByLabel("收据说明").fill("界面收据验证");
+    await dialog.getByRole("button", { name: "登记收据", exact: true }).click();
+    await dialog.getByText("界面收据验证", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    if (!(await control.evaluate(element => element === document.activeElement))) throw new Error("应返回执行控制入口");
+  });
+  await step("审片优先成片并按需展示参考对照", async () => {
+    await call("claimRun", { id: runId, claimed_by: "ui-smoke" });
+    await call("startRun", { id: runId });
+    await call("addRunBatch", { run_id: runId, outputs: [
+      { label: "演示成片", ref: "deliverables/preview.mp4" },
+      { label: "附带抽帧", ref: "deliverables/contact-sheet.png" },
+    ] });
+    await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
+    const asset = page.getByLabel(`执行单${runId}预览产物`);
+    await asset.locator("option:checked").filter({ hasText: "演示成片" }).waitFor({ state: "attached" });
+    const download = page.locator(".workbench-topbar").getByRole("link", { name: "导出视频", exact: true });
+    await download.waitFor();
+    if (!(await download.getAttribute("href")).endsWith("/preview.mp4") || await download.getAttribute("download") === null) throw new Error("右上角导出应下载当前成片");
+    const panel = page.getByRole("region", { name: "参考对照" });
+    if (await panel.count()) throw new Error("参考对照在审片打开时应默认收起");
+    await page.getByText("工具与资料", { exact: false }).first().click();
+    const trigger = page.getByRole("button", { name: "参考对照", exact: true });
+    await trigger.click();
+    await panel.getByText("参考动作对照", { exact: true }).waitFor();
+    await panel.getByText("音乐节拍参考", { exact: true }).waitFor();
+    await trigger.click();
+    await panel.waitFor({ state: "hidden" });
+    await page.goto(`${base}/?module=runs&run=${runId}&motion=1`, { waitUntil: "domcontentloaded" });
+    await panel.locator("details[open]").getByText("参考动作对照", { exact: true }).waitFor();
   });
   await page.waitForTimeout(500);
   if (problems.length) throw new Error(problems.join("\n"));

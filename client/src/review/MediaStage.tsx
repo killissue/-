@@ -250,11 +250,13 @@ export function MediaStage({
                 type="button"
                 className="review-hit-surface"
                 aria-label="在画面标记位置，方向键移动，回车确认"
-                onPointerDown={(event) => {
-                  if (!event.isPrimary || event.button !== 0) return;
-                  // The hit surface unmounts on commit. Its default pointer focus
-                  // must not take focus back from the new annotation textarea.
-                  event.preventDefault();
+                onClick={(event) => {
+                  if (event.detail === 0) {
+                    commit(crosshair);
+                    return;
+                  }
+                  // Opening the inspector can scroll to the draft. Commit after
+                  // the click so the same tap cannot also select an existing note.
                   const bounds = event.currentTarget.getBoundingClientRect();
                   commit({
                     x: Math.max(
@@ -266,9 +268,6 @@ export function MediaStage({
                       Math.min(1, (event.clientY - bounds.top) / bounds.height),
                     ),
                   });
-                }}
-                onClick={(event) => {
-                  if (event.detail === 0) commit(crosshair);
                 }}
                 onKeyDown={(event) => {
                   const directions: Record<string, [number, number]> = {

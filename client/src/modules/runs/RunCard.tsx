@@ -5,12 +5,26 @@ import { Badge, Chip, Field, fmtDate, GhostButton, PrimaryButton, type Run, RunS
 import { ReviewWorkspace, type StudioTool } from "../../review/ReviewWorkspace";
 import { IntentPanel } from "./IntentPanel";
 import { RunModePanel } from "./RunModePanel";
+import { RunReceipts } from "./RunReceipts";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type CheckRowForm, RunCollab } from "./RunCollab";
 
-export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (tool: StudioTool, projectId: number) => void; visible?: boolean }) {
+const controlSections = [
+  { key: "mode", label: "执行模式" },
+  { key: "intent", label: "意图控制" },
+  { key: "delivery", label: "交付与管理" },
+  { key: "receipts", label: "验证收据" },
+] as const;
+
+export function RunCard({ run, onTool, visible = true, actionHost }: {
+  run: Run; onTool?: (tool: StudioTool, projectId: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
+}) {
   const invalidate = useInvalidate();
+  const controlDialog = useRef<HTMLDialogElement>(null);
+  const [controlsLoaded, setControlsLoaded] = useState(false);
+  const [receiptsVisited, setReceiptsVisited] = useState(false);
+  const [section, setSection] = useState<(typeof controlSections)[number]["key"]>("mode");
   const [showJson, setShowJson] = useState(false);
   const [err, setErr] = useState("");
   const [claimedBy, setClaimedBy] = useState("");
@@ -85,6 +99,12 @@ export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (t
   const outputsValid =
     outputs.some((o) => o.label.trim() && o.ref.trim()) &&
     outputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
+  useEffect(() => { if (!visible) controlDialog.current?.close(); }, [visible]);
+  const review = <ReviewWorkspace run={run} visible={visible} onTool={tool => onTool?.(tool, run.project_id)} actionHost={actionHost}
+    onExecutionControls={() => {
+      setControlsLoaded(true);
+      controlDialog.current?.showModal();
+    }} />;
 
   return (
     <div
@@ -92,6 +112,22 @@ export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (t
       className="run-editor-card rounded-lg border p-4"
       style={{ background: "var(--surface)", borderColor: "var(--border)" }}
     >
+      {run.status === "pending" && run.batches.length === 0 && actionHost ? <details className="rounded-md border p-3" style={{borderColor:"var(--border)"}}><summary className="cursor-pointer text-sm">审片与批注（尚未交付媒体）</summary>{review}</details> : review}
+
+      <dialog className="studio-tool-dialog run-control-dialog" ref={controlDialog} aria-labelledby={`run-controls-${run.id}`}>
+        <header>
+          <div><p className="review-eyebrow">执行单 #{run.id}</p><h2 id={`run-controls-${run.id}`}>执行控制</h2></div>
+          <form method="dialog"><button type="submit" autoFocus>返回审片 ×</button></form>
+        </header>
+        {controlsLoaded ? <div className="studio-tool-content">
+          <div className="run-control-sections" role="group" aria-label="执行控制分区">
+            {controlSections.map(item => <button type="button" key={item.key} className="app-button" aria-pressed={section === item.key}
+              onClick={() => { setSection(item.key); if (item.key === "receipts") setReceiptsVisited(true); }}>{item.label}</button>)}
+          </div>
+          <div hidden={section !== "mode"}><RunModePanel run={run} /></div>
+          <div hidden={section !== "intent"}><IntentPanel run={run} /></div>
+          {receiptsVisited ? <div hidden={section !== "receipts"}><RunReceipts projectId={run.project_id} /></div> : null}
+          <div hidden={section !== "delivery"}>
       <details className="run-editor-facts"><summary>执行信息 · {run.scene_count} 个镜头 · {run.batches.length} 批交付</summary>
       <div className="run-editor-title flex flex-wrap items-center gap-2">
         <p className="font-display min-w-0 text-lg font-bold">{run.title}</p>
@@ -124,9 +160,6 @@ export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (t
         {run.finished_at ? ` · 结束 ${fmtDate(run.finished_at)}` : ""}
       </p>
       </details>
-
-      <RunModePanel run={run} />
-      <IntentPanel run={run} />
 
       {run.status === "done" ? (
         <div className="mt-3 space-y-2 text-sm">
@@ -183,7 +216,6 @@ export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (t
         </p>
       ) : null}
 
-      {run.status === "pending" && run.batches.length === 0 ? <details className="mt-4 rounded-md border p-3" style={{borderColor:"var(--border)"}}><summary className="cursor-pointer text-sm">审片与批注（尚未交付媒体）</summary><ReviewWorkspace run={run} visible={visible} onTool={tool => onTool?.(tool, run.project_id)} /></details> : <ReviewWorkspace run={run} visible={visible} onTool={tool => onTool?.(tool, run.project_id)} />}
       <details className="mt-4 rounded-md border p-3" style={{ borderColor: "var(--border)" }}>
         <summary className="cursor-pointer text-sm" style={{ color: "var(--dim)" }}>批次交付与高级管理</summary>
         <RunCollab run={run} />
@@ -422,6 +454,9 @@ export function RunCard({ run, onTool, visible = true }: { run: Run; onTool?: (t
           })()}
         </pre>
       ) : null}
+          </div>
+        </div> : null}
+      </dialog>
     </div>
   );
 }
