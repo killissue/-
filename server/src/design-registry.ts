@@ -2,8 +2,8 @@
 // core / 自建 / 派生设计系统（<id>/system.json）及其单元（unit.json）。
 // 第 1 期只读：不写文件、不改任何业务数据。单元内容哈希取 unit.json 原文，供任务包冻结与漂移比较使用。
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import {
   filmStyleBodySchema, systemManifestSchema, unitManifestSchema, vendoredIndexSchema,
@@ -46,6 +46,7 @@ export interface DesignRegistry {
 }
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+const fileHashPart = (key: string, file: string) => `${key}\0${sha256(readFileSync(file))}`;
 
 function describeError(error: unknown): string {
   if (error instanceof z.ZodError) return error.issues.map(issue => `${issue.path.join(".") || "（根）"}：${issue.message}`).join("；");
@@ -56,7 +57,12 @@ export function loadVendoredIndex(libraryDir = DESIGN_LIBRARY_DIR): VendoredSyst
   return vendoredIndexSchema.parse(JSON.parse(readFileSync(resolve(libraryDir, "registry.json"), "utf8"))).systems;
 }
 
-// 内容哈希 = unit.json 原文 + 所引用文件（io 相对单元目录，runtime.entry 相对项目根）的 SHA-256
+// 内容哈希 = unit.json 原文 + 所引用文件的 SHA-256。io、样片和本地证据相对单元目录。
+function isWithin(base: string, file: string): boolean {
+  const path = relative(base, file);
+  return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
 function unitContentHash(unitDir: string, unitText: string, unit: UnitManifest, projectRoot: string): { hash: string; problems: string[] } {
   const parts = [unitText];
   const problems: string[] = [];
@@ -73,7 +79,23 @@ function unitContentHash(unitDir: string, unitText: string, unit: UnitManifest, 
     const inside = relative(projectRoot, file);
     if (inside.startsWith("..") || /^[A-Za-z]:/.test(inside)) { problems.push(`${key} 越出项目目录`); continue; }
     if (!existsSync(file) || !statSync(file).isFile()) { problems.push(`${key} 指向的文件不存在（${inside.replaceAll("\\", "/")}）`); continue; }
-    parts.push(`${key}\0${sha256(readFileSync(file))}`);
+    parts.push(fileHashPart(key, file));
+  }
+  for (const [index, evidence] of (unit.evidence ?? []).entries()) {
+    if (evidence.kind === "url" || evidence.kind === "run-batch") continue;
+    const key = `evidence[${index}].ref`;
+    try {
+      const file = realpathSync(resolve(unitDir, evidence.ref));
+      if (!isWithin(realpathSync(unitDir), file) || !isWithin(realpathSync(projectRoot), file)) {
+        problems.push(`${key} 越出单元或项目目录`);
+      } else if (!statSync(file).isFile()) {
+        problems.push(`${key} 未指向文件（${evidence.ref}）`);
+      } else {
+        parts.push(fileHashPart(key, file));
+      }
+    } catch {
+      problems.push(`${key} 指向的文件无法读取（${evidence.ref}）`);
+    }
   }
   return { hash: sha256(parts.join("\n")), problems };
 }
