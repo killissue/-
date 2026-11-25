@@ -1,12 +1,57 @@
 {
   "resources": [
     {
+      "id": "mark-design-foundations",
+      "origin": "local-design",
+      "kind": "design",
+      "title": "标志设计 · 造型与识读",
+      "summary": "基础练习 1｜轮廓与负形。用折门 SVG 固定外轮廓，只改内部间隙；在实际最小尺寸用黑形、反白和真实底图检查关键开口是否仍可辨认。",
+      "keywords": [
+        "标志设计",
+        "Logo",
+        "logo",
+        "品牌标志",
+        "品牌标识",
+        "图标",
+        "符号",
+        "视觉识别",
+        "轮廓",
+        "负形",
+        "单色",
+        "反白",
+        "小尺寸",
+        "对比",
+        "可读性"
+      ],
+      "author": "导演台经验库 · 本地提炼",
+      "source": "导演台经验库 #8（候选）、#6（失败）及用户的层次和色彩分工偏好；原创折门示例。",
+      "guide": "/guides/design-assets/mark-design-foundations/guide.md",
+      "keep": "明确识别对象，保存关键轮廓与负形，使用真实的最小尺寸和应用背景复查。",
+      "replace": "根据项目替换主标、配套文字、交付尺寸、底图、配色和识别检查对象。",
+      "note": "由导演台现有经验提炼的本地参考。附件含原创 SVG 主稿和可编辑尺寸检验板。",
+      "poster": "/guides/design-assets/mark-design-foundations/preview.png",
+      "files": [
+        {
+          "label": "方法与验收清单",
+          "ref": "/guides/design-assets/mark-design-foundations/guide.md"
+        },
+        {
+          "label": "折门示例标志 SVG 主稿",
+          "ref": "/guides/design-assets/mark-design-foundations/mark-master.svg"
+        },
+        {
+          "label": "可编辑检验板 SVG",
+          "ref": "/guides/design-assets/mark-design-foundations/size-board.svg"
+        }
+      ]
+    },
+    {
       "id": "public-sign-figure",
       "kind": "character",
       "origin": "local-design",
       "title": "公共标志小人",
       "author": "用户提供",
-      "summary": "用于科普示意、分镜占位和人物动效的公共标志式基础人形。原始示例包含正面、侧面、站姿、步态、表情与骨骼诊断。",
+      "summary": "基础练习 2｜人物重心与步态。固定头身比例与步幅，调步频并同步核对身体前移；逐帧看支撑脚接地时是否滑动。附正面、侧面站姿及行走 SVG。",
       "keywords": [
         "基础人物",
         "公共标志",
@@ -48,7 +93,7 @@
       "origin": "local-design",
       "kind": "local",
       "title": "UI Moments · 36 款加载动效",
-      "summary": "一页 36 款 Canvas 加载动画。每款都可单独预览、暂停和调整速度，并可复制或导出为独立 HTML。适合筛选加载态、等待反馈、循环节奏和微交互。",
+      "summary": "基础练习 3｜错峰节奏。先看第 12 款「点阵波」：固定点阵、亮度范围和周期，只调相邻点相位差；看波峰传递和循环接缝。其余 35 款保留作参考。",
       "keywords": [
         "UI Moments",
         "加载动效",
@@ -75,128 +120,11 @@
       "poster": "/guides/design-assets/ui-moments/ui-moments-poster.png"
     },
     {
-      "id": "prismatic-button",
-      "origin": "local-design",
-      "kind": "local",
-      "title": "Prismatic Glass · 流光按钮",
-      "summary": "深色界面的玻璃质感按钮。Canvas 绘制彩色光沿边缘流动，悬停时增亮，点击时闪亮。面板可调节流光速度、高光强度和色散幅度，支持暂停、重置和隐藏参数。",
-      "keywords": [
-        "Prismatic Glass",
-        "prismatic_button",
-        "流光按钮",
-        "玻璃按钮",
-        "动效",
-        "玻璃质感",
-        "悬停",
-        "色散",
-        "Canvas",
-        "HTML 模板",
-        "可调参数"
-      ],
-      "source": "用户提供 · prismatic_button.html",
-      "guide": "/guides/design-assets/prismatic-button/prismatic_button.html",
-      "keep": "保留暗色底座、金属边缘、流动高光与悬停和点击反馈的亮暗层次。",
-      "replace": "按项目替换按钮文字、图标和颜色，用参数面板确定速度、高光与色散。",
-      "note": "本地交互模板。附件未注明作者和许可信息。",
-      "files": [
-        {
-          "label": "下载原始 HTML",
-          "ref": "/guides/design-assets/prismatic-button/prismatic_button.html"
-        }
-      ],
-      "poster": "/guides/design-assets/prismatic-button/prismatic-button-poster.png"
-    },
-    {
-      "id": "mark-design-foundations",
-      "origin": "local-design",
-      "kind": "design",
-      "title": "标志设计 · 造型与识读",
-      "summary": "从品牌标志、Logo 与界面图标的识别目标出发，固定外轮廓和关键负形。按单色、反白、16/24/48 px 演示尺寸及实际底图检查，附原创「折门」SVG 主稿和可编辑检验板。",
-      "keywords": [
-        "标志设计",
-        "Logo",
-        "logo",
-        "品牌标志",
-        "品牌标识",
-        "图标",
-        "符号",
-        "视觉识别",
-        "轮廓",
-        "负形",
-        "单色",
-        "反白",
-        "小尺寸",
-        "对比",
-        "可读性"
-      ],
-      "author": "导演台经验库 · 本地提炼",
-      "source": "导演台经验库 #8（候选）、#6（失败）及用户的层次和色彩分工偏好；原创折门示例。",
-      "guide": "/guides/design-assets/mark-design-foundations/guide.md",
-      "keep": "明确识别对象，保存关键轮廓与负形，使用真实的最小尺寸和应用背景复查。",
-      "replace": "根据项目替换主标、配套文字、交付尺寸、底图、配色和识别检查对象。",
-      "note": "由导演台现有经验提炼的本地参考。附件含原创 SVG 主稿和可编辑尺寸检验板。",
-      "poster": "/guides/design-assets/mark-design-foundations/preview.png",
-      "files": [
-        {
-          "label": "方法与验收清单",
-          "ref": "/guides/design-assets/mark-design-foundations/guide.md"
-        },
-        {
-          "label": "折门示例标志 SVG 主稿",
-          "ref": "/guides/design-assets/mark-design-foundations/mark-master.svg"
-        },
-        {
-          "label": "可编辑检验板 SVG",
-          "ref": "/guides/design-assets/mark-design-foundations/size-board.svg"
-        }
-      ]
-    },
-    {
-      "id": "mark-design-wayfinding",
-      "origin": "local-design",
-      "kind": "design",
-      "title": "标志设计 · 公共导视与人物",
-      "summary": "将设施图形、方向箭头和目的地文字分开测试，再回到实际站位与背景复查。链接已有公共标志小人，保留正面、侧面与行走姿态的识读及步态验证方法。",
-      "keywords": [
-        "标志设计",
-        "公共标志",
-        "导视",
-        "指示牌",
-        "标识",
-        "图标",
-        "人物",
-        "小人",
-        "方向箭头",
-        "指向",
-        "识读",
-        "视距",
-        "步态",
-        "位移"
-      ],
-      "author": "导演台经验库 · 本地提炼",
-      "source": "导演台经验 #2（候选）、#6（失败）、用户原有资源 public-sign-figure；原创问讯检验板。",
-      "guide": "/guides/design-assets/mark-design-wayfinding/guide.md",
-      "keep": "固定人物核心比例；把图形、方向和文字分别对上观察者的下一步。",
-      "replace": "按实际项目替换设施图形、目的地文字、方向和可见距离。",
-      "note": "导视检验工作稿。既有导视项目按项目采用的图形与命名规则制作。已有公共标志小人条目提供 SVG 姿态。",
-      "poster": "/guides/design-assets/mark-design-wayfinding/preview.png",
-      "files": [
-        {
-          "label": "方法与验收清单",
-          "ref": "/guides/design-assets/mark-design-wayfinding/guide.md"
-        },
-        {
-          "label": "可编辑检验板 SVG",
-          "ref": "/guides/design-assets/mark-design-wayfinding/wayfinding-board.svg"
-        }
-      ]
-    },
-    {
       "id": "mark-design-motion",
       "origin": "local-design",
       "kind": "design",
       "title": "标志设计 · 关键帧与声音",
-      "summary": "把动态 Logo 做成进入、变化、定版和承接四个时刻。明确形态不变量、末态接续、速度与形变关系，并把接触和揭示声音对齐画面。附可编辑分镜和 24 fps 帧表。",
+      "summary": "基础练习 4｜收势与声音落点。用折门关键帧草稿做静音 A/B：固定起点、终点与总帧数，只改定版前的减速；再单独对照声音落点。",
       "keywords": [
         "标志设计",
         "动态标志",
@@ -237,6 +165,78 @@
           "ref": "/guides/design-assets/mark-design-motion/motion-plan.json"
         }
       ]
+    },
+    {
+      "id": "mark-design-wayfinding",
+      "origin": "local-design",
+      "kind": "design",
+      "title": "标志设计 · 公共导视与人物",
+      "summary": "按需参考｜公共导视与人物。当需要检查人物、方向或目的地是否被读对时使用；图形、箭头、文字分别测试，再放回实际站位。",
+      "keywords": [
+        "标志设计",
+        "公共标志",
+        "导视",
+        "指示牌",
+        "标识",
+        "图标",
+        "人物",
+        "小人",
+        "方向箭头",
+        "指向",
+        "识读",
+        "视距",
+        "步态",
+        "位移"
+      ],
+      "author": "导演台经验库 · 本地提炼",
+      "source": "导演台经验 #2（候选）、#6（失败）、用户原有资源 public-sign-figure；原创问讯检验板。",
+      "guide": "/guides/design-assets/mark-design-wayfinding/guide.md",
+      "keep": "固定人物核心比例；把图形、方向和文字分别对上观察者的下一步。",
+      "replace": "按实际项目替换设施图形、目的地文字、方向和可见距离。",
+      "note": "导视检验工作稿。既有导视项目按项目采用的图形与命名规则制作。已有公共标志小人条目提供 SVG 姿态。",
+      "poster": "/guides/design-assets/mark-design-wayfinding/preview.png",
+      "files": [
+        {
+          "label": "方法与验收清单",
+          "ref": "/guides/design-assets/mark-design-wayfinding/guide.md"
+        },
+        {
+          "label": "可编辑检验板 SVG",
+          "ref": "/guides/design-assets/mark-design-wayfinding/wayfinding-board.svg"
+        }
+      ]
+    },
+    {
+      "id": "prismatic-button",
+      "origin": "local-design",
+      "kind": "local",
+      "title": "Prismatic Glass · 流光按钮",
+      "summary": "按需参考｜流光材质与交互反馈。用原始 HTML 拆解边缘高光、悬停增亮和点击反馈；分别对照，避免把整套风格直接套进作品。",
+      "keywords": [
+        "Prismatic Glass",
+        "prismatic_button",
+        "流光按钮",
+        "玻璃按钮",
+        "动效",
+        "玻璃质感",
+        "悬停",
+        "色散",
+        "Canvas",
+        "HTML 模板",
+        "可调参数"
+      ],
+      "source": "用户提供 · prismatic_button.html",
+      "guide": "/guides/design-assets/prismatic-button/prismatic_button.html",
+      "keep": "保留暗色底座、金属边缘、流动高光与悬停和点击反馈的亮暗层次。",
+      "replace": "按项目替换按钮文字、图标和颜色，用参数面板确定速度、高光与色散。",
+      "note": "本地交互模板。附件未注明作者和许可信息。",
+      "files": [
+        {
+          "label": "下载原始 HTML",
+          "ref": "/guides/design-assets/prismatic-button/prismatic_button.html"
+        }
+      ],
+      "poster": "/guides/design-assets/prismatic-button/prismatic-button-poster.png"
     }
   ]
 }
