@@ -71,6 +71,66 @@
   overflow-wrap: anywhere;
 }
 
+.motion-resource-library [data-resource-layer="foundation"] {
+  --resource-layer-accent: #238367;
+  --resource-layer-bg: #dcf4e9;
+  --resource-layer-text: #164737;
+}
+
+.motion-resource-library [data-resource-layer="method"] {
+  --resource-layer-accent: #336bc2;
+  --resource-layer-bg: #e3edfd;
+  --resource-layer-text: #183e76;
+}
+
+.motion-resource-library [data-resource-layer="example"] {
+  --resource-layer-accent: #a86122;
+  --resource-layer-bg: #ffeddc;
+  --resource-layer-text: #653610;
+}
+
+.motion-resource-card[data-resource-layer] {
+  border-inline-start: .25rem solid var(--resource-layer-accent);
+}
+
+.motion-resource-layer-legend,
+.motion-resource-attributes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .55rem;
+}
+
+.motion-resource-layer-legend {
+  list-style: none;
+}
+
+.motion-resource-layer-tag {
+  display: inline-block;
+  border-radius: .35rem;
+  padding: .08rem .4rem;
+  background: var(--resource-layer-bg);
+  color: var(--resource-layer-text);
+  font-size: .75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.motion-resource-archive-toggle {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 3rem;
+}
+
+.motion-resource-library .motion-resource-archive-toggle input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  min-block-size: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
 .motion-resource-card summary {
   padding: .8rem .85rem;
   cursor: pointer;

@@ -22,11 +22,62 @@ export const resourceKinds = /** @type {const} */ ({
   character: "基础人物",
 });
 
-/** @param {MotionResource[]} resources @param {string} query @param {ResourceKind | ""} kind */
-export function findOpenMotionResources(resources, query, kind = "") {
-  const words = query.normalize("NFKC").trim().toLowerCase().split(/\s+/u).filter(Boolean);
+export const resourceLayers = /** @type {const} */ ({
+  foundation: "通用底材",
+  method: "方法与规范",
+  example: "案例与工程",
+});
+/** @typedef {keyof typeof resourceLayers} ResourceLayer */
+
+// 视觉分组只投影已有 kind，不是可编辑的分类字段。
+const layerByKind = /** @type {const} */ ({
+  character: "foundation", recipe: "method", design: "method",
+  local: "example", editable: "example", reference: "example",
+});
+/** @param {ResourceKind} kind @returns {ResourceLayer} */
+export function getResourceLayer(kind) {
+  return layerByKind[kind];
+}
+
+// 固定到本次确认的归档范围；不修改同步生成的上游目录，也不自动归档将来新增的 ID。
+const archivedBrandSlugs = new Set(`
+agentic airbnb airtable ant apple application arc artistic atelier-zero bento binance bmw bmw-m
+bold brutalism bugatti cafe cal canva cisco claude clay claymorphism clean clickhouse
+cloudflare-kumo cohere coinbase colorful composio contemporary corporate cosmic creative cursor
+dashboard default discord dithered doodle dramatic duolingo editorial elegant elevenlabs
+energetic enterprise expo expressive fantasy ferrari figma flat framer friendly futuristic
+github glassmorphism gradient hashicorp hud huggingface ibm intercom kami kraken lamborghini
+levels linear-app lingo loom lovable luxury mastercard material meta minimal minimax mintlify
+miro mission-control mistral-ai modern mongodb mono neobrutalism neon neumorphism nike notion
+nvidia ollama openai opencode-ai pacman paper perplexity perspective pinterest playstation
+posthog premium professional publication raycast refined renault replicate resend retro revolut
+runwayml sanity sentry shadcn shopify simple skeumorphism slack sleek spacex spacious spotify
+starbucks storytelling stripe supabase superhuman tesla tetris theverge together-ai tom-modern
+totality-festival trading-terminal uber urdu vercel vibrant vintage vodafone voltagent
+warm-editorial warp webex webflow wechat wired wise x-ai xiaohongshu zapier
+`.trim().split(/\s+/u));
+const archivedReferenceIds = new Set([
+  "motion-c70c9db2-6726-4aa0-81a2-bcef85c19402", // Branch｜分支会话
+  "motion-1aaf35f0-86c4-4c56-be32-7951f4bfc797", // 把重复工作设成自动任务
+  "motion-eb5e7505-5597-469a-81d0-af00335f029f", // Cloud Computer：部署与使用云电脑
+  "motion-94ac058e-ba55-4cc7-b8fd-64cb6dabc909", // Grok Bot · 对话内填表与登录
+]);
+
+/** @param {MotionResource} entry */
+export function isArchivedOpenMotionResource(entry) {
+  if (entry.origin === "local-design") return false;
+  if (entry.kind === "reference") return archivedReferenceIds.has(entry.id);
+  return entry.kind === "design" && entry.id.startsWith("brand-kit-") && archivedBrandSlugs.has(entry.id.slice("brand-kit-".length));
+}
+
+/** @param {MotionResource[]} resources @param {string} query @param {ResourceKind | ""} kind @param {boolean} includeArchived */
+export function findOpenMotionResources(resources, query, kind = "", includeArchived = false) {
+  const normalizedQuery = query.normalize("NFKC").trim().toLowerCase();
+  const words = normalizedQuery.split(/\s+/u).filter(Boolean);
   return resources.filter(entry => {
     if (kind && entry.kind !== kind) return false;
+    if (normalizedQuery === entry.id.toLowerCase()) return true;
+    if (!includeArchived && isArchivedOpenMotionResource(entry)) return false;
     if (!words.length) return true;
     const haystack = [entry.id, entry.title, entry.author, entry.summary, entry.keep, entry.replace, ...entry.keywords]
       .join(" ").normalize("NFKC").toLowerCase();

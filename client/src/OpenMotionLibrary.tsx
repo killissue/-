@@ -1,8 +1,8 @@
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  findOpenMotionResources, localDesignCatalogPath, openMotionBrief, openMotionCatalogPath, resourceKinds,
-  type MotionCatalog, type MotionResource, type ResourceKind,
+  findOpenMotionResources, getResourceLayer, isArchivedOpenMotionResource, localDesignCatalogPath, openMotionBrief, openMotionCatalogPath, resourceKinds, resourceLayers,
+  type MotionCatalog, type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/openmotion-resources.mjs";
 import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
@@ -28,6 +28,7 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
   const creating = useRef(false);
   const brief = openMotionBrief(entry, commit);
   const localDesign = entry.origin === "local-design";
+  const layer = getResourceLayer(entry.kind);
   const localPreview = entry.preview?.startsWith("/guides/openmotion/previews/") ? entry.preview : undefined;
   const draft = useMutation({
     mutationFn: () => api.createProject({ name: entry.title + " · 改编草稿", goal: "参考 OpenMotion 资源「" + entry.title + "」进行改编", script: brief }),
@@ -42,13 +43,15 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
     }
   }
   return <li>
-    <details className="motion-resource-card" open={initiallyOpen || undefined}>
+    <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined}>
       <summary>
         <span className="motion-resource-summary">
           <span className="motion-resource-title">{entry.title}</span>
-          <span className="motion-resource-meta">
-            {resourceKinds[entry.kind]}{entry.author ? " · " + entry.author : ""}
-            {entry.duration ? " · " + durationFormat.format(entry.duration) + " 秒" : ""}
+          <span className="motion-resource-meta motion-resource-attributes">
+            <span className="motion-resource-layer-tag">{resourceKinds[entry.kind]}</span>
+            {isArchivedOpenMotionResource(entry) ? <span>已归档</span> : null}
+            {entry.author ? <span>{entry.author}</span> : null}
+            {entry.duration ? <span>{durationFormat.format(entry.duration)} 秒</span> : null}
           </span>
         </span>
       </summary>
@@ -111,6 +114,7 @@ export default function OpenMotionLibrary() {
   const [query, setQuery] = useState(requested);
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [adding, setAdding] = useState(false);
   const catalog = useQuery({
     queryKey: ["design-resource-catalog"],
@@ -129,8 +133,10 @@ export default function OpenMotionLibrary() {
     },
   });
   const entries = catalog.data?.resources ?? [];
-  const results = findOpenMotionResources(entries, query, kind);
-  const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
+  const visibleEntries = findOpenMotionResources(entries, "", "", includeArchived);
+  const results = findOpenMotionResources(entries, query, kind, includeArchived);
+  const archivedCount = entries.filter(isArchivedOpenMotionResource).length;
+  const count = (type: ResourceKind) => visibleEntries.filter(entry => entry.kind === type).length;
   const pages = Math.ceil(results.length / pageSize);
   const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";
 
@@ -151,21 +157,31 @@ export default function OpenMotionLibrary() {
       <button type="button" className="app-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起新增" : "新增本地资料"}</button>
     </div>
     {adding ? <DesignResourceEditor entry={null} onClose={() => setAdding(false)} /> : null}
+    <ul className="motion-resource-layer-legend" aria-label="适用范围，由通用到具体">
+      {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
+        <li key={level} data-resource-layer={level}><span className="motion-resource-layer-tag">{resourceLayers[level]}</span></li>
+      ))}
+    </ul>
+    <p className="motion-resource-meta">色边只区分资源用途，不代表评级或验证状态。</p>
     <search className="motion-resource-filter" aria-label="搜索设计资料">
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
         <input id={queryId} type="search" value={query} maxLength={150} autoComplete="off" spellCheck={false}
-          placeholder="基础人物、字幕、产品发布、粒子…" onChange={event => { setQuery(event.target.value); setPage(0); }} />
+          placeholder="基础人物、缓动、字幕…" onChange={event => { setQuery(event.target.value); setPage(0); }} />
       </div>
       <div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>
         <select id={typeId} value={kind} onChange={event => { setKind(event.target.value as ResourceKind | ""); setPage(0); }}>
-          <option value="">全部资源（{entries.length}）</option>
+          <option value="">全部资源（{visibleEntries.length}）</option>
           {(Object.keys(resourceKinds) as ResourceKind[]).map(type => (
             <option key={type} value={type}>{resourceKinds[type]}（{count(type)}）</option>
           ))}
         </select>
       </div>
+      {archivedCount > 0 ? <div className="motion-resource-field">
+        <label className="motion-resource-archive-toggle"><input type="checkbox" checked={includeArchived}
+          onChange={event => { setIncludeArchived(event.target.checked); setPage(0); }} /> 包含已归档（{archivedCount}）</label>
+      </div> : null}
     </search>
     {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
       <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>

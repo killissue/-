@@ -167,6 +167,48 @@
       ]
     },
     {
+      "id": "fold-mark-settle-ab",
+      "kind": "design",
+      "origin": "local-design",
+      "title": "折门收势 · 缓动 A/B 练习",
+      "summary": "只改定版前的位移曲线，用真实帧对照线性停住和逐渐减速。先验落点一致，再盲看收势。",
+      "keywords": [
+        "缓动",
+        "减速",
+        "停稳",
+        "收势",
+        "折门",
+        "A/B",
+        "逐帧"
+      ],
+      "source": "https://www.remotion.dev/docs/interpolate",
+      "guide": "/guides/design-assets/fold-mark-settle-ab/guide.md",
+      "keep": "同一个折门 SVG、起止帧、起止位置、总时长、尺寸、颜色与静音。",
+      "replace": "只替换定版前一段的插值曲线；换另一个标志复做后再判断能否复用。",
+      "note": "导演台原创练习，参考 Remotion 官方 API；不是已经用户验收的成片。"
+    },
+    {
+      "id": "subtitle-shot-cut-check",
+      "kind": "design",
+      "origin": "local-design",
+      "title": "字幕过切点 · 时序检查练习",
+      "summary": "用自己的带人声片段，对照字幕入点、波形和镜头切点。两版锁住版式和出点，只移动字幕入点。",
+      "keywords": [
+        "字幕",
+        "切点",
+        "镜头衔接",
+        "时序",
+        "波形",
+        "可读性",
+        "A/B"
+      ],
+      "source": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines",
+      "guide": "/guides/design-assets/subtitle-shot-cut-check/guide.md",
+      "keep": "同一句对白、字体、位置、断行、音轨、切点和字幕出点。",
+      "replace": "只移动字幕入点；用实际画幅和帧率记录是否读完、是否误以为字幕属于上一镜。",
+      "note": "导演台原创练习；Netflix 指南作为参考，不是导演台的硬性规格。"
+    },
+    {
       "id": "mark-design-wayfinding",
       "origin": "local-design",
       "kind": "design",
