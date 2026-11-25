@@ -8,7 +8,7 @@ import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { eq } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import {
-  productionReadySchema, SYSTEM_SCHEMA, systemDisplaySchema, systemIdSchema, systemManifestSchema, UNIT_SCHEMA, unitEvidenceSchema,
+  parseUnitUseRef, productionReadySchema, SYSTEM_SCHEMA, systemDisplaySchema, systemIdSchema, systemManifestSchema, UNIT_SCHEMA, unitEvidenceSchema,
   unitIdSchema, unitManifestBaseSchema, unitManifestSchema, unitStatusSchema, type SystemManifest, type UnitManifest,
 } from "../../../shared/design-unit";
 import { type DesignRegistry, extendsChain, getDesignRegistry, loadArchivedUnits, type RegistrySystem, type RegistryUnit, UNIT_VERSIONS_DIR } from "../design-registry";
@@ -411,7 +411,7 @@ export const designAuthoringActions = {
         writeAtomic(resolve(systemDir, "system.json"), json({ ...raw, units }));
         rmSync(unitDir, { recursive: true, force: true });
         const referenced_by = before.units.filter(unit => unit.system_id === args.system_id && unit.manifest.id !== args.id &&
-          [...unit.manifest.relations.uses, ...unit.manifest.relations.conflicts, ...unit.manifest.relations.supersedes].includes(args.id)).map(unit => unit.manifest.id);
+          Object.values(unit.manifest.relations).some(refs => refs.some(ref => parseUnitUseRef(ref).id === args.id))).map(unit => unit.manifest.id);
         registryOf(ctx, true);
         afterWrite(ctx);
         return { referenced_by };

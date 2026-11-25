@@ -140,6 +140,8 @@ export const unitParameterSchema = z.object({
   risk: label(1000).optional(),
   constraint: unitConstraintSchema.optional(),
 });
+export const unitParameterDetailFields = ["unit", "default", "meaning", "increase_effect", "decrease_effect", "risk"] as const;
+const parameterDefaultType = { number: "number", enum: "string", text: "string", bool: "boolean" } as const;
 
 const referenceFields = {
   role: z.enum(["reference", "implementation", "review"]),
@@ -204,8 +206,34 @@ export const unitManifestBaseSchema = z.object({
 });
 export const unitManifestSchema = unitManifestBaseSchema.superRefine((unit, ctx) => {
   if (unit.id.split("/")[0] !== `${unit.kind}s`) ctx.addIssue({ code: "custom", path: ["id"], message: `${unit.kind} 单元的 id 应以 ${unit.kind}s/ 开头` });
-  for (const key of ["uses", "conflicts", "supersedes"] as const) {
-    if (unit.relations[key].includes(unit.id)) ctx.addIssue({ code: "custom", path: ["relations", key], message: "单元不能关联自己" });
+  for (const key of ["uses", "conflicts", "supersedes", "compatible", "implements"] as const) {
+    if (unit.relations[key].some(ref => parseUnitUseRef(ref).id === unit.id)) ctx.addIssue({ code: "custom", path: ["relations", key], message: "单元不能关联自己" });
+  }
+  const requiresDetails = unit.level === "atom" || unit.level === "combo";
+  for (const [index, parameter] of (unit.parameters ?? []).entries()) {
+    const path = ["parameters", index];
+    if (requiresDetails) {
+      for (const key of unitParameterDetailFields) {
+        if (parameter[key] === undefined) ctx.addIssue({ code: "custom", path: [...path, key], message: `原子和组合单元的参数必须填写 ${key}` });
+      }
+      if (parameter.type === "number" && !parameter.range) ctx.addIssue({ code: "custom", path: [...path, "range"], message: "原子和组合单元的数值参数必须指定范围 [最小值, 最大值]" });
+    }
+    if (parameter.default !== undefined && typeof parameter.default !== parameterDefaultType[parameter.type]) {
+      ctx.addIssue({ code: "custom", path: [...path, "default"], message: `默认值必须符合 ${parameter.type} 参数类型` });
+    }
+    if (parameter.range) {
+      const [min, max] = parameter.range;
+      if (parameter.type !== "number" || min > max) {
+        ctx.addIssue({ code: "custom", path: [...path, "range"], message: "仅数值参数可以设置范围，且最小值必须小于或等于最大值" });
+      } else if (typeof parameter.default === "number" && (parameter.default < min || parameter.default > max)) {
+        ctx.addIssue({ code: "custom", path: [...path, "default"], message: "默认值必须在参数范围内" });
+      }
+    }
+  }
+  for (const [index, evidence] of (unit.evidence ?? []).entries()) {
+    if (evidence.role === "reference" && !evidence.locator) {
+      ctx.addIssue({ code: "custom", path: ["evidence", index, "locator"], message: "来源参考必须填写定位说明" });
+    }
   }
   if (unit.production_ready && unit.status !== "verified") ctx.addIssue({ code: "custom", path: ["production_ready"], message: "只有已验证（verified）的单元才能标记为生产就绪" });
   if (unit.kind === "style") {
