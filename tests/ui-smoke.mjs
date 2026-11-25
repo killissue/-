@@ -61,6 +61,32 @@ try {
   });
   const step = async (name, run) => { await run(); checked.push(name); };
 
+  await step("资源目录紧凑工具栏", async () => {
+    for (const width of [1560, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await page.goto(`${base}/?module=capabilities&resource=design`, { waitUntil: "domcontentloaded" });
+      const library = page.getByRole("region", { name: "设计资料库" });
+      const directory = library.getByRole("button", { name: "资源目录", exact: true });
+      const add = library.getByRole("button", { name: "新增本地资料", exact: true });
+      await add.waitFor();
+      const [directoryBox, addBox] = await Promise.all([directory.boundingBox(), add.boundingBox()]);
+      if (!directoryBox || !addBox || Math.abs(directoryBox.y - addBox.y) > 4) throw new Error("新增资料按钮未与目录同排");
+      await add.click();
+      await library.getByRole("button", { name: "取消", exact: true }).click();
+      await add.waitFor();
+      const card = library.locator(".motion-resource-card").filter({
+        has: page.locator(".motion-resource-title").filter({ hasText: "折门收势" }),
+      });
+      await card.locator("summary").click();
+      const actions = card.getByRole("group", { name: "资料操作" });
+      await actions.getByRole("link", { name: "阅读制作资料" }).waitFor();
+      await actions.getByRole("button", { name: "复制创作引用" }).waitFor();
+      await actions.getByRole("button", { name: "编辑", exact: true }).waitFor();
+      if (await library.evaluate(element => element.scrollWidth > element.clientWidth + 1)) throw new Error("资源目录横向溢出");
+    }
+    await page.setViewportSize({ width: 1560, height: 1100 });
+  });
+
   await step("设计系统管理", async () => {
     await page.goto(`${base}/?module=systems`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "设计系统", exact: true }).first().waitFor();

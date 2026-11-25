@@ -64,15 +64,13 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
           {entry.replace ? <div><dt>替换</dt><dd>{entry.replace}</dd></div> : null}
           {entry.note ? <div><dt>使用范围</dt><dd>{entry.note}</dd></div> : null}
         </dl> : null}
-        <div className="motion-resource-links">
+        <div className="motion-resource-links motion-resource-card-actions" role="group" aria-label="资料操作">
           {entry.archive ? <a href={entry.archive} download className="app-button">下载本地源码</a> : null}
           {entry.files?.map(file => <a key={file.ref} href={file.ref} download className="app-button">{file.label}</a>)}
           {entry.preview && !localPreview ? <a href={entry.preview} target="_blank" rel="noreferrer" className="app-button">观看预览 ↗</a> : null}
           {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">阅读制作资料</a> : null}
           {!localDesign ? <a href={entry.source} target="_blank" rel="noreferrer" className="app-button">上游文件</a> : null}
           {entry.original ? <a href={entry.original} target="_blank" rel="noreferrer" className="app-button">查看原作</a> : null}
-        </div>
-        <div className="motion-resource-links">
           <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
           {!localDesign && (draft.data ? <a className="app-button" href={"/?module=projects&project=" + draft.data.id} target="_blank" rel="noreferrer">打开创作草稿</a>
             : <button type="button" className="app-button motion-resource-create" disabled={draft.isPending} onClick={() => {
@@ -81,10 +79,10 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
               setNotice("");
               draft.mutate();
             }}>{draft.isPending ? "正在建立草稿…" : "建立改编草稿"}</button>)}
-        </div>
-        <div className="motion-resource-links" role="group" aria-label="管理资料">
-          <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
-          {deleting || remove.isSuccess ? null : <button type="button" className="app-button" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
+          <div className="motion-resource-management" role="group" aria-label="管理资料">
+            <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
+            {deleting || remove.isSuccess ? null : <button type="button" className="app-button" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
+          </div>
         </div>
         {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{remove.data.removed_files.length ? "，同时删除了 " + remove.data.removed_files.length + " 个本地文件" : ""}，列表正在刷新。</p>
           : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
@@ -144,21 +142,24 @@ export default function OpenMotionLibrary() {
       </div>
       {source && !mine ? <a href={source} target="_blank" rel="noreferrer">查看上游资源库 ↗</a> : null}
     </header>
-    <div className="collection-actions" role="group" aria-label="资料库视图">
-      <button type="button" className="app-button" aria-pressed={!mine} onClick={()=>setMine(false)}>资源目录</button>
-      <button type="button" className="app-button" aria-pressed={mine} onClick={()=>setMine(true)}>我的收藏</button>
+    <div className="motion-resource-toolbar">
+      <div className="motion-resource-links" role="group" aria-label="资料库视图">
+        <button type="button" className="app-button" aria-pressed={!mine} onClick={() => setMine(false)}>资源目录</button>
+        <button type="button" className="app-button" aria-pressed={mine} onClick={() => setMine(true)}>我的收藏</button>
+      </div>
+      {!mine ? <button type="button" className="app-button is-primary" aria-expanded={adding}
+        onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
     </div>
-    {mine ? <CollectionLibrary/> : <>
-    <div className="motion-resource-links">
-      <button type="button" className="app-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起新增" : "新增本地资料"}</button>
-    </div>
+    {mine ? <CollectionLibrary /> : <>
     {adding ? <DesignResourceEditor entry={null} onClose={() => setAdding(false)} /> : null}
-    <ul className="motion-resource-layer-legend" aria-label="适用范围，由通用到具体">
-      {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
-        <li key={level} data-resource-layer={level}><span className="motion-resource-layer-tag">{resourceLayers[level]}</span></li>
-      ))}
-    </ul>
-    <p className="motion-resource-meta">色边只区分资源用途，不代表评级或验证状态。</p>
+    <div className="motion-resource-guide">
+      <ul className="motion-resource-layer-legend" aria-label="适用范围，由通用到具体">
+        {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
+          <li key={level} data-resource-layer={level}><span className="motion-resource-layer-tag">{resourceLayers[level]}</span></li>
+        ))}
+      </ul>
+      <p className="motion-resource-meta">色边只区分资源用途，不代表评级或验证状态。</p>
+    </div>
     <search className="motion-resource-filter" aria-label="搜索设计资料">
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
@@ -175,18 +176,20 @@ export default function OpenMotionLibrary() {
         </select>
       </div>
     </search>
-    {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
-      <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
-    ) : <p role="status" className="motion-resource-meta">
-      {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (page + 1) + " / " + pages + " 页" : "") : "没有匹配的资源。"}
-    </p>}
+    <div className="motion-resource-toolbar motion-resource-result-tools">
+      {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
+        <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
+      ) : <p role="status" className="motion-resource-meta">
+        {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (page + 1) + " / " + pages + " 页" : "") : "没有匹配的资源。"}
+      </p>}
+      {!catalog.isError && pages > 1 ? <nav className="motion-resource-links" aria-label="资源分页">
+        <button type="button" className="app-button" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>
+        <button type="button" className="app-button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+      </nav> : null}
+    </div>
     <ul className="motion-resource-results">
       {catalog.data && results.slice(page * pageSize, (page + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} />)}
     </ul>
-    {pages > 1 ? <nav className="motion-resource-links" aria-label="资源分页">
-      <button type="button" className="app-button" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>
-      <button type="button" className="app-button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
-    </nav> : null}
     </>}
   </section>;
 }

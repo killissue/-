@@ -96,8 +96,8 @@ export function DesignResourceEditor({ entry, onClose }: { entry: MotionResource
       <label>源码包<input type="file" accept=".zip" onChange={event => void addFiles("archive", event.target.files)} /></label>
       <label>附件<input type="file" multiple onChange={event => void addFiles("file", event.target.files)} /></label>
       {uploads.length ? <ul>
-        {uploads.map((item, index) => <li key={item.role + item.name + index}>
-          {roleLabel[item.role]}：{item.name}（{(item.size / 1024).toFixed(0)} KB）
+        {uploads.map((item, index) => <li key={item.role + item.name + index} className="motion-resource-upload">
+          <span>{roleLabel[item.role]}：{item.name}（{(item.size / 1024).toFixed(0)} KB）</span>
           <button type="button" className="app-button" onClick={() => setUploads(uploads.filter((_, other) => other !== index))}>移除</button>
         </li>)}
       </ul> : null}

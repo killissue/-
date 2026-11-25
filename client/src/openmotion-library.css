@@ -6,15 +6,46 @@
 }
 
 .motion-resource-heading,
-.motion-resource-links {
+.motion-resource-links,
+.motion-resource-toolbar,
+.motion-resource-guide,
+.motion-resource-management,
+.motion-resource-upload {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .5rem .75rem;
 }
 
-.motion-resource-heading {
+.motion-resource-heading,
+.motion-resource-toolbar,
+.motion-resource-upload {
   justify-content: space-between;
+}
+
+.motion-resource-toolbar > .app-button,
+.motion-resource-toolbar .motion-resource-links > .app-button {
+  white-space: nowrap;
+}
+
+.motion-resource-guide :is(ul, p),
+.motion-resource-result-tools p {
+  margin: 0;
+}
+
+.motion-resource-guide ul {
+  padding: 0;
+}
+
+.motion-resource-card-actions,
+.motion-resource-management {
+  gap: .35rem .45rem;
+}
+
+.motion-resource-upload > span {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .motion-resource-heading h2 {
