@@ -9,13 +9,14 @@ const upstream = load("openmotion/catalog.json").resources;
 const local = load("design-assets/catalog.json").resources;
 const entries = [...local, ...upstream];
 
-test("已删除的资源不在实际目录，也不能通过旧 ID 读取", () => {
-  const excluded: string[] = JSON.parse(readFileSync(resolve(root, "scripts/openmotion-excluded-ids.json"), "utf8"));
-  const ids = new Set(excluded);
-  expect(ids.size).toBe(156);
-  expect(upstream.some(entry => ids.has(entry.id))).toBe(false);
-  for (const id of excluded) expect(findOpenMotionResources(entries, id)).toEqual([]);
-  expect(upstream.some(entry => entry.id === "decision-tree")).toBe(true);
+test("OpenMotion 目录只收录随库提供的三个本地包，不再返回旧外链资源", () => {
+  expect(upstream.map(entry => entry.id)).toEqual(["decision-tree", "nyt-graph", "product-story-package"]);
+  for (const entry of upstream) {
+    expect(entry.archive).toMatch(/^\/guides\/openmotion\/source\/.+\.zip$/u);
+    expect(readFileSync(resolve(root, "library", "." + entry.archive)).subarray(0, 2).toString()).toBe("PK");
+  }
+  for (const id of ["openmotion-bilingual-captions", "openmotion-ring-mask-reveal", "title-reveal", "brand-kit-apple"])
+    expect(findOpenMotionResources(entries, id)).toEqual([]);
 });
 
 test("两张练习卡可用常用词检索并能打开随仓库提供的指南", () => {
