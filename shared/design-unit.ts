@@ -119,6 +119,58 @@ export const unitStatusEventSchema = z.object({
 });
 export type ProductionReady = z.output<typeof productionReadySchema>;
 
+// 公共协议与 kind 正交；旧单元可以按需补录。
+export const unitLevelSchema = z.enum(["atom", "combo", "system", "applied"]);
+export const unitConstraintSchema = z.enum(["required", "preferred", "optional", "exploratory"]);
+export const unitSemanticSchema = z.object({
+  observation: label(2000),
+  principle: label(2000),
+  intent: label(2000),
+  variations: z.array(label(1000)).max(40),
+});
+export const unitParameterSchema = z.object({
+  name: z.string().max(80).regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/, "参数名须为 snake_case"),
+  type: z.enum(["number", "enum", "text", "bool"]),
+  unit: label(80).optional(),
+  range: z.tuple([z.number(), z.number()]).optional(),
+  default: z.union([z.number(), z.string(), z.boolean()]).optional(),
+  meaning: label(1000).optional(),
+  increase_effect: label(1000).optional(),
+  decrease_effect: label(1000).optional(),
+  risk: label(1000).optional(),
+  constraint: unitConstraintSchema.optional(),
+});
+
+const referenceFields = {
+  role: z.enum(["reference", "implementation", "review"]),
+  locator: label(500).optional(),
+  note: label(1000).optional(),
+};
+export const unitReferenceSchema = z.discriminatedUnion("kind", [
+  z.object({ ...referenceFields, kind: z.enum(["image", "video", "file"]), ref: relPathSchema }),
+  z.object({ ...referenceFields, kind: z.literal("run-batch"), ref: unitEvidenceSchema }),
+  z.object({ ...referenceFields, kind: z.literal("url"), ref: z.url({ protocol: /^https?$/ }) }),
+]);
+
+export function parseUnitUseRef(ref: string) {
+  const [id = "", version] = ref.split("@");
+  return { id, version };
+}
+const unitUseRefSchema = z.union([
+  unitIdSchema,
+  z.string().refine(ref => {
+    const { id, version } = parseUnitUseRef(ref);
+    return version !== undefined && ref === `${id}@${version}` && unitIdSchema.safeParse(id).success && versionSchema.safeParse(version).success;
+  }),
+]).describe("依赖单元 id，或 id@版本，例如 algorithms/music-beats@1.0.0");
+export const unitRelationsSchema = z.object({
+  uses: z.array(unitUseRefSchema).max(40).default([]),
+  conflicts: z.array(unitIdSchema).max(40).default([]),
+  supersedes: z.array(unitIdSchema).max(40).default([]),
+  compatible: z.array(unitIdSchema).max(40).default([]),
+  implements: z.array(unitIdSchema).max(40).default([]),
+});
+
 export const unitManifestBaseSchema = z.object({
   schema: z.literal(UNIT_SCHEMA),
   id: unitIdSchema,
@@ -136,17 +188,19 @@ export const unitManifestBaseSchema = z.object({
     requires: z.array(z.string().max(200)).max(40).default([]),
   }).optional(),
   checks: z.array(label(300)).max(40).default([]),
-  relations: z.object({
-    uses: z.array(unitIdSchema).max(40).default([]),
-    conflicts: z.array(unitIdSchema).max(40).default([]),
-    supersedes: z.array(unitIdSchema).max(40).default([]),
-  }).default({ uses: [], conflicts: [], supersedes: [] }),
+  relations: unitRelationsSchema.default({ uses: [], conflicts: [], supersedes: [], compatible: [], implements: [] }),
   status: unitStatusSchema.default("candidate"),
   // 适合的项目类型（shared/film-types.ts）；空表示不限
   film_types: z.array(filmTypeSchema).max(12).default([]),
   production_ready: productionReadySchema.optional(),
   status_history: z.array(unitStatusEventSchema).max(200).optional(),
   body: z.record(z.string(), z.unknown()).optional(),
+  level: unitLevelSchema.optional(),
+  semantic: unitSemanticSchema.optional(),
+  parameters: z.array(unitParameterSchema).max(80).optional(),
+  evidence: z.array(unitReferenceSchema).max(80).optional(),
+  constraint: unitConstraintSchema.optional(),
+  preferred_for: z.array(label(80)).max(40).optional(),
 });
 export const unitManifestSchema = unitManifestBaseSchema.superRefine((unit, ctx) => {
   if (unit.id.split("/")[0] !== `${unit.kind}s`) ctx.addIssue({ code: "custom", path: ["id"], message: `${unit.kind} 单元的 id 应以 ${unit.kind}s/ 开头` });

@@ -34,7 +34,7 @@ test("the bundled library scans cleanly, core holds the sample unit and every up
 
 test("unit manifests reject mismatched ids, self relations and escaping paths", () => {
   const base = { schema: "director-unit/v1", id: "algorithms/demo", kind: "algorithm", name: "示例", version: "1.0.0", source: {} };
-  expect(unitManifestSchema.parse(base).relations).toEqual({ uses: [], conflicts: [], supersedes: [] });
+  expect(unitManifestSchema.parse(base).relations).toEqual({ uses: [], conflicts: [], supersedes: [], compatible: [], implements: [] });
   expect(() => unitManifestSchema.parse({ ...base, kind: "tool" })).toThrow("tools/");
   expect(() => unitManifestSchema.parse({ ...base, relations: { supersedes: ["algorithms/demo"] } })).toThrow("关联自己");
   expect(() => unitManifestSchema.parse({ ...base, io: { input: "../secret.json" } })).toThrow("相对路径");
