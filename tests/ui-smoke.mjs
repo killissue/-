@@ -2,8 +2,9 @@
 // 确认页面能渲染、没有未捕获的脚本错误、组件调用动作时没有参数校验错误。
 // 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。开发验证.cmd 会在构建后自动运行。
 import { chromium } from "playwright";
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = process.cwd();
@@ -126,6 +127,87 @@ try {
     await panel.waitFor({ state: "hidden" });
     await page.goto(`${base}/?module=runs&run=${runId}&motion=1`, { waitUntil: "domcontentloaded" });
     await panel.locator("details[open]").getByText("参考动作对照", { exact: true }).waitFor();
+  });
+
+  await step("批注跟随缩放时间轴、同帧轮换和设计空间恢复", async () => {
+    const video = "deliverables/anchor-preview.webm";
+    const label = "定位验证视频";
+    copyFileSync(resolve(root, "tests/fixtures/review-sample.webm"), resolve(fixture, video));
+    await call("addRunBatch", { run_id: runId, outputs: [{ label, ref: video }] });
+    const batch = (await call("listRuns", { run_id: runId })).runs[0].batches.at(-1);
+    const anchorFrame = 36;
+    const notes = [];
+    for (const [x, text] of [[0.3, "同帧批注 A"], [0.6, "同帧批注 B"]]) {
+      const { id } = await call("createAnnotation", {
+        project_id: projectId, run_id: runId, batch_id: batch.id, output_label: label, kind: "change", text,
+        anchor: { frame: anchorFrame, x, y: 0.4, output_ref: video },
+      });
+      notes.push({ id, text });
+    }
+    await call("applyDesignSpace", { project_id: projectId, expected_revision: 0, operation: { kind: "initialize", from: "scenes" } });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
+    const review = page.getByTestId(`review-workspace-${runId}`);
+    const timeline = review.locator(".review-timeline-scroll");
+    const marker = review.getByRole("button", { name: /定位第 36 帧批注/ });
+    const frame = review.getByRole("spinbutton", { name: `执行单${runId}当前帧` });
+    const noteButton = note => review.locator(".review-annotation-list button").filter({ hasText: note.text });
+    const pin = note => review.getByRole("button", { name: `画面批注 #${note.id}：${note.text}`, exact: true, pressed: true });
+    const markerInTimeline = () => marker.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const viewport = element.closest(".review-timeline-scroll");
+      const left = viewport.getBoundingClientRect().left + viewport.clientLeft;
+      const label = viewport.querySelector(".review-track-label");
+      return bounds.left >= left + label.offsetWidth - 1 && bounds.right <= left + viewport.clientWidth + 1;
+    });
+    await waitFor(() => review.locator("video").evaluate(video => video.readyState >= 2), "定位验证视频已加载");
+    for (let count = 0; count < 2; count++) await review.getByRole("button", { name: "放大时间轴" }).click();
+    await timeline.evaluate(element => { element.scrollLeft = 0; });
+    assert.equal(await markerInTimeline(), false);
+    await noteButton(notes[0]).click();
+    await pin(notes[0]).waitFor();
+    assert.equal(await frame.inputValue(), String(anchorFrame));
+    assert.equal(await markerInTimeline(), true);
+    assert.equal(await marker.getAttribute("aria-pressed"), "true");
+
+    await marker.press("Enter");
+    await pin(notes[1]).waitFor();
+    assert.equal(await noteButton(notes[1]).getAttribute("aria-pressed"), "true");
+    await marker.click();
+    await pin(notes[0]).waitFor();
+    await timeline.evaluate(element => { element.scrollLeft = 0; });
+    await noteButton(notes[0]).press("Enter");
+    assert.equal(await markerInTimeline(), true);
+
+    const ruler = review.getByRole("slider", { name: "审片播放头" });
+    await timeline.evaluate(element => { element.scrollLeft = 0; });
+    await ruler.evaluate(element => element.focus({ preventScroll: true }));
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await frame.inputValue(), String(anchorFrame + 1));
+    assert.equal(await timeline.evaluate(element => element.scrollLeft), 0);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await frame.inputValue(), String(anchorFrame));
+
+    await review.locator(".review-more-tools summary").click();
+    const openDesign = review.getByRole("button", { name: /^设计空间/ });
+    const dialog = page.getByRole("dialog", { name: "设计空间", exact: true });
+    const options = dialog.getByRole("button", { name: "方案与规则", exact: true });
+    await openDesign.click();
+    await options.click();
+    await dialog.getByRole("button", { name: "下一段", exact: true }).click();
+    const section = dialog.locator(".cds-stage").getByRole("heading", { name: "落款", exact: true });
+    await section.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await frame.inputValue(), String(anchorFrame));
+    assert.equal(await noteButton(notes[0]).getAttribute("aria-pressed"), "true");
+    await openDesign.press("Enter");
+    await section.waitFor();
+    assert.equal(await options.getAttribute("aria-pressed"), "true");
+    await page.goto(`${base}/?module=design&project=${projectId}&designView=sketch`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "草图画布", exact: true, pressed: true }).waitFor();
+    await page.goto(`${base}/?module=design&project=${projectId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "方案与规则", exact: true, pressed: true }).waitFor();
   });
   await page.waitForTimeout(500);
   if (problems.length) throw new Error(problems.join("\n"));

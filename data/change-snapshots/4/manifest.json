@@ -1,0 +1,35 @@
+{
+  "change_id": 4,
+  "taken_at": "2026-11-25T10:16:03.369Z",
+  "files": [
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/build-audio.py",
+      "existed": true,
+      "sha256": "32f5a54425b1741b87034a4b3dc50e0e92ab01873d380c2effde314833ce0efd",
+      "size": 8270,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/voice-sound-v5.py",
+      "existed": false,
+      "sha256": null,
+      "size": 0,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/verify-and-publish.mjs",
+      "existed": true,
+      "sha256": "63d5f712725ace4d1045f1469712713d7a28b2ceea0fb7a18d049843651b52ec",
+      "size": 20467,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/verify-sound.mjs",
+      "existed": false,
+      "sha256": null,
+      "size": 0,
+      "stored": true
+    }
+  ],
+  "reverted": null
+}

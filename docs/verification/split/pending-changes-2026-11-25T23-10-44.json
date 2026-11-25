@@ -1,0 +1,37 @@
+﻿{
+    "label":  "pending-changes",
+    "at":  "2026-11-25T23:11:28.2176700+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  10.7
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  22
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  5.2
+                  },
+                  {
+                      "name":  "ui",
+                      "exit":  0,
+                      "seconds":  5.9
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2108648,
+                 "css_bytes":  130764,
+                 "entry_js_bytes":  630520,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  257
+                    },
+    "log":  "C:\\Users\\17796\\Documents\\Codex\\2026-11-15\\x\\outputs\\director-desk\\docs\\verification\\split\\pending-changes-2026-11-25T23-10-44.log"
+}

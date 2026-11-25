@@ -130,6 +130,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [durations, setDurations] = useState<Record<string, number>>({});
   const [annotate, setAnnotate] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [annotationJump, setAnnotationJump] = useState(0);
   const [filter, setFilter] = useState(
     preferences.show_resolved ? "all" : "unresolved",
   );
@@ -413,6 +414,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         original?.stillFrame ??
         frame,
     );
+    setAnnotationJump(value => value + 1);
   };
   const beginDraft = (
     point: { x: number; y: number } | null = null,
@@ -757,6 +759,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             frame={frame}
             onSeek={seek}
             markers={showMarkers ? markers : []}
+            selectedAnnotationId={selectedId}
+            annotationJump={annotationJump}
             onMarker={(id) => {
               const annotation = annotations.find((item) => item.id === id);
               if (annotation) jump(annotation);

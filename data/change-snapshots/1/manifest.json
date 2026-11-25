@@ -1,0 +1,42 @@
+{
+  "change_id": 1,
+  "taken_at": "2026-11-25T09:25:31.599Z",
+  "files": [
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/film.jsx",
+      "existed": true,
+      "sha256": "f0ace7d0222053dfc0e75b7bc296e0355cd718b378318f244182be3dbae9c629",
+      "size": 22400,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/rhythm.mjs",
+      "existed": false,
+      "sha256": null,
+      "size": 0,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/render.mjs",
+      "existed": true,
+      "sha256": "3015a03d62ad2289865e13bfa07e33aafbcf21f20bcb35fc876265adf8158480",
+      "size": 5891,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/verify-and-publish.mjs",
+      "existed": true,
+      "sha256": "74025209c0813c3818947c859b3f328700112458ca1c98d0d6abf7f11c20bf46",
+      "size": 10118,
+      "stored": true
+    },
+    {
+      "path": "deliverables/pores-to-rupture-20261125/source/verify-rhythm.py",
+      "existed": false,
+      "sha256": null,
+      "size": 0,
+      "stored": true
+    }
+  ],
+  "reverted": null
+}

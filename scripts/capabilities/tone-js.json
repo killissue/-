@@ -1,0 +1,23 @@
+{
+  "slug": "tone-js",
+  "name": "Tone.js 节拍试听与音效合成",
+  "description": "用 Web Audio 合成器离线渲染节拍提示、转场音和界面音效，并按时间轴计划排程。",
+  "version": "15.1.22",
+  "repo_url": "https://github.com/Tonejs/Tone.js",
+  "license": "MIT",
+  "attribution": "Tone.js 贡献者",
+  "kind": "audio-synthesis",
+  "interfaces": [
+    { "face": "file", "note": "在浏览器内用 OfflineAudioContext 生成 AudioBuffer。可以按作品需求导出音频素材或做交互试听。" }
+  ],
+  "inputs": "节拍点、音高、合成器参数、包络和采样率",
+  "outputs": "合成音效、节拍试听轨和触发时刻",
+  "checks": [
+    "音效实测起始与计划节拍点对齐",
+    "检查采样率、缓冲长度和峰值电平",
+    "真实项目中核对音效与画面关键帧的听感"
+  ],
+  "triggers": ["Tone.js", "节拍试听", "音效合成", "节拍提示音", "转场音效"],
+  "status": "registered-manual",
+  "notes": "2026-11-25 在 Edge 离线试跑 48 kHz 合成 1.5 秒音频，三个音效起始点与计划的最大偏差约 2.1 ms。与已有 librosa 分析能力配合，适用于音效和节拍试听。见 docs/verification/草图预演与动画工具验证-2026-11-25.md。"
+}

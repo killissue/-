@@ -149,7 +149,8 @@
 .review-workspace .review-scene-track > button { background:var(--info-surface); color:var(--info); border-color:var(--ceramic-edge); font-size:10px; }
 .review-workspace .review-batch-track > button { background:var(--ceramic-glaze); color:var(--review-accent); border-color:var(--ceramic-edge); font-size:10px; }
 .review-marker-track { background:var(--review-panel); border-color:var(--review-line); min-block-size:33px; }
-.review-time-marker { color:var(--warning); background:var(--warning-surface) !important; border-color:var(--warning) !important; font-size:9px; }
+.review-workspace .review-time-marker { color:var(--warning); background:var(--warning-surface); border-color:var(--warning); font-size:9px; }
+.review-workspace .review-time-marker[aria-pressed="true"] { color:var(--review-text); background:var(--accent-soft); border-color:var(--review-accent); box-shadow:inset 0 -2px var(--review-accent); font-weight:600; z-index:3; }
 .review-scrubber,.review-track-playhead { background:var(--warning); }
 .review-timeline-help { font-size:9px; color:var(--review-muted); margin-block:7px 1px; }
 .review-current-address { padding:6px 12px; margin:0; background:var(--review-panel); border-block-start:1px solid var(--review-line); font-size:9px; line-height:1.5; }
@@ -183,7 +184,7 @@
 .review-workspace .review-scene-track > button,.review-workspace .review-batch-track > button { inset-block:3px; min-block-size:19px; font-size:9px; padding:1px 6px; }
 .review-workspace .review-ruler { block-size:26px; }
 .review-workspace .review-marker-track { min-block-size:29px; }
-.review-workspace .review-time-marker { min-block-size:22px; }
+.review-workspace .review-time-marker { min-block-size:24px; min-inline-size:24px; }
 .review-current-address { display:flex; align-items:center; gap:12px; padding:5px 10px; }
 .review-current-address > span:first-child { flex-shrink:0; white-space:nowrap; }
 .review-current-address > span:last-child { white-space:nowrap; min-inline-size:0; text-overflow:ellipsis; display:block; }

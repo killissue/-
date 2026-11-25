@@ -1,0 +1,23 @@
+{
+  "slug": "matter-js",
+  "name": "Matter.js 二维碰撞与约束",
+  "description": "以固定时间步模拟二维刚体的碰撞、回弹和距离约束，并读取位置与角度供现有动画工具渲染。",
+  "version": "0.20.0",
+  "repo_url": "https://github.com/liabru/matter-js",
+  "license": "MIT",
+  "attribution": "Liam Brummitt 与 Matter.js 贡献者",
+  "kind": "physics-2d",
+  "interfaces": [
+    { "face": "file", "note": "项目调用 Engine.update 固定时间步，从刚体状态导出逐帧位移与旋转，再交给项目既有渲染器。" }
+  ],
+  "inputs": "刚体形状、质量、碰撞参数、重力、约束和帧率",
+  "outputs": "逐帧位置与角度、碰撞事件、约束偏差",
+  "checks": [
+    "固定输入重复运行时，逐帧变换一致",
+    "目标碰撞发生且能观察到预期回弹",
+    "约束误差满足当前镜头的容差"
+  ],
+  "triggers": ["Matter.js", "二维刚体", "碰撞", "物理回弹", "摆锤约束"],
+  "status": "registered-manual",
+  "notes": "2026-11-25 隔离试跑通过，60 Hz 推进 150 帧，两次独立运行位置逐帧一致，检测到两次碰撞并测得反向速度。正式采用时由项目渲染入口读取姿态序列。见 docs/verification/草图预演与动画工具验证-2026-11-25.md。"
+}

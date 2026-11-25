@@ -1,0 +1,186 @@
+
+import React from 'react';
+import {AbsoluteFill,Composition,Img,registerRoot,staticFile,useCurrentFrame,useVideoConfig} from 'remotion';
+
+const ink='#0c1830', cream='#fff4dd', coral='#ff7852', azure='#165cf2';
+const clamp=(n)=>Math.max(0,Math.min(1,n));
+const ease=(n)=>{const x=clamp(n);return x*x*(3-2*x);};
+const slide=(frame,from,to)=>ease((frame-from)/(to-from));
+const lerp=(a,b,p)=>a+(b-a)*p;
+const geom=(points)=>points.map(([x,y])=>x+','+y).join(' ');
+const mainFont='"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif';
+const latin='"Arial","Segoe UI",sans-serif';
+
+function Defs(){
+  return <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2=".9"><stop stopColor="#060a19"/><stop offset=".57" stopColor="#102743"/><stop offset="1" stopColor="#070b15"/></linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2=".77" y2="1"><stop stopColor="#fff8e7"/><stop offset=".52" stopColor="#f4e5ce"/><stop offset="1" stopColor="#bca38f"/></linearGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2=".75" y2="1"><stop stopColor="#fff9ea"/><stop offset="1" stopColor="#e7cdb2"/></linearGradient>
+    <linearGradient id="nickel" x1="0" y1=".98" x2=".98" y2=".17"><stop stopColor="#071c49"/><stop offset=".44" stopColor="#0d338d"/><stop offset=".72" stopColor="#1452e0"/><stop offset="1" stopColor="#80a8ff"/></linearGradient>
+    <linearGradient id="deepMetal" x1="0" y1="0" x2="1" y2=".92"><stop stopColor="#4378e6"/><stop offset=".29" stopColor="#173d91"/><stop offset=".7" stopColor="#0a1e50"/><stop offset="1" stopColor="#08142c"/></linearGradient>
+    <linearGradient id="clay" x1="0" y1="0" x2=".9" y2="1"><stop stopColor="#ffc49a"/><stop offset=".31" stopColor="#ff8254"/><stop offset=".75" stopColor="#d9583e"/><stop offset="1" stopColor="#8e301e"/></linearGradient>
+    <linearGradient id="shade" x1="0" y1=".03" x2=".95" y2=".98"><stop stopColor="#090d22" stopOpacity=".52"/><stop offset="1" stopColor="#22263a" stopOpacity="0"/></linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2=".8" y2=".81"><stop stopColor="#0a1229" stopOpacity=".1"/><stop offset=".49" stopColor="#080b21" stopOpacity="0"/><stop offset="1" stopColor="#040817" stopOpacity=".64"/></linearGradient>
+    <radialGradient id="floorShadow"><stop stopColor="#031124" stopOpacity=".66"/><stop offset=".56" stopColor="#061323" stopOpacity=".36"/><stop offset="1" stopColor="#061323" stopOpacity="0"/></radialGradient>
+    <radialGradient id="beam" cx=".16" cy=".17" r=".79"><stop stopColor="#a6cdff" stopOpacity=".34"/><stop offset="1" stopColor="#a6cdff" stopOpacity="0"/></radialGradient>
+    <radialGradient id="creamBeam" cx=".15" cy=".05" r=".9"><stop stopColor="#fffef4" stopOpacity=".92"/><stop offset="1" stopColor="#fffef4" stopOpacity="0"/></radialGradient>
+  </defs>;
+}
+
+function Photo({frame,macro=false}){
+  const phase=macro?slide(frame,0,60):slide(frame,0,72);
+  const w=macro?lerp(2410,2160,phase):lerp(1840,1630,phase);
+  const x=macro?lerp(-690,-485,phase):lerp(-112,-3,phase);
+  const y=macro?lerp(-173,-115,phase):lerp(-67,-6,phase);
+  const h=w*900/1600;
+  return <>
+    <image href={staticFile('gallery.png')} x={x} y={y} width={w} height={h} preserveAspectRatio="none"/>
+    <rect width="1600" height="900" fill="url(#lens)" opacity={macro?.83:.34}/>
+    {macro && <path d={'M0 0H'+lerp(800,610,phase)+'L190 900H0Z'} fill="url(#shade)" opacity={.51}/>}
+  </>;
+}
+
+function Light({frame}){
+  const p=slide(frame,0,59);
+  const x=lerp(1200,1610,p);
+  return <>
+    <rect width="1600" height="900" fill="#060b18"/>
+    <defs><clipPath id="macroReveal"><path d={'M0 0H'+x+'L'+(x-415)+' 900H0Z'}/></clipPath></defs>
+    <g clipPath="url(#macroReveal)"><Photo frame={frame} macro/></g>
+    <path d={'M'+x+' 0l-415 900'} stroke="#ffc4a4" strokeWidth="2.3" opacity={.33*(1-p)}/>
+    <path d="M0 0H1600V900H0Z" fill="url(#lens)" opacity=".25"/>
+  </>;
+}
+
+function Crease({frame}){
+  const assemble=slide(frame,1,46), core=slide(frame,22,64), pull=slide(frame,44,72);
+  const axis=lerp(885,736,pull);
+  const rise=lerp(282,230,assemble), side=lerp(450,354,assemble);
+  const level=lerp(579,530,assemble);
+  const depth=lerp(125,81,assemble);
+  const left=[[axis-side,level],[axis,rise],[axis-13,rise+153],[axis-side+113,level+depth]];
+  const right=[[axis,rise],[axis+side+119,level-11],[axis+side+22,level+depth],[axis-13,rise+153]];
+  const seedX=axis+22,seedY=lerp(654,499,core);
+  return <>
+    <rect width="1600" height="900" fill="url(#warm)"/>
+    <rect width="1600" height="900" fill="url(#creamBeam)"/>
+    <path d="M0 729L1171 90L1600 162V900H0Z" fill="#9b7c7d" opacity=".135"/>
+    <ellipse cx={axis+28} cy="685" rx="659" ry="177" fill="url(#floorShadow)" opacity=".43"/>
+    <path d={'M'+(axis-553)+' 705L'+(axis+303)+' 358l402 300-924 151Z'} fill="#f8eddb" stroke="#fff7ea" strokeWidth="2"/>
+    <polygon points={geom(left)} fill="#142748" opacity=".16" transform="translate(44 92)"/>
+    <polygon points={geom(right)} fill="#18264c" opacity=".27" transform="translate(64 73)"/>
+    <polygon points={geom(left)} fill="#061e46" transform="translate(0 19)"/>
+    <polygon points={geom(right)} fill="#071733" transform="translate(0 17)"/>
+    <polygon points={geom(right)} fill="url(#deepMetal)"/>
+    <g opacity={slide(frame,13,41)}>
+      <path d={'M'+(seedX-114)+' '+(seedY+70)+'l122-87 144 67-119 108Z'} fill="#7d3027" opacity=".21"/>
+      <path d={'M'+(seedX-98)+' '+seedY+'l103-61 110 54-103 69Z'} fill="#ffc396"/>
+      <path d={'M'+(seedX-98)+' '+seedY+'v65l112 57v-60Z'} fill="#c34832"/>
+      <path d={'M'+(seedX+14)+' '+(seedY+62)+'l103-69v63l-103 66Z'} fill="url(#clay)"/>
+    </g>
+    <polygon points={geom(left)} fill="url(#nickel)"/>
+    <path d={'M'+(axis-side)+' '+level+'L'+axis+' '+rise+' '+(axis+side+119)+' '+(level-11)} fill="none" stroke="#d3b0a0" strokeWidth="3.8" opacity=".85"/>
+    <path d={'M'+axis+' '+(rise+4)+'l-13 150'} stroke="#83a5ef" strokeWidth="2.5" opacity=".8"/>
+    <path d="M84 769h194" stroke="#755d69" opacity=".45"/><path d="M84 769h52" stroke="#cb634b" strokeWidth="3"/>
+  </>;
+}
+
+function Material({frame}){
+  const reveal=slide(frame,0,15);
+  const cut=lerp(-438,2090,reveal);
+  const label=slide(frame,23,43)*(1-.6*slide(frame,62,72));
+  return <>
+    {frame<15 && <Crease frame={71}/>}
+    <defs><clipPath id="galleryWipe"><path d={'M0 0H'+cut+'L'+(cut-378)+' 900H0Z'}/></clipPath></defs>
+    <g clipPath="url(#galleryWipe)"><Photo frame={frame}/></g>
+    {frame<15 && <path d={'M'+cut+' 0l-378 900'} stroke="#ffcd9a" strokeWidth="4" opacity={.7}/>}
+    <text x="1435" y="371" fill="#fff4d7" opacity={label} fontFamily={mainFont} fontSize="63"
+      fontWeight="760" textAnchor="end" letterSpacing="7" transform={'translate(0 '+(10*(1-label))+')'}>把光折进形体</text>
+  </>;
+}
+
+function Monument({mark,frame,final=false}){
+  const seat=final?1:slide(frame,14,48);
+  const pare=final?1:slide(frame,42,71);
+  const y=final?218:lerp(236,218,pare);
+  const x=final?210:lerp(317,210,pare);
+  const k=final?7.3:lerp(8.7,7.3,pare);
+  const lift=lerp(36,0,seat)-2.6*Math.sin(Math.PI*slide(frame,48,60))*(final?0:1);
+  const depth=final?.4:lerp(6.8,0.4,pare);
+  const light=final?105:lerp(80,335,slide(frame,0,68));
+  return <>
+    <ellipse cx={x+k*34} cy={y+k*54+34} rx={k*35} ry={k*9} fill="url(#floorShadow)" opacity={final?.21:.8}/>
+    <g transform={'translate('+x+' '+y+') scale('+k+')'}>
+      {!final && <path d={mark.outer} fill="#01091a" transform={'translate('+(depth*1.02)+' '+(depth*.93)+')'} stroke="#0a234b" strokeWidth="0.4"/>}
+      <path d={mark.outer} fill={final?ink:'url(#nickel)'}/>
+      {!final && <path d={mark.outer} fill="none" stroke="#a8c3fe" strokeWidth=".19" opacity={.65*(1-pare)}/>}
+      <g transform={'translate(0 '+lift+')'} opacity={final?1:(.27+.73*slide(frame,8,26))}>
+        {!final && <path d={mark.inner} fill="#5a251f" transform={'translate('+(depth*.55)+' '+(depth*.49)+')'}/>}
+        <path d={mark.inner} fill={final?coral:'url(#clay)'}/>
+        {!final && <path d={mark.inner} fill="none" stroke="#ffcd9e" strokeWidth=".20" opacity={.86}/>}
+      </g>
+    </g>
+    {!final && <path d={'M'+(x+light)+' 176l460 93-201 520L'+(x+light-162)+' 678Z'} fill="url(#beam)" opacity={.24*(1-pare)}/>}
+  </>;
+}
+
+function Assembly({mark,frame}){
+  const m=slide(frame,0,34);
+  return <>
+    <rect width="1600" height="900" fill="url(#night)"/>
+    <path d="M0 659L958 96 1600 246V900H0Z" fill="#18345d" opacity=".23"/>
+    <path d={'M'+lerp(1520,1210,m)+' -20l-546 940'} stroke="#ffb58b" strokeWidth="3" opacity={.45*(1-m)}/>
+    <Monument mark={mark} frame={frame}/>
+  </>;
+}
+
+function Signature({mark,frame}){
+  const reveal=slide(frame,0,10);
+  const cut=lerp(-460,2150,reveal);
+  const title=slide(frame,7,23), byline=slide(frame,15,27);
+  return <>
+    {frame<10 && <Assembly mark={mark} frame={71}/>}
+    <defs><clipPath id="endWipe"><path d={'M0 0H'+cut+'L'+(cut-420)+' 900H0Z'}/></clipPath></defs>
+    <g clipPath="url(#endWipe)">
+      <rect width="1600" height="900" fill="url(#ivory)"/>
+      <path d="M0 900L1007 0h364L340 900Z" fill="#fffced" opacity=".37"/>
+      <path d="M0 900L1007 0" stroke="#ffffff" strokeWidth="1.4" opacity=".43"/>
+      <path d="M0 870H1600" stroke="#d8baa6" strokeWidth="1"/>
+      <Monument mark={mark} frame={0} final/>
+      <g opacity={title} transform={'translate(0 '+(17*(1-title))+')'}>
+        <text x="852" y="463" fontFamily={mainFont} fontSize="124" fontWeight="780" letterSpacing="10" fill={ink}>折门</text>
+        <path d="M858 515h90" stroke="#bd503b" strokeWidth="4"/>
+      </g>
+      <text x="858" y="579" fontFamily={latin} fontSize="37" fontWeight="680" letterSpacing="9" fill="#53475a" opacity={byline}>FOLD GATE</text>
+    </g>
+  </>;
+}
+
+const sceneOrder=['light','crease','material','assembly','signature'];
+function FoldFilm({mark,shots}){
+  const frame=useCurrentFrame();
+  const {fps}=useVideoConfig();
+  let from=0, index=0;
+  for(const item of shots){
+    if(frame<from+item.frames)break;
+    from+=item.frames;
+    index++;
+  }
+  const local=(frame-from)*24/fps;
+  const art=sceneOrder[index]==='light'?<Light frame={local}/>
+    :sceneOrder[index]==='crease'?<Crease frame={local}/>
+    :sceneOrder[index]==='material'?<Material frame={local}/>
+    :sceneOrder[index]==='assembly'?<Assembly frame={local} mark={mark}/>
+    :<Signature frame={local} mark={mark}/>;
+  return <AbsoluteFill style={{background:'#080c19'}}>
+    <Img aria-hidden src={staticFile('gallery.png')} style={{position:'absolute',width:1,height:1,opacity:0}}/>
+    <svg viewBox="0 0 1600 900" width="100%" height="100%" aria-label="折门 · 光折成形">
+      <Defs/>
+      {art}
+    </svg>
+  </AbsoluteFill>;
+}
+const root=()=> <Composition id="FoldGate" component={FoldFilm} height={1080} width={1920} fps={24}
+  durationInFrames={336} calculateMetadata={({props})=>({durationInFrames:props.shots.reduce((sum,b)=>sum+b.frames,0)})}/>;
+registerRoot(root);
+

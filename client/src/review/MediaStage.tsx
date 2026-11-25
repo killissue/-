@@ -305,6 +305,7 @@ export function MediaStage({
                 className={`review-pin ${pin.selected ? "is-selected" : ""} is-${pin.status}`}
                 style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }}
                 aria-label={`画面批注 #${pin.id}：${pin.text}`}
+                aria-pressed={pin.selected}
                 data-label-side={pin.x > 0.65 ? "left" : "right"}
                 onClick={() => onPin?.(pin.id)}
               >

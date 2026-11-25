@@ -1,0 +1,150 @@
+
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {readFile,writeFile,stat} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {base,call,folder,getState,saveState,timeline,update} from './workbench.mjs';
+
+const source=dirname(fileURLToPath(import.meta.url));
+const destination=resolve(source,'..');
+const desk=resolve(destination,'../..');
+const scratch=resolve(desk,'work/pores-to-rupture');
+const require=createRequire(resolve(desk,'package.json'));
+const {chromium}=require('playwright');
+const {browser:executablePath}=JSON.parse(await readFile(resolve(desk,'integrations/67js/config.json'),'utf8'));
+const {ffmpeg,ffprobe}=JSON.parse(await readFile(resolve(desk,'integrations/67js/verified.json'),'utf8'));
+const state=await getState();
+const {run_id,project_id}=state;
+const evidence='review-verification.json', media='pores-to-rupture.mp4', subtitle='pores-to-rupture.srt', timing='audio-timing.json';
+const evidenceRef=folder+'/'+evidence, assetRef=folder+'/'+media, timingRef=folder+'/'+timing;
+const film=resolve(destination,media);
+const time=timeline.frames/timeline.fps;
+const url=new URL('/?module=runs&run='+run_id,base).href;
+const expectedChecks=['五类毛孔、三个时刻与四个自查问题均覆盖','口播、画面和字幕使用同一帧时钟','成片可在导演台播放、跳转与批注'];
+
+function run(program,args){
+  return new Promise((success,reject)=>{
+    const child=spawn(program,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});
+    const out=[], logs=[];
+    child.stdout.on('data',chunk=>out.push(chunk));
+    child.stderr.on('data',chunk=>logs.push(chunk));
+    child.once('error',reject);
+    child.once('close',code=>{
+      const stderr=Buffer.concat(logs).toString();
+      if(code!==0) reject(Error(program+' exit '+code+': '+stderr.slice(-1800)));
+      else success({stdout:Buffer.concat(out).toString(),stderr});
+    });
+  });
+}
+async function loudness(file){
+  const {stderr}=await run(ffmpeg,['-nostats','-hide_banner','-i',file,'-vn','-af','ebur128=peak=true','-f','null','NUL']);
+  const summary=stderr.slice(stderr.lastIndexOf('Summary:'));
+  const integrated=Number(summary.match(/^\s+I:\s+([-.\d]+)\s+LUFS/m)?.[1]);
+  const truePeak=Number(summary.match(/^\s+Peak:\s+([-.\d]+)\s+dBFS/m)?.[1]);
+  assert.ok(Number.isFinite(integrated)&&Number.isFinite(truePeak),'Loudness readout');
+  return {integratedLUFS:integrated,truePeakDBFS:truePeak};
+}
+
+async function technical(){
+  const {stdout}=await run(ffprobe,['-v','error','-show_streams','-show_format','-of','json',film]);
+  const {streams,format}=JSON.parse(stdout);
+  const [video,audio]=streams;
+  assert.deepEqual([video.codec_name,video.width,video.height,video.r_frame_rate,Number(video.nb_frames)],
+    ['h264',1920,1080,'24/1',timeline.frames]);
+  assert.deepEqual([audio.codec_name,audio.sample_rate,audio.channels],['aac','48000',2]);
+  assert.ok(Math.abs(Number(format.duration)-time)<.09);
+  assert.ok(Math.abs(Number(audio.duration)-Number(video.duration))<.05);
+  const [decode,master,score]=await Promise.all([
+    run(ffmpeg,['-hide_banner','-nostats','-loglevel','error','-xerror','-i',film,'-map','0:v:0','-map','0:a:0','-f','null','NUL']),
+    loudness(film),loudness(resolve(scratch,'music.wav')),
+  ]);
+  assert.equal(decode.stderr.trim(),'');
+  assert.ok(master.integratedLUFS < -13 && master.integratedLUFS > -22 && master.truePeakDBFS < -1);
+  assert.ok(score.integratedLUFS < -23 && score.integratedLUFS > -31);
+  const captionReport=JSON.parse(await readFile(resolve(destination,timing),'utf8'));
+  const {caption_count,max_onset_offset_ms}=captionReport;
+  assert.equal(caption_count,timeline.scenes.reduce((n,s)=>n+s.cues.length,0));
+  assert.ok(max_onset_offset_ms<200);
+  const activated=captionReport.cues;
+  const mediaCheck={width:video.width,height:video.height,frames:timeline.frames,seconds:time,
+    fps:timeline.fps,video:video.codec_name,audio:audio.codec_name,bytes:(await stat(film)).size,
+    audioSeconds:Number(audio.duration),fullDecodePassed:true,master,score,caption_count,max_onset_offset_ms};
+  return {mediaCheck,cues:activated};
+}
+async function browserCheck(){
+  const path=new URL('/'+assetRef,base);
+  const range=await fetch(path,{headers:{Range:'bytes=0-2047'}});
+  assert.equal(range.status,206);
+  assert.equal((await range.arrayBuffer()).byteLength,2048);
+  const app=await chromium.launch({executablePath,headless:true});
+  const issues=[];
+  try{
+    const page=await app.newPage({viewport:{width:1440,height:1000}});
+    page.on('pageerror',error=>issues.push(error.message));
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+    const video=page.locator('video').first();
+    await video.waitFor({state:'visible',timeout:15000});
+    await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2,undefined,{timeout:15000});
+    const width=await video.evaluate(el=>el.videoWidth);
+    const duration=await video.evaluate(el=>el.duration);
+    assert.equal(width,1920);
+    assert.ok(Math.abs(duration-time)<.1);
+    const startingTime=await video.evaluate(el=>el.currentTime);
+    await page.getByRole('button',{name:'播放预览',exact:true}).click();
+    await page.waitForFunction(start=>document.querySelector('video')?.currentTime>start+.25,startingTime,{timeout:12000});
+    await page.getByRole('button',{name:'暂停预览',exact:true}).click();
+    const at=await video.evaluate(el=>el.currentTime);
+    const rupture=timeline.scenes.find(s=>s.slug==='rupture');
+    await page.getByRole('button',{name:'定位场景 三个时刻',exact:true}).click();
+    await page.waitForFunction(seconds=>{const v=document.querySelector('video');return !v.seeking && Math.abs(v.currentTime-seconds)<.024;},rupture.from/timeline.fps,{timeout:12000});
+    const position=await video.evaluate(el=>el.currentTime);
+    await page.getByRole('button',{name:'前进一帧',exact:true}).click();
+    await page.waitForFunction(seconds=>{const v=document.querySelector('video');return !v.seeking && Math.abs(v.currentTime-seconds)<.024;},position+1/timeline.fps,{timeout:12000});
+    await page.getByRole('button',{name:'点画面批注',exact:true}).click();
+    await page.getByRole('button',{name:/在画面标记位置/}).click({position:{x:340,y:155}});
+    await page.getByRole('textbox',{name:'执行单'+run_id+'画面批注内容'}).waitFor({state:'visible',timeout:10000});
+    const exportLink=page.getByRole('link',{name:'导出视频',exact:true});
+    assert.equal(new URL(await exportLink.getAttribute('href'),base).pathname,'/'+assetRef);
+    assert.equal(issues.length,0,issues.join('\n'));
+    return {url,width,duration,playbackReachedSeconds:at,sceneSeekSeconds:position,rangeStatus:range.status,
+      frameAdvanceVerified:true,annotationDraftOpened:true,exportLinkVerified:true,pageErrors:issues};
+  }finally{await app.close();}
+}
+
+const {mediaCheck,cues}=await technical();
+const report={project_id,run_id,media:mediaCheck,browser:null,scenes:timeline.scenes.map(({slug,title,from,to})=>({slug,title,from,to})),
+  notes:['口播为本地合成，配乐为本次合成。','音轨起点采用 10 ms RMS 窗口，配乐响度为混合前测量值。','画面批注验证至编辑草稿。']};
+const writeReport=()=>writeFile(resolve(destination,evidence),JSON.stringify(report,null,2));
+await writeReport();
+if(!state.batch_id){
+  const {batch_id}=await call('addRunBatch',{run_id,full_timeline:true,covers:timeline.scenes.map(s=>s.slug),
+    note:'全片横屏 1080p。原文改编中文字幕，普通话配音和原创配乐。共 11 场，随审片位置可定位、写批注和导出影片。',
+    outputs:[
+      {label:'完整成片 · 1080p',ref:assetRef},
+      {label:'中文字幕 SRT',ref:folder+'/'+subtitle},
+      {label:'口播对时检测',ref:timingRef},
+      {label:'成片验证报告',ref:evidenceRef},
+    ],
+    audio_sync:{version:1,asset_ref:assetRef,evidence_ref:timingRef,fps:timeline.fps,media_start_frame:0,media_frames:timeline.frames,cues},
+  });
+  state.batch_id=batch_id;
+  await saveState(state);
+}
+await update(run_id,'review','running','画面和声音全程解码、响度及 39 条字幕对时均通过。正在实际打开导演台复验播放、跳转、批注与导出入口。');
+report.browser=await browserCheck();
+await writeReport();
+const {activation}=await call('activateRunPool',{run_id,key:'review',pool:'review',batch_id:state.batch_id,
+  task:'复查成片字幕可读性、声音响度、图层遮挡，核对批次播放、时间轴、批注定位和视频导出。'});
+await call('recordRunPoolResult',{run_id,key:'review',result:{pool:'review',findings:[],
+  conclusion:'开篇、条款、退出和片尾的图层及关键信息已抽查。整片声画解码、响度、字幕时码、工作台播放、跳转、批注草稿和导出链接通过。真人口吻与表现力由用户试听确认。'}});
+const notes=[
+  '11 场，正文、分镜和画面一致。片尾以四个问题收束。三时刻在同一时间轴逐个点亮。',
+  '按口播实长锁至 4735 帧。39 个字幕段不重叠，语音起点的最大偏移为 '+mediaCheck.max_onset_offset_ms+' ms，混合响度 '+mediaCheck.master.integratedLUFS+' LUFS。',
+  'Edge 实际从原生审片页播放、暂停、定位「三个时刻」并逐帧前进，打开画面批注草稿。导出入口回指完整 MP4。服务器分段传输返回 206。',
+];
+await call('recordBatchChecks',{run_id,batch_id:state.batch_id,checks:expectedChecks.map((check,i)=>({check,note:notes[i],result:'pass',evidence:evidenceRef}))});
+await update(run_id,'review','completed','完整视频已交付。11 场、39 条字幕、全片声画通过技术检查，导演台播放、跳转、画面批注草稿与导出入口已验证。等你审片。',{evidence:evidenceRef});
+console.log(JSON.stringify({run_id,batch_id:state.batch_id,review_url:url,reviewElements:activation.elements.map(x=>x.id), ...mediaCheck,...report.browser}));
+

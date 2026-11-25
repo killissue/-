@@ -20,8 +20,9 @@ const keys = Object.keys(propertyLabels) as PropertyKey[];
 const candidateKey = (option: { id: string; revision: number }) => `${option.id}:v${option.revision}`;
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
-function useDraft<T>(key: string, fallback: T): [T, (value: T) => void] {
+function useDraft<T>(key: string, fallback: T, initial?: T): [T, (value: T) => void] {
   const [value, set] = useState<T>(() => {
+    if (initial !== undefined) return initial;
     try { const saved = sessionStorage.getItem(key); return saved ? JSON.parse(saved) as T : fallback; } catch { return fallback; }
   });
   return [value, next => { set(next); try { sessionStorage.setItem(key, JSON.stringify(next)); } catch { /* 当前会话仍保留输入 */ } }];
@@ -310,7 +311,10 @@ function DesignProject({ projectId }: { projectId:number }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
-  const [mode,setMode] = useState<"sketch"|"options">(() => new URLSearchParams(location.search).get("designView") === "options" ? "options" : "sketch");
+  const requestedView = new URLSearchParams(location.search).get("designView");
+  const [lastView,setMode] = useDraft<"sketch"|"options">(`director.cds.view.${projectId}`, "sketch",
+    requestedView === "sketch" || requestedView === "options" ? requestedView : undefined);
+  const mode = lastView === "options" ? "options" : "sketch";
   const [pendingOnly, setPendingOnly] = useDraft(`director.cds.pending.${projectId}`, false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [context, setContext] = useState("");
@@ -329,7 +333,7 @@ function DesignProject({ projectId }: { projectId:number }) {
     const target = host ?? window;
     let saved = 0;
     try { saved = Number(sessionStorage.getItem(key)) || 0; } catch { /* 从当前位置打开 */ }
-    const frame = requestAnimationFrame(() => { if (saved) target.scrollTo({top:saved}); target.addEventListener("scroll",saveScroll,{passive:true}); });
+    const frame = requestAnimationFrame(() => { target.scrollTo({top:saved,behavior:"instant"}); target.addEventListener("scroll",saveScroll,{passive:true}); });
     return () => { cancelAnimationFrame(frame); target.removeEventListener("scroll",saveScroll); };
   },[projectId,ready,mode]);
   const run = useMutation({ mutationFn:(operation:DesignOperation)=>api.applyDesignSpace({ project_id:projectId,expected_revision:view!.revision,operation }),

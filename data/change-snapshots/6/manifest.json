@@ -1,0 +1,28 @@
+{
+  "change_id": 6,
+  "taken_at": "2026-11-25T13:36:37.921Z",
+  "files": [
+    {
+      "path": "deliverables/fold-gate-20261125/source/film.jsx",
+      "existed": true,
+      "sha256": "187fd85774ba84f0069c5d75b2047499ab074601f351a3c6f6b9a65a5720efc5",
+      "size": 11302,
+      "stored": true
+    },
+    {
+      "path": "deliverables/fold-gate-20261125/source/render.mjs",
+      "existed": true,
+      "sha256": "ecd94ed6f196f2c0d9728fc8f3905b4e94bd3af5a009e4170d23e6147398053c",
+      "size": 5770,
+      "stored": true
+    },
+    {
+      "path": "deliverables/fold-gate-20261125/source/verify-and-publish.mjs",
+      "existed": true,
+      "sha256": "e6e71f4bb0fdbaf6585c5358ac59365cd1a0d6e0c6fc6481555cf9af9192c679",
+      "size": 12328,
+      "stored": true
+    }
+  ],
+  "reverted": null
+}

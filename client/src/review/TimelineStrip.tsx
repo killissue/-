@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { coverSpan, timecode, type Batch, type Timeline } from "./model";
 
 export function TimelineStrip({
@@ -9,6 +9,8 @@ export function TimelineStrip({
   onBatch,
   markers,
   onMarker,
+  selectedAnnotationId,
+  annotationJump,
   activeBatchId,
   showAllBatches = true,
 }: {
@@ -19,12 +21,35 @@ export function TimelineStrip({
   onBatch: (id: string, frame: number) => void;
   markers: { id: number; frame: number; status: string }[];
   onMarker: (id: number) => void;
+  selectedAnnotationId: number | null;
+  annotationJump: number;
   activeBatchId?: string;
   showAllBatches?: boolean;
 }) {
   const [zoom, setZoom] = useState(1);
   const [dragging, setDragging] = useState(false);
+  const scrollport = useRef<HTMLDivElement>(null);
+  const playhead = useRef<HTMLDivElement>(null);
+  const selectedMarker = useRef<HTMLButtonElement>(null);
   const total = Math.max(1, timeline.total);
+
+  useLayoutEffect(() => {
+    if (!annotationJump) return;
+    const viewport = scrollport.current;
+    const target = selectedMarker.current ?? playhead.current;
+    if (!viewport?.clientWidth || !target) return;
+    const targetBounds = target.getBoundingClientRect();
+    const labelWidth = viewport.querySelector<HTMLElement>(".review-track-label")?.offsetWidth ?? 0;
+    const left = viewport.getBoundingClientRect().left + viewport.clientLeft;
+    const visibleStart = left + labelWidth;
+    const visibleEnd = left + viewport.clientWidth;
+    if (targetBounds.left < visibleStart) {
+      viewport.scrollLeft += targetBounds.left - visibleStart - 4;
+    } else if (targetBounds.right > visibleEnd) {
+      viewport.scrollLeft += targetBounds.right - visibleEnd + 4;
+    }
+  }, [annotationJump]);
+
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     onSeek(
@@ -37,12 +62,13 @@ export function TimelineStrip({
       ),
     );
   };
-  const groups = [...new Set(markers.map((marker) => marker.frame))].map(
-    (position) => ({
-      frame: position,
-      markers: markers.filter((marker) => marker.frame === position),
-    }),
-  );
+  const groups = new Map<number, typeof markers>();
+  for (const marker of markers) {
+    const group = groups.get(marker.frame);
+    if (group) group.push(marker);
+    else groups.set(marker.frame, [marker]);
+  }
+  const selected = markers.find(marker => marker.id === selectedAnnotationId);
   return (
     <div className="review-timeline">
       <div className="review-timeline-heading">
@@ -70,7 +96,7 @@ export function TimelineStrip({
           </button>
         </div>
       </div>
-      <div className="review-timeline-scroll">
+      <div className="review-timeline-scroll" ref={scrollport}>
         <div
           className="review-timeline-content"
           style={{ width: `${zoom * 100}%` }}
@@ -104,9 +130,9 @@ export function TimelineStrip({
               onKeyDown={(event) => {
                 const delta = event.shiftKey ? 10 : 1;
                 const next =
-                  event.key === "ArrowLeft"
+                  event.key === "ArrowLeft" || event.key === "ArrowDown"
                     ? frame - delta
-                    : event.key === "ArrowRight"
+                    : event.key === "ArrowRight" || event.key === "ArrowUp"
                       ? frame + delta
                       : event.key === "Home"
                         ? 0
@@ -133,6 +159,7 @@ export function TimelineStrip({
                 </span>
               ))}
               <div
+                ref={playhead}
                 className="review-scrubber"
                 style={{ left: `${(frame / total) * 100}%` }}
                 aria-hidden="true"
@@ -199,27 +226,36 @@ export function TimelineStrip({
           <div className="review-track-row">
             <span className="review-track-label">批注</span>
             <div className="review-marker-track">
-              {groups.map((group) => (
-                <button
-                  type="button"
-                  className="review-time-marker"
-                  key={group.frame}
-                  style={{ left: `${(group.frame / total) * 100}%` }}
-                  aria-label={`定位第 ${group.frame} 帧批注 #${group.markers.map((marker) => marker.id).join("、#")}`}
-                  onClick={() => onMarker(group.markers[0]!.id)}
-                >
-                  {group.markers.length > 1
-                    ? `${group.markers.length}条`
-                    : `#${group.markers[0]!.id}`}
-                </button>
-              ))}
+              {[...groups].map(([position, group]) => {
+                const current = group.findIndex(marker => marker.id === selectedAnnotationId);
+                const next = group[(current + 1) % group.length]!;
+                const multiple = group.length > 1;
+                return (
+                  <button
+                    type="button"
+                    className="review-time-marker"
+                    key={position}
+                    ref={current >= 0 ? selectedMarker : undefined}
+                    style={{ left: `${(position / total) * 100}%` }}
+                    aria-label={`定位第 ${position} 帧批注 #${group.map(marker => marker.id).join("、#")}${multiple ? "，按下切换当前批注" : ""}`}
+                    aria-pressed={current >= 0}
+                    title={multiple ? `选择批注 #${next.id}` : undefined}
+                    onClick={() => onMarker(next.id)}
+                  >
+                    {multiple ? (current >= 0 ? `${current + 1}/${group.length}` : `${group.length}条`) : `#${next.id}`}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       </div>
+      <span className="sr-only" role="status">
+        {selected ? `已选第 ${selected.frame} 帧批注 #${selected.id}` : ""}
+      </span>
       <p className="review-timeline-help">
-        拖动标尺定位；方向键逐帧，Shift＋方向键移动 10
-        帧。色带表示批次声明的交付范围。
+        拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。
+        {[...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
       </p>
     </div>
   );

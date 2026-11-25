@@ -1,0 +1,42 @@
+{
+  "change_id": 5,
+  "taken_at": "2026-11-25T13:28:46.236Z",
+  "files": [
+    {
+      "path": "deliverables/fold-gate-20261125/source/film.jsx",
+      "existed": true,
+      "sha256": "3bb54f6f5f18b5bd76692ca0c3c4f020c0bde1d90758644e00c12bb902bed8b4",
+      "size": 10926,
+      "stored": true
+    },
+    {
+      "path": "deliverables/fold-gate-20261125/source/score.py",
+      "existed": true,
+      "sha256": "7f096a2913443627b0e2740e668bd0fc0f0499edca4c5d3a825bc58f7c7800d7",
+      "size": 3606,
+      "stored": true
+    },
+    {
+      "path": "deliverables/fold-gate-20261125/source/render.mjs",
+      "existed": true,
+      "sha256": "0aa129cf48aff09199c363b9308de852be41b5a167dd26777b6f784c796f5033",
+      "size": 5222,
+      "stored": true
+    },
+    {
+      "path": "deliverables/fold-gate-20261125/source/verify-and-publish.mjs",
+      "existed": true,
+      "sha256": "f8855af8681e5b6f55c3433d26c1989402ff460c2942c41587bf3ae06e9bd580",
+      "size": 9223,
+      "stored": true
+    },
+    {
+      "path": "deliverables/fold-gate-20261125/source/shots-fast.json",
+      "existed": false,
+      "sha256": null,
+      "size": 0,
+      "stored": true
+    }
+  ],
+  "reverted": null
+}

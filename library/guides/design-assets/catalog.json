@@ -105,6 +105,138 @@
         }
       ],
       "poster": "/guides/design-assets/prismatic-button/prismatic-button-poster.png"
+    },
+    {
+      "id": "mark-design-foundations",
+      "origin": "local-design",
+      "kind": "design",
+      "title": "标志设计 · 造型与识读",
+      "summary": "从品牌标志、Logo 与界面图标的识别目标出发，固定外轮廓和关键负形。按单色、反白、16/24/48 px 演示尺寸及实际底图检查，附原创「折门」SVG 主稿和可编辑检验板。",
+      "keywords": [
+        "标志设计",
+        "Logo",
+        "logo",
+        "品牌标志",
+        "品牌标识",
+        "图标",
+        "符号",
+        "视觉识别",
+        "轮廓",
+        "负形",
+        "单色",
+        "反白",
+        "小尺寸",
+        "对比",
+        "可读性"
+      ],
+      "author": "导演台经验库 · 本地提炼",
+      "source": "导演台经验库 #8（候选）、#6（失败）及用户的层次和色彩分工偏好；原创折门示例。",
+      "guide": "/guides/design-assets/mark-design-foundations/guide.md",
+      "keep": "明确识别对象，保存关键轮廓与负形，使用真实的最小尺寸和应用背景复查。",
+      "replace": "根据项目替换主标、配套文字、交付尺寸、底图、配色和识别检查对象。",
+      "note": "由导演台现有经验提炼的本地参考。附件含原创 SVG 主稿和可编辑尺寸检验板。",
+      "poster": "/guides/design-assets/mark-design-foundations/preview.png",
+      "files": [
+        {
+          "label": "方法与验收清单",
+          "ref": "/guides/design-assets/mark-design-foundations/guide.md"
+        },
+        {
+          "label": "折门示例标志 SVG 主稿",
+          "ref": "/guides/design-assets/mark-design-foundations/mark-master.svg"
+        },
+        {
+          "label": "可编辑检验板 SVG",
+          "ref": "/guides/design-assets/mark-design-foundations/size-board.svg"
+        }
+      ]
+    },
+    {
+      "id": "mark-design-wayfinding",
+      "origin": "local-design",
+      "kind": "design",
+      "title": "标志设计 · 公共导视与人物",
+      "summary": "将设施图形、方向箭头和目的地文字分开测试，再回到实际站位与背景复查。链接已有公共标志小人，保留正面、侧面与行走姿态的识读及步态验证方法。",
+      "keywords": [
+        "标志设计",
+        "公共标志",
+        "导视",
+        "指示牌",
+        "标识",
+        "图标",
+        "人物",
+        "小人",
+        "方向箭头",
+        "指向",
+        "识读",
+        "视距",
+        "步态",
+        "位移"
+      ],
+      "author": "导演台经验库 · 本地提炼",
+      "source": "导演台经验 #2（候选）、#6（失败）、用户原有资源 public-sign-figure；原创问讯检验板。",
+      "guide": "/guides/design-assets/mark-design-wayfinding/guide.md",
+      "keep": "固定人物核心比例；把图形、方向和文字分别对上观察者的下一步。",
+      "replace": "按实际项目替换设施图形、目的地文字、方向和可见距离。",
+      "note": "导视检验工作稿。既有导视项目按项目采用的图形与命名规则制作。已有公共标志小人条目提供 SVG 姿态。",
+      "poster": "/guides/design-assets/mark-design-wayfinding/preview.png",
+      "files": [
+        {
+          "label": "方法与验收清单",
+          "ref": "/guides/design-assets/mark-design-wayfinding/guide.md"
+        },
+        {
+          "label": "可编辑检验板 SVG",
+          "ref": "/guides/design-assets/mark-design-wayfinding/wayfinding-board.svg"
+        }
+      ]
+    },
+    {
+      "id": "mark-design-motion",
+      "origin": "local-design",
+      "kind": "design",
+      "title": "标志设计 · 关键帧与声音",
+      "summary": "把动态 Logo 做成进入、变化、定版和承接四个时刻。明确形态不变量、末态接续、速度与形变关系，并把接触和揭示声音对齐画面。附可编辑分镜和 24 fps 帧表。",
+      "keywords": [
+        "标志设计",
+        "动态标志",
+        "动态Logo",
+        "logo",
+        "片头",
+        "品牌动效",
+        "图标动效",
+        "关键帧",
+        "动画",
+        "形变",
+        "运镜",
+        "转场",
+        "末态",
+        "拟音",
+        "提示音",
+        "声标",
+        "分轨"
+      ],
+      "author": "导演台经验库 · 本地提炼",
+      "source": "导演台经验 #1（已验证），#2、#7、#9、#10、#11、#12（候选），#4、#5（失败）；原创折门分镜。",
+      "guide": "/guides/design-assets/mark-design-motion/guide.md",
+      "keep": "定版轮廓能够独立识别；动作接续末态；声音落在叙事节点。",
+      "replace": "按实际帧率、标志结构、所处镜头和使用时长更新关键帧与声音标记。",
+      "note": "关键帧 JSON 供设计和实现参考，包含演示帧时钟与验收点。",
+      "poster": "/guides/design-assets/mark-design-motion/preview.png",
+      "files": [
+        {
+          "label": "方法与验收清单",
+          "ref": "/guides/design-assets/mark-design-motion/guide.md"
+        },
+        {
+          "label": "可编辑检验板 SVG",
+          "ref": "/guides/design-assets/mark-design-motion/motion-board.svg"
+        },
+        {
+          "label": "关键帧与声音检查模板 JSON",
+          "ref": "/guides/design-assets/mark-design-motion/motion-plan.json"
+        }
+      ]
     }
   ]
 }

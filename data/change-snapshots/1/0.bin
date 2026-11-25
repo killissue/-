@@ -1,0 +1,359 @@
+
+import React from 'react';
+import {AbsoluteFill, Composition, interpolate, registerRoot, useCurrentFrame} from 'remotion';
+
+const PALE = '#ffebd5';
+const CYAN = '#70ead4';
+const ORANGE = '#ffa16f';
+const RED = '#ff6859';
+const INK = '#140f18';
+const DIM = '#9c8d94';
+const FONT = '"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+const smooth = (frame, start, span = 24) => {
+  const x = interpolate(frame, [start, start + span], [0, 1], {extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  return x*x*(3-2*x);
+};
+const label = (x,y,value,opt={}) => <text x={x} y={y} fill={opt.fill || PALE} fontSize={opt.size || 30} fontWeight={opt.weight || 600} textAnchor={opt.anchor || 'start'} opacity={opt.opacity ?? 1} letterSpacing={opt.spacing || 0}>{value}</text>;
+const simpleStroke = (d, color, width=2, opacity=1) => <path d={d} stroke={color} strokeWidth={width} opacity={opacity} fill="none" strokeLinecap="round" strokeLinejoin="round"/>;
+const pores = Array.from({length:45},(_,i) => {
+  const angle = i*2.399963, radius = Math.sqrt((i+2)/48);
+  return [295+Math.cos(angle)*269*radius,247+Math.sin(angle)*226*radius,1.2+(i*7%8)*.29];
+});
+const specks = Array.from({length:36},(_,i) => [(((i+4)*83.319)%1560)+20, (((i+7)*53.991)%676)+64, (i%7)/10 + .3]);
+const crack = 'M325 232 L347 260 L341 288 L383 270 L405 296 L441 283 L478 302 L527 280 L553 285 L582 262';
+const configs = {
+  opening:['01 / 序章','从毛孔','到破口','骗局如何改变判断条件'],
+  choice:['02 / 判断的起点','决定之前','你知道什么？','知情 · 核实 · 退出'],
+  information:['03 / 毛孔之一','信息','材料与答案','大量材料可以遮住一个关键事实。'],
+  language:['04 / 毛孔之二','语言','承诺会变吗？','承诺的含义，何时才开封？'],
+  authority:['05 / 毛孔之三','权力','谁能查证？','核实渠道最终通向哪里？'],
+  time:['06 / 毛孔之四','时间','等得越久','退出的代价也在变化。'],
+  exit:['07 / 毛孔之五','退出','这条路','真的走得通吗？'],
+  transfer:['08 / 结构','谁能决定','谁承担风险','零件可信，仍要检查整体。'],
+  rupture:['09 / 从成立到命名','三个时刻','有先有后','裂缝显露时，结构早已改变。'],
+  constraints:['10 / 把话问实','让承诺','可以核实','谁负责 · 等多久 · 怎么查'],
+  questions:['11 / 留给你的问题','做决定','之前','从四个问题看见小孔。'],
+};
+
+function Defs(){
+  return <defs>
+    <linearGradient id="bg" x2="1" y2=".86" gradientUnits="objectBoundingBox"><stop stopColor="#21121b"/><stop offset=".49" stopColor="#0d1320"/><stop offset="1" stopColor="#171117"/></linearGradient>
+    <radialGradient id="wash" cx=".66" cy=".36" r=".61"><stop stopColor="#542638" stopOpacity=".59"/><stop offset=".8" stopColor="#0d1420" stopOpacity="0"/></radialGradient>
+    <linearGradient id="floor" x2="0" y2="1"><stop stopColor="#24344b" stopOpacity=".0"/><stop offset="1" stopColor="#202536" stopOpacity=".9"/></linearGradient>
+    <radialGradient id="shadow"><stop stopColor="#03050a" stopOpacity=".96"/><stop offset="1" stopColor="#03050a" stopOpacity="0"/></radialGradient>
+    <radialGradient id="membrane" cx=".59" cy=".29" r=".72"><stop stopColor="#ec7871"/><stop offset=".2" stopColor="#a43c48"/><stop offset=".52" stopColor="#571a39"/><stop offset=".82" stopColor="#23142b"/><stop offset="1" stopColor="#451b36"/></radialGradient>
+    <linearGradient id="rim" x1="0" y1=".78" x2=".9" y2=".12"><stop stopColor="#389d9e"/><stop offset=".26" stopColor="#681e49"/><stop offset=".56" stopColor="#da655e"/><stop offset=".87" stopColor="#ffb081"/><stop offset="1" stopColor="#fff4c9"/></linearGradient>
+    <linearGradient id="arc" x1="0" y1="1" x2=".7" y2="0"><stop stopColor="#78eddc" stopOpacity=".22"/><stop offset=".51" stopColor="#cc5780" stopOpacity="0"/><stop offset="1" stopColor="#ffc7a0" stopOpacity=".67"/></linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#324050"/><stop offset=".41" stopColor="#20242e"/><stop offset="1" stopColor="#12131d"/></linearGradient>
+    <linearGradient id="warmPlate" x2="1" y2="1"><stop stopColor="#7c3a46"/><stop offset=".67" stopColor="#342134"/><stop offset="1" stopColor="#211a2a"/></linearGradient>
+    <linearGradient id="paper" x2="1" y2="1"><stop stopColor="#fff0d1"/><stop offset=".8" stopColor="#ac8b87"/><stop offset="1" stopColor="#7a6678"/></linearGradient>
+    <linearGradient id="probe" x1="0" x2="1"><stop stopColor="#52d5bd" stopOpacity="0"/><stop offset=".51" stopColor="#74ffdc" stopOpacity=".65"/><stop offset="1" stopColor="#52d5bd" stopOpacity="0"/></linearGradient>
+    <linearGradient id="fade" x2="0" y2="1"><stop stopColor="#110f19"/><stop offset=".6" stopColor="#110f19" stopOpacity=".25"/><stop offset="1" stopColor="#110f19" stopOpacity="0"/></linearGradient>
+    <clipPath id="orb"><ellipse cx="295" cy="247" rx="278" ry="239"/></clipPath>
+  </defs>;
+}
+
+function Background({frame}){
+  return <>
+    <rect width="1600" height="900" fill="url(#bg)"/>
+    <rect width="1600" height="900" fill="url(#wash)"/>
+    <path d="M0 685 H1600 V900 H0Z" fill="url(#floor)"/>
+    {[0,1,2,3,4,5,6,7].map(i=><path key={i} d={'M'+(i*248-65)+' 900 L'+(661+i*39)+' 682'} stroke="#8ea6bb" opacity=".10"/>)}
+    {[688,711,752,816].map(y=><path key={y} d={'M0 '+y+' H1600'} stroke={y===688?'#bbcbd0':'#71809e'} opacity={y===688?.18:.12}/>)}
+    {specks.map(([x,y,r],i)=><circle key={i} cx={x+7*Math.sin(i+frame*.013)} cy={y} r={r} fill={i%5? '#f1c5ad':CYAN} opacity={.08+(i%5)*.032}/>)}
+    <path d="M77 89H1523 M77 731H1523" stroke="#b49391" strokeOpacity=".28"/>
+    <path d="M77 89h184 M1446 731h77" stroke="#ffb485" strokeOpacity=".74"/>
+  </>;
+}
+
+function Panel({x,y,w,h,tone='cold',children,rotate=0,opacity=1,weight=15}){
+  const warm = tone==='warm', cream = tone==='paper';
+  const edge = cream ? '#fff1cd' : warm ? '#f28d83' : '#7bc8ce';
+  const outline = 'M12 0 H'+(w-13)+' L'+w+' 13 V'+(h-11)+' L'+(w-11)+' '+h+' H0 V12Z';
+  return <g transform={'translate('+x+' '+y+') rotate('+rotate+' '+w/2+' '+h/2+')'} opacity={opacity}>
+    <path d={outline} transform={'translate('+weight+' '+(weight+7)+')'} fill="#080912" opacity=".42"/>
+    <path d={outline} transform="translate(4 7)" fill={warm?'#5d293d':cream?'#786170':'#253943'} stroke={edge} strokeOpacity=".26"/>
+    <path d={outline} fill={'url(#'+(warm?'warmPlate':cream?'paper':'plate')+')'} stroke={edge} strokeOpacity=".55"/>
+    <path d={'M2 14L14 2H'+(w-23)} stroke={edge} strokeOpacity=".82" fill="none"/>
+    {children}
+  </g>;
+}
+
+function Dot({x,y,active=false,color=CYAN,radius=6}){
+  return <g><circle cx={x} cy={y} r={radius*2.4} fill={color} opacity={active?.14:0}/>
+    <circle cx={x} cy={y} r={radius+5} fill="none" stroke={color} opacity={active?.57:.17}/>
+    <circle cx={x} cy={y} r={radius} fill={color} opacity={active?1:.4}/></g>;
+}
+
+function Membrane({frame,bloom=0,focus=0,size=1,x=688,y=167}){
+  const bend = Math.sin(frame*.021)*3.8 + focus*2.4;
+  return <g transform={'translate('+x+' '+y+') scale('+size+')'}>
+    <ellipse cx="296" cy="501" rx="278" ry="39" fill="url(#shadow)" opacity=".85"/>
+    <ellipse cx="305" cy="249" rx="302" ry="250" fill="none" stroke="#b67f89" opacity=".24"/>
+    <path d="M38 331A282 245 0 0 0 473 455" stroke="#72dcce" strokeWidth="1.3" opacity=".45" fill="none"/>
+    <ellipse cx="295" cy={247+bend} rx={278-bend/2} ry={239+bend/3} fill="#542131" stroke="#471b36" strokeWidth="9"/>
+    <ellipse cx="295" cy="247" rx="278" ry="239" fill="url(#membrane)" stroke="url(#rim)" strokeWidth="4"/>
+    <g clipPath="url(#orb)">
+      {[0,1,2,3,4,5,6,7,8,9].map(i=><path key={i} d={'M'+(30+i*39)+' -8 Q'+(181+i*33+bend*5)+' 176 '+(77+i*58)+' 529'} stroke={i%3?'#ffc199':'#ffdbc6'} strokeWidth={i%3?1.1:1.7} opacity={.15+(i%4)*.05} fill="none"/>)}
+      {[0,1,2,3,4,5,6].map(i=><path key={i} d={'M1 '+(40+i*64)+' Q282 '+(238+i*31+bend*2)+' 594 '+(35+i*62)} stroke="#ffaf9d" strokeWidth="1" opacity=".20" fill="none"/>)}
+      <ellipse cx="287" cy="243" rx="251" ry="219" fill="none" stroke="url(#arc)" strokeWidth="2.5"/>
+      <path d="M161 89 C231 22 369 22 444 62" stroke="#ffc7a0" opacity=".6" fill="none" strokeWidth="4" strokeLinecap="round"/>
+      <path d="M157 95 C225 32 340 28 413 50" stroke="#fff0bf" opacity=".86" fill="none" strokeWidth="1.4"/>
+      {pores.map(([px,py,r],i)=><g key={i}><circle cx={px} cy={py} r={r+1.2} stroke="#eea789" fill="#221226" opacity=".64"/><circle cx={px+.56} cy={py+.65} r={r*.45} fill="#f6c29e" opacity=".44"/></g>)}
+      {bloom>0 && <g>
+        <path d={crack+' L552 302L527 298L476 322L444 302L404 314L380 281L344 299L327 262Z'} fill="#120d1b" opacity={.8*bloom}/>
+        <path d={crack} stroke="#ff4a48" strokeWidth={7+4*bloom} opacity=".49" fill="none" pathLength="1" strokeDasharray={bloom+' 1'}/>
+        <path d={crack} stroke="#ffd9a1" strokeWidth="2.8" fill="none" pathLength="1" strokeDasharray={bloom+' 1'}/>
+        <path d="M405 296L384 330L413 361M477 302L481 265L502 241M341 288L314 325L320 369" stroke="#ffc29b" opacity={.65*bloom} fill="none" pathLength="1" strokeDasharray={bloom+' 1'}/>
+      </g>}
+    </g>
+    <Dot x={325} y={232} active={focus>.35} color={bloom>.05?ORANGE:CYAN}/>
+    {focus>.05 && simpleStroke('M325 232L420 179H584',bloom>.05?ORANGE:CYAN,1.4,focus*.86)}
+    {focus>.05 && label(583,166,bloom>.25?'破口':'受压的小孔',{size:26,fill:bloom>.05?ORANGE:CYAN,anchor:'end',opacity:focus})}
+    {bloom>.05 && [0,1,2,3,4,5,6].map(i=><path key={i} d="M0 0L10 -5L17 7L5 10Z" fill={i%2?'#ffc399':'#e65c65'} opacity={(1-i*.08)*bloom} transform={'translate('+(510+i*14+70*bloom)+' '+(264-i*11+Math.sin(i)*18)+') rotate('+i*57+') scale('+(1-i*.083)+')'}/>)}
+  </g>;
+}
+
+function Header({scene,frame}){
+  const [index,a,b,desc]=configs[scene.slug];
+  const appear=scene.slug==='opening'?1:smooth(frame,scene.from,19);
+  return <g>
+    {label(77,68,'骗局：从毛孔到破口',{size:22,spacing:3,fill:'#c6b4b2'})}
+    {label(1523,68,index,{size:22,spacing:3,fill:scene.slug==='questions'?CYAN:ORANGE,anchor:'end'})}
+    <g transform={'translate(0 '+(14*(1-appear))+')'} opacity={appear}>
+      <path d="M79 247v-55h46" stroke="#f2b18a" strokeWidth="1.2" fill="none" opacity=".65"/>
+      {label(93,332,a,{size:scene.slug==='opening'?106:80,weight:750})}
+      {label(93,scene.slug==='opening'?453:429,b,{size:scene.slug==='opening'?109:77,fill:scene.slug==='questions'?CYAN:ORANGE,weight:750})}
+      <path d="M96 501h47" stroke="#cb927e" opacity=".78" strokeWidth="2"/>
+      {label(96,552,desc,{size:24,fill:'#dbc1bb',weight:400})}
+    </g>
+  </g>;
+}
+
+function Choice({p,q}){
+  return <g>
+    <ellipse cx="1084" cy="612" rx="376" ry="64" fill="url(#shadow)"/>
+    <Panel x={691} y={273} w={247} h={230} tone="paper" rotate={-4}>
+      {label(32,68,'一次决定',{size:36,fill:INK})}
+      {label(33,164,'看见了什么？',{size:24,fill:INK,weight:500})}
+      {simpleStroke('M31 98h172',INK,1,.43)}
+    </Panel>
+    {['了解','核实','退出'].map((text,i)=>{
+      const magnitude=smooth(p, i*.11, .5);
+      let y=216+i*155;
+      return <g key={text} opacity={.36+.64*magnitude}>
+        {simpleStroke('M956 386H1010L1081 '+(y+49)+'H1197',i===1?CYAN:ORANGE,2)}
+        <Dot x={1081} y={y+49} active={q>.5} color={i===1?CYAN:ORANGE}/>
+        <Panel x={1199} y={y} w={235} h={98} tone={i===1?'cold':'warm'}>{label(30,62,text,{size:38,fill:i===1?CYAN:PALE})}</Panel>
+      </g>;
+    })}
+  </g>;
+}
+
+function Information({frame,p,q}){
+  const shift=216*p;
+  return <g>
+    <ellipse cx="1095" cy="628" rx="385" ry="54" fill="url(#shadow)"/>
+    <Panel x={1014} y={276} w={412} h={253} tone="cold" rotate={5}>
+      {label(34,67,'关键事实',{size:30,fill:CYAN})}
+      {label(33,132,'钱由谁保管？',{size:31})}
+      {label(33,188,'按什么条件退回？',{size:31})}
+      <path d="M33 213H367" stroke="#72dbcf" strokeDasharray="5 7" opacity=".55"/>
+    </Panel>
+    {[2,1,0].map((i)=><Panel key={i} x={795+i*42-shift} y={218+i*57} w={352} h={222} tone={i===1?'warm':'paper'} rotate={-8+i*8} weight={13}>
+      {label(29,51,['资料汇总','截 图','合 同'][i],{fill:i===1?PALE:INK,size:30})}
+      <path d="M30 78H317M30 119H280M30 141H207M30 174H281" stroke={i===1?'#f9b7ad':'#322a36'} strokeWidth="2.2" opacity=".54"/>
+      <path d="M235 168v-26l24-12 21 6 36-35" fill="none" stroke={i===1?ORANGE:'#75334c'} strokeWidth="2.8"/>
+    </Panel>)}
+    {q>.02 && <g opacity={q}><path d={'M1089 '+(430+3*Math.sin(frame/16))+' H1380'} stroke="url(#probe)" strokeWidth="24"/>
+      <Dot x={1394} y={430} active color={CYAN}/></g>}
+  </g>;
+}
+
+function Language({p,q}){
+  return <g>
+    <ellipse cx="1070" cy="623" rx="353" ry="58" fill="url(#shadow)"/>
+    <Panel x={882+118*p} y={324+81*p} w={444} h={122} tone="cold" rotate={-4+9*p}>
+      {label(30,76,'先审核',{size:40,fill:CYAN})}
+      {label(416,72,'期限未明',{size:26,fill:ORANGE,anchor:'end',opacity:q})}
+    </Panel>
+    <Panel x={704} y={268-58*p} w={549} h={192} tone="warm" rotate={-2}>
+      {label(39,56,'对外承诺',{size:26,fill:'#e9b2a2'})}
+      {label(36,141,'随时可提',{size:74,fill:PALE,weight:700})}
+      <path d="M40 166 H507" stroke="#ed9d95" strokeOpacity=".5"/>
+    </Panel>
+    {p>.1 && <g opacity={p}>{simpleStroke('M1262 368v35H1399',ORANGE,2,.7)}<Dot x={1400} y={405} color={ORANGE} active/></g>}
+    {label(1381,592,'谁来解释？',{size:31,fill:ORANGE,anchor:'end',opacity:q})}
+  </g>;
+}
+
+function Authority({p,q}){
+  return <g>
+    <ellipse cx="1094" cy="608" rx="375" ry="46" fill="url(#shadow)"/>
+    {['规则','凭证','质疑'].map((text,i)=>{
+      const y=214+i*145, finish=y+50+(359-y-50)*p;
+      return <g key={text}>
+        <Panel x={718} y={y} w={215} h={101} tone={i===2?'warm':'cold'}>{label(33,65,text,{size:35})}</Panel>
+        {simpleStroke('M934 '+(y+51)+' C1084 '+(y+51)+' 1104 '+finish+' 1200 '+finish,i===2?ORANGE:CYAN,2.6,.78)}
+        <Dot x={1004+49*p} y={y+51+(finish-y-51)*.4} active={q>.25} color={i===2?ORANGE:CYAN} radius={4}/>
+      </g>;
+    })}
+    <Panel x={1201} y={263} w={251} h={222} tone="warm" rotate={3}>
+      <path d="M34 31H217V157H34Z" fill="#170e20" stroke="#e3a081" strokeOpacity=".77"/>
+      <path d={'M44 40H'+(207-86*p)+'V148H44Z'} fill="url(#warmPlate)" stroke="#e79280" strokeOpacity=".55"/>
+      <path d={'M'+(184-86*p)+' 94h12'} stroke={ORANGE} strokeWidth="3"/>
+      {label(125,196,'同一扇门',{size:31,anchor:'middle',opacity:.45+.55*q})}
+    </Panel>
+  </g>;
+}
+
+function Time({p,q}){
+  return <g>
+    <ellipse cx="1088" cy="617" rx="372" ry="75" fill="url(#shadow)"/>
+    <path d="M703 563H1451 L1389 634H760Z" fill="url(#plate)" stroke="#617384" strokeOpacity=".55"/>
+    <path d="M730 579H1422 M757 603H1402" stroke="#b7b6c5" opacity=".22"/>
+    {['早期到账','期限延长','退出变贵'].map((text,i)=>{
+      const rise=i===0?16:Math.max(.12,p)*(i*80+31);
+      const x=758+i*222;
+      return <g key={text}>
+        <path d={'M'+(x+19)+' 564v'+(-rise-31)+'h145v'+(rise+31)+'z'} fill={i===0?'#304946':'#553041'} stroke={i===0?CYAN:ORANGE} opacity=".56"/>
+        <Panel x={x} y={482-rise} w={184} h={62} tone={i===0?'cold':'warm'} rotate={-2}>
+          {label(92,41,text,{size:25,anchor:'middle',fill:i===0?CYAN:PALE})}
+        </Panel>
+      </g>;
+    })}
+    {label(1415,273-20*q,'现在离开，会更亏吗？',{size:34,fill:ORANGE,anchor:'end',opacity:q})}
+    {p>.1 && simpleStroke('M850 463L1040 425L1282 '+(378-70*p),ORANGE,2,p*.62)}
+  </g>;
+}
+
+function Exit({p,q}){
+  const gate=421*q+57*p;
+  return <g>
+    <path d="M727 593L1113 526L1518 599L1243 658Z" fill="url(#plate)" stroke="#74868d" strokeOpacity=".56"/>
+    <path d="M757 600L1144 537L1458 599L1215 638Z" fill="#246c65" opacity=".42"/>
+    {simpleStroke('M789 605L1143 548L1337 584',CYAN,3,.92)}
+    <Panel x={795} y={240} w={296} h={105} tone="paper" rotate={-7}>
+      {label(30,66,'允许退出',{size:40,fill:INK})}
+    </Panel>
+    <path d="M1136 301 L1415 357 V585 L1136 524Z M1164 344 V500L1389 551V391Z" fill="url(#warmPlate)" fillRule="evenodd" stroke="#df9386" strokeWidth="2" opacity=".92"/>
+    <path d={'M'+(1388-gate*.44)+' '+(393-gate*.084)+' L1390 395V547L'+(1388-gate*.44)+' '+(546-gate*.104)+'Z'} fill="#302336" stroke="#df9386"/>
+    <path d={'M'+(1384-gate*.40)+' '+(462-gate*.075)+'l20 4'} stroke={ORANGE} strokeWidth="3"/>
+    {['等待恢复','等待审批','等待对方'].map((text,i)=><g key={text} transform={'translate('+(742+i*131)+' '+(439+i*40)+')'} opacity={smooth(p,i*.16,.52)}>
+      <rect width="140" height="43" rx="5" fill="#271c29" stroke={ORANGE} strokeOpacity=".56"/>
+      {label(70,28,text,{size:21,anchor:'middle',fill:ORANGE})}
+    </g>)}
+    <Dot x={1220} y={565} active={q>.35} color={q>.3?ORANGE:CYAN}/>
+  </g>;
+}
+
+function Transfer({p,q}){
+  return <g>
+    <ellipse cx="1119" cy="609" rx="388" ry="54" fill="url(#shadow)"/>
+    {['办公场所','真实合同','早期到账'].map((text,i)=><Panel key={text} x={718+i*31+83*p} y={210+i*106} w={249} h={84} rotate={-6+i*2} opacity={1-.33*p} tone={i===1?'paper':'cold'}>
+      {label(24,54,text,{size:28,fill:i===1?INK:PALE})}
+    </Panel>)}
+    {simpleStroke('M978 388H1115L1171 317H1417',CYAN,2.8,p)}
+    {simpleStroke('M978 388H1115L1171 493H1417',ORANGE,3.5,q)}
+    <Dot x={1115} y={388} active={q>.25} color={ORANGE}/>
+    <Panel x={1191} y={224} w={283} h={91} opacity={.44+.56*p}>{label(32,56,'信息与解释权',{size:31,fill:CYAN})}</Panel>
+    <Panel x={1191} y={502} w={283} h={91} tone="warm" opacity={.43+.57*q}>{label(36,57,'失败的风险',{size:33,fill:ORANGE})}</Panel>
+  </g>;
+}
+
+function Rupture({frame,p,q,r}){
+  return <g>
+    <Membrane frame={frame} bloom={q} focus={p} size={.72} x={1014} y={124}/>
+    <path d="M649 553H1481L1445 616H675Z" fill="url(#plate)" stroke="#b98781" strokeOpacity=".54"/>
+    {simpleStroke('M691 569H1437',DIM,1.5)}
+    {['结构成立','问题暴露','事后命名'].map((text,i)=>{
+      const val=[p,q,r][i], x=781+i*278, color=i===0?CYAN:ORANGE;
+      return <g key={text} opacity={.4+.6*val}>
+        <Dot x={x} y={569} active={val>.45} color={color}/>
+        {label(x,658,text,{size:30,anchor:'middle',fill:val>.4?color:PALE})}
+      </g>;
+    })}
+  </g>;
+}
+
+function Constraints({p,q}){
+  return <g>
+    <ellipse cx="1077" cy="617" rx="352" ry="65" fill="url(#shadow)"/>
+    <Panel x={695} y={222} w={486} h={158} tone="warm" rotate={-5} opacity={1-.42*p}>
+      {label(36,70,'「放心等通知」',{size:42})}
+      <path d="M41 113H401" stroke="#d59a95" strokeDasharray="12 11" opacity=".6"/>
+    </Panel>
+    <Panel x={927} y={368-40*q} w={495} h={252} tone="cold" rotate={3}>
+      {['负责人','明确期限','可查的凭证'].map((text,i)=>{
+        const y=54+i*69;
+        return <g key={text}><Dot x={38} y={y-10} active={p>.25+i*.10}/>{label(65,y,text,{size:32,fill:PALE})}
+          <path d={'M65 '+(y+18)+'H442'} stroke={CYAN} strokeOpacity={.33+.19*q}/></g>;
+      })}
+    </Panel>
+  </g>;
+}
+
+function Questions({frame,scene}){
+  const checks = ['信息充分吗？','能独立核实吗？','能自由退出吗？','失败由谁承担风险？'];
+  return <g>
+    <ellipse cx="1100" cy="638" rx="365" ry="70" fill="url(#shadow)"/>
+    <Panel x={684} y={183} w={751} h={450} tone="cold" rotate={-1.5} opacity={.45+.55*smooth(frame,scene.from,28)}>
+      {checks.map((text,i)=>{
+        const k=smooth(frame,scene.cues[i+1].start,13), y=83+i*96, tone=i===3?ORANGE:CYAN;
+        return <g key={text} opacity={.28+.72*k}>
+          <Dot x={65} y={y-12} active={k>.55} color={tone}/>
+          {label(107,y,text,{size:42,fill:i===3?ORANGE:PALE})}
+          {i<3 && <path d={'M106 '+(y+33)+'H685'} stroke="#94bec1" opacity=".38"/>}
+        </g>;
+      })}
+    </Panel>
+  </g>;
+}
+
+function Art({scene,frame}){
+  const cue=(i, n=32, offset=0)=>smooth(frame,(scene.cues[i]?.start ?? scene.from)+offset,n);
+  const p=cue(1), q=cue(2), r=cue(3);
+  switch(scene.slug){
+    case 'opening': return <Membrane frame={frame} bloom={cue(2,38,14)} focus={cue(1,34)} x={765} y={142} size={1.07}/>;
+    case 'choice': return <Choice p={p} q={q}/>;
+    case 'information': return <Information frame={frame} p={p} q={q}/>;
+    case 'language': return <Language p={p} q={q}/>;
+    case 'authority': return <Authority p={p} q={q}/>;
+    case 'time': return <Time p={p} q={q}/>;
+    case 'exit': return <Exit p={p} q={q}/>;
+    case 'transfer': return <Transfer p={p} q={q}/>;
+    case 'rupture': return <Rupture frame={frame} p={p} q={q} r={r}/>;
+    case 'constraints': return <Constraints p={p} q={q}/>;
+    case 'questions': return <Questions frame={frame} scene={scene}/>;
+    default: return null;
+  }
+}
+
+function Film({timeline}){
+  const frame=useCurrentFrame();
+  const scene=timeline.scenes.find(s=>frame<s.to) || timeline.scenes.at(-1);
+  const cue=scene.cues.find(c=>frame>=c.start && frame<c.end);
+  const fade=scene.slug==='opening'?1:smooth(frame,scene.from-3,19);
+  const sceneLength=scene.to-scene.from;
+  const drift=interpolate(frame-scene.from,[0,sceneLength],[0,10]);
+  return <AbsoluteFill style={{background:INK}}>
+    <svg role="img" viewBox="0 0 1600 900" style={{width:'100%',height:'100%',fontFamily:FONT}}>
+      <Defs/>
+      <Background frame={frame}/>
+      <Header scene={scene} frame={frame}/>
+      <g opacity={fade} transform={'translate('+(-drift)+' '+(3*Math.sin(frame*.014))+')'}><Art scene={scene} frame={frame}/></g>
+      {cue && <g>
+        <rect x="116" y={cue.rows.length>1?746:770} width="1368" height={cue.rows.length>1?101:75} rx="10" fill="#0b0e19" opacity=".90" stroke="#a9a6ba" strokeOpacity=".18"/>
+        {cue.rows.map((row,i)=> <React.Fragment key={row}>{label(800,(cue.rows.length>1?787:818)+i*41,row,{size:31,weight:550,anchor:'middle'})}</React.Fragment>)}
+      </g>}
+      {timeline.scenes.map((item,i)=>{
+        const span=1439/timeline.scenes.length, x=78+i*span;
+        return <path key={item.slug} d={'M'+x+' 861h'+(span-6)} stroke={item.slug===scene.slug?ORANGE:frame>=item.to?'#b8796b':'#49434f'} strokeWidth={item.slug===scene.slug?3:1.5}/>;
+      })}
+    </svg>
+  </AbsoluteFill>;
+}
+const root=()=><Composition id="PoresToRupture" component={Film} width={1920} height={1080} fps={24} durationInFrames={1}
+  calculateMetadata={({props})=>({fps:props.timeline.fps,durationInFrames:props.timeline.frames})}/>;
+registerRoot(root);
+
