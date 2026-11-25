@@ -1,0 +1,40 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/cubic-settle",
+  "kind": "algorithm",
+  "name": "三次减速落位",
+  "version": "1.0.0",
+  "source": { "origin": "导演台测试样例", "license": "项目自制" },
+  "triggers": ["减速落位"],
+  "level": "atom",
+  "semantic": {
+    "observation": "进度先快后慢，在时长终点达到 1。",
+    "principle": "三次减速曲线趋近终点时速度趋近零。",
+    "intent": "让对象安稳落位。",
+    "variations": ["在相同曲线下比较不同落位时长。"]
+  },
+  "parameters": [
+    {
+      "name": "settle_duration",
+      "type": "number",
+      "unit": "秒",
+      "range": [0.12, 0.4],
+      "default": 0.2,
+      "meaning": "曲线从起点走到终点所用的时间。",
+      "increase_effect": "相同距离所需时间更长，落位更舒缓。",
+      "decrease_effect": "相同距离所需时间更短，反馈更快。",
+      "risk": "时长过短时，尾段减速难以辨认。"
+    }
+  ],
+  "evidence": [
+    {
+      "role": "reference",
+      "kind": "file",
+      "ref": "curve.txt",
+      "locator": "第 2 行，归一化进度公式",
+      "note": "给出了时长与实际进度的映射。"
+    }
+  ],
+  "constraint": "preferred",
+  "preferred_for": ["feature-demo"]
+}

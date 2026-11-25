@@ -1,0 +1,24 @@
+{
+  "schema": "director-unit/v1",
+  "id": "templates/review-focus",
+  "kind": "template",
+  "name": "定位后落位提示",
+  "version": "1.0.0",
+  "source": { "origin": "导演台测试样例", "license": "项目自制" },
+  "triggers": ["减速落位"],
+  "level": "combo",
+  "semantic": {
+    "observation": "进度定位后，当前对象边缘出现提示并减速落位。",
+    "principle": "定位与提示依次出现，建立时间点与对象的联系。",
+    "intent": "使审阅者辨认刚选中的位置和对象。",
+    "variations": ["分别以边缘高亮和下划线试验提示。"]
+  },
+  "parameters": [],
+  "evidence": [],
+  "constraint": "optional",
+  "preferred_for": ["feature-demo"],
+  "relations": {
+    "uses": ["algorithms/cubic-settle@1.0.0"],
+    "compatible": ["algorithms/cubic-settle"]
+  }
+}
