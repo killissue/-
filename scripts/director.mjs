@@ -80,7 +80,7 @@ try {
       result = {
         commit: catalog.commit, total: matches.length,
         results: matches.slice(0, 12).map(({ id, title, kind, summary, author }) => ({ id, title, kind: resourceKinds[kind], summary, author })),
-        more: "默认显示前 12 项，且不含归档条目；按 resources --id <资源ID> 仍可读取归档。",
+        more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。",
         catalog: openMotionCatalogPath,
         local_catalog: localDesignCatalogPath,
       };

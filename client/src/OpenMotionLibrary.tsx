@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  findOpenMotionResources, getResourceLayer, isArchivedOpenMotionResource, localDesignCatalogPath, openMotionBrief, openMotionCatalogPath, resourceKinds, resourceLayers,
+  findOpenMotionResources, getResourceLayer, localDesignCatalogPath, openMotionBrief, openMotionCatalogPath, resourceKinds, resourceLayers,
   type MotionCatalog, type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/openmotion-resources.mjs";
 import { api } from "./api";
@@ -49,7 +49,6 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
           <span className="motion-resource-title">{entry.title}</span>
           <span className="motion-resource-meta motion-resource-attributes">
             <span className="motion-resource-layer-tag">{resourceKinds[entry.kind]}</span>
-            {isArchivedOpenMotionResource(entry) ? <span>已归档</span> : null}
             {entry.author ? <span>{entry.author}</span> : null}
             {entry.duration ? <span>{durationFormat.format(entry.duration)} 秒</span> : null}
           </span>
@@ -114,7 +113,6 @@ export default function OpenMotionLibrary() {
   const [query, setQuery] = useState(requested);
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [adding, setAdding] = useState(false);
   const catalog = useQuery({
     queryKey: ["design-resource-catalog"],
@@ -133,10 +131,8 @@ export default function OpenMotionLibrary() {
     },
   });
   const entries = catalog.data?.resources ?? [];
-  const visibleEntries = findOpenMotionResources(entries, "", "", includeArchived);
-  const results = findOpenMotionResources(entries, query, kind, includeArchived);
-  const archivedCount = entries.filter(isArchivedOpenMotionResource).length;
-  const count = (type: ResourceKind) => visibleEntries.filter(entry => entry.kind === type).length;
+  const results = findOpenMotionResources(entries, query, kind);
+  const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
   const pages = Math.ceil(results.length / pageSize);
   const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";
 
@@ -172,16 +168,12 @@ export default function OpenMotionLibrary() {
       <div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>
         <select id={typeId} value={kind} onChange={event => { setKind(event.target.value as ResourceKind | ""); setPage(0); }}>
-          <option value="">全部资源（{visibleEntries.length}）</option>
+          <option value="">全部资源（{entries.length}）</option>
           {(Object.keys(resourceKinds) as ResourceKind[]).map(type => (
             <option key={type} value={type}>{resourceKinds[type]}（{count(type)}）</option>
           ))}
         </select>
       </div>
-      {archivedCount > 0 ? <div className="motion-resource-field">
-        <label className="motion-resource-archive-toggle"><input type="checkbox" checked={includeArchived}
-          onChange={event => { setIncludeArchived(event.target.checked); setPage(0); }} /> 包含已归档（{archivedCount}）</label>
-      </div> : null}
     </search>
     {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
       <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>

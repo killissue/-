@@ -19,6 +19,7 @@ CATALOG = "library/templates/catalog"
 REMIX = "library/skills/openmotion-design-remix"
 BRAND_KITS = "library/brand-kits"
 PRODUCT_STORY = "packages/motion-package/examples/product-story"
+EXCLUDED_IDS = ROOT / "scripts" / "openmotion-excluded-ids.json"
 
 
 def text(value):
@@ -269,8 +270,15 @@ def design_resources(repo):
     return resources
 
 
+def filter_resources(candidates):
+    # 编辑选择只保留排除 ID，不保留被移除的条目副本；刷新上游不会重新引入。
+    excluded_ids = set(json.loads(EXCLUDED_IDS.read_text(encoding="utf-8")))
+    return [entry for entry in candidates if entry["id"] not in excluded_ids]
+
+
 def build(repo):
     candidates = native_templates(repo) + catalog_resources(repo) + library_recipes(repo) + design_resources(repo)
+    candidates = filter_resources(candidates)
     rank = {"local": 0, "editable": 1, "reference": 2, "recipe": 3, "design": 4}
     resources = sorted(candidates, key=lambda item: rank[item["kind"]])
     if len({item["id"] for item in resources}) != len(resources):
