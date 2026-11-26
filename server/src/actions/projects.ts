@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { scriptStyleSchema } from "../../../shared/script-styles";
 import { DESIGN_SYSTEMS, findDesignSystem } from "../design-systems";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
@@ -36,6 +37,7 @@ export const projectActions = {
       name: z.string(),
       goal: z.string(),
       script: z.string(),
+      script_style: scriptStyleSchema.optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -50,20 +52,23 @@ export const projectActions = {
         async () => {
           if (!args.name.trim()) throw new Error("项目名称不能为空");
           const db = ctx.db<typeof schema>();
-          const [p] = await db
-            .insert(schema.projects)
-            .values({ name: args.name, goal: args.goal })
-            .returning({ id: schema.projects.id });
-          if (!p) throw new Error("createProject: insert returned no rows");
-          await db.insert(schema.projectVersions).values({
-            projectId: p.id,
-            versionNo: 1,
-            script: args.script,
-            changeReason: "初始版本",
-            sourceVersionNo: null,
+          const project = db.transaction(tx => {
+            const row = tx.insert(schema.projects)
+              .values({ name: args.name, goal: args.goal, scriptStyle: args.script_style })
+              .returning({ id: schema.projects.id })
+              .get();
+            if (!row) throw new Error("createProject: insert returned no rows");
+            tx.insert(schema.projectVersions).values({
+              projectId: row.id,
+              versionNo: 1,
+              script: args.script,
+              changeReason: "初始版本",
+              sourceVersionNo: null,
+            }).run();
+            return row;
           });
           ctx.invalidateQueries();
-          return { id: p.id };
+          return project;
         },
         (r) => ({
           targetId: r.id,

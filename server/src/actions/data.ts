@@ -7,6 +7,7 @@ import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
 import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../../shared/preferences";
 import { filmTypeSchema } from "../../../shared/film-types";
+import { scriptStyleSchema } from "../../../shared/script-styles";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
 import { findDesignSystem } from "../design-systems";
@@ -94,6 +95,7 @@ export const dataActions = {
           formats: parseFormats(p.formatsJson),
           design_system_id: p.designSystemId,
           film_type: p.filmType,
+          ...(p.scriptStyle ? { script_style: p.scriptStyle } : {}),
           created_at: p.createdAt.toISOString(),
           updated_at: p.updatedAt.toISOString(),
         })),
@@ -379,6 +381,7 @@ export const dataActions = {
               : "",
             // 项目类型：旧导出没有此字段、或类型不认识时为空
             filmType: filmTypeSchema.safeParse(p["film_type"]).success ? str(p, "film_type") : "",
+            scriptStyle: scriptStyleSchema.safeParse(p["script_style"]).data ?? "",
           }),
         );
       }

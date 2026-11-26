@@ -11,13 +11,13 @@ export const PRIMARY_MODULES = [
 ] as const;
 export type ModuleKey = (typeof PRIMARY_MODULES)[number]["key"];
 export const PRIMARY_NAVIGATION = [
-  { key: "runs", label: "工作台", modules: ["overview", "runs"], sub: "审片与 AI 执行" },
   { key: "projects", label: "项目", modules: ["projects", "plan", "design", "capabilities", "systems", "lessons"], sub: "创作与资料" },
+  { key: "runs", label: "工作台", modules: ["runs"], sub: "预览与标注" },
   { key: "settings", label: "设置", modules: ["settings"], sub: "偏好与维护" },
 ] as const;
 
-export function ModuleNavigation({ items, active, onSelect, label, runId }: { items: readonly { key: ModuleKey; label: string }[]; active: ModuleKey; onSelect: (key: ModuleKey) => void; label: string; runId?: number | null }) {
-  return <nav className="module-view-navigation" aria-label={label}>{items.map(item => <a key={item.key} href={`?module=${item.key}${runId && (item.key === "runs" || item.key === "overview") ? `&run=${runId}` : ""}`} aria-current={item.key === active ? "page" : undefined} onClick={event => {
+export function ModuleNavigation({ items, active, onSelect, label }: { items: readonly { key: ModuleKey; label: string }[]; active: ModuleKey; onSelect: (key: ModuleKey) => void; label: string }) {
+  return <nav className="module-view-navigation" aria-label={label}>{items.map(item => <a key={item.key} href={`?module=${item.key}`} aria-current={item.key === active ? "page" : undefined} onClick={event => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); onSelect(item.key);
   }}>{item.label}</a>)}</nav>;

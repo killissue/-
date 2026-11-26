@@ -1,13 +1,18 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
+import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
 import { Badge, Chip, ColorSwatch, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, SectionTitle, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 
 export const ProjectTextEditor = lazy(() => import("../ProjectTextEditor"));
+const SCRIPT_STYLE_OPTIONS = [
+  { id: "", label: "不指定", description: "" },
+  ...SCRIPT_STYLE_PRESETS,
+] as const;
 
 // 设计系统选择器：内置只读索引（158 套），点选即存；官方组置顶带「官方」标记，底座组紧随带「底座」标记
 export function DsBadge({ badge }: { badge: string }) {
@@ -218,6 +223,7 @@ export function ProjectDetail({
   if (detail.isPending) return <p style={{ color: "var(--dim)" }}>加载中…</p>;
   if (!project) return <EmptyNote>项目不存在或已被删除。</EmptyNote>;
   const suggestions: Suggestion[] = detail.data?.suggestions ?? [];
+  const scriptStyle = findScriptStyle(project.script_style ?? "");
 
   return (
     <div>
@@ -229,6 +235,12 @@ export function ProjectDetail({
         {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}
       </div>
 
+      {scriptStyle ? (
+        <p className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+          <span className="font-semibold">文稿风格 · {scriptStyle.label}</span>
+          <span style={{ color: "var(--dim)" }}>{scriptStyle.description}</span>
+        </p>
+      ) : null}
       <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
         <ProjectTextEditor key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} />
       </Suspense>
@@ -392,16 +404,19 @@ export function ProjectsModule({
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [script, setScript] = useState("");
+  const [scriptStyleId, setScriptStyleId] = useState<ScriptStyleId>("");
+  const scriptStyleFieldId = useId();
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
   const create = useMutation({
     mutationFn: async () =>
-      await api.createProject({ name: name.trim(), goal, script }),
+      await api.createProject({ name: name.trim(), goal, script, script_style: scriptStyleId }),
     onSuccess: (r) => {
       setShowNew(false);
       setName("");
       setGoal("");
       setScript("");
+      setScriptStyleId("");
       invalidate();
       setOpenId(r.id);
     },
@@ -441,14 +456,23 @@ export function ProjectsModule({
       </SectionTitle>
 
       {showNew ? (
-        <div
+        <form
+          method="post"
           className="mb-6 rounded-lg border p-4"
           style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!create.isPending) create.mutate();
+          }}
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="项目名称（必填）">
               <TextInput
                 aria-label="新项目名称"
+                name="name"
+                required
+                pattern={".*\\S.*"}
+                title="项目名称至少包含一个非空白字符"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -456,15 +480,51 @@ export function ProjectsModule({
             <Field label="创作目标">
               <TextInput
                 aria-label="新项目创作目标"
+                name="goal"
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
               />
             </Field>
           </div>
+          <fieldset className="mt-3">
+            <legend className="mb-1 text-sm" style={{ color: "var(--dim)" }}>文稿风格（可选）</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {SCRIPT_STYLE_OPTIONS.map((style) => {
+                const id = `${scriptStyleFieldId}-${style.id || "none"}`;
+                const labelId = `${id}-label`;
+                const descriptionId = `${id}-description`;
+                return (
+                  <div key={style.id} className="relative rounded-md border" style={{
+                    background: "var(--surface2)",
+                    borderColor: scriptStyleId === style.id ? "var(--accent)" : "var(--border)",
+                  }}>
+                    <input
+                      id={id}
+                      className="absolute left-3 top-4 accent-[var(--accent)]"
+                      type="radio"
+                      name="script_style"
+                      value={style.id}
+                      checked={scriptStyleId === style.id}
+                      aria-labelledby={labelId}
+                      aria-describedby={style.description ? descriptionId : undefined}
+                      onChange={() => setScriptStyleId(style.id)}
+                    />
+                    <label htmlFor={id} className="flex min-h-12 cursor-pointer flex-col justify-center py-2 pl-9 pr-3">
+                      <span id={labelId} className="text-sm font-medium">{style.label}</span>
+                      {style.description ? <span id={descriptionId} className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
+                        {style.description}
+                      </span> : null}
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
           <div className="mt-3">
             <Field label="原文案（将成为 v1）">
               <TextArea
                 aria-label="新项目原文案"
+                name="script"
                 rows={6}
                 value={script}
                 onChange={(e) => setScript(e.target.value)}
@@ -472,14 +532,14 @@ export function ProjectsModule({
             </Field>
           </div>
           <div className="mt-3">
-            <PrimaryButton
-              disabled={!name.trim() || create.isPending}
-              onClick={() => create.mutate()}
-            >
-              创建项目
-            </PrimaryButton>
+            <button type="submit" className="app-button is-primary" disabled={create.isPending}>
+              {create.isPending ? "正在创建…" : "创建项目"}
+            </button>
+            {create.isError ? <p role="alert" className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
+              创建失败：{create.error.message}
+            </p> : null}
           </div>
-        </div>
+        </form>
       ) : null}
 
       {list.isPending ? (

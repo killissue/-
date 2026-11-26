@@ -61,6 +61,89 @@ try {
   });
   const step = async (name, run) => { await run(); checked.push(name); };
 
+  await step("默认项目入口、导航顺序与文稿风格", async () => {
+    const navigation = page.getByRole("navigation", { name: "导演台模块" });
+    for (const width of [1560, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await page.goto(base, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "创作项目", exact: true }).waitFor();
+      await page.waitForURL(/module=projects/);
+      if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
+      await navigation.locator(".app-nav-item").first().waitFor();
+      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["项目", "工作台", "设置"]);
+    }
+
+    const newProject = page.getByRole("button", { name: /新建项目/ });
+    const createProject = page.getByRole("button", { name: "创建项目", exact: true });
+    await newProject.click();
+    await page.getByRole("textbox", { name: "新项目名称" }).fill("文稿风格验证");
+    const original = "为什么会下雨？\n原文先按自己的构思写。";
+    const script = page.getByRole("textbox", { name: "新项目原文案" });
+    await script.fill(original);
+    const styles = page.getByRole("group", { name: "文稿风格（可选）" });
+    const noStyle = styles.getByRole("radio", { name: "不指定", exact: true });
+    const questionLed = styles.getByRole("radio", { name: "问题驱动科普", exact: true });
+    assert.equal(await noStyle.isChecked(), true);
+    await noStyle.press("ArrowRight");
+    assert.equal(await questionLed.isChecked(), true);
+    assert.equal(await script.inputValue(), original);
+    await createProject.click();
+    await page.waitForURL(/project=\d+/);
+    const styledId = Number(new URL(page.url()).searchParams.get("project"));
+    await page.reload();
+    await page.getByText("文稿风格 · 问题驱动科普", { exact: true }).waitFor();
+
+    const styled = await call("getProject", { id: styledId });
+    assert.equal(styled.project.script_style, "question-led");
+    assert.equal(styled.versions[0].version_no, 1);
+    assert.equal(styled.versions[0].script, original);
+    const pack = JSON.parse((await call("buildTaskPack", { project_id: styledId })).json);
+    assert.equal(pack.project.script_style.label, "问题驱动科普");
+    assert.ok(pack.project.script_style.description);
+
+    await page.getByRole("button", { name: /全部项目/ }).click();
+    await newProject.click();
+    assert.equal(await noStyle.isChecked(), true);
+    await page.getByRole("textbox", { name: "新项目名称" }).fill("无预设文稿验证");
+    await createProject.click();
+    await page.waitForURL(/project=\d+/);
+    const plainId = Number(new URL(page.url()).searchParams.get("project"));
+    const plain = await call("getProject", { id: plainId });
+    assert.equal(plain.project.script_style, undefined);
+    assert.equal(plain.versions[0].version_no, 1);
+    await page.setViewportSize({ width: 1560, height: 1100 });
+  });
+
+  await step("导演台图标打开进度，工作台直达预览", async () => {
+    const navigation = page.getByRole("navigation", { name: "导演台模块" });
+    const progress = navigation.getByRole("link", { name: "导演台 · AI 执行进度", exact: true });
+    const workbench = navigation.getByRole("button", { name: /^工作台/ });
+    const runUrl = (module) => (url) => url.searchParams.get("module") === module &&
+      url.searchParams.get("run") === String(runId) && !url.searchParams.has("section");
+    for (const width of [1560, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
+      if (width === 390) assert.equal(await workbench.isVisible(), false);
+      await progress.waitFor();
+      assert.equal(await progress.getAttribute("href"), `?module=overview&run=${runId}`);
+      if (width === 1560) await progress.press("Enter");
+      else await progress.click();
+      await page.waitForURL(runUrl("overview"));
+      await page.getByRole("heading", { name: "AI 工作流程", exact: true }).waitFor();
+      assert.equal(await progress.getAttribute("aria-current"), "page");
+      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"]').count(), 0);
+
+      if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
+      await workbench.click();
+      await page.waitForURL(runUrl("runs"));
+      await page.locator(`#run-card-${runId}`).waitFor();
+      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "工作台");
+      assert.equal(await progress.getAttribute("aria-current"), null);
+      assert.equal(await page.getByRole("navigation", { name: "工作台视图" }).count(), 0);
+    }
+    await page.setViewportSize({ width: 1560, height: 1100 });
+  });
+
   await step("资源目录紧凑工具栏", async () => {
     for (const width of [1560, 390]) {
       await page.setViewportSize({ width, height: 1100 });

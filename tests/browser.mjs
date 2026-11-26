@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const base = "http://127.0.0.1:18735";
+const base = process.env.DIRECTOR_URL || "http://127.0.0.1:18735";
 const output = resolve("work/director-browser-check");
 mkdirSync(output, { recursive: true });
 const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -74,7 +74,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
   await page.getByRole("button",{name:"导航",exact:true}).click();
   await nav.getByRole("button", { name: /^工作台/ }).click();
-  await page.getByRole("navigation",{name:"工作台视图"}).getByRole("link",{name:"AI 执行进度",exact:true}).click();
+  await nav.getByRole("link",{name:"导演台 · AI 执行进度",exact:true}).click();
   await page.waitForTimeout(250);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `手机总览横向溢出 ${overflow}px`);

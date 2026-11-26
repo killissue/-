@@ -1,6 +1,7 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
 import { type Ctx } from "../../../../runtime/actions";
+import { findScriptStyle } from "../../../../shared/script-styles";
 import { readDesignContracts } from "../../design-space";
 import { findDesignSystem } from "../../design-systems";
 import { findGuide } from "../../guides";
@@ -163,6 +164,7 @@ export async function buildPackObject(
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
   const caps = await db.select().from(schema.capabilities);
   const ds = p.designSystemId ? findDesignSystem(p.designSystemId) : undefined;
+  const scriptStyle = findScriptStyle(p.scriptStyle);
   const receipts = await receiptsSummary(ctx, projectId);
   // 经验自动带入：项目目标与场景计划匹配 triggers（候选不带入）。
   const lessonRows = await db.select().from(schema.lessons);
@@ -260,6 +262,7 @@ export async function buildPackObject(
       goal: p.goal,
       // 项目类型：只在设置过时出现，没设类型的项目任务包与以前一致
       ...(p.filmType ? { film_type: p.filmType } : {}),
+      ...(scriptStyle ? { script_style: scriptStyle } : {}),
       version: latest?.versionNo ?? null,
       script: latest?.script ?? "",
     },

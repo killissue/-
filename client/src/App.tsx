@@ -152,10 +152,11 @@ export function App() {
     if (studioTool && dialog && !dialog.open) dialog.showModal();
     if (!studioTool && dialog?.open) dialog.close();
   }, [studioTool]);
+  const progressHref = `?module=overview${selectedRunId ? `&run=${selectedRunId}` : ""}`;
   const navigateModule = (key: ModuleKey) => {
     if (key === "runs") openExecution("review");
     else if (key === "settings") openSettings("general");
-    else { const next = `?module=${key}${key === "overview" && selectedRunId ? `&run=${selectedRunId}` : ""}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
+    else { const next = key === "overview" ? progressHref : `?module=${key}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
     setMobileMenu(false);
     requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
   };
@@ -170,9 +171,20 @@ export function App() {
           className="app-navigation"
         >
           <div className="app-brand">
-            <p className="font-display text-xl font-black tracking-wide">
+            <a
+              className="app-brand-link font-display font-black tracking-wide"
+              href={progressHref}
+              aria-label="导演台 · AI 执行进度"
+              aria-current={module === "overview" ? "page" : undefined}
+              title="AI 执行进度"
+              onClick={event => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                navigateModule("overview");
+              }}
+            >
               导演台
-            </p>
+            </a>
             <p className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>CODEX · LOCAL</p>
             <button type="button" className="app-menu-toggle" aria-expanded={mobileMenu} aria-controls="app-module-menu" onClick={() => setMobileMenu((value) => !value)}>{mobileMenu ? "收起导航" : "导航"}</button>
           </div>
@@ -203,10 +215,9 @@ export function App() {
         </nav>
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
-          {module === "overview" || module === "runs" ? <header className="workbench-topbar">
-            <ModuleNavigation label="工作台视图" items={[{ key: "runs", label: "预览与标注" }, { key: "overview", label: "AI 执行进度" }]} active={module} runId={selectedRunId} onSelect={navigateModule} />
-            {module === "runs" ? <div className="workbench-actions" ref={setWorkbenchActions} /> : null}
-          </header> : null}
+          {module === "overview" || module === "runs" ? (
+            <div className="workbench-topbar workbench-actions" ref={setWorkbenchActions} hidden={module !== "runs"} />
+          ) : null}
           {(["projects", "plan", "design", "capabilities", "systems", "lessons"] as ModuleKey[]).includes(module) ? <ModuleNavigation label="项目子选项" items={[{key:"projects",label:"创作项目"},{key:"plan",label:"视觉规划"},{key:"design",label:"设计空间"},{key:"capabilities",label:"能力与资料"},{key:"systems",label:"设计系统"},{key:"lessons",label:"经验沉淀"}]} active={module} onSelect={navigateModule} /> : null}
           {module === "overview" ? (
             <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => { setOpenProjectId(id); navigateModule("projects"); }} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />

@@ -20,7 +20,10 @@ test("OpenMotion 目录只收录随库提供的三个本地包，不再返回旧
 });
 
 test("两张练习卡可用常用词检索并能打开随仓库提供的指南", () => {
-  for (const [query, id] of [["缓动", "fold-mark-settle-ab"], ["字幕 切点", "subtitle-shot-cut-check"]]) {
+  for (const [query, id] of [
+    ["缓动", "fold-mark-settle-ab"],
+    ["字幕 切点", "subtitle-shot-cut-check"],
+  ] as const) {
     const card = findOpenMotionResources(entries, query).find(entry => entry.id === id)!;
     expect(card.origin).toBe("local-design");
     expect(card.guide).toBe(`/guides/design-assets/${id}/guide.md`);

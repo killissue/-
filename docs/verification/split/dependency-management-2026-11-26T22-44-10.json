@@ -1,0 +1,37 @@
+﻿{
+    "label":  "dependency-management",
+    "at":  "2026-11-26T22:45:13.5196927+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  19.3
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  28.9
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  6.6
+                  },
+                  {
+                      "name":  "ui",
+                      "exit":  0,
+                      "seconds":  8.5
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2112167,
+                 "css_bytes":  132718,
+                 "entry_js_bytes":  632889,
+                 "files":  16
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  268
+                    },
+    "log":  "C:\\Users\\17796\\Documents\\Codex\\2026-11-26\\https-github-com-killissue-https-github\\work\\killissue-project\\docs\\verification\\split\\dependency-management-2026-11-26T22-44-10.log"
+}

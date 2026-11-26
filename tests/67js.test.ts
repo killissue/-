@@ -19,7 +19,7 @@ function verifiedFixture() {
   put(resolve(directory, "node_modules/67js/package.json"), JSON.stringify({ version: "0.19.0" }));
   put(resolve(directory, "node_modules/67js/bin/67js-mcp.mjs"), "engine fixture");
   const config = resolve(directory, "config.json");
-  put(config, JSON.stringify({ schemaVersion: 1, packageVersion: "0.19.0", backend: "cpu", browser }));
+  put(config, JSON.stringify({ schemaVersion: 1, packageVersion: "0.19.0", backend: "cpu", memory: 256, browser }));
   const ffmpeg = resolve(directory, "ffmpeg.exe");
   const ffprobe = resolve(directory, "ffprobe.exe");
   put(ffmpeg, "ffmpeg fixture"); put(ffprobe, "ffprobe fixture");
@@ -31,7 +31,7 @@ function verifiedFixture() {
   const manifest = "deliverables/check/manifest.json";
   put(resolve(root, manifest), JSON.stringify({ version: "0.19.0", backend: "cpu", checks: { preview: true, review: true, render: true, videoDecoded: true }, artifacts }));
   put(resolve(directory, "verified.json"), JSON.stringify({ schemaVersion: 1, version: "0.19.0", backend: "cpu", config_sha256: hash(readFileSync(config)), verified_at: "2026-11-16T16:00:00.000Z", manifest, manifest_sha256: hash(readFileSync(resolve(root, manifest))), ffmpeg, ffprobe }));
-  return { root, directory, config, manifest, artifacts, browser };
+  return { root, directory, config, manifest, artifacts, browser, ffmpeg, ffprobe };
 }
 
 test("67js health requires verified local dependencies and unchanged evidence", () => {
@@ -84,9 +84,19 @@ test("67js recipe lookup rejects cross-project IDs before opening an engine", as
 });
 
 test("67js jobs are isolated between CLI and persistent MCP launches", () => {
-  const cli = runtimeOptions(appRoot);
-  const other = runtimeOptions(appRoot);
-  const mcp = runtimeOptions(appRoot, "mcp");
+  const fixture = verifiedFixture();
+  for (const [name, value] of [
+    ["ffmpeg-static", fixture.ffmpeg],
+    ["ffprobe-static", { path: fixture.ffprobe }],
+  ] as const) {
+    const pkg = resolve(fixture.directory, "node_modules", name);
+    put(resolve(pkg, "package.json"), JSON.stringify({ main: "index.cjs" }));
+    put(resolve(pkg, "index.cjs"), `module.exports = ${JSON.stringify(value)};`);
+  }
+  const cli = runtimeOptions(fixture.root);
+  const other = runtimeOptions(fixture.root);
+  const mcp = runtimeOptions(fixture.root, "mcp");
+  expect(cli).toMatchObject({ ffmpeg: fixture.ffmpeg, ffprobe: fixture.ffprobe });
   expect(cli.jobs).not.toBe(other.jobs);
   expect(cli.jobs).not.toBe(mcp.jobs);
   expect(mcp.jobs).toContain("mcp-");

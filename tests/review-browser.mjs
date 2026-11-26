@@ -9,9 +9,11 @@ const fixture = mkdtempSync(resolve(root, "work/review-browser-"));
 const media = resolve(fixture, "media"); mkdirSync(media);
 copyFileSync("library/试跑证据/trial/look-hero.png", resolve(media, "preview.png"));
 copyFileSync("library/试跑证据/trial/render-hero4.png", resolve(media, "revised.png"));
-const base = "http://127.0.0.1:18736";
+const port = process.env.DIRECTOR_REVIEW_TEST_PORT || "18736";
+const base = `http://127.0.0.1:${port}`;
+const data = resolve(fixture, "data");
 let logs = "";
-const service = spawn(resolve(root, "node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], { cwd:root, windowsHide:true, env:{ ...process.env, DIRECTOR_PORT:"18736", DIRECTOR_DATA_DIR:resolve(fixture,"data"), DIRECTOR_DELIVERABLES_DIR:media }, stdio:["ignore","pipe","pipe"] });
+const service = spawn(resolve(root, "node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], { cwd:root, windowsHide:true, env:{ ...process.env, DIRECTOR_PORT:port, DIRECTOR_DATA_DIR:data, DIRECTOR_DELIVERABLES_DIR:media }, stdio:["ignore","pipe","pipe"] });
 service.stdout.on("data", (chunk) => { logs += chunk; });
 service.stderr.on("data", (chunk) => { logs += chunk; });
 async function waitFor(check, label, timeout=15000) {
@@ -28,7 +30,10 @@ async function call(action,args={},ok=true) {
 }
 let browser;
 try {
-  await waitFor(async()=>{const response=await fetch(base+"/api/health");return response.ok;},"test service");
+  await waitFor(async()=>{
+    const response=await fetch(base+"/api/health");
+    return response.ok && (await response.json()).database===resolve(data,"app.db");
+  },"test service");
   browser=await chromium.launch({channel:"msedge",headless:true});
   const context=await browser.newContext({viewport:{width:1560,height:1100}});
   const page=await context.newPage();
@@ -63,12 +68,12 @@ try {
   assert.equal(Number(await frameInput.inputValue()),before+1);
   const retainedFrame=await frameInput.inputValue();
   const retainedAsset=await review.getByRole("combobox",{name:"执行单2预览产物"}).inputValue();
-  const workbenchNav=page.getByRole("navigation",{name:"工作台视图"});
-  await workbenchNav.getByRole("link",{name:"AI 执行进度",exact:true}).click();
+  const navigation=page.getByRole("navigation",{name:"导演台模块"});
+  await navigation.getByRole("link",{name:"导演台 · AI 执行进度",exact:true}).click();
   assert.equal(new URL(page.url()).searchParams.get("run"),"2");
   assert.equal(await page.getByRole("combobox",{name:"当前AI进度执行单"}).inputValue(),"2");
   assert.equal(await review.isVisible(),false);
-  await workbenchNav.getByRole("link",{name:"预览与标注",exact:true}).click();
+  await navigation.getByRole("button",{name:/^工作台/}).click();
   assert.equal(await frameInput.inputValue(),retainedFrame);
   assert.equal(await review.getByRole("combobox",{name:"执行单2预览产物"}).inputValue(),retainedAsset);
   assert.equal(await review.locator(".review-header button").count(),0);

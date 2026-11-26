@@ -53,8 +53,29 @@ node scripts/director.mjs resources --query "素材或工具"
 - 视频、静帧和其他交付文件在 `deliverables/`。迁移整套应用时先停止服务，一并保留 `data/`、`deliverables/`、`library/` 和 `handover/`。数据库中的文件引用需要对应文件。空库启动时可恢复原交接导出。
 - 服务只监听本机回环地址，未配置开机启动。服务错误详见 `data/server-error.log`，操作日志在「设置 → 日志」。
 
+### 依赖管理
+
+在工程根目录双击 **依赖管理.cmd** 检查所有依赖，也可在 PowerShell 中按范围检查或安装。
+
 ```powershell
-npm.cmd ci
+.\依赖管理.cmd -Scope Core
+.\依赖管理.cmd -Install
+.\依赖管理.cmd -Install -Scope All
+```
+
+`-Install` 默认只补齐主应用依赖。`-Scope Music` 同时处理共享媒体工具，`-Scope Experiments` 同时处理主应用和共享媒体工具。检查会列出各组的绝对路径、可见的系统工具以及路径或版本问题，并在选定范围存在缺项时返回退出码 1。
+
+| 范围 | 安装位置 | 依赖 |
+| --- | --- | --- |
+| `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun |
+| `Media` | `integrations/67js/node_modules/` | 67js、共享的 FFmpeg 和 FFprobe |
+| `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
+| `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
+
+npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
+
+```powershell
+.\依赖管理.cmd -Install -Scope Core
 npm.cmd run typecheck
 npm.cmd test
 npm.cmd run build

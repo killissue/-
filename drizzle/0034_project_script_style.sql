@@ -1,0 +1,1 @@
+ALTER TABLE projects ADD COLUMN script_style TEXT NOT NULL DEFAULT '';

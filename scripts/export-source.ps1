@@ -2,7 +2,7 @@
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\export-source.ps1 [-Name director-desk] [-WithData] [-SkipInstall]
 #   -WithData     also copy data\ (business database, collection media). Default: no data; the copy starts
 #                 with a fresh database that imports handover\02-*.json on first start.
-#   -SkipInstall  do not run npm ci in the copy.
+#   -SkipInstall  do not install the core dependencies in the copy.
 param([string]$Name = 'director-desk', [switch]$WithData, [switch]$SkipInstall)
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $PSScriptRoot
@@ -40,9 +40,9 @@ Write-Host "Copied $files files, $mb MB" -ForegroundColor Green
 
 Set-Location $dst
 if (-not $SkipInstall) {
-  Write-Host 'Installing dependencies (npm ci)...'
-  npm.cmd ci
-  if ($LASTEXITCODE -ne 0) { Write-Host 'npm ci failed; run it again later in the new folder.' -ForegroundColor Yellow }
+  Write-Host 'Installing core dependencies...'
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dst 'scripts\dependencies.ps1') -Install -Scope Core
+  if ($LASTEXITCODE -ne 0) { Write-Host 'Core dependency installation failed in the new folder.' -ForegroundColor Yellow }
 }
 
 if (Get-Command git -ErrorAction SilentlyContinue) {

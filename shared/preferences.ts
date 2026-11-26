@@ -25,7 +25,7 @@ export type Preferences = z.infer<typeof preferencesSchema>;
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
   density: "comfortable",
-  start_page: "runs",
+  start_page: "projects",
   review_muted: true,
   review_rate: 1,
   show_markers: true,

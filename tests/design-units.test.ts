@@ -39,9 +39,11 @@ test("units can be filtered by system and kind, and unknown ids are rejected", a
   expect((await list({ system_id: "stripe" })).total).toBe(0);
   await expect(app.call("listDesignUnits", { system_id: "no-such-system" })).rejects.toThrow("不存在");
   await expect(app.call("getDesignUnit", { id: "guides/no-such-guide" })).rejects.toThrow("不存在");
+  const algorithms = await list({ kind: "algorithm", system_id: "core", limit: 200 });
+  expect(algorithms.units.map(unit => unit.id)).toContain("algorithms/music-beats");
+  for (const unit of algorithms.units) expect(unit).toMatchObject({ kind: "algorithm", system_id: "core" });
   const recipes = await list({ kind: "recipe", system_id: "core", limit: 200 });
-  expect(recipes.total).toBeGreaterThan(0);
-  for (const unit of recipes.units) expect(unit.id.startsWith("recipes/openmotion.")).toBe(true);
+  expect(recipes.units.filter(unit => unit.origin === "catalog" && unit.id.startsWith("recipes/openmotion."))).toEqual([]);
   const manifest = (await app.call("getDesignUnit", { id: "algorithms/music-beats" })).data as { unit: Summary & { body: { runtime?: { entry?: string } } } };
   expect(manifest.unit).toMatchObject({ origin: "manifest", system_id: "core", kind: "algorithm" });
   expect(manifest.unit.body.runtime?.entry).toBe("integrations/librosa/analyze.py");

@@ -4,7 +4,7 @@
 
 ## 本机复现
 
-在本目录执行 `npm.cmd ci --ignore-scripts` 安装锁定的可选渲染依赖。从导演台根目录执行以下命令。执行单需有一张 `orbit` 场景卡，冻结计划为 150 帧、30 fps，并按顺序包含 `protocol`、`baseline`、`three`、`assembly`、`review` 目标。首次验证对应历史执行单 #9。使用当前符合条件的执行单编号，每次渲染使用新的交付目录并追加批次。
+在导演台根目录执行 `.\依赖管理.cmd -Install -Scope Experiments` 安装锁定的可选渲染依赖，再执行以下命令。执行单需有一张 `orbit` 场景卡，冻结计划为 150 帧、30 fps，并按顺序包含 `protocol`、`baseline`、`three`、`assembly`、`review` 目标。首次验证对应历史执行单 #9。使用当前符合条件的执行单编号，每次渲染使用新的交付目录并追加批次。
 
 ```text
 node experiments/dual-engine-shot/run-shot.mjs <执行单编号>

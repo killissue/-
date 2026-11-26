@@ -4,7 +4,7 @@ $appRoot = $PSScriptRoot
 $appUrl = 'http://127.0.0.1:18735'
 $dataPath = Join-Path $appRoot 'data'
 $runtimePath = Join-Path $appRoot 'node_modules\bun\bin\bun.exe'
-if (-not (Test-Path -LiteralPath $runtimePath)) { throw 'Runtime missing. Run npm install in this folder first.' }
+if (-not (Test-Path -LiteralPath $runtimePath)) { throw 'Runtime missing. Run scripts/dependencies.ps1 -Install -Scope Core first.' }
 if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'client\dist\index.html'))) { throw 'Build missing. Run npm run build first.' }
 function Test-Director {
   try {
