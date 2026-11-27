@@ -18,7 +18,7 @@ test("motion analysis reports sustained movement and only marks settling after a
     .not.toContain("settle");
 });
 
-test("a design revision freezes its chosen collection analysis without bloating candidate context", async () => {
+test.each([false,true])("a design revision freezes its collection analysis (with evidence: %s)", async withEvidence => {
   const root=resolve(import.meta.dir,".."), directory=mkdtempSync(resolve(tmpdir(),"director-motion-test-"));
   const app=await createApplication(root,directory,false);
   try {
@@ -28,7 +28,9 @@ test("a design revision freezes its chosen collection analysis without bloating 
     const segment_id=design.state.segments[0]!.id;
     const id=randomUUID();
     const analysis:MotionAnalysis={id:randomUUID(),at:new Date().toISOString(),range:{start:0,end:2,region:[0,0,100,100]},
-      frames:48,aspect:16/9,points:[{kind:"peak",frame:25,thumbnail:"iVBORw0KGgoAAA="}]};
+      frames:48,aspect:16/9,points:[{kind:"rebound",frame:25,thumbnail:"iVBORw0KGgoAAA=",
+        ...(withEvidence ? {evidence:{before:{frame:19,thumbnail:"iVBORw0KGgoAAA="},
+          after:{frame:31,thumbnail:"iVBORw0KGgoAAA="},reversal:"unconfirmed"}} : {})}]};
     const {json}=await call<{json:string}>("exportAll",{include_logs:false});
     await call("importAll",{json:JSON.stringify({...JSON.parse(json),collections:[{id,kind:"video",title:"动作参考",tags:[],note:"",
       created_at:analysis.at,source:{project_id,project_name:"原片"},media:{file:"a".repeat(64)+".mp4",bytes:10,run_id:1,
@@ -39,7 +41,7 @@ test("a design revision freezes its chosen collection analysis without bloating 
     const attached=await attach(analysis.id);
     expect(attached.state.segments[0]!.motion_reference?.analysis).toEqual(analysis);
     const current=await call<{json:string}>("getDesignCandidateContext",{project_id,segment_id});
-    expect(JSON.parse(current.json).segment.motion_reference.points).toEqual([{kind:"peak",frame:25}]);
+    expect(JSON.parse(current.json).segment.motion_reference.points).toEqual([withEvidence ? {kind:"rebound",frame:25,evidence_frames:[19,25,31],screen_reversal:"unconfirmed"} : {kind:"rebound",frame:25}]);
     expect(current.json).not.toContain("thumbnail");
     await call("removeCollection",{id});
     const retained=await call<DesignView>("getDesignSpace",{project_id});

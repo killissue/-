@@ -71,7 +71,11 @@ const isFilePreview = (ref: string) => /^deliverables\/(?:[\p{L}\p{N}_-][\p{L}\p
 function motionSummary(reference: MotionReference) {
   const {analysis,...source}=reference;
   return {...source,analysis_id:analysis.id,sample_fps:motionFps,range:analysis.range,frames:analysis.frames,
-    points:analysis.points.map(({kind,frame})=>({kind,frame}))};
+    points:analysis.points.map(({kind,frame,evidence})=>({kind,frame,...(evidence ? {
+      evidence_frames:[evidence.before.frame,frame,evidence.after.frame],
+      ...(evidence.reversal ? {screen_reversal:evidence.reversal} : {}),
+    } : {})})),
+    interpretation:"像素变化候选（非已确认动作）。屏幕位移支持也可能来自运镜，确认前须回看原片。"};
 }
 
 function musicSummary(reference:MusicReference,fps:number) {

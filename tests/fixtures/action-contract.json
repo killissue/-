@@ -206,12 +206,12 @@
     "analyzeCollectionMotion": {
       "description": "52f4b4bb87a49958",
       "request": "4d554305e3e907c6",
-      "response": "1c5f17c4e160bd60"
+      "response": "572145af46288586"
     },
     "applyDesignSpace": {
       "description": "5113d262ab18252a",
       "request": "f5253ccc7583f69a",
-      "response": "920e8ec044d9ea6c"
+      "response": "c352aa70694cfcd9"
     },
     "buildTaskPack": {
       "description": "6c18d3516381abdd",
@@ -396,7 +396,7 @@
     "getCollectionMotion": {
       "description": "c006e800c866c90e",
       "request": "58e750e168096864",
-      "response": "b7844c9267629f56"
+      "response": "1b67f304424a1df4"
     },
     "getComparison": {
       "description": "28383a19726367cf",
@@ -426,7 +426,7 @@
     "getDesignSpace": {
       "description": "2054ce9178ed7a2a",
       "request": "2f136986a4647305",
-      "response": "920e8ec044d9ea6c"
+      "response": "c352aa70694cfcd9"
     },
     "getDesignSystem": {
       "description": "3f89cd16a47148be",
@@ -989,5 +989,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-27T11:37:13.341Z"
+  "recorded_at": "2026-11-27T12:02:20.894Z"
 }

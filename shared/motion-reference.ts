@@ -3,10 +3,10 @@ import { z } from "zod";
 export const motionFps = 24;
 export const motionMaxSeconds = 12;
 export const motionKinds = {
-  onset: "起势",
+  onset: "变化开始候选",
   peak: "变化峰值",
   rebound: "回弹候选",
-  settle: "趋稳",
+  settle: "变化减弱候选",
 } as const;
 export const motionRegion = z.tuple([
   z.number().min(0).max(95), z.number().min(0).max(95),
@@ -18,10 +18,19 @@ export const motionRange = z.object({
   region: motionRegion,
 }).refine(({ start, end }) => end - start >= 0.5 && end - start <= motionMaxSeconds + 0.00001,
   "请选择 0.5–12 秒的片段");
+const evidenceFrame = z.object({
+  frame: z.number().int().nonnegative(),
+  thumbnail: z.string().max(10_000).regex(/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/),
+});
 export const motionPoint = z.object({
   kind: z.enum(["onset", "peak", "rebound", "settle"]),
   frame: z.number().int().nonnegative(),
   thumbnail: z.string().max(39_000).regex(/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/),
+  evidence: z.object({
+    before: evidenceFrame,
+    after: evidenceFrame,
+    reversal: z.enum(["supported", "unconfirmed"]).optional(),
+  }).optional(),
 });
 export const motionResultFields = z.object({
   id: z.uuid(),
@@ -33,7 +42,9 @@ export const motionResultFields = z.object({
 });
 export const motionAnalysisSchema = motionResultFields.refine(result =>
   new Set(result.points.map(point => point.kind)).size === result.points.length &&
-  result.points.every((point, i) => point.frame < result.frames && (!i || point.frame >= result.points[i - 1]!.frame)),
+  result.points.every((point, i) => point.frame < result.frames && (!i || point.frame >= result.points[i - 1]!.frame) &&
+    (!point.evidence || (point.evidence.before.frame <= point.frame && point.evidence.after.frame >= point.frame &&
+      point.evidence.after.frame < result.frames && (!point.evidence.reversal || point.kind === "rebound")))),
 "动作标记超出片段或顺序无效");
 export const targetStartFrame = z.number().int().nonnegative().max(1_000_000);
 export const motionReferenceSchema = z.object({

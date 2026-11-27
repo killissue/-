@@ -158,7 +158,8 @@ function MotionAnalysisForm({item,duration,aspect,stored}: {
       <h4>拆解结果</h4>
       {analysis?<>
         <p className="motion-subtle">FFmpeg · {analysis.frames} 张取样帧 · 参考视频 {seconds(analysis.range.start)}–{seconds(analysis.range.end)} 秒</p>
-        <MotionMarks analysis={analysis} onLocate={point=>seek(referenceSecond(analysis,point))}/>
+        <MotionMarks analysis={analysis} onLocate={point=>seek(referenceSecond(analysis,point))}
+          onReviewFrame={frame=>seek(referenceSecond(analysis,{frame}))}/>
         {analysis.points.length&&!scan.isPending?<AttachMotion key={analysis.id} item={item} analysis={analysis}/>:null}
       </>:<p className="motion-subtle">完成拆解后在这里查看关键帧。</p>}
     </section>

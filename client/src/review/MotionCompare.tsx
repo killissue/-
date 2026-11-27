@@ -38,14 +38,16 @@ function ComparePlayers({reference,asset,fps,endFrame,seek}: {reference: MotionR
           onLoadedMetadata={()=>move(proposed.current,point?(target(point)-asset.start)/fps:Math.max(0,(reference.target_start_frame-asset.start)/fps))}/>:null}
       </figure>
     </div>
-    <p className="motion-subtle">点动作标记，同时定位参考视频和审片时间轴。</p>
-    <MotionMarks analysis={analysis} available={within} onLocate={marker=>{
+    <p className="motion-subtle">点候选标记，同时定位参考视频和审片时间轴；证据帧只定位参考视频。</p>
+    <MotionMarks analysis={analysis} available={within} {...(file&&!clipFailed ? {
+      onReviewFrame:(frame:number)=>move(original.current,referenceSecond(analysis,{frame})),
+    } : {})} onLocate={marker=>{
       setPoint(marker);
       move(original.current,referenceSecond(analysis,marker));
       move(proposed.current,(target(marker)-asset.start)/fps);
       seek(target(marker));
     }}/>
-    {analysis.points.some(marker=>!within(marker))?<p className="motion-subtle">灰色标记超出当前素材范围。可换到覆盖该帧的批次。</p>:null}
+    {analysis.points.some(marker=>!within(marker))?<p className="motion-subtle">超出当前交付范围的标记只能查看参考。可换到覆盖该帧的批次。</p>:null}
     {point?<p className="motion-subtle" role="status">已定位 {motionKinds[point.kind]} · 成片第 {target(point)} 帧</p>:null}
   </>;
 }

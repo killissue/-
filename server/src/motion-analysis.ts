@@ -66,15 +66,56 @@ export function locateMotionPoints(activity: number[], displacement: number[]): 
   return points.sort((a,b) => a.frame - b.frame);
 }
 
-function thumbnail(frame: Buffer) {
+type Box = {left:number;top:number;right:number;bottom:number};
+type Point = {x:number;y:number;count:number};
+// Deliberately limited to one compact subject on a stable, nearly uniform background.
+function subjectCenter(frame: Buffer, box: Box, background: number[]): Point | null {
+  const {left,top,right,bottom}=box;
+  if (right-left<8 || bottom-top<8) return null;
+  let border=0, matching=0, count=0, x=0,y=0,minX=right,minY=bottom,maxX=left,maxY=top;
+  for(let row=top;row<bottom;row++) for(let col=left;col<right;col++) {
+    const offset=(row*width+col)*3;
+    const d=Math.max(Math.abs(background[0]!-frame[offset]!),Math.abs(background[1]!-frame[offset+1]!),
+      Math.abs(background[2]!-frame[offset+2]!));
+    if(row===top||row===bottom-1||col===left||col===right-1) {
+      border++; if(d<19) matching++; else if(d>35) return null;
+    } else if(d>35) {
+      count++; x+=col; y+=row;
+      minX=Math.min(minX,col); maxX=Math.max(maxX,col); minY=Math.min(minY,row); maxY=Math.max(maxY,row);
+    }
+  }
+  const fill=count/((maxX-minX+1)*(maxY-minY+1));
+  return matching>=border*.9 && count>=12 && fill>=.55 ? {x:x/count,y:y/count,count} : null;
+}
+
+export function supportsScreenReversal(before: Buffer, center: Buffer, after: Buffer, box: Box) {
+  const corner=(box.top*width+box.left)*3;
+  const background=[before[corner]!,before[corner+1]!,before[corner+2]!];
+  const a=subjectCenter(before,box,background), b=subjectCenter(center,box,background), c=subjectCenter(after,box,background);
+  if(!a||!b||!c||Math.max(a.count,b.count,c.count)>1.3*Math.min(a.count,b.count,c.count)) return false;
+  const dx=b.x-a.x,dy=b.y-a.y,ex=c.x-b.x,ey=c.y-b.y;
+  const first=Math.hypot(dx,dy), second=Math.hypot(ex,ey);
+  return first>=1.5 && second>=1.5 && dx*ex+dy*ey<=-.75*first*second;
+}
+
+function halfFrame(frame: Buffer) {
+  const out=Buffer.alloc(width*height*3/4);
+  for(let y=0;y<height/2;y++) for(let x=0;x<width/2;x++) for(let c=0;c<3;c++) {
+    const at=((2*y)*width+2*x)*3+c;
+    out[(y*(width/2)+x)*3+c]=Math.round((frame[at]!+frame[at+3]!+frame[at+width*3]!+frame[at+width*3+3]!)/4);
+  }
+  return out;
+}
+
+export function motionThumbnail(frame: Buffer, w=width, h=height) {
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
+  header.writeUInt32BE(w);
+  header.writeUInt32BE(h, 4);
   header[8] = 8;
   header[9] = 2;
-  const scanlines = Buffer.alloc(height * (width * 3 + 1));
-  for (let y = 0; y < height; y++) {
-    frame.copy(scanlines, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
+  const scanlines = Buffer.alloc(h * (w * 3 + 1));
+  for (let y = 0; y < h; y++) {
+    frame.copy(scanlines, y * (w * 3 + 1) + 1, y * w * 3, (y + 1) * w * 3);
   }
   const chunk = (name: string, data: Buffer) => {
     const payload = Buffer.concat([Buffer.from(name, "ascii"), data]);
@@ -123,6 +164,13 @@ export async function analyzeMotionVideo(root: string, file: string, range: Moti
     activity.push(change / pixels);
     displacement.push(fromStart / pixels);
   }
-  const points = locateMotionPoints(activity, displacement).map(point => ({...point, thumbnail:thumbnail(frameAt(point.frame))}));
+  const points = locateMotionPoints(activity, displacement).map(point => {
+    const before=Math.max(0,point.frame-6), after=Math.min(frames-1,point.frame+6);
+    const still=(frame:number)=>({frame,thumbnail:motionThumbnail(halfFrame(frameAt(frame)),width/2,height/2)});
+    const reversal=point.kind==="rebound"
+      ? supportsScreenReversal(frameAt(before),frameAt(point.frame),frameAt(after),{left,top,right,bottom})?"supported" as const:"unconfirmed" as const
+      : undefined;
+    return {...point,thumbnail:motionThumbnail(frameAt(point.frame)),evidence:{before:still(before),after:still(after),reversal}};
+  });
   return motionAnalysisSchema.parse({id:randomUUID(), at:new Date().toISOString(), range, aspect, frames, points});
 }
