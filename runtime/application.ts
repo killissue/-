@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Actions } from "../server/src/actions";
 import type { ActionDefinition, Ctx, LocalDatabase } from "./actions";
-import { openDatabase, openReadConnection, findImportFile } from "./database";
+import { openDatabase, openReadConnection } from "./database";
 import * as schema from "../server/src/schema";
 import type { z } from "zod";
 import { materialColorIntegration } from "../shared/local-capabilities";
@@ -135,10 +135,8 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
 
   const projectCount = (database.raw.query("SELECT count(*) AS n FROM projects").get() as { n: number }).n;
   if (restore && projectCount === 0 && !existsSync(restoredMarker)) {
-    const importFile = findImportFile(resolve(root, "handover"));
-    if (importFile) await call("importAll", { json: readFileSync(importFile, "utf8") });
-    else await call("seedPresets", {});
-    writeFileSync(restoredMarker, JSON.stringify({ initialized_at: new Date().toISOString(), imported_from: importFile ?? "presets" }, null, 2));
+    await call("seedPresets", {});
+    writeFileSync(restoredMarker, JSON.stringify({ initialized_at: new Date().toISOString(), imported_from: "presets" }, null, 2));
   }
   if (restore && !reconciledAlready()) await reconcileLocalCapabilities();
 

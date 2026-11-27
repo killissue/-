@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
+import { openHistoricalFixture } from "./fixtures/historical-backup";
 
 type App = Awaited<ReturnType<typeof createApplication>>;
 type Cause = { unit_id: string | null; system_id: string | null; unit_version: string | null; unit_content_hash: string | null };
@@ -24,7 +25,7 @@ const read = async (id: number, on: App = app) =>
 const unit = async () => ((await app.call("getDesignUnit", { id: unitId, system_id: "core" })).data as { unit: Unit }).unit;
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/review-v2-")));
+  app = await openHistoricalFixture(root, mkdtempSync(resolve(root, "work/review-v2-")));
   slug = (app.raw.query("SELECT slug FROM capabilities ORDER BY id LIMIT 1").get() as { slug: string }).slug;
   unitId = `tools/capability.${slug.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "")}`;
 });

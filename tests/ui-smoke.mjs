@@ -183,7 +183,9 @@ try {
     await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("项目类型").first().waitFor();
     await page.getByText(/推荐结构：/).first().waitFor();
-    await page.getByText(/设计系统栈（多套叠加）/).first().waitFor();
+    await page.getByText(/设计系统（可叠加）/).first().waitFor();
+    await page.getByRole("combobox", { name: "加入设计系统" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "清空设计系统选择" }).count(), 0);
   });
   await step("视觉规划的连贯与节奏", async () => {
     await page.goto(`${base}/?module=plan`, { waitUntil: "domcontentloaded" });

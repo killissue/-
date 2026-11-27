@@ -37,12 +37,6 @@ export function openDatabase(dataDirectory: string, migrationDirectory: string) 
   return { raw, db, databasePath };
 }
 
-export function findImportFile(handoverDirectory: string): string | undefined {
-  if (!existsSync(handoverDirectory)) return undefined;
-  const file = readdirSync(handoverDirectory).find((f) => f.startsWith("02-") && f.endsWith(".json"));
-  return file ? resolve(handoverDirectory, file) : undefined;
-}
-
 // 只读连接：供只读动作绕开写入队列使用。query_only 让任何写入都直接失败（SQLITE_READONLY），
 // 调用方据此改走写入队列，避免误列入白名单的动作在队列外写库。WAL 模式下读到的是最近一次提交的快照。
 export function openReadConnection(databasePath: string) {

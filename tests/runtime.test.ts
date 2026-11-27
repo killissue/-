@@ -2,15 +2,29 @@ import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
-import { findImportFile } from "../runtime/database";
 import { isSameOrigin } from "../runtime/security";
 import * as schema from "../server/src/schema";
 
 const root = resolve(import.meta.dir, "..");
 const fixture = mkdtempSync(resolve(root, "work/director-tests-"));
 let app: Awaited<ReturnType<typeof createApplication>>;
-beforeAll(async () => { app = await createApplication(root, fixture); });
-afterAll(() => { app.raw.close(); });
+const historicalBackup = () => readFileSync(resolve(root, "handover/02-导演台全量导出.json"), "utf8");
+beforeAll(async () => {
+  app = await createApplication(root, fixture, false);
+  await app.call("importAll", { json: historicalBackup() });
+});
+afterAll(() => { app.reader.raw.close(); app.raw.close(); });
+
+test("fresh startup seeds presets without importing the historical handover backup", async () => {
+  const directory = mkdtempSync(resolve(root, "work/explicit-handover-"));
+  const fresh = await createApplication(root, directory);
+  try {
+    expect(fresh.raw.query("SELECT count(*) AS n FROM runs").get()).toEqual({ n: 0 });
+    expect(JSON.parse(readFileSync(resolve(directory, "initialized.json"), "utf8")).imported_from).toBe("presets");
+  } finally {
+    fresh.reader.raw.close(); fresh.raw.close();
+  }
+});
 
 test("restores relational data and all migrations", async () => {
   const migrations = readdirSync(resolve(root, "drizzle")).filter(name => /^\d+.*\.sql$/.test(name)).length;
@@ -24,7 +38,7 @@ test("restores relational data and all migrations", async () => {
 });
 
 test("keeps historical project and run creation dates", () => {
-  const backup = JSON.parse(readFileSync(findImportFile(resolve(root, "handover"))!, "utf8"));
+  const backup = JSON.parse(historicalBackup());
   for (const table of ["projects", "runs", "annotations", "recipes3d"] as const) {
     for (const original of backup[table]) {
       const saved = app.raw.query(`SELECT created_at FROM ${table} WHERE id=?`).get(original.id) as {created_at: number};

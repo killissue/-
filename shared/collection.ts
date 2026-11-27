@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sketchAspectSchema, sketchShapeSchema } from "./design-sketch";
 import { motionAnalysisSchema } from "./motion-reference";
+import { mediaFormat } from "./media";
 
 export const collectionId = z.uuid();
 export const collectionKind = z.enum(["video", "image", "shapes"]);
@@ -37,8 +38,7 @@ export type CollectionView = z.infer<typeof collectionEntryView>;
 export type CollectionFields = z.infer<typeof collectionFields>;
 
 export function mediaCollectionFormat(ref:string) {
-  const extension = /\.(mp4|webm|ogv|mov|m4v|png|jpe?g|webp|avif|gif)$/i.exec(ref)?.[1]?.toLowerCase();
-  if (!extension) return undefined;
-  return {extension:extension==="jpeg" ? "jpg" : extension,
-    kind:/^(mp4|webm|ogv|mov|m4v)$/.test(extension) ? "video" as const : "image" as const};
+  const format = mediaFormat(ref);
+  if (!format?.collection) return undefined;
+  return { extension: format.collection, kind: format.kind };
 }

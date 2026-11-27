@@ -104,9 +104,13 @@ test("saving a stack freezes its resolution into new runs, and unit changes show
   expect(check.layers).toEqual([]);
 });
 
-test("design systems used by a stack cannot be deleted, and the single-select action resets the stack", async () => {
+test("design systems in use cannot be deleted, and legacy single-select preserves the saved stack", async () => {
   const brand = (await app.call("getDesignSystem", { id: "brand" })).data as { manifest_hash: string };
   await expect(app.call("deleteDesignSystem", { id: "brand", expected_hash: brand.manifest_hash })).rejects.toThrow("设计系统栈");
+  await app.call("setProjectDesignSystem", { id: projectId, design_system_id: "stripe" });
+  await expect(app.call("setProjectDesignSystem", { id: projectId, design_system_id: "airbnb" })).rejects.toThrow("已启用设计系统栈");
+  expect((await app.call("getProjectDesignStack", { project_id: projectId })).data).toMatchObject({ stored: true, version: 1 });
+  await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 1, stack: null });
   await app.call("setProjectDesignSystem", { id: projectId, design_system_id: "airbnb" });
   const reset = (await app.call("getProjectDesignStack", { project_id: projectId })).data as { stored: boolean; stack: { entries: { system_id: string }[] } };
   expect(reset.stored).toBe(false);

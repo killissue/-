@@ -1,3 +1,4 @@
+import { mediaFormat } from "../../shared/media";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -66,7 +67,7 @@ function readableBatches(raw: string) {
   catch { return []; }
 }
 
-const isFilePreview = (ref: string) => /^deliverables\/(?:[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\/)*[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.(?:mp4|webm|png|jpg|jpeg|webp)$/iu.test(ref);
+const isFilePreview = (ref: string) => mediaFormat(ref)?.preview === true && /^deliverables\/(?:[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\/)*[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/iu.test(ref);
 
 function motionSummary(reference: MotionReference) {
   const {analysis,...source}=reference;
@@ -291,7 +292,7 @@ export const designActions = {
             const [run] = await database.select().from(schema.runs).where(and(eq(schema.runs.id, preview.run_id), eq(schema.runs.projectId, args.project_id)));
             const batch = run && readableBatches(run.batchesJson).find(batch => batch.id === preview.batch_id);
             if (!isFilePreview(preview.ref) || !batch || !batch.outputs.some(item => item.ref === preview.ref)) throw new Error("预览必须来自本项目的有效批次");
-            if (visual?.stills.some(still => !/\.(?:png|jpg|jpeg|webp)$/i.test(still.ref) || !isFilePreview(still.ref) || !batch.outputs.some(item => item.ref === still.ref))) {
+            if (visual?.stills.some(still => mediaFormat(still.ref)?.kind !== "image" || !isFilePreview(still.ref) || !batch.outputs.some(item => item.ref === still.ref))) {
               throw new Error("关键帧必须是同一预览批次中的静帧");
             }
           }

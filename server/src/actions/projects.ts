@@ -6,7 +6,7 @@ import { scriptStyleSchema } from "../../../shared/script-styles";
 import { DESIGN_SYSTEMS, findDesignSystem } from "../design-systems";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
-import { audited, diffSummary, truncVal } from "./lib/audit";
+import { audited, BusinessError, diffSummary, truncVal } from "./lib/audit";
 import { okResponse } from "./lib/parse";
 import { appendProjectVersion, BADGE_LABEL, designSystemOut, guideOut, projectOut, projectOutSchema, projectSummary, recommendGuideList, versionOutSchema } from "./lib/project";
 import { annotationBlocking, runPurpose } from "./lib/run";
@@ -215,7 +215,7 @@ export const projectActions = {
 
   setProjectDesignSystem: defineAction({
     description:
-      "给项目选择一套设计系统（designSystemId，须为设计系统库索引中的 id），或传空字符串清空选择；任务包将按此真实引用契约文件。项目保存过设计系统栈时，这一操作会删除栈、回到单选（要叠加多套请用 setProjectDesignStack）。",
+      "给项目选择一套设计系统（designSystemId，须为设计系统库索引中的 id），或传空字符串清空选择；任务包将按此真实引用契约文件。项目已启用设计系统栈时，只允许重复保存当前兼容值；请用 setProjectDesignStack 修改栈。",
     request: z.object({
       id: z.number().int().positive(),
       design_system_id: z.string(),
@@ -242,14 +242,19 @@ export const projectActions = {
             .from(schema.projects)
             .where(eq(schema.projects.id, args.id))
             .limit(1);
+          const [stack] = await db.select({ projectId: schema.projectDesignStacks.projectId })
+            .from(schema.projectDesignStacks).where(eq(schema.projectDesignStacks.projectId, args.id)).limit(1);
+          if (stack) {
+            if (dsId === old?.designSystemId) return { ok: true };
+            throw new BusinessError("项目已启用设计系统栈，请在栈中修改设计系统");
+          }
           await db
             .update(schema.projects)
             .set({ designSystemId: dsId, updatedAt: new Date() })
             .where(eq(schema.projects.id, args.id));
-          const removed = await db.delete(schema.projectDesignStacks).where(eq(schema.projectDesignStacks.projectId, args.id)).returning({ id: schema.projectDesignStacks.projectId });
           const labelOf = (id: string) =>
             id === "" ? "（未选择）" : (findDesignSystem(id)?.name ?? id);
-          detail = `设计系统：${labelOf(old?.designSystemId ?? "")} → ${labelOf(dsId)}${removed.length ? "（已删除设计系统栈）" : ""}`;
+          detail = `设计系统：${labelOf(old?.designSystemId ?? "")} → ${labelOf(dsId)}`;
           ctx.invalidateQueries();
           return { ok: true };
         },

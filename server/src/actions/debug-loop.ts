@@ -38,7 +38,7 @@ export const debugLoopActions = {
     }),
     async handler(ctx, args) {
       const record = await readChange(ctx, args.id);
-      const manifest = readChangeSnapshot(ctx, args.id);
+      const manifest = readChangeSnapshot(ctx, record);
       const files = compareSnapshot(ctx, manifest);
       const changeKeys = Object.keys(record.change);
       let controls: string[] = [];
@@ -79,7 +79,7 @@ export const debugLoopActions = {
         if (!["planned", "needs_approval", "failed"].includes(record.status)) {
           throw new BusinessError(`受控修改 #${record.id} 当前为 ${record.status}，${record.status === "verified" ? "已通过的修改不能回退，需要撤销请另登记一次受控修改" : "不能回退"}`);
         }
-        const manifest = readChangeSnapshot(ctx, args.id);
+        const manifest = readChangeSnapshot(ctx, record);
         if (manifest.reverted) throw new BusinessError(`受控修改 #${record.id} 已在 ${manifest.reverted.at} 回退过`);
         const at = nextTimestamp(record.updated_at);
         const result = restoreSnapshot(ctx, manifest, args.note, at);
