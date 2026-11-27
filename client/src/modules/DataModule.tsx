@@ -90,7 +90,7 @@ export function DataModule() {
       >
         <h3 className="font-display text-lg font-bold">导入备份</h3>
         <p className="mt-1 text-sm" style={{ color: "var(--danger)" }}>
-          导入会清空当前全部业务数据并按备份重建，请先导出一份现状备份。操作日志不在清空之列：备份中的日志会按时间合并追加到既有日志。
+          导入会按备份重建业务数据，请先导出一份现状备份。本机修改快照不随 JSON 恢复。操作日志不在清空之列：备份中的日志会按时间合并追加到既有日志。
         </p>
         <div className="mt-3">
           <Field label="选择备份文件（.json）">

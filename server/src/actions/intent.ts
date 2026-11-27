@@ -1,6 +1,6 @@
 // 意图内核 P0 动作（docs/后续任务路线图.md 阶段 C）：意图契约与受控修改。
 // 起草、回报由 AI 调用；确认意图契约、批准越界或未验证的修改由用户决定后调用。
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -12,7 +12,7 @@ import {
 } from "../../../shared/intent";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
-import { takeChangeSnapshot } from "./lib/change-snapshot";
+import { localChangeRecordSchema, takeChangeSnapshot, type LocalChangeRecord } from "./lib/change-snapshot";
 
 const positive = z.number().int().positive();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -78,14 +78,14 @@ async function writeIntent(ctx: Ctx, record: IntentRecord, insert = false) {
   else await db.update(schema.intentContracts).set(values).where(eq(schema.intentContracts.id, parsed.id));
 }
 
-export async function readChange(ctx: Ctx, id: number): Promise<ChangeRecord> {
+export async function readChange(ctx: Ctx, id: number): Promise<LocalChangeRecord> {
   const [row] = await ctx.db<typeof schema>().select().from(schema.changeRequests).where(eq(schema.changeRequests.id, id)).limit(1);
   if (!row) throw new BusinessError(`受控修改 #${id} 不存在`);
-  return changeRecordSchema.parse(JSON.parse(row.recordJson));
+  return localChangeRecordSchema.parse(JSON.parse(row.recordJson));
 }
 
-export async function writeChange(ctx: Ctx, record: ChangeRecord, insert = false) {
-  const parsed = changeRecordSchema.parse(record);
+export async function writeChange(ctx: Ctx, record: LocalChangeRecord, insert = false) {
+  const parsed = localChangeRecordSchema.parse(record);
   const values = {
     projectId: parsed.project_id, runId: parsed.run_id, intentId: parsed.intent_id, status: parsed.status,
     updatedAt: parsed.updated_at, recordJson: JSON.stringify(parsed),
@@ -341,14 +341,15 @@ export const intentActions = {
         for (const path of allowedFiles) insideRoot(ctx.paths.root, path);
         const [last] = await db.select({ id: schema.changeRequests.id }).from(schema.changeRequests).orderBy(desc(schema.changeRequests.id)).limit(1);
         const at = nextTimestamp();
-        const record: ChangeRecord = {
+        const record: LocalChangeRecord = {
+          snapshot_key: randomUUID(),
           id: (last?.id ?? 0) + 1, project_id: projectId, run_id: args.run_id ?? null, intent_id: intent?.id ?? null, intent_version: intent?.version ?? null,
           target: args.target, change: args.change, preserve, allowed_files: allowedFiles, verification: unique(args.verification),
           annotation_ids: annotationIds, reason: args.reason, status: "planned", result: null, approval_reasons: [], approval: null,
           created_at: at, updated_at: at,
         };
         // 修改前快照（调试闭环）：供 compareChange 对照、revertChange 回退
-        takeChangeSnapshot(ctx, record.id, allowedFiles, at);
+        takeChangeSnapshot(ctx, record);
         await writeChange(ctx, record, true);
         ctx.invalidateQueries();
         return { id: record.id, preserve, allowed_files: allowedFiles, updated_at: at };

@@ -1,3 +1,4 @@
+import { mediaFormat } from "../../../shared/media";
 export type Scene = {
   id: string;
   title: string;
@@ -138,11 +139,7 @@ export function assetsFor(
   return all.flatMap((batch, batchIndex) =>
     batch.outputs.flatMap((output) => {
       const path = output.ref.split(/[?#]/)[0] ?? "";
-      const type = /\.(mp4|webm|ogv|mov|m4v)$/i.test(path)
-        ? "video"
-        : /\.(png|jpe?g|webp|avif|gif|svg)$/i.test(path)
-          ? "image"
-          : null;
+      const type = mediaFormat(path)?.kind;
       if (!type) return [];
       const spans = batch.covers
         .map((cover) => coverSpan(cover, timeline))

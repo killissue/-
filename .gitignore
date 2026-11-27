@@ -5,6 +5,7 @@ data/*.pid
 data/*.log
 data/*.json
 data/backups/
+data/change-snapshots/
 data/collection-media/
 data/music-media/
 data/67js/

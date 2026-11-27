@@ -1,7 +1,7 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
-import { Badge, Chip, ColorSwatch, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, SectionTitle, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, SectionTitle, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
@@ -13,172 +13,6 @@ const SCRIPT_STYLE_OPTIONS = [
   { id: "", label: "不指定", description: "" },
   ...SCRIPT_STYLE_PRESETS,
 ] as const;
-
-// 设计系统选择器：内置只读索引（158 套），点选即存；官方组置顶带「官方」标记，底座组紧随带「底座」标记
-export function DsBadge({ badge }: { badge: string }) {
-  if (badge === "official") return <Badge tone="accent">官方</Badge>;
-  if (badge === "base") return <Badge tone="ok">底座</Badge>;
-  return null;
-}
-
-export function DesignSystemPicker({
-  projectId,
-  currentId,
-}: {
-  projectId: number;
-  currentId: string;
-}) {
-  const invalidate = useInvalidate();
-  const list = useQuery({
-    queryKey: ["designSystems"],
-    queryFn: () => api.listDesignSystems({ query: "" }),
-  });
-  const systems = list.data?.systems ?? [];
-  const selected = systems.find((s) => s.id === currentId);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [note, setNote] = useState("");
-  const setDs = useMutation({
-    mutationFn: async (dsId: string) =>
-      await api.setProjectDesignSystem({
-        id: projectId,
-        design_system_id: dsId,
-      }),
-    onSuccess: (_r, dsId) => {
-      setOpen(false);
-      setNote(
-        dsId
-          ? "已保存：任务包将按路径引用这套设计系统的契约文件"
-          : "已清空设计系统选择",
-      );
-      invalidate();
-    },
-    onError: (e) => setNote(`保存失败：${String(e)}`),
-  });
-  const q = query.trim().toLowerCase();
-  const filtered = q
-    ? systems.filter((s) =>
-        [
-          s.id,
-          s.name,
-          s.category,
-          s.font,
-          s.source,
-          s.badge === "official" ? "官方" : s.badge === "base" ? "底座" : "",
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(q),
-      )
-    : systems;
-
-  return (
-    <div>
-      <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>
-        设计系统
-        <span className="ml-2 text-xs">
-          设计系统库只读索引（共 158 套：官方 4 套置顶、底座 2 套、OpenDesign 152 套），点选即保存
-        </span>
-      </span>
-      {currentId ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <ColorSwatch color={selected?.color ?? ""} />
-          <span className="font-semibold">
-            {selected?.name ?? currentId}
-          </span>
-          {selected ? <DsBadge badge={selected.badge} /> : null}
-          {selected ? (
-            <span className="text-sm" style={{ color: "var(--dim)" }}>
-              {selected.category}
-              {selected.font ? ` · ${selected.font}` : ""}
-            </span>
-          ) : null}
-          <GhostButton
-            ariaLabel="清空设计系统选择"
-            onClick={() => setDs.mutate("")}
-          >
-            清空选择
-          </GhostButton>
-          <GhostButton onClick={() => setOpen(!open)}>
-            {open ? "收起列表" : "改选"}
-          </GhostButton>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm" style={{ color: "var(--dim)" }}>
-            未选择（任务包不带设计系统引用）
-          </span>
-          <GhostButton onClick={() => setOpen(!open)}>
-            {open ? "收起列表" : "选择设计系统"}
-          </GhostButton>
-        </div>
-      )}
-      {open ? (
-        <div className="mt-3">
-          <TextInput
-            aria-label="搜索设计系统"
-            placeholder="按名称 / 类别 / 字体 / 标记搜索，如 AI、官方、底座、Inter"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <p className="mt-2 text-xs" style={{ color: "var(--dim)" }}>
-            {list.isPending
-              ? "加载索引中…"
-              : `共 ${filtered.length} 套（点选即保存）`}
-          </p>
-          <div
-            className="mt-1 max-h-72 overflow-auto rounded-md border"
-            style={{ borderColor: "var(--border)" }}
-          >
-            {filtered.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={`选择设计系统 ${s.name}`}
-                disabled={setDs.isPending}
-                onClick={() => setDs.mutate(s.id)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left disabled:opacity-40"
-                style={{
-                  background:
-                    s.id === currentId ? "var(--surface2)" : "transparent",
-                  borderBottom: "1px solid var(--border)",
-                }}
-              >
-                <ColorSwatch color={s.color} />
-                <span className="font-medium">{s.name}</span>
-                <DsBadge badge={s.badge} />
-                <span className="text-sm" style={{ color: "var(--dim)" }}>
-                  {s.category}
-                </span>
-                {s.font ? (
-                  <span
-                    className="ml-auto text-sm"
-                    style={{ color: "var(--dim)" }}
-                  >
-                    {s.font}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-            {!list.isPending && filtered.length === 0 ? (
-              <p
-                className="px-3 py-4 text-sm"
-                style={{ color: "var(--dim)" }}
-              >
-                没有匹配的设计系统，换个关键词试试。
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      {note ? (
-        <p className="mt-2 text-sm" style={{ color: "var(--accent)" }}>
-          {note}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 export function ProjectDetail({
   projectId,
@@ -290,10 +124,6 @@ export function ProjectDetail({
           className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
         >
-          <DesignSystemPicker
-            projectId={projectId}
-            currentId={project.design_system_id}
-          />
           <DesignStackPanel projectId={projectId} />
         </div>
         <div

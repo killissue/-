@@ -50,7 +50,7 @@ node scripts/director.mjs resources --query "素材或工具"
 ## 本机维护与恢复
 
 - 业务数据库为 `data/app.db`。运行中用 `node scripts/director.mjs backup` 创建一致性快照，备份在 `data/backups/`。界面的 JSON 导出用于迁移，导入会替换当前业务数据，导入前会自动备份。
-- 视频、静帧和其他交付文件在 `deliverables/`。迁移整套应用时先停止服务，一并保留 `data/`、`deliverables/`、`library/` 和 `handover/`。数据库中的文件引用需要对应文件。空库启动时可恢复原交接导出。
+- 视频、静帧和其他交付文件在 `deliverables/`。迁移整套应用时先停止服务，一并保留 `data/`、`deliverables/`、`library/` 和 `handover/`。数据库中的文件引用需要对应文件。首次启动加载预置数据。需要回看历史交接时，从「设置 → 数据管理」显式导入交接 JSON。受控修改的文件快照保存在本机 `data/change-snapshots/`，不会随 JSON 导入恢复。
 - 服务只监听本机回环地址，未配置开机启动。服务错误详见 `data/server-error.log`，操作日志在「设置 → 日志」。
 
 ### 依赖管理

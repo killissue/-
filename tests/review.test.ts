@@ -2,6 +2,7 @@ import { beforeAll, afterAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
+import { openHistoricalFixture } from "./fixtures/historical-backup";
 import { byteRange } from "../runtime/file-response";
 import {
   addressFrame,
@@ -15,7 +16,7 @@ const root = resolve(import.meta.dir, "..");
 let app: Awaited<ReturnType<typeof createApplication>>;
 let restored: Awaited<ReturnType<typeof createApplication>>;
 beforeAll(async () => {
-  app = await createApplication(
+  app = await openHistoricalFixture(
     root,
     mkdtempSync(resolve(root, "work/review-tests-")),
   );
@@ -123,7 +124,7 @@ test("visual annotations keep media coordinates, discussion, version history and
 });
 
 test("rejects anchors on unrelated files and frames outside the snapshot", async () => {
-  const fixture = await createApplication(
+  const fixture = await openHistoricalFixture(
     root,
     mkdtempSync(resolve(root, "work/review-invalid-")),
   );

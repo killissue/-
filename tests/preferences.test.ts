@@ -7,6 +7,8 @@ const root = resolve(import.meta.dir, "..");
 test("preferences patch only selected fields, survive restart and export/import, and reset without deleting projects", async () => {
   const directory = mkdtempSync(resolve(root, "work/preferences-tests-"));
   let app = await createApplication(root, directory);
+  const seededProjects = app.raw.query("SELECT count(*) AS n FROM projects").get();
+  expect(seededProjects).toEqual({ n: 1 });
   await app.call("updatePreferences", {
     patch: { theme: "dark", review_rate: 0.5, review_muted: false },
   });
@@ -51,13 +53,7 @@ test("preferences patch only selected fields, survive restart and export/import,
       ((await restored.call("getPreferences", {})).data as typeof settings)
         .preferences.theme,
     ).toBe("system");
-    expect(
-      (
-        restored.raw.query("SELECT count(*) AS n FROM projects").get() as {
-          n: number;
-        }
-      ).n,
-    ).toBe(2);
+    expect(restored.raw.query("SELECT count(*) AS n FROM projects").get()).toEqual(seededProjects);
   } finally {
     app.raw.close();
     restored.raw.close();

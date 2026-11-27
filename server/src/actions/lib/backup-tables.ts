@@ -100,7 +100,7 @@ export const BACKUP_RECORD_TABLES: BackupTable[] = [
     remove: db => db.delete(schema.changeRequests),
     insert: (db, records) => db.insert(schema.changeRequests).values(records.map(record => ({
       id: record.id, projectId: record.project_id, runId: record.run_id, intentId: record.intent_id, status: record.status,
-      updatedAt: record.updated_at, recordJson: JSON.stringify(record) }))),
+      updatedAt: record.updated_at, recordJson: JSON.stringify({ ...record, snapshot_key: null }) }))),
   }),
   recordTable({
     // 批注删除时标签随之级联删除；只恢复备份中仍存在的批注的标签

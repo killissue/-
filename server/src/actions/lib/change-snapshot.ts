@@ -1,11 +1,16 @@
 // 受控修改的修改前快照（双模式第二阶段：调试闭环）：登记修改时把允许修改的文件原样保存在
-// data/change-snapshots/<修改 id>/，用于前后对照和回退。快照是本机调试材料，不进全量备份。
+// data/change-snapshots/<修改 id>/<快照标识>/。快照留在本机，不进入 JSON 备份。
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { z } from "zod";
 import { type Ctx } from "../../../../runtime/actions";
 import { BusinessError } from "./audit";
+import { changeRecordSchema } from "../../../../shared/intent";
+
+// 本机快照标识只写入存储记录。JSON 迁移不包含快照文件。
+export const localChangeRecordSchema = changeRecordSchema.extend({ snapshot_key: z.uuid().nullable().optional() });
+export type LocalChangeRecord = z.infer<typeof localChangeRecordSchema>;
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
@@ -18,6 +23,7 @@ export const snapshotFileSchema = z.object({
 });
 export const snapshotManifestSchema = z.object({
   change_id: z.number().int().positive(),
+  snapshot_key: z.uuid().optional(),
   taken_at: z.iso.datetime(),
   files: z.array(snapshotFileSchema),
   reverted: z.object({ at: z.iso.datetime(), note: z.string(), overwritten: z.array(z.string()) }).nullable(),
@@ -25,7 +31,8 @@ export const snapshotManifestSchema = z.object({
 export type SnapshotManifest = z.infer<typeof snapshotManifestSchema>;
 
 const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-const dirOf = (ctx: Ctx, id: number) => resolve(ctx.paths.data, "change-snapshots", String(id));
+const dirOf = (ctx: Ctx, id: number, key?: string) =>
+  resolve(ctx.paths.data, "change-snapshots", String(id), key ?? "");
 
 export function projectFile(root: string, path: string): string {
   const full = resolve(root, path);
@@ -35,16 +42,18 @@ export function projectFile(root: string, path: string): string {
 }
 
 function writeManifest(ctx: Ctx, manifest: SnapshotManifest) {
-  const file = resolve(dirOf(ctx, manifest.change_id), "manifest.json");
+  const file = resolve(dirOf(ctx, manifest.change_id, manifest.snapshot_key), "manifest.json");
   writeFileSync(`${file}.tmp`, JSON.stringify(snapshotManifestSchema.parse(manifest), null, 2) + "\n", "utf8");
   renameSync(`${file}.tmp`, file);
 }
 
-export function takeChangeSnapshot(ctx: Ctx, changeId: number, paths: string[], at: string): SnapshotManifest {
-  const dir = dirOf(ctx, changeId);
+export function takeChangeSnapshot(ctx: Ctx, record: LocalChangeRecord): SnapshotManifest {
+  const { id, snapshot_key, allowed_files, created_at } = record;
+  if (!snapshot_key) throw new BusinessError("本机快照缺少记录标识");
+  const dir = dirOf(ctx, id, snapshot_key);
   mkdirSync(dir, { recursive: true });
   let total = 0;
-  const files = paths.map((path, index) => {
+  const files = allowed_files.map((path, index) => {
     const full = projectFile(ctx.paths.root, path);
     if (!existsSync(full) || !statSync(full).isFile()) return { path, existed: false, sha256: null, size: 0, stored: true };
     const bytes = readFileSync(full);
@@ -52,20 +61,31 @@ export function takeChangeSnapshot(ctx: Ctx, changeId: number, paths: string[], 
     if (stored) { writeFileSync(resolve(dir, `${index}.bin`), bytes); total += bytes.length; }
     return { path, existed: true, sha256: sha256(bytes), size: bytes.length, stored };
   });
-  const manifest: SnapshotManifest = { change_id: changeId, taken_at: at, files, reverted: null };
+  const manifest: SnapshotManifest = { change_id: id, snapshot_key, taken_at: created_at, files, reverted: null };
   writeManifest(ctx, manifest);
   return manifest;
 }
 
-export function readChangeSnapshot(ctx: Ctx, changeId: number): SnapshotManifest {
-  const file = resolve(dirOf(ctx, changeId), "manifest.json");
-  if (!existsSync(file)) throw new BusinessError(`受控修改 #${changeId} 没有修改前快照（在快照功能加入之前登记，或快照已被清理）`);
-  return snapshotManifestSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+export function readChangeSnapshot(ctx: Ctx, record: LocalChangeRecord): SnapshotManifest {
+  const { id, snapshot_key, allowed_files, created_at } = record;
+  if (snapshot_key === null) throw new BusinessError(`受控修改 #${id} 来自 JSON 备份，没有可用的本机文件快照`);
+  const file = resolve(dirOf(ctx, id, snapshot_key), "manifest.json");
+  if (!existsSync(file)) throw new BusinessError(`受控修改 #${id} 没有修改前快照（在快照功能加入之前登记，或快照已被清理）`);
+  const manifest = snapshotManifestSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  if (manifest.change_id !== id || manifest.snapshot_key !== snapshot_key || manifest.taken_at !== created_at ||
+      manifest.files.length !== allowed_files.length || manifest.files.some((entry, index) => entry.path !== allowed_files[index])) {
+    throw new BusinessError(`受控修改 #${id} 的本机快照归属不匹配`);
+  }
+  return manifest;
 }
 
-function storedBytes(ctx: Ctx, manifest: SnapshotManifest, index: number): Buffer | null {
-  const file = resolve(dirOf(ctx, manifest.change_id), `${index}.bin`);
-  return existsSync(file) ? readFileSync(file) : null;
+function storedBytes(ctx: Ctx, manifest: SnapshotManifest, index: number): Buffer {
+  const entry = manifest.files[index]!;
+  const file = resolve(dirOf(ctx, manifest.change_id, manifest.snapshot_key), `${index}.bin`);
+  if (!existsSync(file)) throw new BusinessError(`快照文件缺失：${entry.path}`);
+  const bytes = readFileSync(file);
+  if (bytes.length !== entry.size || sha256(bytes) !== entry.sha256) throw new BusinessError(`快照文件校验失败：${entry.path}`);
+  return bytes;
 }
 
 const isText = (bytes: Buffer) => !bytes.subarray(0, 8000).includes(0);
@@ -122,15 +142,16 @@ export function compareSnapshot(ctx: Ctx, manifest: SnapshotManifest): FileCompa
 export function restoreSnapshot(ctx: Ctx, manifest: SnapshotManifest, note: string, at: string) {
   const blocked = manifest.files.filter(entry => entry.existed && !entry.stored).map(entry => entry.path);
   if (blocked.length) throw new BusinessError(`这些文件修改前过大，只记了哈希，不能自动回退：${blocked.join("、")}`);
+  // 逐文件核对快照字节，任何快照丢失或损坏都在写入前拒绝。
   const comparison = compareSnapshot(ctx, manifest);
   const overwritten = comparison.filter(item => item.status !== "unchanged").map(item => item.path);
+  const originals = manifest.files.map((entry, index) => entry.existed ? storedBytes(ctx, manifest, index) : null);
   const restored: string[] = [];
   const deleted: string[] = [];
   manifest.files.forEach((entry, index) => {
     const full = projectFile(ctx.paths.root, entry.path);
     if (entry.existed) {
-      const bytes = storedBytes(ctx, manifest, index);
-      if (!bytes) throw new BusinessError(`快照文件缺失：${entry.path}`);
+      const bytes = originals[index]!;
       if (comparison[index]!.status === "unchanged") return;
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, bytes);

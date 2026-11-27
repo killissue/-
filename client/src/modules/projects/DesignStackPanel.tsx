@@ -45,16 +45,16 @@ export function DesignStackPanel({ projectId }: { projectId: number }) {
     retry: false,
   });
   const save = useMutation({
-    mutationFn: (stack: DesignStackInput | null) => api.setProjectDesignStack({ project_id: projectId, expected_version: query.data!.version, stack }),
+    mutationFn: (stack: DesignStackInput) => api.setProjectDesignStack({ project_id: projectId, expected_version: query.data!.version, stack }),
     onSuccess: result => {
-      setMsg(result.version ? `已保存栈 v${result.version}${result.warnings.length ? `，有 ${result.warnings.length} 条警告` : ""}` : "已删除设计系统栈，回到单选设计系统");
+      setMsg(`已保存栈 v${result.version}${result.warnings.length ? `，有 ${result.warnings.length} 条警告` : ""}`);
       setDraft(null);
       invalidate();
     },
     onError: error => setMsg(`保存失败：${String(error)}`),
   });
-  if (query.isPending || !draft) return <p className="text-xs" style={{ color: "var(--dim)" }}>正在读取设计系统栈…</p>;
   if (query.isError) return <p role="alert" className="text-xs">{query.error.message}</p>;
+  if (query.isPending || !draft) return <p className="text-xs" style={{ color: "var(--dim)" }}>正在读取设计系统栈…</p>;
   const data = query.data;
   const shown = dirty ? preview.data : data;
   const nameOf = (id: string) => data.available_systems.find(item => item.id === id)?.name ?? id;
@@ -67,9 +67,9 @@ export function DesignStackPanel({ projectId }: { projectId: number }) {
   };
   const resolution = shown?.resolution;
   return (
-    <details className="mt-3 rounded-md border p-3" style={{ borderColor: "var(--border)" }} open={data.stored || undefined}>
+    <details className="mt-3 rounded-md border p-3" style={{ borderColor: "var(--border)" }} open>
       <summary className="cursor-pointer text-sm">
-        设计系统栈（多套叠加）{data.stored ? <Badge tone="accent">已启用 v{data.version}</Badge> : <span className="ml-2 text-xs" style={{ color: "var(--dim)" }}>未启用，当前按上面的单选设计系统</span>}
+        设计系统（可叠加）{data.stored ? <Badge tone="accent">已启用 v{data.version}</Badge> : <span className="ml-2 text-xs" style={{ color: "var(--dim)" }}>首次保存后启用设计系统栈</span>}
       </summary>
       <p className="mt-2 text-xs" style={{ color: "var(--dim)" }}>从上到下叠加，越靠下优先级越高；同 id 单元和同名 Token 以靠下的为准。互斥的单元只警告，自动保留靠下或钉选的一方。</p>
       <ol className="mt-2 grid gap-1 text-sm">
@@ -122,7 +122,6 @@ export function DesignStackPanel({ projectId }: { projectId: number }) {
           {save.isPending ? "正在保存…" : data.stored ? "保存栈" : "启用设计系统栈"}
         </PrimaryButton>
         {dirty ? <GhostButton onClick={() => { setDraft(data.stack); setPins(pinsText(data.stack)); }}>放弃修改</GhostButton> : null}
-        {data.stored ? <GhostButton danger disabled={save.isPending} onClick={() => save.mutate(null)}>停用栈，回到单选</GhostButton> : null}
       </div>
       {msg ? <p role="status" className="mt-2 text-xs">{msg}</p> : null}
     </details>

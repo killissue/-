@@ -119,3 +119,53 @@ test("the production loop blocks unverified units, keeps baseline checks, shows 
   const mode = (await app.call("getRunMode", { run_id: runId })).data as { record: { attempts: { result: string }[] } };
   expect(mode.record.attempts.map(item => item.result)).toEqual(["fail", "fail", "fail", "success"]);
 });
+
+test("JSON import never binds an imported change to a same-number local snapshot", async () => {
+  const originalApp = await createApplication(root, mkdtempSync(resolve(root, "work/snapshot-original-")), false);
+  const importedApp = await createApplication(root, mkdtempSync(resolve(root, "work/snapshot-import-")), false);
+  try {
+    const plan = async (targetApp: App, name: string, path: string) => {
+      const { id: project_id } = (await targetApp.call("createProject", { name, goal: "快照测试", script: "" })).data as { id: number };
+      return (await targetApp.call("planChange", { project_id, target: name, change: { colorDelay: "20" },
+        allowed_files: [path], verification: ["对照"] })).data as { id: number; updated_at: string };
+    };
+    const local = await plan(originalApp, "原本机记录", motion);
+    const other = await plan(importedApp, "来自其他备份", extra);
+    expect(local.id).toBe(other.id);
+    expect((await originalApp.call("compareChange", { id: local.id })).data).toMatchObject({ files: [{ path: motion }] });
+    const { json } = (await importedApp.call("exportAll", { include_logs: false })).data as { json: string };
+    expect(json).not.toContain("snapshot_key");
+    await originalApp.call("importAll", { json });
+    await expect(originalApp.call("compareChange", { id: other.id })).rejects.toThrow("没有可用的本机文件快照");
+    await expect(originalApp.call("revertChange", { id: other.id, expected_updated_at: other.updated_at, note: "验证不执行错误回退" }))
+      .rejects.toThrow("没有可用的本机文件快照");
+    expect(readFileSync(resolve(root, motion), "utf8")).toBe(original);
+  } finally {
+    originalApp.reader.raw.close(); originalApp.raw.close();
+    importedApp.reader.raw.close(); importedApp.raw.close();
+  }
+});
+
+test("rollback rejects damaged snapshot bytes before restoring any file", async () => {
+  const data = mkdtempSync(resolve(root, "work/snapshot-damage-"));
+  const fixture = await createApplication(root, data, false);
+  const originalExtra = "export const extra = 1;\n";
+  writeFileSync(resolve(root, extra), originalExtra);
+  try {
+    const { id: project_id } = (await fixture.call("createProject", { name: "损坏快照", goal: "验证回退", script: "" })).data as { id: number };
+    const plan = (await fixture.call("planChange", { project_id, target: "motion", change: { colorDelay: "20" },
+      allowed_files: [motion, extra], verification: ["对照"] })).data as { id: number; updated_at: string };
+    const row = fixture.raw.query("SELECT record_json AS json FROM change_requests WHERE id=?").get(plan.id) as {json:string};
+    const key = JSON.parse(row.json).snapshot_key as string;
+    const edited = "export const colorDelay = 20;\n";
+    writeFileSync(resolve(root, motion), edited);
+    writeFileSync(resolve(data, "change-snapshots", String(plan.id), key, "1.bin"), "damaged");
+    await expect(fixture.call("revertChange", { id: plan.id, expected_updated_at: plan.updated_at, note: "验证预检" }))
+      .rejects.toThrow("快照文件校验失败");
+    expect(readFileSync(resolve(root, motion), "utf8")).toBe(edited);
+    expect(readFileSync(resolve(root, extra), "utf8")).toBe(originalExtra);
+  } finally {
+    writeFileSync(resolve(root, motion), original);
+    fixture.reader.raw.close(); fixture.raw.close();
+  }
+});

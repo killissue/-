@@ -1,3 +1,4 @@
+import { mediaFormat } from "../../shared/media";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
@@ -173,7 +174,10 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
   const pending = allRuns.filter(run => run.status === "running" || run.status === "claimed").reduce((sum, run) => sum + run.blocking_annotation_count, 0);
   const awaiting = allRuns.reduce((sum, run) => sum + run.addressed_annotation_count, 0);
   const outputs = selected ? [...selected.batches].reverse().flatMap(batch => batch.outputs).concat(selected.outputs) : [];
-  const video = outputs.find(output => /\.(mp4|webm)(?:\?|$)/i.test(output.ref));
+  const video = outputs.find(output => {
+    const format = mediaFormat(output.ref.split(/[?#]/)[0] ?? "");
+    return format?.kind === "video" && format.preview;
+  });
   const preview = outputs.find(output => /index\.html(?:\?|$)/i.test(output.ref));
   const poster = outputs.find(output => /poster\.(png|webp|jpg)(?:\?|$)/i.test(output.ref));
   const videoUrl = video ? mediaHref(video.ref, window.location.origin) : null;

@@ -90,7 +90,7 @@ function CandidateEditor({ project, segment, save }: { project: number; segment:
       <div className="cds-form-columns">
         <label>来源预览<select value={draft.asset} onChange={e => update({ ...draft, asset: e.target.value })}>
           <option value="">仅记录文字方案</option>{assets.map(asset => <option key={identity(asset)} value={identity(asset)}>#{asset.run_id} · {asset.label}</option>)}
-        </select></label>
+        </select><small className="cds-muted">视频预览用 MP4 或 WebM。透明 MOV 可保留为原件，另登记一份预览视频。</small></label>
         <label>引用审片批注<select value={draft.annotation} onChange={e => update({ ...draft, annotation: e.target.value })}>
           <option value="">无需批注引用</option>{notes.map(note => <option key={note.id} value={note.id}>#{note.id} v{note.req_version} · {note.title}</option>)}
         </select></label>
