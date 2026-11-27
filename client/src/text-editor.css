@@ -19,6 +19,12 @@
 .text-editor h4 { font-size: .94rem; font-weight: 650; }
 .text-editor-muted { color: var(--dim); font-size: .82rem; }
 .text-editor-toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:9px; margin-block-end:12px; }
+.text-editor-assist { display:grid; gap:6px; margin-block-end:12px; }
+.text-editor-assist > [role="status"]:empty { margin:0; }
+.text-editor-assist-result { display:grid; gap:9px; min-inline-size:0; padding:12px; border:1px solid var(--border); border-radius:7px; background:var(--surface2); }
+.text-editor-assist-result ul { display:grid; gap:7px; padding-inline-start:1.4rem; list-style:disc; overflow-wrap:anywhere; }
+.text-editor-assist-result pre { max-block-size:18rem; overflow:auto; padding:10px; border:1px solid var(--border); border-radius:5px; background:var(--surface); font:inherit; }
+.text-editor-assist-result progress { inline-size:5rem; accent-color:var(--accent); }
 .text-editor-sr-only, .text-editor-views input {
   position:absolute; inline-size:1px; block-size:1px; padding:0; margin:-1px;
   overflow:hidden; clip-path:inset(50%); white-space:nowrap;

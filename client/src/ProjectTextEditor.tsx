@@ -1,14 +1,21 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeScript, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
-import { api, type ApiResponse } from "./api";
+import { api, requestTextAssist, type ApiResponse } from "./api";
 import { scriptChanges } from "./script-layout";
 import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
+import { textAssistLimits, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
+import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
+import { CreativeSuggestions } from "./CreativeSuggestions";
 import "./text-editor.css";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
 type Position = { start: number; end: number; scroll: number };
+type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"] };
+type Assistance = { target: AssistTarget } & (
+  { status: "pending" } | { status: "ready"; result: TextAssistResult } | { status: "error"; message: string }
+);
 const views = { read:"读稿", edit:"改稿", compare:"对照" } as const;
 type View = keyof typeof views;
 const tabDrafts = new Map<string, string>();
@@ -114,7 +121,9 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
   </article>;
 }
 
-export default function ProjectTextEditor({ projectId, projectKey, versions }: { projectId:number; projectKey:string; versions:Version[] }) {
+export default function ProjectTextEditor({ projectId, projectKey, versions, scriptStyle }: {
+  projectId:number; projectKey:string; versions:Version[]; scriptStyle:TextAssistRequest["style"];
+}) {
   const client = useQueryClient();
   const editor = useRef<HTMLTextAreaElement>(null);
   const manuscript = useRef<HTMLElement>(null);
@@ -137,6 +146,10 @@ export default function ProjectTextEditor({ projectId, projectKey, versions }: {
   const [restoreArmed, setRestoreArmed] = useState(false);
   const [discardArmed, setDiscardArmed] = useState(false);
   const [notice, setNotice] = useState("");
+  const [assistance, setAssistance] = useState<Assistance | null>(null);
+  const assistRequest = useRef<AbortController | null>(null);
+  const assistTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => () => assistRequest.current?.abort(), []);
   const [noteDraft, setNoteDraft] = useState(() => readLocal<{range:TextRange & {quote:string};body:string}>(key+".note"));
   const rangeDraft = noteDraft?.range ?? null;
   const noteBody = noteDraft?.body ?? "";
@@ -215,6 +228,55 @@ export default function ProjectTextEditor({ projectId, projectKey, versions }: {
   });
   const busy = save.isPending || restore.isPending;
   const selectedText = text.slice(selection.start,selection.end);
+  const selectionSize = selectedText.trim().length;
+  const canAssist = mode !== "compare" && !busy && !conflict && selection.version === versionId &&
+    selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
+  const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle);
+
+  async function assistSelection(mode: TextAssistRequest["mode"]) {
+    if (!canAssist || assistRequest.current) return;
+    const start = selection.start + selectedText.length - selectedText.trimStart().length;
+    const end = start + selectionSize;
+    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode };
+    const controller = new AbortController();
+    assistRequest.current = controller;
+    setAssistance({ target, status: "pending" });
+    try {
+      const result = await requestTextAssist({ mode, selected: text.slice(start, end),
+        before: text.slice(Math.max(0, start - textAssistLimits.context), start),
+        after: text.slice(end, end + textAssistLimits.context), style: scriptStyle }, controller.signal);
+      if (!controller.signal.aborted) setAssistance({ target, status: "ready", result });
+    } catch (error) {
+      const message = error instanceof Error && error.name === "Error" ? error.message : "选段处理失败，请重试。";
+      if (!controller.signal.aborted) setAssistance({ target, status: "error", message });
+    } finally {
+      if (assistRequest.current === controller) assistRequest.current = null;
+    }
+  }
+
+  function closeAssistance() {
+    assistRequest.current?.abort();
+    assistRequest.current = null;
+    setAssistance(null);
+    requestAnimationFrame(() => {
+      const trigger = assistTrigger.current;
+      const fallback = editor.current ?? manuscript.current?.querySelector<HTMLElement>("[data-paragraph]");
+      (trigger && !trigger.disabled ? trigger : fallback)?.focus();
+    });
+  }
+
+  function applyAssistance() {
+    if (assistance?.status !== "ready" || assistStale || conflict || busy || !assistance.result.rewrite) return;
+    const { start, end } = assistance.target;
+    const rewrite = normalizeScript(assistance.result.rewrite);
+    edit(text.slice(0, start) + rewrite + text.slice(end), reason || "根据选段改写调整文稿");
+    setAssistance(null);
+    showMode("edit");
+    requestAnimationFrame(() => {
+      if (editor.current) selectText(editor.current, start, start + rewrite.length);
+    });
+  }
+
   const canAttach = versionId !== null && selection.version === versionId && !changed && !conflict && !busy && !!selectedText.trim() && selectedText.length <= 4000;
   const currentRange = () => ({version_id:versionId!, start:selection.start, end:selection.end});
   const noteError = addNote.error ?? updateNote.error ?? panel.error;
@@ -340,6 +402,38 @@ export default function ProjectTextEditor({ projectId, projectKey, versions }: {
         {changed ? <button type="button" className="app-button" onClick={() => openCompare(true)}>对照编辑稿</button> : null}
       </div> : null}
     </div>
+    {mode !== "compare" ? <div className="text-editor-assist">
+      <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
+        <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")}>诊断选段</button>
+        <button type="button" className="app-button" disabled={!canAssist} onClick={() => void assistSelection("rewrite")}>生成改写草稿</button>
+      </div>
+      <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
+        `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
+      <p className="text-editor-muted" role="status">{assistance?.status === "ready" ?
+        (assistStale ? "正文、版本或风格已有更新，请重新选段处理。" : "选段处理完成。") : assistance?.status === "error" ? assistance.message : ""}</p>
+      {assistance ? <section className="text-editor-assist-result" aria-label="选段处理结果">
+        <div className="text-editor-row">
+          {assistance.status === "pending" ? <><progress aria-label="正在处理选段" /> <span>正在处理选段</span></> : <h4>选段处理结果</h4>}
+          <button type="button" className="app-button" onClick={closeAssistance}>{assistance.status === "pending" ? "取消处理" : "关闭结果"}</button>
+        </div>
+        {assistance.status === "ready" ? <>
+          <p className="text-editor-muted">{assistance.result.source === "model" ? "Codex · 叙事语义网络" : "本地文稿规则"}</p>
+          {assistance.result.notice ? <p>{assistance.result.notice}</p> : null}
+          <h4>原选段</h4>
+          <blockquote>{assistance.target.script.slice(assistance.target.start, assistance.target.end)}</blockquote>
+          {assistance.result.findings.length ? <ul>{assistance.result.findings.map(({ dimension, quote, suggestion }, index) =>
+            <li key={index}><strong>{dimension}</strong>{quote ? <> · <q>{quote}</q></> : null}<p>{suggestion}</p></li>)}</ul> : <p>未发现需要单独指出的问题。</p>}
+          {assistance.result.rewrite ? <>
+            <h4>改写草稿</h4>
+            <pre>{assistance.result.rewrite}</pre>
+            {assistance.result.changes.length ? <ul>{assistance.result.changes.map((change, index) => <li key={index}>{change}</li>)}</ul> : null}
+            <div className="text-editor-row">
+              <button type="button" className="app-button is-primary" disabled={assistStale || conflict || busy} onClick={applyAssistance}>应用到草稿</button>
+            </div>
+          </> : assistance.target.mode === "rewrite" ? <p>这次处理未生成可替换的草稿。可以按上面的建议手动编辑。</p> : null}
+        </> : null}
+      </section> : null}
+    </div> : null}
     {conflict ? <div className="text-editor-alert" role="status">
       <p>正文已有更新。请对照当前版，核对草稿后再保存。</p>
       <div className="text-editor-row"><button type="button" className="app-button" onClick={() => openCompare(true)}>对照当前版与草稿</button>
@@ -413,6 +507,12 @@ export default function ProjectTextEditor({ projectId, projectKey, versions }: {
       {rangeDraft ? <form className="text-editor-form" onSubmit={event => {event.preventDefault();if (noteBody.trim()) addNote.mutate(rangeDraft);}}>
         <blockquote>{rangeDraft.quote}</blockquote>
         <label>批注内容<textarea ref={noteInput} aria-label="批注内容" rows={3} value={noteBody} maxLength={4000} onChange={event => storeNoteDraft({range:rangeDraft,body:event.target.value})} /></label>
+        <CreativeSuggestions projectId={projectId} label="文稿批注建议" input={creativeContext("text", "文稿选段", rangeDraft.quote)}
+          onChoose={option => {
+            const body = appendCreativeNote(noteBody,option.text);
+            if (body.length > 4000) return false;
+            storeNoteDraft({range:rangeDraft,body});
+          }} />
         <div className="text-editor-row"><button type="submit" className="app-button is-primary" disabled={!noteBody.trim() || addNote.isPending || rangeDraft.version_id !== versionId}>保存批注</button>
           <button type="button" className="app-button" onClick={() => storeNoteDraft(null)}>取消</button></div>
         {rangeDraft.version_id !== versionId ? <p className="text-editor-muted">正文已更新，请重新选择批注范围。</p> : null}

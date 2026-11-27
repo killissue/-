@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 
 export const root = fileURLToPath(new URL('../..', import.meta.url));
 
-export function runtimeOptions(projectRoot = root, mode = 'cli') {
+export function runtimeOptions(projectRoot = root, mode = 'cli', dataDirectory = resolve(projectRoot, 'data')) {
   const directory = resolve(projectRoot, 'integrations/67js');
   const config = JSON.parse(readFileSync(resolve(directory, 'config.json'), 'utf8'));
   if (config.schemaVersion !== 1 || config.packageVersion !== '0.19.0' || !['cpu', 'gpu'].includes(config.backend) || !Number.isInteger(config.memory) || config.memory < 32 || config.memory > 384) throw new Error('67js 运行配置无效');
@@ -22,7 +22,7 @@ export function runtimeOptions(projectRoot = root, mode = 'cli') {
   for (const path of [config.browser, executable, ffmpeg, ffprobe]) if (!existsSync(path)) throw new Error(`67js 依赖不存在：${path}`);
   // 67js holds an exclusive store.lock until its MCP process exits. Every
   // launch gets an independent store, including simultaneous Codex sessions.
-  const jobs = resolve(projectRoot, 'data/67js/jobs', `${mode === 'mcp' ? 'mcp' : 'cli'}-${randomUUID()}`);
+  const jobs = resolve(dataDirectory, '67js/jobs', `${mode === 'mcp' ? 'mcp' : mode === 'studio' ? 'studio' : 'cli'}-${randomUUID()}`);
   const assets = resolve(projectRoot, 'data/67js/assets');
   const audio = resolve(projectRoot, 'data/67js/audio');
   for (const path of [jobs, assets, audio]) mkdirSync(path, { recursive: true });
@@ -70,15 +70,21 @@ export class McpSession {
     });
   }
 
-  async initialize() {
-    this.info = await this.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'director-desk-67js', version: '1.0.0' } });
+  async initialize(timeout = 120000) {
+    this.info = await this.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'director-desk-67js', version: '1.0.0' } }, timeout);
     this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-    this.tools = (await this.request('tools/list', {})).tools;
+    this.tools = (await this.request('tools/list', {}, timeout)).tools;
     return this.info;
   }
 
   async call(name, args = {}, timeout) {
     if (!this.tools?.some(tool => tool.name === name)) throw new Error(`67js 未提供工具：${name}`);
+    // 0.19.0 exports automatic fog as null, but its MCP create schema only
+    // accepts a number. Omitting the field restores the same automatic fog.
+    if (name === 'scene_create' && args.recipe?.environment?.fogDensity === null) {
+      const { fogDensity, ...environment } = args.recipe.environment;
+      args = { ...args, recipe: { ...args.recipe, environment } };
+    }
     const result = await this.request('tools/call', { name, arguments: args }, timeout);
     if (result.isError) throw new Error(`${name}：${result.content?.filter(item => item.type === 'text').map(item => item.text).join('\n')}`);
     return result;

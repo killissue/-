@@ -5,6 +5,16 @@
 .cds-header h2 { font-size:clamp(1.35rem, 1rem + 1.7cqi, 2rem); line-height:1.2; font-weight:650; }
 .cds-header p { margin-block:3px 0; }
 .cds-layout { display:grid; grid-template-columns:minmax(190px, 23fr) minmax(0, 77fr); gap:14px; align-items:start; }
+.cds-studio { display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,325px); gap:14px; align-items:start; }
+.cds-studio-view { display:grid; gap:8px; min-inline-size:0; margin:0; }
+.cds-studio-screen { display:grid; place-items:center; aspect-ratio:16/9; min-inline-size:0; overflow:hidden; border:1px solid var(--border); border-radius:10px; background:#161b22; color:#d6dee9; }
+.cds-studio-screen img { display:block; inline-size:100%; block-size:auto; }
+.cds-studio-screen > span { font-size:.85rem; }
+.cds-studio-controls label,.cds-studio-field { display:grid; min-inline-size:0; gap:4px; font-size:.8rem; }
+.cds-studio-controls input[type=range] { inline-size:100%; padding:0; accent-color:var(--accent); }
+.cds-studio-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-inline-size:0; padding:0; border:0; }
+.cds-studio-presets legend { margin-block-end:8px; padding:0; font-size:.8rem; color:var(--dim); }
+@container (max-width:720px) { .cds-studio { grid-template-columns:minmax(0,1fr); } }
 .cds-rules,.cds-stage,.cds-status { min-inline-size:0; padding:16px; border:1px solid var(--border); background:var(--surface); border-radius:10px; overflow-wrap:anywhere; }
 .cds-stage,.cds-rules,.cds-status { display:grid; gap:13px; }
 .cds-shell h3 { font-size:1.04rem; line-height:1.35; font-weight:650; }

@@ -24,6 +24,8 @@ import { MotionCompare } from "./MotionCompare";
 import { AudioSyncPanel } from "./AudioSyncPanel";
 import { MusicTimingReview } from "./MusicTimingReview";
 import { effectRecipePath } from "../../../shared/effect-tuning";
+import { appendCreativeNote, creativeContext } from "../../../shared/creative-suggestions";
+import { CreativeSuggestions } from "../CreativeSuggestions";
 import {
   addressFrame,
   assetsFor,
@@ -898,6 +900,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   placeholder="这里需要怎么调整？"
                 />
               </label>
+              <CreativeSuggestions projectId={run.project_id} label="审片核对建议"
+                input={creativeContext("review", `${draft.label || "当前画面"} · ${timecode(draft.frame, timeline.fps)}`,
+                  `${draft.anchor ? "已有画面位置标记" : "已按时间定位"}。侧重${KIND[draftKind]}。`)}
+                onChoose={option => setDraftText(current => appendCreativeNote(current, option.text))} />
               <details>
                 <summary>修改指令与着重技能</summary>
                 <label>

@@ -7,9 +7,22 @@
 // `verbatimModuleSyntax: true`, dropping `type` is a compile error.
 
 import type { Actions } from "../../server/src/actions";
+import type { TextAssistRequest, TextAssistResult } from "../../shared/text-assist";
 import { createActionClient } from "./local-client";
 
 export const api = createActionClient<typeof Actions>();
+
+export async function requestTextAssist(input: TextAssistRequest, signal: AbortSignal): Promise<TextAssistResult> {
+  const response = await fetch("/api/text-assist", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+  });
+  const payload = await response.json() as { ok: boolean; data?: TextAssistResult; error?: string };
+  if (!response.ok || !payload.ok || !payload.data) throw new Error(payload.error || `选段处理失败（${response.status}）`);
+  return payload.data;
+}
 
 // Re-exported for convenience so client code can do
 //

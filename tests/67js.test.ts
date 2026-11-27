@@ -5,11 +5,41 @@ import { dirname, resolve } from "node:path";
 import { get67jsIntegration } from "../runtime/67js-status";
 import { assertFrozenRecipe, deliveryDirectory, loadRecipe, reviewShots } from "../scripts/67js.mjs";
 import { McpSession, runtimeOptions } from "../scripts/lib/67js-runtime.mjs";
+import { buildStudioRecipe, initialStudioSettings, studioPreviewSchema } from "../shared/studio3d";
+import { validateRecipe3d } from "../server/src/actions/lib/recipe3d";
 
 const appRoot = resolve(import.meta.dir, "..");
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 const temporary = () => mkdtempSync(resolve(appRoot, "work/67js-test-"));
 function put(path: string, content: string) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); }
+
+test("the studio keeps editable scene IDs and builds from the installed 67js presets", () => {
+  const still = buildStudioRecipe(initialStudioSettings);
+  const settings = { ...initialStudioSettings, subject: "module", light: "overcast", hdri: "studio-softbox", look: "noir", move: "orbit" } as const;
+  const moving = buildStudioRecipe(settings);
+  expect(validateRecipe3d(still).errors).toEqual([]);
+  expect(validateRecipe3d(moving).errors).toEqual([]);
+  expect(moving.environment).toMatchObject({ setup: "overcast", hdri: "studio-softbox", look: "noir" });
+  expect(moving.nodes.filter(node => "parent" in node).every(node => node.parent === "subject")).toBe(true);
+  const keys = moving.motion?.tracks[0]?.keyframes;
+  expect(keys?.map(key => key.time)).toEqual([0, 1, 2, 3]);
+  expect(keys?.[0]?.value).toEqual(moving.camera.eye);
+  expect(keys?.[3]?.value).not.toEqual(moving.camera.eye);
+  expect(studioPreviewSchema.safeParse({source:"template", settings, time:3}).success).toBe(true);
+  expect(studioPreviewSchema.safeParse({source:"template", settings:{...settings, hdri:"https://example.com/sky.hdr"}, time:0}).success).toBe(false);
+});
+
+test("67js can reopen exported scenes with automatic fog", async () => {
+  const session = Object.create(McpSession.prototype) as McpSession;
+  session.tools = [{ name: "scene_create" }];
+  const submitted: unknown[] = [];
+  session.request = async (_method: string, params: unknown) => { submitted.push(params); return {}; };
+  const recipe = { ...buildStudioRecipe(initialStudioSettings), environment: { setup: "studio", fogDensity: null } };
+  await session.call("scene_create", { recipe });
+  expect(submitted[0]).toMatchObject({ name: "scene_create", arguments: { recipe: { environment: { setup: "studio" } } } });
+  expect((submitted[0] as { arguments: { recipe: { environment: object } } }).arguments.recipe.environment).not.toHaveProperty("fogDensity");
+  expect(recipe.environment.fogDensity).toBeNull();
+});
 
 function verifiedFixture() {
   const root = temporary();

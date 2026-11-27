@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { propertyLabels, visualPlanSchema, type Candidate, type DesignOperation, type DesignStatus, type DesignView, type PropertyKey, type Segment } from "../../shared/design-space";
 import { api } from "./api";
@@ -8,7 +8,11 @@ import SketchCanvas from "./SketchCanvas";
 import { sketchDocumentSchema } from "../../shared/design-sketch";
 import { DesignMotion } from "./MotionReference";
 import { MusicTimingEditor } from "./MusicTimingEditor";
+import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
+import { CreativeSuggestions } from "./CreativeSuggestions";
 import "./design-space.css";
+
+const Studio3d = lazy(() => import("./Studio3d"));
 
 const marks = { green: "●", gray: "○", yellow: "▲", red: "■" };
 const names = { green: "有效", gray: "未确认", yellow: "待复核", red: "硬约束冲突" };
@@ -77,6 +81,12 @@ function CandidateEditor({ project, segment, save }: { project: number; segment:
     }}>
       <label>候选名称<input required maxLength={120} value={draft.title} onChange={e => update({ ...draft, title: e.target.value })} /></label>
       <label>设计表达与验收依据<textarea required rows={3} value={draft.description} onChange={e => update({ ...draft, description: e.target.value })} /></label>
+      {open ? <CreativeSuggestions projectId={project} label="设计灵感" input={creativeContext("design", segment.title, segment.text)}
+        onChoose={option => {
+          const description = appendCreativeNote(draft.description, option.text);
+          if (description.length > 15_000) return false;
+          update({ ...draft, title: draft.title.trim() ? draft.title : option.title, description });
+        }} /> : null}
       <div className="cds-form-columns">
         <label>来源预览<select value={draft.asset} onChange={e => update({ ...draft, asset: e.target.value })}>
           <option value="">仅记录文字方案</option>{assets.map(asset => <option key={identity(asset)} value={identity(asset)}>#{asset.run_id} · {asset.label}</option>)}
@@ -312,9 +322,9 @@ function DesignProject({ projectId }: { projectId:number }) {
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
   const requestedView = new URLSearchParams(location.search).get("designView");
-  const [lastView,setMode] = useDraft<"sketch"|"options">(`director.cds.view.${projectId}`, "sketch",
-    requestedView === "sketch" || requestedView === "options" ? requestedView : undefined);
-  const mode = lastView === "options" ? "options" : "sketch";
+  const [lastView,setMode] = useDraft<"sketch"|"options"|"studio">(`director.cds.view.${projectId}`, "sketch",
+    requestedView === "sketch" || requestedView === "options" || requestedView === "studio" ? requestedView : undefined);
+  const mode = lastView === "options" || lastView === "studio" ? lastView : "sketch";
   const [pendingOnly, setPendingOnly] = useDraft(`director.cds.pending.${projectId}`, false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [context, setContext] = useState("");
@@ -364,14 +374,16 @@ function DesignProject({ projectId }: { projectId:number }) {
   }
   const showingSketch = mode === "sketch";
   return <div ref={shell} className="cds-shell">
-    <div className="cds-header cds-actions"><div><h2>连续设计空间</h2><p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p></div>
+    <div className="cds-header cds-actions"><div><h2>连续设计空间</h2>{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
         <button type="button" className={mode==="sketch"?"app-button is-primary":"app-button"} aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>草图画布</button>
         <button type="button" className={mode==="options"?"app-button is-primary":"app-button"} aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
+        <button type="button" className={mode==="studio"?"app-button is-primary":"app-button"} aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D</button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
-    {showingSketch ? <ProjectSketches view={view} save={run.mutateAsync}/>:<><div className="cds-layout">
+    {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId}/></Suspense>
+      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync}/>:<><div className="cds-layout">
       <Rules view={view} segment={current} save={save} />
       <section className="cds-stage" aria-label="逐段设计" tabIndex={-1}>
         {!current && !view.state.archived.length ? <div className="cds-empty"><h3>导入段落</h3><p>用现有场景或最新文案作为设计起点。</p><div className="cds-actions"><button type="button" className="app-button is-primary" disabled={!view.scenes.length} onClick={()=>save({kind:"initialize",from:"scenes"})}>导入项目场景</button><button type="button" className="app-button" onClick={()=>save({kind:"initialize",from:"script"})}>导入最新文案</button></div></div> : null}

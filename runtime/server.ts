@@ -11,11 +11,17 @@ import { materialColorIntegration } from "../shared/local-capabilities";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
+import { textAssistRequestSchema } from "../shared/text-assist";
+import { generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
+import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
+import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
+import { StudioRenderer } from "./studio3d";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
 const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"));
+const studioRenderer = new StudioRenderer(root, dirname(app.databasePath));
 const eventClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 const encoder = new TextEncoder();
 const securityHeaders = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "SAMEORIGIN" };
@@ -75,6 +81,40 @@ const server = Bun.serve({
           return json({ok:true,data:await analyzeMusicUpload(root,dirname(app.databasePath),request)});
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/api/studio-preview") {
+          const parsed = studioPreviewSchema.safeParse(await request.json().catch(() => null));
+          if (!parsed.success) return json({ ok: false, error: "影棚预览参数不正确。" }, 400);
+          const input = parsed.data;
+          let recipe: Record<string, unknown>;
+          if (input.source === "template") recipe = buildStudioRecipe(input.settings);
+          else {
+            const { recipes } = (await app.call("listRecipes3d", { project_id: input.project_id })).data as {
+              recipes: { id: number; valid: boolean; content_hash: string; recipe: Record<string, unknown> }[];
+            };
+            const saved = recipes.find(item => item.id === input.recipe_id && item.valid);
+            if (!saved) return json({ ok: false, error: "该项目中没有可预览的三维配方。" }, 404);
+            if (saved.content_hash !== input.content_hash) return json({ ok: false, error: "三维配方已有更新，请重新预览。" }, 409);
+            recipe = saved.recipe;
+          }
+          const preview = await studioRenderer.preview(recipe, input.time);
+          if (!preview) return json({ ok: false, error: "67js 正在生成另一张预览，请稍后再试。" }, 409);
+          return new Response(preview, { headers: { ...securityHeaders, "Cache-Control": "no-store", "Content-Type": "image/png" } });
+        }
+        if (url.pathname === "/api/text-assist") {
+          const input = textAssistRequestSchema.safeParse(await request.json().catch(() => null));
+          if (!input.success) return json({ ok: false, error: "选段为空、超过长度限制，或请求格式有误。" }, 400);
+          return json({ ok: true, data: await reviewText(input.data, request.signal) });
+        }
+        if (url.pathname === "/api/creative-suggestions") {
+          const input = creativeContextSchema.safeParse(await request.json().catch(() => null));
+          if (!input.success) return json({ ok: false, error: "创作建议的上下文格式不正确。" }, 400);
+          return json({ ok: true, data: await suggestCreativeOptions(input.data, request.signal) });
+        }
+        if (url.pathname === "/api/lesson-draft") {
+          const input = lessonFeedbackSchema.safeParse(await request.json().catch(() => null));
+          if (!input.success) return json({ ok: false, error: "请填写有效的反馈或案例描述。" }, 400);
+          return json({ ok: true, data: await generalizeLesson(input.data.feedback, request.signal) });
+        }
         if (url.pathname === "/actions" || url.pathname === "/api/actions") {
           const body = z.object({ action: z.string().min(1), args: z.unknown().optional() }).parse(await request.json());
           return json({ ok: true, ...await app.call(body.action, body.args ?? {}) });
@@ -138,11 +178,12 @@ writeFileSync(statePath, JSON.stringify({ appId: "director-desk-local", pid: pro
 console.log(`导演台本地版已启动：http://127.0.0.1:${server.port}`);
 console.log(`数据库：${app.databasePath}`);
 
-function shutdown() {
+async function shutdown() {
   server.stop(true);
   clearInterval(keepAlive);
   for (const client of eventClients) { try { client.close(); } catch { /* disconnected */ } }
   app.raw.close();
+  await studioRenderer.close();
   if (existsSync(statePath)) {
     try { if (JSON.parse(readFileSync(statePath, "utf8")).pid === process.pid) unlinkSync(statePath); } catch { /* stale state */ }
   }

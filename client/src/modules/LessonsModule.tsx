@@ -3,6 +3,17 @@ import { api } from "../api";
 import { Badge, Chip, EmptyNote, Field, fmtDate, GhostButton, type Lesson, LESSON_STATUS_LABEL, type LessonStatus, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { lessonFeedbackLimit, type LessonDraftResult } from "../../../shared/creative-suggestions";
+
+async function makeLessonDraft(feedback: string): Promise<LessonDraftResult> {
+  const response = await fetch("/api/lesson-draft", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ feedback }),
+    signal: AbortSignal.timeout(50_000),
+  });
+  const result = await response.json() as { ok: boolean; data?: LessonDraftResult; error?: string };
+  if (!response.ok || !result.ok || !result.data) throw new Error(result.error || "未能提炼经验，请重试。");
+  return result.data;
+}
 
 export function LessonsModule() {
   const invalidate = useInvalidate();
@@ -23,6 +34,11 @@ export function LessonsModule() {
   const [source, setSource] = useState("");
   const [err, setErr] = useState("");
   const [failDraft, setFailDraft] = useState<{ id: number; reason: string } | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const generalize = useMutation({ mutationFn: makeLessonDraft });
+  const generated = generalize.data?.draft;
+  const staleDraft = Boolean(generated && generalize.variables !== feedback.trim());
+  const resetFeedback = () => { setFeedback(""); generalize.reset(); };
 
   const upsert = useMutation({
     mutationFn: async () =>
@@ -74,6 +90,7 @@ export function LessonsModule() {
     setFailReason(l.fail_reason);
     setSource(l.source_project);
     setErr("");
+    resetFeedback();
   };
 
   const tone = (s: LessonStatus): "dim" | "ok" | "danger" =>
@@ -94,6 +111,7 @@ export function LessonsModule() {
               setFailReason("");
               setSource("");
               setErr("");
+              resetFeedback();
             }}
           >
             ＋ 记一条经验
@@ -131,13 +149,44 @@ export function LessonsModule() {
             {editing === "new" ? "新经验" : "编辑经验"}
           </p>
           <div className="grid gap-3">
-            <Field label="规则 Rule（必填）">
+            <details className="rounded-md border p-3" style={{ borderColor: "var(--border)" }}>
+              <summary className="cursor-pointer font-semibold">从反馈提炼可复用经验</summary>
+              <div className="mt-3 grid gap-3">
+                <Field label="原始反馈或案例" hint="可写画面问题、试过的调整和对照结果。生成时会将此段文字发送给 Codex。">
+                  <TextArea aria-label="原始反馈或案例" rows={3} maxLength={lessonFeedbackLimit} value={feedback}
+                    placeholder="例如这个画面希望陶瓷有更清楚的高光，目前还没有对照试拍。" onChange={event => setFeedback(event.target.value)} />
+                </Field>
+                <div className="flex flex-wrap items-center gap-2">
+                  <GhostButton disabled={!feedback.trim() || generalize.isPending} onClick={() => generalize.mutate(feedback.trim())}>AI 提炼经验</GhostButton>
+                  {generalize.isPending ? <progress aria-label="正在提炼经验" className="w-20" /> : null}
+                </div>
+                <p className="text-sm" style={{ color: "var(--dim)" }} role="status">{generalize.data?.notice ??
+                  (staleDraft ? "案例文字已有更新，请重新提炼。" : generated ? "候选经验草稿已生成。" : "")}</p>
+                {generalize.isError ? <p className="text-sm" role="alert" style={{ color: "var(--danger)" }}>{generalize.error.message}</p> : null}
+                {generated ? <>
+                  <dl className="grid gap-2 text-sm">
+                    <div><dt className="font-semibold">可复用规则</dt><dd>{generated.rule}</dd></div>
+                    <div><dt className="font-semibold">原因与证据</dt><dd>{generated.why}</dd></div>
+                    <div><dt className="font-semibold">验收方法</dt><dd>{generated.check_text}</dd></div>
+                    <div><dt className="font-semibold">触发词</dt><dd>{generated.triggers.join("、")}</dd></div>
+                  </dl>
+                  <div><GhostButton disabled={staleDraft || generalize.isPending || upsert.isPending} onClick={() => {
+                    setRule(generated.rule);
+                    setWhy(`${generated.why}\n\n案例反馈\n${generalize.variables}`);
+                    setCheck(generated.check_text);
+                    setTriggersText(generated.triggers.join("、"));
+                    setStatus("candidate");
+                  }}>带入经验表单</GhostButton></div>
+                </> : null}
+              </div>
+            </details>
+            <Field label="规则 Rule（必填）" hint="写遇到什么情况、先检查哪些变量、如何据此决定。">
               <TextArea aria-label="经验规则" rows={2} value={rule} onChange={(e) => setRule(e.target.value)} />
             </Field>
-            <Field label="为什么 Why（必填）" hint="引评价结论或当时的原话">
+            <Field label="为什么 Why（必填）" hint="说明原因，并保留案例反馈或可核对的来源。">
               <TextArea aria-label="经验为什么" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} />
             </Field>
-            <Field label="怎么验 Check（必填）" hint="可测量的验收法">
+            <Field label="怎么验 Check（必填）" hint="写清对照条件、可观察结果和适用边界。">
               <TextArea aria-label="经验怎么验" rows={2} value={check} onChange={(e) => setCheck(e.target.value)} />
             </Field>
             <Field

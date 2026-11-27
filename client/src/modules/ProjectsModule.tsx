@@ -242,7 +242,7 @@ export function ProjectDetail({
         </p>
       ) : null}
       <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
-        <ProjectTextEditor key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} />
+        <ProjectTextEditor key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
       </Suspense>
 
       <div

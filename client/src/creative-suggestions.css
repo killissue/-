@@ -1,0 +1,19 @@
+.creative-suggestions {
+  display:grid;
+  gap:8px;
+  min-inline-size:0;
+  padding:10px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:var(--surface2);
+  color:var(--text);
+  overflow-wrap:anywhere;
+}
+.creative-suggestions-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.creative-suggestions p { margin:0; }
+.creative-suggestions-hint { color:var(--dim); font-size:.78rem; }
+.creative-suggestions ul { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.creative-suggestions li { display:grid; gap:5px; padding-block-start:8px; border-block-start:1px solid var(--border); font-size:.82rem; }
+.creative-suggestions li button { justify-self:start; }
+.creative-suggestions button[aria-pressed=true] { border-color:var(--accent); }
+.creative-suggestions progress { inline-size:5rem; accent-color:var(--accent); }

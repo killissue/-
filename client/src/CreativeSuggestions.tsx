@@ -1,0 +1,52 @@
+import { useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { localCreativeOptions, type CreativeContext, type CreativeOption, type CreativeResult } from "../../shared/creative-suggestions";
+import "./creative-suggestions.css";
+
+async function askForSuggestions(input: CreativeContext, signal: AbortSignal) {
+  const response = await fetch("/api/creative-suggestions", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal,
+  });
+  const payload = await response.json() as { ok: boolean; data?: CreativeResult; error?: string };
+  if (!response.ok || !payload.ok || !payload.data) throw new Error(payload.error || "在线建议暂不可用。");
+  return payload.data;
+}
+
+export function CreativeSuggestions({ projectId, input, onChoose, label }: {
+  projectId: number; input: CreativeContext; onChoose: (option: CreativeOption) => boolean | void; label: string;
+}) {
+  const hintId = useId();
+  const storageKey = `director.creative-suggestions.${projectId}.${input.kind}`;
+  const [active, setActive] = useState(() => {
+    try { return sessionStorage.getItem(storageKey) === "on"; } catch { return false; }
+  });
+  const [choice, setChoice] = useState("");
+  const ideas = useQuery({ queryKey: ["creative-suggestions", projectId, input], queryFn: ({ signal }) => askForSuggestions(input, signal),
+    enabled: active, staleTime: "static", gcTime: 10 * 60_000, retry: false });
+  const result = active ? ideas.data : undefined;
+  const suggestions = result?.suggestions ?? localCreativeOptions(input);
+
+  function toggle() {
+    const next = !active;
+    setActive(next);
+    try { sessionStorage.setItem(storageKey, next ? "on" : "off"); } catch { /* 保留当前面板设置 */ }
+  }
+
+  return <section className="creative-suggestions" aria-label={label}>
+    <div className="creative-suggestions-heading">
+      <strong>{label}</strong>
+      <button type="button" className="app-button" aria-pressed={active} aria-describedby={hintId} onClick={toggle}>主动 AI</button>
+    </div>
+    <p id={hintId} className="creative-suggestions-hint">开启后，本标签页在这里发送少量文字上下文给 Codex，自动给出建议。</p>
+    <p className="creative-suggestions-hint" role="status">{choice || (result?.source === "model" ? "Codex 建议已就绪" : "本地建议")}</p>
+    {active && ideas.isFetching ? <progress aria-label="正在生成创作建议" /> : null}
+    {active && ideas.isError ? <p className="creative-suggestions-hint" role="alert">{ideas.error.message} <button type="button" className="app-button" onClick={() => void ideas.refetch()}>重试</button></p> : null}
+    {result?.notice ? <p className="creative-suggestions-hint">{result.notice} <button type="button" className="app-button" disabled={ideas.isFetching} onClick={() => void ideas.refetch()}>重试</button></p> : null}
+    <ul>{suggestions.map(option => <li key={option.text}>
+      <div><strong>{option.title}</strong><p>{option.text}</p></div>
+      <button type="button" className="app-button" aria-label={`采用「${option.title}」`} onClick={() => {
+        setChoice(onChoose(option) === false ? "草稿已接近字数上限，请精简后再带入。" : `已带入「${option.title}」`);
+      }}>带入草稿</button>
+    </li>)}</ul>
+  </section>;
+}
