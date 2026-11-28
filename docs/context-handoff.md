@@ -51,3 +51,15 @@ node scripts/export-composition.mjs work/export.json
 ```
 
 `output` 是相对于 `deliverables/` 的新 MP4 路径，父目录须已存在。合成通过 `calculateMetadata` 读取 `directorExport`（编辑帧率、导出帧率、帧数、时长与尺寸）并返回 `directorExportAcknowledged: true`；动效用秒数或 `editFrameAtOutputFrame` 采样。参考 `experiments/dual-engine-shot/export-profile.jsx` 的 `DirectorExportClock`，需要已有实验组 Remotion 和本机 FFmpeg/FFprobe。若目标帧率无法整帧精确保留总时长，或合成不兼容，则停止，不自动截断、补帧或覆盖旧交付。导出检查完后，由 Agent 登记新批次供审片，不替用户验收。
+
+## 单条审片返工验收 Skill
+
+项目内 [审片返工验收](../.agents/skills/director-revision-check/SKILL.md) 可在单条有画面定位的改动中使用。它复用 `getRunRevisionPlan` 和 `addRunBatch`，不自动安装 ECC、不加后台 Hook，也不自动验收。需要在能力库里显示它时，启动本机导演台后，仅登记这一个条目：
+
+```text
+node scripts/register-capabilities.mjs director-revision-check
+```
+
+脚本只生成要提交的批次参数，实际执行者先补齐项目原有的检查项，再沿用现有批次流程。遇到画面文字、遮挡或节奏等语义性要求，保留人工审片，不能用解码通过代替。
+
+有本机 FFmpeg/FFprobe 时，可在仓库根目录运行 `node tests/review-revision-skill-e2e.mjs`，复现「普通批次接口只记录响应／按 Skill 拒绝改帧率、丢音轨和音轨错位」的同条件对照。测试只用隔离数据库和合成媒体。

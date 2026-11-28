@@ -34,7 +34,7 @@ export const isVideoOutput = path => /\.(mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(p
 export async function verifyVideoOutput(path, expected) {
   if (!artifactStat(path)?.isFile()) throw new Error("预期视频不是本机文件");
   const { stdout, stderr } = await invoke("ffprobe", ["-v", "error", "-select_streams", "v:0", "-count_frames",
-    "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames,duration:format=duration", "-of", "json", path]);
+    "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames,duration,start_time:format=duration", "-of", "json", path]);
   if (stderr.trim()) throw new Error(`视频探测报告错误：${stderr.trim().slice(0, 320)}`);
   const report = JSON.parse(stdout);
   const stream = report.streams?.[0];
@@ -52,5 +52,26 @@ export async function verifyVideoOutput(path, expected) {
     throw new Error(`视频规格不符合预期：实际 ${width}×${height} / ${fps} fps / ${frames} 帧 / ${duration_seconds} 秒`);
   }
   await invoke("ffmpeg", ["-nostdin", "-v", "error", "-xerror", "-err_detect", "explode", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"]);
-  return { width, height, fps, frames, duration_seconds };
+  const start = Number.parseFloat(stream.start_time);
+  return { width, height, fps, frames, duration_seconds, start_seconds: Number.isFinite(start) ? start : null };
+}
+
+/** Fingerprint decoded samples separately from their placement on the timeline. */
+export async function fingerprintAudio(path, videoStart) {
+  const { stdout } = await invoke("ffprobe", ["-v", "error", "-select_streams", "a",
+    "-show_entries", "stream=sample_rate,channels,channel_layout,start_time", "-of", "json", path]);
+  const streams = JSON.parse(stdout).streams ?? [];
+  const result = [];
+  for (let i = 0; i < streams.length; i++) {
+    const stream = streams[i];
+    const { stdout: hashReport } = await invoke("ffmpeg", ["-nostdin", "-v", "error", "-xerror", "-i", path,
+      "-map", `0:a:${i}`, "-c:a", "pcm_s32le", "-f", "hash", "-hash", "sha256", "-"]);
+    const hash = hashReport.trim().match(/^SHA256=([a-f0-9]{64})$/)?.[1];
+    if (!hash) throw new Error("未能读取解码音轨哈希");
+    const start = Number.parseFloat(stream.start_time);
+    result.push({ sha256: hash, offset_from_video_seconds: Number.isFinite(start) && Number.isFinite(videoStart) ? start - videoStart : null,
+      sample_rate: Number(stream.sample_rate) || null, channels: Number(stream.channels) || null,
+      layout: stream.channel_layout ?? null });
+  }
+  return result;
 }
