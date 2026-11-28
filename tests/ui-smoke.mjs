@@ -321,6 +321,54 @@ try {
     await page.getByRole("button", { name: "方案与规则", exact: true, pressed: true }).waitFor();
   });
   await page.waitForTimeout(500);
+  await step("任务思维导图、节点详情和决定保存", async () => {
+    const { id: mapRunId } = await call("createRun", { project_id: projectId });
+    await call("planRunSteps", { run_id: mapRunId, steps: [
+      { key: "prepare", title: "准备素材" },
+      { key: "collect", title: "整理口播来源", parent_key: "prepare", tool: "Codex" },
+      { key: "animate", title: "制作数据镜头", tool: "Remotion" },
+      { key: "review", title: "人工审阅" },
+    ] });
+    await call("claimRun", { id: mapRunId, claimed_by: "界面冒烟" });
+    await call("startRun", { id: mapRunId });
+    await call("updateRunStep", { run_id: mapRunId, key: "collect", status: "completed", note: "参考资料已核对" });
+    await call("updateRunStep", { run_id: mapRunId, key: "animate", status: "running", note: "正在渲染" });
+    await call("updateRunStep", { run_id: mapRunId, key: "review", status: "waiting", note: "等待审阅" });
+    await call("activateRunPool", { run_id: mapRunId, key: "animate", pool: "imagination", task: "探索数据镜头" });
+    await page.goto(`${base}/?module=overview&run=${mapRunId}`, {waitUntil: "domcontentloaded"});
+    const map = page.getByRole("region", { name: "任务思维导图" });
+    const detail = page.getByRole("region", { name: "选中节点的详情" });
+    await detail.getByRole("heading", { name: "制作数据镜头", exact: true }).waitFor();
+    assert.equal(await map.locator('[data-goal="animate"] > button').getAttribute("aria-current"), "step");
+    const parent = map.locator('[data-goal="prepare"] > button');
+    await parent.click();
+    assert.equal(await parent.getAttribute("aria-pressed"), "true");
+    await detail.getByRole("heading", {name:"准备素材", exact:true}).waitFor();
+    assert.equal(await detail.getByText("记录你的决定").count(), 0);
+    const leaf = map.locator('[data-goal="collect"] > button');
+    await leaf.press("Enter");
+    await detail.locator(".goal-result").getByText("参考资料已核对", { exact: true }).waitFor();
+    await detail.locator(".goal-updates > summary").click();
+    await detail.getByText("记录你的决定", { exact: true }).click();
+    await detail.getByRole("textbox", { name: "已确认的决定" }).fill("保留来源标记");
+    await detail.getByRole("textbox", { name: "理由" }).fill("方便审片核对");
+    await detail.getByRole("button", { name: "保存决定", exact: true }).click();
+    await detail.getByText("保留来源标记", { exact: true }).waitFor();
+    await page.getByRole("group", { name: "双池状态" }).getByRole("button", { name: /想象池/ }).press("Enter");
+    const pool = detail.locator(".goal-pool");
+    await pool.locator("summary").waitFor();
+    assert.equal(await pool.evaluate(element => element.open), true);
+    assert.equal(await pool.locator("summary").evaluate(element => element === document.activeElement), true);
+    await detail.getByRole("button", { name: /返回导图节点/ }).click();
+    assert.equal(await map.locator('[data-goal="animate"] > button').evaluate(element => element === document.activeElement), true);
+    for (const width of [1560, 390, 320]) {
+      await page.setViewportSize({ width, height: 950 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.ok((await leaf.boundingBox()).height >= 44);
+    }
+    await page.setViewportSize({width:1560,height:1100});
+  });
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log(`界面冒烟通过：${checked.join("、")}`);
 } catch (error) {

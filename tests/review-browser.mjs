@@ -262,7 +262,7 @@ try {
   await waitFor(async()=>await page.getByRole("combobox",{name:"当前AI进度执行单"}).inputValue()===String(contextRun.id),"active run preferred over failed history");
   await page.goto(`${base}/?module=overview&run=${failedRun.id}`,{waitUntil:"domcontentloaded"});
   await page.getByText("执行单已失败：独立验收故障",{exact:true}).waitFor();
-  assert.equal(await page.locator('.goal-tree [aria-current="step"]').count(),0);
+  assert.equal(await page.locator('.goal-map [aria-current="step"]').count(),0);
   await page.goto(`${base}/?module=runs&run=${failedRun.id}`,{waitUntil:"domcontentloaded"});
   await page.getByTestId(`review-workspace-${failedRun.id}`).locator(".review-ai-status").filter({hasText:"执行单已失败"}).waitFor();
   await page.goto(base+"/?module=runs&run=2",{waitUntil:"domcontentloaded"});await review.waitFor();
@@ -366,13 +366,16 @@ try {
     await call("startRun",{id:run_id});
     await call("updateRunStep",{run_id,key:"ideas",status:"running",note:"正在召回提示设计视角"});
     await call("activateRunPool",{run_id,key:"ideas",pool:"imagination",task:"光标提示"});
-    const pool = poolPage.locator("[data-goal=ideas] .goal-pool");
+    const pool = poolPage.getByRole("region", {name:"选中节点的详情"}).locator(".goal-pool");
     const shortcut = poolSummary.getByRole("button",{name:/想象池/});
     await shortcut.filter({hasText:"处理中"}).waitFor({timeout:5_000});
-    await poolPage.locator("[data-goal=design] > details > summary").click();
+    await poolPage.locator("[data-goal=design] > button").click();
+    assert.equal(await poolPage.locator("[data-goal=design] > button").getAttribute("aria-pressed"), "true");
+    assert.equal(await poolPage.getByRole("region", {name:"选中节点的详情"}).getByText("记录你的决定").count(), 0);
     assert.equal(await pool.isVisible(),false);
     await shortcut.press("Enter");
     await pool.getByText(/命中/).waitFor();
+    assert.equal(await poolPage.locator("[data-goal=ideas] > button").getAttribute("aria-pressed"), "true");
     assert.ok(await pool.locator("summary").evaluate(summary=>summary===document.activeElement));
     await call("recordRunPoolResult",{run_id,key:"ideas",result:{pool:"imagination",hypotheses:[],conclusion:"记录候选取舍"}});
     await call("updateRunStep",{run_id,key:"ideas",status:"completed",note:"完成候选取舍"});
