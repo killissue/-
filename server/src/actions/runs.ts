@@ -4,12 +4,13 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { poolActivationSchema, poolKindSchema, poolLabels, poolResultSchema, runPoolSchema } from "../../../shared/design-pools";
 import { sketchDocumentSchema, sketchSubmissionSchema } from "../../../shared/design-sketch";
 import { designId } from "../../../shared/design-space";
-import { decisionInputSchema, decisionSchema, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, workflowSchema } from "../../../shared/execution";
+import { decisionInputSchema, decisionSchema, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, stepUseInputSchema, workflowSchema } from "../../../shared/execution";
 import { activateDesignPool } from "../design-pools";
 import { readDesignSketch } from "../design-space";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
 import { packFingerprint, stableStringify } from "./lib/hash";
+import { parseInterfaces } from "./lib/capability";
 import { asRecord, okResponse } from "./lib/parse";
 import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
 import { buildPackObject, type TaskPackObject } from "./lib/task-pack";
@@ -437,8 +438,8 @@ export const runActions = {
   }),
 
   updateRunStep: defineAction({
-    description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。",
-    request: z.object({ run_id: z.number().int().positive(), key: z.string(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional() }),
+    description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。",
+    request: z.object({ run_id: z.number().int().positive(), key: z.string(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       return audited(ctx, { module: "run", action: "推进执行小目标", targetType: "run", targetId: args.run_id }, async () => {
@@ -454,6 +455,24 @@ export const runActions = {
         if (args.status === "running" && target.status !== "running") delete target.progress;
         if (args.progress) target.progress = args.progress;
         const now = new Date().toISOString();
+        if (args.usage?.length) {
+          if (args.status === "pending") throw new Error("待开始状态不能记录实际使用");
+          const caps = await ctx.db<typeof schema>().select().from(schema.capabilities)
+            .where(inArray(schema.capabilities.slug, [...new Set(args.usage.map(item => item.slug))]));
+          const records = [...(target.usage ?? [])];
+          for (const item of args.usage) {
+            const cap = caps.find(row => row.slug === item.slug);
+            if (!cap) throw new Error(`能力未登记：${item.slug}`);
+            if (item.kind === "skill" && !["skill", "skill-pack"].includes(cap.kind.trim().toLowerCase())
+              && !parseInterfaces(cap.interfacesJson).some(face => face.face === "skill")) {
+              throw new Error(`未登记 Skill 类型或接口：${item.slug}`);
+            }
+            if (!records.some(row => row.slug === item.slug && row.kind === item.kind && row.version === cap.version)) {
+              records.push({ ...item, name: cap.name, version: cap.version, at: now });
+            }
+          }
+          target.usage = records.slice(-30);
+        }
         target.status = args.status;
         target.note = args.note;
         if (args.tool) target.tool = args.tool;

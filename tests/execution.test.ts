@@ -21,6 +21,21 @@ test("AI goals advance individually, reject conflicting active goals, and surviv
     await app.call("claimRun", { id: run.id, claimed_by: "Codex" });
     await app.call("startRun", { id: run.id });
     await update("draw", "running");
+    const used = { run_id: run.id, key: "draw", status: "running", note: "实际使用" };
+    await expect(app.call("updateRunStep", { ...used, usage: [{ slug: "missing-skill", kind: "skill" }] })).rejects.toThrow("未登记");
+    const fixtures = [
+      { slug: "fixture-skill", name: "图解 Skill", kind: "skill" },
+      { slug: "fixture-cli", name: "图形工具", kind: "cli" },
+    ];
+    for (const item of fixtures) await app.call("upsertCapability", {
+      ...item, status: "registered-manual", version: "v1", description: "", repo_url: "", license: "", attribution: "",
+      interfaces: [], inputs: "", outputs: "", checks: [], triggers: [], notes: "",
+    });
+    const usage = [{ slug: "fixture-skill", kind: "skill" }, { slug: "fixture-cli", kind: "capability" }];
+    await expect(app.call("updateRunStep", { ...used, status: "pending", usage })).rejects.toThrow("待开始");
+    await expect(app.call("updateRunStep", { ...used, usage: [{ slug: "fixture-cli", kind: "skill" }] })).rejects.toThrow("Skill");
+    await app.call("updateRunStep", { ...used, usage });
+    await app.call("updateRunStep", { ...used, usage });
     await expect(update("animate", "running")).rejects.toThrow("同一时间");
     await expect(update("film", "completed")).rejects.toThrow("子目标");
     await expect(app.call("completeRun", { id: run.id, summary: "提前完成", outputs: [{ label: "预览", ref: "deliverables/test.html" }], check_results: [] })).rejects.toThrow("小目标未完成");
@@ -32,6 +47,11 @@ test("AI goals advance individually, reject conflicting active goals, and surviv
     const getSteps = async (target: typeof app) => ((await target.call("listRuns", {})).data as { runs: { steps: RunStep[] }[] }).runs[0]!.steps;
     const steps = await getSteps(app);
     expect(steps[1]!.status).toBe("completed");
+    expect(steps[0]!.usage).toBeUndefined();
+    expect(steps[2]!.usage).toBeUndefined();
+    expect(steps[1]!.usage?.map(({ name, kind, version }) => [name, kind, version])).toEqual([
+      ["图解 Skill", "skill", "v1"], ["图形工具", "capability", "v1"],
+    ]);
     expect(steps[1]!.evidence).toBe("deliverables/rabbit.svg");
     expect(steps[2]!.status).toBe("waiting");
     expect(steps[2]!.updates.map(update => update.status)).toEqual(["running", "waiting"]);

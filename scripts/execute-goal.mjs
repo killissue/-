@@ -12,6 +12,7 @@ const spec = z.object({
   tool: z.string().min(1), note: z.string().min(1), result: z.string().min(1),
   cwd: z.string().min(1), command: z.array(z.string()).min(1),
   evidence_file: z.string().optional(), evidence: z.string().default(""),
+  usage: z.array(z.object({ slug: z.string().trim().min(1).max(120), kind: z.enum(["skill", "capability"]) })).max(10).optional(),
   diagnostic: lciTool.omit({ source: true, timing: true }).optional(),
 }).parse(JSON.parse(readFileSync(resolve(process.argv[2] || ""), "utf8")));
 const protectedCommand = protectRenderCommand(spec);
@@ -20,7 +21,7 @@ if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal u
 async function sendUpdate(status, note) {
   const response = await fetch(new URL("/actions", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
+    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(status === "completed" && spec.usage?.length ? { usage: spec.usage } : {}), ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
     signal: AbortSignal.timeout(10000),
   });
   const payload = await response.json();

@@ -340,6 +340,17 @@ try {
     const detail = page.getByRole("region", { name: "选中节点的详情" });
     await detail.getByRole("heading", { name: "制作数据镜头", exact: true }).waitFor();
     assert.equal(await map.locator('[data-goal="animate"] > button').getAttribute("aria-current"), "step");
+    assert.equal(await map.locator(".goal-use-badge").count(), 0);
+    for (const [slug, name, kind] of [["map-skill", "图表叙事", "skill"], ["map-render", "本地渲染", "cli"]]) {
+      await call("upsertCapability", { slug, name, kind, description: "", version: "v1", repo_url: "", license: "",
+        attribution: "", inputs: "", outputs: "", interfaces: [], checks: [], triggers: [], status: "registered-manual", notes: "" });
+    }
+    await call("updateRunStep", { run_id: mapRunId, key: "animate", status: "running", note: "已实际调用",
+      usage: [{ slug: "map-skill", kind: "skill" }, { slug: "map-render", kind: "capability" }] });
+    const activeNode = map.locator('[data-goal="animate"] > button');
+    await activeNode.locator('[data-kind="skill"]').getByText("图表叙事").waitFor({ timeout: 18_000 });
+    await activeNode.locator('[data-kind="capability"]').getByText("本地渲染").waitFor();
+    await detail.getByText("map-skill · v1", { exact: false }).waitFor();
     const parent = map.locator('[data-goal="prepare"] > button');
     await parent.click();
     assert.equal(await parent.getAttribute("aria-pressed"), "true");

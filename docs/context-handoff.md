@@ -30,3 +30,7 @@ node scripts/director.mjs inbox --run <执行单编号>
 - 需要字段定义时用 `node scripts/director.mjs actions --name <动作名>`。需要制作或排错依据时查 [经验资源库](经验资源库检索.md)。
 
 [首次接手验证与历史证据](../deliverables/architecture-review-r5-v1/AI接手说明.md) · [当前系统架构](架构评估与优化.md)
+
+## 在任务导图记录实际使用的 Skill 与能力
+
+实际使用后，给 `updateRunStep` 增加 `usage`，例如 `[{"slug":"my-skill","kind":"skill"},{"slug":"my-renderer","kind":"capability"}]`。`slug` 来自能力登记；Skill 需要已标为 Skill／Skill 包或有 Skill 接口。命中关键词、预填工具和待开始状态都不算使用。系统保存当时的登记名称、版本与上报时间。`execute-goal.mjs` 的执行规格也接受同名字段，在成功并通过既有产物检查后随结果写入。没有上报的外部调用不会自动被识别。

@@ -21,6 +21,15 @@ export const stepPlanSchema = z.object({
   title: z.string().trim().min(1).max(100),
   tool: z.string().trim().min(1).max(200).default("Codex"),
 });
+export const stepUseInputSchema = z.object({
+  slug: z.string().trim().min(1).max(120),
+  kind: z.enum(["skill", "capability"]),
+});
+export const stepUseSchema = stepUseInputSchema.extend({
+  name: z.string().trim().min(1),
+  version: z.string(),
+  at: z.iso.datetime(),
+});
 export const stepUpdateSchema = z.object({
   at: z.iso.datetime(),
   status: stepStatusSchema,
@@ -37,6 +46,7 @@ export const runStepSchema = stepPlanSchema.extend({
   decisions: z.array(decisionSchema).max(100).optional(),
   design_pool: runPoolSchema.optional(),
   sketch_request: sketchSubmissionSchema.optional(),
+  usage: z.array(stepUseSchema).max(30).optional(),
   updates: z.array(stepUpdateSchema).max(500).default([]),
   omitted_updates: z.number().int().nonnegative().default(0),
   started_at: z.iso.datetime().nullable().default(null),

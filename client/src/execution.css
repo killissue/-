@@ -69,6 +69,15 @@ button.dashboard-pool:hover, button.dashboard-pool:focus-visible { border-color:
 .goal-map-node:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 .goal-map-node strong { font-size:13px; font-weight:650; color:var(--text); }
 .goal-map-node small { font-size:10px; color:var(--dim); }
+.goal-map-uses { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; margin-block-start:5px; min-inline-size:0; }
+.goal-use-badge { display:inline-flex; align-items:baseline; gap:4px; max-inline-size:100%; padding:2px 6px; border-radius:5px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-size:10px; }
+.goal-use-badge[data-kind="skill"] { background:var(--accent-soft); border-color:var(--accent-dim); }
+.goal-use-badge b { flex:none; color:var(--accent); }
+.goal-use-badge > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }
+.goal-use-more { align-self:center; font-size:10px; color:var(--dim); }
+.goal-use-details { font-size:12px; }
+.goal-use-details ul { list-style:none; padding:0; margin:4px 0 0; }
+.goal-use-details small { color:var(--dim); }
 .goal-map-state { font-size:11px; color:var(--goal-color); }
 .goal-map-state > span { display:inline-block; min-inline-size:12px; }
 .goal-map > .settings-note { margin-block-start:14px; }

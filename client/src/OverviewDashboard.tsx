@@ -89,12 +89,16 @@ function DecisionForm({ runId, stepKey }: { runId: number; stepKey: string }) {
   </details>;
 }
 
+const useLabel = (kind: "skill" | "capability") => kind === "skill" ? "Skill" : "能力";
+
 function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
   step: RunStep; steps: RunStep[]; terminal: boolean; activeKey: string | undefined; onSelect: (key: string) => void;
 }) {
   const children = steps.filter(child => child.parent_key === step.key);
   const status = groupStatus(step, steps);
   const historical = terminal && (status === "running" || status === "waiting");
+  const uses = step.usage ?? [];
+  const latestUses = uses.slice(-2);
   return <li className="goal-map-branch" data-goal={step.key}>
     <button type="button" className="goal-map-node" data-status={historical ? "pending" : status}
       aria-current={!children.length && status === "running" && !terminal ? "step" : undefined}
@@ -102,6 +106,12 @@ function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
       <span className="goal-map-state"><span aria-hidden="true">{status === "completed" ? "✓" : status === "failed" ? "!" : status === "waiting" ? "‖" : status === "running" && !terminal ? "→" : "○"}</span> {statusLabels[status]}{historical ? "（最后记录）" : ""}</span>
       <strong>{step.title}</strong>
       {children.length ? <small>{children.length} 个子目标</small> : step.tool ? <small>{step.tool}</small> : null}
+      {latestUses.length ? <span className="goal-map-uses" aria-label="已记录使用">
+        {latestUses.map(item => <span className="goal-use-badge" data-kind={item.kind} key={`${item.kind}:${item.slug}:${item.version}`} title={`${useLabel(item.kind)} · ${item.name}${item.version ? ` · ${item.version}` : ""}`}>
+          <b>{useLabel(item.kind)}</b><span>{item.name}</span>
+        </span>)}
+        {uses.length > latestUses.length ? <span className="goal-use-more" aria-label={`另有 ${uses.length - latestUses.length} 项使用记录`}>+{uses.length - latestUses.length}</span> : null}
+      </span> : null}
     </button>
     {children.length ? <ol className="goal-map-children">{children.map(child =>
       <GoalMindNode key={child.key} step={child} steps={steps} terminal={terminal} activeKey={activeKey} onSelect={onSelect} />)}</ol> : null}
@@ -120,6 +130,11 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
       <div><span>{statusLabels[status]}{historical ? "（最后记录）" : ""}</span><button type="button" onClick={onBack}>↖ 返回导图节点</button></div>
     </div>
     {step.tool ? <p className="goal-tool">工具 · {step.tool}</p> : null}
+    {step.usage?.length ? <div className="goal-use-details"><strong>已记录使用</strong>
+      <ul>{step.usage.map(item => <li key={`${item.kind}:${item.slug}:${item.version}`}>
+        {useLabel(item.kind)} · {item.name} <small>{item.slug}{item.version ? ` · ${item.version}` : ""} · {clock(item.at)}</small>
+      </li>)}</ul>
+    </div> : null}
       {step.note ? <p className="goal-result">{step.note}</p> : null}
       {step.design_pool ? <PoolDetails id={poolDetailId(runId, step.key)} record={step.design_pool} /> : null}
       {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates">
