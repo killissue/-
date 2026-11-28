@@ -752,18 +752,18 @@
   display: grid;
   gap: 8px;
 }
-.review-comments li {
+.review-comments > li {
   border-inline-start: 2px solid var(--info);
   padding: 8px 10px;
   background: var(--review-raised);
   font-size: 12px;
 }
-.review-comments li.is-history {
+.review-comments > li.is-history {
   border-color: var(--ceramic-edge);
   background: var(--review-raised);
   color: var(--review-muted);
 }
-.review-comments li > div {
+.review-comments > li > div {
   display: flex;
   gap: 8px;
   justify-content: space-between;

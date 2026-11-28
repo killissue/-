@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { reviewTextLocally } from "../server/src/text-assist";
+import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
 import { textAssistLimits, textAssistRequestSchema, type TextAssistRequest } from "../shared/text-assist";
 import { appendCreativeNote, creativeContext, creativeContextSchema, localCreativeOptions } from "../shared/creative-suggestions";
 
@@ -29,6 +32,27 @@ test("文稿处理拒绝空选段和过长的选段或上下文", () => {
   expect(textAssistRequestSchema.safeParse({ ...request, selected: "  \n " }).success).toBe(false);
   expect(textAssistRequestSchema.safeParse({ ...request, selected: "稿".repeat(textAssistLimits.selection + 1) }).success).toBe(false);
   expect(textAssistRequestSchema.safeParse({ ...request, after: "稿".repeat(textAssistLimits.context + 1) }).success).toBe(false);
+  expect(textAssistRequestSchema.safeParse({ ...request, skill_slugs: ["one", "one"] }).success).toBe(false);
+  expect(textAssistRequestSchema.safeParse({ ...request, skill_slugs: Array.from({ length: textAssistLimits.skills + 1 }, (_, n) => `${n}`) }).success).toBe(false);
+});
+
+test("文稿 Skill 只从已登记类型引用，本机指南与登记说明来源可区分", async () => {
+  const root = mkdtempSync(resolve(import.meta.dir, "../work/text-assist-skills-"));
+  const skills = resolve(root, "skills");
+  const local = resolve(skills, "oral-style");
+  mkdirSync(local, { recursive: true });
+  writeFileSync(resolve(local, "SKILL.md"), "先用一个可观察的动作开场。");
+  writeFileSync(resolve(root, "SKILL.md"), "此文件位于 Skill 根目录以外。");
+  const base = { name: "检查语气", description: "口播写作", checks: ["检查句子能否读顺"], interfaces: [{ face: "skill", note: "断句建议" }] };
+  const catalog = [{ ...base, slug: "oral-style", kind: "SKILL" }, { ...base, slug: "voice-pack", kind: "skill-pack" },
+    { ...base, slug: "renderer", kind: "cli" }, { ...base, slug: "..", kind: "skill" }];
+  expect(await resolveTextAssistSkills(["voice-pack", "oral-style"], catalog, skills)).toMatchObject([
+    { slug: "voice-pack", source: "registry", guidance: "断句建议" },
+    { slug: "oral-style", source: "installed", guidance: "先用一个可观察的动作开场。" },
+  ]);
+  expect(await resolveTextAssistSkills(["renderer"], catalog, skills)).toBeNull();
+  expect(await resolveTextAssistSkills(["missing"], catalog, skills)).toBeNull();
+  expect(await resolveTextAssistSkills([".."], catalog, skills)).toMatchObject([{ source: "registry", guidance: "断句建议" }]);
 });
 
 test("创作建议随选段、设计段落和审片时刻变化，采纳时保留已有草稿", () => {

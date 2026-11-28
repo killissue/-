@@ -320,6 +320,42 @@ try {
     await page.goto(`${base}/?module=design&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "方案与规则", exact: true, pressed: true }).waitFor();
   });
+  await step("审片批注引用设计资源、打开资料卡并保留历史引用", async () => {
+    await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
+    const review = page.getByTestId(`review-workspace-${runId}`);
+    const thread = review.getByTestId("review-thread");
+    await review.getByRole("button", { name: "当前帧批注", exact: true }).click();
+    const draft = review.locator(".review-draft");
+    await draft.getByRole("textbox", { name: "批注内容" }).fill("对照资料的轮廓做修改");
+    await draft.getByText("引用设计资源", { exact: true }).click();
+    const search = draft.getByRole("searchbox", { name: "搜索设计资源" });
+    await search.fill("public-sign-figure");
+    await search.press("Enter");
+    const choice = draft.getByRole("checkbox", { name: /公共标志小人/ });
+    await choice.press("Space");
+    assert.equal(await choice.isChecked(), true);
+    await search.fill("mark-design-motion");
+    await draft.getByRole("checkbox", { name: /标志设计 · 关键帧与声音/ }).check();
+    await draft.getByRole("button", { name: "保存批注" }).click();
+    const reference = thread.getByRole("link", { name: "公共标志小人", exact: true });
+    const [resourceTab] = await Promise.all([page.waitForEvent("popup"), reference.click()]);
+    const card = resourceTab.locator("details.motion-resource-card[open]");
+    await card.getByText("公共标志小人", { exact: true }).waitFor();
+    await resourceTab.close();
+    await thread.getByRole("button", { name: "修改要求", exact: true }).click();
+    const edit = thread.locator(".review-edit-requirement");
+    await edit.getByText("引用设计资源 · 2", { exact: true }).click();
+    await edit.getByRole("button", { name: "移除 公共标志小人", exact: true }).click();
+    await edit.getByRole("button", { name: "保存新要求", exact: true }).click();
+    await thread.getByText(/要求 v2/).first().waitFor();
+    await thread.locator(".review-comments").getByRole("link", { name: "公共标志小人" }).waitFor();
+    const { annotations } = await call("listAnnotations", { run_id: runId });
+    const note = annotations.find(value => value.text === "对照资料的轮廓做修改");
+    assert.equal(note.req_version, 2);
+    assert.deepEqual(note.design_resources.map(item => item.id), ["mark-design-motion"]);
+    assert.deepEqual(note.comments[0].design_resources.map(item => item.id), ["public-sign-figure", "mark-design-motion"]);
+  });
+
   await page.waitForTimeout(500);
   await step("任务思维导图、节点详情和决定保存", async () => {
     const { id: mapRunId } = await call("createRun", { project_id: projectId });
@@ -380,7 +416,7 @@ try {
     await page.setViewportSize({width:1560,height:1100});
   });
 
-  await step("能力库 Skill 标签、过滤和登记", async () => {
+  await step("Skill 分页、搜索和登记草稿独立", async () => {
     for (const [suffix, name, kind, interfaces] of [
       ["skill", "独立 Skill 验证", "skill", []],
       ["pack", "Skill 包验证", "skill-pack", []],
@@ -393,28 +429,162 @@ try {
     await page.goto(`${base}/?module=capabilities`, { waitUntil: "domcontentloaded" });
     const menus = page.getByRole("group", { name: "能力中心视图" });
     const skills = menus.getByRole("button", { name: "Skill", exact: true });
-    await page.getByText("普通命令行工具验证", { exact: true }).waitFor();
+    const registry = menus.getByRole("button", { name: "能力登记", exact: true });
+    const registryRecords = page.getByRole("region", { name: "能力登记记录", exact: true });
+    const skillRecords = page.getByRole("region", { name: "Skill 记录", exact: true });
+    const faceName = "提供 Skill 接口的工具";
+    await registryRecords.getByText("普通命令行工具验证", { exact: true }).waitFor();
+    const faceCard = registryRecords.locator(".space-y-3 > div").filter({ has: page.getByText(faceName, { exact: true }) });
+    await faceCard.getByRole("button", { name: "编辑", exact: true }).click();
+    const registryName = registryRecords.getByRole("textbox", { name: "能力名称", exact: true });
+    await registryName.fill("普通能力的未保存草稿");
     await skills.click();
     assert.equal(await skills.getAttribute("aria-pressed"), "true");
-    for (const name of ["独立 Skill 验证", "Skill 包验证", "提供 Skill 接口的工具"]) {
-      await page.getByText(name, { exact: true }).waitFor();
+    for (const name of ["独立 Skill 验证", "Skill 包验证"]) {
+      await skillRecords.getByText(name, { exact: true }).waitFor();
     }
-    assert.equal(await page.getByText("普通命令行工具验证", { exact: true }).count(), 0);
-    const search = page.getByRole("textbox", { name: "按关键词搜索能力" });
-    await search.fill("verify-cap-cli");
-    await page.getByText("没有匹配的 Skill 记录。", { exact: true }).waitFor();
-    await menus.getByRole("button", { name: "能力登记", exact: true }).click();
-    await page.getByText("普通命令行工具验证", { exact: true }).waitFor();
+    assert.equal(await skillRecords.getByText(faceName, { exact: true }).count(), 0);
+    assert.equal(await skillRecords.getByText("普通命令行工具验证", { exact: true }).count(), 0);
+    assert.equal(await skillRecords.getByRole("textbox", { name: "能力名称", exact: true }).count(), 0);
+    const search = skillRecords.getByRole("textbox", { name: "按关键词搜索能力" });
+    await search.fill("verify-cap-face");
+    await skillRecords.getByText("没有匹配的 Skill 记录。", { exact: true }).waitFor();
+    await registry.click();
+    assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
+    assert.equal(await registryRecords.getByRole("textbox", { name: "按关键词搜索能力" }).inputValue(), "");
+    await registryRecords.getByText(faceName, { exact: true }).waitFor();
     await skills.click();
+    assert.equal(await search.inputValue(), "verify-cap-face");
     await search.clear();
-    await page.getByRole("button", { name: /登记新能力/ }).click();
-    assert.equal(await page.getByRole("textbox", { name: "能力类型" }).inputValue(), "skill");
-    assert.equal(await page.getByRole("checkbox", { name: "技能", exact: true }).isChecked(), true);
-    await page.getByRole("textbox", { name: "能力名称", exact: true }).fill("从 Skill 标签新增");
-    await page.getByRole("textbox", { name: "能力 slug", exact: true }).fill("verify-skill-created");
-    await page.getByRole("button", { name: "保存能力记录", exact: true }).click();
-    await page.getByText("从 Skill 标签新增", { exact: true }).waitFor();
+    await skillRecords.getByRole("button", { name: /登记新能力/ }).click();
+    const type = skillRecords.getByRole("combobox", { name: "能力类型" });
+    assert.equal(await type.inputValue(), "skill");
+    assert.deepEqual(await type.locator("option").evaluateAll(options => options.map(option => option.value)), ["skill", "skill-pack"]);
+    assert.equal(await skillRecords.getByRole("checkbox", { name: "技能", exact: true }).isChecked(), true);
+    await type.selectOption("skill-pack");
+    await skillRecords.getByRole("textbox", { name: "能力名称", exact: true }).fill("从 Skill 标签新增");
+    await skillRecords.getByRole("textbox", { name: "能力 slug", exact: true }).fill("verify-skill-created");
+    await skillRecords.getByRole("button", { name: "保存能力记录", exact: true }).click();
+    await skillRecords.getByText("从 Skill 标签新增", { exact: true }).waitFor();
+    assert.equal((await call("listCapabilities", { query: "verify-skill-created" })).capabilities[0].kind, "skill-pack");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  });
+
+  await step("文案预览追加 Skill 并带入选段请求", async () => {
+    const original = "铁门挡住了去路。";
+    const { id } = await call("createProject", { name: "文案追加 Skill 验证", goal: "测试选段", script: original });
+    await page.goto(`${base}/?module=projects&project=${id}`, { waitUntil: "domcontentloaded" });
+    const picker = page.locator(".skill-picker");
+    const choose = picker.getByRole("combobox", { name: "已登记 Skill" });
+    const editor = page.getByRole("region", { name: "文案编辑", exact: true });
+    const diagnose = editor.getByRole("button", { name: "诊断选段", exact: true });
+    await editor.locator("[data-text-start]").filter({ hasText: original }).evaluate(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await picker.locator("summary").click();
+    await choose.locator('option[value="verify-cap-skill"]').waitFor({ state: "attached" });
+    assert.equal(await choose.locator('option[value="verify-cap-face"]').count(), 0);
+    for (const slug of ["verify-cap-skill", "verify-cap-pack"]) {
+      await choose.selectOption(slug);
+      await picker.getByRole("button", { name: "追加", exact: true }).click();
+      assert.equal(await choose.locator(`option[value="${slug}"]`).count(), 0);
+    }
+    const calls = [];
+    const stub = route => {
+      calls.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ok: true, data: { source: "model", findings: [],
+        rewrite: calls.at(-1).mode === "rewrite" ? "一道铁门横在去路上。" : null, changes: [],
+        skill_references: [{ slug: "verify-cap-pack", name: "Skill 包验证", source: "registry" }],
+      } } });
+    };
+    await page.route("**/api/text-assist", stub);
+    try {
+      await diagnose.click();
+      const result = editor.getByRole("region", { name: "选段处理结果", exact: true });
+      await result.getByText(/Skill 包验证（登记说明）/).waitFor();
+      assert.equal(calls[0].selected, original);
+      assert.deepEqual(calls[0].skill_slugs, ["verify-cap-skill", "verify-cap-pack"]);
+      await picker.getByRole("button", { name: "移除 独立 Skill 验证", exact: true }).click();
+      await editor.getByRole("button", { name: "生成改写草稿", exact: true }).click();
+      const apply = result.getByRole("button", { name: "应用到草稿", exact: true });
+      await apply.waitFor();
+      assert.deepEqual(calls[1].skill_slugs, ["verify-cap-pack"]);
+      await picker.getByRole("button", { name: "移除 Skill 包验证", exact: true }).click();
+      assert.equal(await apply.isDisabled(), true);
+      await choose.selectOption("verify-cap-pack");
+      await picker.getByRole("button", { name: "追加", exact: true }).click();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await picker.locator("summary").click();
+      await picker.getByRole("button", { name: "移除 Skill 包验证", exact: true }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    } finally {
+      await page.unroute("**/api/text-assist", stub);
+    }
+  });
+
+  await step("视觉规划的 Skill 随场景进任务包", async () => {
+    const { id } = await call("createProject", { name: "视觉规划 Skill 验证", goal: "保留场景技能引用", script: "" });
+    await page.goto(`${base}/?module=plan`, { waitUntil: "domcontentloaded" });
+    await page.getByLabel("规划所属项目").selectOption(String(id));
+    await page.getByRole("button", { name: /新增场景/ }).click();
+    await page.getByRole("textbox", { name: "场景标题", exact: true }).fill("开场测试 Skill");
+    await page.getByRole("textbox", { name: "场景表达意图（why）", exact: true }).fill("用固定机位检查形体。");
+    const picker = page.locator(".skill-picker");
+    const choose = picker.getByRole("combobox", { name: "已登记 Skill" });
+    await picker.locator("summary").click();
+    await choose.locator('option[value="verify-cap-skill"]').waitFor({ state: "attached" });
+    assert.equal(await choose.locator('option[value="verify-cap-face"]').count(), 0);
+    await choose.selectOption("verify-cap-skill");
+    await picker.getByRole("button", { name: "追加", exact: true }).click();
+    await page.getByRole("button", { name: "保存场景", exact: true }).click();
+    await picker.waitFor({ state: "hidden" });
+    const pack = async () => JSON.parse((await call("buildTaskPack", { project_id: id })).json);
+    const saved = (await pack()).scenes[0].marks;
+    assert.deepEqual(saved.map(({ frame, skillId }) => ({ frame, skillId })), [{ frame: 0, skillId: "verify-cap-skill" }]);
+    const { id: run } = await call("createRun", { project_id: id });
+    const notes = (await call("listAnnotations", { run_id: run })).annotations;
+    assert.equal(notes[0].skill_id, "verify-cap-skill");
+    assert.equal(notes[0].origin, "preset");
+    await page.getByRole("button", { name: "编辑", exact: true }).first().click();
+    await picker.locator("summary").click();
+    await picker.getByRole("button", { name: "移除 独立 Skill 验证", exact: true }).click();
+    await page.getByRole("button", { name: "保存场景", exact: true }).click();
+    await picker.waitFor({ state: "hidden" });
+    assert.equal((await pack()).scenes[0].marks.length, 0);
+    const execution = (await call("listRuns", { run_id: run })).runs[0];
+    assert.equal(JSON.parse(execution.task_pack_json).scenes[0].marks[0].skillId, "verify-cap-skill");
+  });
+
+  await step("读稿正文在桌面和手机都左对齐", async () => {
+    const paragraphs = ["　　第一段保留缩进。", "第二段对齐正文边距。"];
+    const filled = await call("createProject", { name: "读稿对齐验证", goal: "阅读", script: paragraphs.join("\n\n") });
+    const empty = await call("createProject", { name: "读稿空白验证", goal: "阅读", script: "" });
+    const reader = page.getByRole("article", { name: "读稿正文", exact: true });
+    for (const width of [1500, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${base}/?module=projects&project=${filled.id}`, { waitUntil: "domcontentloaded" });
+      await reader.waitFor();
+      const offsets = await reader.evaluate(box => {
+        const style = getComputedStyle(box);
+        const textLeft = box.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+        return Array.from(box.querySelectorAll("[data-text-start]"), paragraph => ({
+          text: paragraph.textContent, offset: paragraph.getBoundingClientRect().left - textLeft,
+        }));
+      });
+      assert.deepEqual(offsets.map(item => item.text), paragraphs);
+      assert.ok(offsets.every(item => Math.abs(item.offset) <= 1), JSON.stringify(offsets));
+      await page.goto(`${base}/?module=projects&project=${empty.id}`, { waitUntil: "domcontentloaded" });
+      await reader.waitFor();
+      assert.ok(await reader.evaluate(box => {
+        const rect = box.getBoundingClientRect(), parent = box.parentElement.getBoundingClientRect();
+        return Math.abs(rect.left - parent.left) <= 1 && Math.abs(rect.right - parent.right) <= 1;
+      }));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    }
   });
 
   if (problems.length) throw new Error(problems.join("\n"));

@@ -1,6 +1,7 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 3 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
+import { annotationDesignResourcesSchema } from "../../../../shared/annotation-resources";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
 import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
 import * as schema from "../../schema";
@@ -133,6 +134,7 @@ export const visualAnchorSchema = z.object({
 export const annotationCommentSchema = z.object({
   id: z.number(), annotation_id: z.number(), author: z.string(), body: z.string(),
   kind: z.enum(["note", "previous_requirement"]), req_version: z.number(), created_at: z.string(),
+  design_resources: annotationDesignResourcesSchema,
 });
 
 export function parsedAnchor(json: string) {
@@ -140,9 +142,15 @@ export function parsedAnchor(json: string) {
   catch { return null; }
 }
 
+export function parsedAnnotationResources(json: string) {
+  const parsed = annotationDesignResourcesSchema.safeParse(parseJsonArray(json));
+  return parsed.success ? parsed.data : [];
+}
+
 export function commentOut(row: typeof schema.annotationComments.$inferSelect) {
   return { id: row.id, annotation_id: row.annotationId, author: row.author, body: row.body,
-    kind: row.kind, req_version: row.reqVersion, created_at: row.createdAt.toISOString() };
+    kind: row.kind, req_version: row.reqVersion, created_at: row.createdAt.toISOString(),
+    design_resources: parsedAnnotationResources(row.designResourcesJson) };
 }
 
 export const annotationOutSchema = z.object({
@@ -160,6 +168,7 @@ export const annotationOutSchema = z.object({
   prompt: z.string(),
   skill_id: z.string(),
   skill_name: z.string().nullable(),
+  design_resources: annotationDesignResourcesSchema,
   // 来源 live 实时 / preset 预置（规划标记转入）+ 来源标记名；blocking 为派生：open 且（实时批注 或 预置带 prompt 指令）时阻断完成
   origin: z.enum(["live", "preset"]),
   source_mark: z.string(),
@@ -206,6 +215,7 @@ export function annotationOut(row: AnnotationRow, skillName: string | null = nul
     prompt: row.prompt,
     skill_id: row.skillId,
     skill_name: row.skillId ? skillName : null,
+    design_resources: parsedAnnotationResources(row.designResourcesJson),
     origin: row.origin,
     source_mark: row.sourceMark,
     blocking: annotationBlocking(row),

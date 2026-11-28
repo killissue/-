@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { resolve, relative, isAbsolute, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
 import { z } from "zod";
 import { createApplication } from "./application";
 import { isSameOrigin } from "./security";
@@ -16,6 +17,7 @@ import { generalizeLesson, reviewText, suggestCreativeOptions } from "../server/
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
 import { StudioRenderer } from "./studio3d";
+import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
@@ -103,7 +105,11 @@ const server = Bun.serve({
         if (url.pathname === "/api/text-assist") {
           const input = textAssistRequestSchema.safeParse(await request.json().catch(() => null));
           if (!input.success) return json({ ok: false, error: "选段为空、超过长度限制，或请求格式有误。" }, 400);
-          return json({ ok: true, data: await reviewText(input.data, request.signal) });
+          const slugs = input.data.skill_slugs ?? [];
+          const catalog = slugs.length ? (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] } : undefined;
+          const skills = catalog ? await resolveTextAssistSkills(slugs, catalog.capabilities, resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills")) : [];
+          if (!skills) return json({ ok: false, error: "所选 Skill 已移除或分类有变，请调整追加项再试。" }, 400);
+          return json({ ok: true, data: await reviewText(input.data, request.signal, skills) });
         }
         if (url.pathname === "/api/creative-suggestions") {
           const input = creativeContextSchema.safeParse(await request.json().catch(() => null));

@@ -4,15 +4,16 @@ import { normalizeScript, type TextNote, type TextNoteOperation, type TextRange 
 import { api, requestTextAssist, type ApiResponse } from "./api";
 import { scriptChanges } from "./script-layout";
 import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
-import { textAssistLimits, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
+import { textAssistLimits, textAssistSkillSlugsSchema, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
 import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
 import { CreativeSuggestions } from "./CreativeSuggestions";
+import { SkillPicker } from "./SkillPicker";
 import "./text-editor.css";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
 type Position = { start: number; end: number; scroll: number };
-type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"] };
+type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"]; skills: string[] };
 type Assistance = { target: AssistTarget } & (
   { status: "pending" } | { status: "ready"; result: TextAssistResult } | { status: "error"; message: string }
 );
@@ -147,6 +148,11 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const [discardArmed, setDiscardArmed] = useState(false);
   const [notice, setNotice] = useState("");
   const [assistance, setAssistance] = useState<Assistance | null>(null);
+  const [skillSlugs, setSkillSlugs] = useState(() => textAssistSkillSlugsSchema.safeParse(readLocal(key+".skills")).data ?? []);
+  function updateSkills(slugs: string[]) {
+    setSkillSlugs(slugs);
+    writeLocal(key+".skills", slugs.length ? slugs : null);
+  }
   const assistRequest = useRef<AbortController | null>(null);
   const assistTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => () => assistRequest.current?.abort(), []);
@@ -231,20 +237,21 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const selectionSize = selectedText.trim().length;
   const canAssist = mode !== "compare" && !busy && !conflict && selection.version === versionId &&
     selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
-  const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle);
+  const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle ||
+    assistance.target.skills.length !== skillSlugs.length || assistance.target.skills.some((slug, index) => slug !== skillSlugs[index]));
 
   async function assistSelection(mode: TextAssistRequest["mode"]) {
     if (!canAssist || assistRequest.current) return;
     const start = selection.start + selectedText.length - selectedText.trimStart().length;
     const end = start + selectionSize;
-    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode };
+    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode, skills: skillSlugs };
     const controller = new AbortController();
     assistRequest.current = controller;
     setAssistance({ target, status: "pending" });
     try {
       const result = await requestTextAssist({ mode, selected: text.slice(start, end),
         before: text.slice(Math.max(0, start - textAssistLimits.context), start),
-        after: text.slice(end, end + textAssistLimits.context), style: scriptStyle }, controller.signal);
+        after: text.slice(end, end + textAssistLimits.context), style: scriptStyle, skill_slugs: target.skills.length ? target.skills : undefined }, controller.signal);
       if (!controller.signal.aborted) setAssistance({ target, status: "ready", result });
     } catch (error) {
       const message = error instanceof Error && error.name === "Error" ? error.message : "选段处理失败，请重试。";
@@ -409,8 +416,11 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
       </div>
       <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
         `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
+      <SkillPicker selected={skillSlugs} maximum={textAssistLimits.skills}
+        description="在线诊断和改写会将所选 Skill 的指南节选或登记说明发给 Codex。选择随当前标签页暂存。"
+        onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
       <p className="text-editor-muted" role="status">{assistance?.status === "ready" ?
-        (assistStale ? "正文、版本或风格已有更新，请重新选段处理。" : "选段处理完成。") : assistance?.status === "error" ? assistance.message : ""}</p>
+        (assistStale ? "正文、版本、风格或追加 Skill 已有更新，请重新处理选段。" : "选段处理完成。") : assistance?.status === "error" ? assistance.message : ""}</p>
       {assistance ? <section className="text-editor-assist-result" aria-label="选段处理结果">
         <div className="text-editor-row">
           {assistance.status === "pending" ? <><progress aria-label="正在处理选段" /> <span>正在处理选段</span></> : <h4>选段处理结果</h4>}
@@ -418,6 +428,9 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         </div>
         {assistance.status === "ready" ? <>
           <p className="text-editor-muted">{assistance.result.source === "model" ? "Codex · 叙事语义网络" : "本地文稿规则"}</p>
+          {assistance.result.skill_references?.length ? <p className="text-editor-muted">
+            追加参考 · {assistance.result.skill_references.map(skill => `${skill.name}（${skill.source === "installed" ? "本机指南节选" : "登记说明"}）`).join("、")}
+          </p> : assistance.target.skills.length && assistance.result.source === "local" ? <p className="text-editor-muted">追加 Skill 供在线处理参考。</p> : null}
           {assistance.result.notice ? <p>{assistance.result.notice}</p> : null}
           <h4>原选段</h4>
           <blockquote>{assistance.target.script.slice(assistance.target.start, assistance.target.end)}</blockquote>

@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
+import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
 import { audited, BusinessError } from "./lib/audit";
 import { stableStringify } from "./lib/hash";
@@ -66,6 +67,27 @@ function readCatalog(library: string, name: CatalogName): Catalog {
   const data = JSON.parse(raw) as Catalog["data"];
   if (!data || !Array.isArray(data.resources)) throw new BusinessError(`${CATALOGS[name].label}的目录格式无效`);
   return { data, compact: !raw.startsWith("{\n"), file };
+}
+
+export function resolveAnnotationResources(library: string, ids: string[], previous: AnnotationDesignResource[] = []): AnnotationDesignResource[] {
+  const known = new Map(previous.map(item => [item.id, item]));
+  const unique = [...new Set(ids)];
+  if (unique.some(id => !known.has(id))) {
+    for (const name of Object.keys(CATALOGS) as CatalogName[]) {
+      if (!existsSync(resolve(library, CATALOGS[name].dir, "catalog.json"))) continue;
+      for (const entry of readCatalog(library, name).data.resources) {
+        const title = entry["title"];
+        if (!known.has(entry.id) && typeof title === "string" && title.trim()) {
+          known.set(entry.id, { id: entry.id, title: title.trim() });
+        }
+      }
+    }
+  }
+  return unique.map(id => {
+    const entry = known.get(id);
+    if (!entry) throw new BusinessError(`设计资料「${id}」不存在，请刷新资料目录后重新选择`);
+    return entry;
+  });
 }
 
 function writeCatalog(catalog: Catalog) {

@@ -26,7 +26,7 @@ afterAll(() => {
   restored?.raw.close();
 });
 
-test("visual annotations keep media coordinates, discussion, version history and follow-up batches across export/import", async () => {
+test("visual annotations keep coordinates, design references and version history across export/import", async () => {
   const anchor = {
     frame: 30,
     x: 0.25,
@@ -43,6 +43,7 @@ test("visual annotations keep media coordinates, discussion, version history and
     kind: "change",
     text: "第一版要求",
     anchor,
+    design_resource_ids: ["public-sign-figure", "public-sign-figure"],
   });
   const id = (data as { id: number }).id;
   await app.call("addAnnotationComment", {
@@ -53,9 +54,13 @@ test("visual annotations keep media coordinates, discussion, version history and
   });
   await app.call("updateAnnotationRequirement", {
     id,
-    text: "第二版要求",
+    design_resource_ids: ["mark-design-motion"],
     expected_req_version: 1,
   });
+  const plan = (await app.call("getRunRevisionPlan", { run_id: 2, annotation_ids: [id] })).data as {
+    annotations: { design_resources: { id: string }[] }[];
+  };
+  expect(plan.annotations[0]?.design_resources.map(item => item.id)).toEqual(["mark-design-motion"]);
   await expect(
     app.call("addAnnotationComment", {
       annotation_id: id,
@@ -99,7 +104,8 @@ test("visual annotations keep media coordinates, discussion, version history and
     annotations: {
       id: number;
       anchor: unknown;
-      comments: { body: string; req_version: number }[];
+      comments: { body: string; req_version: number; design_resources: { id: string; title: string }[] }[];
+      design_resources: { id: string; title: string }[];
       status: string;
       req_version: number;
     }[];
@@ -108,6 +114,9 @@ test("visual annotations keep media coordinates, discussion, version history and
   expect(annotation.anchor).toEqual(anchor);
   expect(annotation.status).toBe("resolved");
   expect(annotation.req_version).toBe(2);
+  expect(annotation.design_resources.map(item => item.id)).toEqual(["mark-design-motion"]);
+  expect(annotation.comments.map(item => item.design_resources.map(resource => resource.id))).toEqual([[], ["public-sign-figure"]]);
+  expect(annotation.comments[1]?.design_resources[0]?.title).toBeTruthy();
   expect(annotation.comments.map((item) => item.body)).toEqual([
     "这里需要跟进",
     "第一版要求",
@@ -141,6 +150,9 @@ test("rejects anchors on unrelated files and frames outside the snapshot", async
     await expect(fixture.call("createAnnotation", request)).rejects.toThrow(
       "真实产物",
     );
+    await expect(fixture.call("createAnnotation", {
+      ...request, anchor: null, design_resource_ids: ["missing-design-resource"],
+    })).rejects.toThrow("设计资料「missing-design-resource」不存在");
     await expect(
       fixture.call("createAnnotation", {
         ...request,

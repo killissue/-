@@ -1,0 +1,45 @@
+.annotation-resource-picker { min-inline-size: 0; }
+.annotation-resource-picker > summary { cursor: pointer; }
+.annotation-resource-fields { display: grid; gap: 8px; padding-block: 8px; }
+.annotation-resource-fields search { display: grid; gap: 4px; }
+.annotation-resource-fields input[type="search"] {
+  color: inherit;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.annotation-resource-count { font-size: 0.75rem; }
+.annotation-resource-selected, .annotation-resource-options {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.annotation-resource-selected li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.annotation-resource-options li > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 32px;
+  padding-block: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.annotation-resource-options input[type="checkbox"] { flex: 0 0 auto; inline-size: auto; }
+.annotation-resource-options small { display: block; font-size: 0.7rem; }
+.annotation-resource-links { font-size: 0.8rem; overflow-wrap: anywhere; }
+.annotation-resource-links ul { margin: 4px 0 0; padding-inline-start: 1.25rem; }
+.annotation-resource-links a { text-decoration: underline; text-underline-offset: 0.15em; }
+@media (pointer: coarse) {
+  .annotation-resource-options li > label { min-block-size: 48px; }
+}

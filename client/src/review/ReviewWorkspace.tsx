@@ -26,6 +26,7 @@ import { MusicTimingReview } from "./MusicTimingReview";
 import { effectRecipePath } from "../../../shared/effect-tuning";
 import { appendCreativeNote, creativeContext } from "../../../shared/creative-suggestions";
 import { CreativeSuggestions } from "../CreativeSuggestions";
+import { DesignResourcePicker, DesignResourceReferences } from "../DesignResourceReferences";
 import {
   addressFrame,
   assetsFor,
@@ -141,12 +142,14 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [draftKind, setDraftKind] = useState<Annotation["kind"]>("problem");
   const [draftPrompt, setDraftPrompt] = useState("");
   const [draftSkill, setDraftSkill] = useState("");
+  const [draftResources, setDraftResources] = useState<Annotation["design_resources"]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
   const [edit, setEdit] = useState<{
     id: number;
     version: number;
     text: string;
     prompt: string;
+    resources: Annotation["design_resources"];
   } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -303,6 +306,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         kind: draftKind,
         prompt: draftPrompt,
         skill_id: draftSkill,
+        design_resource_ids: draftResources.map(resource => resource.id),
       });
     },
     onSuccess: async (result) => {
@@ -310,6 +314,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       setDraftText("");
       setDraftPrompt("");
       setDraftSkill("");
+      setDraftResources([]);
       setError("");
       setSelectedId(result.id);
       setNotice(`批注 #${result.id} 已保存，等待处理。`);
@@ -360,6 +365,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         id: edit.id,
         text: edit.text,
         prompt: edit.prompt,
+        design_resource_ids: edit.resources.map(resource => resource.id),
         expected_req_version: edit.version,
       });
     },
@@ -929,6 +935,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   </select>
                 </label>
               </details>
+              <DesignResourcePicker resources={draftResources} onChange={setDraftResources} />
               <div className="review-action-row">
                 <button
                   type="submit"
@@ -944,6 +951,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     setDraftText("");
                     setDraftPrompt("");
                     setDraftSkill("");
+                    setDraftResources([]);
                   }}
                 >
                   取消批注
@@ -976,6 +984,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 · {KIND[selected.kind]} · 要求 v{selected.req_version}
               </p>
               <p className="review-thread-requirement">{selected.text}</p>
+              <DesignResourceReferences resources={selected.design_resources} />
               {selected.prompt ? (
                 <details>
                   <summary>修改指令</summary>
@@ -1023,6 +1032,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       </small>
                     </div>
                     <p>{entry.body}</p>
+                    <DesignResourceReferences resources={entry.design_resources} />
                   </li>
                 ))}
               </ol>
@@ -1072,6 +1082,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                           version: selected.req_version,
                           text: selected.text,
                           prompt: selected.prompt,
+                          resources: selected.design_resources,
                         })
                       }
                     >
@@ -1108,6 +1119,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                           rows={2}
                         />
                       </label>
+                      <DesignResourcePicker resources={edit.resources}
+                        onChange={resources => setEdit({ ...edit, resources })} />
                       <p className="review-muted">
                         保存会生成新版本并回到待处理，旧回应继续保留。
                       </p>

@@ -5,10 +5,16 @@ import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field,
 import { ColorSchemesSection } from "./ColorSchemes";
 import { AdvancedFold } from "./plan/AdvancedFold";
 import { GuideAttach } from "./plan/GuideAttach";
+import { SkillPicker } from "../SkillPicker";
 import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+
+const startSkillNote = "本场景的 Skill 参考";
+function isStartSkill(mark: MarkForm) {
+  return /^scene-skill-\d+$/.test(mark.name) && mark.frame === "0" && mark.note === startSkillNote && !mark.prompt && !!mark.skillId;
+}
 
 export function PlanModule({
   projectId,
@@ -46,7 +52,7 @@ export function PlanModule({
   const fps = scenes.data?.fps ?? 30;
   // 能力列表（标记载荷的着重技能下拉用，与批注表单同口径：按 slug 引用）
   const planCaps = useQuery({
-    queryKey: ["capabilities"],
+    queryKey: ["capabilities", ""],
     queryFn: () => api.listCapabilities({}),
   });
   const planCapList: Capability[] = planCaps.data?.capabilities ?? [];
@@ -342,17 +348,6 @@ export function PlanModule({
       >
         视觉规划
       </SectionTitle>
-
-      <p className="mb-5 max-w-3xl text-sm" style={{ color: "var(--dim)" }}>
-        本模块的数据模型源自 <strong style={{ color: "var(--text)" }}>MotionHarness</strong> 的
-        film.mograph.json 约定：一部片是一个结构化文件，每个场景有稳定地址 id、场景下有图层，
-        每个值都能用 <span className="font-mono2">{"<scene>.<layer>.<路径>"}</span> 寻址（如 hook.line.size）；
-        每个图层自动派生 <span className="font-mono2">{"<layer>In / <layer>Settled / <layer>Out"}</span> 时刻名，
-        场景时长（帧）与声音 cue 也都是数据。Settled 是实测停稳：算入 stagger 逐单元延迟，
-        入场选 spring 时由服务端按帧模拟弹簧停稳（dur 不再算数）；项目有多个格式时，
-        事件先按格式逐个计算再保守合并（In 取最早、Settled 取最晚、Out 取最早），
-        保证在 Settled 那一帧所有格式都已落定。
-      </p>
 
       {activeId !== null ? <ContinuityPanel projectId={activeId} /> : null}
 
@@ -811,6 +806,18 @@ export function PlanModule({
                   ...form.layers.map((l) => l.content),
                 ].join(" ")}
               />
+
+              <div className="mt-3">
+                <SkillPicker key={`${activeId}-${editing}`} selected={[...new Set(form.marks.filter(isStartSkill).map(mark => mark.skillId))]}
+                  description="追加的 Skill 会保存为本场景第 0 帧的着重技能标记，随任务包交给执行者。"
+                  onAdd={slug => setForm(current => {
+                    const usedNames = new Set([...current.marks.map(mark => mark.name.trim()), ...current.layers.flatMap(layerFormMoments)]);
+                    return { ...current, marks: [...current.marks, {
+                      name: nextName("scene-skill", usedNames), frame: "0", note: startSkillNote, prompt: "", skillId: slug,
+                    }] };
+                  })}
+                  onRemove={slug => setForm(current => ({ ...current, marks: current.marks.filter(mark => !isStartSkill(mark) || mark.skillId !== slug) }))} />
+              </div>
 
               {/* 图层编辑 */}
               <div className="mt-5">

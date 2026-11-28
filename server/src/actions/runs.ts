@@ -1,6 +1,7 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
 import { poolActivationSchema, poolKindSchema, poolLabels, poolResultSchema, runPoolSchema } from "../../../shared/design-pools";
 import { sketchDocumentSchema, sketchSubmissionSchema } from "../../../shared/design-sketch";
 import { designId } from "../../../shared/design-space";
@@ -12,7 +13,7 @@ import { audited, truncVal } from "./lib/audit";
 import { packFingerprint, stableStringify } from "./lib/hash";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord, okResponse } from "./lib/parse";
-import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
+import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
 import { buildPackObject, type TaskPackObject } from "./lib/task-pack";
 
 export const runActions = {
@@ -294,7 +295,7 @@ export const runActions = {
         basis: z.enum(["planning", "batch"]), conclusion: z.string().optional(),
       })),
       annotations: z.array(z.object({ id: z.number(), req_version: z.number(), status: z.string(), address: z.string(), frame: z.number().nullable(),
-        text: z.string(), truncated: z.boolean() })), omitted_annotations: z.number(),
+        text: z.string(), truncated: z.boolean(), design_resources: annotationDesignResourcesSchema })), omitted_annotations: z.number(),
       scene: z.object({ first_frame: z.number(), fps: z.number(), plan: z.record(z.string(), z.unknown()) }).optional(),
     }),
     async handler(ctx, args) {
@@ -343,6 +344,7 @@ export const runActions = {
         annotations: [...blocking, ...unresolved.filter(row => !annotationBlocking(row))].slice(0, 3).map(row => ({
           id: row.id, req_version: row.reqVersion, status: row.status, address: row.address,
           frame: parsedAnchor(row.anchorJson)?.frame ?? null, text: (row.text || row.prompt).slice(0, 240),
+          design_resources: parsedAnnotationResources(row.designResourcesJson),
           truncated: Math.max(row.text.length, row.prompt.length) > 240 || !!(row.text && row.prompt && row.text !== row.prompt),
         })), omitted_annotations: Math.max(0, unresolved.length - 3), ...(scene ? { scene } : {}),
       };

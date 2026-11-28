@@ -1,11 +1,13 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 6 组，2026-11-22），逻辑未改。
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { annotationDesignResourceIdsSchema } from "../../../shared/annotation-resources";
 import * as schema from "../schema";
+import { resolveAnnotationResources } from "./design-library";
 import { audited, truncVal } from "./lib/audit";
 import { capabilityNameBySlug } from "./lib/capability";
 import { okResponse } from "./lib/parse";
-import { annotationOut, annotationOutSchema, commentOut, getRunRow, parseRunBatches, visualAnchorSchema } from "./lib/run";
+import { annotationOut, annotationOutSchema, commentOut, getRunRow, parsedAnnotationResources, parseRunBatches, visualAnchorSchema } from "./lib/run";
 
 export const annotationActions = {
   listAnnotations: defineAction({
@@ -35,7 +37,7 @@ export const annotationActions = {
 
   createAnnotation: defineAction({
     description:
-      "对一张执行单已交付的部分新建一条协同批注：可定位到某批次（batch_id）、某件产物（output_label）与时刻地址（address）；kind 三选一 problem 问题 / change 修改 / keep 保留（沿用评价词汇）；text 必填。可选载荷 prompt（提示词/重渲指令，多行）与 skill_id（着重技能，能力中心 slug；保存时校验能力必须存在，不存在拒绝并点名）。只能在执行单 claimed/running 时新建（终态只读为历史）。新建即 open 待 AI 处理，且 open 批注会拦住执行单完成（prompt/skill 不改变计数口径）。",
+      "对执行单已交付的部分新建协同批注，可定位到批次、产物、时刻地址和画面位置。kind 为 problem 问题 / change 修改 / keep 保留，text 必填。可传 prompt、能力中心 skill_id 和设计资料库 design_resource_ids；保存前校验技能与资源。仅当执行单 claimed/running 时可新建，open 批注会拦住执行单完成。",
     request: z.object({
       project_id: z.number().int().positive(),
       run_id: z.number().int().positive(),
@@ -47,6 +49,7 @@ export const annotationActions = {
       text: z.string(),
       prompt: z.string().default(""),
       skill_id: z.string().default(""),
+      design_resource_ids: annotationDesignResourceIdsSchema.optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -110,6 +113,7 @@ export const annotationActions = {
             }
             skillName = cap.name;
           }
+          const resources = resolveAnnotationResources(ctx.paths.library, args.design_resource_ids ?? []);
           const [ins] = await db
             .insert(schema.annotations)
             .values({
@@ -123,6 +127,7 @@ export const annotationActions = {
               text: args.text.trim(),
               prompt: args.prompt.trim(),
               skillId,
+              designResourcesJson: JSON.stringify(resources),
               status: "open",
               reqVersion: 1,
               handledReqVersion: 0,
@@ -130,11 +135,11 @@ export const annotationActions = {
             .returning({ id: schema.annotations.id });
           if (!ins) throw new Error("createAnnotation: insert returned no rows");
           ctx.invalidateQueries();
-          return { id: ins.id, skillName };
+          return { id: ins.id, skillName, resourceCount: resources.length };
         },
         (r) => ({
           targetId: r.id,
-          detail: `执行单「${runTitle}」；类型 ${args.kind}；状态 open${args.batch_id ? `；批次 ${args.batch_id}` : ""}${args.output_label.trim() ? `；产物 ${truncVal(args.output_label.trim())}` : ""}${args.address.trim() ? `；地址 ${truncVal(args.address.trim())}` : ""}${args.prompt.trim() ? `；带提示词 prompt（${args.prompt.trim().length} 字）` : ""}${args.skill_id.trim() ? `；着重技能 ${args.skill_id.trim()}（${r.skillName}）` : ""}；内容：${truncVal(args.text.trim())}`,
+          detail: `执行单「${runTitle}」；类型 ${args.kind}；状态 open${args.batch_id ? `；批次 ${args.batch_id}` : ""}${args.output_label.trim() ? `；产物 ${truncVal(args.output_label.trim())}` : ""}${args.address.trim() ? `；地址 ${truncVal(args.address.trim())}` : ""}${args.prompt.trim() ? `；带提示词 prompt（${args.prompt.trim().length} 字）` : ""}${args.skill_id.trim() ? `；着重技能 ${args.skill_id.trim()}（${r.skillName}）` : ""}${r.resourceCount ? `；引用 ${r.resourceCount} 个设计资源` : ""}；内容：${truncVal(args.text.trim())}`,
         }),
       ).then(({ id }) => ({ id }));
     },
@@ -162,12 +167,13 @@ export const annotationActions = {
 
   updateAnnotationRequirement: defineAction({
     description:
-      "修改一条协同批注的要求（text / prompt / skill_id 任一实际变化才算）：保存新值、req_version 递增 1、status 强制回到 open 并清 addressedAt/resolvedAt（针对旧版本的处理/确认不算数）；三项都无变化则拒绝。仅当所属执行单 claimed/running 时可用（与新建批注同门禁）；skill_id 非空时仍校验能力存在。版本递增与状态回退写入操作日志（详情含旧→新版本号）。",
+      "修改一条协同批注的要求（text、prompt、skill_id 或 design_resource_ids 实际变化才算）。省略设计资源字段时保留已有引用，传空数组时移除全部引用。保存新值、req_version 递增 1、状态回到 open 并清 addressedAt/resolvedAt，旧要求和引用保留在历史中。仅当所属执行单 claimed/running 时可用；非空技能与新引用须存在。版本和状态变化写入操作日志。",
     request: z.object({
       id: z.number().int().positive(),
       text: z.string().optional(),
       prompt: z.string().optional(),
       skill_id: z.string().optional(),
+      design_resource_ids: annotationDesignResourceIdsSchema.optional(),
       expected_req_version: z.number().int().positive().optional(),
     }),
     response: z.object({ id: z.number(), req_version: z.number() }),
@@ -210,13 +216,21 @@ export const annotationActions = {
             args.prompt !== undefined ? args.prompt.trim() : ann.prompt;
           const newSkillId =
             args.skill_id !== undefined ? args.skill_id.trim() : ann.skillId;
+          const previousResources = parsedAnnotationResources(ann.designResourcesJson);
+          const newResources = args.design_resource_ids === undefined
+            ? previousResources
+            : resolveAnnotationResources(ctx.paths.library, args.design_resource_ids, previousResources);
+          const previousIds = new Set(previousResources.map(item => item.id));
           changedFields = [];
           if (newText !== ann.text) changedFields.push("text");
           if (newPrompt !== ann.prompt) changedFields.push("prompt");
           if (newSkillId !== ann.skillId) changedFields.push("skill_id");
+          if (previousIds.size !== newResources.length || newResources.some(item => !previousIds.has(item.id))) {
+            changedFields.push("design_resource_ids");
+          }
           if (changedFields.length === 0) {
             throw new Error(
-              `修改被拒：批注 #${args.id} 的 text / prompt / skill_id 与现值完全相同，没有实际变化，未递增要求版本（当前 v${ann.reqVersion}）`,
+              `修改被拒：批注 #${args.id} 没有实际变化，未递增要求版本（当前 v${ann.reqVersion}）`,
             );
           }
           if (newSkillId) {
@@ -232,21 +246,26 @@ export const annotationActions = {
             }
           }
           newVersion = ann.reqVersion + 1;
-          await db.batch([
-            db.insert(schema.annotationComments).values({ annotationId: ann.id, author: "系统", body: `${ann.text}${ann.prompt ? `\n\n修改指令：${ann.prompt}` : ""}`, kind: "previous_requirement", reqVersion: ann.reqVersion }),
-            db
-            .update(schema.annotations)
-            .set({
-              text: newText,
-              prompt: newPrompt,
-              skillId: newSkillId,
-              reqVersion: newVersion,
-              status: "open",
-              addressedAt: null,
-              resolvedAt: null,
-            })
-            .where(eq(schema.annotations.id, args.id)),
-          ]);
+          db.transaction(tx => {
+            const updated = tx.update(schema.annotations)
+              .set({
+                text: newText,
+                prompt: newPrompt,
+                skillId: newSkillId,
+                designResourcesJson: changedFields.includes("design_resource_ids") ? JSON.stringify(newResources) : ann.designResourcesJson,
+                reqVersion: newVersion,
+                status: "open",
+                addressedAt: null,
+                resolvedAt: null,
+              })
+              .where(and(eq(schema.annotations.id, args.id), eq(schema.annotations.reqVersion, ann.reqVersion)))
+              .returning({ id: schema.annotations.id }).get();
+            if (!updated) throw new Error("批注已有新版本，请刷新后再修改");
+            tx.insert(schema.annotationComments).values({
+              annotationId: ann.id, author: "系统", body: `${ann.text}${ann.prompt ? `\n\n修改指令：${ann.prompt}` : ""}`,
+              kind: "previous_requirement", reqVersion: ann.reqVersion, designResourcesJson: ann.designResourcesJson,
+            }).run();
+          });
           ctx.invalidateQueries();
           return { id: args.id, req_version: newVersion };
         },

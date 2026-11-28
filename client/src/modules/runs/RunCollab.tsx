@@ -2,6 +2,7 @@
 import { OutputReference } from "../../OutputReference";
 import { api } from "../../api";
 import { type Annotation, ANNOTATION_KIND_LABEL, ANNOTATION_STATUS_LABEL, Badge, type Capability, Chip, Field, fmtDate, GhostButton, PrimaryButton, type Run, type RunBatch, Select, TextArea, TextInput, useInvalidate } from "../../app/shared";
+import { DesignResourcePicker, DesignResourceReferences } from "../../DesignResourceReferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -118,6 +119,7 @@ export function RunCollab({
   const [aText, setAText] = useState("");
   const [aPrompt, setAPrompt] = useState("");
   const [aSkill, setASkill] = useState("");
+  const [aResources, setAResources] = useState<Annotation["design_resources"]>([]);
   const [aErr, setAErr] = useState("");
   const [aMsg, setAMsg] = useState("");
   // 时间线点选预填：把反查到的地址与批次带进表单
@@ -144,6 +146,7 @@ export function RunCollab({
         text: aText.trim(),
         prompt: aPrompt,
         skill_id: aSkill,
+        design_resource_ids: aResources.map(resource => resource.id),
       }),
     onSuccess: () => {
       setAErr("");
@@ -152,6 +155,7 @@ export function RunCollab({
       setAAddress("");
       setAPrompt("");
       setASkill("");
+      setAResources([]);
       invalidate();
     },
     onError: (e) => setAErr(String(e)),
@@ -168,6 +172,7 @@ export function RunCollab({
   const [eText, setEText] = useState("");
   const [ePrompt, setEPrompt] = useState("");
   const [eSkill, setESkill] = useState("");
+  const [eResources, setEResources] = useState<Annotation["design_resources"]>([]);
   const [eErr, setEErr] = useState("");
   const [eMsg, setEMsg] = useState("");
   const updateReq = useMutation({
@@ -178,6 +183,7 @@ export function RunCollab({
         text: eText,
         prompt: ePrompt,
         skill_id: eSkill,
+        design_resource_ids: eResources.map(resource => resource.id),
       }),
     onSuccess: (r) => {
       setEErr("");
@@ -193,6 +199,7 @@ export function RunCollab({
     setEText(a.text);
     setEPrompt(a.prompt);
     setESkill(a.skill_id);
+    setEResources(a.design_resources);
     setEErr("");
     setEMsg("");
   };
@@ -495,6 +502,7 @@ export function RunCollab({
                         </span>
                       </div>
                       <p className="mt-1 text-sm whitespace-pre-wrap">{a.text}</p>
+                      <DesignResourceReferences resources={a.design_resources} />
                       {a.prompt ? (
                         <div
                           className="mt-2 rounded-md border px-2.5 py-2"
@@ -597,6 +605,7 @@ export function RunCollab({
                                 ))}
                               </Select>
                             </Field>
+                            <DesignResourcePicker resources={eResources} onChange={setEResources} />
                             <div className="flex flex-wrap gap-2">
                               <PrimaryButton
                                 disabled={updateReq.isPending}
@@ -717,6 +726,7 @@ export function RunCollab({
                 ))}
               </Select>
             </Field>
+            <DesignResourcePicker resources={aResources} onChange={setAResources} />
           </div>
           {aMsg ? (
             <p className="mt-2 text-sm" style={{ color: "var(--accent)" }}>

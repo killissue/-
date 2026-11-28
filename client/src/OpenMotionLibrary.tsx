@@ -1,12 +1,13 @@
 import { useId, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
-  findOpenMotionResources, getResourceLayer, localDesignCatalogPath, openMotionBrief, openMotionCatalogPath, resourceKinds, resourceLayers,
-  type MotionCatalog, type MotionResource, type ResourceKind, type ResourceLayer,
+  findOpenMotionResources, getResourceLayer, openMotionBrief, resourceKinds, resourceLayers,
+  type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/openmotion-resources.mjs";
 import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
 import { catalogOf, DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
+import { useDesignResourceCatalog } from "./design-resource-catalog";
 import "./openmotion-library.css";
 
 const pageSize = 12;
@@ -107,29 +108,17 @@ export default function OpenMotionLibrary() {
   const queryId = useId();
   const typeId = useId();
   const [requested] = useState(() => new URLSearchParams(window.location.search).get("asset") ?? "");
+  const [exact] = useState(() => new URLSearchParams(window.location.search).get("exact") === "1");
   const [mine,setMine]=useState(()=>new URLSearchParams(window.location.search).get("collection")==="mine");
   const [query, setQuery] = useState(requested);
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
-  const catalog = useQuery({
-    queryKey: ["design-resource-catalog"],
-    enabled:!mine,
-    staleTime: "static",
-    queryFn: async ({ signal }) => {
-      const loadCatalog = async (path: string) => {
-        const response = await fetch(path, { signal, cache: "no-cache" });
-        if (!response.ok) throw new Error("无法读取设计资料目录。");
-        const result: MotionCatalog = await response.json();
-        if (!Array.isArray(result.resources)) throw new Error("设计资料目录格式无效。");
-        return result;
-      };
-      const [upstream, local] = await Promise.all([loadCatalog(openMotionCatalogPath), loadCatalog(localDesignCatalogPath)]);
-      return { commit: upstream.commit, resources: [...local.resources, ...upstream.resources] };
-    },
-  });
+  const catalog = useDesignResourceCatalog(!mine);
   const entries = catalog.data?.resources ?? [];
-  const results = findOpenMotionResources(entries, query, kind);
+  const results = exact && query === requested
+    ? entries.filter(entry => entry.id === requested && (!kind || entry.kind === kind))
+    : findOpenMotionResources(entries, query, kind);
   const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
   const pages = Math.ceil(results.length / pageSize);
   const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";

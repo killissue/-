@@ -3,7 +3,8 @@ import { LciDiagnostics } from "../LciDiagnostics";
 import { api } from "../api";
 import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { registeredSkillKind } from "../../../shared/skill-kind";
 
 export const OpenMotionLibrary = lazy(() => import("../OpenMotionLibrary"));
 
@@ -53,7 +54,8 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
           aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
       ))}
     </div>
-    <div hidden={view !== "registry" && view !== "skills"}><CapabilityRegistry skillsOnly={view === "skills"} /></div>
+    <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry /></section>
+    <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry skillsOnly /></section>
     {view === "diagnostics" ? <LciDiagnostics /> : null}
     {view === "openmotion" ? <Suspense fallback={<p role="status">正在打开资源库…</p>}>
       <OpenMotionLibrary />
@@ -61,20 +63,16 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
   </div>;
 }
 
-function isSkillCapability(capability: Capability) {
-  const kind = capability.kind.trim().toLowerCase();
-  return kind === "skill" || kind === "skill-pack" || capability.interfaces.some(item => item.face === "skill");
-}
-
 export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolean }) {
   const invalidate = useInvalidate();
+  const formId = useId();
   const [query, setQuery] = useState("");
   const list = useQuery({
     queryKey: ["capabilities", query],
     queryFn: () => api.listCapabilities({ query }),
   });
   const allCaps: Capability[] = list.data?.capabilities ?? [];
-  const caps = skillsOnly ? allCaps.filter(isSkillCapability) : allCaps;
+  const caps = skillsOnly ? allCaps.filter(capability => registeredSkillKind(capability.kind)) : allCaps;
 
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [form, setForm] = useState<CapFormState>(emptyCapForm);
@@ -159,7 +157,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
       </SectionTitle>
 
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
-        显示已登记的 Skill、Skill 包和提供 Skill 接口的能力。登记不会自动安装到 Agent。
+        显示已登记的 Skill 和 Skill 包。登记不会自动安装到 Agent。
       </p> : null}
       <div className="mb-5 max-w-md">
         <TextInput
@@ -185,9 +183,14 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
             <Field label="标识 slug（必填）" hint="全系统寻址用，如 viz3d">
               <TextInput aria-label="能力 slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
             </Field>
-            <Field label="类型 kind" hint="skill / skill-pack / mcp-server / cli / knowledge-base …">
+            {skillsOnly ? <Field label="类型 kind">
+              <Select aria-label="能力类型" value={form.kind.trim().toLowerCase()} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+                <option value="skill">Skill</option>
+                <option value="skill-pack">Skill 包</option>
+              </Select>
+            </Field> : <Field label="类型 kind" hint="skill / skill-pack / mcp-server / cli / knowledge-base …">
               <TextInput aria-label="能力类型" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} />
-            </Field>
+            </Field>}
             <Field label="版本 / commit">
               <TextInput aria-label="能力版本" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
             </Field>
@@ -246,7 +249,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
                   >
                     <input
                       type="checkbox"
-                      id={`face-${face}`}
+                      id={`${formId}-face-${face}`}
                       checked={checked}
                       onChange={(e) => {
                         const faces = { ...form.faces };
@@ -256,7 +259,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
                       }}
                       className="h-5 w-5 shrink-0"
                     />
-                    <label htmlFor={`face-${face}`} className="shrink-0 text-sm font-semibold">
+                    <label htmlFor={`${formId}-face-${face}`} className="shrink-0 text-sm font-semibold">
                       {FACE_LABEL[face]}
                     </label>
                     <input
@@ -311,7 +314,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
                 <Badge tone={c.status === "wired" ? "ok" : "accent"}>
                   {CAP_STATUS_LABEL[c.status]}
                 </Badge>
-                {isSkillCapability(c) ? <Badge tone="accent">{c.kind.trim().toLowerCase() === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
+                {registeredSkillKind(c.kind) ? <Badge tone="accent">{registeredSkillKind(c.kind) === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
                 {c.license ? <Badge>{c.license}</Badge> : null}
               </div>
               <p className="mt-2 text-sm">{c.description}</p>

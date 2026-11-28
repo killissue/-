@@ -1,0 +1,73 @@
+import { useId, useState } from "react";
+import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
+import { findOpenMotionResources, resourceKinds } from "../../shared/openmotion-resources.mjs";
+import { useDesignResourceCatalog } from "./design-resource-catalog";
+import "./design-resource-references.css";
+
+const pageSize = 8;
+
+export function DesignResourceReferences({ resources }: { resources: AnnotationDesignResource[] }) {
+  if (!resources.length) return null;
+  return <section className="annotation-resource-links" aria-label="引用的设计资源">
+    <span>引用的设计资源</span>
+    <ul>
+      {resources.map(resource => <li key={resource.id}>
+        <a href={designResourceHref(resource.id)} target="_blank" rel="noreferrer">{resource.title}</a>
+      </li>)}
+    </ul>
+  </section>;
+}
+
+export function DesignResourcePicker({ resources, onChange }: {
+  resources: AnnotationDesignResource[];
+  onChange: (resources: AnnotationDesignResource[]) => void;
+}) {
+  const field = useId();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(pageSize);
+  const catalog = useDesignResourceCatalog(open);
+  const results = findOpenMotionResources(catalog.data?.resources ?? [], query);
+  const selected = new Set(resources.map(resource => resource.id));
+  const remove = (id: string) => onChange(resources.filter(resource => resource.id !== id));
+
+  return <details className="annotation-resource-picker" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>引用设计资源{resources.length ? ` · ${resources.length}` : ""}</summary>
+    <div className="annotation-resource-fields">
+      {resources.length ? <ul className="annotation-resource-selected" aria-label="已选设计资源">
+        {resources.map(resource => <li key={resource.id}>
+          <span>{resource.title}</span>
+          <button type="button" className="app-button" aria-label={`移除 ${resource.title}`} onClick={() => remove(resource.id)}>移除</button>
+        </li>)}
+      </ul> : null}
+      <search aria-label="搜索可引用的设计资源">
+        <label htmlFor={field}>搜索设计资源</label>
+        <input id={field} name="design_resource_query" type="search" value={query} maxLength={150}
+          placeholder="名称、编号或关键词" autoComplete="off" spellCheck={false}
+          onChange={event => { setQuery(event.target.value); setLimit(pageSize); }}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+          }} />
+      </search>
+      {catalog.isError ? <p role="alert">
+        无法读取资料目录。 <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button>
+      </p> : catalog.isPending ? <p role="status">正在读取设计资源…</p> : <>
+        <p className="annotation-resource-count" role="status">
+          {results.length ? `${results.length} 条设计资源` : "没有匹配的设计资源。"}
+        </p>
+        {results.length ? <ul className="annotation-resource-options">
+          {results.slice(0, limit).map(resource => <li key={resource.id}>
+            <label>
+              <input type="checkbox" name="design_resource_ids" value={resource.id} checked={selected.has(resource.id)}
+                onChange={event => event.target.checked
+                  ? onChange([...resources, { id: resource.id, title: resource.title }])
+                  : remove(resource.id)} />
+              <span>{resource.title}<small>{resourceKinds[resource.kind]}</small></span>
+            </label>
+          </li>)}
+        </ul> : null}
+        {results.length > limit ? <button type="button" className="app-button" onClick={() => setLimit(limit + pageSize)}>显示更多资源</button> : null}
+      </>}
+    </div>
+  </details>;
+}

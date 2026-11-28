@@ -2,6 +2,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
 import { parseBackup } from "../../../shared/backup-format";
 import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
@@ -22,7 +23,7 @@ import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
 import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
-import { commentOut, parsedAnchor, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
+import { commentOut, parsedAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
 import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
 
 export const dataActions = {
@@ -179,6 +180,7 @@ export const dataActions = {
           text: a.text,
           prompt: a.prompt,
           skill_id: a.skillId,
+          design_resources: parsedAnnotationResources(a.designResourcesJson),
           origin: a.origin,
           source_mark: a.sourceMark,
           status: a.status,
@@ -698,6 +700,7 @@ export const dataActions = {
             text: str(a, "text"),
             prompt: str(a, "prompt"),
             skillId,
+            designResourcesJson: JSON.stringify(annotationDesignResourcesSchema.default([]).parse(a["design_resources"])),
             origin: a["origin"] === "preset" ? "preset" : "live",
             sourceMark: str(a, "source_mark"),
             status: annStatus,
@@ -715,6 +718,7 @@ export const dataActions = {
         stmts.push(db.insert(schema.annotationComments).values({
           ...(commentId > 0 ? { id: commentId } : {}), annotationId,
           author: str(comment, "author") || "用户", body: str(comment, "body"),
+          designResourcesJson: JSON.stringify(annotationDesignResourcesSchema.default([]).parse(comment["design_resources"])),
           kind: comment["kind"] === "previous_requirement" ? "previous_requirement" : "note",
           reqVersion: Math.max(1, num(comment, "req_version")), createdAt: importedTime(comment),
         }));

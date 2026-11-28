@@ -1,0 +1,10 @@
+.skill-picker { min-inline-size:0; padding:7px 10px; border:1px solid var(--border); border-radius:7px; font-size:.85rem; }
+.skill-picker summary { cursor:pointer; }
+.skill-picker-fields { display:grid; gap:8px; padding-block-start:8px; }
+.skill-picker-fields label { display:block; margin-block-end:4px; }
+.skill-picker-fields select { min-inline-size:0; max-inline-size:100%; border:1px solid var(--border); border-radius:5px; padding:6px; background:var(--surface); color:var(--text); }
+.skill-picker-hint { color:var(--dim); }
+.skill-picker-fields a { text-decoration:underline; }
+.skill-picker-row,.skill-picker-list { display:flex; align-items:center; flex-wrap:wrap; gap:7px 10px; }
+.skill-picker-list { margin:0; padding:0; list-style:none; }
+.skill-picker-list li { display:flex; align-items:center; flex-wrap:wrap; gap:5px; overflow-wrap:anywhere; }
