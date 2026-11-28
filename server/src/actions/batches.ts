@@ -1,13 +1,54 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
-import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
 import { parseRunSteps, runWorkflow } from "../../../shared/execution";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
 import { asRecord, okResponse } from "./lib/parse";
-import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, type RunBatch, runBatchSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, type RunBatch, runBatchSchema, runOutputSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+
+const revisionSourceSchema = z.object({
+  annotation_id: z.number().int().positive(),
+  batch_id: z.string().nullable(),
+  output: runOutputSchema.nullable(),
+  status: z.enum(["ready", "missing_batch", "missing_output", "missing_file", "not_local"]),
+  message: z.string(),
+});
+
+async function originalFileStatus(ctx: Ctx, ref: string): Promise<"ready" | "missing_file" | "not_local"> {
+  const mounts = { deliverables: ctx.paths.deliverables, "viz3d-run": resolve(ctx.paths.library, "试跑证据"),
+    guides: resolve(ctx.paths.library, "guides"), "design-systems": resolve(ctx.paths.library, "design-systems"),
+    architecture: resolve(ctx.paths.root, "handover/architecture"), handover: resolve(ctx.paths.root, "handover"),
+    research: resolve(ctx.paths.library, "研读笔记") };
+  const [mount, ...parts] = ref.replace(/^\//, "").split("/");
+  if (!mount || !Object.hasOwn(mounts, mount) || !parts.length || parts.some(part => !part || part === "." || part === ".." || /[\\?#:%]/.test(part))) return "not_local";
+  try {
+    const root = await realpath(mounts[mount as keyof typeof mounts]);
+    const path = await realpath(resolve(root, ...parts));
+    const rel = relative(root, path);
+    if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return "not_local";
+    const file = await stat(path);
+    return file.isFile() && file.size > 0 ? "ready" : "missing_file";
+  } catch { return "missing_file"; }
+}
+
+async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: z.infer<typeof annotationOutSchema>): Promise<z.infer<typeof revisionSourceSchema>> {
+  const batch = batches.find(b => b.id === annotation.batch_id);
+  const base = { annotation_id: annotation.id, batch_id: annotation.batch_id };
+  if (!batch) return { ...base, output: null, status: "missing_batch", message: "未定位到批注的原始批次，请指定底稿" };
+  const outputs = batch.outputs.filter(o => annotation.anchor
+    ? o.ref === annotation.anchor.output_ref
+    : !!annotation.output_label && o.label === annotation.output_label);
+  const output = outputs.length === 1 ? outputs[0] : null;
+  if (!output) return { ...base, output: null, status: "missing_output", message: "原批次未提供唯一的批注产物，请明确指定" };
+  const status = await originalFileStatus(ctx, output.ref);
+  return { ...base, output, status, message: status === "ready" ? "" :
+    status === "missing_file" ? "批注原件不在本机或为空，请恢复后再返工" : "批注原件不在可核验的本地交付路径，请提供原件" };
+}
 
 export const batchActions = {
   addRunBatch: defineAction({
@@ -229,7 +270,7 @@ export const batchActions = {
     request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100) }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), fps: z.number(), total_frames: z.number(),
-      source_batch: runBatchSchema.nullable(), annotations: z.array(annotationOutSchema),
+      source_batch: runBatchSchema.nullable(), source_outputs: z.array(revisionSourceSchema), annotations: z.array(annotationOutSchema),
       response_versions: z.record(z.string(), z.number()),
       scenes: z.array(z.object({ id: z.string(), title: z.string(), start_frame: z.number(), end_frame: z.number(), annotation_ids: z.array(z.number()) })),
       unmapped_annotation_ids: z.array(z.number()),
@@ -258,9 +299,14 @@ export const batchActions = {
         if (scene && scene.end_frame > scene.start_frame) scene.annotation_ids.push(annotation.id);
         else unmapped.push(annotation.id);
       }
-      const source = parseRunBatches(run.batchesJson).reverse().find(batch => batch.outputs.some(output => /\.(mp4|webm)$/i.test(output.ref)));
+      const batches = parseRunBatches(run.batchesJson);
+      const source_outputs = await Promise.all(annotations.map(annotation => revisionSource(ctx, batches, annotation)));
+      const first = source_outputs[0];
+      const source = first?.status === "ready" && source_outputs.every(item =>
+        item.status === "ready" && item.batch_id === first.batch_id && item.output?.ref === first.output?.ref)
+        ? batches.find(batch => batch.id === first.batch_id) : null;
       return { run_id: run.id, project_id: run.projectId, fps: snapshot.fps ?? 30, total_frames: end,
-        source_batch: source ?? null, annotations,
+        source_batch: source ? { ...source, outputs: [first!.output!] } : null, source_outputs, annotations,
         response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),
         scenes: scenes.filter(scene => scene.annotation_ids.length), unmapped_annotation_ids: unmapped };
     },

@@ -2,7 +2,7 @@
   "note": "approved: actions approved by the user but not yet in action-contract.json (in Actions order); changed: existing actions whose interface change was approved. Both are cleared after regenerating the snapshot.",
   "approved": [],
   "changed": [
-    "listRuns", "updateRunStep", "createAnnotation", "getReviewInbox",
+    "listRuns", "updateRunStep", "setProjectFps", "createAnnotation", "getReviewInbox",
     "getRunBrief", "getRunRevisionPlan", "listAnnotations", "updateAnnotationRequirement"
   ]
 }

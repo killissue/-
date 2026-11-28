@@ -122,14 +122,47 @@ test("execute-goal validates rendering before progress writes and forwards overw
     // so a .js fixture using require() would be loaded as ESM and fail.
     const fakeCli = resolve(cwd, "remotion-cli.cjs");
     writeFileSync(fakeCli, 'const fs = require("node:fs"); if (!process.argv.includes("--overwrite=false")) process.exit(2); fs.writeFileSync(process.argv[4], "new artifact");');
-    specification.command = ["node", fakeCli, "render", "Film", "new.mp4", "--codec=h264"];
-    specification.evidence_file = "new.mp4";
-    specification.evidence = "new.mp4";
+    specification.command = ["node", fakeCli, "render", "Film", "new.gif", "--codec=h264"];
+    specification.evidence_file = "new.gif";
+    specification.evidence = "new.gif";
     writeFileSync(file, JSON.stringify(specification));
     const completed = await nodeScript(resolve(root, "scripts/execute-goal.mjs"), [file], server.url.href);
     expect(completed.exitCode).toBe(0);
     expect(updates.map(update => update.status)).toEqual(["running", "completed"]);
-    expect(updates[1]!.evidence).toBe("new.mp4");
-    expect(readFileSync(resolve(cwd, "new.mp4"), "utf8")).toBe("new artifact");
+    expect(updates[1]!.evidence).toBe("new.gif");
+    expect(readFileSync(resolve(cwd, "new.gif"), "utf8")).toBe("new artifact");
+  } finally { server.stop(true); }
+});
+
+test("execute-goal rejects existing evidence before starting, and does not complete on empty or corrupt outputs", async () => {
+  const cwd = mkdtempSync(resolve(root, "work/fresh-evidence-"));
+  const updates: string[] = [];
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const { args } = await request.json() as { args: { status: string } };
+    updates.push(args.status);
+    return Response.json({ ok: true });
+  } });
+  const operation = resolve(cwd, "operation.json");
+  const invoke = async (evidence_file: string, script: string) => {
+    writeFileSync(operation, JSON.stringify({ run_id: 4, key: "make", tool: "Node", note: "执行", result: "完成",
+      cwd, command: ["node", "-e", script], evidence_file }));
+    return nodeScript(resolve(root, "scripts/execute-goal.mjs"), [operation], server.url.href);
+  };
+  try {
+    writeFileSync(resolve(cwd, "old.txt"), "historic");
+    const old = await invoke("old.txt", "");
+    expect(old.exitCode).toBe(1);
+    expect(old.stderr).toContain("执行前已存在");
+    expect(updates).toEqual([]);
+    expect(readFileSync(resolve(cwd, "old.txt"), "utf8")).toBe("historic");
+    const empty = await invoke("empty.txt", "require('node:fs').writeFileSync('empty.txt','')");
+    expect(empty.exitCode).toBe(1);
+    expect(updates.splice(0)).toEqual(["running", "failed"]);
+    const bad = await invoke("invalid.mp4", "require('node:fs').writeFileSync('invalid.mp4','not a video')");
+    expect(bad.exitCode).toBe(1);
+    expect(updates.splice(0)).toEqual(["running", "failed"]);
+    const fresh = await invoke("new.txt", "require('node:fs').writeFileSync('new.txt','a new artifact')");
+    expect(fresh.exitCode).toBe(0);
+    expect(updates).toEqual(["running", "completed"]);
   } finally { server.stop(true); }
 });

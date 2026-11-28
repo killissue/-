@@ -16,6 +16,7 @@ import { MediaStage } from "./MediaStage";
 import { TimelineStrip } from "./TimelineStrip";
 import { ReviewLibrary } from "./ReviewLibrary";
 import { MediaFilmstrip } from "./MediaFilmstrip";
+import { ExportSettings } from "./ExportSettings";
 import { DeliveryChecks } from "./DeliveryChecks";
 import { runWorkflow } from "../../../shared/execution";
 import { mediaCollectionFormat } from "../../../shared/collection";
@@ -398,16 +399,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     if (next.stillFrame !== null) setFrame(next.stillFrame);
     setAnnotate(false);
   };
-  const originalAsset = (annotation: Annotation) =>
-    assets.find(
-      (item) =>
-        item.batchId === annotation.batch_id &&
-        (annotation.anchor
-          ? item.ref === annotation.anchor.output_ref
-          : item.label === annotation.output_label),
-    ) ??
-    assets.find((item) => item.batchId === annotation.batch_id) ??
-    null;
+  const originalAsset = (annotation: Annotation) => {
+    const matches = assets.filter((item) => item.batchId === annotation.batch_id &&
+      (annotation.anchor ? item.ref === annotation.anchor.output_ref : !!annotation.output_label && item.label === annotation.output_label));
+    return matches.length === 1 ? matches[0] ?? null : null;
+  };
   const jump = (annotation: Annotation) => {
     setShowInspector(true);
     setSelectedId(annotation.id);
@@ -416,6 +412,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setError("");
     const original = originalAsset(annotation);
     if (original) setAssetKey(original.key);
+    else if (annotation.batch_id || annotation.anchor) setNotice("找不到批注原件，未切换到其他产物。");
     seek(
       annotation.anchor?.frame ??
         addressFrame(annotation.address, timeline) ??
@@ -446,6 +443,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   };
   const compareResponse = (annotation: Annotation, batchId: string) => {
     const original = originalAsset(annotation);
+    if (!original) {
+      setNotice("缺少批注原件，不能进行对照。请先恢复原件。");
+      return;
+    }
     const revised =
       assets.find(
         (item) => item.batchId === batchId && item.type === original?.type,
@@ -455,10 +456,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       return;
     }
     jump(annotation);
-    if (original) setAssetKey(original.key);
-    else setAssetKey(revised.key);
+    setAssetKey(original.key);
     setCompareKey(revised.key);
-    setCompare(!!original && original.key !== revised.key);
+    setCompare(original.key !== revised.key);
   };
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -1221,6 +1221,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
             onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
         </div></details>
+        <ExportSettings key={run.id} runId={run.id} timeline={timeline} />
         {asset ? <CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
           offset={asset.type === "video" ? Math.max(0, (frame - asset.start) / timeline.fps) : 0} pause={() => setPlaying(false)} /> : null}
       </footer>

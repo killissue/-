@@ -34,3 +34,20 @@ node scripts/director.mjs inbox --run <执行单编号>
 ## 在任务导图记录实际使用的 Skill 与能力
 
 实际使用后，给 `updateRunStep` 增加 `usage`，例如 `[{"slug":"my-skill","kind":"skill"},{"slug":"my-renderer","kind":"capability"}]`。`slug` 来自能力登记；Skill 需要已标为 Skill／Skill 包或有 Skill 接口。命中关键词、预填工具和待开始状态都不算使用。系统保存当时的登记名称、版本与上报时间。`execute-goal.mjs` 的执行规格也接受同名字段，在成功并通过既有产物检查后随结果写入。没有上报的外部调用不会自动被识别。
+
+## 返工底稿与新产物
+
+- 调用 `getRunRevisionPlan` 后，按每条批注的 `source_outputs` 取原批次和确切产物，不按最新批次猜。只有所有批注指向同一份可核验的本地原件，才会返回 `source_batch`。多原件分开处理；标为缺失、来源不明或不可核验时先请用户恢复或明确选底稿。
+- `execute-goal.mjs` 的 `evidence_file` 要用新路径；旧文件、空文件或非普通文件不算新产物。视频文件需本机 FFprobe 核对媒体信息及 FFmpeg 完整解码；已知交付规格时同时传 `video_output: { width, height, fps, frames }`。纯分析等非产物步骤可以不传 `evidence_file`。
+
+## 出片规格（不改变编辑时间轴）
+
+在审片下方「出片规格」里选择横／竖屏 1080p 与 30／60 fps，复制给 Agent。这里不修改项目、场景时长、批注或素材。单独修改编辑帧率且已有场景时必须明确确认重解释现有帧号；已建单的冻结时间轴不变。
+
+使用兼容的 **可编辑 Remotion 合成**，不要把既有 30 fps 成片转成 60 fps 冒充新渲染。先让 Agent 将 `entry`、`composition`、`output` 补进规格，再执行：
+
+```text
+node scripts/export-composition.mjs work/export.json
+```
+
+`output` 是相对于 `deliverables/` 的新 MP4 路径，父目录须已存在。合成通过 `calculateMetadata` 读取 `directorExport`（编辑帧率、导出帧率、帧数、时长与尺寸）并返回 `directorExportAcknowledged: true`；动效用秒数或 `editFrameAtOutputFrame` 采样。参考 `experiments/dual-engine-shot/export-profile.jsx` 的 `DirectorExportClock`，需要已有实验组 Remotion 和本机 FFmpeg/FFprobe。若目标帧率无法整帧精确保留总时长，或合成不兼容，则停止，不自动截断、补帧或覆盖旧交付。导出检查完后，由 Agent 登记新批次供审片，不替用户验收。

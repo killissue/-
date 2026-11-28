@@ -42,9 +42,10 @@ const revision = isRevision ? await call("getRunRevisionPlan", { run_id: runId, 
 if (revision && Object.entries(requireVersions).some(([id, version]) => revision.response_versions[id] !== version)) throw new Error("批注已改版，请阅读当前要求再修订源码");
 if (revision?.unmapped_annotation_ids.length) throw new Error("部分批注无法定位到冻结场景，请先核对返工范围");
 if (revision && (!revision.scenes.length || revision.fps !== 30 || revision.total_frames !== timing.duration_frames)) throw new Error("返工范围与样片时间轴不一致");
-const previousBatch = run.batches.at(-1);
-const previousRef = revision?.source_batch?.outputs.find(output => /^deliverables\/flexible-run-[0-9]+-[a-f0-9]{8}\/flexible-motion\.mp4$/.test(output.ref))?.ref;
-if (revision && (!previousRef || previousBatch?.id !== revision.source_batch.id)) throw new Error("最新交付批次缺少可复用的柔性动画序列");
+const previousBatch = revision?.source_batch;
+const previousRef = previousBatch?.outputs.find(output => /^deliverables\/flexible-run-[0-9]+-[a-f0-9]{8}\/flexible-motion\.mp4$/.test(output.ref))?.ref;
+if (revision && !previousRef) throw new Error("批注未指向同一个可复用的柔性动画原片，请恢复或分开处理");
+if (revision && previousBatch.id !== run.batches.at(-1)?.id) throw new Error("批注原片不是最新批次；不能用旧版帧覆盖较新修改，请先核对并重新定底稿");
 const previousDirectory = previousRef ? resolve(deliveries, previousRef.split("/")[1]) : null;
 const previousFrames = previousDirectory ? await validateArtifact(previousDirectory,
   JSON.parse(await readFile(resolve(previousDirectory, "frames.json"), "utf8")), { expected: timing }) : null;

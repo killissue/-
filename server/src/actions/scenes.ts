@@ -82,10 +82,11 @@ export const sceneActions = {
   }),
 
   setProjectFps: defineAction({
-    description: "设置项目级帧率 fps（1–120，默认 30）；场景时长按它换算秒显示。",
+    description: "设置编辑帧率（1–120），不是出片帧率。已有场景时，需明确确认按新帧率重新解释帧号。",
     request: z.object({
       project_id: z.number().int().positive(),
       fps: z.number().int().min(1).max(120),
+      reinterpret_existing: z.literal(true).optional(),
     }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
@@ -105,6 +106,12 @@ export const sceneActions = {
             .from(schema.projects)
             .where(eq(schema.projects.id, args.project_id))
             .limit(1);
+          if (!old) throw new Error("项目不存在");
+          if (old.fps === args.fps) return { ok: true as const };
+          if (!args.reinterpret_existing) {
+            const [scene] = await db.select({ id: schema.scenes.id }).from(schema.scenes).where(eq(schema.scenes.projectId, args.project_id)).limit(1);
+            if (scene) throw new Error("已有场景。更改编辑帧率会改变现有场景秒数；若只想出片，请用审片页的出片规格");
+          }
           await db
             .update(schema.projects)
             .set({ fps: args.fps, updatedAt: new Date() })

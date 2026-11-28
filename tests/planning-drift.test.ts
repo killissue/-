@@ -24,7 +24,9 @@ test("plan drift notices script, goal, timing, style and recipe content changes 
     await app.call("saveVersion", { project_id: project.id, script: "新文案", change_reason: "修改表达" });
     expect(await drift(runId)).toBe("drifted");
     runId = await snapshot();
-    await app.call("setProjectFps", { project_id: project.id, fps: 24 });
+    await expect(app.call("setProjectFps", { project_id: project.id, fps: 24 })).rejects.toThrow("已有场景");
+    expect(await drift(runId)).toBe("same");
+    await app.call("setProjectFps", { project_id: project.id, fps: 24, reinterpret_existing: true });
     expect(await drift(runId)).toBe("drifted");
     runId = await snapshot();
     await app.call("upsertScene", { ...sceneInput, id: scene.id, dur_frames: 120, style: "冷色", marks: [{ name: "grab", frame: 50, note: "抓住" }] });

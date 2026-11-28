@@ -1,0 +1,56 @@
+import { execFile } from "node:child_process";
+import { existsSync, lstatSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const exec = promisify(execFile);
+const suffix = process.platform === "win32" ? ".exe" : "";
+
+function mediaTool(name) {
+  const relative = name === "ffmpeg" ? `ffmpeg-static/ffmpeg${suffix}`
+    : `ffprobe-static/bin/${process.platform}/${process.arch}/ffprobe${suffix}`;
+  const base = fileURLToPath(new URL(`../../integrations/67js/node_modules/${relative}`, import.meta.url));
+  return process.env[`DIRECTOR_${name.toUpperCase()}`] || (existsSync(base) ? base : name);
+}
+
+export function artifactStat(path) {
+  try { return lstatSync(path); } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function invoke(name, args) {
+  try {
+    return await exec(mediaTool(name), args, { windowsHide: true, timeout: 15 * 60_000, maxBuffer: 1024 * 1024 });
+  } catch (error) {
+    if (error.code === "ENOENT") throw new Error(`缺少本机 ${name}，无法验证视频产物`);
+    throw new Error(`${name} 无法验证视频：${String(error.stderr || error.message).trim().slice(0, 400)}`);
+  }
+}
+
+export const isVideoOutput = path => /\.(mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path);
+
+export async function verifyVideoOutput(path, expected) {
+  if (!artifactStat(path)?.isFile()) throw new Error("预期视频不是本机文件");
+  const { stdout, stderr } = await invoke("ffprobe", ["-v", "error", "-select_streams", "v:0", "-count_frames",
+    "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames,duration:format=duration", "-of", "json", path]);
+  if (stderr.trim()) throw new Error(`视频探测报告错误：${stderr.trim().slice(0, 320)}`);
+  const report = JSON.parse(stdout);
+  const stream = report.streams?.[0];
+  const [num, den] = (stream?.avg_frame_rate ?? "").split("/").map(Number);
+  const declaredFps = num / den;
+  const frames = Number(stream?.nb_read_frames);
+  const streamDuration = Number(stream?.duration);
+  const duration_seconds = Number.isFinite(streamDuration) && streamDuration > 0 ? streamDuration : Number(report.format?.duration);
+  const width = stream?.width, height = stream?.height;
+  const fps = Number.isFinite(declaredFps) && declaredFps > 0 ? declaredFps : frames / duration_seconds;
+  if (!(width > 0 && height > 0 && Number.isFinite(fps) && fps > 0 && Number.isInteger(frames) && frames > 0 &&
+    Number.isFinite(duration_seconds) && duration_seconds > 0)) throw new Error("无法核实视频尺寸、帧率、帧数或时长");
+  if (expected && (width !== expected.width || height !== expected.height || declaredFps !== expected.fps || frames !== expected.frames ||
+      Math.abs(duration_seconds - expected.frames / expected.fps) > 0.002)) {
+    throw new Error(`视频规格不符合预期：实际 ${width}×${height} / ${fps} fps / ${frames} 帧 / ${duration_seconds} 秒`);
+  }
+  await invoke("ffmpeg", ["-nostdin", "-v", "error", "-xerror", "-err_detect", "explode", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"]);
+  return { width, height, fps, frames, duration_seconds };
+}

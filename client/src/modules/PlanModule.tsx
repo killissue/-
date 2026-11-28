@@ -63,10 +63,11 @@ export function PlanModule({
     if (!fpsDirty) setFpsDraft(String(fps));
   }, [fps, fpsDirty, activeId]);
   const saveFps = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (reinterpret: boolean) =>
       await api.setProjectFps({
         project_id: activeId ?? 0,
         fps: Math.min(120, Math.max(1, intOr(fpsDraft, 30))),
+        ...(reinterpret ? { reinterpret_existing: true as const } : {}),
       }),
     onSuccess: () => {
       setFpsDirty(false);
@@ -370,9 +371,9 @@ export function PlanModule({
         {activeId !== null ? (
           <div className="flex items-end gap-2">
             <div className="w-28">
-              <Field label="项目帧率 fps" hint="时长按帧存、按此换算秒">
+              <Field label="编辑帧率 fps" hint="不是出片帧率">
                 <TextInput
-                  aria-label="项目帧率 fps"
+                  aria-label="编辑帧率 fps"
                   type="number"
                   min={1}
                   max={120}
@@ -385,11 +386,16 @@ export function PlanModule({
               </Field>
             </div>
             <GhostButton
-              onClick={() => saveFps.mutate()}
+              onClick={() => {
+                const reinterpret = sceneList.length > 0 && intOr(fpsDraft, fps) !== fps;
+                if (reinterpret && !window.confirm("这会改变新执行单中已有场景的时长。仅调整成片帧率时，请用审片页的出片规格。仍要修改编辑帧率？")) return;
+                saveFps.mutate(reinterpret);
+              }}
               ariaLabel="保存帧率"
             >
               保存帧率
             </GhostButton>
+            {saveFps.error ? <span role="alert">{saveFps.error.message}</span> : null}
           </div>
         ) : null}
         {activeId !== null ? (

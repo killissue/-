@@ -1,21 +1,27 @@
 // Run one concrete operation and report its real outcome to the goal tree.
 // Usage: node scripts/execute-goal.mjs <JSON specification>
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { z } from "zod";
 import { protectRenderCommand } from "./render-command.mjs";
 import { lciTool } from "../shared/lci-event.mjs";
+import { artifactStat, isVideoOutput, verifyVideoOutput } from "./lib/video-output.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 const spec = z.object({
   run_id: z.number().int().positive(), key: z.string().min(1),
   tool: z.string().min(1), note: z.string().min(1), result: z.string().min(1),
   cwd: z.string().min(1), command: z.array(z.string()).min(1),
   evidence_file: z.string().optional(), evidence: z.string().default(""),
+  video_output: z.object({ width: z.number().int().positive(), height: z.number().int().positive(),
+    fps: z.number().positive(), frames: z.number().int().positive() }).optional(),
   usage: z.array(z.object({ slug: z.string().trim().min(1).max(120), kind: z.enum(["skill", "capability"]) })).max(10).optional(),
   diagnostic: lciTool.omit({ source: true, timing: true }).optional(),
 }).parse(JSON.parse(readFileSync(resolve(process.argv[2] || ""), "utf8")));
 const protectedCommand = protectRenderCommand(spec);
+const evidencePath = spec.evidence_file ? resolve(spec.cwd, spec.evidence_file) : null;
+if (spec.video_output && (!evidencePath || !isVideoOutput(evidencePath))) throw new Error("video_output 必须配合预期视频文件 evidence_file");
+if (evidencePath && artifactStat(evidencePath)) throw new Error("预期产物执行前已存在，请用新路径，禁止把旧文件当成新交付");
 const base = new URL(process.env.DIRECTOR_URL || "http://127.0.0.1:18735");
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal updates require the local Director Desk");
 async function sendUpdate(status, note) {
@@ -49,7 +55,15 @@ try {
   errorCode = "process_exit";
   if (result.code !== 0) throw new Error(`操作退出：${result.signal || result.code}`);
   errorCode = "missing_output";
-  if (spec.evidence_file && !existsSync(resolve(spec.cwd, spec.evidence_file))) throw new Error("操作结束，但预期产物文件不存在");
+  if (evidencePath) {
+    const produced = artifactStat(evidencePath);
+    if (!produced?.isFile() || produced.size === 0) throw new Error("操作结束，但没有生成非空的预期产物文件");
+    if (isVideoOutput(evidencePath)) {
+      errorCode = "invalid_output";
+      const metadata = await verifyVideoOutput(evidencePath, spec.video_output);
+      process.stdout.write(`Video verified: ${metadata.width}×${metadata.height} / ${metadata.fps} fps / ${metadata.frames} frames / ${metadata.duration_seconds}s\n`);
+    }
+  }
   await trace?.("success");
   traced = true;
   await update("completed", spec.result);

@@ -240,6 +240,20 @@ try {
     await panel.locator("details[open]").getByText("参考动作对照", { exact: true }).waitFor();
   });
 
+  await step("出片规格独立于冻结时间轴", async () => {
+    await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
+    const profile = page.locator(".review-export-profile");
+    await profile.getByText("出片规格", { exact: true }).click();
+    await profile.getByText(/30 fps · 90 帧 · 3 秒/).waitFor();
+    await profile.getByRole("combobox", { name: "出片帧率", exact: true }).selectOption("60");
+    await profile.getByRole("combobox", { name: "出片画幅", exact: true }).selectOption("vertical");
+    await profile.getByText(/1080 × 1920 · 60 fps · 180 帧 · 3 秒/).waitFor();
+    const scene = (await call("getRunBrief", { run_id: runId, scene_id: "image" })).scene;
+    assert.equal(scene.fps, 30);
+    assert.equal(scene.plan.dur, 60);
+    assert.equal(await profile.getByRole("button", { name: "复制给 Agent" }).isEnabled(), true);
+  });
+
   await step("批注跟随缩放时间轴、同帧轮换和设计空间恢复", async () => {
     const video = "deliverables/anchor-preview.webm";
     const label = "定位验证视频";
