@@ -369,6 +369,43 @@ try {
     await page.setViewportSize({width:1560,height:1100});
   });
 
+  await step("能力库 Skill 标签、过滤和登记", async () => {
+    for (const [suffix, name, kind, interfaces] of [
+      ["skill", "独立 Skill 验证", "skill", []],
+      ["pack", "Skill 包验证", "skill-pack", []],
+      ["face", "提供 Skill 接口的工具", "cli", [{ face: "skill", note: "交给 Agent 加载" }]],
+      ["cli", "普通命令行工具验证", "cli", [{ face: "cli", note: "命令行调用" }]],
+    ]) {
+      await call("upsertCapability", { slug: `verify-cap-${suffix}`, name, kind, interfaces, description: "", version: "", repo_url: "", license: "", attribution: "", inputs: "", outputs: "", checks: [], triggers: [], status: "registered-manual", notes: "" });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${base}/?module=capabilities`, { waitUntil: "domcontentloaded" });
+    const menus = page.getByRole("group", { name: "能力中心视图" });
+    const skills = menus.getByRole("button", { name: "Skill", exact: true });
+    await page.getByText("普通命令行工具验证", { exact: true }).waitFor();
+    await skills.click();
+    assert.equal(await skills.getAttribute("aria-pressed"), "true");
+    for (const name of ["独立 Skill 验证", "Skill 包验证", "提供 Skill 接口的工具"]) {
+      await page.getByText(name, { exact: true }).waitFor();
+    }
+    assert.equal(await page.getByText("普通命令行工具验证", { exact: true }).count(), 0);
+    const search = page.getByRole("textbox", { name: "按关键词搜索能力" });
+    await search.fill("verify-cap-cli");
+    await page.getByText("没有匹配的 Skill 记录。", { exact: true }).waitFor();
+    await menus.getByRole("button", { name: "能力登记", exact: true }).click();
+    await page.getByText("普通命令行工具验证", { exact: true }).waitFor();
+    await skills.click();
+    await search.clear();
+    await page.getByRole("button", { name: /登记新能力/ }).click();
+    assert.equal(await page.getByRole("textbox", { name: "能力类型" }).inputValue(), "skill");
+    assert.equal(await page.getByRole("checkbox", { name: "技能", exact: true }).isChecked(), true);
+    await page.getByRole("textbox", { name: "能力名称", exact: true }).fill("从 Skill 标签新增");
+    await page.getByRole("textbox", { name: "能力 slug", exact: true }).fill("verify-skill-created");
+    await page.getByRole("button", { name: "保存能力记录", exact: true }).click();
+    await page.getByText("从 Skill 标签新增", { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  });
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log(`界面冒烟通过：${checked.join("、")}`);
 } catch (error) {

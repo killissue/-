@@ -44,16 +44,16 @@ export const emptyCapForm: CapFormState = {
 };
 
 export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
-  const [view, setView] = useState<"registry" | "diagnostics" | "openmotion">(openResources ? "openmotion" : "registry");
+  const [view, setView] = useState<"registry" | "skills" | "diagnostics" | "openmotion">(openResources ? "openmotion" : "registry");
   useEffect(() => { if (openResources) setView("openmotion"); }, [openResources]);
   return <div className="min-w-0">
     <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="能力中心视图">
-      {([{ key: "registry", label: "能力登记" }, { key: "diagnostics", label: "贡献诊断" }, { key: "openmotion", label: "设计资料库" }] as const).map(item => (
+      {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "diagnostics", label: "贡献诊断" }, { key: "openmotion", label: "设计资料库" }] as const).map(item => (
         <button key={item.key} type="button" className={view === item.key ? "app-button is-primary" : "app-button"}
           aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
       ))}
     </div>
-    <div hidden={view !== "registry"}><CapabilityRegistry /></div>
+    <div hidden={view !== "registry" && view !== "skills"}><CapabilityRegistry skillsOnly={view === "skills"} /></div>
     {view === "diagnostics" ? <LciDiagnostics /> : null}
     {view === "openmotion" ? <Suspense fallback={<p role="status">正在打开资源库…</p>}>
       <OpenMotionLibrary />
@@ -61,14 +61,20 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
   </div>;
 }
 
-export function CapabilityRegistry() {
+function isSkillCapability(capability: Capability) {
+  const kind = capability.kind.trim().toLowerCase();
+  return kind === "skill" || kind === "skill-pack" || capability.interfaces.some(item => item.face === "skill");
+}
+
+export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolean }) {
   const invalidate = useInvalidate();
   const [query, setQuery] = useState("");
   const list = useQuery({
     queryKey: ["capabilities", query],
     queryFn: () => api.listCapabilities({ query }),
   });
-  const caps: Capability[] = list.data?.capabilities ?? [];
+  const allCaps: Capability[] = list.data?.capabilities ?? [];
+  const caps = skillsOnly ? allCaps.filter(isSkillCapability) : allCaps;
 
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [form, setForm] = useState<CapFormState>(emptyCapForm);
@@ -141,7 +147,7 @@ export function CapabilityRegistry() {
           <PrimaryButton
             onClick={() => {
               setEditing("new");
-              setForm(emptyCapForm);
+              setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
               setErr("");
             }}
           >
@@ -149,9 +155,12 @@ export function CapabilityRegistry() {
           </PrimaryButton>
         }
       >
-        能力中心
+        {skillsOnly ? "Skill 能力" : "能力中心"}
       </SectionTitle>
 
+      {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
+        显示已登记的 Skill、Skill 包和提供 Skill 接口的能力。登记不会自动安装到 Agent。
+      </p> : null}
       <div className="mb-5 max-w-md">
         <TextInput
           aria-label="按关键词搜索能力"
@@ -284,7 +293,7 @@ export function CapabilityRegistry() {
       {list.isPending ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
       ) : caps.length === 0 ? (
-        <EmptyNote>没有匹配的能力记录。</EmptyNote>
+        <EmptyNote>{skillsOnly ? "没有匹配的 Skill 记录。" : "没有匹配的能力记录。"}</EmptyNote>
       ) : (
         <div className="space-y-3">
           {caps.map((c) => (
@@ -302,6 +311,7 @@ export function CapabilityRegistry() {
                 <Badge tone={c.status === "wired" ? "ok" : "accent"}>
                   {CAP_STATUS_LABEL[c.status]}
                 </Badge>
+                {isSkillCapability(c) ? <Badge tone="accent">{c.kind.trim().toLowerCase() === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
                 {c.license ? <Badge>{c.license}</Badge> : null}
               </div>
               <p className="mt-2 text-sm">{c.description}</p>
