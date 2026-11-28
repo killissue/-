@@ -1,0 +1,86 @@
+import { and, eq } from "drizzle-orm";
+import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
+import { registeredSkillKind } from "../../../shared/skill-kind";
+import * as schema from "../schema";
+import { revisionSource, revisionSourceSchema } from "./batches";
+import { BusinessError } from "./lib/audit";
+import { parseInterfaces } from "./lib/capability";
+import { asRecord } from "./lib/parse";
+import { annotationOut, getRunRow, parseRunBatches, visualAnchorSchema } from "./lib/run";
+
+const id = z.number().int().positive();
+const shorten = (value: unknown, limit: number) => typeof value === "string" ? value.slice(0, limit) : "";
+export const runFocusActions = {
+  getRunFocus: defineAction({
+    description: "低上下文接手：只读一个冻结场景或一条指定批注。带其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；不注入素材、全片任务包、历史或关键词经验。",
+    request: z.object({ run_id: id, scene_id: z.string().min(1).max(160).optional(), annotation_id: id.optional(),
+      skill_slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/).optional() })
+      .refine(value => Boolean(value.scene_id) !== Boolean(value.annotation_id), "必须且只能选择一个场景或批注"),
+    response: z.object({
+      run_id: id, project_id: id, status: z.string(),
+      scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
+        intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
+      annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
+        truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), design_resources: annotationDesignResourcesSchema,
+        omitted_design_resources: z.number() }).nullable(),
+      source: revisionSourceSchema.nullable(),
+      skill: z.object({ slug: z.string(), name: z.string(), version: z.string() }).nullable(),
+      missing: z.array(z.string()), more: z.array(z.object({ action: z.string(), args: z.record(z.string(), z.unknown()) })),
+    }),
+    async handler(ctx, args) {
+      const run = await getRunRow(ctx, args.run_id);
+      const db = ctx.db<typeof schema>();
+      const [row] = args.annotation_id ? await db.select().from(schema.annotations)
+        .where(and(eq(schema.annotations.id, args.annotation_id), eq(schema.annotations.runId, run.id))).limit(1) : [];
+      if (args.annotation_id && !row) throw new BusinessError("该批注不属于当前执行单");
+      const note = row ? annotationOut(row) : null;
+      const pack = asRecord(JSON.parse(run.taskPackJson));
+      const fps = typeof pack?.fps === "number" ? pack.fps : 30;
+      let first = 0;
+      const scenes = (Array.isArray(pack?.scenes) ? pack.scenes : []).flatMap(value => {
+        const plan = asRecord(value);
+        if (!plan || typeof plan.id !== "string" || typeof plan.dur !== "number") return [];
+        const start = first; first += Math.max(0, plan.dur);
+        return [{ id: plan.id, start, end: first, plan }];
+      });
+      const frame = note?.anchor?.frame;
+      const selected = args.scene_id ? scenes.find(scene => scene.id === args.scene_id)
+        : frame !== undefined ? scenes.find(scene => frame >= scene.start && frame < scene.end)
+          : scenes.filter(scene => note?.address === scene.id || note?.address.startsWith(scene.id + ".")).sort((a,b) => b.id.length - a.id.length)[0];
+      if (args.scene_id && !selected) throw new BusinessError("冻结任务包没有指定场景");
+      const missing: string[] = [];
+      if (!selected) missing.push("未能把批注定位到冻结场景");
+      const source = note ? await revisionSource(ctx, parseRunBatches(run.batchesJson), note) : null;
+      if (source && source.status !== "ready") missing.push(source.message);
+      const slug = args.skill_slug ?? note?.skill_id;
+      let skill: { slug: string; name: string; version: string } | null = null;
+      if (slug) {
+        const [cap] = await db.select().from(schema.capabilities).where(eq(schema.capabilities.slug, slug)).limit(1);
+        if (cap && (registeredSkillKind(cap.kind) || parseInterfaces(cap.interfacesJson).some(face => face.face === "skill"))) {
+          skill = { slug: cap.slug, name: shorten(cap.name, 120), version: shorten(cap.version, 80) };
+        } else missing.push("指定 Skill 未登记或不是 Skill");
+      }
+      const raw = selected?.plan.constraints;
+      const shape = asRecord(raw);
+      const constraints = (Array.isArray(raw) ? raw : [
+        ...(Array.isArray(shape?.keep) ? shape.keep.map(x => "保留：" + String(x)) : []),
+        ...(Array.isArray(shape?.avoid) ? shape.avoid.map(x => "避免：" + String(x)) : []),
+      ]).filter((item): item is string => typeof item === "string");
+      const more = [
+        ...(selected ? [{ action: "getRunBrief", args: { run_id: run.id, scene_id: selected.id } as Record<string, unknown> }] : []),
+        ...(note && run.status !== "done" && run.status !== "failed" && (note.status === "open" || note.handled_req_version < note.req_version)
+          ? [{ action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: [note.id] } }] : []),
+      ];
+      return { run_id: run.id, project_id: run.projectId, status: run.status,
+        scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,
+          fps, intent: shorten(selected.plan.why, 240), constraints: constraints.slice(0, 6).map(value => shorten(value, 120)),
+          omitted_constraints: Math.max(0, constraints.length - 6), truncated: shorten(selected.plan.why, 241).length > 240 || constraints.some(x => x.length > 120) } : null,
+        annotation: note ? { id: note.id, status: note.status, req_version: note.req_version, anchor: note.anchor,
+          text: shorten(note.text, 600), prompt: note.prompt === note.text ? "" : shorten(note.prompt, 300),
+          truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
+          omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
+        source, skill, missing, more };
+    },
+  }),
+} satisfies ActionsModule;

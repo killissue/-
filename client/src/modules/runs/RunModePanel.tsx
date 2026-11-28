@@ -47,8 +47,8 @@ function CapabilityProposals({ run }: { run: Run }) {
   const [note, setNote] = useState("");
   const [promote, setPromote] = useState(false);
   const resolve = useMutation({
-    mutationFn: (args: { id: number; updated_at: string; decision: "accept" | "reject" }) =>
-      api.resolveCapabilityProposal({ id: args.id, expected_updated_at: args.updated_at, decision: args.decision, note: note.trim(), promote_verified: promote }),
+    mutationFn: (args: { id: number; updated_at: string; decision: "accept" | "reject"; isSkill?: boolean }) =>
+      api.resolveCapabilityProposal({ id: args.id, expected_updated_at: args.updated_at, decision: args.decision, note: note.trim(), promote_verified: !args.isSkill && promote }),
     onSuccess: () => { setNote(""); void query.refetch(); },
   });
   const items = query.data?.proposals ?? [];
@@ -64,8 +64,9 @@ function CapabilityProposals({ run }: { run: Run }) {
           {item.accepted_unit ? <p style={{ color: "var(--dim)" }}>已入库为 {item.accepted_unit.system_id}/{item.accepted_unit.id}@{item.accepted_unit.version}（{item.accepted_unit.status}）</p> : null}
           {item.status === "proposed" ? <div className="mt-1 flex flex-wrap items-center gap-2">
             <TextInput aria-label="处理说明" placeholder="处理说明（必填）" value={note} maxLength={1000} onChange={event => setNote(event.target.value)} />
-            <label className="flex items-center gap-1"><input type="checkbox" checked={promote} onChange={event => setPromote(event.target.checked)} />同时升为已验证（需要已验收的批次）</label>
-            <PrimaryButton disabled={!note.trim() || resolve.isPending} onClick={() => resolve.mutate({ id: item.id, updated_at: item.updated_at, decision: "accept" })}>入库</PrimaryButton>
+            {item.unit_kind === "skill" ? <span>先入库为候选；换镜头复测后才可分发。</span> :
+              <label className="flex items-center gap-1"><input type="checkbox" checked={promote} onChange={event => setPromote(event.target.checked)} />同时升为已验证（需要已验收的批次）</label>}
+            <PrimaryButton disabled={!note.trim() || resolve.isPending} onClick={() => resolve.mutate({ id: item.id, updated_at: item.updated_at, decision: "accept", isSkill: item.unit_kind === "skill" })}>入库</PrimaryButton>
             <GhostButton danger disabled={!note.trim() || resolve.isPending} onClick={() => resolve.mutate({ id: item.id, updated_at: item.updated_at, decision: "reject" })}>驳回</GhostButton>
           </div> : null}
         </li>)}

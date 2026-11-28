@@ -116,6 +116,7 @@ export const unitStatusEventSchema = z.object({
   reason: z.string().max(1000),
   evidence: z.array(unitEvidenceSchema).max(20).default([]),
   version: z.string().max(60).default(""),
+  skill_release_sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 export type ProductionReady = z.output<typeof productionReadySchema>;
 

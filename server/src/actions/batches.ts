@@ -11,7 +11,7 @@ import { audited, truncVal } from "./lib/audit";
 import { asRecord, okResponse } from "./lib/parse";
 import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, type RunBatch, runBatchSchema, runOutputSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
 
-const revisionSourceSchema = z.object({
+export const revisionSourceSchema = z.object({
   annotation_id: z.number().int().positive(),
   batch_id: z.string().nullable(),
   output: runOutputSchema.nullable(),
@@ -36,7 +36,7 @@ async function originalFileStatus(ctx: Ctx, ref: string): Promise<"ready" | "mis
   } catch { return "missing_file"; }
 }
 
-async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: z.infer<typeof annotationOutSchema>): Promise<z.infer<typeof revisionSourceSchema>> {
+export async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: z.infer<typeof annotationOutSchema>): Promise<z.infer<typeof revisionSourceSchema>> {
   const batch = batches.find(b => b.id === annotation.batch_id);
   const base = { annotation_id: annotation.id, batch_id: annotation.batch_id };
   if (!batch) return { ...base, output: null, status: "missing_batch", message: "未定位到批注的原始批次，请指定底稿" };

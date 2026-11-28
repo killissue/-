@@ -33,12 +33,16 @@ function UsagePanel({ systemId, id }: { systemId: string; id: string }) {
   );
 }
 
-function StatusForm({ systemId, id, hash, current, onDone }: { systemId: string; id: string; hash: string; current: Status; onDone: () => void }) {
+function StatusForm({ systemId, id, hash, current, isSkill, provenance, onDone }: { systemId: string; id: string; hash: string; current: Status; isSkill: boolean; provenance: Record<string, unknown> | null; onDone: () => void }) {
   const invalidate = useInvalidate();
   const usage = useQuery({ queryKey: ["design-unit-usage", systemId, id], queryFn: () => api.getDesignUnitUsage({ system_id: systemId, id }) });
-  const [status, setStatus] = useState<Status>(current === "verified" ? "deprecated" : "verified");
+  const [status, setStatus] = useState<Status>(current === "verified" && !isSkill ? "deprecated" : "verified");
   const [reason, setReason] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
+  const originalRun = isSkill && typeof provenance?.run_id === "number" ? provenance.run_id : null;
+  const originals = originalRun !== null && Array.isArray(provenance?.batch_ids) ? provenance.batch_ids
+    .filter((batch): batch is string => typeof batch === "string")
+    .map(batch => ({ key: `${originalRun}:${batch}`, run_id: originalRun, batch_id: batch, title: "原始入库证据" })) : [];
+  const [picked, setPicked] = useState<string[]>(originals.length === 1 ? [originals[0]!.key] : []);
   const [manual, setManual] = useState("");
   const [ready, setReady] = useState(false);
   const [applies, setApplies] = useState("");
@@ -47,7 +51,9 @@ function StatusForm({ systemId, id, hash, current, onDone }: { systemId: string;
   const [acceptance, setAcceptance] = useState("");
   const [rollback, setRollback] = useState("");
   const [err, setErr] = useState("");
-  const candidates = (usage.data?.runs ?? []).flatMap(run => run.accepted_batches.map(batch => ({ key: `${run.run_id}:${batch}`, run_id: run.run_id, batch_id: batch, title: run.title })));
+  const retests = (usage.data?.runs ?? []).filter(run => !isSkill || run.current_version)
+    .flatMap(run => run.accepted_batches.map(batch => ({ key: `${run.run_id}:${batch}`, run_id: run.run_id, batch_id: batch, title: run.title })));
+  const candidates = [...new Map([...retests, ...originals].map(item => [item.key, item])).values()];
   const save = useMutation({
     mutationFn: async () => {
       const evidence = [
@@ -72,13 +78,13 @@ function StatusForm({ systemId, id, hash, current, onDone }: { systemId: string;
     <div className="design-admin-form">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Select aria-label="新状态" value={status} onChange={event => setStatus(event.target.value as Status)}>
-          <option value="verified">已验证（需要已验收批次）</option>
+          <option value="verified">{isSkill ? "已验证（原始验收 + 换镜头复测）" : "已验证（需要已验收批次）"}</option>
           <option value="candidate">退回未验证</option>
           <option value="deprecated">废弃</option>
         </Select>
         <TextInput aria-label="原因" placeholder="原因（必填）" value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} />
       </div>
-      {status === "verified" && current !== "verified" ? <div className="text-xs">
+      {status === "verified" && (current !== "verified" || isSkill) ? <div className="text-xs">
         <p>证据（用户已验收的交付批次）：</p>
         {candidates.length ? candidates.map(item => <label key={item.key} className="mr-3 inline-flex items-center gap-1">
           <input type="checkbox" checked={picked.includes(item.key)} onChange={event => setPicked(event.target.checked ? [...picked, item.key] : picked.filter(key => key !== item.key))} />
@@ -176,11 +182,22 @@ export function UnitDetail({ systemId, id, systemEditable, onRemoved }: { system
     mutationFn: () => api.removeUnit({ system_id: systemId, id, expected_hash: manifest.data!.content_hash }),
     onSuccess: () => { invalidate(); onRemoved(); },
   });
+  const download = useMutation({
+    mutationFn: async (hash: string) => {
+      const pack = await api.exportVerifiedSkill({ system_id: systemId, id, expected_hash: hash });
+      const bytes = Uint8Array.from(atob(pack.archive_base64), char => char.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/gzip" }));
+      const a = document.createElement("a"); a.href = url; a.download = pack.filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    },
+  });
   if (detail.isPending) return <p className="text-xs" style={{ color: "var(--dim)" }}>正在读取单元…</p>;
   if (detail.isError) return <p role="alert" className="text-xs">{detail.error.message}</p>;
   const unit = detail.data.unit;
   const body = unit.body as Record<string, unknown>;
-  const history = Array.isArray(body["status_history"]) ? body["status_history"] as { at: string; kind: string; from: string | null; to: string; reason: string; version: string; evidence?: { run_id: number; batch_id: string }[] }[] : [];
+  const history = Array.isArray(body["status_history"]) ? body["status_history"] as { at: string; kind: string; from: string | null; to: string; reason: string; version: string; skill_release_sha256?: string; evidence?: { run_id: number; batch_id: string }[] }[] : [];
+  const skillRelease = [...history].reverse().find(event => event.kind === "status" && event.version === unit.version);
+  const canDistribute = unit.kind === "skill" && unit.status === "verified" && Boolean(skillRelease?.skill_release_sha256);
   const provenance = body["provenance"] && typeof body["provenance"] === "object" ? body["provenance"] as Record<string, unknown> : null;
   const ready = body["production_ready"] && typeof body["production_ready"] === "object" ? body["production_ready"] as Record<string, unknown> : null;
   const editable = systemEditable && origin === "manifest" && manifest.isSuccess && manifest.data.editable;
@@ -232,12 +249,17 @@ export function UnitDetail({ systemId, id, systemEditable, onRemoved }: { system
       </details> : null}
       {origin === "catalog" ? <p className="text-xs" style={{ color: "var(--dim)" }}>这个单元由资料目录生成，请到「能力与资料 → 设计资料库」修改。</p> : null}
       {origin === "capability" ? <p className="text-xs" style={{ color: "var(--dim)" }}>这个单元来自能力表，请到「能力与资料」里修改。</p> : null}
+      {unit.kind === "skill" && origin === "manifest" ? <div className="flex flex-wrap items-center gap-2 text-xs">
+        {canDistribute ? <GhostButton disabled={download.isPending} onClick={() => download.mutate(unit.content_hash)}>下载已验证 Skill</GhostButton>
+          : <span>未开放分发：需复测和验收；首版仅打包单文件 Skill。</span>}
+        {download.error ? <span role="alert">{download.error.message}</span> : null}
+      </div> : null}
       {editable ? <div className="flex flex-wrap gap-2">
         <GhostButton onClick={() => setMode(mode === "status" ? "" : "status")}>变更状态</GhostButton>
         <GhostButton onClick={() => setMode(mode === "edit" ? "" : "edit")}>修改（新版本）</GhostButton>
         <GhostButton danger onClick={() => setMode(mode === "remove" ? "" : "remove")}>删除单元</GhostButton>
       </div> : null}
-      {editable && mode === "status" ? <StatusForm systemId={systemId} id={id} hash={manifest.data!.content_hash} current={unit.status} onDone={() => setMode("")} /> : null}
+      {editable && mode === "status" ? <StatusForm systemId={systemId} id={id} hash={manifest.data!.content_hash} current={unit.status} isSkill={unit.kind === "skill"} provenance={provenance} onDone={() => setMode("")} /> : null}
       {editable && mode === "edit" ? <UnitEditor systemId={systemId} existing={{ manifest: manifest.data!.manifest, content_hash: manifest.data!.content_hash, nextVersion: bumpPatch(unit.version) }} onDone={() => setMode("")} /> : null}
       {editable && mode === "remove" ? <div className="flex flex-wrap items-center gap-2 text-xs">
         <span>删除单元目录（含历史版本）并从设计系统移除？已冻结它的执行单不受影响，但无法再回退。</span>

@@ -984,6 +984,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 · {KIND[selected.kind]} · 要求 v{selected.req_version}
               </p>
               <p className="review-thread-requirement">{selected.text}</p>
+              <button type="button" onClick={async () => {
+                const command = `node scripts/director.mjs context --run ${run.id} --annotation ${selected.id}`;
+                try { await navigator.clipboard.writeText(command); setNotice("已复制这条批注的精简交接命令"); }
+                catch { setNotice(command); }
+              }}>复制精简交接</button>
               <DesignResourceReferences resources={selected.design_resources} />
               {selected.prompt ? (
                 <details>

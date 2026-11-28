@@ -29,7 +29,13 @@ try {
   else if (command === "context") {
     const runId = options.runId;
     const began = performance.now();
-    if (!options.full) {
+    if (options.sceneId || options.annotationId) {
+      const focused = await post("/actions", { action: "getRunFocus", args: { run_id: runId,
+        ...(options.sceneId ? { scene_id: options.sceneId } : { annotation_id: options.annotationId }),
+        ...(options.skillSlug ? { skill_slug: options.skillSlug } : {}) } });
+      result = { ...focused.data, review_url: new URL(`/?module=runs&run=${runId}`, base).href,
+        read_ms: Math.round(performance.now() - began) };
+    } else if (!options.full) {
       try {
         const brief = await post("/actions", { action: "getRunBrief", args: { run_id: runId, ...(options.sceneId ? { scene_id: options.sceneId } : {}) } });
         result = { ...brief.data,

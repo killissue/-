@@ -41,7 +41,7 @@ export interface ResolvedStack {
   review_pending: { unit_id: string; system_id: string; case_ids: number[] }[];
 }
 
-// corpus：项目目标、剧本与场景文本（小写）；单元的触发词命中即列入 selected_units（最多 60 个）。
+// corpus：项目目标、剧本与场景文本（小写）；普通单元可按触发词召回；Skill 只收明确钉选项（共最多 60 个）。
 export async function resolveDesignStack(ctx: Ctx, input: DesignStackInput, corpus = ""): Promise<ResolvedStack> {
   const { registry, units } = await loadDesignUnits(ctx);
   const byId = new Map(registry.systems.map(system => [system.id, system]));
@@ -217,10 +217,14 @@ export async function resolveDesignStack(ctx: Ctx, input: DesignStackInput, corp
   };
 
   const text = corpus.toLowerCase();
-  const selected = text ? active.flatMap(unit => {
+  const explicitSkills = active.filter(unit => unit.kind === "skill" && unit.status !== "deprecated" &&
+    (table.get(unit.id)?.pinned || input.pins.versions[unit.id] === unit.version))
+    .map(unit => ({ ...unitRef(unit), kind: unit.kind, matched_by: ["手动钉选"] }));
+  const matchedUnits = text ? active.filter(unit => unit.kind !== "skill").flatMap(unit => {
     const matched = [...new Set(unit.triggers.filter(trigger => trigger && text.includes(trigger.toLowerCase())))];
     return matched.length ? [{ ...unitRef(unit), kind: unit.kind, matched_by: matched }] : [];
-  }).sort((a, b) => b.matched_by.length - a.matched_by.length || a.id.localeCompare(b.id)).slice(0, 60) : [];
+  }).sort((a, b) => b.matched_by.length - a.matched_by.length || a.id.localeCompare(b.id)) : [];
+  const selected = [...explicitSkills, ...matchedUnits].slice(0, 60);
   const review_pending = selected.flatMap(item => {
     const unit = table.get(item.id)!.unit;
     return unit.open_case_ids.length ? [{ unit_id: unit.id, system_id: unit.system_id, case_ids: unit.open_case_ids }] : [];

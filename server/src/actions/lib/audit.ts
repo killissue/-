@@ -248,6 +248,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   intakeUnit: { module: "designsystem", action: "吸纳单元" },
   updateUnit: { module: "designsystem", action: "修改单元" },
   removeUnit: { module: "designsystem", action: "删除单元" },
+  getRunFocus: { module: "run", action: "读取镜头交接" },
+  exportVerifiedSkill: { module: "designsystem", action: "导出已验证 Skill" },
   setUnitStatus: { module: "designsystem", action: "变更单元状态" },
   listUnitVersions: { module: "designsystem", action: "查询单元版本" },
   rollbackUnit: { module: "designsystem", action: "回退单元版本" },

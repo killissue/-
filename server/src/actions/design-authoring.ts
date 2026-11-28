@@ -6,6 +6,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { eq } from "drizzle-orm";
+import { validateSkillRetest } from "./skill-release";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import {
   parseUnitUseRef, productionReadySchema, SYSTEM_SCHEMA, systemDisplaySchema, systemIdSchema, systemManifestSchema, UNIT_SCHEMA, unitEvidenceSchema,
@@ -420,7 +421,7 @@ export const designAuthoringActions = {
   }),
 
   setUnitStatus: defineAction({
-    description: "单元状态流转与生产就绪标记（只限 unit.json 单元）：candidate → verified 需要至少一个已经用户验收的交付批次（run_id + batch_id）作证据；任何状态都可以转为 deprecated 或退回 candidate，需写原因。production_ready 只能加在 verified 单元上，须写齐适用条件、依赖版本、复现方式、最低验收和回退方式；传 null 取消标记。有未结审查池案件（待复核）的单元不能升为 verified 或标记生产就绪。状态变化写入 unit.json 的 status_history。expected_hash 为读取时的内容哈希。",
+    description: "单元状态流转与生产就绪标记（只限 unit.json 单元）：candidate → verified 需要已经用户验收的交付批次（run_id + batch_id）；Skill 还必须用另一镜头复测确切版本并回报实际使用；任何状态都可以转为 deprecated 或退回 candidate，需写原因。production_ready 只能加在 verified 单元上，须写齐适用条件、依赖版本、复现方式、最低验收和回退方式；传 null 取消标记。有未结审查池案件（待复核）的单元不能升为 verified 或标记生产就绪。状态变化写入 unit.json 的 status_history。expected_hash 为读取时的内容哈希。",
     request: z.object({
       system_id: systemIdSchema, id: unitIdSchema, expected_hash: z.string().min(1).max(80),
       status: unitStatusSchema, reason: label(1000),
@@ -435,19 +436,23 @@ export const designAuthoringActions = {
         const current = findManifestUnit(before, args.system_id, args.id);
         if (current.content_hash !== args.expected_hash) throw new BusinessError(`单元「${args.id}」已被修改，请刷新后再操作`);
         const old = current.manifest;
+        const newSkillEvidence = args.status === "verified" && old.kind === "skill" &&
+          (old.status !== "verified" || args.evidence.length > 0);
         const promoting = args.status === "verified" && old.status !== "verified";
         const marking = Boolean(args.production_ready);
         if (promoting && !args.evidence.length) throw new BusinessError("升为 verified 需要至少一个已验收的交付批次作证据");
         if (marking && args.status !== "verified") throw new BusinessError("只有已验证（verified）的单元才能标记为生产就绪");
-        if (!promoting && !marking && args.status === old.status && args.production_ready === undefined) throw new BusinessError(`单元已经是 ${old.status}`);
+        if (!promoting && !newSkillEvidence && !marking && args.status === old.status && args.production_ready === undefined) throw new BusinessError(`单元已经是 ${old.status}`);
         await checkEvidence(ctx, args.evidence);
-        if (promoting || marking) {
+        const skillHash = newSkillEvidence ? await validateSkillRetest(ctx, current, args.evidence) : undefined;
+        if (promoting || newSkillEvidence || marking) {
           const open = (await unitReviewWarnings(ctx)).get(args.id) ?? [];
           if (open.length) throw new BusinessError(`单元有未结的审查池案件（${open.map(item => `#${item.case_id}`).join("、")}），结案后才能升级`);
         }
         const now = new Date().toISOString();
         const history = [...(old.status_history ?? [])];
-        if (args.status !== old.status) history.push({ at: now, kind: "status", from: old.status, to: args.status, reason: args.reason, evidence: args.evidence, version: old.version });
+        if (args.status !== old.status || newSkillEvidence) history.push({ at: now, kind: "status", from: old.status, to: args.status, reason: args.reason, evidence: args.evidence, version: old.version,
+          ...(skillHash ? { skill_release_sha256: skillHash } : {}) });
         let productionReady = args.status === "verified" ? old.production_ready : undefined;
         if (args.production_ready === null && old.production_ready) {
           productionReady = undefined;

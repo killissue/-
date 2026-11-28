@@ -131,6 +131,7 @@ export const capabilityIntakeActions = {
         editableSystem(ctx, systemId);
         let accepted: { run_id: number; batch_id: string }[] = [];
         if (args.promote_verified) {
+          if (record.unit.kind === "skill") throw new BusinessError("Skill 先入库为候选，换一个镜头复测并验收后再升级");
           const run = await getRunRow(ctx, record.run_id);
           const batches = parseRunBatches(run.batchesJson);
           accepted = record.evidence.batch_ids.filter(id => batches.some(batch => batch.id === id && batch.reviewed_at)).map(batch_id => ({ run_id: record.run_id, batch_id }));
