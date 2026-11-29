@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 164,
+  "count": 167,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -44,6 +44,7 @@
     "draftIntentContract",
     "exportAll",
     "exportLogs",
+    "exportVerifiedSkill",
     "failRun",
     "forkDesignSystem",
     "getCollection",
@@ -52,6 +53,7 @@
     "getCreativeBrief",
     "getDesignCandidateContext",
     "getDesignContracts",
+    "getDesignResourceUsage",
     "getDesignScriptComparison",
     "getDesignSpace",
     "getDesignSystem",
@@ -71,6 +73,7 @@
     "getReviewInbox",
     "getRunBrief",
     "getRunExecutionPlan",
+    "getRunFocus",
     "getRunMode",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
@@ -210,7 +213,7 @@
     },
     "applyDesignSpace": {
       "description": "5113d262ab18252a",
-      "request": "f5253ccc7583f69a",
+      "request": "3d4ea880bfcb138f",
       "response": "c352aa70694cfcd9"
     },
     "buildTaskPack": {
@@ -264,8 +267,8 @@
       "response": "1cf655b737b2fea9"
     },
     "createAnnotation": {
-      "description": "e8a04dcb6c167e35",
-      "request": "f8b86bfa348003f0",
+      "description": "c8fa210b1ad46007",
+      "request": "b3ce612994c0b7d5",
       "response": "d8c2e2c0470e622a"
     },
     "createColorScheme": {
@@ -299,8 +302,8 @@
       "response": "d0cf6206deb0bf4a"
     },
     "createTextReviewNote": {
-      "description": "4f978cd2af307905",
-      "request": "27d95ac595df7a51",
+      "description": "eac320e5cca83a7b",
+      "request": "d4c7240d6e9c6f20",
       "response": "e8869092460ee888"
     },
     "deleteCapability": {
@@ -378,6 +381,11 @@
       "request": "97ca014390c4a57c",
       "response": "4beb953ea13ea002"
     },
+    "exportVerifiedSkill": {
+      "description": "60b773f92cf6ad77",
+      "request": "4adf9ff02c6ed7a5",
+      "response": "f0af47a7ad7f8c36"
+    },
     "failRun": {
       "description": "8f3e9754b524b2c3",
       "request": "edaf7589c7f9aea1",
@@ -418,10 +426,15 @@
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
     },
+    "getDesignResourceUsage": {
+      "description": "5a21cd7d861a9eca",
+      "request": "b5ceb7c3c697ea95",
+      "response": "efb17134e3629320"
+    },
     "getDesignScriptComparison": {
       "description": "a6e4783689631125",
-      "request": "d81d9febf797c9fe",
-      "response": "d86325e919df50ac"
+      "request": "13c51712bbe666cb",
+      "response": "3248fe48273e9b23"
     },
     "getDesignSpace": {
       "description": "2054ce9178ed7a2a",
@@ -471,7 +484,7 @@
     "getPreferences": {
       "description": "f8f48fdb1cd1249c",
       "request": "b5ceb7c3c697ea95",
-      "response": "ca1a1b3ab66ccdea"
+      "response": "8441822c322d7e02"
     },
     "getProject": {
       "description": "f61798e5779c9717",
@@ -484,9 +497,9 @@
       "response": "35e618072c162d6d"
     },
     "getProjectTextReview": {
-      "description": "fb316b490a2c7c80",
+      "description": "b99266ced046d883",
       "request": "2f136986a4647305",
-      "response": "a761f49dd84956e3"
+      "response": "9ae591a6e96b77a8"
     },
     "getProjectVersion": {
       "description": "d86c2cb3f169a17e",
@@ -501,17 +514,22 @@
     "getReviewInbox": {
       "description": "83ee8cd2c9329e39",
       "request": "4dd9d02404e83f49",
-      "response": "7a8c240775bf8760"
+      "response": "a5cb95ff4f3d7849"
     },
     "getRunBrief": {
       "description": "85144a5fb886194f",
       "request": "c3b1e6e4ff4d373f",
-      "response": "9165befd2ec4f7bd"
+      "response": "a08323d719dd7483"
     },
     "getRunExecutionPlan": {
       "description": "4a08c835e2f6c78d",
       "request": "16c297011dc0cefa",
       "response": "d20b38ddbd3a4b5a"
+    },
+    "getRunFocus": {
+      "description": "31b0d0d0b8cea27a",
+      "request": "e87cf2dedd3d7557",
+      "response": "6f2c9ab698174c3a"
     },
     "getRunMode": {
       "description": "4be92abc26cb9992",
@@ -521,7 +539,7 @@
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
       "request": "38c078f1e183c33b",
-      "response": "17b83328ed177eb1"
+      "response": "305cfd839e3d029c"
     },
     "getSketchRenderRequest": {
       "description": "5137b3bed63295d1",
@@ -561,7 +579,7 @@
     "listAnnotations": {
       "description": "b471a4598b94caa0",
       "request": "932013654c50ab57",
-      "response": "23699e98d80b2c82"
+      "response": "56b382b2806387ec"
     },
     "listCapabilities": {
       "description": "4dccf9ff31b17ed6",
@@ -676,7 +694,7 @@
     "listRuns": {
       "description": "7db438b8b3b578bf",
       "request": "7a08a215876852bd",
-      "response": "c79f0c965f283601"
+      "response": "fb9d54f8db592f69"
     },
     "listScenes": {
       "description": "114ed8fc1debce6a",
@@ -806,7 +824,7 @@
     "resetPreferences": {
       "description": "1a29a10c0375fc8b",
       "request": "b5ceb7c3c697ea95",
-      "response": "ca1a1b3ab66ccdea"
+      "response": "8441822c322d7e02"
     },
     "resolveCapabilityProposal": {
       "description": "d9b04c9c365c575e",
@@ -849,8 +867,8 @@
       "response": "0234e72ba9c2edfb"
     },
     "saveVersion": {
-      "description": "a6fc55ae13cec95c",
-      "request": "8127d405a4a748f8",
+      "description": "72a64d2ce653d8b1",
+      "request": "a791b282e3eda62d",
       "response": "2b58e6140f60e8f3"
     },
     "scaffoldScenesFromStructure": {
@@ -909,12 +927,12 @@
       "response": "8b28b9832db90dc6"
     },
     "setProjectFps": {
-      "description": "0737ffa33609e8f1",
-      "request": "eef5e9675a537460",
+      "description": "4dab62876b503896",
+      "request": "f09c20bd100b918e",
       "response": "8b28b9832db90dc6"
     },
     "setUnitStatus": {
-      "description": "5161fbdf7577096d",
+      "description": "1ec8304ecb7be05d",
       "request": "9b16c1e85a1edbd3",
       "response": "b6a42d79369631c8"
     },
@@ -929,8 +947,8 @@
       "response": "5d620b4ba5659639"
     },
     "updateAnnotationRequirement": {
-      "description": "c43e4a6457685a27",
-      "request": "a6dd568982c3308c",
+      "description": "2bf794be3db988b8",
+      "request": "e620d5a14ad78cc7",
       "response": "fead3b5e01963ecc"
     },
     "updateCollection": {
@@ -945,8 +963,8 @@
     },
     "updatePreferences": {
       "description": "ec2811f48724c7f0",
-      "request": "3d4edf5bdac330dc",
-      "response": "ca1a1b3ab66ccdea"
+      "request": "b98ac1e90eef16a0",
+      "response": "8441822c322d7e02"
     },
     "updateProject": {
       "description": "fbad04149644ed53",
@@ -954,13 +972,13 @@
       "response": "8b28b9832db90dc6"
     },
     "updateRunStep": {
-      "description": "734f581c0478e1b9",
-      "request": "b0124b563dcb40ab",
+      "description": "937cb49073f8600b",
+      "request": "7921dd2c8892ab76",
       "response": "8b28b9832db90dc6"
     },
     "updateTextReviewNote": {
-      "description": "30102a36a6b6557a",
-      "request": "e2364abbc8a3db0e",
+      "description": "2443d218cfcec1b6",
+      "request": "e36321d533156b78",
       "response": "78e275c80b9ea623"
     },
     "updateUnit": {
@@ -989,5 +1007,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-27T12:02:20.894Z"
+  "recorded_at": "2026-11-29T10:16:23.456Z"
 }
