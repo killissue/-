@@ -2,7 +2,59 @@
 import { api } from "../../api";
 import { Badge, GhostButton, type Guide, type GuideRec, TextInput } from "../../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+const useGuideIndex = () => useQuery({
+  queryKey: ["guides"],
+  queryFn: () => api.listGuides({ query: "" }),
+});
+
+function matchesGuide(guide: Guide, query: string) {
+  return [guide.id, guide.category, guide.title, guide.summary].join(" ").toLowerCase().includes(query);
+}
+
+function GuideDirectoryResults() {
+  const [query, setQuery] = useState("");
+  const list = useGuideIndex();
+  const keyword = query.trim().toLowerCase();
+  const matches = (list.data?.guides ?? []).filter(guide => matchesGuide(guide, keyword));
+
+  return <search className="mt-3" aria-label="场景参考指南目录">
+    <TextInput aria-label="搜索场景参考指南" placeholder="按指南标题、分类或关键词搜索"
+      value={query} onChange={event => setQuery(event.target.value)} />
+    {list.isError ? <p role="alert">指南目录读取失败。 <GhostButton onClick={() => void list.refetch()}>重试</GhostButton></p>
+      : list.isPending ? <p role="status">正在读取指南…</p>
+      : <p className="mt-2 text-sm" role="status">{matches.length ? `共 ${matches.length} 条指南${matches.length > 12 ? "，显示前 12 条" : ""}。` : "没有符合关键词的指南。"}</p>}
+    {matches.length ? <ul className="mt-2 max-h-72 space-y-2 overflow-auto">
+      {matches.slice(0, 12).map(guide => <li key={guide.id} className="text-sm">
+        <a className="font-semibold underline" href={`/guides/${guide.id.split("/").map(encodeURIComponent).join("/")}.md`}
+          target="_blank" rel="noreferrer">{guide.title}</a> <Badge>{guide.category}</Badge>
+        <p style={{ color: "var(--dim)" }}>{guide.summary}</p>
+      </li>)}
+    </ul> : null}
+  </search>;
+}
+
+export function SceneGuideDirectory() {
+  const fromShortcut = window.location.hash === "#plan-guides";
+  const [open, setOpen] = useState(fromShortcut);
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!fromShortcut) return;
+    const frame = requestAnimationFrame(() => {
+      summary.current?.scrollIntoView({ block: "start" });
+      summary.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fromShortcut]);
+
+  return <details id="plan-guides" className="mb-5 rounded-lg border p-4"
+    style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+    open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary ref={summary} className="cursor-pointer text-sm font-semibold">场景参考指南</summary>
+    {open ? <GuideDirectoryResults /> : null}
+  </details>;
+}
 
 // 参考资料挂载区（场景表单内）：项目可引用指南和人物规范。
 // 搜索点选挂载 / 可移除；「按本场景推荐」是关键词重叠匹配，界面如实标注口径
@@ -15,10 +67,7 @@ export function GuideAttach({
   onChange: (ids: string[]) => void;
   sceneText: string;
 }) {
-  const list = useQuery({
-    queryKey: ["guides"],
-    queryFn: () => api.listGuides({ query: "" }),
-  });
+  const list = useGuideIndex();
   const all: Guide[] = list.data?.guides ?? [];
   const total = list.data?.total ?? 0;
   const byId = new Map(all.map((g) => [g.id, g]));
@@ -50,12 +99,7 @@ export function GuideAttach({
   const results = q
     ? all
         .filter(
-          (g) =>
-            !guideIds.includes(g.id) &&
-            [g.id, g.category, g.title, g.summary]
-              .join(" ")
-              .toLowerCase()
-              .includes(q),
+          g => !guideIds.includes(g.id) && matchesGuide(g, q),
         )
         .slice(0, 12)
     : [];
@@ -82,7 +126,7 @@ export function GuideAttach({
   return (
     <div className="mt-5">
       <p className="text-sm font-semibold">
-        参考指南
+        场景参考指南
         <span
           className="ml-2 text-xs font-normal"
           style={{ color: "var(--dim)" }}
@@ -123,7 +167,7 @@ export function GuideAttach({
 
       <div className="mt-3">
         <TextInput
-          aria-label="搜索指南库"
+          aria-label="搜索要添加到场景的指南"
           placeholder="按标题 / 摘要 / 分类 / id 搜索，如 animation、scroll、css"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

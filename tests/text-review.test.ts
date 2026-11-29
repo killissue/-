@@ -53,3 +53,50 @@ test("text ranges follow immutable project versions, preserve ambiguous citation
     expect(await annotations()).toEqual([]);
   } finally { app.raw.close(); }
 });
+
+test("selected text stores reference names and saves draft links atomically with the new version", async () => {
+  const root = resolve(import.meta.dir, "..");
+  const app = await createApplication(root, mkdtempSync(resolve(root, "work/text-review-")), false);
+  const call = async <T>(action: string, args: Record<string, unknown>) => (await app.call(action, args)).data as T;
+  try {
+    const { id: project_id } = await call<{ id: number }>("createProject", { name: "选段关联", goal: "", script: "测试正文" });
+    await call("upsertCapability", { slug: "test-text-skill", name: "文案节奏", kind: "skill", status: "registered-manual",
+      description: "", version: "", repo_url: "", license: "", attribution: "", interfaces: [], inputs: "", outputs: "",
+      checks: [], triggers: [], notes: "" });
+    const notes = async () => (await call<{ notes: TextNote[] }>("getProjectTextReview", { project_id })).notes;
+    const versions = async () => (await call<{ versions: { id: number; script: string }[] }>("getProject", { id: project_id })).versions;
+    const current = (await versions())[0]!;
+    const references = { skill_slugs: ["test-text-skill", "test-text-skill"], design_resource_ids: ["public-sign-figure"] };
+    const { id: first } = await call<{ id: number }>("createTextReviewNote", {
+      project_id, range: { version_id: current.id, start: 0, end: 2 }, references,
+    });
+    expect((await notes())[0]).toMatchObject({ id: first, text: "", original: { quote: "测试" },
+      references: { skills: [{ slug: "test-text-skill", name: "文案节奏" }], design_resources: [{ id: "public-sign-figure" }] } });
+    expect(await versions()).toHaveLength(1);
+
+    const draft = { project_id, expected_version_id: current.id, script: "测试正文，再看灯塔", change_reason: "关联新选段" };
+    const start = draft.script.indexOf("灯塔");
+    await expect(call("saveVersion", { ...draft, selection_references: {
+      start, end: draft.script.length + 1, references,
+    } })).rejects.toThrow("请选择正文中有效的文字范围");
+    await expect(call("saveVersion", { ...draft, selection_references: {
+      start, end: start + 2, references: { skill_slugs: ["not-registered"] },
+    } })).rejects.toThrow("不存在或分类有变");
+    expect(await versions()).toHaveLength(1);
+    expect(await notes()).toHaveLength(1);
+
+    await call("saveVersion", { ...draft, selection_references: { start, end: start + 2, references } });
+    const [linked, previous] = await notes();
+    expect(linked).toMatchObject({ original: { quote: "灯塔", version_no: 2 }, references: { design_resources: [{ id: "public-sign-figure" }] } });
+    expect(previous?.id).toBe(first);
+    expect(await versions()).toHaveLength(2);
+
+    const exported = await call<{ json: string }>("exportAll", { include_logs: false });
+    await call("importAll", exported);
+    expect((await notes())[0]).toEqual(linked);
+    await call("updateTextReviewNote", { project_id, note_id: first, expected_revision: 1, operation: {
+      kind: "set_references", references: {},
+    } });
+    expect((await notes()).map(note => note.id)).toEqual([linked!.id]);
+  } finally { app.raw.close(); }
+});

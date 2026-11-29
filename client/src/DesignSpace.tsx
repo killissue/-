@@ -317,13 +317,13 @@ function ProjectSketches({ view, save }: {view:DesignView;save:(operation:Design
   </section>;
 }
 
-function DesignProject({ projectId }: { projectId:number }) {
+function DesignProject({ projectId, startInSketch }: { projectId:number; startInSketch?:boolean }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
   const requestedView = new URLSearchParams(location.search).get("designView");
-  const [lastView,setMode] = useDraft<"sketch"|"options"|"studio">(`director.cds.view.${projectId}`, "sketch",
-    requestedView === "sketch" || requestedView === "options" || requestedView === "studio" ? requestedView : undefined);
+  const linkedView = requestedView === "sketch" || requestedView === "options" || requestedView === "studio" ? requestedView : undefined;
+  const [lastView,setMode] = useDraft<"sketch"|"options"|"studio">(`director.cds.view.${projectId}`, "sketch", startInSketch ? "sketch" : linkedView);
   const mode = lastView === "options" || lastView === "studio" ? lastView : "sketch";
   const [pendingOnly, setPendingOnly] = useDraft(`director.cds.pending.${projectId}`, false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -337,7 +337,7 @@ function DesignProject({ projectId }: { projectId:number }) {
   const ready = !!view;
   useEffect(() => {
     if (!ready || !shell.current) return;
-    const host = shell.current.closest(".studio-tool-body");
+    const host = shell.current.closest(".studio-tool-content");
     const key = `director.cds.scroll.${projectId}.${host ? "dialog" : "page"}.${mode}`;
     const saveScroll = () => { try { sessionStorage.setItem(key,String(host ? host.scrollTop : window.scrollY)); } catch { /* 可继续审阅 */ } };
     const target = host ?? window;
@@ -376,9 +376,9 @@ function DesignProject({ projectId }: { projectId:number }) {
   return <div ref={shell} className="cds-shell">
     <div className="cds-header cds-actions"><div><h2>连续设计空间</h2>{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
-        <button type="button" className={mode==="sketch"?"app-button is-primary":"app-button"} aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>草图画布</button>
+        <button type="button" className={mode==="sketch"?"app-button is-primary":"app-button"} aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>设计画布</button>
         <button type="button" className={mode==="options"?"app-button is-primary":"app-button"} aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
-        <button type="button" className={mode==="studio"?"app-button is-primary":"app-button"} aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D</button>
+        <button type="button" className={mode==="studio"?"app-button is-primary":"app-button"} aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D 影棚</button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
@@ -444,15 +444,13 @@ function DesignProject({ projectId }: { projectId:number }) {
   </div>;
 }
 
-export default function DesignSpace({ projectId, runId }: { projectId?:number|null; runId?:number|null }) {
+export default function DesignSpace({ projectId, startInSketch }: { projectId?:number|null; startInSketch?:boolean }) {
   const list = useQuery({ queryKey:["design-projects"], queryFn:()=>api.listProjects({}), enabled:!projectId });
-  const fromRun = useQuery({ queryKey:["design-run",runId], queryFn:()=>api.getRunBrief({run_id:runId!}), enabled:!projectId && !!runId });
   const requested = Number(new URLSearchParams(location.search).get("project"));
   const [preferred, setPreferred] = useDraft("director.cds.project", Number.isSafeInteger(requested) && requested>0 ? requested : 0);
   const projects = list.data?.projects ?? [];
   const [requestedOverride, setRequestedOverride] = useState(Number.isSafeInteger(requested) && requested > 0 ? requested : 0);
-  const id = projectId ?? fromRun.data?.project_id ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
-  if (!projectId && runId && fromRun.isPending) return <p role="status">正在定位执行单项目…</p>;
+  const id = projectId ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
   if (!id) return <p role={list.isError ? "alert" : "status"}>{list.isError ? String(list.error) : list.isPending ? "正在读取项目…" : "先创建一个项目。"}</p>;
-  return <div className="cds-root">{!projectId && !runId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject projectId={id} key={id}/></div>;
+  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} startInSketch={startInSketch}/></div>;
 }

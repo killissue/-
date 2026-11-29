@@ -1,19 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
 import { defineAction, z, type Ctx } from "../../runtime/actions";
-import { locateTextAnchor, normalizeScript, textNoteOperationSchema, textNoteStateSchema, textRangeSchema, textReviewSchema, type TextRange } from "../../shared/text-review";
+import { hasTextReferences, locateTextAnchor, normalizeScript, textNoteOperationSchema, textNoteStateSchema, textRangeSchema, textReferenceInputSchema, textReviewSchema } from "../../shared/text-review";
+import { anchorFor, insertTextNote, resolveTextReferences } from "./actions/lib/text-notes";
 import * as schema from "./schema";
 
 const projectArg = z.object({ project_id: z.number().int().positive() });
 const id = z.number().int().positive();
-
-function anchorFor(range: TextRange, version: typeof schema.projectVersions.$inferSelect) {
-  const script = normalizeScript(version.script);
-  const quote = script.slice(range.start, range.end);
-  if (version.id !== range.version_id) throw new Error("正文已有新版，请重新选择文字");
-  if (range.end > script.length || !quote.trim()) throw new Error("请选择正文中有效的文字范围");
-  return { ...range, version_no: version.versionNo, quote,
-    before: script.slice(Math.max(0, range.start - 32), range.start), after: script.slice(range.end, range.end + 32) };
-}
 
 function latest(ctx: Ctx, projectId: number) {
   return ctx.db<typeof schema>().select().from(schema.projectVersions).where(eq(schema.projectVersions.projectId, projectId))
@@ -37,29 +29,22 @@ export const textReviewActions = {
     },
   }),
   createTextReviewNote: defineAction({
-    description: "在项目的当前已保存正文上建立范围批注，保存原始引用、前后文及版本。",
-    request: projectArg.extend({ range: textRangeSchema, text: z.string().trim().min(1).max(4000), author: z.string().trim().min(1).max(80).default("用户") }),
+    description: "给当前正文选段添加批注或关联 Skill、设计资源，保存原始引用、前后文及版本。",
+    request: projectArg.extend({ range: textRangeSchema, text: z.string().trim().max(4000).default(""),
+      author: z.string().trim().min(1).max(80).default("用户"), references: textReferenceInputSchema.optional() }),
     response: z.object({ id }),
     handler(ctx, args) {
       const version = latest(ctx, args.project_id);
       if (!version) throw new Error("当前项目还没有可批注的文案版本");
-      const anchor = anchorFor(args.range, version);
-      const state = textNoteStateSchema.parse({ revision: 1, text: args.text, author: args.author, at: new Date().toISOString(),
-        original: anchor, anchor, resolved: false, replies: [] });
-      const result = ctx.db<typeof schema>().transaction(tx => {
-        const row = tx.insert(schema.textReviewNotes).values({ projectId: args.project_id, stateJson: JSON.stringify(state) })
-          .returning({ id: schema.textReviewNotes.id }).get();
-        if (!row) throw new Error("文字批注写入失败");
-        tx.insert(schema.opLogs).values({ module: "annotation", action: "新建文字批注", targetType: "text_note", targetId: row.id,
-          detail: `项目 #${args.project_id} · 文案 v${version.versionNo}` }).run();
-        return row;
-      });
+      const refs = args.references && resolveTextReferences(ctx, args.references);
+      const result = ctx.db<typeof schema>().transaction(tx =>
+        insertTextNote(tx, args.project_id, version, args.range, args.text, args.author, refs));
       ctx.invalidateQueries();
       return result;
     },
   }),
   updateTextReviewNote: defineAction({
-    description: "按文字批注修订追加回复、确认或重新挂接，保留最初的文案版本与引用。",
+    description: "按文字批注修订追加回复、确认、重新挂接或更新关联资料。清空仅含关联且无讨论的选段记录时移除该记录。",
     request: projectArg.extend({ note_id: id, expected_revision: id, operation: textNoteOperationSchema }),
     response: z.object({ revision: id }),
     handler(ctx, args) {
@@ -71,6 +56,7 @@ export const textReviewActions = {
       if (state.revision !== args.expected_revision) throw new Error("批注已有新版，请刷新后再操作");
       const op = args.operation;
       let detail: string;
+      let remove = false;
       switch (op.kind) {
         case "reattach": {
           const version = latest(ctx, args.project_id);
@@ -87,10 +73,23 @@ export const textReviewActions = {
           state.resolved = op.resolved;
           detail = op.resolved ? "确认已解决" : "重新打开";
           break;
+        case "set_references": {
+          const refs = resolveTextReferences(ctx, op.references, state.references);
+          if (hasTextReferences(refs)) {
+            state.references = refs;
+            detail = "更新选段关联";
+          } else {
+            delete state.references;
+            remove = !state.text && !state.replies.length;
+            detail = "移除选段关联";
+          }
+          break;
+        }
       }
       state.revision++;
       db.transaction(tx => {
-        tx.update(schema.textReviewNotes).set({ stateJson: JSON.stringify(state) }).where(filter).run();
+        if (remove) tx.delete(schema.textReviewNotes).where(filter).run();
+        else tx.update(schema.textReviewNotes).set({ stateJson: JSON.stringify(state) }).where(filter).run();
         tx.insert(schema.opLogs).values({ module: "annotation", action: "更新文字批注", targetType: "text_note", targetId: row.id,
           detail: `${detail} · 修订 ${state.revision}` }).run();
       });

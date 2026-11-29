@@ -46,7 +46,7 @@ export function MediaFilmstrip({ asset, fps, total, frame, onSeek }: { asset: As
   }, [asset?.key, fps, total]);
   if (asset?.type !== "video") return null;
   const closest = frames.reduce((best, item, i) => Math.abs(item.frame - frame) < Math.abs((frames[best]?.frame ?? 0) - frame) ? i : best, 0);
-  return <div className="review-filmstrip" aria-label="视频关键帧">
-    {frames.length ? frames.map((item, i) => <button key={item.frame} type="button" data-selected={i === closest} aria-label={`跳到第 ${item.frame} 帧`} onClick={() => onSeek(item.frame)}><img src={item.image} alt="" width={224} height={126} /><span>{timecode(item.frame, fps)}</span></button>) : <p className="review-muted">{error ? "关键帧暂不可用，可直接播放或拖动时间轴。" : "正在提取视频关键帧…"}</p>}
+  return <div className="review-filmstrip" role="group" aria-label="时间轴缩略图">
+    {frames.length ? frames.map((item, i) => <button key={item.frame} type="button" data-selected={i === closest} aria-label={`跳到第 ${item.frame} 帧`} onClick={() => onSeek(item.frame)}><img src={item.image} alt="" width={224} height={126} /><span>{timecode(item.frame, fps)}</span></button>) : <p className="review-muted">{error ? "缩略图暂不可用，可直接播放或拖动时间轴。" : "正在生成时间轴缩略图…"}</p>}
   </div>;
 }

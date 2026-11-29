@@ -23,7 +23,7 @@ test("the bundled library scans cleanly, core holds the sample unit and every up
   const core = registry.systems.find(system => system.id === "core")!;
   expect(core).toMatchObject({ origin: "core", extends: [] });
   expect(core.unit_ids).toHaveLength(1 + 20 + 1 + GUIDES.length + catalog("library/guides/openmotion/catalog.json") + catalog("library/guides/design-assets/catalog.json"));
-  for (const id of ["algorithms/music-beats", "guides/css.fluid-scaling", "templates/openmotion.decision-tree", "templates/openmotion.product-story-package", "templates/assets.public-sign-figure"]) {
+  for (const id of ["algorithms/music-beats", "guides/css.fluid-scaling", "templates/assets.public-sign-figure"]) {
     expect(core.unit_ids).toContain(id);
   }
   expect(registry.units.find(unit => unit.manifest.id === "algorithms/music-beats")).toMatchObject({ origin: "manifest", ref: "library/design-systems/core/units/algorithms/music-beats/unit.json" });

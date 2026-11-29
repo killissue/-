@@ -112,6 +112,8 @@
 .text-editor-alert p { margin-block-end: 6px; }
 .text-editor-notes { display: grid; gap: 8px; }
 .text-editor-notes:empty { display: none; }
+.text-editor-association { padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.text-editor-linked-skills { font-size: .82rem; }
 .text-editor-note { display: grid; gap: 7px; padding: 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .text-editor-note p, .text-editor blockquote, .text-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .text-editor blockquote { max-block-size: 9rem; overflow: auto; padding-inline-start: 8px; border-inline-start: 2px solid var(--border); color: var(--dim); font-size: .85rem; }

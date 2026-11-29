@@ -1,5 +1,6 @@
 import { mediaFormat } from "../../shared/media";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { CAPABILITIES_LABEL } from "./SectionNavigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
@@ -290,9 +291,9 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
         <div className="compact-project-list">{projects?.entities.slice(0, 3).map(project => <button type="button" key={project.ref} onClick={() => onProject(Number(project.ref))}><span className="project-monogram" aria-hidden="true">{project.name.slice(0, 1)}</span><strong>{project.name}</strong><span aria-hidden="true">↗</span></button>)}{!index.isPending && !projects?.entities.length ? <p className="settings-note">暂无项目</p> : null}</div>
       </section>
       <section className="dashboard-card dashboard-shortcuts"><div className="dashboard-card-heading"><h2>创作工具</h2></div><div className="compact-shortcuts">
-        <button type="button" onClick={() => onNavigate("plan")}>设计系统库 <span>{count("designSystems")} ↗</span></button>
-        <button type="button" onClick={() => onNavigate("plan")}>指南库 <span>{count("guides")} ↗</span></button>
-        <button type="button" onClick={() => onNavigate("capabilities")}>能力中心 <span>{count("capabilities")} ↗</span></button>
+        <a href="?module=systems">设计系统 <span aria-hidden="true">{count("designSystems")} ↗</span></a>
+        <a href="?module=plan#plan-guides">场景参考指南 <span aria-hidden="true">{count("guides")} ↗</span></a>
+        <button type="button" onClick={() => onNavigate("capabilities")}>{CAPABILITIES_LABEL} <span>{count("capabilities")} ↗</span></button>
         <button type="button" onClick={() => onNavigate("lessons")}>经验沉淀 <span>{count("lessons")} ↗</span></button>
       </div></section>
     </div>

@@ -18,9 +18,10 @@ export function DesignResourceReferences({ resources }: { resources: AnnotationD
   </section>;
 }
 
-export function DesignResourcePicker({ resources, onChange }: {
+export function DesignResourcePicker({ resources, onChange, label = "引用设计资源" }: {
   resources: AnnotationDesignResource[];
   onChange: (resources: AnnotationDesignResource[]) => void;
+  label?: string;
 }) {
   const field = useId();
   const [open, setOpen] = useState(false);
@@ -32,7 +33,7 @@ export function DesignResourcePicker({ resources, onChange }: {
   const remove = (id: string) => onChange(resources.filter(resource => resource.id !== id));
 
   return <details className="annotation-resource-picker" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>引用设计资源{resources.length ? ` · ${resources.length}` : ""}</summary>
+    <summary>{label}{resources.length ? ` · ${resources.length}` : ""}</summary>
     <div className="annotation-resource-fields">
       {resources.length ? <ul className="annotation-resource-selected" aria-label="已选设计资源">
         {resources.map(resource => <li key={resource.id}>

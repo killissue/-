@@ -208,9 +208,9 @@ export function ReviewsModule({
                 ))}
               </Select>
             </Field>
-            <Field label="关联收据（可选）" hint="本项目已完成的执行单">
+            <Field label="关联已完成的执行单（可选）">
               <Select
-                aria-label="评价关联收据"
+                aria-label="关联已完成的执行单"
                 value={runId}
                 onChange={(e) =>
                   setRunId(e.target.value === "" ? "" : Number(e.target.value))
@@ -430,7 +430,7 @@ export function ReviewsModule({
                   <Badge tone="accent">标准：{r.criterion}</Badge>
                 ) : null}
                 {r.run_title ? (
-                  <Badge tone="ok">关联收据：{r.run_title}</Badge>
+                  <Badge tone="ok">关联执行单 · {r.run_title}</Badge>
                 ) : null}
                 <span style={{ color: "var(--dim)" }}>{fmtDate(r.created_at)}</span>
               </div>

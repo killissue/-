@@ -1,11 +1,30 @@
 import { z } from "zod";
+import { annotationDesignResourceIdsSchema, annotationDesignResourcesSchema } from "./annotation-resources";
 
 const id = z.number().int().positive();
-export const textRangeSchema = z.object({
-  version_id: id,
+const textSelectionSchema = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().positive(),
 }).refine(({start, end}) => end > start && end - start <= 4000, "请选择 1 至 4000 个字符");
+export const textRangeSchema = textSelectionSchema.safeExtend({ version_id: id });
+
+const skillSlug = z.string().trim().min(1).max(256);
+export const textReferenceInputSchema = z.object({
+  skill_slugs: z.array(skillSlug).default([]),
+  design_resource_ids: annotationDesignResourceIdsSchema.default([]),
+});
+export const textSelectionReferencesSchema = textSelectionSchema.safeExtend({ references: textReferenceInputSchema });
+const textReferencesSchema = z.object({
+  skills: z.array(z.object({ slug: skillSlug, name: z.string().trim().min(1) })),
+  design_resources: annotationDesignResourcesSchema,
+});
+
+export type TextReferences = z.infer<typeof textReferencesSchema>;
+export type TextReferenceInput = z.output<typeof textReferenceInputSchema>;
+
+export function hasTextReferences(references?: TextReferences) {
+  return Boolean(references?.skills.length || references?.design_resources.length);
+}
 
 const anchorSchema = textRangeSchema.safeExtend({
   version_no: id,
@@ -17,13 +36,14 @@ const body = z.string().trim().min(1).max(4000);
 const author = z.string().trim().min(1).max(80).default("用户");
 export const textNoteStateSchema = z.object({
   revision: id,
-  text: body,
+  text: z.string().trim().max(4000),
   author,
   at: z.iso.datetime(),
   original: anchorSchema,
   anchor: anchorSchema,
   resolved: z.boolean(),
   replies: z.array(z.object({ body, author, at: z.iso.datetime() })),
+  references: textReferencesSchema.optional(),
 });
 export const textNoteBackupSchema = z.object({ id, project_id: id, state: textNoteStateSchema });
 export const textNoteSchema = textNoteStateSchema.extend({
@@ -38,6 +58,7 @@ export const textNoteOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("reattach"), range: textRangeSchema }),
   z.object({ kind: z.literal("reply"), body, author }),
   z.object({ kind: z.literal("set_resolved"), resolved: z.boolean() }),
+  z.object({ kind: z.literal("set_references"), references: textReferenceInputSchema }),
 ]);
 export const textReviewSchema = z.object({
   version: z.object({ id, number: id }).nullable(),

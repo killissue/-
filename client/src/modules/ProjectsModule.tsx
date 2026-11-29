@@ -17,11 +17,13 @@ const SCRIPT_STYLE_OPTIONS = [
 export function ProjectDetail({
   projectId,
   onBack,
+  onOpenDesign,
   onOpenPlan,
   onSuggest,
 }: {
   projectId: number;
   onBack: () => void;
+  onOpenDesign: (id: number) => void;
   onOpenPlan: (id: number) => void;
   onSuggest: (projectId: number, s: Suggestion) => void;
 }) {
@@ -66,6 +68,7 @@ export function ProjectDetail({
         <PrimaryButton onClick={() => onOpenPlan(projectId)}>
           去视觉规划 →
         </PrimaryButton>
+        <button type="button" className="app-button" aria-haspopup="dialog" onClick={() => onOpenDesign(projectId)}>设计画布</button>
         {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}
       </div>
 
@@ -217,11 +220,13 @@ export function ProjectDetail({
 export function ProjectsModule({
   openId,
   setOpenId,
+  onOpenDesign,
   onOpenPlan,
   onSuggest,
 }: {
   openId: number | null;
   setOpenId: (id: number | null) => void;
+  onOpenDesign: (id: number) => void;
   onOpenPlan: (id: number) => void;
   onSuggest: (projectId: number, s: Suggestion) => void;
 }) {
@@ -239,9 +244,9 @@ export function ProjectsModule({
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
   const create = useMutation({
-    mutationFn: async () =>
-      await api.createProject({ name: name.trim(), goal, script, script_style: scriptStyleId }),
-    onSuccess: (r) => {
+    mutationFn: (_openDesign: boolean) =>
+      api.createProject({ name: name.trim(), goal, script, script_style: scriptStyleId }),
+    onSuccess: (r, openDesign) => {
       setShowNew(false);
       setName("");
       setGoal("");
@@ -249,6 +254,7 @@ export function ProjectsModule({
       setScriptStyleId("");
       invalidate();
       setOpenId(r.id);
+      if (openDesign) onOpenDesign(r.id);
     },
   });
   const del = useMutation({
@@ -266,6 +272,7 @@ export function ProjectsModule({
         key={openId}
         projectId={openId}
         onBack={() => setOpenId(null)}
+        onOpenDesign={onOpenDesign}
         onOpenPlan={onOpenPlan}
         onSuggest={onSuggest}
       />
@@ -292,7 +299,10 @@ export function ProjectsModule({
           style={{ background: "var(--surface)", borderColor: "var(--border)" }}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!create.isPending) create.mutate();
+            if (!create.isPending) {
+              const submitter = (event.nativeEvent as SubmitEvent).submitter;
+              create.mutate(submitter?.getAttribute("value") === "design");
+            }
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2">
@@ -362,9 +372,14 @@ export function ProjectsModule({
             </Field>
           </div>
           <div className="mt-3">
-            <button type="submit" className="app-button is-primary" disabled={create.isPending}>
-              {create.isPending ? "正在创建…" : "创建项目"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className="app-button is-primary" disabled={create.isPending}>
+                {create.isPending ? "正在创建…" : "创建项目"}
+              </button>
+              <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending}>
+                创建并打开设计画布
+              </button>
+            </div>
             {create.isError ? <p role="alert" className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
               创建失败：{create.error.message}
             </p> : null}

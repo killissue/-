@@ -4,7 +4,7 @@ import { ContinuityPanel } from "./plan/ContinuityPanel";
 import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { AdvancedFold } from "./plan/AdvancedFold";
-import { GuideAttach } from "./plan/GuideAttach";
+import { GuideAttach, SceneGuideDirectory } from "./plan/GuideAttach";
 import { SkillPicker } from "../SkillPicker";
 import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
@@ -16,38 +16,59 @@ function isStartSkill(mark: MarkForm) {
   return /^scene-skill-\d+$/.test(mark.name) && mark.frame === "0" && mark.note === startSkillNote && !mark.prompt && !!mark.skillId;
 }
 
-export function PlanModule({
-  projectId,
-  setProjectId,
-  focus,
-}: {
+type PlanFocus = { anchor: string; nonce: number } | null;
+const defaultFormats = ["wide", "vertical"];
+
+export function PlanModule({ projectId, setProjectId, focus }: {
   projectId: number | null;
-  setProjectId: (id: number) => void;
-  focus?: { anchor: string; nonce: number } | null;
+  setProjectId: (id: number, replace?: boolean) => void;
+  focus?: PlanFocus;
 }) {
-  const invalidate = useInvalidate();
-  // 下一步建议跳转锚点：切到本模块后滚动到目标区（scenes / taskpack / recipes3d）
-  useEffect(() => {
-    if (!focus) return;
-    const t = setTimeout(() => {
-      document
-        .getElementById(`plan-${focus.anchor}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 400);
-    return () => clearTimeout(t);
-  }, [focus]);
   const projects = useQuery({
     queryKey: ["projects"],
     queryFn: () => api.listProjects({}),
   });
   const projectList: Project[] = projects.data?.projects ?? [];
-  const activeId = projectId ?? projectList[0]?.id ?? null;
+  const project = projectId === null ? projectList[0] : projectList.find(item => item.id === projectId);
+  useEffect(() => {
+    if (projectId === null && project) setProjectId(project.id, true);
+  }, [projectId, project, setProjectId]);
 
+  return <div>
+    <SectionTitle>视觉规划</SectionTitle>
+    {projectList.length ? <div className="mb-5 w-full max-w-sm">
+      <Field label="所属项目">
+        <Select aria-label="规划所属项目" value={project?.id ?? ""}
+          onChange={event => setProjectId(Number(event.target.value))}>
+          {!project ? <option value="" disabled>请选择项目</option> : null}
+          {projectList.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </Select>
+      </Field>
+    </div> : null}
+    {project ? <ProjectPlan key={project.id} activeId={project.id} focus={focus} /> : <>
+      <SceneGuideDirectory />
+      {projects.isPending ? <p role="status">正在读取项目…</p>
+        : projects.isError ? <p role="alert">无法读取项目列表。</p>
+        : projectId !== null ? <EmptyNote>该项目不存在或已删除，请选择一个项目。</EmptyNote>
+        : <EmptyNote>先在「创作项目」里建一个项目，再为它做视觉规划。</EmptyNote>}
+    </>}
+  </div>;
+}
+
+function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus }) {
+  const invalidate = useInvalidate();
   const scenes = useQuery({
     queryKey: ["scenes", activeId],
-    queryFn: () => api.listScenes({ project_id: activeId ?? 0 }),
-    enabled: activeId !== null,
+    queryFn: () => api.listScenes({ project_id: activeId }),
   });
+  useEffect(() => {
+    if (!focus || scenes.isPending) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(`plan-${focus.anchor}`);
+      target?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus, scenes.isPending]);
   const sceneList: Scene[] = scenes.data?.scenes ?? [];
   const fps = scenes.data?.fps ?? 30;
   // 能力列表（标记载荷的着重技能下拉用，与批注表单同口径：按 slug 引用）
@@ -65,7 +86,7 @@ export function PlanModule({
   const saveFps = useMutation({
     mutationFn: async (reinterpret: boolean) =>
       await api.setProjectFps({
-        project_id: activeId ?? 0,
+        project_id: activeId,
         fps: Math.min(120, Math.max(1, intOr(fpsDraft, 30))),
         ...(reinterpret ? { reinterpret_existing: true as const } : {}),
       }),
@@ -76,7 +97,7 @@ export function PlanModule({
   });
 
   // 项目级格式列表（事件按格式逐个计算再保守合并：In 取最早、Settled 取最晚、Out 取最早）
-  const formats = scenes.data?.formats ?? ["wide", "vertical"];
+  const formats = scenes.data?.formats ?? defaultFormats;
   const [formatsDraft, setFormatsDraft] = useState<string[]>([]);
   const [formatsDirty, setFormatsDirty] = useState(false);
   useEffect(() => {
@@ -85,7 +106,7 @@ export function PlanModule({
   const saveFormats = useMutation({
     mutationFn: async () =>
       await api.setProjectFormats({
-        project_id: activeId ?? 0,
+        project_id: activeId,
         formats: formatsDraft.map((s) => s.trim()).filter(Boolean),
       }),
     onSuccess: () => {
@@ -119,7 +140,7 @@ export function PlanModule({
     mutationFn: async () =>
       await api.upsertScene({
         id: typeof editing === "number" ? editing : undefined,
-        project_id: activeId ?? 0,
+        project_id: activeId,
         title: form.title.trim(),
         slug: form.slug.trim(),
         dur_frames: Math.max(0, intOr(form.durFrames, 0)),
@@ -197,7 +218,7 @@ export function PlanModule({
     onSuccess: () => invalidate(),
   });
   const gen = useMutation({
-    mutationFn: async () => await api.buildTaskPack({ project_id: activeId ?? 0 }),
+    mutationFn: async () => await api.buildTaskPack({ project_id: activeId }),
     onSuccess: (r) => {
       setPack(r.json);
       setCopied(false);
@@ -338,174 +359,11 @@ export function PlanModule({
 
   return (
     <div>
-      <SectionTitle
-        right={
-          activeId !== null ? (
-            <PrimaryButton onClick={() => gen.mutate()} disabled={gen.isPending}>
-              生成任务包 JSON
-            </PrimaryButton>
-          ) : undefined
-        }
-      >
-        视觉规划
-      </SectionTitle>
-
-      {activeId !== null ? <ContinuityPanel projectId={activeId} /> : null}
-
-      <div className="mb-5 flex flex-wrap items-end gap-4">
-        <div className="w-full max-w-sm">
-          <Field label="所属项目">
-            <Select
-              aria-label="规划所属项目"
-              value={activeId ?? ""}
-              onChange={(e) => setProjectId(Number(e.target.value))}
-            >
-              {projectList.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {activeId !== null ? (
-          <div className="flex items-end gap-2">
-            <div className="w-28">
-              <Field label="编辑帧率 fps" hint="不是出片帧率">
-                <TextInput
-                  aria-label="编辑帧率 fps"
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={fpsDraft}
-                  onChange={(e) => {
-                    setFpsDraft(e.target.value);
-                    setFpsDirty(true);
-                  }}
-                />
-              </Field>
-            </div>
-            <GhostButton
-              onClick={() => {
-                const reinterpret = sceneList.length > 0 && intOr(fpsDraft, fps) !== fps;
-                if (reinterpret && !window.confirm("这会改变新执行单中已有场景的时长。仅调整成片帧率时，请用审片页的出片规格。仍要修改编辑帧率？")) return;
-                saveFps.mutate(reinterpret);
-              }}
-              ariaLabel="保存帧率"
-            >
-              保存帧率
-            </GhostButton>
-            {saveFps.error ? <span role="alert">{saveFps.error.message}</span> : null}
-          </div>
-        ) : null}
-        {activeId !== null ? (
-          <div className="w-full max-w-xl">
-            <Field
-              label="格式 formats"
-              hint="事件按格式逐个计算再合并：In 取最早、Settled 取最晚、Out 取最早"
-            >
-              <div className="space-y-2">
-                {formatsDraft.map((f, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <TextInput
-                      aria-label={`格式${i + 1}名称`}
-                      placeholder="如 wide / vertical"
-                      value={f}
-                      onChange={(e) => {
-                        setFormatsDraft((d) =>
-                          d.map((x, j) => (j === i ? e.target.value : x)),
-                        );
-                        setFormatsDirty(true);
-                      }}
-                    />
-                    <GhostButton
-                      danger
-                      ariaLabel={`删除格式${i + 1}`}
-                      onClick={() => {
-                        setFormatsDraft((d) => d.filter((_, j) => j !== i));
-                        setFormatsDirty(true);
-                      }}
-                    >
-                      删除
-                    </GhostButton>
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  <GhostButton
-                    onClick={() => {
-                      setFormatsDraft((d) => [...d, ""]);
-                      setFormatsDirty(true);
-                    }}
-                  >
-                    ＋ 加格式
-                  </GhostButton>
-                  <GhostButton
-                    onClick={() => {
-                      if (!formatsInvalid) saveFormats.mutate();
-                    }}
-                    ariaLabel="保存格式列表"
-                  >
-                    保存格式
-                  </GhostButton>
-                </div>
-                {formatsInvalid ? (
-                  <p className="text-sm" style={{ color: "var(--danger)" }}>
-                    格式至少保留一项，名称须以英文字母开头、只含字母数字下划线连字符且不能重复。
-                  </p>
-                ) : null}
-              </div>
-            </Field>
-          </div>
-        ) : null}
-      </div>
-
-      {activeId !== null ? (
-        <div
-          id="plan-taskpack"
-          className="mb-5 rounded-lg border p-4"
-          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-        >
-          <p className="text-sm font-semibold">生成执行单</p>
-          <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
-            将当前创作计划和本次验收项保存为执行单快照。标题留空时使用项目名和执行单序号。
-          </p>
-          <div className="mt-3 flex flex-wrap items-end gap-2">
-            <div className="min-w-56 flex-1">
-              <Field label="执行单标题（可选）">
-                <TextInput
-                  aria-label="执行单标题"
-                  placeholder="留空自动生成，如：骗局：从毛孔到破口 · 执行单 #1"
-                  value={runTitle}
-                  onChange={(e) => setRunTitle(e.target.value)}
-                />
-              </Field>
-            </div>
-            <PrimaryButton
-              disabled={createRun.isPending}
-              onClick={() => createRun.mutate(activeId)}
-            >
-              生成执行单
-            </PrimaryButton>
-          </div>
-          <div className="mt-3"><Field label="本次验收项（可选，每行一项）">
-            <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
-              aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
-          </Field></div>
-          {createRun.isError ? <p role="alert" className="settings-error">生成执行单失败。{String(createRun.error)}</p> : null}
-          {newRun?.projectId === activeId ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              <p role="status">已生成「{newRun.title}」</p>
-              <a className="app-button" href={`?module=overview&run=${newRun.id}`}>查看 AI 执行进度 →</a>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {activeId === null ? (
-        <EmptyNote>先在「创作项目」里建一个项目，再为它做视觉规划。</EmptyNote>
-      ) : (
+      {scenes.isPending ? <p role="status">正在读取场景…</p>
+        : scenes.isError ? <p role="alert">无法读取当前项目的场景。</p> : (
         <>
           <div id="plan-scenes" className="space-y-3">
+            <h2 className="font-display text-lg font-bold">场景规划</h2>
             {sceneList.map((s) => (
               <div
                 key={s.id}
@@ -566,7 +424,7 @@ export function PlanModule({
                               ? ` · spring 停稳 ${l.spring_frames ?? "—"}f（d${l.in.spring.damping}/k${l.in.spring.stiffness}/m${l.in.spring.mass}）`
                               : ""}
                             {Object.keys(l.formats).length > 0
-                              ? ` · 分格式覆盖：${Object.keys(l.formats).join("、")}`
+                              ? ` · 时序已单独设置：${Object.keys(l.formats).join("、")}`
                               : ""}
                           </span>
                         </li>
@@ -588,7 +446,7 @@ export function PlanModule({
                   <p className="mb-2 text-sm font-semibold">
                     标记
                     <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
-                      图层派生 In/Settled/Out（帧数为多格式保守合并后的值）+ 自定义标记，可用「标记名+帧」引用，如 ruleIn+6
+                      图层自动生成入场、停稳和出场时刻，也可添加自定义标记。用「标记名＋帧数」引用，如 ruleIn+6。
                     </span>
                   </p>
                   {s.events.length > 0 || s.marks.length > 0 ? (
@@ -609,9 +467,9 @@ export function PlanModule({
                       {s.events.length > 0 && formats.length > 1 ? (
                         <GhostButton
                           onClick={() => setFmtOpen(fmtOpen === s.id ? null : s.id)}
-                          ariaLabel={`展开场景${s.slug}分格式时刻`}
+                          ariaLabel={`${fmtOpen === s.id ? "收起" : "查看"}场景 ${s.slug} 的各画幅时刻`}
                         >
-                          {fmtOpen === s.id ? "收起分格式" : "分格式时刻"}
+                          {fmtOpen === s.id ? "收起各画幅时刻" : "查看各画幅时刻"}
                         </GhostButton>
                       ) : null}
                     </div>
@@ -651,7 +509,7 @@ export function PlanModule({
                         </tbody>
                       </table>
                       <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
-                        合并规则：In 取各格式最早、Settled 取最晚、Out 取最早。
+                        合并时，入场（In）和出场（Out）取最早帧，停稳（Settled）取最晚帧。
                       </p>
                     </div>
                   ) : null}
@@ -672,7 +530,7 @@ export function PlanModule({
 
                 {s.guides.length > 0 ? (
                   <div className="mt-3">
-                    <p className="mb-2 text-sm font-semibold">参考指南</p>
+                    <p className="mb-2 text-sm font-semibold">场景参考指南</p>
                     <ul className="space-y-1 text-sm">
                       {s.guides.map((g) => (
                         <li key={g.id} className="flex flex-wrap items-baseline gap-x-2">
@@ -1088,7 +946,7 @@ export function PlanModule({
                       {formats.length > 0 ? (
                         <div className="mt-2">
                           <p className="mb-1 text-xs" style={{ color: "var(--dim)" }}>
-                            分格式时序覆盖（空 = 继承基础值；只覆盖时序，stagger / spring 不分格式）
+                            按画幅调整时序（留空沿用基础值，逐单元延迟和弹簧设置由所有画幅共用）
                           </p>
                           <div className="space-y-1.5">
                             {formats.map((f) => {
@@ -1141,7 +999,7 @@ export function PlanModule({
                           {layerFormMoments(l).length > 0
                             ? layerFormMoments(l).join(" · ")
                             : "（填图层 id 后自动派生）"}
-                          （保存后由服务端实测停稳帧数：含 stagger 最大单元延迟 / spring 模拟，多格式取保守合并）
+                          （保存后计算停稳帧，计入逐单元延迟与弹簧模拟，各画幅取最晚停稳帧）
                         </span>
                         <GhostButton
                           danger
@@ -1440,86 +1298,221 @@ export function PlanModule({
               </div>
             </div>
           )}
-
-          <Recipes3dSection projectId={activeId} />
-
-          <div
-            className="mt-10 rounded-lg border p-4"
-            style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-          >
-            <h3 className="font-display mb-3 text-xl font-bold">配色方案</h3>
-            <ColorSchemesSection projectId={activeId} />
-          </div>
-
-          {pack ? (
-            <div className="mt-8">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-xl font-bold">任务包预览</h3>
-                <div className="flex gap-2">
-                  <GhostButton
-                    onClick={async () => setCopied(await copyText(pack))}
-                  >
-                    {copied ? "已复制 ✓" : "复制 JSON"}
-                  </GhostButton>
-                  <GhostButton
-                    onClick={() =>
-                      downloadText(
-                        `task-pack-project-${activeId}.json`,
-                        pack,
-                      )
-                    }
-                  >
-                    下载 JSON
-                  </GhostButton>
-                </div>
-              </div>
-              <pre
-                className="font-mono2 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border p-4 text-xs"
-                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-              >
-                {pack}
-              </pre>
-              <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
-                任务包是 mograph 式结构（title / fps / design / scenes），交给 Codex 按包执行：场景以地址 id 标识，含 dur（帧）、why、图层、标记、声音 cue 与 constraints，执行方可用地址与时刻名（如 hook.lineSettled）精确定位每一处修改。
-              </p>
-              <div
-                className="mt-3 rounded-md border px-3 py-2.5 text-sm"
-                style={{ borderColor: "var(--border)", background: "var(--surface)" }}
-                aria-label="经验注入摘要"
-              >
-                <span className="font-semibold">经验注入：</span>
-                {packMatch && (packMatch.lessons.length > 0 || packMatch.knownFailures.length > 0) ? (
-                  <span>
-                    {packMatch.lessons.map((l) => (
-                      <span key={`v${l.id}`} className="block mt-1">
-                        <Badge tone="ok">已验证</Badge>{" "}
-                        <span>{l.rule}</span>{" "}
-                        <span style={{ color: "var(--dim)" }}>
-                          （命中：{l.matchedBy.join("、")}）
-                        </span>
-                      </span>
-                    ))}
-                    {packMatch.knownFailures.map((l) => (
-                      <span key={`f${l.id}`} className="block mt-1">
-                        <Badge tone="danger">失败警告</Badge>{" "}
-                        <span>{l.rule}</span>{" "}
-                        <span style={{ color: "var(--dim)" }}>
-                          （命中：{l.matchedBy.join("、")}）
-                        </span>
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span style={{ color: "var(--dim)" }}>无经验命中</span>
-                )}
-                <span className="block mt-1 text-xs" style={{ color: "var(--dim)" }}>
-                  组包时以本项目场景文本（意图 / 约束 / 图层内容 / cue 标识）匹配经验触发词：已验证命中进包 lessons 段、失败命中进 knownFailures 段、候选经验不自动带入。
-                </span>
-              </div>
-            </div>
-          ) : null}
         </>
       )}
+      <ContinuityPanel projectId={activeId} />
+      <SceneGuideDirectory />
+      <details className="mt-5 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
+        <summary className="cursor-pointer text-sm font-semibold">项目规格</summary>
+        <div className="mt-4 flex flex-wrap items-end gap-4">
+          <div className="flex items-end gap-2">
+            <div className="w-28">
+              <Field label="编辑帧率 fps" hint="不是出片帧率">
+                <TextInput
+                  aria-label="编辑帧率 fps"
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={fpsDraft}
+                  onChange={(e) => {
+                    setFpsDraft(e.target.value);
+                    setFpsDirty(true);
+                  }}
+                />
+              </Field>
+            </div>
+            <GhostButton
+              onClick={() => {
+                const reinterpret = sceneList.length > 0 && intOr(fpsDraft, fps) !== fps;
+                if (reinterpret && !window.confirm("这会改变新执行单中已有场景的时长。调整成片帧率请用审片页的「重渲染规格」。仍要修改编辑帧率？")) return;
+                saveFps.mutate(reinterpret);
+              }}
+              ariaLabel="保存帧率"
+            >
+              保存帧率
+            </GhostButton>
+            {saveFps.error ? <span role="alert">{saveFps.error.message}</span> : null}
+          </div>
+          <div className="w-full max-w-xl">
+            <Field
+              label="画幅方案"
+              hint="例如横屏 wide、竖屏 vertical。各方案可分别设置图层时序。"
+            >
+              <div className="space-y-2">
+                {formatsDraft.map((f, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <TextInput
+                      aria-label={`画幅方案 ${i + 1} 的名称`}
+                      placeholder="横屏 wide／竖屏 vertical"
+                      value={f}
+                      onChange={(e) => {
+                        setFormatsDraft((d) =>
+                          d.map((x, j) => (j === i ? e.target.value : x)),
+                        );
+                        setFormatsDirty(true);
+                      }}
+                    />
+                    <GhostButton
+                      danger
+                      ariaLabel={`删除画幅方案 ${i + 1}`}
+                      onClick={() => {
+                        setFormatsDraft((d) => d.filter((_, j) => j !== i));
+                        setFormatsDirty(true);
+                      }}
+                    >
+                      删除
+                    </GhostButton>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <GhostButton
+                    onClick={() => {
+                      setFormatsDraft((d) => [...d, ""]);
+                      setFormatsDirty(true);
+                    }}
+                  >
+                    ＋ 添加画幅方案
+                  </GhostButton>
+                  <GhostButton
+                    onClick={() => {
+                      if (!formatsInvalid) saveFormats.mutate();
+                    }}
+                    ariaLabel="保存画幅方案"
+                  >
+                    保存画幅方案
+                  </GhostButton>
+                </div>
+                {formatsInvalid ? (
+                  <p className="text-sm" style={{ color: "var(--danger)" }}>
+                    至少保留一项画幅方案。名称须以英文字母开头，可使用字母、数字、下划线或连字符，且不能重复。
+                  </p>
+                ) : null}
+              </div>
+            </Field>
+          </div>
+        </div>
+        <div className="mt-4">
+          <ColorSchemesSection projectId={activeId} />
+        </div>
+      </details>
+
+      <Recipes3dSection projectId={activeId} />
+
+      <div
+        id="plan-taskpack"
+        className="mt-6 rounded-lg border p-4"
+        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+      >
+        <h2 className="text-base font-semibold">验收与执行</h2>
+        <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
+          执行单会记录已保存的场景规划和本次验收项。
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-56 flex-1">
+            <Field label="执行单标题（可选）">
+              <TextInput
+                aria-label="执行单标题"
+                placeholder="留空自动生成，如：骗局：从毛孔到破口 · 执行单 #1"
+                value={runTitle}
+                onChange={(e) => setRunTitle(e.target.value)}
+              />
+            </Field>
+          </div>
+        </div>
+        <div className="mt-3"><Field label="本次验收项（可选，每行一项）">
+          <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
+            aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
+        </Field></div>
+        <div className="mt-3">
+          <PrimaryButton
+            disabled={createRun.isPending}
+            onClick={() => createRun.mutate(activeId)}
+          >
+            生成执行单
+          </PrimaryButton>
+        </div>
+        {createRun.isError ? <p role="alert" className="settings-error">生成执行单失败。{String(createRun.error)}</p> : null}
+        {newRun?.projectId === activeId ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <p role="status">已生成「{newRun.title}」</p>
+            <a className="app-button" href={`?module=overview&run=${newRun.id}`}>查看 AI 执行进度 →</a>
+          </div>
+        ) : null}
+      </div>
+      <details className="mt-4 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
+        <summary className="cursor-pointer text-sm font-semibold">高级操作</summary>
+        <div className="mt-3">
+          <GhostButton onClick={() => gen.mutate()} disabled={gen.isPending}>{pack ? "刷新任务包 JSON" : "查看任务包 JSON"}</GhostButton>
+          {gen.isError ? <p role="alert">{gen.error.message}</p> : null}
+        </div>
+        {pack ? (
+          <div className="mt-8">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-bold">任务包预览</h3>
+              <div className="flex gap-2">
+                <GhostButton
+                  onClick={async () => setCopied(await copyText(pack))}
+                >
+                  {copied ? "已复制 ✓" : "复制 JSON"}
+                </GhostButton>
+                <GhostButton
+                  onClick={() =>
+                    downloadText(
+                      `task-pack-project-${activeId}.json`,
+                      pack,
+                    )
+                  }
+                >
+                  下载 JSON
+                </GhostButton>
+              </div>
+            </div>
+            <pre
+              className="font-mono2 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border p-4 text-xs"
+              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+            >
+              {pack}
+            </pre>
+            <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
+              任务包是 mograph 式结构（title / fps / design / scenes），交给 Codex 按包执行：场景以地址 id 标识，含 dur（帧）、why、图层、标记、声音 cue 与 constraints，执行方可用地址与时刻名（如 hook.lineSettled）精确定位每一处修改。
+            </p>
+            <div
+              className="mt-3 rounded-md border px-3 py-2.5 text-sm"
+              style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+              aria-label="经验注入摘要"
+            >
+              <span className="font-semibold">经验注入：</span>
+              {packMatch && (packMatch.lessons.length > 0 || packMatch.knownFailures.length > 0) ? (
+                <span>
+                  {packMatch.lessons.map((l) => (
+                    <span key={`v${l.id}`} className="block mt-1">
+                      <Badge tone="ok">已验证</Badge>{" "}
+                      <span>{l.rule}</span>{" "}
+                      <span style={{ color: "var(--dim)" }}>
+                        （命中：{l.matchedBy.join("、")}）
+                      </span>
+                    </span>
+                  ))}
+                  {packMatch.knownFailures.map((l) => (
+                    <span key={`f${l.id}`} className="block mt-1">
+                      <Badge tone="danger">失败警告</Badge>{" "}
+                      <span>{l.rule}</span>{" "}
+                      <span style={{ color: "var(--dim)" }}>
+                        （命中：{l.matchedBy.join("、")}）
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span style={{ color: "var(--dim)" }}>无经验命中</span>
+              )}
+              <span className="block mt-1 text-xs" style={{ color: "var(--dim)" }}>
+                组包时以本项目场景文本（意图 / 约束 / 图层内容 / cue 标识）匹配经验触发词：已验证命中进包 lessons 段、失败命中进 knownFailures 段、候选经验不自动带入。
+              </span>
+            </div>
+          </div>
+        ) : null}
+      </details>
     </div>
   );
 }

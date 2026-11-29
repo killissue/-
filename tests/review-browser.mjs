@@ -99,7 +99,7 @@ try {
   assert.equal(await frameInput.inputValue(),retainedFrame);
   assert.equal(await review.getByRole("combobox",{name:"执行单2预览产物"}).inputValue(),retainedAsset);
   await review.locator(".review-more-tools > summary").click();
-  for(const label of ["视觉规划","评价与复盘","方案对比","能力库"]) {
+  for(const label of ["视觉规划","评价与复盘","方案对比","能力与资料"]) {
     await review.getByRole("button",{name:label+" ↗",exact:true}).click();
     await page.getByRole("dialog",{name:label,exact:true}).waitFor();
     if(label==="视觉规划") assert.equal(await page.getByRole("dialog").getByRole("combobox",{name:"规划所属项目",exact:true}).inputValue(),String(originalRun.project_id));
@@ -232,7 +232,10 @@ try {
   const preservedFrame=await review.getByRole("spinbutton",{name:"执行单2当前帧"}).inputValue();
   await review.getByRole("button",{name:"工作台设置",exact:true}).click();
   const layoutSettings=page.getByRole("dialog",{name:"工作台设置",exact:true});await layoutSettings.waitFor();
-  await layoutSettings.getByRole("checkbox",{name:"显示视频关键帧",exact:true}).uncheck();
+  assert.equal(await layoutSettings.getByText("本机存储与备份",{exact:true}).count(),0);
+  assert.equal(await layoutSettings.getByRole("link",{name:"数据管理",exact:true}).count(),0);
+  assert.equal(await layoutSettings.getByRole("link",{name:"日志",exact:true}).count(),0);
+  await layoutSettings.getByRole("checkbox",{name:"显示时间轴缩略图",exact:true}).uncheck();
   await waitFor(async()=>!(await call("getPreferences",{})).preferences.studio_filmstrip,"saved filmstrip visibility");
   await layoutSettings.getByRole("combobox",{name:"批次与素材栏",exact:true}).selectOption("hide");
   await waitFor(async()=>(await call("getPreferences",{})).preferences.studio_library==="hide","saved library visibility");
@@ -382,6 +385,7 @@ try {
     await pool.locator("summary").filter({hasText:"已记录结果"}).waitFor({ timeout: 5_000 });
     await shortcut.filter({hasText:"已记录 · 0 个假设"}).waitFor();
     await poolPage.reload();
+    await shortcut.filter({hasText:"已记录 · 0 个假设"}).press("Enter");
     await pool.locator("summary").filter({hasText:"已记录结果"}).waitFor();
     for (const width of [1440, 390, 320]) {
       await poolPage.setViewportSize({width,height:844});

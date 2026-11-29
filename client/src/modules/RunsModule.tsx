@@ -4,6 +4,7 @@ import { EmptyNote, Field, type Project, type Run, RUN_STATUS_LABEL, type RunSta
 import { type StudioTool } from "../review/ReviewWorkspace";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { RunCard } from "./runs/RunCard";
 import { RunReceipts } from "./runs/RunReceipts";
 
@@ -15,7 +16,7 @@ export function RunsModule({
   focus, embedded = false, onTool, runId, onSelectRun, visible = true, actionHost,
 }: {
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
-  onTool?: (tool: StudioTool, projectId: number) => void;
+  onTool?: (tool: StudioTool, projectId?: number) => void;
   actionHost?: HTMLElement | null;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;
 }) {
@@ -42,6 +43,11 @@ export function RunsModule({
 
   return (
     <div className="runs-module">
+      {visible && actionHost && onTool && !runs.isPending && !activeRun ? createPortal(
+        <button type="button" className="app-button" aria-haspopup="dialog"
+          onClick={() => onTool("sketch", projectFilter === "all" ? undefined : projectFilter)}>设计画布</button>,
+        actionHost,
+      ) : null}
       {!embedded ? <SectionTitle>执行与审片</SectionTitle> : null}
       <p className="runs-intro mb-5 max-w-3xl text-sm" style={{ color: "var(--dim)" }}>
         先查看交付画面，在具体帧或画面位置留下批注。新批次回应后可并排对照、继续跟进并确认结果。执行操作与验证收据可从右上角打开。

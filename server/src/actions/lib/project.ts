@@ -1,10 +1,12 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { desc, eq, sql } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
+import type { TextReferences } from "../../../../shared/text-review";
 import { GUIDES } from "../../guides";
 import * as schema from "../../schema";
 import { pruneLogs, truncVal } from "./audit";
 import { parseFormats } from "./parse";
+import { insertTextNote } from "./text-notes";
 
 export function projectOut(
   row: typeof schema.projects.$inferSelect,
@@ -136,7 +138,8 @@ export async function projectSummary(ctx: Ctx, projectId: number) {
   return summary ?? {count:0,latest:null};
 }
 
-export async function appendProjectVersion(ctx: Ctx, projectId: number, script: string, reason: string, source: number | null, expected?: number | null) {
+export async function appendProjectVersion(ctx: Ctx, projectId: number, script: string, reason: string, source: number | null,
+  expected?: number | null, association?: { start: number; end: number; references: TextReferences }) {
   const db = ctx.db<typeof schema>();
   const version_no = db.transaction(tx => {
     const project = tx.select({id: schema.projects.id}).from(schema.projects).where(eq(schema.projects.id, projectId)).get();
@@ -145,11 +148,17 @@ export async function appendProjectVersion(ctx: Ctx, projectId: number, script: 
       .where(eq(schema.projectVersions.projectId, projectId)).orderBy(desc(schema.projectVersions.versionNo), desc(schema.projectVersions.id)).limit(1).get();
     if (expected !== undefined && expected !== (latest?.id ?? null)) throw new Error("文案已有新版，请比较后再保存");
     const next = (latest?.number ?? 0) + 1;
-    tx.insert(schema.projectVersions).values({projectId, versionNo: next, script, changeReason:reason, sourceVersionNo:source}).run();
+    const version = tx.insert(schema.projectVersions).values({projectId, versionNo: next, script, changeReason:reason, sourceVersionNo:source})
+      .returning({id:schema.projectVersions.id, versionNo:schema.projectVersions.versionNo, script:schema.projectVersions.script}).get();
+    if (!version) throw new Error("文案版本保存失败");
     tx.update(schema.projects).set({updatedAt:new Date()}).where(eq(schema.projects.id, projectId)).run();
     tx.insert(schema.opLogs).values({module:"version", action:source === null ? "保存新版本" : "恢复历史版本",
       targetType:"version",targetId:projectId,targetLabel:`v${next}`,
       detail:`项目 #${projectId} · 文案 v${next} · ${truncVal(reason)}`}).run();
+    if (association) {
+      const {start,end,references}=association;
+      insertTextNote(tx, projectId, version, {version_id:version.id,start,end}, "", "用户", references);
+    }
     return next;
   });
   ctx.invalidateQueries();

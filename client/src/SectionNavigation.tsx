@@ -1,10 +1,12 @@
+export const CAPABILITIES_LABEL = "能力与资料";
+
 export const PRIMARY_MODULES = [
   { key: "overview", label: "总览", sub: "项目与待办" },
   { key: "projects", label: "创作项目", sub: "文案与版本" },
   { key: "plan", label: "视觉规划", sub: "地址 · 图层 · 标记 → 任务包" },
   { key: "design", label: "设计空间", sub: "段落 · 候选 · 确认" },
   { key: "runs", label: "执行与审片", sub: "审片 · 复盘 · 方案对比" },
-  { key: "capabilities", label: "能力中心", sub: "统一注册表" },
+  { key: "capabilities", label: CAPABILITIES_LABEL, sub: "工具、Skill 与设计资料" },
   { key: "systems", label: "设计系统", sub: "系统 · 单元 · 版本 · 证据" },
   { key: "lessons", label: "经验沉淀", sub: "候选 / 已验证 / 失败" },
   { key: "settings", label: "设置", sub: "常规 · 数据 · 日志" },
@@ -16,11 +18,27 @@ export const PRIMARY_NAVIGATION = [
   { key: "settings", label: "设置", modules: ["settings"], sub: "偏好与维护" },
 ] as const;
 
-export function ModuleNavigation({ items, active, onSelect, label }: { items: readonly { key: ModuleKey; label: string }[]; active: ModuleKey; onSelect: (key: ModuleKey) => void; label: string }) {
-  return <nav className="module-view-navigation" aria-label={label}>{items.map(item => <a key={item.key} href={`?module=${item.key}`} aria-current={item.key === active ? "page" : undefined} onClick={event => {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault(); onSelect(item.key);
-  }}>{item.label}</a>)}</nav>;
+export function projectModuleUrl(module: ModuleKey, projectId: number | null) {
+  const params = new URLSearchParams({ module });
+  if (projectId) params.set("project", String(projectId));
+  return `?${params}`;
+}
+
+export function ModuleNavigation({ items, active, projectId, onSelect, label }: {
+  items: readonly { key: ModuleKey; label: string }[];
+  active: ModuleKey;
+  projectId: number | null;
+  onSelect: (key: ModuleKey) => void;
+  label: string;
+}) {
+  return <nav className="module-view-navigation" aria-label={label}>
+    {items.map(item => <a key={item.key} href={projectModuleUrl(item.key, projectId)}
+      aria-current={item.key === active ? "page" : undefined} onClick={event => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onSelect(item.key);
+      }}>{item.label}</a>)}
+  </nav>;
 }
 export const SETTINGS_SECTIONS = [
   { key: "general", label: "常规设置" },

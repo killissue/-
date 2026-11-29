@@ -61,7 +61,7 @@ try {
   });
   const step = async (name, run) => { await run(); checked.push(name); };
 
-  await step("默认项目入口、导航顺序与文稿风格", async () => {
+  await step("默认项目入口、文稿风格与新建项目打开设计画布", async () => {
     const navigation = page.getByRole("navigation", { name: "导演台模块" });
     for (const width of [1560, 390]) {
       await page.setViewportSize({ width, height: 1100 });
@@ -71,6 +71,10 @@ try {
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
       await navigation.locator(".app-nav-item").first().waitFor();
       assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["项目", "工作台", "设置"]);
+      const projectTabs = page.getByRole("navigation", { name: "项目子选项" });
+      assert.deepEqual(await projectTabs.getByRole("link").allTextContents(), ["创作项目", "视觉规划", "能力与资料", "设计系统", "经验沉淀"]);
+      assert.equal(await projectTabs.getByText(/项目工作|共享资料/).count(), 0);
+      assert.equal(await projectTabs.getByRole("group").count(), 0);
     }
 
     const newProject = page.getByRole("button", { name: /新建项目/ });
@@ -104,14 +108,75 @@ try {
     await page.getByRole("button", { name: /全部项目/ }).click();
     await newProject.click();
     assert.equal(await noStyle.isChecked(), true);
+    const createAndDraw = page.getByRole("button", { name: "创建并打开设计画布", exact: true });
+    await createAndDraw.click();
+    assert.equal(new URL(page.url()).searchParams.has("project"), false);
     await page.getByRole("textbox", { name: "新项目名称" }).fill("无预设文稿验证");
-    await createProject.click();
+    await createAndDraw.press("Enter");
     await page.waitForURL(/project=\d+/);
     const plainId = Number(new URL(page.url()).searchParams.get("project"));
     const plain = await call("getProject", { id: plainId });
     assert.equal(plain.project.script_style, undefined);
     assert.equal(plain.versions[0].version_no, 1);
+    const designDialog = page.getByRole("dialog", { name: "设计画布", exact: true });
+    const canvas = designDialog.getByRole("region", { name: "关键帧草图", exact: true });
+    await canvas.getByRole("combobox", { name: "参考位置" }).selectOption("frame");
+    await canvas.getByRole("group", { name: "添加元素" }).getByRole("button", { name: "矩形", exact: true }).click();
+    await canvas.getByRole("button", { name: "保存草图", exact: true }).click();
+    await canvas.getByText("草图已保存", { exact: true }).waitFor();
+    const { state } = await call("getDesignSpace", { project_id: plainId });
+    assert.deepEqual(state.sketches[0].sketch.anchor, { kind: "frame", frame: 0 });
+    assert.equal(state.sketches[0].sketch.keyframes[0].shapes[0].kind, "rect");
+    await designDialog.getByRole("button", { name: /返回项目/ }).click();
+    await designDialog.waitFor({ state: "hidden" });
+    const projectCanvas = page.getByRole("button", { name: "设计画布", exact: true });
+    await projectCanvas.click();
+    await canvas.locator(".sketch-layer-list").getByRole("button", { name: "矩形" }).waitFor();
+    await page.keyboard.press("Escape");
+    await designDialog.waitFor({ state: "hidden" });
+
+    await page.goto(`${base}/?module=runs`, { waitUntil: "domcontentloaded" });
+    await page.locator(".runs-filter summary").click();
+    await page.getByRole("combobox", { name: "执行单按项目筛选" }).selectOption(String(plainId));
+    await page.getByText("还没有执行单。", { exact: false }).waitFor();
+    await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).click();
+    await canvas.locator(".sketch-layer-list").getByRole("button", { name: "矩形" }).waitFor();
+    await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1560, height: 1100 });
+  });
+
+  await step("项目切换、刷新、浏览器历史和共享资料沿用当前项目", async () => {
+    const { projects } = await call("listProjects");
+    const other = projects.find(project => project.id !== projectId);
+    assert.ok(other);
+    await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: /去视觉规划/ }).waitFor();
+    const nav = page.getByRole("navigation", { name: "项目子选项" });
+    const planner = nav.getByRole("link", { name: "视觉规划", exact: true });
+    assert.equal(await planner.getAttribute("href"), `?module=plan&project=${projectId}`);
+    await planner.click();
+    const projectPicker = page.getByRole("combobox", { name: "规划所属项目" });
+    await projectPicker.waitFor();
+    assert.equal(await projectPicker.inputValue(), String(projectId));
+    await page.getByRole("heading", { name: "场景规划", exact: true }).waitFor();
+    await page.getByRole("textbox", { name: "执行单标题" }).fill("甲项目的临时标题");
+    await projectPicker.selectOption(String(other.id));
+    await page.waitForURL(url => url.searchParams.get("project") === String(other.id));
+    assert.equal(await page.getByRole("textbox", { name: "执行单标题" }).inputValue(), "");
+    await page.reload();
+    await projectPicker.waitFor();
+    assert.equal(await projectPicker.inputValue(), String(other.id));
+    await page.goBack();
+    await page.waitForURL(url => url.searchParams.get("module") === "plan" && url.searchParams.get("project") === String(projectId));
+    assert.equal(await projectPicker.inputValue(), String(projectId));
+    await page.goForward();
+    await page.waitForURL(url => url.searchParams.get("project") === String(other.id));
+    await nav.getByRole("link", { name: "能力与资料", exact: true }).click();
+    await planner.click();
+    assert.equal(await projectPicker.inputValue(), String(other.id));
+    await nav.getByRole("link", { name: "创作项目", exact: true }).click();
+    await page.getByRole("textbox", { name: "项目名称", exact: true }).waitFor();
+    await waitFor(async () => await page.getByRole("textbox", { name: "项目名称", exact: true }).inputValue() === other.name, "返回正确的项目详情");
   });
 
   await step("导演台图标打开进度，工作台直达预览", async () => {
@@ -144,6 +209,29 @@ try {
     await page.setViewportSize({ width: 1560, height: 1100 });
   });
 
+  await step("总览直达设计系统和场景参考指南", async () => {
+    await page.goto(`${base}/?module=overview`, { waitUntil: "domcontentloaded" });
+    const tools = page.locator(".compact-shortcuts");
+    await tools.getByRole("link", { name: "设计系统", exact: true }).press("Enter");
+    await page.waitForURL("**/?module=systems");
+    await page.getByRole("heading", { name: "设计系统", exact: true }).waitFor();
+    await page.goBack();
+    await tools.getByRole("link", { name: "场景参考指南", exact: true }).click();
+    await page.waitForURL(url => url.searchParams.get("module") === "plan" && url.hash === "#plan-guides");
+    const guides = page.locator("#plan-guides");
+    const search = guides.getByRole("textbox", { name: "搜索场景参考指南" });
+    await search.waitFor();
+    await waitFor(() => guides.locator("summary").evaluate(node => node === document.activeElement), "指南面板获得焦点");
+    await search.fill("css/css");
+    const guide = guides.locator('a[href="/guides/css/css.md"]');
+    await guide.waitFor();
+    assert.equal((await context.request.get(`${base}${await guide.getAttribute("href")}`)).status(), 200);
+    await page.reload();
+    await search.waitFor();
+    await page.getByText("项目规格", { exact: true }).click();
+    await page.getByRole("textbox", { name: "画幅方案 1 的名称" }).waitFor();
+  });
+
   await step("资源目录紧凑工具栏", async () => {
     for (const width of [1560, 390]) {
       await page.setViewportSize({ width, height: 1100 });
@@ -158,7 +246,7 @@ try {
       await library.getByRole("button", { name: "取消", exact: true }).click();
       await add.waitFor();
       const card = library.locator(".motion-resource-card").filter({
-        has: page.locator(".motion-resource-title").filter({ hasText: "折门收势" }),
+        has: page.locator(".motion-resource-title").filter({ hasText: "标志设计" }),
       });
       await card.locator("summary").click();
       const actions = card.getByRole("group", { name: "资料操作" });
@@ -191,6 +279,16 @@ try {
     await page.goto(`${base}/?module=plan`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("规划所属项目").selectOption(String(projectId));
     await page.getByText(/连贯与节奏/).first().waitFor();
+    const scenes = page.locator("#plan-scenes");
+    const execution = page.locator("#plan-taskpack");
+    assert.ok(await scenes.evaluate(node => node.compareDocumentPosition(document.getElementById("plan-taskpack")) & Node.DOCUMENT_POSITION_FOLLOWING));
+    await execution.getByRole("textbox", { name: "本次验收项" }).waitFor();
+    await execution.getByRole("button", { name: "生成执行单", exact: true }).waitFor();
+    const json = page.getByRole("button", { name: "查看任务包 JSON", exact: true });
+    assert.equal(await json.isVisible(), false);
+    await page.getByText("高级操作", { exact: true }).click();
+    await json.click();
+    await page.getByRole("heading", { name: "任务包预览", exact: true }).waitFor();
   });
   await step("执行模式与意图面板", async () => {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
@@ -214,6 +312,48 @@ try {
     await dialog.waitFor({ state: "hidden" });
     if (!(await control.evaluate(element => element === document.activeElement))) throw new Error("应返回执行控制入口");
   });
+
+  await step("执行单批注留在审片，执行控制提交回应批次", async () => {
+    const { id } = await call("createRun", { project_id: projectId, title: "执行单批注验证" });
+    await call("claimRun", { id, claimed_by: "冒烟测试" });
+    await call("startRun", { id });
+    await call("addRunBatch", { run_id: id, outputs: [{ label: "文字交付", ref: "deliverables/notes.md" }] });
+    await page.goto(`${base}/?module=runs&run=${id}`, { waitUntil: "domcontentloaded" });
+    const review = page.getByTestId(`review-workspace-${id}`);
+    const draftButton = review.getByRole("button", { name: "新增执行单批注", exact: true });
+    await review.getByRole("button", { name: "批注面板", exact: true }).waitFor();
+    if (!await draftButton.isVisible()) await review.getByRole("button", { name: "批注面板", exact: true }).click();
+    await draftButton.click();
+    const draft = review.locator(".review-draft");
+    await draft.getByLabel("所在批次").selectOption("batch-1");
+    await draft.getByLabel("交付文件").selectOption("文字交付");
+    await draft.getByLabel("时刻地址（可选）").pressSequentially("image.start");
+    assert.equal(await draft.getByLabel("时刻地址（可选）").inputValue(), "image.start");
+    await draft.getByRole("textbox", { name: `执行单${id}批注内容` }).fill("请补文字交付的说明");
+    await draft.getByRole("button", { name: "保存批注", exact: true }).click();
+    await review.getByText("请补文字交付的说明", { exact: true }).first().waitFor();
+    const { annotations } = await call("listAnnotations", { run_id: id });
+    const [annotation] = annotations;
+    assert.equal(annotation.batch_id, "batch-1");
+    assert.equal(annotation.address, "image.start");
+    assert.equal(annotation.output_label, "文字交付");
+    assert.equal(annotation.anchor, null);
+
+    await page.getByRole("button", { name: "执行控制", exact: true }).click();
+    const control = page.getByRole("dialog", { name: "执行控制", exact: true });
+    await control.getByRole("button", { name: "交付与管理", exact: true }).click();
+    await control.getByText("批次交付与高级管理", { exact: true }).click();
+    assert.equal(await control.getByText(/新建批注/).count(), 0);
+    await control.getByRole("checkbox", { name: `批次回应批注${annotation.id}` }).check();
+    await control.getByRole("textbox", { name: `执行单${id}批次产物1名称` }).fill("更新文字交付");
+    await control.getByRole("textbox", { name: `执行单${id}批次产物1引用` }).fill("deliverables/revised-notes.md");
+    await control.getByRole("button", { name: "追加这一批", exact: true }).click();
+    await control.getByText(/已追加批次 batch-2/).waitFor();
+    const result = (await call("listAnnotations", { run_id: id })).annotations[0];
+    assert.equal(result.status, "addressed");
+    assert.equal(result.handled_req_version, annotation.req_version);
+    await page.keyboard.press("Escape");
+  });
   await step("审片优先成片并按需展示参考对照", async () => {
     await call("claimRun", { id: runId, claimed_by: "ui-smoke" });
     await call("startRun", { id: runId });
@@ -224,7 +364,7 @@ try {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     const asset = page.getByLabel(`执行单${runId}预览产物`);
     await asset.locator("option:checked").filter({ hasText: "演示成片" }).waitFor({ state: "attached" });
-    const download = page.locator(".workbench-topbar").getByRole("link", { name: "导出视频", exact: true });
+    const download = page.locator(".workbench-topbar").getByRole("link", { name: "下载当前批次视频", exact: true });
     await download.waitFor();
     if (!(await download.getAttribute("href")).endsWith("/preview.mp4") || await download.getAttribute("download") === null) throw new Error("右上角导出应下载当前成片");
     const panel = page.getByRole("region", { name: "参考对照" });
@@ -240,18 +380,21 @@ try {
     await panel.locator("details[open]").getByText("参考动作对照", { exact: true }).waitFor();
   });
 
-  await step("出片规格独立于冻结时间轴", async () => {
+  await step("重渲染规格独立于冻结时间轴与当前批次的下载", async () => {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     const profile = page.locator(".review-export-profile");
-    await profile.getByText("出片规格", { exact: true }).click();
+    await profile.getByText("重渲染规格", { exact: true }).click();
     await profile.getByText(/30 fps · 90 帧 · 3 秒/).waitFor();
-    await profile.getByRole("combobox", { name: "出片帧率", exact: true }).selectOption("60");
-    await profile.getByRole("combobox", { name: "出片画幅", exact: true }).selectOption("vertical");
+    await profile.getByRole("combobox", { name: "重渲染帧率", exact: true }).selectOption("60");
+    await profile.getByRole("combobox", { name: "重渲染画幅", exact: true }).selectOption("vertical");
     await profile.getByText(/1080 × 1920 · 60 fps · 180 帧 · 3 秒/).waitFor();
     const scene = (await call("getRunBrief", { run_id: runId, scene_id: "image" })).scene;
     assert.equal(scene.fps, 30);
     assert.equal(scene.plan.dur, 60);
-    assert.equal(await profile.getByRole("button", { name: "复制给 Agent" }).isEnabled(), true);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+    await profile.getByRole("button", { name: "复制渲染参数" }).click();
+    await profile.getByText("已复制渲染参数", { exact: true }).waitFor();
+    assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { run_id: runId, fps: 60, orientation: "vertical" });
   });
 
   await step("批注跟随缩放时间轴、同帧轮换和设计空间恢复", async () => {
@@ -313,11 +456,16 @@ try {
     await page.keyboard.press("ArrowDown");
     assert.equal(await frame.inputValue(), String(anchorFrame));
 
-    await review.locator(".review-more-tools summary").click();
-    const openDesign = review.getByRole("button", { name: /^设计空间/ });
-    const dialog = page.getByRole("dialog", { name: "设计空间", exact: true });
+    const openDesign = page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true });
+    const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     const options = dialog.getByRole("button", { name: "方案与规则", exact: true });
     await openDesign.click();
+    const canvas = dialog.getByRole("region", { name: "关键帧草图", exact: true });
+    await canvas.getByRole("group", { name: "添加元素" }).getByRole("button", { name: "圆形", exact: true }).click();
+    await canvas.getByRole("button", { name: "保存草图", exact: true }).click();
+    await canvas.getByText("草图已保存", { exact: true }).waitFor();
+    const design = await call("getDesignSpace", { project_id: projectId });
+    assert.equal(design.state.sketches[0].sketch.keyframes[0].shapes[0].kind, "ellipse");
     await options.click();
     await dialog.getByRole("button", { name: "下一段", exact: true }).click();
     const section = dialog.locator(".cds-stage").getByRole("heading", { name: "落款", exact: true });
@@ -326,11 +474,14 @@ try {
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await frame.inputValue(), String(anchorFrame));
     assert.equal(await noteButton(notes[0]).getAttribute("aria-pressed"), "true");
+    assert.equal(await openDesign.evaluate(button => button === document.activeElement), true);
     await openDesign.press("Enter");
+    await canvas.locator(".sketch-layer-list").getByRole("button", { name: "圆形" }).waitFor();
+    await options.click();
     await section.waitFor();
-    assert.equal(await options.getAttribute("aria-pressed"), "true");
     await page.goto(`${base}/?module=design&project=${projectId}&designView=sketch`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "草图画布", exact: true, pressed: true }).waitFor();
+    await page.getByRole("button", { name: "设计画布", exact: true, pressed: true }).waitFor();
+    await page.getByRole("button", { name: "3D 影棚", exact: true }).waitFor();
     await page.goto(`${base}/?module=design&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "方案与规则", exact: true, pressed: true }).waitFor();
   });
@@ -348,8 +499,8 @@ try {
     const choice = draft.getByRole("checkbox", { name: /公共标志小人/ });
     await choice.press("Space");
     assert.equal(await choice.isChecked(), true);
-    await search.fill("mark-design-motion");
-    await draft.getByRole("checkbox", { name: /标志设计 · 关键帧与声音/ }).check();
+    await search.fill("mark-design-wayfinding");
+    await draft.getByRole("checkbox", { name: /标志设计 · 公共导视与人物/ }).check();
     await draft.getByRole("button", { name: "保存批注" }).click();
     const reference = thread.getByRole("link", { name: "公共标志小人", exact: true });
     const [resourceTab] = await Promise.all([page.waitForEvent("popup"), reference.click()]);
@@ -366,8 +517,8 @@ try {
     const { annotations } = await call("listAnnotations", { run_id: runId });
     const note = annotations.find(value => value.text === "对照资料的轮廓做修改");
     assert.equal(note.req_version, 2);
-    assert.deepEqual(note.design_resources.map(item => item.id), ["mark-design-motion"]);
-    assert.deepEqual(note.comments[0].design_resources.map(item => item.id), ["public-sign-figure", "mark-design-motion"]);
+    assert.deepEqual(note.design_resources.map(item => item.id), ["mark-design-wayfinding"]);
+    assert.deepEqual(note.comments[0].design_resources.map(item => item.id), ["public-sign-figure", "mark-design-wayfinding"]);
   });
 
   await page.waitForTimeout(500);
@@ -441,7 +592,7 @@ try {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/?module=capabilities`, { waitUntil: "domcontentloaded" });
-    const menus = page.getByRole("group", { name: "能力中心视图" });
+    const menus = page.getByRole("group", { name: "能力与资料视图" });
     const skills = menus.getByRole("button", { name: "Skill", exact: true });
     const registry = menus.getByRole("button", { name: "能力登记", exact: true });
     const registryRecords = page.getByRole("region", { name: "能力登记记录", exact: true });
@@ -538,6 +689,55 @@ try {
     } finally {
       await page.unroute("**/api/text-assist", stub);
     }
+  });
+
+  await step("改稿选段关联 Skill 和设计资源并随版本保存", async () => {
+    const { id } = await call("createProject", { name: "改稿选段关联验证", goal: "按选段定位资料", script: "风吹过海面。" });
+    await page.goto(`${base}/?module=projects&project=${id}`, { waitUntil: "domcontentloaded" });
+    const editor = page.getByRole("region", { name: "文案编辑", exact: true });
+    await editor.getByText("改稿", { exact: true }).click();
+    const area = editor.getByRole("textbox", { name: "文案正文", exact: true });
+    const associate = editor.getByRole("button", { name: "关联所选文字", exact: true });
+    assert.equal(await associate.isDisabled(), true);
+    const draft = "风吹过海面。接下来开始地图转场";
+    await area.fill(draft);
+    await area.press("End");
+    for (let i = 0; i < "地图转场".length; i++) await area.press("Shift+ArrowLeft");
+    await associate.click();
+    const form = editor.getByRole("form", { name: "关联选段", exact: true });
+    await form.locator("blockquote").getByText("地图转场", { exact: true }).waitFor();
+    await form.getByText("关联 Skill", { exact: true }).click();
+    await form.getByRole("combobox", { name: "已登记 Skill" }).selectOption("verify-cap-skill");
+    await form.getByRole("button", { name: "追加", exact: true }).click();
+    await form.getByText("关联设计资源", { exact: true }).click();
+    const search = form.getByRole("searchbox", { name: "搜索设计资源" });
+    await search.fill("public-sign-figure");
+    await search.press("Enter");
+    await form.getByRole("checkbox", { name: /公共标志小人/ }).check();
+    assert.equal((await call("getProject", { id })).versions.length, 1);
+    await form.getByRole("button", { name: "保存新版本并关联", exact: true }).click();
+    await form.waitFor({ state: "hidden" });
+    const notes = editor.locator(".text-editor-note");
+    await notes.getByRole("link", { name: "公共标志小人", exact: true }).waitFor();
+    await notes.getByText(/关联 Skill · 独立 Skill 验证/).waitFor();
+    const { versions } = await call("getProject", { id });
+    const { notes: linked } = await call("getProjectTextReview", { project_id: id });
+    assert.equal(versions.length, 2);
+    assert.equal(versions[0].script, draft);
+    assert.equal(linked[0].original.quote, "地图转场");
+    assert.deepEqual(linked[0].references.design_resources.map(item => item.id), ["public-sign-figure"]);
+    await page.reload();
+    await notes.getByRole("button", { name: "定位原文", exact: true }).click();
+    assert.equal(await area.evaluate(element => element.value.slice(element.selectionStart, element.selectionEnd)), "地图转场");
+    await notes.getByRole("button", { name: "编辑关联", exact: true }).click();
+    const editAssociation = notes.getByRole("form", { name: "编辑选段关联", exact: true });
+    await editAssociation.getByText("关联设计资源 · 1", { exact: true }).click();
+    await editAssociation.getByRole("button", { name: "移除 公共标志小人", exact: true }).click();
+    await editAssociation.getByRole("button", { name: "保存关联", exact: true }).click();
+    await notes.getByRole("link", { name: "公共标志小人", exact: true }).waitFor({ state: "hidden" });
+    const after = (await call("getProjectTextReview", { project_id: id })).notes[0];
+    assert.deepEqual(after.references.design_resources, []);
+    assert.deepEqual(after.references.skills.map(item => item.slug), ["verify-cap-skill"]);
   });
 
   await step("视觉规划的 Skill 随场景进任务包", async () => {

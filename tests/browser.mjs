@@ -16,7 +16,7 @@ const checked = [];
 try {
   await page.goto(base+"/?module=overview", { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "创作总览", exact: true }).waitFor();
-  await page.getByRole("button", { name: /设计系统库/ }).first().waitFor();
+  await page.locator(".compact-shortcuts").getByRole("link", { name: "设计系统", exact: true }).waitFor();
   await page.screenshot({ path: resolve(output, "desktop.png"), fullPage: true });
   const labels = ["项目", "设置", "工作台"];
   const nav = page.getByRole("navigation", { name: "导演台模块" });

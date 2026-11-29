@@ -13,21 +13,21 @@ export function ExportSettings({ runId, timeline }: { runId: number; timeline: {
   async function copy() {
     try {
       await navigator.clipboard.writeText(JSON.stringify({ run_id: runId, fps, orientation }, null, 2));
-      setFeedback("已复制导出参数");
+      setFeedback("已复制渲染参数");
     } catch { setFeedback("无法复制，可以手动记录画幅与帧率"); }
   }
   return <details className="review-export-profile">
-    <summary>出片规格</summary>
+    <summary>重渲染规格</summary>
     <div>
-      <p>只影响源工程重渲染，不改编辑帧率、原有批注或素材。</p>
-      <label>画幅 <select aria-label="出片画幅" value={orientation} onChange={e => {
+      <p>复制所选画幅和帧率，交给 AI 从源工程重新渲染。</p>
+      <label>画幅 <select aria-label="重渲染画幅" value={orientation} onChange={e => {
         setOrientation(e.target.value === "vertical" ? "vertical" : "wide"); setFeedback("");
       }}><option value="wide">横屏 1080p</option><option value="vertical">竖屏 1080p</option></select></label>
-      <label>帧率 <select aria-label="出片帧率" value={fps} onChange={e => {
+      <label>帧率 <select aria-label="重渲染帧率" value={fps} onChange={e => {
         setFps(e.target.value === "60" ? 60 : 30); setFeedback("");
       }}><option value="30">30 fps（默认）</option><option value="60">60 fps</option></select></label>
       {plan ? <p>{plan.width} × {plan.height} · {plan.fps} fps · {plan.frames} 帧 · {Number(plan.duration_seconds.toFixed(3))} 秒</p> : <p role="alert">{error}</p>}
-      <button type="button" disabled={!plan} onClick={() => void copy()}>复制给 Agent</button>
+      <button type="button" disabled={!plan} onClick={() => void copy()}>复制渲染参数</button>
       <span role="status">{feedback}</span>
     </div>
   </details>;

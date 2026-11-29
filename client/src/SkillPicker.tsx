@@ -4,9 +4,9 @@ import { registeredSkillKind } from "../../shared/skill-kind";
 import { api } from "./api";
 import "./skill-picker.css";
 
-export function SkillPicker({ selected, onAdd, onRemove, description, maximum }: {
+export function SkillPicker({ selected, onAdd, onRemove, description, maximum, label = "追加 Skill" }: {
   selected: string[]; onAdd: (slug: string) => void; onRemove: (slug: string) => void;
-  description: string; maximum?: number;
+  description: string; maximum?: number; label?: string;
 }) {
   const field = useId();
   const [open, setOpen] = useState(false);
@@ -18,7 +18,7 @@ export function SkillPicker({ selected, onAdd, onRemove, description, maximum }:
   const canAdd = !atLimit && available.some(item => item.slug === next);
 
   return <details className="skill-picker" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>追加 Skill{selected.length ? ` · ${selected.length}` : ""}</summary>
+    <summary>{label}{selected.length ? ` · ${selected.length}` : ""}</summary>
     <div className="skill-picker-fields">
       <p className="skill-picker-hint">{description}</p>
       {selected.length ? <ul className="skill-picker-list" aria-label="已追加的 Skill">
@@ -42,7 +42,7 @@ export function SkillPicker({ selected, onAdd, onRemove, description, maximum }:
               onAdd(next);setNext("");
             }}>追加</button>
           </div>
-        </div> : !options.length ? <p className="skill-picker-hint">请先在<a href="/?module=capabilities">能力中心</a>登记 Skill。</p> : null}
+        </div> : !options.length ? <p className="skill-picker-hint">请先在<a href="/?module=capabilities">能力与资料</a>的「Skill」页登记。</p> : null}
     </div>
   </details>;
 }

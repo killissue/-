@@ -70,7 +70,7 @@ export default function CollectionLibrary({insert,space=36}: {insert?:(item:Shap
     </search>
     <div className="collection-actions collection-result-tools">
       {response.isError?<p role="alert">{response.error.message} <button className="app-button" type="button" onClick={()=>void response.refetch()}>重试</button></p>
-        : <p role="status" className="collection-source">{response.isPending?"正在读取收藏…":total?`${total} 项收藏`:search?"没有符合关键词的收藏。":"暂无收藏。可在审片或草图画布中收录。"}</p>}
+        : <p role="status" className="collection-source">{response.isPending?"正在读取收藏…":total?`${total} 项收藏`:search?"没有符合关键词的收藏。":"暂无收藏。可在审片或设计画布中收录。"}</p>}
       {!response.isError&&(page>0||total>size)?<nav className="collection-actions" aria-label="收藏分页">
         <button type="button" className="app-button" disabled={!page} onClick={()=>setPage(page-1)}>上一页</button>
         <button type="button" className="app-button" disabled={(page+1)*size>=total} onClick={()=>setPage(page+1)}>下一页</button>

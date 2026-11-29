@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { scriptStyleSchema } from "../../../shared/script-styles";
+import { textSelectionReferencesSchema } from "../../../shared/text-review";
 import { DESIGN_SYSTEMS, findDesignSystem } from "../design-systems";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
@@ -10,6 +11,7 @@ import { audited, BusinessError, diffSummary, truncVal } from "./lib/audit";
 import { okResponse } from "./lib/parse";
 import { appendProjectVersion, BADGE_LABEL, designSystemOut, guideOut, projectOut, projectOutSchema, projectSummary, recommendGuideList, versionOutSchema } from "./lib/project";
 import { annotationBlocking, runPurpose } from "./lib/run";
+import { resolveTextReferences } from "./lib/text-notes";
 
 export const projectActions = {
   listProjects: defineAction({
@@ -572,12 +574,13 @@ export const projectActions = {
   }),
 
   saveVersion: defineAction({
-    description: "为项目保存一个新版本；修改原因必填，历史版本永不被覆盖。",
+    description: "为项目保存新版本。修改原因必填，历史版本保留，可同时登记新正文选段的 Skill 和设计资源。",
     request: z.object({
       project_id: z.number().int().positive(),
       script: z.string(),
       change_reason: z.string(),
       expected_version_id: z.number().int().positive().nullable().optional(),
+      selection_references: textSelectionReferencesSchema.optional(),
     }),
     response: z.object({ version_no: z.number() }),
     async handler(ctx, args) {
@@ -594,7 +597,10 @@ export const projectActions = {
           if (!args.change_reason.trim()) {
             throw new Error("保存版本必须填写修改原因");
           }
-          return appendProjectVersion(ctx, args.project_id, args.script, args.change_reason, null, args.expected_version_id);
+          const selected = args.selection_references;
+          const association = selected && { start: selected.start, end: selected.end,
+            references: resolveTextReferences(ctx, selected.references) };
+          return appendProjectVersion(ctx, args.project_id, args.script, args.change_reason, null, args.expected_version_id, association);
         },
         () => null,
       );

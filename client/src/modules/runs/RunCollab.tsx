@@ -1,10 +1,9 @@
 // 由 RunsModule.tsx 原样迁出（前端二次拆分，2026-11-23），逻辑未改。
 import { OutputReference } from "../../OutputReference";
 import { api } from "../../api";
-import { type Annotation, ANNOTATION_KIND_LABEL, ANNOTATION_STATUS_LABEL, Badge, type Capability, Chip, Field, fmtDate, GhostButton, PrimaryButton, type Run, type RunBatch, Select, TextArea, TextInput, useInvalidate } from "../../app/shared";
-import { DesignResourcePicker, DesignResourceReferences } from "../../DesignResourceReferences";
+import { type Annotation, ANNOTATION_KIND_LABEL, ANNOTATION_STATUS_LABEL, Badge, Chip, Field, fmtDate, GhostButton, PrimaryButton, type Run, type RunBatch, TextInput, useInvalidate } from "../../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 export type CheckRowForm = { result: "pass" | "fail"; note: string };
 
@@ -44,13 +43,7 @@ export function batchCoverageBadge(batches: RunBatch[], idx: number): string | n
   return `部分被覆盖（#${info.by + 1}）`;
 }
 
-export function RunCollab({
-  run,
-  prefill,
-}: {
-  run: Run;
-  prefill?: { address: string; batchId: string; nonce: number } | null;
-}) {
+export function RunCollab({ run }: { run: Run }) {
   const invalidate = useInvalidate();
   const canCollab = run.status === "claimed" || run.status === "running";
   const anns = useQuery({
@@ -60,7 +53,6 @@ export function RunCollab({
   const annList: Annotation[] = anns.data?.annotations ?? [];
   const openAnns = annList.filter((a) => a.status === "open");
   const addressedAnns = annList.filter((a) => a.status === "addressed");
-  const resolvedAnns = annList.filter((a) => a.status === "resolved");
 
   // ----- 追加批次表单 -----
   const [bNote, setBNote] = useState("");
@@ -105,118 +97,13 @@ export function RunCollab({
     bOutputs.some((o) => o.label.trim() && o.ref.trim()) &&
     bOutputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
 
-  // ----- 新建批注表单 -----
-  const outputLabels = [
-    ...new Set([
-      ...run.batches.flatMap((b) => b.outputs.map((o) => o.label)),
-      ...run.outputs.map((o) => o.label),
-    ]),
-  ].filter(Boolean);
-  const [aBatch, setABatch] = useState("");
-  const [aOutput, setAOutput] = useState("");
-  const [aAddress, setAAddress] = useState("");
-  const [aKind, setAKind] = useState<Annotation["kind"]>("problem");
-  const [aText, setAText] = useState("");
-  const [aPrompt, setAPrompt] = useState("");
-  const [aSkill, setASkill] = useState("");
-  const [aResources, setAResources] = useState<Annotation["design_resources"]>([]);
-  const [aErr, setAErr] = useState("");
-  const [aMsg, setAMsg] = useState("");
-  // 时间线点选预填：把反查到的地址与批次带进表单
-  useEffect(() => {
-    if (!prefill) return;
-    setAAddress(prefill.address);
-    if (prefill.batchId) setABatch(prefill.batchId);
-    setAMsg(`时间线已预填地址 ${prefill.address}，补上批注内容（可加提示词/着重技能）后提交。`);
-  }, [prefill]);
-  const caps = useQuery({
-    queryKey: ["capabilities"],
-    queryFn: () => api.listCapabilities({}),
-  });
-  const capList: Capability[] = caps.data?.capabilities ?? [];
-  const createAnn = useMutation({
-    mutationFn: async () =>
-      await api.createAnnotation({
-        project_id: run.project_id,
-        run_id: run.id,
-        batch_id: aBatch ? aBatch : null,
-        output_label: aOutput,
-        address: aAddress.trim(),
-        kind: aKind,
-        text: aText.trim(),
-        prompt: aPrompt,
-        skill_id: aSkill,
-        design_resource_ids: aResources.map(resource => resource.id),
-      }),
-    onSuccess: () => {
-      setAErr("");
-      setAMsg("");
-      setAText("");
-      setAAddress("");
-      setAPrompt("");
-      setASkill("");
-      setAResources([]);
-      invalidate();
-    },
-    onError: (e) => setAErr(String(e)),
-  });
-  const setStatus = useMutation({
-    mutationFn: async (v: { id: number; action: "resolve" | "reopen"; reqVersion: number }) =>
-      await api.setAnnotationStatus({ id: v.id, action: v.action, expected_req_version: v.reqVersion }),
-    onSuccess: () => invalidate(),
-    onError: (e) => setAErr(String(e)),
-  });
-  // ----- 修改要求（requestVersion）：改要求 → 版本递增、回 open -----
-  const [editAnnId, setEditAnnId] = useState<number | null>(null);
-  const [editAnnVersion, setEditAnnVersion] = useState(0);
-  const [eText, setEText] = useState("");
-  const [ePrompt, setEPrompt] = useState("");
-  const [eSkill, setESkill] = useState("");
-  const [eResources, setEResources] = useState<Annotation["design_resources"]>([]);
-  const [eErr, setEErr] = useState("");
-  const [eMsg, setEMsg] = useState("");
-  const updateReq = useMutation({
-    mutationFn: async () =>
-      await api.updateAnnotationRequirement({
-        id: editAnnId ?? 0,
-        expected_req_version: editAnnVersion,
-        text: eText,
-        prompt: ePrompt,
-        skill_id: eSkill,
-        design_resource_ids: eResources.map(resource => resource.id),
-      }),
-    onSuccess: (r) => {
-      setEErr("");
-      setEMsg(`已更新要求到 v${r.req_version}，该批注已回到待处理（open），旧版本的处理/确认不算数。`);
-      setEditAnnId(null);
-      invalidate();
-    },
-    onError: (e) => setEErr(String(e)),
-  });
-  const startEditRequirement = (a: Annotation) => {
-    setEditAnnId(a.id);
-    setEditAnnVersion(a.req_version);
-    setEText(a.text);
-    setEPrompt(a.prompt);
-    setESkill(a.skill_id);
-    setEResources(a.design_resources);
-    setEErr("");
-    setEMsg("");
-  };
-
-  const groups: { status: Annotation["status"]; list: Annotation[] }[] = [
-    { status: "open", list: openAnns },
-    { status: "addressed", list: addressedAnns },
-    { status: "resolved", list: resolvedAnns },
-  ];
-
   return (
     <div
       className="mt-4 rounded-md border p-3"
       style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-semibold">协同批注 · 分批交付与重渲回路</p>
+        <p className="text-sm font-semibold">分批交付</p>
         {openAnns.filter((a) => a.blocking).length > 0 ? (
           <Badge tone="danger">待处理批注 {openAnns.filter((a) => a.blocking).length}</Badge>
         ) : null}
@@ -224,24 +111,13 @@ export function RunCollab({
           <Badge>预置强调 {openAnns.filter((a) => !a.blocking).length}（不阻断）</Badge>
         ) : null}
         {addressedAnns.length > 0 ? (
-          <Badge tone="accent">已重渲待确认 {addressedAnns.length}</Badge>
+          <Badge tone="accent">{ANNOTATION_STATUS_LABEL.addressed} {addressedAnns.length}</Badge>
         ) : null}
         <Badge>共 {run.batches.length} 批 · {annList.length} 条批注</Badge>
       </div>
       <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
-        AI 做完一部分就追加一批交付，人立刻对已交付的部分标记/批注；AI
-        只按批注追加新批次重渲，不必等整单完成。还有未处理（open）批注时，执行单不能完成。
+        追加交付时可选中已回应的批注。在审片的「批注与跟进」查看和编辑批注。
       </p>
-      {eMsg ? (
-        <p className="mt-2 text-sm" style={{ color: "var(--ok)" }}>
-          {eMsg}
-        </p>
-      ) : null}
-      {eErr && editAnnId === null ? (
-        <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
-          {eErr}
-        </p>
-      ) : null}
 
       {/* 批次时间线 */}
       <p className="mt-3 mb-1 text-sm font-semibold" style={{ color: "var(--dim)" }}>
@@ -385,7 +261,7 @@ export function RunCollab({
             {openAnns.length > 0 ? (
               <div>
                 <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>
-                  回应批注 respondsTo（勾选后这些批注自动转为「已重渲 · 待确认」）
+                  回应批注（交付后，勾选的批注会转为「{ANNOTATION_STATUS_LABEL.addressed}」）
                 </span>
                 <ul className="space-y-1">
                   {openAnns.map((a) => (
@@ -436,324 +312,6 @@ export function RunCollab({
           </div>
         </div>
       ) : null}
-
-      {/* 批注区：按状态分组 */}
-      <p className="mt-4 mb-1 text-sm font-semibold" style={{ color: "var(--dim)" }}>
-        批注区
-      </p>
-      {anns.isPending ? (
-        <p className="text-sm" style={{ color: "var(--dim)" }}>
-          加载批注中…
-        </p>
-      ) : annList.length === 0 ? (
-        <p className="text-sm" style={{ color: "var(--dim)" }}>
-          还没有批注。{canCollab ? "对已交付的批次有意见就直接在下方写一条，不用等整单做完。" : ""}
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {groups.map((g) =>
-            g.list.length > 0 ? (
-              <div key={g.status}>
-                <p className="mb-1 text-xs font-semibold" style={{ color: "var(--dim)" }}>
-                  {ANNOTATION_STATUS_LABEL[g.status]}（{g.list.length}）
-                </p>
-                <ul className="space-y-2">
-                  {g.list.map((a) => (
-                    <li
-                      key={a.id}
-                      className="rounded-md border px-3 py-2"
-                      style={{ borderColor: "var(--border)", background: "var(--surface)" }}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                          tone={
-                            a.kind === "problem"
-                              ? "danger"
-                              : a.kind === "change"
-                                ? "accent"
-                                : "ok"
-                          }
-                        >
-                          {ANNOTATION_KIND_LABEL[a.kind]}
-                        </Badge>
-                        {a.origin === "preset" ? (
-                          <Badge tone={a.prompt ? "danger" : "dim"}>
-                            {a.prompt ? "预置 · 指令" : "预置 · 强调"}
-                            {a.source_mark ? `（标记 ${a.source_mark}）` : ""}
-                          </Badge>
-                        ) : null}
-                        {a.status === "open" && !a.blocking ? (
-                          <Badge>不阻断完成</Badge>
-                        ) : null}
-                        {a.req_version >= 2 ? (
-                          <Badge tone="accent">要求 v{a.req_version}</Badge>
-                        ) : null}
-                        {a.handled_req_version < a.req_version &&
-                        a.status !== "open" ? (
-                          <Badge tone="danger">
-                            已处理 v{a.handled_req_version} · 已过期
-                          </Badge>
-                        ) : null}
-                        <span className="text-xs" style={{ color: "var(--dim)" }}>
-                          #{a.id} · {fmtDate(a.created_at)}
-                          {a.batch_id ? ` · 批次 ${a.batch_id}` : ""}
-                          {a.output_label ? ` · 产物 ${a.output_label}` : ""}
-                          {a.address ? ` · 地址 ${a.address}` : ""}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm whitespace-pre-wrap">{a.text}</p>
-                      <DesignResourceReferences resources={a.design_resources} />
-                      {a.prompt ? (
-                        <div
-                          className="mt-2 rounded-md border px-2.5 py-2"
-                          style={{ borderColor: "var(--accent-dim)", background: "var(--surface2)" }}
-                        >
-                          <p className="text-xs font-semibold" style={{ color: "var(--accent)" }}>
-                            ◆ 提示词 prompt（重渲指令）
-                          </p>
-                          <p className="mt-0.5 text-sm whitespace-pre-wrap">{a.prompt}</p>
-                        </div>
-                      ) : null}
-                      {a.skill_id ? (
-                        <p className="mt-2">
-                          <Badge tone="accent">
-                            着重技能：{a.skill_name ?? a.skill_id}（{a.skill_id}）
-                          </Badge>
-                        </p>
-                      ) : null}
-                      <p className="font-mono2 mt-1 text-xs" style={{ color: "var(--dim)" }}>
-                        {a.addressed_at ? `重渲回应 ${fmtDate(a.addressed_at)}` : ""}
-                        {a.resolved_at ? ` · 确认解决 ${fmtDate(a.resolved_at)}` : ""}
-                      </p>
-                      {a.status === "addressed" ? (
-                        <div className="mt-2">
-                          <GhostButton
-                            ariaLabel={`确认批注${a.id}已解决`}
-                            onClick={() => setStatus.mutate({ id: a.id, action: "resolve", reqVersion: a.req_version })}
-                          >
-                            确认已解决
-                          </GhostButton>
-                        </div>
-                      ) : null}
-                      {a.status === "resolved" ? (
-                        <div className="mt-2">
-                          <GhostButton
-                            danger
-                            ariaLabel={`重新打开批注${a.id}`}
-                            onClick={() => setStatus.mutate({ id: a.id, action: "reopen", reqVersion: a.req_version })}
-                          >
-                            重新打开（没修好）
-                          </GhostButton>
-                        </div>
-                      ) : null}
-                      {canCollab ? (
-                        <div className="mt-2">
-                          <GhostButton
-                            ariaLabel={`修改批注${a.id}要求`}
-                            onClick={() =>
-                              editAnnId === a.id
-                                ? setEditAnnId(null)
-                                : startEditRequirement(a)
-                            }
-                          >
-                            {editAnnId === a.id ? "取消修改要求" : "修改要求"}
-                          </GhostButton>
-                        </div>
-                      ) : null}
-                      {canCollab && editAnnId === a.id ? (
-                        <div
-                          className="mt-2 rounded-md border p-3"
-                          style={{
-                            borderColor: "var(--accent-dim)",
-                            background: "var(--surface2)",
-                          }}
-                        >
-                          <p className="text-sm font-semibold">
-                            修改要求（当前 v{a.req_version} → v{a.req_version + 1}）
-                          </p>
-                          <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
-                            改动 text / prompt / 技能任一项并提交后，版本号递增、批注回到待处理，旧版本的处理与确认不算数；三项都不变会被拒绝。
-                          </p>
-                          <div className="mt-2 grid gap-3">
-                            <Field label="批注内容 text">
-                              <TextArea
-                                aria-label={`批注${a.id}修改要求内容`}
-                                rows={2}
-                                value={eText}
-                                onChange={(e) => setEText(e.target.value)}
-                              />
-                            </Field>
-                            <Field label="提示词 prompt（可选）">
-                              <TextArea
-                                aria-label={`批注${a.id}修改要求提示词`}
-                                rows={3}
-                                value={ePrompt}
-                                onChange={(e) => setEPrompt(e.target.value)}
-                              />
-                            </Field>
-                            <Field label="着重技能 skill（可选）">
-                              <Select
-                                aria-label={`批注${a.id}修改要求着重技能`}
-                                value={eSkill}
-                                onChange={(e) => setESkill(e.target.value)}
-                              >
-                                <option value="">不指定技能</option>
-                                {capList.map((c) => (
-                                  <option key={c.slug} value={c.slug}>
-                                    {c.name}（{c.slug}）
-                                  </option>
-                                ))}
-                              </Select>
-                            </Field>
-                            <DesignResourcePicker resources={eResources} onChange={setEResources} />
-                            <div className="flex flex-wrap gap-2">
-                              <PrimaryButton
-                                disabled={updateReq.isPending}
-                                onClick={() => updateReq.mutate()}
-                              >
-                                提交新要求（v{a.req_version + 1}）
-                              </PrimaryButton>
-                            </div>
-                            {eErr ? (
-                              <p className="text-sm" style={{ color: "var(--danger)" }}>
-                                {eErr}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null,
-          )}
-        </div>
-      )}
-
-      {/* 新建批注 */}
-      {canCollab ? (
-        <div
-          className="mt-3 rounded-md border p-3"
-          style={{ borderColor: "var(--border)", background: "var(--surface)" }}
-        >
-          <p className="text-sm font-semibold">新建批注（对已交付部分即时标记）</p>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <Field label="所在批次（可选）">
-              <Select
-                aria-label={`执行单${run.id}批注所在批次`}
-                value={aBatch}
-                onChange={(e) => setABatch(e.target.value)}
-              >
-                <option value="">不指定批次（针对整单）</option>
-                {run.batches.map((b, i) => (
-                  <option key={b.id} value={b.id}>
-                    #{i + 1} · {b.id}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="针对产物（可选）" hint="从本单各批次产物里选">
-              <Select
-                aria-label={`执行单${run.id}批注针对产物`}
-                value={aOutput}
-                onChange={(e) => setAOutput(e.target.value)}
-              >
-                <option value="">不指定产物</option>
-                {outputLabels.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="时刻地址 address（可选）" hint="如 hook.lineIn+6">
-              <TextInput
-                aria-label={`执行单${run.id}批注时刻地址`}
-                value={aAddress}
-                onChange={(e) => setAAddress(e.target.value)}
-              />
-            </Field>
-            <Field label="类型 kind">
-              <Select
-                aria-label={`执行单${run.id}批注类型`}
-                value={aKind}
-                onChange={(e) => setAKind(e.target.value as Annotation["kind"])}
-              >
-                <option value="problem">问题 problem</option>
-                <option value="change">修改 change</option>
-                <option value="keep">保留 keep</option>
-              </Select>
-            </Field>
-          </div>
-          <div className="mt-3">
-            <Field label="批注内容 text（必填）">
-              <TextArea
-                aria-label={`执行单${run.id}批注内容`}
-                rows={2}
-                value={aText}
-                onChange={(e) => setAText(e.target.value)}
-              />
-            </Field>
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field
-              label="提示词 prompt（可选）"
-              hint="像插入特效一样给这一帧加重渲指令；带 prompt 的批注在时间线上画 ◆ 标记"
-            >
-              <TextArea
-                aria-label={`执行单${run.id}批注提示词`}
-                rows={3}
-                placeholder="如：光流改成金色细线，速度放慢一半"
-                value={aPrompt}
-                onChange={(e) => setAPrompt(e.target.value)}
-              />
-            </Field>
-            <Field
-              label="着重技能 skill（可选）"
-              hint="从能力中心选一条；带技能的批注在时间线上画能力名标签"
-            >
-              <Select
-                aria-label={`执行单${run.id}批注着重技能`}
-                value={aSkill}
-                onChange={(e) => setASkill(e.target.value)}
-              >
-                <option value="">不指定技能</option>
-                {capList.map((c) => (
-                  <option key={c.slug} value={c.slug}>
-                    {c.name}（{c.slug}）
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <DesignResourcePicker resources={aResources} onChange={setAResources} />
-          </div>
-          {aMsg ? (
-            <p className="mt-2 text-sm" style={{ color: "var(--accent)" }}>
-              {aMsg}
-            </p>
-          ) : null}
-          <div className="mt-3">
-            <PrimaryButton
-              disabled={!aText.trim() || createAnn.isPending}
-              onClick={() => createAnn.mutate()}
-            >
-              提交批注
-            </PrimaryButton>
-          </div>
-          {aErr ? (
-            <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
-              {aErr}
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <p className="mt-3 text-xs" style={{ color: "var(--dim)" }}>
-          {run.status === "pending"
-            ? "执行单领取后即可批注已交付的批次。"
-            : "本执行单已终结，批注只读为历史；新一轮请开新执行单继续协同。"}
-        </p>
-      )}
     </div>
   );
 }

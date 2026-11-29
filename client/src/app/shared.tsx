@@ -82,8 +82,8 @@ export const ANNOTATION_KIND_LABEL: Record<Annotation["kind"], string> = {
 
 export const ANNOTATION_STATUS_LABEL: Record<Annotation["status"], string> = {
   open: "待处理",
-  addressed: "已重渲 · 待确认",
-  resolved: "已确认解决",
+  addressed: "已回应 · 待确认",
+  resolved: "已解决",
 };
 
 export const RECEIPT_BY_LABEL: Record<Receipt["executed_by"], string> = {

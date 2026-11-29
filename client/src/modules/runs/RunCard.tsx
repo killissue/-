@@ -100,7 +100,7 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
     outputs.some((o) => o.label.trim() && o.ref.trim()) &&
     outputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
   useEffect(() => { if (!visible) controlDialog.current?.close(); }, [visible]);
-  const review = <ReviewWorkspace run={run} visible={visible} onTool={tool => onTool?.(tool, run.project_id)} actionHost={actionHost}
+  const review = <ReviewWorkspace run={run} visible={visible} onTool={onTool ? tool => onTool(tool, run.project_id) : undefined} actionHost={actionHost}
     onExecutionControls={() => {
       setControlsLoaded(true);
       controlDialog.current?.showModal();
@@ -224,7 +224,7 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
       {run.status === "running" && run.blocking_annotation_count > 0 ? (
         <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>
           还有 {run.blocking_annotation_count}{" "}
-          条未处理批注（阻断型）：先在上方追加重渲批次回应它们，否则「完成并回写收据」会被服务端拒绝。
+          条未处理批注会阻止完成执行单。请先在上方追加交付批次回应。
           {run.open_annotation_count > run.blocking_annotation_count
             ? `（另有 ${run.open_annotation_count - run.blocking_annotation_count} 条预置强调型批注不阻断完成）`
             : ""}

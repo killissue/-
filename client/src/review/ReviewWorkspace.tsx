@@ -11,6 +11,8 @@ import {
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "../api";
+import { ANNOTATION_STATUS_LABEL } from "../app/shared";
+import { CAPABILITIES_LABEL } from "../SectionNavigation";
 import { usePreferences, usePreferenceMutation } from "../preferences";
 import { MediaStage } from "./MediaStage";
 import { TimelineStrip } from "./TimelineStrip";
@@ -66,16 +68,12 @@ type Annotation = ApiResponse<
 >["annotations"][number];
 type Anchor = NonNullable<Annotation["anchor"]>;
 type Draft = {
-  assetKey: string;
-  batchId: string;
+  assetKey: string | null;
+  batchId: string | null;
   label: string;
+  address: string;
   frame: number;
   anchor: Anchor | null;
-};
-const STATUS: Record<Annotation["status"], string> = {
-  open: "待处理",
-  addressed: "待确认",
-  resolved: "已解决",
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
 const dateText = (value: string) =>
@@ -88,7 +86,7 @@ const dateText = (value: string) =>
     hour12: false,
   }).format(new Date(value));
 
-export type StudioTool = "plan" | "design" | "evaluation" | "compare" | "capabilities" | "settings";
+export type StudioTool = "plan" | "design" | "sketch" | "evaluation" | "compare" | "capabilities" | "settings" | "receipts";
 
 export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls }: {
   run: Run; onTool?: (tool: StudioTool) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
@@ -150,6 +148,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     version: number;
     text: string;
     prompt: string;
+    skill: string;
     resources: Annotation["design_resources"];
   } | null>(null);
   const [error, setError] = useState("");
@@ -188,10 +187,12 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
   const duration = asset ? durations[asset.key] : undefined;
   const workbenchActions = <>
+    {onTool ? <button className="app-button" type="button" aria-haspopup="dialog"
+      onClick={() => { setPlaying(false); onTool("sketch"); }}>设计画布</button> : null}
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
-    {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>导出视频</a>
-      : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可导出的视频">导出视频</button>}
+    {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>下载当前批次视频</a>
+      : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可下载的视频">下载当前批次视频</button>}
   </>;
   const hasFrame =
     !!asset &&
@@ -274,7 +275,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   }, [frame, timeline.total, playing]);
   useEffect(() => {
     if (draft && selectedId === null) textArea.current?.focus();
-  }, [draft, selectedId]);
+  }, [draft?.assetKey, draft?.frame, selectedId]);
   useEffect(() => {
     const update = () =>
       setExpanded(document.fullscreenElement === workspace.current);
@@ -301,7 +302,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         run_id: run.id,
         batch_id: draft.batchId,
         output_label: draft.label,
-        address: frameAddress(draft.frame, timeline),
+        address: draft.address.trim(),
         anchor: draft.anchor,
         text: draftText.trim(),
         kind: draftKind,
@@ -366,6 +367,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         id: edit.id,
         text: edit.text,
         prompt: edit.prompt,
+        skill_id: edit.skill,
         design_resource_ids: edit.resources.map(resource => resource.id),
         expected_req_version: edit.version,
       });
@@ -421,20 +423,24 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     );
     setAnnotationJump(value => value + 1);
   };
-  const beginDraft = (
-    point: { x: number; y: number } | null = null,
-    mediaTime: number | null = null,
-  ) => {
-    if (!asset || !canWrite || !hasFrame || asset.batchId === "final") return;
+  const openDraft = (next: Draft) => {
     setShowInspector(true);
     setPlaying(false);
     setSelectedId(null);
     setError("");
     setAnnotate(false);
-    setDraft({
+    setDraft(next);
+  };
+  const beginDraft = (
+    point: { x: number; y: number } | null = null,
+    mediaTime: number | null = null,
+  ) => {
+    if (!asset || !canWrite || !hasFrame || asset.batchId === "final") return;
+    openDraft({
       assetKey: asset.key,
       batchId: asset.batchId,
       label: asset.label,
+      address: frameAddress(frame, timeline),
       frame,
       anchor: point
         ? { ...point, frame, output_ref: asset.ref, media_time: mediaTime }
@@ -515,6 +521,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const currentResponses = selected ? responses.filter(batch => batch.response_versions[String(selected.id)] === selected.req_version) : [];
   const historicalResponses = responses.filter(batch => !currentResponses.includes(batch));
   const draftVisible = draft && selectedId === null;
+  const draftOutputs = draft && draft.assetKey === null
+    ? [...new Set((draft.batchId
+      ? (run.batches.find(batch => batch.id === draft.batchId)?.outputs ?? [])
+      : [...run.batches.flatMap(batch => batch.outputs), ...run.outputs]).map(output => output.label))]
+    : [];
   const selectedFrame =
     selected?.anchor?.frame ??
     (selected ? addressFrame(selected.address, timeline) : null);
@@ -813,11 +824,16 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             >
               <option value="all">全部</option>
               <option value="unresolved">未解决</option>
-              <option value="open">待处理</option>
-              <option value="addressed">待确认</option>
-              <option value="resolved">已解决</option>
+              <option value="open">{ANNOTATION_STATUS_LABEL.open}</option>
+              <option value="addressed">{ANNOTATION_STATUS_LABEL.addressed}</option>
+              <option value="resolved">{ANNOTATION_STATUS_LABEL.resolved}</option>
             </select>
           </div>
+          {canWrite ? <div className="review-action-row">
+            <button type="button" disabled={busy} onClick={() => openDraft({
+              assetKey: null, batchId: null, label: "", address: "", frame, anchor: null,
+            })}>新增执行单批注</button>
+          </div> : null}
           {annotationsQuery.isError ? (
             <p role="alert">批注读取失败，请刷新重试。</p>
           ) : null}
@@ -833,7 +849,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   <span className="review-annotation-meta">
                     <b>#{annotation.id}</b>
                     <span className={`review-status is-${annotation.status}`}>
-                      {STATUS[annotation.status]}
+                      {ANNOTATION_STATUS_LABEL[annotation.status]}
                     </span>
                     <small>v{annotation.req_version}</small>
                   </span>
@@ -869,7 +885,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               }}
             >
               <h4>新增批注</h4>
-              <p className="review-muted">
+              {draft.assetKey ? <p className="review-muted">
                 第{" "}
                 {Math.max(
                   1,
@@ -878,7 +894,24 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 )}{" "}
                 批 · {timecode(draft.frame, timeline.fps)} ·{" "}
                 {draft.anchor ? "已标记画面位置" : "时间定位"}
-              </p>
+              </p> : <details open>
+                <summary>批注范围</summary>
+                <label>所在批次
+                  <select value={draft.batchId ?? ""} onChange={event => setDraft({ ...draft, batchId: event.target.value || null, label: "" })}>
+                    <option value="">整张执行单</option>
+                    {run.batches.map((batch, index) => <option key={batch.id} value={batch.id}>第 {index + 1} 批</option>)}
+                  </select>
+                </label>
+                {draftOutputs.length ? <label>交付文件
+                  <select value={draft.label} onChange={event => setDraft({ ...draft, label: event.target.value })}>
+                    <option value="">不指定文件</option>
+                    {draftOutputs.map(label => <option key={label} value={label}>{label}</option>)}
+                  </select>
+                </label> : null}
+                <label>时刻地址（可选）
+                  <input value={draft.address} onChange={event => setDraft({ ...draft, address: event.target.value })} placeholder="如 hook.lineIn+6" />
+                </label>
+              </details>}
               <label>
                 批注类型
                 <select
@@ -898,7 +931,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 批注内容
                 <textarea
                   ref={textArea}
-                  aria-label={`执行单${run.id}画面批注内容`}
+                  aria-label={`执行单${run.id}${draft.assetKey ? "画面" : ""}批注内容`}
                   rows={3}
                   required
                   value={draftText}
@@ -906,10 +939,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   placeholder="这里需要怎么调整？"
                 />
               </label>
-              <CreativeSuggestions projectId={run.project_id} label="审片核对建议"
+              {draft.assetKey ? <CreativeSuggestions projectId={run.project_id} label="审片核对建议"
                 input={creativeContext("review", `${draft.label || "当前画面"} · ${timecode(draft.frame, timeline.fps)}`,
                   `${draft.anchor ? "已有画面位置标记" : "已按时间定位"}。侧重${KIND[draftKind]}。`)}
-                onChoose={option => setDraftText(current => appendCreativeNote(current, option.text))} />
+                onChoose={option => setDraftText(current => appendCreativeNote(current, option.text))} /> : null}
               <details>
                 <summary>修改指令与着重技能</summary>
                 <label>
@@ -974,7 +1007,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               <div className="review-thread-heading">
                 <h4>批注 #{selected.id}</h4>
                 <span className={`review-status is-${selected.status}`}>
-                  {STATUS[selected.status]}
+                  {ANNOTATION_STATUS_LABEL[selected.status]}
                 </span>
               </div>
               <p className="review-thread-time">
@@ -1087,6 +1120,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                           version: selected.req_version,
                           text: selected.text,
                           prompt: selected.prompt,
+                          skill: selected.skill_id,
                           resources: selected.design_resources,
                         })
                       }
@@ -1123,6 +1157,17 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                           }
                           rows={2}
                         />
+                      </label>
+                      <label>
+                        着重技能
+                        <select value={edit.skill} onChange={event => setEdit({ ...edit, skill: event.target.value })}>
+                          <option value="">由 Codex 判断</option>
+                          {edit.skill && !capabilities.data?.capabilities.some(capability => capability.slug === edit.skill)
+                            ? <option value={edit.skill}>{edit.skill}</option> : null}
+                          {capabilities.data?.capabilities.map(capability =>
+                            <option key={capability.slug} value={capability.slug}>{capability.name}</option>
+                          )}
+                        </select>
                       </label>
                       <DesignResourcePicker resources={edit.resources}
                         onChange={resources => setEdit({ ...edit, resources })} />
@@ -1219,7 +1264,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       </dialog>:null}
       <footer className="review-tool-shelf" aria-label="审片快捷工具">
         <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>工具与资料</summary><div>
-          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: "能力库" }] as const).map(tool => <button type="button" key={tool.key} onClick={() => { setPlaying(false); onTool?.(tool.key); }}>{tool.label} ↗</button>)}
+          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => { setPlaying(false); onTool?.(tool.key); }}>{tool.label} ↗</button>)}
           <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
           {interaction ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
           {effectRecipe ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}

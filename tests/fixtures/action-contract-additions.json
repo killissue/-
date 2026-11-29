@@ -3,6 +3,7 @@
   "approved": ["getRunFocus", "exportVerifiedSkill"],
   "changed": [
     "listRuns", "updateRunStep", "setProjectFps", "setUnitStatus", "createAnnotation", "getReviewInbox",
-    "getRunBrief", "getRunRevisionPlan", "listAnnotations", "updateAnnotationRequirement"
+    "getRunBrief", "getRunRevisionPlan", "listAnnotations", "updateAnnotationRequirement",
+    "getProjectTextReview", "createTextReviewNote", "updateTextReviewNote", "saveVersion"
   ]
 }

@@ -2,7 +2,7 @@ import { type StudioTool } from "./review/ReviewWorkspace";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { SettingsModule } from "./SettingsModule";
 import { cachedPreferences, useApplyPreferences } from "./preferences";
-import { EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, PRIMARY_NAVIGATION, projectIdFromSearch, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, workspaceLocation } from "./SectionNavigation";
+import { CAPABILITIES_LABEL, EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, PRIMARY_NAVIGATION, projectIdFromSearch, projectModuleUrl, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, workspaceLocation } from "./SectionNavigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { MODULES, type Suggestion } from "./app/shared";
@@ -14,10 +14,18 @@ import { ReviewsModule } from "./modules/ReviewsModule";
 import { ComparisonsModule } from "./modules/ComparisonsModule";
 import { ProjectsModule } from "./modules/ProjectsModule";
 import { RunsModule } from "./modules/RunsModule";
+import { RunReceipts } from "./modules/runs/RunReceipts";
 import { PlanModule } from "./modules/PlanModule";
 
 const DesignSpace = lazy(() => import("./DesignSpace"));
 const DesignSystemsModule = lazy(() => import("./modules/DesignSystemsModule"));
+const projectModules = PRIMARY_NAVIGATION[0].modules;
+const projectTabsByCategory = {
+  项目工作: MODULES.filter(({ key }) => key === "projects" || key === "plan"),
+  共享资料: MODULES.filter(({ key }) => key === "capabilities" || key === "systems" || key === "lessons"),
+};
+const projectTabs = Object.values(projectTabsByCategory).flat();
+const isProjectModule = (module: ModuleKey) => projectModules.some(key => key === module);
 
 // ---------- 模块 1：创作项目与版本 ----------
 
@@ -27,7 +35,7 @@ const DesignSystemsModule = lazy(() => import("./modules/DesignSystemsModule"));
 
 // ---------- Advanced batch and annotation controls ----------
 
-// ---------- 模块 4：能力中心（统一注册表） ----------
+// ---------- 模块 4：能力与资料 ----------
 
 // ---------- 模块 4：评价中心 ----------
 
@@ -69,11 +77,10 @@ export function App() {
   const [workbenchActions, setWorkbenchActions] = useState<HTMLDivElement | null>(null);
   const toolDialog = useRef<HTMLDialogElement>(null);
   const [studioTool, setStudioTool] = useState<StudioTool | null>(null);
-  const [toolSettingsSection, setToolSettingsSection] = useState<SettingsSection>("general");
+  const [studioProjectId, setStudioProjectId] = useState<number | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const initialPage = useRef(new URLSearchParams(window.location.search).has("module"));
-  const [openProjectId, setOpenProjectId] = useState<number | null>(() => workspaceLocation(window.location.search).module === "projects" ? projectIdFromSearch(window.location.search) : null);
-  const [planProjectId, setPlanProjectId] = useState<number | null>(null);
+  const [openProjectId, setOpenProjectId] = useState<number | null>(() => projectIdFromSearch(window.location.search));
   const [planFocus, setPlanFocus] = useState<{ anchor: string; nonce: number } | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(() => runIdFromSearch(window.location.search));
   const [runsFocus, setRunsFocus] = useState<{ runId: number; nonce: number } | null>(() => { const id = runIdFromSearch(window.location.search); return id ? { runId: id, nonce: Date.now() } : null; });
@@ -98,9 +105,11 @@ export function App() {
     const section = module === "settings" ? settingsSection : module === "runs" ? executionSection : "";
     if (section && section !== "general" && section !== "review") url.searchParams.set("section", section); else url.searchParams.delete("section");
     if ((module === "runs" || module === "overview") && selectedRunId) url.searchParams.set("run", String(selectedRunId)); else url.searchParams.delete("run");
-    if (module === "projects") {
+    if (isProjectModule(module)) {
       if (openProjectId) url.searchParams.set("project", String(openProjectId));
       else url.searchParams.delete("project");
+    } else {
+      url.searchParams.delete("project");
     }
     window.history.replaceState(null, "", url);
     const title = module === "settings" && settingsSection !== "general" ? SETTINGS_SECTIONS.find((item) => item.key === settingsSection)?.label
@@ -108,7 +117,25 @@ export function App() {
     document.title = `${title ?? "总览"} · 导演台`;
   }, [module, settingsSection, executionSection, selectedRunId, openProjectId]);
 
-  useEffect(() => { const onPopState = () => { const location = workspaceLocation(window.location.search, cachedPreferences().start_page); const runId = runIdFromSearch(window.location.search); setModule(location.module); setSettingsSection(location.settings); setExecutionSection(location.execution); setSelectedRunId(runId); setRunsFocus(runId ? { runId, nonce: Date.now() } : null); if (location.module === "projects") setOpenProjectId(projectIdFromSearch(window.location.search)); setStudioTool(null); }; window.addEventListener("popstate", onPopState); return () => window.removeEventListener("popstate", onPopState); }, []);
+  useEffect(() => {
+    const onPopState = () => {
+      const search = window.location.search;
+      const location = workspaceLocation(search, cachedPreferences().start_page);
+      const runId = runIdFromSearch(search);
+      setModule(location.module);
+      setSettingsSection(location.settings);
+      setExecutionSection(location.execution);
+      setSelectedRunId(runId);
+      setRunsFocus(runId ? { runId, nonce: Date.now() } : null);
+      if (isProjectModule(location.module)) setOpenProjectId(projectIdFromSearch(search));
+      setPlanFocus(null);
+      setStudioProjectId(null);
+      setReviewPrefill(null);
+      setStudioTool(location.module === "runs" && location.execution !== "review" ? location.execution : null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const openSettings = (section: SettingsSection) => { const next = sectionUrl("settings", section); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setSettingsSection(section); setModule("settings"); };
   const openExecution = (section: ExecutionSection, runId = selectedRunId) => { const next = sectionUrl("runs", section, runId); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setExecutionSection(section); setSelectedRunId(runId); setModule("runs"); };
@@ -119,30 +146,40 @@ export function App() {
     void api.seedPresets({}).catch(() => undefined);
   }, []);
 
-  const openPlan = (id: number) => {
-    setPlanProjectId(id);
-    setModule("plan");
+  const openProjectModule = (key: ModuleKey, id: number | null) => {
+    const next = projectModuleUrl(key, id);
+    if (`${window.location.search}${window.location.hash}` !== next) window.history.pushState(null, "", next);
+    setOpenProjectId(id);
+    setModule(key);
+  };
+  const openPlan = (id: number, anchor?: string) => {
+    setPlanFocus(anchor ? { anchor, nonce: Date.now() } : null);
+    openProjectModule("plan", id);
   };
 
   // 下一步建议一键跳转：plan 带锚点（scenes/taskpack/recipes3d），reviews/runs 直达模块
   const handleSuggest = (projectId: number, s: Suggestion) => {
     if (s.target_module === "plan") {
-      setPlanProjectId(projectId);
-      setPlanFocus({ anchor: s.target_anchor || "scenes", nonce: Date.now() });
-      setModule("plan");
+      openPlan(projectId, s.target_anchor || "scenes");
     } else if (s.target_module === "reviews") {
-      openExecution("evaluation");
+      openStudioTool("evaluation", projectId);
+    } else if (s.target_anchor === "receipts") {
+      openStudioTool("receipts", projectId);
     } else {
       // runs：anchor 为 run-<id> 时定位到对应执行单卡片
       const m = /^run-(\d+)$/.exec(s.target_anchor || "");
-      const id = m ? Number(m[1]) : selectedRunId;
+      const id = m ? Number(m[1]) : null;
       if (id) setRunsFocus({ runId: id, nonce: Date.now() });
       openExecution("review", id);
     }
   };
 
-  const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", evaluation: "评价与复盘", compare: "方案对比", capabilities: "能力库", settings: "工作台设置" };
-  const openStudioTool = (tool: StudioTool, projectId?: number) => { if (projectId) { setPlanProjectId(projectId); if (tool === "evaluation") setReviewPrefill({ project_id: projectId, scene_label: "", nonce: Date.now() }); } if (tool === "settings") setToolSettingsSection("general"); setStudioTool(tool); };
+  const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "验证收据" };
+  const openStudioTool = (tool: StudioTool, projectId?: number) => {
+    setStudioProjectId(projectId ?? null);
+    setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", nonce: Date.now() } : null);
+    setStudioTool(tool);
+  };
   const closeStudioTool = () => { setStudioTool(null); if (executionSection !== "review") setExecutionSection("review"); };
   useEffect(() => {
     setStudioTool(module === "runs" && executionSection !== "review" ? executionSection : null);
@@ -156,6 +193,10 @@ export function App() {
   const navigateModule = (key: ModuleKey) => {
     if (key === "runs") openExecution("review");
     else if (key === "settings") openSettings("general");
+    else if (isProjectModule(key)) {
+      setPlanFocus(null);
+      openProjectModule(key, openProjectId);
+    }
     else { const next = key === "overview" ? progressHref : `?module=${key}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
     setMobileMenu(false);
     requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
@@ -218,22 +259,23 @@ export function App() {
           {module === "overview" || module === "runs" ? (
             <div className="workbench-topbar workbench-actions" ref={setWorkbenchActions} hidden={module !== "runs"} />
           ) : null}
-          {(["projects", "plan", "design", "capabilities", "systems", "lessons"] as ModuleKey[]).includes(module) ? <ModuleNavigation label="项目子选项" items={[{key:"projects",label:"创作项目"},{key:"plan",label:"视觉规划"},{key:"design",label:"设计空间"},{key:"capabilities",label:"能力与资料"},{key:"systems",label:"设计系统"},{key:"lessons",label:"经验沉淀"}]} active={module} onSelect={navigateModule} /> : null}
+          {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule} /> : null}
           {module === "overview" ? (
-            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => { setOpenProjectId(id); navigateModule("projects"); }} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
+            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
           {module === "projects" ? (
             <ProjectsModule
               openId={openProjectId}
               setOpenId={setOpenProjectId}
+              onOpenDesign={id => openStudioTool("sketch", id)}
               onOpenPlan={openPlan}
               onSuggest={handleSuggest}
             />
           ) : null}
           {module === "plan" ? (
             <PlanModule
-              projectId={planProjectId}
-              setProjectId={setPlanProjectId}
+              projectId={openProjectId}
+              setProjectId={(id, replace) => { if (replace) setOpenProjectId(id); else openPlan(id); }}
               focus={planFocus}
             />
           ) : null}
@@ -252,14 +294,17 @@ export function App() {
           </div> : null}
         </main>
         <dialog className="studio-tool-dialog" ref={toolDialog} aria-labelledby="studio-tool-title" onClose={closeStudioTool}>
-          <header><div><span>WORKSPACE TOOL</span><h2 id="studio-tool-title">{studioTool ? toolTitles[studioTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>返回审片 ×</button></form></header>
+          <header><div><span>WORKSPACE TOOL</span><h2 id="studio-tool-title">{studioTool ? toolTitles[studioTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
           <div className="studio-tool-content">
-            {studioTool === "plan" ? <PlanModule projectId={planProjectId} setProjectId={setPlanProjectId} /> : null}
-            {studioTool === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace projectId={planProjectId} runId={selectedRunId} /></Suspense> : null}
+            {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
+            {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<p role="status">正在打开{toolTitles[studioTool]}…</p>}>
+              <DesignSpace projectId={studioProjectId} startInSketch={studioTool === "sketch"} />
+            </Suspense> : null}
             {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
-            {studioTool === "compare" ? <ComparisonsModule projectId={planProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
+            {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
             {studioTool === "capabilities" ? <CapabilitiesModule /> : null}
-            {studioTool === "settings" ? <><SectionNavigation module="settings" label="工具窗口设置子选项" items={SETTINGS_SECTIONS} active={toolSettingsSection} onSelect={setToolSettingsSection} />{toolSettingsSection === "general" ? <SettingsModule embedded onData={() => setToolSettingsSection("data")} onLogs={() => setToolSettingsSection("logs")} /> : toolSettingsSection === "data" ? <DataModule /> : <LogsModule />}</> : null}
+            {studioTool === "settings" ? <SettingsModule embedded reviewOnly /> : null}
+            {studioTool === "receipts" && studioProjectId ? <RunReceipts projectId={studioProjectId} /> : null}
           </div>
         </dialog>
       </div>

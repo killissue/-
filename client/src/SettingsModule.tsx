@@ -14,10 +14,12 @@ export function SettingsModule({
   onData,
   onLogs,
   embedded = false,
+  reviewOnly = false,
 }: {
-  onData: () => void;
+  onData?: () => void;
   onLogs?: () => void;
   embedded?: boolean;
+  reviewOnly?: boolean;
 }) {
   const {
     preferences: storedPreferences,
@@ -48,6 +50,7 @@ export function SettingsModule({
   const [error, setError] = useState("");
   const health = useQuery({
     queryKey: ["local-health"],
+    enabled: !reviewOnly,
     queryFn: async (): Promise<Health> => {
       const response = await fetch("/api/health");
       if (!response.ok) throw new Error("本地服务状态读取失败");
@@ -113,7 +116,7 @@ export function SettingsModule({
           <p>让工作台更适合你的查看和审片习惯。更改会自动保存。</p>
         </header>
       ) : (
-        <h2 className="sr-only">常规设置</h2>
+        <h2 className="sr-only">{reviewOnly ? "审片偏好" : "常规设置"}</h2>
       )}
       {isError ? (
         <p role="alert" className="settings-error">
@@ -125,11 +128,11 @@ export function SettingsModule({
           <h3>工作台布局</h3>
           <label className="settings-row"><span><strong>批次与素材栏</strong><small>自动模式在宽屏展开，窄屏收起。</small></span><select aria-label="批次与素材栏" disabled={busy} value={preferences.studio_library} onChange={event => save({studio_library:event.target.value as Preferences["studio_library"]})}><option value="auto">自动适配</option><option value="show">始终展开</option><option value="hide">默认收起</option></select></label>
           <label className="settings-row"><span><strong>显示批注面板</strong><small>新增批注时会自动展开。</small></span><input aria-label="显示批注面板" type="checkbox" disabled={busy} checked={preferences.studio_inspector} onChange={event => save({studio_inspector:event.target.checked})}/></label>
-          <label className="settings-row"><span><strong>显示视频关键帧</strong><small>从实际视频抽取；关闭可减少解码。</small></span><input aria-label="显示视频关键帧" type="checkbox" disabled={busy} checked={preferences.studio_filmstrip} onChange={event => save({studio_filmstrip:event.target.checked})}/></label>
+          <label className="settings-row"><span><strong>显示时间轴缩略图</strong><small>从视频等距抽帧，点击缩略图可跳转。</small></span><input aria-label="显示时间轴缩略图" type="checkbox" disabled={busy} checked={preferences.studio_filmstrip} onChange={event => save({studio_filmstrip:event.target.checked})}/></label>
           <label className="settings-row"><span><strong>显示所有批次轨道</strong><small>关闭时只显示当前选中批次。</small></span><input aria-label="显示所有批次轨道" type="checkbox" disabled={busy} checked={preferences.studio_all_batches} onChange={event => save({studio_all_batches:event.target.checked})}/></label>
           <button type="button" className="app-button" disabled={busy} onClick={() => save({studio_library:DEFAULT_PREFERENCES.studio_library,studio_inspector:DEFAULT_PREFERENCES.studio_inspector,studio_filmstrip:DEFAULT_PREFERENCES.studio_filmstrip,studio_all_batches:DEFAULT_PREFERENCES.studio_all_batches})}>恢复默认工作台布局</button>
         </section>
-        <section className="settings-card">
+        {!reviewOnly ? <section className="settings-card">
           <h3>外观与布局</h3>
           <label className="settings-row">
             <span>
@@ -189,7 +192,7 @@ export function SettingsModule({
               <option value="runs">执行与审片</option>
             </select>
           </label>
-        </section>
+        </section> : null}
         <section className="settings-card">
           <h3>审片默认选项</h3>
           <label className="settings-row">
@@ -257,7 +260,7 @@ export function SettingsModule({
             />
           </label>
         </section>
-        <section className="settings-card">
+        {!reviewOnly ? <section className="settings-card">
           <h3>本机存储与备份</h3>
           <p className="settings-service">
             <span className="service-dot" />
@@ -292,7 +295,7 @@ export function SettingsModule({
           <p className="settings-note">
             导出、恢复和运行记录可在设置下的数据管理与日志子页操作。
           </p>
-        </section>
+        </section> : null}
         <section className="settings-card">
           <h3>审片快捷键</h3>
           <dl className="shortcut-list">
@@ -323,7 +326,7 @@ export function SettingsModule({
           </dl>
         </section>
       </div>
-      <footer className="settings-footer">
+      {!reviewOnly ? <footer className="settings-footer">
         <button
           type="button"
           className="app-button"
@@ -333,7 +336,7 @@ export function SettingsModule({
           恢复默认设置
         </button>
         <span>仅恢复界面与审片偏好。</span>
-      </footer>
+      </footer> : null}
       <p role="status" className="settings-notice">
         {notice}
       </p>

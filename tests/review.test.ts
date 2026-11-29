@@ -54,13 +54,13 @@ test("visual annotations keep coordinates, design references and version history
   });
   await app.call("updateAnnotationRequirement", {
     id,
-    design_resource_ids: ["mark-design-motion"],
+    design_resource_ids: ["mark-design-wayfinding"],
     expected_req_version: 1,
   });
   const plan = (await app.call("getRunRevisionPlan", { run_id: 2, annotation_ids: [id] })).data as {
     annotations: { design_resources: { id: string }[] }[];
   };
-  expect(plan.annotations[0]?.design_resources.map(item => item.id)).toEqual(["mark-design-motion"]);
+  expect(plan.annotations[0]?.design_resources.map(item => item.id)).toEqual(["mark-design-wayfinding"]);
   await expect(
     app.call("addAnnotationComment", {
       annotation_id: id,
@@ -114,7 +114,7 @@ test("visual annotations keep coordinates, design references and version history
   expect(annotation.anchor).toEqual(anchor);
   expect(annotation.status).toBe("resolved");
   expect(annotation.req_version).toBe(2);
-  expect(annotation.design_resources.map(item => item.id)).toEqual(["mark-design-motion"]);
+  expect(annotation.design_resources.map(item => item.id)).toEqual(["mark-design-wayfinding"]);
   expect(annotation.comments.map(item => item.design_resources.map(resource => resource.id))).toEqual([[], ["public-sign-figure"]]);
   expect(annotation.comments[1]?.design_resources[0]?.title).toBeTruthy();
   expect(annotation.comments.map((item) => item.body)).toEqual([

@@ -8,11 +8,14 @@ import { textAssistLimits, textAssistSkillSlugsSchema, type TextAssistRequest, t
 import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
 import { CreativeSuggestions } from "./CreativeSuggestions";
 import { SkillPicker } from "./SkillPicker";
+import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
+  type ReferenceChoices } from "./TextSelectionReferences";
 import "./text-editor.css";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
 type Position = { start: number; end: number; scroll: number };
+type ReferenceDraft = ScriptSpan & { quote: string; script: string; version: number | null; choices: ReferenceChoices; existing?: TextNote };
 type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"]; skills: string[] };
 type Assistance = { target: AssistTarget } & (
   { status: "pending" } | { status: "ready"; result: TextAssistResult } | { status: "error"; message: string }
@@ -94,6 +97,7 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
   onUpdate: (operation: TextNoteOperation | "reattach", success?: () => void) => void;
 }) {
   const [reply, setReply] = useState(() => readLocal<string>(draftKey) ?? "");
+  const [referenceEdit, setReferenceEdit] = useState<ReferenceChoices | null>(null);
   const editReply = (next:string) => {setReply(next);writeLocal(draftKey,next || null);};
   return <article className="text-editor-note">
     <div className="text-editor-row">
@@ -105,12 +109,23 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
     {note.anchor.version_id !== note.original.version_id || note.anchor.start !== note.original.start ? (
       <p className="text-editor-muted">重新挂接 v{note.anchor.version_no} · {note.anchor.quote}</p>
     ) : null}
-    <p>{note.text}</p>
+    {note.text ? <p>{note.text}</p> : null}
+    {note.references ? <TextSelectionReferenceList references={note.references} /> : null}
     <div className="text-editor-row">
       {onLocate ? <button type="button" className="app-button" onClick={onLocate}>定位原文</button> : null}
+      {note.references && !referenceEdit ? <button type="button" className="app-button" disabled={pending}
+        onClick={() => setReferenceEdit(referenceChoices(note.references))}>编辑关联</button> : null}
       {note.location.status === "orphaned" ? <button type="button" className="app-button" disabled={!canAttach || pending} onClick={() => onUpdate("reattach")}>挂接到所选文字</button> : null}
       <button type="button" className="app-button" disabled={pending} onClick={() => onUpdate({ kind:"set_resolved", resolved:!note.resolved })}>{note.resolved ? "重新打开" : "确认已解决"}</button>
     </div>
+    {referenceEdit ? <form className="text-editor-form" aria-label="编辑选段关联" onSubmit={event=>{
+      event.preventDefault();
+      if (!pending) onUpdate({kind:"set_references",references:referenceInput(referenceEdit)},()=>setReferenceEdit(null));
+    }}>
+      <TextSelectionReferenceFields value={referenceEdit} onChange={setReferenceEdit} />
+      <div className="text-editor-row"><button type="submit" className="app-button is-primary" disabled={pending}>保存关联</button>
+        <button type="button" className="app-button" onClick={()=>setReferenceEdit(null)}>取消编辑关联</button></div>
+    </form> : null}
     <details>
       <summary>回复{note.replies.length ? ` · ${note.replies.length}` : ""}</summary>
       {note.replies.map((entry, i) => <p key={i}><strong>{entry.author}</strong> · {entry.body}</p>)}
@@ -157,6 +172,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const assistTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => () => assistRequest.current?.abort(), []);
   const [noteDraft, setNoteDraft] = useState(() => readLocal<{range:TextRange & {quote:string};body:string}>(key+".note"));
+  const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft | null>(null);
   const rangeDraft = noteDraft?.range ?? null;
   const noteBody = noteDraft?.body ?? "";
   const latest = versions[0];
@@ -232,7 +248,35 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
       api.updateTextReviewNote({project_id:projectId,note_id:note.id,expected_revision:note.revision,operation}),
     onSuccess: refresh,
   });
-  const busy = save.isPending || restore.isPending;
+  const referenceStale = referenceDraft !== null && (referenceDraft.script !== text || referenceDraft.version !== versionId || conflict);
+  const saveReferences = useMutation({
+    mutationFn: async () => {
+      if (!referenceDraft || referenceStale) throw new Error("正文已更新，请重新选择要关联的文字");
+      const {start,end,choices,existing}=referenceDraft;
+      const references=referenceInput(choices);
+      if (changed) {
+        const result=await api.saveVersion({project_id:projectId,script:text,expected_version_id:draft?.base ?? versionId,
+          change_reason:reason.trim() || "保存改稿并关联选段资料",selection_references:{start,end,references}});
+        return result.version_no;
+      }
+      if (versionId === null) throw new Error("当前项目还没有文案");
+      if (existing) {
+        await api.updateTextReviewNote({project_id:projectId,note_id:existing.id,expected_revision:existing.revision,
+          operation:{kind:"set_references",references}});
+      } else {
+        await api.createTextReviewNote({project_id:projectId,range:{version_id:versionId,start,end},references});
+      }
+      return null;
+    },
+    onSuccess: async (version) => {
+      await refresh();
+      if (version !== null) storeDraft(null);
+      setReferenceDraft(null);
+      setNotice(version === null ? "选段关联已更新" : `已保存为 v${version}，并关联所选文字`);
+      requestAnimationFrame(()=>document.getElementById(group+"-review-title")?.focus());
+    },
+  });
+  const busy = save.isPending || restore.isPending || saveReferences.isPending;
   const selectedText = text.slice(selection.start,selection.end);
   const selectionSize = selectedText.trim().length;
   const canAssist = mode !== "compare" && !busy && !conflict && selection.version === versionId &&
@@ -285,6 +329,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   }
 
   const canAttach = versionId !== null && selection.version === versionId && !changed && !conflict && !busy && !!selectedText.trim() && selectedText.length <= 4000;
+  const canAssociate = mode === "edit" && !busy && !conflict && selection.version === versionId && !!selectedText.trim() && selectedText.length <= 4000;
   const currentRange = () => ({version_id:versionId!, start:selection.start, end:selection.end});
   const noteError = addNote.error ?? updateNote.error ?? panel.error;
   const notes = panel.data?.notes ?? [];
@@ -305,6 +350,17 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     storeNoteDraft({range:{...currentRange(),quote:selectedText},body:noteBody});
     showReview(true);
     requestAnimationFrame(() => noteInput.current?.focus());
+  };
+  const startAssociation = () => {
+    if (!canAssociate) return;
+    const {start,end}=selection;
+    const existing = !changed && panel.data?.version?.id === versionId
+      ? notes.find(note => note.references && !note.text && note.location.start === start && note.location.end === end)
+      : undefined;
+    saveReferences.reset();
+    setReferenceDraft({start,end,quote:selectedText,script:text,version:versionId,choices:referenceChoices(existing?.references),existing});
+    showReview(true);
+    requestAnimationFrame(()=>document.getElementById(group+"-associate-title")?.focus());
   };
   const recordPosition = () => {
     const area = editor.current;
@@ -405,6 +461,8 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"}
           onClick={() => showReview(!reviewOpen)}>文字批注{notes.length ? " · "+notes.filter(note=>!note.resolved).length : ""}</button>
       </div> : mode==="edit" ? <div className="text-editor-row">{noteButton}
+        <button type="button" className="app-button" disabled={!canAssociate}
+          aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onClick={startAssociation}>关联所选文字</button>
         <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"} onClick={() => showReview(!reviewOpen)}>文字批注</button>
         {changed ? <button type="button" className="app-button" onClick={() => openCompare(true)}>对照编辑稿</button> : null}
       </div> : null}
@@ -517,6 +575,29 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {noteScope && !changed ? <button type="button" className="app-button" onClick={() => showReview(true)}>查看全部批注</button> : null}
         <button type="button" className="app-button" onClick={() => showReview(false)}>收起批注</button>
       </div>
+      {referenceDraft && mode === "edit" ? <form className="text-editor-form text-editor-association"
+        aria-labelledby={group+"-associate-title"} onSubmit={event=>{
+          event.preventDefault();
+          if (!busy && !referenceStale) saveReferences.mutate();
+        }}>
+        <h4 id={group+"-associate-title"} tabIndex={-1}>关联选段</h4>
+        <blockquote>{referenceDraft.quote}</blockquote>
+        <TextSelectionReferenceFields key={`${referenceDraft.version}-${referenceDraft.start}-${referenceDraft.end}`}
+          value={referenceDraft.choices} onChange={choices=>setReferenceDraft({...referenceDraft,choices})} />
+        {referenceStale ? <p role="status">正文已更新，请重新选择要关联的文字。</p> : null}
+        {saveReferences.error ? <p role="alert">{saveReferences.error.message}</p> : null}
+        <div className="text-editor-row">
+          <button type="submit" className="app-button is-primary" disabled={busy || referenceStale ||
+            !(referenceDraft.existing || referenceDraft.choices.skills.length || referenceDraft.choices.resources.length)}>
+            {changed ? "保存新版本并关联" : "保存选段关联"}
+          </button>
+          <button type="button" className="app-button" disabled={saveReferences.isPending} onClick={()=>{
+            setReferenceDraft(null);
+            saveReferences.reset();
+            requestAnimationFrame(()=>editor.current?.focus({preventScroll:true}));
+          }}>取消关联</button>
+        </div>
+      </form> : null}
       {rangeDraft ? <form className="text-editor-form" onSubmit={event => {event.preventDefault();if (noteBody.trim()) addNote.mutate(rangeDraft);}}>
         <blockquote>{rangeDraft.quote}</blockquote>
         <label>批注内容<textarea ref={noteInput} aria-label="批注内容" rows={3} value={noteBody} maxLength={4000} onChange={event => storeNoteDraft({range:rangeDraft,body:event.target.value})} /></label>
@@ -531,7 +612,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {rangeDraft.version_id !== versionId ? <p className="text-editor-muted">正文已更新，请重新选择批注范围。</p> : null}
       </form> : null}
       {noteError ? <p role="alert">{noteError.message}</p> : null}
-      {!visibleNotes.length && !rangeDraft && !panel.isPending ? <p className="text-editor-muted">暂无文字批注。</p> : null}
+      {!visibleNotes.length && !rangeDraft && !referenceDraft && !panel.isPending ? <p className="text-editor-muted">暂无文字批注。</p> : null}
       <div className="text-editor-notes">{visibleNotes.map(note => <NoteCard key={note.id} note={note} draftKey={key+".reply."+note.id} canAttach={canAttach}
         pending={updateNote.isPending}
         onLocate={panel.data?.version?.id === versionId && !changed && note.location.start !== null ? () => locate(note) : undefined}

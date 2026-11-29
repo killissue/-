@@ -48,7 +48,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
   const [view, setView] = useState<"registry" | "skills" | "diagnostics" | "openmotion">(openResources ? "openmotion" : "registry");
   useEffect(() => { if (openResources) setView("openmotion"); }, [openResources]);
   return <div className="min-w-0">
-    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="能力中心视图">
+    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="能力与资料视图">
       {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "diagnostics", label: "贡献诊断" }, { key: "openmotion", label: "设计资料库" }] as const).map(item => (
         <button key={item.key} type="button" className={view === item.key ? "app-button is-primary" : "app-button"}
           aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
@@ -57,7 +57,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
     <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry /></section>
     <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry skillsOnly /></section>
     {view === "diagnostics" ? <LciDiagnostics /> : null}
-    {view === "openmotion" ? <Suspense fallback={<p role="status">正在打开资源库…</p>}>
+    {view === "openmotion" ? <Suspense fallback={<p role="status">正在打开设计资料库…</p>}>
       <OpenMotionLibrary />
     </Suspense> : null}
   </div>;
@@ -153,7 +153,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
           </PrimaryButton>
         }
       >
-        {skillsOnly ? "Skill 能力" : "能力中心"}
+        {skillsOnly ? "Skill" : "能力登记"}
       </SectionTitle>
 
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
