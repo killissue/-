@@ -2,7 +2,7 @@
 // 编辑时实时预览合并结果和冲突报告；互斥冲突只警告，不阻止保存或建执行单。
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { stackRoleLabels, type DesignStackInput } from "../../../../shared/design-stack";
+import { stackRoleLabels, type DesignStackInput, type StackResolution } from "../../../../shared/design-stack";
 import { api } from "../../api";
 import { Badge, Chip, GhostButton, PrimaryButton, Select, TextArea, useInvalidate } from "../../app/shared";
 
@@ -23,6 +23,54 @@ function parsePins(text: string): { pins: DesignStackInput["pins"]; error: strin
     (match[1] === "单元" ? pins.units : match[1] === "版本" ? pins.versions : pins.tokens)[match[2]!] = match[3]!;
   }
   return { pins, error: "" };
+}
+
+// 叠放示意：把 resolution.layers 倒过来画（优先级高的在上面，像图层面板一样"上层覆盖下层"），
+// 帮助直观理解栈在制作中实际起的作用——而不是只看文字版的"从上到下"说明。
+const countLabels: Record<keyof StackResolution["unit_counts"], string> = {
+  active: "生效", overridden: "被覆盖", excluded: "互斥停用", disabled: "停用", deprecated: "已弃用",
+};
+const countTone: Record<keyof StackResolution["unit_counts"], string> = {
+  active: "var(--ok)", overridden: "var(--accent)", excluded: "var(--danger)", disabled: "var(--dim)", deprecated: "var(--dim)",
+};
+
+function StackDiagram({ resolution, nameOf, dirty }: { resolution?: StackResolution; nameOf: (id: string) => string; dirty: boolean }) {
+  if (!resolution || !resolution.layers.length) return <p className="mt-2 text-xs" style={{ color: "var(--dim)" }}>还没有启用任何设计系统层，画面和判断标准全部来自 core。</p>;
+  const ordered = [...resolution.layers].reverse();
+  return (
+    <div className="mt-3" aria-label="设计系统栈叠放示意">
+      <p className="text-xs" style={{ color: "var(--dim)" }}>{dirty ? "预览" : "当前"}叠放（最上层优先级最高，和下层撞到同一个单元 id 或 Token 名时以上层为准）：</p>
+      <div className="mt-2 flex flex-col" style={{ gap: 6 }}>
+        {ordered.map((layer, index) => {
+          const isPrimary = layer.system_id === resolution.primary_system_id;
+          return (
+            <div key={`${layer.system_id}-${layer.via}`} className="rounded-md border px-3 py-2 text-xs"
+              style={{
+                borderColor: isPrimary ? "var(--accent-dim)" : "var(--border)", background: "var(--surface2)",
+                marginLeft: index * 10, boxShadow: `0 ${2 + index}px ${4 + index * 2}px rgba(0,0,0,${(0.06 + index * 0.02).toFixed(2)})`,
+              }}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono2" style={{ color: "var(--dim)" }}>{ordered.length - index}</span>
+                <strong>{nameOf(layer.system_id)}</strong>
+                <Chip>{originLabel[layer.origin] ?? layer.origin}</Chip>
+                <Chip>{stackRoleLabels[layer.role]}</Chip>
+                {isPrimary ? <Badge tone="accent">视觉基础</Badge> : null}
+                {layer.via !== layer.system_id ? <span style={{ color: "var(--dim)" }}>继承自「{nameOf(layer.via)}」带入</span> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-xs" style={{ color: "var(--dim)" }}>↑ 越靠上越先生效 · ↓ core 兜底在最下面</p>
+      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+        {(Object.keys(countLabels) as (keyof StackResolution["unit_counts"])[]).map(key => resolution.unit_counts[key] ? (
+          <span key={key} className="rounded border px-1.5 py-0.5" style={{ borderColor: "var(--border)", color: countTone[key] }}>
+            {countLabels[key]} {resolution.unit_counts[key]}
+          </span>
+        ) : null)}
+      </div>
+    </div>
+  );
 }
 
 export function DesignStackPanel({ projectId }: { projectId: number }) {
@@ -72,6 +120,7 @@ export function DesignStackPanel({ projectId }: { projectId: number }) {
         设计系统（可叠加）{data.stored ? <Badge tone="accent">已启用 v{data.version}</Badge> : <span className="ml-2 text-xs" style={{ color: "var(--dim)" }}>首次保存后启用设计系统栈</span>}
       </summary>
       <p className="mt-2 text-xs" style={{ color: "var(--dim)" }}>从上到下叠加，越靠下优先级越高；同 id 单元和同名 Token 以靠下的为准。互斥的单元只警告，自动保留靠下或钉选的一方。</p>
+      <StackDiagram resolution={resolution} nameOf={nameOf} dirty={dirty} />
       <ol className="mt-2 grid gap-1 text-sm">
         <li>
           <label className="flex items-center gap-2">

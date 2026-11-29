@@ -40,6 +40,13 @@ const problems = [];
 let browser;
 try {
   await waitFor(async () => (await fetch(`${base}/api/health`)).ok, "测试服务启动");
+  // 动态挑一个真实设计资料库里的资源用于冒烟测试，不写死具体 id/标题——
+  // 目录条目会随用户在界面里增删资料变化，写死的 id 过一段时间就可能不存在了。
+  const designCatalog = await (await fetch(`${base}/guides/design-assets/catalog.json`)).json();
+  const referenceResource = designCatalog.resources.find(item => item.id !== "public-sign-figure" && item.guide);
+  if (!referenceResource) throw new Error("本地设计资料目录里找不到除「公共标志小人」外、带制作资料的资源，无法完成界面冒烟测试");
+  const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const referenceResourceNamePattern = new RegExp(escapeRegExp(referenceResource.title));
   const { id: projectId } = await call("createProject", { name: "界面冒烟", goal: "品牌短片", script: "" });
   await call("setProjectFilmType", { project_id: projectId, film_type: "brand" });
   const blank = { style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] };
@@ -246,7 +253,7 @@ try {
       await library.getByRole("button", { name: "取消", exact: true }).click();
       await add.waitFor();
       const card = library.locator(".motion-resource-card").filter({
-        has: page.locator(".motion-resource-title").filter({ hasText: "标志设计" }),
+        has: page.locator(".motion-resource-title").filter({ hasText: referenceResource.title }),
       });
       await card.locator("summary").click();
       const actions = card.getByRole("group", { name: "资料操作" });
@@ -499,8 +506,8 @@ try {
     const choice = draft.getByRole("checkbox", { name: /公共标志小人/ });
     await choice.press("Space");
     assert.equal(await choice.isChecked(), true);
-    await search.fill("mark-design-wayfinding");
-    await draft.getByRole("checkbox", { name: /标志设计 · 公共导视与人物/ }).check();
+    await search.fill(referenceResource.id);
+    await draft.getByRole("checkbox", { name: referenceResourceNamePattern }).check();
     await draft.getByRole("button", { name: "保存批注" }).click();
     const reference = thread.getByRole("link", { name: "公共标志小人", exact: true });
     const [resourceTab] = await Promise.all([page.waitForEvent("popup"), reference.click()]);
@@ -517,8 +524,8 @@ try {
     const { annotations } = await call("listAnnotations", { run_id: runId });
     const note = annotations.find(value => value.text === "对照资料的轮廓做修改");
     assert.equal(note.req_version, 2);
-    assert.deepEqual(note.design_resources.map(item => item.id), ["mark-design-wayfinding"]);
-    assert.deepEqual(note.comments[0].design_resources.map(item => item.id), ["public-sign-figure", "mark-design-wayfinding"]);
+    assert.deepEqual(note.design_resources.map(item => item.id), [referenceResource.id]);
+    assert.deepEqual(note.comments[0].design_resources.map(item => item.id), ["public-sign-figure", referenceResource.id]);
   });
 
   await page.waitForTimeout(500);

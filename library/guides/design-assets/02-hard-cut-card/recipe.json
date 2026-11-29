@@ -1,0 +1,104 @@
+{
+  "schema": "director-design-recipe-v1",
+  "id": "02-hard-cut-card",
+  "title": "高反差硬切标题卡",
+  "kind": "recipe",
+  "layer": "method",
+  "method_family": "hard-cut-card",
+  "paired_id": null,
+  "evidence_state": "original-example-verified; independent-transfer-untested",
+  "intent": "用一次明确的视觉断点重设阅读节奏，并交代接下来按什么条件比较。",
+  "use_when": "暗场向实验、章节或证据段转场，需要观众马上意识到结构变化。",
+  "avoid_when": "短时间内反复全屏明暗交替、与前后镜头同样亮、或标题长到需要多行解释时，不靠硬切抢注意。",
+  "steps": [
+    "切点直接换整屏，不做溶解。先让底色成立，不在头一帧堆第二个闪光。",
+    "主标题用遮罩沿阅读方向展开；给小字独立位置，不把关键信息放在小字号里。",
+    "标题稳定后停读，再切到下一段。切点可以配一个低频落点，静音仍应看出章节变化。"
+  ],
+  "observed_example_parameters": [
+    {
+      "name": "card_duration_s",
+      "value": 1.6,
+      "unit": "秒",
+      "note": "示例；首先保证一遍读完。"
+    },
+    {
+      "name": "reveal_s",
+      "value": 0.35,
+      "unit": "秒",
+      "note": "示例左到右；停读后的下一剪不是同一动画。"
+    },
+    {
+      "name": "travel_px",
+      "value": 90,
+      "unit": "px@1280×720",
+      "note": "示例与揭示同步，大字从右轻移归位。"
+    },
+    {
+      "name": "palette",
+      "value": [
+        "#ffc95f",
+        "#e7a133",
+        "#150f0a"
+      ],
+      "unit": "中心黄、边缘黄、正文",
+      "note": "可换强调色，不把暖黄规定为通用色。"
+    }
+  ],
+  "invariants": [
+    "硬切发生在镜头边界，标题只承载一个明确条件。",
+    "全屏色块不是频闪，不叠反复明暗跳变。"
+  ],
+  "reproduction_test": "替换为 6–10 字短标题，抽取切点前一帧、切点帧和展开后帧。应分别看到前段、完整新底色、可完整阅读的新标题；手机静音一遍可读。",
+  "source": {
+    "title": "60 FPS 值不值？",
+    "library_file_id": "libfile_5c255d734da48191a0aac1d5a9b900f0",
+    "sha256": "32ec5773023b09fc182667560e52b7d9cb2ce01070950082e91726940e823779",
+    "native_fps": 30,
+    "size": [
+      1920,
+      1080
+    ],
+    "evidence_origin": "导演台样片；不含用户上传参考片的镜头、采访或配乐。",
+    "start_frame_inclusive": 204,
+    "end_frame_exclusive": 252
+  },
+  "files": {
+    "clip": "示例片段.mp4",
+    "instructions": "设计说明.md",
+    "frames": [
+      {
+        "file": "证据-01-F204.jpg",
+        "source_frame": 204,
+        "source_seconds": 6.8,
+        "local_frame": 0,
+        "sample_psnr_db": 39.68
+      },
+      {
+        "file": "证据-02-F209.jpg",
+        "source_frame": 209,
+        "source_seconds": 6.966667,
+        "local_frame": 5,
+        "sample_psnr_db": 38.09
+      },
+      {
+        "file": "证据-03-F228.jpg",
+        "source_frame": 228,
+        "source_seconds": 7.6,
+        "local_frame": 24,
+        "sample_psnr_db": 38.34
+      }
+    ]
+  },
+  "video_checks": {
+    "full_decode_pass": true,
+    "fps": 30,
+    "frames": 48,
+    "duration_s": 1.6,
+    "size": [
+      960,
+      540
+    ],
+    "stereo": true
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "schema": "director-design-recipe-v1",
+  "id": "01-split-hook",
+  "title": "分屏关键词钩子",
+  "kind": "recipe",
+  "layer": "method",
+  "method_family": "split-hook",
+  "paired_id": null,
+  "evidence_state": "original-example-verified; independent-transfer-untested",
+  "intent": "让观众先读到问题，再知道本片如何回答；左侧画面提供背景，不替右侧说第二遍。",
+  "use_when": "开场只有一个问题，但现成素材仍要保留人物或动作上下文。",
+  "avoid_when": "左侧需要看清小细节，或三拍所需背景无法用短句交代时，换成全屏或另开解释镜头。",
+  "steps": [
+    "先裁好左侧素材。横屏从左约六成的图片区起步，遮罩只压交界边和底部，不把脸或手势变成黑影。",
+    "右侧锁住文字锚点和分隔线。按「问题 → 代价或反差 → 怎样验证」依次换短句，每屏只留一个重音。",
+    "给换字约 0.28 秒的短上移，保留静读时间；敲击负责提示换拍，音量不要抢文字。"
+  ],
+  "observed_example_parameters": [
+    {
+      "name": "picture_width_fraction",
+      "value": 0.598,
+      "unit": "画宽比例",
+      "note": "示例 765/1280；可先试 0.50–0.65，根据主体裁切调整。"
+    },
+    {
+      "name": "cue_times_s",
+      "value": [
+        0,
+        2.05,
+        4.3
+      ],
+      "unit": "秒，段内",
+      "note": "示例三拍；不必等长，按字数与理解难度分配。"
+    },
+    {
+      "name": "rise_duration_s",
+      "value": 0.28,
+      "unit": "秒",
+      "note": "示例；进入后不继续漂动。"
+    },
+    {
+      "name": "rise_distance_px",
+      "value": 24,
+      "unit": "px@1280×720",
+      "note": "示例最大位移；换尺寸按画高比例换算。"
+    }
+  ],
+  "invariants": [
+    "右侧文字换句，不换阅读入口；每拍只有一处主强调。",
+    "最后一拍要交代下一步，不先给观感结论。"
+  ],
+  "reproduction_test": "换一张竖屏素材和一个新问题。在手机宽度、静音、只看一遍：能按顺序读到问题和验证动作，裁切没有遮住主体；去掉声音也能看懂换拍。",
+  "source": {
+    "title": "60 FPS 值不值？",
+    "library_file_id": "libfile_5c255d734da48191a0aac1d5a9b900f0",
+    "sha256": "32ec5773023b09fc182667560e52b7d9cb2ce01070950082e91726940e823779",
+    "native_fps": 30,
+    "size": [
+      1920,
+      1080
+    ],
+    "evidence_origin": "导演台样片；不含用户上传参考片的镜头、采访或配乐。",
+    "start_frame_inclusive": 0,
+    "end_frame_exclusive": 204
+  },
+  "files": {
+    "clip": "示例片段.mp4",
+    "instructions": "设计说明.md",
+    "frames": [
+      {
+        "file": "证据-01-F013.jpg",
+        "source_frame": 13,
+        "source_seconds": 0.433333,
+        "local_frame": 13,
+        "sample_psnr_db": 39.64
+      },
+      {
+        "file": "证据-02-F082.jpg",
+        "source_frame": 82,
+        "source_seconds": 2.733333,
+        "local_frame": 82,
+        "sample_psnr_db": 38.25
+      },
+      {
+        "file": "证据-03-F159.jpg",
+        "source_frame": 159,
+        "source_seconds": 5.3,
+        "local_frame": 159,
+        "sample_psnr_db": 38.0
+      }
+    ]
+  },
+  "video_checks": {
+    "full_decode_pass": true,
+    "fps": 30,
+    "frames": 204,
+    "duration_s": 6.8,
+    "size": [
+      960,
+      540
+    ],
+    "stereo": true
+  }
+}

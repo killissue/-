@@ -136,6 +136,23 @@ export function SettingsModule({
           <h3>外观与布局</h3>
           <label className="settings-row">
             <span>
+              <strong>配色</strong>
+              <small>切换界面的配色方案，与主题（浅/深色）分开设置。</small>
+            </span>
+            <select
+              aria-label="界面配色"
+              disabled={busy}
+              value={preferences.palette}
+              onChange={(event) =>
+                save({ palette: event.target.value as typeof preferences.palette })
+              }
+            >
+              <option value="porcelain">青瓷（默认）</option>
+              <option value="inkroom">朱墨</option>
+            </select>
+          </label>
+          <label className="settings-row">
+            <span>
               <strong>主题</strong>
               <small>审片画布保持深色，便于观察画面。</small>
             </span>

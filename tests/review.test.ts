@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { openHistoricalFixture } from "./fixtures/historical-backup";
@@ -13,6 +13,16 @@ import {
 } from "../client/src/review/model";
 
 const root = resolve(import.meta.dir, "..");
+// 本地设计资料目录会随用户在界面里增删资料变化，写死一个具体资源 id 迟早会失效；
+// 改为在运行时从真实目录里挑一个仍然存在、且不是 public-sign-figure 的资源。
+function pickDesignResourceId(exclude: string[]): string {
+  const catalogPath = resolve(root, "library/guides/design-assets/catalog.json");
+  const catalog = JSON.parse(readFileSync(catalogPath, "utf8")) as { resources: { id: string }[] };
+  const resource = catalog.resources.find(item => !exclude.includes(item.id));
+  if (!resource) throw new Error("本地设计资料目录找不到可用于测试的资源");
+  return resource.id;
+}
+const secondResourceId = pickDesignResourceId(["public-sign-figure"]);
 let app: Awaited<ReturnType<typeof createApplication>>;
 let restored: Awaited<ReturnType<typeof createApplication>>;
 beforeAll(async () => {
@@ -54,13 +64,13 @@ test("visual annotations keep coordinates, design references and version history
   });
   await app.call("updateAnnotationRequirement", {
     id,
-    design_resource_ids: ["mark-design-wayfinding"],
+    design_resource_ids: [secondResourceId],
     expected_req_version: 1,
   });
   const plan = (await app.call("getRunRevisionPlan", { run_id: 2, annotation_ids: [id] })).data as {
     annotations: { design_resources: { id: string }[] }[];
   };
-  expect(plan.annotations[0]?.design_resources.map(item => item.id)).toEqual(["mark-design-wayfinding"]);
+  expect(plan.annotations[0]?.design_resources.map(item => item.id)).toEqual([secondResourceId]);
   await expect(
     app.call("addAnnotationComment", {
       annotation_id: id,
@@ -114,7 +124,7 @@ test("visual annotations keep coordinates, design references and version history
   expect(annotation.anchor).toEqual(anchor);
   expect(annotation.status).toBe("resolved");
   expect(annotation.req_version).toBe(2);
-  expect(annotation.design_resources.map(item => item.id)).toEqual(["mark-design-wayfinding"]);
+  expect(annotation.design_resources.map(item => item.id)).toEqual([secondResourceId]);
   expect(annotation.comments.map(item => item.design_resources.map(resource => resource.id))).toEqual([[], ["public-sign-figure"]]);
   expect(annotation.comments[1]?.design_resources[0]?.title).toBeTruthy();
   expect(annotation.comments.map((item) => item.body)).toEqual([

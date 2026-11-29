@@ -103,6 +103,64 @@
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
 }
+/* Inkroom palette (optional, Settings > 配色): rice-paper and cinnabar seal-ink in daylight, */
+/* darkroom safelight amber at night. Same structural rules as Porcelain Lab — edge lines, */
+/* shadow, stacking — only the color identity changes. Selected via :root[data-palette]. */
+:root[data-palette="inkroom"] {
+  --bg-light: #e8dcc0;
+  --surface-light: #fbf4e3;
+  --surface2-light: #f1e2bc;
+  --text-light: #2e2013;
+  --dim-light: #7a5f3a;
+  --border-light: #d9bd84;
+  --accent-light: #a8391f;
+  --accent-soft-light: #f1dcd0;
+  --danger-light: #7a2142;
+  --ok-light: #3f6b3a;
+  --bg-dark: #120d08;
+  --surface-dark: #241a0e;
+  --surface2-dark: #332310;
+  --text-dark: #f7e8c8;
+  --dim-dark: #cba465;
+  --border-dark: #4d3418;
+  --accent-dark: #e8a33f;
+  --accent-soft-dark: #4a3420;
+  --danger-dark: #ff8d7a;
+  --ok-dark: #9fd18f;
+  --warning: #7a4a10;
+  --warning-surface: #f0dba0;
+  --info: #3b5570;
+  --info-surface: #dfe6ec;
+  --ceramic-rim: #fffaea;
+  --ceramic-edge: #a87d3f;
+  --ceramic-recess: #d6b974;
+  --ceramic-shadow: #2e1d0530;
+  --ceramic-mark: #c17c4a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="inkroom"]:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --warning: #f0c060;
+    --warning-surface: #3d2a0c;
+    --info: #b9cfe3;
+    --info-surface: #263844;
+    --ceramic-rim: #3d2a14;
+    --ceramic-edge: #a87d3f;
+    --ceramic-recess: #0c0804;
+    --ceramic-shadow: #05020040;
+    --ceramic-mark: #e0a868;
+  }
+}
+:root[data-palette="inkroom"]:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --warning: #f0c060;
+  --warning-surface: #3d2a0c;
+  --info: #b9cfe3;
+  --info-surface: #263844;
+  --ceramic-rim: #3d2a14;
+  --ceramic-edge: #a87d3f;
+  --ceramic-recess: #0c0804;
+  --ceramic-shadow: #05020040;
+  --ceramic-mark: #e0a868;
+}
 :root[data-density="compact"] {
   --page-gap: 16px;
   --panel-pad: 15px;

@@ -22,6 +22,7 @@ export function applyPreferences(preferences: Preferences) {
   if (meta)
     meta.content =
       preferences.theme === "system" ? "light dark" : preferences.theme;
+  document.documentElement.dataset.palette = preferences.palette;
   document.documentElement.dataset.density = preferences.density;
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(preferences));
@@ -58,6 +59,7 @@ export function useApplyPreferences() {
       if (meta)
         meta.content =
           preferences.theme === "system" ? "light dark" : preferences.theme;
+      document.documentElement.dataset.palette = preferences.palette;
       document.documentElement.dataset.density = preferences.density;
       void queryClient.invalidateQueries({ queryKey: ["preferences"] });
     };

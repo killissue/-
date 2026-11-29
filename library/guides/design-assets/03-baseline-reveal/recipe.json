@@ -1,0 +1,106 @@
+{
+  "schema": "director-design-recipe-v1",
+  "id": "03-baseline-reveal",
+  "title": "基准档位登场",
+  "kind": "recipe",
+  "layer": "method",
+  "method_family": "variant-reveal",
+  "paired_id": "05-variant-reveal",
+  "evidence_state": "original-example-verified; independent-transfer-untested",
+  "intent": "建立对照组的视觉词汇，让观众以后不用重新学版式。",
+  "use_when": "同一对象有多个可比较版本；先展示基准组的身份，数据留到证据页。",
+  "avoid_when": "不同对象没有稳定对应关系，或图形没有信息职责时，不强行做对照登场。",
+  "steps": [
+    "左边放档位名称和一句用途，右边放同一个能被多档公用的轮廓。",
+    "用 SVG 外缘、内框、玻璃渐变、阴影和后方轮廓做深度，不必使用三维模型。",
+    "名称约 0.42 秒进场；右侧胶片约 0.50 秒沿斜线归位。到位后摆动要很小，不和档位名抢。"
+  ],
+  "observed_example_parameters": [
+    {
+      "name": "accent",
+      "value": "#58caff",
+      "unit": "HEX",
+      "note": "示例基准冷蓝；同一颜色贯穿该档证据卡。"
+    },
+    {
+      "name": "title_enter_s",
+      "value": 0.42,
+      "unit": "秒",
+      "note": "示例，不要用长飞入拖延读字。"
+    },
+    {
+      "name": "plate_enter_s",
+      "value": 0.5,
+      "unit": "秒",
+      "note": "与名称进场重叠。"
+    },
+    {
+      "name": "base_rotation_deg",
+      "value": 13,
+      "unit": "角度",
+      "note": "图形坐标内基线；入场后浮动约 ±1.6°。"
+    },
+    {
+      "name": "outline_count",
+      "value": 2,
+      "unit": "层",
+      "note": "定义基准外观；不代表实际物理帧数。"
+    }
+  ],
+  "invariants": [
+    "名称先读，轮廓后读；留出各自区域。",
+    "对照组与基准组共享图形母版、构图和运动方向。"
+  ],
+  "reproduction_test": "先冻结一版基准，再用包 05 做第二档。把两张稳态帧叠看：标题锚点、主体边界和层级不跳，只变化档位身份及轮廓密度。",
+  "source": {
+    "title": "60 FPS 值不值？",
+    "library_file_id": "libfile_5c255d734da48191a0aac1d5a9b900f0",
+    "sha256": "32ec5773023b09fc182667560e52b7d9cb2ce01070950082e91726940e823779",
+    "native_fps": 30,
+    "size": [
+      1920,
+      1080
+    ],
+    "evidence_origin": "导演台样片；不含用户上传参考片的镜头、采访或配乐。",
+    "start_frame_inclusive": 252,
+    "end_frame_exclusive": 339
+  },
+  "files": {
+    "clip": "示例片段.mp4",
+    "instructions": "设计说明.md",
+    "frames": [
+      {
+        "file": "证据-01-F252.jpg",
+        "source_frame": 252,
+        "source_seconds": 8.4,
+        "local_frame": 0,
+        "sample_psnr_db": 39.44
+      },
+      {
+        "file": "证据-02-F260.jpg",
+        "source_frame": 260,
+        "source_seconds": 8.666667,
+        "local_frame": 8,
+        "sample_psnr_db": 38.3
+      },
+      {
+        "file": "证据-03-F291.jpg",
+        "source_frame": 291,
+        "source_seconds": 9.7,
+        "local_frame": 39,
+        "sample_psnr_db": 38.9
+      }
+    ]
+  },
+  "video_checks": {
+    "full_decode_pass": true,
+    "fps": 30,
+    "frames": 87,
+    "duration_s": 2.9,
+    "size": [
+      960,
+      540
+    ],
+    "stereo": true
+  }
+}

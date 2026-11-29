@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   findOpenMotionResources, getResourceLayer, openMotionBrief, resourceKinds, resourceLayers,
   type MotionResource, type ResourceKind, type ResourceLayer,
@@ -13,7 +13,7 @@ import "./openmotion-library.css";
 const pageSize = 12;
 const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
-function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource; commit: string; initiallyOpen: boolean }) {
+function ResourceCard({ entry, commit, initiallyOpen, usageCount }: { entry: MotionResource; commit: string; initiallyOpen: boolean; usageCount: number }) {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -51,6 +51,7 @@ function ResourceCard({ entry, commit, initiallyOpen }: { entry: MotionResource;
           <span className="motion-resource-meta motion-resource-attributes">
             <span className="motion-resource-layer-tag">{resourceKinds[entry.kind]}</span>
             {entry.author ? <span>{entry.author}</span> : null}
+            {usageCount > 0 ? <span>审片引用 {usageCount} 次</span> : null}
             {entry.duration ? <span>{durationFormat.format(entry.duration)} 秒</span> : null}
           </span>
         </span>
@@ -114,14 +115,22 @@ export default function OpenMotionLibrary() {
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [sortBy, setSortBy] = useState<"default" | "usage">("default");
   const catalog = useDesignResourceCatalog(!mine);
   const entries = catalog.data?.resources ?? [];
-  const results = exact && query === requested
+  const usage = useQuery({ queryKey: ["design-resource-usage"], queryFn: () => api.getDesignResourceUsage({}) });
+  const usageCounts = usage.data?.counts ?? {};
+  const filtered = exact && query === requested
     ? entries.filter(entry => entry.id === requested && (!kind || entry.kind === kind))
     : findOpenMotionResources(entries, query, kind);
+  // 按真实的审片批注引用次数排序，不是编造的热度；没被引用过的资源保持目录原有顺序靠后。
+  const results = sortBy === "usage"
+    ? [...filtered].sort((a, b) => (usageCounts[b.id] ?? 0) - (usageCounts[a.id] ?? 0))
+    : filtered;
   const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
   const pages = Math.ceil(results.length / pageSize);
   const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";
+  const sortId = useId();
 
   return <section className="motion-resource-library" aria-labelledby={heading}>
     <header className="motion-resource-heading">
@@ -164,7 +173,16 @@ export default function OpenMotionLibrary() {
           ))}
         </select>
       </div>
+      <div className="motion-resource-field">
+        <label htmlFor={sortId}>排序</label>
+        <select id={sortId} value={sortBy} onChange={event => { setSortBy(event.target.value as "default" | "usage"); setPage(0); }}>
+          <option value="default">目录顺序</option>
+          <option value="usage">按审片引用次数</option>
+        </select>
+      </div>
     </search>
+    {sortBy === "usage" && usage.isPending ? <p role="status" className="motion-resource-meta">正在统计引用次数…</p> : null}
+    {sortBy === "usage" && usage.isError ? <p role="alert" className="motion-resource-meta">{usage.error.message}</p> : null}
     <div className="motion-resource-toolbar motion-resource-result-tools">
       {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
         <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
@@ -177,7 +195,7 @@ export default function OpenMotionLibrary() {
       </nav> : null}
     </div>
     <ul className="motion-resource-results">
-      {catalog.data && results.slice(page * pageSize, (page + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} />)}
+      {catalog.data && results.slice(page * pageSize, (page + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} />)}
     </ul>
     </>}
   </section>;

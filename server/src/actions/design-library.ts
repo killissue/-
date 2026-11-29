@@ -9,8 +9,10 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
+import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { stableStringify } from "./lib/hash";
+import { parsedAnnotationResources } from "./lib/run";
 
 type Entry = Record<string, unknown> & { id: string };
 interface Catalog { data: Record<string, unknown> & { resources: Entry[] }; compact: boolean; file: string }
@@ -269,6 +271,22 @@ export const designLibraryActions = {
         afterWrite(ctx);
         return { removed_files: removed };
       }, result => ({ detail: args.delete_files ? `删除文件 ${result.removed_files.length} 个` : "只移出目录，保留文件" }));
+    },
+  }),
+
+  getDesignResourceUsage: defineAction({
+    description: "统计设计资料库里每条资源被审片批注（含批注的历史要求和留言）引用的次数，只读。用真实引用计数，不编造热度；没有被引用过的资源不出现在结果里。",
+    request: z.object({}),
+    response: z.object({ counts: z.record(z.string(), z.number().int()) }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const counts: Record<string, number> = {};
+      const tally = (json: string) => {
+        for (const resource of parsedAnnotationResources(json)) counts[resource.id] = (counts[resource.id] ?? 0) + 1;
+      };
+      for (const row of await db.select({ json: schema.annotations.designResourcesJson }).from(schema.annotations)) tally(row.json);
+      for (const row of await db.select({ json: schema.annotationComments.designResourcesJson }).from(schema.annotationComments)) tally(row.json);
+      return { counts };
     },
   }),
 } satisfies ActionsModule;

@@ -1,0 +1,104 @@
+{
+  "schema": "director-design-recipe-v1",
+  "id": "06-variant-proof",
+  "title": "对照证据卡",
+  "kind": "recipe",
+  "layer": "method",
+  "method_family": "paired-evidence-card",
+  "paired_id": "04-baseline-proof",
+  "evidence_state": "original-example-verified; independent-transfer-untested",
+  "intent": "保持证据格式不变，见到新结果也能立即知道差异在哪里。",
+  "use_when": "紧跟同口径基准；需要让观众同时读到变化幅度和额外代价。",
+  "avoid_when": "只知道帧数变多，不知道观感或业务收益时，不把帧数等同于质量提升。",
+  "steps": [
+    "克隆基准证据的轴域、网格和文本锚点，保持两个值都在画面内，只切换高亮与右侧主指标。",
+    "倍率在同单位内计算：对照耗时÷基准耗时，结果有清楚的基准描述。用相同媒体时间截两档。",
+    "验证稳定时的最长标签有空间，再看小屏。优先扩图表坐标区或移标签，不用缩小全部文字来救局部。"
+  ],
+  "observed_example_parameters": [
+    {
+      "name": "primary_frames",
+      "value": 300,
+      "unit": "帧",
+      "note": "本例对照 150 帧；仅为历史样片，不默认带入新作品。"
+    },
+    {
+      "name": "render_times_s",
+      "value": [
+        9.22,
+        16.79
+      ],
+      "unit": "秒，基准／变体",
+      "note": "历史单次同素材试验。"
+    },
+    {
+      "name": "reported_ratio",
+      "value": 1.82,
+      "unit": "倍",
+      "note": "16.79 ÷ 9.22，四舍五入到两位。"
+    },
+    {
+      "name": "final_chart_width_px",
+      "value": 394,
+      "unit": "px@1280×720",
+      "note": "本例从 376 加宽至 394 后，16.79 尾数完整。"
+    }
+  ],
+  "invariants": [
+    "基准与对照保持同零点、同刻度、同取帧时间。",
+    "差异用数值和标签表达，不只换颜色。",
+    "「帧数翻倍」不推出「观感翻倍」；单次耗时不得泛化。"
+  ],
+  "reproduction_test": "临时换一个更长的值做溢出测试，再恢复实际值。手机宽度确认完整看到两行、单位和倍率；复算倍率并检查主数字仍是 300 帧。",
+  "source": {
+    "title": "60 FPS 值不值？",
+    "library_file_id": "libfile_5c255d734da48191a0aac1d5a9b900f0",
+    "sha256": "32ec5773023b09fc182667560e52b7d9cb2ce01070950082e91726940e823779",
+    "native_fps": 30,
+    "size": [
+      1920,
+      1080
+    ],
+    "evidence_origin": "导演台样片；不含用户上传参考片的镜头、采访或配乐。",
+    "start_frame_inclusive": 522,
+    "end_frame_exclusive": 636
+  },
+  "files": {
+    "clip": "示例片段.mp4",
+    "instructions": "设计说明.md",
+    "frames": [
+      {
+        "file": "证据-01-F522.jpg",
+        "source_frame": 522,
+        "source_seconds": 17.4,
+        "local_frame": 0,
+        "sample_psnr_db": 38.12
+      },
+      {
+        "file": "证据-02-F543.jpg",
+        "source_frame": 543,
+        "source_seconds": 18.1,
+        "local_frame": 21,
+        "sample_psnr_db": 38.03
+      },
+      {
+        "file": "证据-03-F584.jpg",
+        "source_frame": 584,
+        "source_seconds": 19.466667,
+        "local_frame": 62,
+        "sample_psnr_db": 37.91
+      }
+    ]
+  },
+  "video_checks": {
+    "full_decode_pass": true,
+    "fps": 30,
+    "frames": 114,
+    "duration_s": 3.8,
+    "size": [
+      960,
+      540
+    ],
+    "stereo": true
+  }
+}

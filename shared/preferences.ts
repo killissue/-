@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const preferencesSchema = z
   .object({
+    palette: z.enum(["porcelain", "inkroom"]),
     theme: z.enum(["system", "light", "dark"]),
     density: z.enum(["comfortable", "compact"]),
     start_page: z.enum(["overview", "projects", "runs"]),
@@ -23,6 +24,7 @@ export const preferencesSchema = z
   .strict();
 export type Preferences = z.infer<typeof preferencesSchema>;
 export const DEFAULT_PREFERENCES: Preferences = {
+  palette: "porcelain",
   theme: "system",
   density: "comfortable",
   start_page: "projects",
