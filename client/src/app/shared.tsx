@@ -219,7 +219,7 @@ export function GhostButton({
   disabled,
 }: {
   children: ReactNode;
-  onClick?: () => void;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
   danger?: boolean;
   ariaLabel?: string;
   disabled?: boolean;

@@ -1,0 +1,32 @@
+{
+  "slug": "piper-voice",
+  "name": "Piper 华燕普通话配音",
+  "description": "用 CPU 将 UTF-8 文稿离线合成为普通话 WAV，支持单篇和逐段批量输出。",
+  "version": "1.8.0",
+  "repo_url": "https://github.com/OHF-Voice/piper1-gpl",
+  "license": "GPL-3.0（Piper 引擎）",
+  "attribution": "Open Home Foundation、Piper 贡献者、华燕模型作者",
+  "kind": "audio-synthesis",
+  "interfaces": [
+    {
+      "face": "file",
+      "note": "node scripts/synthesize-voice.mjs <UTF-8 文稿> <WAV 文件>。片段清单可用 --batch 并指定输出目录。"
+    }
+  ],
+  "inputs": "UTF-8 文稿或片段名称到文稿的 JSON 对象，可指定语速。",
+  "outputs": "22,050 Hz 单声道 PCM WAV。",
+  "checks": [
+    "检查输出可解码、采样率和时长",
+    "试听人物姓名、日期、金额和百分比的读法",
+    "逐段混音前核对旁白时长和分句帧位"
+  ],
+  "triggers": [
+    "Piper",
+    "华燕",
+    "旁白",
+    "配音",
+    "中文语音"
+  ],
+  "status": "registered-manual",
+  "notes": "本机用 Piper 1.8.0 / ONNX Runtime CPU 实测普通话试读和逐段合成。依赖管理 Voice 组。试读：deliverables/piper-voice-20261129/huayan-sample.wav。华燕模型卡未列明训练数据许可。"
+}

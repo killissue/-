@@ -21,7 +21,9 @@ Write-Host "Target: $dst"
 $excludeDirs = @(
   'node_modules', '.git', 'work',
   (Join-Path $src 'client\dist'),
-  (Join-Path $src 'integrations\librosa\venv')
+  (Join-Path $src 'integrations\librosa\venv'),
+  (Join-Path $src 'integrations\piper\venv'),
+  (Join-Path $src 'integrations\piper\models')
 )
 if (-not $WithData) { $excludeDirs += (Join-Path $src 'data') }
 $excludeFiles = @('.tsbuildinfo', '*.tsbuildinfo')

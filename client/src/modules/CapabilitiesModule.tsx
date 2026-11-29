@@ -3,7 +3,7 @@ import { LciDiagnostics } from "../LciDiagnostics";
 import { api } from "../api";
 import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { registeredSkillKind } from "../../../shared/skill-kind";
 
 export const OpenMotionLibrary = lazy(() => import("../OpenMotionLibrary"));
@@ -44,6 +44,11 @@ export const emptyCapForm: CapFormState = {
   faces: {},
 };
 
+function revealEditor(heading: HTMLHeadingElement | null) {
+  heading?.scrollIntoView({ block: "start", behavior: "instant" });
+  heading?.focus({ preventScroll: true });
+}
+
 export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
   const [view, setView] = useState<"registry" | "skills" | "diagnostics" | "openmotion">(openResources ? "openmotion" : "registry");
   useEffect(() => { if (openResources) setView("openmotion"); }, [openResources]);
@@ -78,6 +83,17 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
   const [form, setForm] = useState<CapFormState>(emptyCapForm);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [err, setErr] = useState("");
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (editing === null) {
+      editTrigger.current?.focus();
+      editTrigger.current = null;
+      return;
+    }
+    revealEditor(editorHeading.current);
+  }, [editing]);
 
   const upsert = useMutation({
     mutationFn: async () =>
@@ -114,7 +130,12 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
     },
   });
 
-  const startEdit = (c: Capability) => {
+  const startEdit = (c: Capability, trigger: HTMLButtonElement) => {
+    editTrigger.current = trigger;
+    if (editing === c.id) {
+      revealEditor(editorHeading.current);
+      return;
+    }
     const faces: Record<string, string> = {};
     for (const i of c.interfaces) faces[i.face] = i.note;
     setForm({
@@ -144,6 +165,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         right={
           <PrimaryButton
             onClick={() => {
+              editTrigger.current = null;
               setEditing("new");
               setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
               setErr("");
@@ -173,9 +195,9 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
           className="mb-6 rounded-lg border p-4"
           style={{ background: "var(--surface)", borderColor: "var(--accent-dim)" }}
         >
-          <p className="font-display mb-3 text-lg font-bold">
+          <h3 ref={editorHeading} tabIndex={-1} className="font-display mb-3 scroll-mt-4 text-lg font-bold">
             {editing === "new" ? "登记新能力" : "编辑能力记录"}
-          </p>
+          </h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="名称（必填）">
               <TextInput aria-label="能力名称" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -376,7 +398,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
               </p>
 
               <div className="mt-3 flex gap-2">
-                <GhostButton onClick={() => startEdit(c)}>编辑</GhostButton>
+                <GhostButton onClick={(event) => startEdit(c, event.currentTarget)}>编辑</GhostButton>
                 {confirmDelete === c.id ? (
                   <>
                     <GhostButton danger onClick={() => del.mutate(c.id)}>

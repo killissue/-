@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Core', 'Media', 'Music', 'Experiments', 'All')]
+    [ValidateSet('Core', 'Media', 'Music', 'Voice', 'Experiments', 'All')]
     [string]$Scope,
     [switch]$Install
 )
@@ -10,6 +10,7 @@ $groups = [ordered]@{
     Core        = @{ directory = $root; location = 'node_modules'; kind = 'npm' }
     Media       = @{ directory = (Join-Path $root 'integrations\67js'); location = 'node_modules'; kind = 'npm' }
     Music       = @{ directory = (Join-Path $root 'integrations\librosa'); location = 'venv'; kind = 'python' }
+    Voice       = @{ directory = (Join-Path $root 'integrations\piper'); location = 'venv'; kind = 'voice' }
     Experiments = @{ directory = (Join-Path $root 'experiments\dual-engine-shot'); location = 'node_modules'; kind = 'npm' }
 }
 $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -23,6 +24,10 @@ $mediaConfig = $null
 try { $mediaConfig = Get-Content -LiteralPath $mediaConfigPath -Raw | ConvertFrom-Json }
 catch { Write-Host "[browser] cannot read $mediaConfigPath" }
 $musicPython = Join-Path $groups.Music.directory 'venv\Scripts\python.exe'
+$voicePython = Join-Path $groups.Voice.directory 'venv\Scripts\python.exe'
+$voiceScript = Join-Path $groups.Voice.directory 'voice.py'
+$voiceRequirements = Join-Path $groups.Voice.directory 'requirements.txt'
+$voiceManifest = Join-Path $groups.Voice.directory 'model.json'
 
 if (-not $Scope) {
     if ($Install) { $Scope = 'Core' } else { $Scope = 'All' }
@@ -31,6 +36,7 @@ $selected = switch ($Scope) {
     Core { 'Core' }
     Media { 'Media' }
     Music { 'Media'; 'Music' }
+    Voice { 'Voice' }
     Experiments { 'Core'; 'Media'; 'Experiments' }
     All { $groups.Keys }
 }
@@ -159,12 +165,58 @@ function Test-LinkedPath([string]$Path) {
     return $false
 }
 
+function Get-VoiceModelDirectory {
+    $voice = Get-Content -LiteralPath $voiceManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+    return Join-Path $groups.Voice.directory "models\$($voice.id)"
+}
+
+function Get-VoiceIssues([string]$Venv) {
+    $modelDirectory = Get-VoiceModelDirectory
+    if (Test-LinkedPath $modelDirectory) { "managed voice model must be local: $modelDirectory"; return }
+    $config = Join-Path $Venv 'pyvenv.cfg'
+    if (-not (Test-Path -LiteralPath $voicePython -PathType Leaf) -or -not (Test-Path -LiteralPath $config -PathType Leaf)) {
+        "missing isolated Python environment at $Venv"
+        return
+    }
+    if (-not (Select-String -LiteralPath $config -Pattern '^\s*include-system-site-packages\s*=\s*false\s*$' -Quiet)) {
+        "$Venv can import system site-packages"
+        return
+    }
+    $check = Invoke-Probe $voicePython @('-I', '-B', '-X', 'utf8', $voiceScript, 'check')
+    if (-not $check.ok) { $check.output; return }
+    Write-Host "[voice] $($check.output)"
+    $checked = Invoke-Probe $voicePython @('-I', '-B', '-m', 'pip', 'check')
+    if (-not $checked.ok) { $checked.output }
+}
+
+function Install-Voice([string]$Venv) {
+    if (-not $python) { throw 'Python 3.11 or newer must be available on PATH' }
+    if (Test-LinkedPath (Get-VoiceModelDirectory)) { throw 'the voice model directory is a junction or symlink' }
+    if (-not (Test-Path -LiteralPath $voicePython -PathType Leaf)) {
+        Invoke-Installer $python.Source @('-I', '-m', 'venv', $Venv)
+    }
+    Invoke-Installer $voicePython @('-I', '-m', 'pip', '--isolated', '--require-virtualenv', '--disable-pip-version-check', 'install', '--no-cache-dir', '-r', $voiceRequirements)
+    $ready = Invoke-Probe $voicePython @('-I', '-B', '-X', 'utf8', $voiceScript, 'check')
+    if ($ready.ok) { return }
+
+    $manifest = Get-Content -LiteralPath $voiceManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+    $archive = Join-Path $Venv ("piper-model-{0}.tar.bz2" -f [guid]::NewGuid().ToString('N'))
+    try {
+        Write-Host "[download] $($manifest.id)"
+        Invoke-WebRequest -Uri $manifest.archive -UseBasicParsing -TimeoutSec 180 -OutFile $archive
+        Invoke-Installer $voicePython @('-I', '-B', '-X', 'utf8', $voiceScript, 'install-model', $archive)
+    } finally {
+        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Get-GroupIssues([string]$Name, $Group, [string]$Location) {
     if ((Test-LinkedPath $Group.directory) -or (Test-LinkedPath $Location)) {
         "managed paths must be local directories, found a link at $($Group.directory) or $Location"
         return
     }
     if ($Group.kind -eq 'python') { Get-MusicIssues $Location; return }
+    if ($Group.kind -eq 'voice') { Get-VoiceIssues $Location; return }
     Get-NpmIssues $Group
     if (-not (Test-Path -LiteralPath $Location -PathType Container)) { return }
     if ($Name -eq 'Core') {
@@ -197,6 +249,7 @@ function Get-GroupIssues([string]$Name, $Group, [string]$Location) {
 
 function Install-Group([string]$Name, $Group, [string]$Location) {
     if ((Test-LinkedPath $Group.directory) -or (Test-LinkedPath $Location)) { throw 'a managed directory is a junction or symlink' }
+    if ($Group.kind -eq 'voice') { Install-Voice $Location; return }
     if ($Group.kind -eq 'python') {
         if (-not $python) { throw 'install Python and make python.exe available on PATH' }
         if (-not (Test-Path -LiteralPath $musicRequirements -PathType Leaf)) { throw "missing $musicRequirements" }
@@ -255,7 +308,7 @@ foreach ($name in @('NODE_PATH', 'PYTHONPATH', 'VIRTUAL_ENV', 'FFMPEG_BIN')) {
     $value = [Environment]::GetEnvironmentVariable($name)
     if ($value) { Write-Host "[environment] $name=$value" }
 }
-foreach ($relative in @('venv', '.venv', 'integrations\librosa\.venv', 'integrations\librosa\node_modules')) {
+foreach ($relative in @('venv', '.venv', 'integrations\librosa\.venv', 'integrations\librosa\node_modules', 'integrations\piper\.venv', 'integrations\piper\node_modules')) {
     $alternate = Join-Path $root $relative
     if (Test-Path -LiteralPath $alternate) { Write-Host "[outside managed paths] $alternate" }
 }

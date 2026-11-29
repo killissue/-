@@ -607,9 +607,29 @@ try {
     const faceName = "提供 Skill 接口的工具";
     await registryRecords.getByText("普通命令行工具验证", { exact: true }).waitFor();
     const faceCard = registryRecords.locator(".space-y-3 > div").filter({ has: page.getByText(faceName, { exact: true }) });
-    await faceCard.getByRole("button", { name: "编辑", exact: true }).click();
+    const edit = faceCard.getByRole("button", { name: "编辑", exact: true });
+    const editorHeading = registryRecords.getByRole("heading", { name: "编辑能力记录", exact: true });
     const registryName = registryRecords.getByRole("textbox", { name: "能力名称", exact: true });
+    for (const width of [1560, 390]) {
+      await page.setViewportSize({ width, height: 600 });
+      await edit.scrollIntoViewIfNeeded();
+      await edit.press("Enter");
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "编辑能力记录");
+      assert.ok(await editorHeading.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.top >= 0 && bounds.bottom <= innerHeight;
+      }));
+      assert.equal(await registryName.inputValue(), faceName);
+      await registryRecords.getByRole("button", { name: "取消", exact: true }).click();
+      await page.waitForFunction(() => document.activeElement?.textContent === "编辑");
+      assert.equal(await editorHeading.count(), 0);
+      assert.equal(await edit.evaluate((element) => element === document.activeElement), true);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await edit.click();
     await registryName.fill("普通能力的未保存草稿");
+    await edit.click();
+    assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
     await skills.click();
     assert.equal(await skills.getAttribute("aria-pressed"), "true");
     for (const name of ["独立 Skill 验证", "Skill 包验证"]) {
@@ -625,6 +645,11 @@ try {
     assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
     assert.equal(await registryRecords.getByRole("textbox", { name: "按关键词搜索能力" }).inputValue(), "");
     await registryRecords.getByText(faceName, { exact: true }).waitFor();
+    await registryName.fill(faceName);
+    await registryRecords.getByRole("textbox", { name: "能力版本", exact: true }).fill("v2");
+    await registryRecords.getByRole("button", { name: "保存能力记录", exact: true }).click();
+    await faceCard.getByText("verify-cap-face · v2", { exact: true }).waitFor();
+    assert.equal((await call("listCapabilities", { query: "verify-cap-face" })).capabilities[0].version, "v2");
     await skills.click();
     assert.equal(await search.inputValue(), "verify-cap-face");
     await search.clear();
