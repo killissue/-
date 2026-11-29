@@ -7,7 +7,7 @@
     "build": "vite build",
     "start": "bun runtime/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "bun test tests"
+    "test": "bun test ./tests"
   },
   "dependencies": {
     "@react-three/fiber": "9.8.2",

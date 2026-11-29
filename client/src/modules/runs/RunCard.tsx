@@ -18,7 +18,7 @@ const controlSections = [
 ] as const;
 
 export function RunCard({ run, onTool, visible = true, actionHost }: {
-  run: Run; onTool?: (tool: StudioTool, projectId: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
+  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
 }) {
   const invalidate = useInvalidate();
   const controlDialog = useRef<HTMLDialogElement>(null);
@@ -100,7 +100,7 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
     outputs.some((o) => o.label.trim() && o.ref.trim()) &&
     outputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
   useEffect(() => { if (!visible) controlDialog.current?.close(); }, [visible]);
-  const review = <ReviewWorkspace run={run} visible={visible} onTool={onTool ? tool => onTool(tool, run.project_id) : undefined} actionHost={actionHost}
+  const review = <ReviewWorkspace run={run} visible={visible} onTool={onTool ? (tool, initialFrame) => onTool(tool, run.project_id, initialFrame) : undefined} actionHost={actionHost}
     onExecutionControls={() => {
       setControlsLoaded(true);
       controlDialog.current?.showModal();

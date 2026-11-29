@@ -6,7 +6,8 @@ import { z, defineAction, type Ctx } from "../../runtime/actions";
 import { blankDesign, designOperationSchema, designStateSchema, designViewSchema, designId, featureMap, propertyKey, mediaRef, type DesignState } from "../../shared/design-space";
 import { activeRules, applyDesignOperation, designBasis, designHash, designIndex, designProjection, newSegment, optionFor } from "./design-rules";
 import * as schema from "./schema";
-import { scriptParagraphs } from "../../shared/script-paragraphs";
+import { scriptParagraphs, scriptParagraphSource, type ScriptParagraph } from "../../shared/script-paragraphs";
+import { diffScriptParagraphs } from "../../shared/script-paragraph-changes";
 import { normalizeScript } from "../../shared/text-review";
 import type { MotionReference } from "../../shared/motion-reference";
 import { motionFps } from "../../shared/motion-reference";
@@ -28,9 +29,24 @@ function markMissingSources(state: DesignState, sources: SourceVersions) {
   }
 }
 
-async function readLatest(ctx: Ctx, projectId: number) {
+export async function readDesignLatest(ctx: Ctx, projectId: number) {
   const [row] = await db(ctx).select().from(schema.designRevisions).where(eq(schema.designRevisions.projectId, projectId)).orderBy(desc(schema.designRevisions.revision)).limit(1);
   return { revision: row?.revision ?? 0, state: row ? designStateSchema.parse(JSON.parse(row.stateJson)) : blankDesign() };
+}
+
+export function appliedScriptParagraphs(state: DesignState, projectId: number, version: number, paragraphs: readonly ScriptParagraph[]) {
+  const byRange = new Map(paragraphs.map(paragraph => {
+    const { start, end } = scriptParagraphSource(paragraph);
+    return [`${start}:${end}`, paragraph] as const;
+  }));
+  const applied = new Set<number>();
+  for (const part of state.segments) {
+    const source = part.source;
+    if (source.kind !== "script" || source.ref !== `script:${projectId}` || source.revision !== String(version)) continue;
+    const paragraph = byRange.get(`${source.start}:${source.end}`);
+    if (paragraph && normalizeScript(part.text).trim() === normalizeScript(paragraph.text).trim()) applied.add(paragraph.start);
+  }
+  return applied;
 }
 
 export async function readDesignSketch(ctx: Ctx, projectId: number, sketchId: string, revision: number) {
@@ -84,7 +100,7 @@ function musicSummary(reference:MusicReference,fps:number) {
 }
 
 export async function readDesignContracts(ctx: Ctx, project: number) {
-  const { state, revision } = await readLatest(ctx, project);
+  const { state, revision } = await readDesignLatest(ctx, project);
   if (!state.segments.some(part => part.confirmation)) return [];
   const current = view(project, revision, state, await readSources(ctx, project));
   return current.statuses.flatMap(status => {
@@ -108,45 +124,52 @@ export const designActions = {
   }),
   getDesignScriptComparison: defineAction({
     description: "按段落对照设计空间保留的文案与最新项目文案。定位不唯一时返回供用户选择的段落。",
-    request: getProjectArgs.extend({segment_id:designId, selected:z.object({version:projectId,start:z.number().int().nonnegative()}).optional()}),
-    response: z.object({old_version:z.number(),version:z.number(),design_text:z.string(),old_excerpt:z.string().nullable(),
+    request: getProjectArgs.extend({segment_id:designId.optional(), selected:z.object({version:projectId,start:z.number().int().nonnegative()}).optional()}),
+    response: z.object({old_version:z.number().nullable(),version:z.number(),design_text:z.string(),old_excerpt:z.string().nullable(),
       choices:z.array(z.object({start:z.number(),title:z.string()})),
       paragraph:z.object({start:z.number(),text:z.string(),can_adopt:z.boolean()}).nullable(),suggested:z.boolean()}),
     async handler(ctx,args) {
-      const {state}=await readLatest(ctx,args.project_id);
+      const {state}=await readDesignLatest(ctx,args.project_id);
       const segment=state.segments.find(part=>part.id===args.segment_id);
-      if (!segment || segment.source.kind !== "script") throw new Error("此段落没有项目文案来源");
+      if (args.segment_id && segment?.source.kind !== "script") throw new Error("此段落没有项目文案来源");
       const versionTable=schema.projectVersions;
-      const old_version=Number(segment.source.revision);
+      const old_version=segment ? Number(segment.source.revision) : null;
       const [current,old]=await Promise.all([
         db(ctx).select().from(versionTable).where(eq(versionTable.projectId,args.project_id)).orderBy(desc(versionTable.versionNo)).limit(1).get(),
-        db(ctx).select().from(versionTable).where(and(eq(versionTable.projectId,args.project_id),eq(versionTable.versionNo,old_version))).get(),
+        old_version === null ? undefined : db(ctx).select().from(versionTable).where(and(eq(versionTable.projectId,args.project_id),eq(versionTable.versionNo,old_version))).get(),
       ]);
       if (!current) throw new Error("项目没有已保存的文案");
       if (args.selected && args.selected.version!==current.versionNo) throw new Error("文案已有新版本，请重新对照");
-      const choices=scriptParagraphs(current.script);
-      const oldExcerpt=old ? old.script.slice(segment.source.start,segment.source.end).trim() : null;
-      const comparable=(source:string)=>normalizeScript(source).trim();
-      const uniqueMatch=(paragraph:string|undefined)=>{
-        if (!paragraph) return -1;
-        const matches=choices.flatMap((part,index)=>comparable(part.text)===comparable(paragraph) ? [index] : []);
-        return matches.length===1 ? matches[0]! : -1;
-      };
-      let inferred=uniqueMatch(oldExcerpt ?? undefined);
-      if (inferred<0 && old) {
+      const paragraphs=scriptParagraphs(current.script);
+      const applied=appliedScriptParagraphs(state,args.project_id,current.versionNo,paragraphs);
+      const choices=segment ? paragraphs : paragraphs.filter(part=>!applied.has(part.start));
+      const oldExcerpt=old && segment ? old.script.slice(segment.source.start,segment.source.end).trim() : null;
+      let inferred: ScriptParagraph | undefined;
+      if (!args.selected && old && segment) {
         const earlier=scriptParagraphs(old.script);
-        const index=earlier.findIndex(part=>part.start<=segment.source.start && part.end>=segment.source.end && comparable(part.text)===comparable(oldExcerpt??""));
-        if (index>=0) {
-          const left=index===0 ? -1 : uniqueMatch(earlier[index-1]?.text);
-          const right=index===earlier.length-1 ? choices.length : uniqueMatch(earlier[index+1]?.text);
-          if ((left>=0 || index===0) && right===left+2) inferred=left+1;
+        const oldPart=earlier.find(part=>{
+          const range=scriptParagraphSource(part);
+          return range.start===segment.source.start && range.end===segment.source.end;
+        });
+        if (oldPart) {
+          const exact=paragraphs.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim());
+          const oldCopies=earlier.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim()).length;
+          if (exact.length===1 && oldCopies===1) inferred=exact[0];
+          else {
+            const rewrite=diffScriptParagraphs(earlier,paragraphs).find(mark=>mark.source?.start===oldPart.start);
+            if (rewrite) inferred=paragraphs.find(part=>part.start===rewrite.start);
+          }
         }
       }
-      const chosen=args.selected ? choices.find(part=>part.start===args.selected!.start) : choices[inferred];
-      if (args.selected && !chosen) throw new Error("所选段落不在当前文案中");
-      return {old_version,version:current.versionNo,design_text:segment.text,old_excerpt:oldExcerpt,
+      const chosen=args.selected ? choices.find(part=>part.start===args.selected!.start) : inferred;
+      if (args.selected && !chosen) throw new Error("所选段落不在可采用的文案中");
+      const range=chosen && scriptParagraphSource(chosen);
+      const alreadyUsed=!!(segment && chosen && range && old_version===current.versionNo &&
+        range.start===segment.source.start && range.end===segment.source.end &&
+        normalizeScript(segment.text).trim()===normalizeScript(chosen.text).trim());
+      return {old_version,version:current.versionNo,design_text:segment?.text ?? "",old_excerpt:oldExcerpt,
         choices:choices.map(({start,title},index)=>({start,title:`${index+1}. ${title}`})),
-        paragraph:chosen ? {start:chosen.start,text:chosen.text.trim(),can_adopt:chosen.text.trim().length<=15000 && old_version!==current.versionNo} : null,
+        paragraph:chosen ? {start:chosen.start,text:chosen.text.trim(),can_adopt:chosen.text.trim().length<=15000 && !alreadyUsed} : null,
         suggested:!!chosen&&!args.selected};
     },
   }),
@@ -155,7 +178,7 @@ export const designActions = {
     description: "读取项目的连续设计空间、依赖指纹、状态灯、场景和候选。",
     request: getProjectArgs, response: designViewSchema,
     async handler(ctx, args) {
-      const [latest, sources] = await Promise.all([readLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
+      const [latest, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
       return view(args.project_id, latest.revision, latest.state, sources);
     },
   }),
@@ -183,7 +206,7 @@ export const designActions = {
       const database = db(ctx);
       const [project] = await database.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, args.project_id));
       if (!project) throw new Error("项目不存在");
-      const [loaded, sources] = await Promise.all([readLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
+      const [loaded, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
       const { operation: op, actor } = args;
       if (loaded.revision !== args.expected_revision) throw new Error("设计空间已有新修订，请刷新后再提交");
       let state = loaded.state;
@@ -196,12 +219,11 @@ export const designActions = {
           return newSegment(scene.title, content, scene.id, { kind: "scene", ref: `scene:${scene.id}`, revision: scene.updatedAt.toISOString(), start: 0, end: content.length });
         });
         else if (sources.version) {
-          const script = sources.version.script;
-          const blocks = script.matchAll(/\S[\s\S]*?(?=\n[\t \r]*\n|$)/g);
-          state.segments = Array.from(blocks, (match, index) => {
-            const text = match[0].trim();
-            return newSegment(`文案第 ${index + 1} 段`, text, null, { kind: "script", ref: `script:${args.project_id}`, revision: String(sources.version!.versionNo), start: match.index, end: match.index + text.length });
-          });
+          const version = sources.version;
+          state.segments = scriptParagraphs(version.script).map((paragraph, index) =>
+            newSegment(`文案第 ${index + 1} 段`, paragraph.text.trim(), null, {
+              kind: "script", ref: `script:${args.project_id}`, revision: String(version.versionNo), ...scriptParagraphSource(paragraph),
+            }));
         }
         if (!state.segments.length) throw new Error("所选来源暂无可导入段落");
         result.touched = state.segments.map(segment => segment.id);
@@ -222,15 +244,24 @@ export const designActions = {
       } else if (op.kind === "adopt_script_paragraph") {
         if (actor !== "user") throw new Error("采用新版文案段落需要用户确认");
         const part=state.segments.find(item=>item.id===op.segment_id);
-        if (!part || part.source.kind!=="script") throw new Error("此段落没有项目文案来源");
+        if (op.segment_id && part?.source.kind!=="script") throw new Error("此段落没有项目文案来源");
         if (sources.version?.versionNo!==op.version) throw new Error("文案已有新版本，请重新对照");
-        const paragraph=scriptParagraphs(sources.version.script).find(item=>item.start===op.start);
+        const paragraphs=scriptParagraphs(sources.version.script);
+        const paragraph=paragraphs.find(item=>item.start===op.start);
         if (!paragraph) throw new Error("所选段落不在当前文案中");
-        part.text=paragraph.text.trim();
-        if (part.text.length>15000) throw new Error("该段正文超过 15000 字符，请先在项目文案中分段");
-        const start=paragraph.start+paragraph.text.length-paragraph.text.trimStart().length;
-        part.source={...part.source,revision:String(op.version),start,end:start+part.text.length};
-        result.touched=[part.id];
+        const text=paragraph.text.trim();
+        if (text.length>15000) throw new Error("该段正文超过 15000 字符，请先在项目文案中分段");
+        const source={kind:"script" as const,ref:`script:${args.project_id}`,revision:String(op.version),...scriptParagraphSource(paragraph)};
+        if (part) {
+          part.text=text;
+          part.source=source;
+          result.touched=[part.id];
+        } else {
+          if (appliedScriptParagraphs(state,args.project_id,op.version,paragraphs).has(paragraph.start)) throw new Error("该文案段落已采用，请重新选择");
+          const added=newSegment(paragraph.title,text,null,source);
+          state.segments.push(added);
+          result.touched=[added.id];
+        }
       } else if (op.kind === "effect_tuning") {
         const part=state.segments.find(item=>item.id===op.segment_id);
         const tuning=op.tuning;
@@ -333,7 +364,7 @@ export const designActions = {
     response: z.object({ fingerprint: z.string(), json: z.string(),
       reusable: z.array(z.object({ id: designId, revision: z.number(), title: z.string() })) }),
     async handler(ctx, args) {
-      const [{ state, revision }, sources] = await Promise.all([readLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
+      const [{ state, revision }, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
       markMissingSources(state, sources);
       const index = designIndex(state);
       const target = index.segments.get(args.segment_id);

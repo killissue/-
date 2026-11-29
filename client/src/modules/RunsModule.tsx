@@ -16,7 +16,7 @@ export function RunsModule({
   focus, embedded = false, onTool, runId, onSelectRun, visible = true, actionHost,
 }: {
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
-  onTool?: (tool: StudioTool, projectId?: number) => void;
+  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number) => void;
   actionHost?: HTMLElement | null;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;
 }) {

@@ -472,7 +472,7 @@ try {
     await canvas.getByRole("button", { name: "保存草图", exact: true }).click();
     await canvas.getByText("草图已保存", { exact: true }).waitFor();
     const design = await call("getDesignSpace", { project_id: projectId });
-    assert.equal(design.state.sketches[0].sketch.keyframes[0].shapes[0].kind, "ellipse");
+    assert.equal(design.state.sketches[0].sketch.keyframes.find(keyframe => keyframe.frame === anchorFrame)?.shapes[0]?.kind, "ellipse");
     await options.click();
     await dialog.getByRole("button", { name: "下一段", exact: true }).click();
     const section = dialog.locator(".cds-stage").getByRole("heading", { name: "落款", exact: true });
@@ -806,6 +806,53 @@ try {
       }));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     }
+  });
+
+  await step("文案段落两处颜色独立，逐段采用后即时更新", async () => {
+    const old = "青蛙落到第三片荷叶，水面沿着荷叶边缘泛起一圈浅浅的波纹。";
+    const rewritten = "青蛙落到第三片荷叶，水面沿着荷叶边缘晕开一圈淡淡的墨色。";
+    const kept = "镜头保持原来的高度。";
+    const added = "远处飞过一只鸟。";
+    const { id } = await call("createProject", { name: "文案段落标记", goal: "", script: [old, kept].join("\n\n") });
+    const project_id = id;
+    const { version } = await call("getProjectTextReview", { project_id });
+    await call("applyDesignSpace", { project_id, expected_revision: 0, operation: { kind: "initialize", from: "script" } });
+    await call("saveVersion", { project_id, expected_version_id: version.id, script: [kept, rewritten, added].join("\n\n"), change_reason: "局部改写" });
+    await page.goto(`${base}/?module=projects&project=${id}`, { waitUntil: "domcontentloaded" });
+    const reader = page.getByRole("article", { name: "读稿正文", exact: true });
+    const rewrittenRow = reader.locator('[data-change="rewrite"]').filter({ hasText: rewritten });
+    const addedRow = reader.locator('[data-change="new"]').filter({ hasText: added });
+    await rewrittenRow.waitFor();
+    await addedRow.waitFor();
+    assert.equal(await reader.locator(".text-editor-paragraph").filter({ hasText: kept }).getAttribute("data-change"), null);
+    const colors = row => row.evaluate(element => [
+      getComputedStyle(element, "::before").borderInlineStartColor,
+      getComputedStyle(element, "::after").backgroundColor,
+    ]);
+    const before = await colors(rewrittenRow);
+    const originalAddedColor = await colors(addedRow);
+    assert.notEqual(before[0], originalAddedColor[0]);
+    assert.equal(before[1], originalAddedColor[1]);
+    assert.doesNotMatch(await reader.innerText(), /待应用|已应用|\+!|~!/);
+
+    await page.getByRole("button", { name: "设计画布", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
+    await dialog.getByRole("button", { name: "方案与规则", exact: true }).click();
+    await dialog.locator("summary").filter({ hasText: "对照最新项目文案" }).click();
+    await dialog.getByRole("button", { name: "采用这一段作为设计正文", exact: true }).click();
+    const insertionSummary = dialog.locator("summary").filter({ hasText: "从最新文案采用新段落" });
+    await insertionSummary.click();
+    const insertion = insertionSummary.locator("..");
+    await insertion.getByRole("combobox", { name: /文案 v2 的段落/ }).selectOption(String([kept, rewritten, added].join("\n\n").indexOf(added)));
+    await insertion.getByRole("button", { name: "采用这一段为新段落", exact: true }).click();
+    await waitFor(async () => (await call("getProjectTextReview", { project_id })).paragraph_marks.map(mark => mark.mark).join(" ") === "~= +=", "两段均已采用");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await waitFor(async () => await rewrittenRow.getAttribute("data-apply") === "applied" && await addedRow.getAttribute("data-apply") === "applied", "颜色刷新");
+    const after = await colors(rewrittenRow);
+    assert.equal(after[0], before[0]);
+    assert.notEqual(after[1], before[1]);
+    assert.deepEqual(await colors(addedRow), [originalAddedColor[0], after[1]]);
   });
 
   if (problems.length) throw new Error(problems.join("\n"));

@@ -36,6 +36,10 @@
   --warning-surface: #f3e6d1;
   --info: #365d7b;
   --info-surface: #e2eaf1;
+  --mark-new: #12786a;
+  --mark-rewrite: #9a6316;
+  --mark-pending: #6d3fa0;
+  --mark-applied: #6b7280;
   --ceramic-rim: #fffdf7;
   --ceramic-edge: #7e8a7e;
   --ceramic-recess: #d7d4ca;
@@ -70,6 +74,10 @@
     --warning-surface: #4a392e;
     --info: #c0d9ed;
     --info-surface: #2d465c;
+    --mark-new: #5fd6c2;
+    --mark-rewrite: #e8b65a;
+    --mark-pending: #c9a3f0;
+    --mark-applied: #9aa4b2;
     --ceramic-rim: #344550;
     --ceramic-edge: #748a9a;
     --ceramic-recess: #17212a;
@@ -94,6 +102,10 @@
   --warning-surface: #4a392e;
   --info: #c0d9ed;
   --info-surface: #2d465c;
+  --mark-new: #5fd6c2;
+  --mark-rewrite: #e8b65a;
+  --mark-pending: #c9a3f0;
+  --mark-applied: #9aa4b2;
   --ceramic-rim: #344550;
   --ceramic-edge: #748a9a;
   --ceramic-recess: #17212a;
@@ -131,6 +143,10 @@
   --warning-surface: #f0dba0;
   --info: #3b5570;
   --info-surface: #dfe6ec;
+  --mark-new: #12786a;
+  --mark-rewrite: #9a6316;
+  --mark-pending: #6d3fa0;
+  --mark-applied: #6b7280;
   --ceramic-rim: #fffaea;
   --ceramic-edge: #a87d3f;
   --ceramic-recess: #d6b974;
@@ -143,6 +159,10 @@
     --warning-surface: #3d2a0c;
     --info: #b9cfe3;
     --info-surface: #263844;
+    --mark-new: #5fd6c2;
+    --mark-rewrite: #e8b65a;
+    --mark-pending: #c9a3f0;
+    --mark-applied: #9aa4b2;
     --ceramic-rim: #3d2a14;
     --ceramic-edge: #a87d3f;
     --ceramic-recess: #0c0804;
@@ -155,6 +175,10 @@
   --warning-surface: #3d2a0c;
   --info: #b9cfe3;
   --info-surface: #263844;
+  --mark-new: #5fd6c2;
+  --mark-rewrite: #e8b65a;
+  --mark-pending: #c9a3f0;
+  --mark-applied: #9aa4b2;
   --ceramic-rim: #3d2a14;
   --ceramic-edge: #a87d3f;
   --ceramic-recess: #0c0804;

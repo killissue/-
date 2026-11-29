@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { normalizeScript, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
+import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
 import { api, requestTextAssist, type ApiResponse } from "./api";
 import { scriptChanges } from "./script-layout";
 import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
@@ -344,6 +344,14 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     }
     return byParagraph;
   },[changed,panel.data,versionId,paragraphs]);
+  // 文案段落变更与应用状态（界面只用颜色提示，不显示特征符）：只在查看已保存的当前版本时生效，
+  // 本地编辑草稿期间段落边界可能和已保存版本不一致，不强行套用标记。
+  const scriptMarks = useMemo(() => {
+    const byParagraph = new Map<number, ParagraphMark["mark"]>();
+    if (changed || panel.data?.version?.id !== versionId) return byParagraph;
+    for (const { start, mark } of panel.data?.paragraph_marks ?? []) byParagraph.set(start, mark);
+    return byParagraph;
+  },[changed,panel.data,versionId]);
   const visibleNotes = noteScope && !changed ? notes.filter(note => note.location.start !== null && note.location.end !== null &&
     note.location.start < noteScope.end && note.location.end > noteScope.start) : notes;
   const startNote = () => {
@@ -544,8 +552,13 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
           <article className="text-editor-manuscript" ref={manuscript} aria-label="读稿正文">
             {visible.map((part) => {
               const count = marks.get(part.start) ?? 0;
+              const scriptMark = scriptMarks.get(part.start);
+              const change = scriptMark && (scriptMark[0] === "+" ? "new" : "rewrite");
+              const application = scriptMark && (scriptMark[1] === "!" ? "pending" : "applied");
               const editing = localEdit && part.start===localEdit.start;
               return <section className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
+                data-change={change} data-apply={application}
+                aria-description={scriptMark ? `${change === "new" ? "新增" : "改写"}，${application === "pending" ? "待应用" : "已应用"}` : undefined}
                 key={part.start} tabIndex={-1}>
                 {editing ? <div className="text-editor-part-edit">
                   {editBody}<div className="text-editor-row">

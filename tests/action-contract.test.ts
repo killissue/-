@@ -1,7 +1,7 @@
 // 动作契约快照：拆分 server/src/actions.ts 期间锁定对外接口。
 // 比较动作名单，以及每个动作的描述、请求 JSON Schema、响应 JSON Schema 的哈希。
 // 首次运行（快照不存在）时生成 tests/fixtures/action-contract.json。
-// 有意改动接口后，用 UPDATE_ACTION_CONTRACT=1 bun test tests/action-contract.test.ts 更新快照。
+// 有意改动接口后，用 UPDATE_ACTION_CONTRACT=1 bun test ./tests/action-contract.test.ts 更新快照。
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

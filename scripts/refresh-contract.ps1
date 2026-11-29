@@ -17,29 +17,55 @@ function Fail($m) { Clear-TestTemp; Write-Host "FAILED: $m" -ForegroundColor Red
 $bun = Join-Path $root 'node_modules\bun\bin\bun.exe'
 if (-not (Test-Path $bun)) { Fail 'node_modules\bun\bin\bun.exe not found; run npm ci first' }
 
+$fixtures = Join-Path $root 'tests\fixtures'
+$originalFixtures = @{}
+try {
+  foreach ($name in 'action-order.json', 'action-contract-additions.json', 'action-contract.json') {
+    $path = Join-Path $fixtures $name
+    $originalFixtures[$path] = $null
+    if (Test-Path -LiteralPath $path) {
+      $originalFixtures[$path] = [System.IO.File]::ReadAllBytes($path)
+    }
+  }
+} catch { Fail "could not save the original fixtures: $_" }
+
+function Restore-Fixtures {
+  try {
+    foreach ($path in $originalFixtures.Keys) {
+      if ($null -ne $originalFixtures[$path]) {
+        [System.IO.File]::WriteAllBytes($path, $originalFixtures[$path])
+      } elseif (Test-Path -LiteralPath $path) {
+        Remove-Item -LiteralPath $path -ErrorAction Stop
+      }
+    }
+  } catch { Fail "could not restore the original fixtures: $_" }
+}
+
 Write-Host '===== [1/4] Dump action order =====' -ForegroundColor Cyan
 & $bun 'scripts/dump-action-order.ts' | Out-Host
-if ($LASTEXITCODE -ne 0) { Fail 'could not load the action table' }
+if ($LASTEXITCODE -ne 0) { Restore-Fixtures; Fail 'could not load the action table; original fixtures restored' }
 
 Write-Host '===== [2/4] Clear approved additions =====' -ForegroundColor Cyan
-$additions = Join-Path $root 'tests\fixtures\action-contract-additions.json'
+$additions = Join-Path $fixtures 'action-contract-additions.json'
 $note = 'approved: actions approved by the user but not yet in action-contract.json (in Actions order); changed: existing actions whose interface change was approved. Both are cleared after regenerating the snapshot.'
 $content = '{' + "`n" + '  "note": "' + $note + '",' + "`n" + '  "approved": [],' + "`n" + '  "changed": []' + "`n" + '}' + "`n"
-[System.IO.File]::WriteAllText($additions, $content, (New-Object System.Text.UTF8Encoding($false)))
+try {
+  [System.IO.File]::WriteAllText($additions, $content, (New-Object System.Text.UTF8Encoding($false)))
+} catch { Restore-Fixtures; Fail "could not clear approved additions; original fixtures restored: $_" }
 
 Write-Host '===== [3/4] Regenerate contract snapshot =====' -ForegroundColor Cyan
 $env:UPDATE_ACTION_CONTRACT = '1'
-& $bun test 'tests/action-contract.test.ts' | Out-Host
+& $bun test './tests/action-contract.test.ts' | Out-Host
 $code = $LASTEXITCODE
 Remove-Item Env:UPDATE_ACTION_CONTRACT -ErrorAction SilentlyContinue
-if ($code -ne 0) { git checkout -- tests/fixtures; Fail 'snapshot regeneration failed; fixtures restored' }
-$snapshot = Get-Content (Join-Path $root 'tests\fixtures\action-contract.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($code -ne 0) { Restore-Fixtures; Fail 'snapshot regeneration failed; original fixtures restored' }
+$snapshot = Get-Content (Join-Path $fixtures 'action-contract.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 Write-Host ("action-contract.json: {0} actions" -f $snapshot.count)
 git diff --stat -- tests/fixtures | Out-Host
 
 Write-Host '===== [4/4] Verify, commit and push =====' -ForegroundColor Cyan
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'verify-and-commit.ps1') -Label 'contract-refresh' -Message ("test: accept current interface as baseline - regenerate action contract and order snapshots ({0} actions), clear approved additions" -f $snapshot.count) | Out-Host
-if ($LASTEXITCODE -ne 0) { git checkout -- tests/fixtures; Fail 'verification failed; fixtures restored, nothing committed' }
+if ($LASTEXITCODE -ne 0) { Restore-Fixtures; Fail 'verification failed; original fixtures restored, nothing committed' }
 Clear-TestTemp
 git push
 if ($LASTEXITCODE -ne 0) { Fail 'push failed; the commit is saved locally, run git push later' }

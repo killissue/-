@@ -143,30 +143,30 @@ function Rules({ view, segment, save }: { view: DesignView; segment?: Segment; s
   </aside>;
 }
 
-function ScriptSourceComparison({projectId,part,save,pending}: {projectId:number;part:Segment;pending:boolean;save:(op:DesignOperation,success?:()=>void)=>void}) {
+function ScriptSourceComparison({projectId,part,save,pending}: {projectId:number;part?:Segment;pending:boolean;save:(op:DesignOperation,success?:()=>void)=>void}) {
   const [open,setOpen]=useState(false);
   const [selected,setSelected]=useState<{version:number;start:number}>();
-  const query=useQuery({queryKey:["design-script-comparison",projectId,part.id,part.source.revision,selected],enabled:open,
-    queryFn:()=>api.getDesignScriptComparison({project_id:projectId,segment_id:part.id,selected})});
+  const query=useQuery({queryKey:["design-script-comparison",projectId,part?.id,part?.source.revision,selected],enabled:open,
+    queryFn:()=>api.getDesignScriptComparison({project_id:projectId,segment_id:part?.id,selected})});
   const comparison=query.data;
   return <details className="cds-fold" onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>对照最新项目文案 · 当前引用 v{part.source.revision}</summary>
+    <summary>{part ? `对照最新项目文案 · 当前引用 v${part.source.revision}` : "从最新文案采用新段落"}</summary>
     {open && query.isError ? <div className="cds-actions"><p role="alert">{query.error.message}</p>
       <button type="button" className="app-button" onClick={()=>selected ? setSelected(undefined) : void query.refetch()}>重新读取文案</button></div>
       : open && !comparison ? <p role="status">正在读取项目文案…</p> : null}
-    {comparison && !query.isError ? <div className="cds-form">
+    {open && comparison && !query.isError ? <div className="cds-form">
       <label>文案 v{comparison.version} 的段落<select value={comparison.paragraph?.start ?? ""} onChange={event=>{
         setSelected(event.target.value === "" ? undefined : {version:comparison.version,start:Number(event.target.value)});
-      }}><option value="">选择新版对应段落</option>{comparison.choices.map(item=><option key={item.start} value={item.start}>{item.title}</option>)}</select></label>
-      {comparison.suggested ? <p className="cds-muted">已按原文或相邻段落推荐一段，可切换核对。</p> : null}
-      <div className="cds-script-compare">
+      }}><option value="">{part ? "选择新版对应段落" : "选择要采用的段落"}</option>{comparison.choices.map(item=><option key={item.start} value={item.start}>{item.title}</option>)}</select></label>
+      {comparison.suggested ? <p className="cds-muted">已匹配一段，可切换核对。</p> : null}
+      {part ? <div className="cds-script-compare">
         <section><h4>设计空间当前正文 · 来源 v{comparison.old_version}</h4><blockquote>{comparison.design_text}</blockquote>
           {comparison.old_excerpt && comparison.old_excerpt!==comparison.design_text ? <details><summary>查看原版本的摘录</summary><blockquote>{comparison.old_excerpt}</blockquote></details> : null}</section>
         <section><h4>项目文案 v{comparison.version}</h4><blockquote>{comparison.paragraph?.text ?? "请选择要对照的段落。"}</blockquote></section>
-      </div>
+      </div> : <blockquote>{comparison.paragraph?.text ?? (comparison.choices.length ? "请选择一个文案段落。" : "最新文案没有可加入的段落。")}</blockquote>}
       {comparison.paragraph?.can_adopt ? <button type="button" className="app-button" disabled={pending||query.isFetching} onClick={()=>{
-        save({kind:"adopt_script_paragraph",segment_id:part.id,version:comparison.version,start:comparison.paragraph!.start},()=>setSelected(undefined));
-      }}>采用这一段作为设计正文</button> : comparison.version===comparison.old_version ? <p className="cds-muted">此段已引用最新文案版本。</p> : null}
+        save({kind:"adopt_script_paragraph",segment_id:part?.id,version:comparison.version,start:comparison.paragraph!.start},()=>setSelected(undefined));
+      }}>{part ? "采用这一段作为设计正文" : "采用这一段为新段落"}</button> : comparison.version===comparison.old_version ? <p className="cds-muted">此段已引用最新文案版本。</p> : null}
     </div> : null}
   </details>;
 }
@@ -278,7 +278,7 @@ function CandidatePanel({ segment, save, pending }: { segment: Segment; save: (o
   </>;
 }
 
-function ProjectSketches({ view, save }: {view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>}) {
+function ProjectSketches({ view, save, initialFrame }: {view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>;initialFrame?:number}) {
   const projectId = view.project_id;
   const drafts = view.state.sketches ?? [];
   const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID());
@@ -293,7 +293,7 @@ function ProjectSketches({ view, save }: {view:DesignView;save:(operation:Design
       </select></label>
       <button type="button" className="app-button" disabled={!current} onClick={()=>setSketchId(crypto.randomUUID())}>新建草图</button>
     </div>
-    <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments}
+    <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments} initialFrame={initialFrame}
       save={async (doc,base)=>{
         if (JSON.stringify(base)!==JSON.stringify(current?.sketch)) throw new Error("草图有新版本，请核对已保存的版本");
         const parsed=sketchDocumentSchema.parse(doc);
@@ -317,7 +317,7 @@ function ProjectSketches({ view, save }: {view:DesignView;save:(operation:Design
   </section>;
 }
 
-function DesignProject({ projectId, startInSketch }: { projectId:number; startInSketch?:boolean }) {
+function DesignProject({ projectId, startInSketch, initialFrame }: { projectId:number; startInSketch?:boolean; initialFrame?:number }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
@@ -347,7 +347,13 @@ function DesignProject({ projectId, startInSketch }: { projectId:number; startIn
     return () => { cancelAnimationFrame(frame); target.removeEventListener("scroll",saveScroll); };
   },[projectId,ready,mode]);
   const run = useMutation({ mutationFn:(operation:DesignOperation)=>api.applyDesignSpace({ project_id:projectId,expected_revision:view!.revision,operation }),
-    onSuccess:data=>{client.setQueryData(["design-space",projectId],data);void client.invalidateQueries({queryKey:["design-revisions",projectId]}); setNotice(`已保存修订 ${data.revision}`);},
+    onSuccess:data=>{
+      client.setQueryData(["design-space",projectId],data);
+      setNotice(`已保存修订 ${data.revision}`);
+      void client.invalidateQueries({queryKey:["design-revisions",projectId]});
+      void client.invalidateQueries({queryKey:["text-review",projectId]});
+      void client.invalidateQueries({queryKey:["design-script-comparison",projectId]});
+    },
     onError:error=>{ if (String(error).includes("已有新修订")) void query.refetch(); },
   });
   const fetchContext = useMutation({ mutationFn:(segmentId:string)=>api.getDesignCandidateContext({ project_id:projectId,segment_id:segmentId,neighbors:true }), onSuccess:data=>setContext(data.json) });
@@ -383,7 +389,7 @@ function DesignProject({ projectId, startInSketch }: { projectId:number; startIn
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
     {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId}/></Suspense>
-      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync}/>:<><div className="cds-layout">
+      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame}/>:<><div className="cds-layout">
       <Rules view={view} segment={current} save={save} />
       <section className="cds-stage" aria-label="逐段设计" tabIndex={-1}>
         {!current && !view.state.archived.length ? <div className="cds-empty"><h3>导入段落</h3><p>用现有场景或最新文案作为设计起点。</p><div className="cds-actions"><button type="button" className="app-button is-primary" disabled={!view.scenes.length} onClick={()=>save({kind:"initialize",from:"scenes"})}>导入项目场景</button><button type="button" className="app-button" onClick={()=>save({kind:"initialize",from:"script"})}>导入最新文案</button></div></div> : null}
@@ -412,6 +418,7 @@ function DesignProject({ projectId, startInSketch }: { projectId:number; startIn
           <CandidateEditor key={`candidate-${current.id}`} project={projectId} segment={current} save={save} />
           <SegmentEditor key={`edit-${current.id}`} view={view} part={current} position={position} save={save}/>
         </> : null}
+        <ScriptSourceComparison projectId={projectId} save={save} pending={run.isPending}/>
         <details className="cds-fold"><summary>新增段落</summary><form className="cds-form" onSubmit={event=>{event.preventDefault();save({kind:"append",title:appendDraft.title,text:appendDraft.text,scene_id:Number(appendDraft.scene)||null},()=>setAppendDraft({title:"",text:"",scene:""}));}}>
           <label>新段名称<input required maxLength={120} value={appendDraft.title} onChange={e=>setAppendDraft({...appendDraft,title:e.target.value})} /></label><label>新段原文<textarea required rows={3} value={appendDraft.text} onChange={e=>setAppendDraft({...appendDraft,text:e.target.value})} /></label>
           <label>分组场景<select value={appendDraft.scene} onChange={e=>setAppendDraft({...appendDraft,scene:e.target.value})}><option value="">文案</option>{view.scenes.map(scene=><option key={scene.id} value={scene.id}>{scene.title}</option>)}</select></label><button type="submit" className="app-button">保存新段</button>
@@ -444,7 +451,7 @@ function DesignProject({ projectId, startInSketch }: { projectId:number; startIn
   </div>;
 }
 
-export default function DesignSpace({ projectId, startInSketch }: { projectId?:number|null; startInSketch?:boolean }) {
+export default function DesignSpace({ projectId, startInSketch, initialFrame }: { projectId?:number|null; startInSketch?:boolean; initialFrame?:number }) {
   const list = useQuery({ queryKey:["design-projects"], queryFn:()=>api.listProjects({}), enabled:!projectId });
   const requested = Number(new URLSearchParams(location.search).get("project"));
   const [preferred, setPreferred] = useDraft("director.cds.project", Number.isSafeInteger(requested) && requested>0 ? requested : 0);
@@ -452,5 +459,5 @@ export default function DesignSpace({ projectId, startInSketch }: { projectId?:n
   const [requestedOverride, setRequestedOverride] = useState(Number.isSafeInteger(requested) && requested > 0 ? requested : 0);
   const id = projectId ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
   if (!id) return <p role={list.isError ? "alert" : "status"}>{list.isError ? String(list.error) : list.isPending ? "正在读取项目…" : "先创建一个项目。"}</p>;
-  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} startInSketch={startInSketch}/></div>;
+  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} startInSketch={startInSketch} initialFrame={initialFrame}/></div>;
 }

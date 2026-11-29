@@ -60,14 +60,22 @@ export const textNoteOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("set_resolved"), resolved: z.boolean() }),
   z.object({ kind: z.literal("set_references"), references: textReferenceInputSchema }),
 ]);
+export const paragraphMarkSchema = z.object({
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  mark: z.enum(["+!", "+=", "~!", "~="]),
+  source: z.object({ version: id, start: z.number().int().nonnegative(), end: z.number().int().positive() }).nullable(),
+});
 export const textReviewSchema = z.object({
   version: z.object({ id, number: id }).nullable(),
   notes: z.array(textNoteSchema),
+  paragraph_marks: z.array(paragraphMarkSchema),
 });
 export type TextAnchor = z.infer<typeof anchorSchema>;
 export type TextRange = z.infer<typeof textRangeSchema>;
 export type TextNote = z.infer<typeof textNoteSchema>;
 export type TextNoteOperation = z.input<typeof textNoteOperationSchema>;
+export type ParagraphMark = z.infer<typeof paragraphMarkSchema>;
 
 export const normalizeScript = (text: string) => text.replace(/\r\n?/g, "\n");
 

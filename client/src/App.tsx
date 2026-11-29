@@ -89,6 +89,7 @@ export function App() {
     scene_label: string;
     nonce: number;
   } | null>(null);
+  const [studioInitialFrame, setStudioInitialFrame] = useState<number | undefined>(undefined);
   const seededRef = useRef(false);
   const selectRun = useCallback((id: number | null, replace = false) => {
     setSelectedRunId(id);
@@ -131,6 +132,7 @@ export function App() {
       setPlanFocus(null);
       setStudioProjectId(null);
       setReviewPrefill(null);
+      setStudioInitialFrame(undefined);
       setStudioTool(location.module === "runs" && location.execution !== "review" ? location.execution : null);
     };
     window.addEventListener("popstate", onPopState);
@@ -175,12 +177,13 @@ export function App() {
   };
 
   const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "验证收据" };
-  const openStudioTool = (tool: StudioTool, projectId?: number) => {
+  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number) => {
     setStudioProjectId(projectId ?? null);
     setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", nonce: Date.now() } : null);
+    setStudioInitialFrame(tool === "sketch" ? initialFrame : undefined);
     setStudioTool(tool);
   };
-  const closeStudioTool = () => { setStudioTool(null); if (executionSection !== "review") setExecutionSection("review"); };
+  const closeStudioTool = () => { setStudioTool(null); setStudioInitialFrame(undefined); if (executionSection !== "review") setExecutionSection("review"); };
   useEffect(() => {
     setStudioTool(module === "runs" && executionSection !== "review" ? executionSection : null);
   }, [module, executionSection]);
@@ -298,7 +301,7 @@ export function App() {
           <div className="studio-tool-content">
             {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
             {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<p role="status">正在打开{toolTitles[studioTool]}…</p>}>
-              <DesignSpace projectId={studioProjectId} startInSketch={studioTool === "sketch"} />
+              <DesignSpace projectId={studioProjectId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} />
             </Suspense> : null}
             {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
             {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}

@@ -4,7 +4,7 @@
   "changed": [
     "listRuns", "updateRunStep", "setProjectFps", "setUnitStatus", "createAnnotation", "getReviewInbox",
     "getRunBrief", "getRunRevisionPlan", "listAnnotations", "updateAnnotationRequirement",
-    "getProjectTextReview", "createTextReviewNote", "updateTextReviewNote", "saveVersion",
+    "getProjectTextReview", "getDesignScriptComparison", "applyDesignSpace", "createTextReviewNote", "updateTextReviewNote", "saveVersion",
     "getPreferences", "updatePreferences", "resetPreferences"
   ]
 }

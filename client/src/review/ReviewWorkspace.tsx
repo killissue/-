@@ -89,7 +89,7 @@ const dateText = (value: string) =>
 export type StudioTool = "plan" | "design" | "sketch" | "evaluation" | "compare" | "capabilities" | "settings" | "receipts";
 
 export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls }: {
-  run: Run; onTool?: (tool: StudioTool) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
+  run: Run; onTool?: (tool: StudioTool, initialFrame?: number) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { preferences } = usePreferences();
@@ -188,7 +188,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const duration = asset ? durations[asset.key] : undefined;
   const workbenchActions = <>
     {onTool ? <button className="app-button" type="button" aria-haspopup="dialog"
-      onClick={() => { setPlaying(false); onTool("sketch"); }}>设计画布</button> : null}
+      onClick={() => { setPlaying(false); onTool("sketch", frame - (asset?.start ?? 0)); }}>设计画布</button> : null}
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
     {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>下载当前批次视频</a>

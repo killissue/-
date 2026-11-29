@@ -1,7 +1,10 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import { defineAction, z, type Ctx } from "../../runtime/actions";
-import { hasTextReferences, locateTextAnchor, normalizeScript, textNoteOperationSchema, textNoteStateSchema, textRangeSchema, textReferenceInputSchema, textReviewSchema } from "../../shared/text-review";
+import { hasTextReferences, locateTextAnchor, normalizeScript, textNoteOperationSchema, textNoteStateSchema, textRangeSchema, textReferenceInputSchema, textReviewSchema, type ParagraphMark } from "../../shared/text-review";
+import { scriptParagraphs } from "../../shared/script-paragraphs";
+import { diffScriptParagraphs } from "../../shared/script-paragraph-changes";
 import { anchorFor, insertTextNote, resolveTextReferences } from "./actions/lib/text-notes";
+import { appliedScriptParagraphs, readDesignLatest } from "./design-space";
 import * as schema from "./schema";
 
 const projectArg = z.object({ project_id: z.number().int().positive() });
@@ -11,21 +14,44 @@ function latest(ctx: Ctx, projectId: number) {
   return ctx.db<typeof schema>().select().from(schema.projectVersions).where(eq(schema.projectVersions.projectId, projectId))
     .orderBy(desc(schema.projectVersions.versionNo), desc(schema.projectVersions.id)).limit(1).get();
 }
+function olderVersion(ctx: Ctx, projectId: number, before: number) {
+  return ctx.db<typeof schema>().select().from(schema.projectVersions)
+    .where(and(eq(schema.projectVersions.projectId, projectId), lt(schema.projectVersions.versionNo, before)))
+    .orderBy(desc(schema.projectVersions.versionNo), desc(schema.projectVersions.id)).limit(1).get();
+}
 
 export const textReviewActions = {
   getProjectTextReview: defineAction({
-    description: "读取项目当前文案版本的文字批注、原始引用和确定性重定位结果。",
+    description: "读取项目当前文案版本的文字批注、原始引用、确定性重定位结果，以及段落级的变更与应用状态标记（本地规则比对，不调用模型）。",
     request: projectArg, response: textReviewSchema,
-    handler(ctx, args) {
+    async handler(ctx, args) {
       const version = latest(ctx, args.project_id);
-      if (!version) return { version: null, notes: [] };
+      if (!version) return { version: null, notes: [], paragraph_marks: [] };
       const script = normalizeScript(version.script);
       const rows = ctx.db<typeof schema>().select().from(schema.textReviewNotes).where(eq(schema.textReviewNotes.projectId, args.project_id))
         .orderBy(desc(schema.textReviewNotes.id)).all();
+      const previous = olderVersion(ctx, args.project_id, version.versionNo);
+      const currentParagraphs = scriptParagraphs(script);
+      const diffs = diffScriptParagraphs(previous ? scriptParagraphs(normalizeScript(previous.script)) : [], currentParagraphs);
+      const paragraph_marks: ParagraphMark[] = [];
+      if (diffs.some(item => item.change)) {
+        // Read view offsets use normalized LF. The saved design sources use offsets in the original script.
+        const savedParagraphs = scriptParagraphs(version.script);
+        const { state } = await readDesignLatest(ctx, args.project_id);
+        const applied = appliedScriptParagraphs(state, args.project_id, version.versionNo, savedParagraphs);
+        for (const [index, item] of diffs.entries()) {
+          if (!item.change) continue;
+          paragraph_marks.push({
+            start: item.start, end: item.end,
+            mark: `${item.change}${applied.has(savedParagraphs[index]!.start) ? "=" : "!"}`,
+            source: item.source && previous ? { version: previous.versionNo, ...item.source } : null,
+          });
+        }
+      }
       return { version: { id: version.id, number: version.versionNo }, notes: rows.map(row => {
         const note = textNoteStateSchema.parse(JSON.parse(row.stateJson));
         return { ...note, id: row.id, location: locateTextAnchor(note.anchor, script, version.id) };
-      }) };
+      }), paragraph_marks };
     },
   }),
   createTextReviewNote: defineAction({

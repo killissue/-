@@ -2,7 +2,61 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
-import type { TextNote } from "../shared/text-review";
+import { normalizeScript, type ParagraphMark, type TextNote } from "../shared/text-review";
+import { scriptParagraphs } from "../shared/script-paragraphs";
+import { diffScriptParagraphs } from "../shared/script-paragraph-changes";
+import type { DesignOperation, DesignView } from "../shared/design-space";
+
+test("paragraph marks follow saved versions and exact design adoption", async () => {
+  const root = resolve(import.meta.dir, "..");
+  const app = await createApplication(root, mkdtempSync(resolve(root, "work/script-marks-")), false);
+  const call = async <T>(action: string, args: Record<string, unknown>) => (await app.call(action, args)).data as T;
+  try {
+    const previous = "  青蛙轻轻落到第三片荷叶，水面沿叶缘泛起一圈浅浅的波纹。";
+    const rewrite = "  青蛙轻轻落到第三片荷叶，水面沿叶缘泛开一圈淡淡的墨晕。";
+    const kept = "镜头保持原来的高度。";
+    const added = "远处的鸟飞过枯树。";
+    const v1 = [previous, kept].join("\r\n\r\n");
+    const v2 = [kept, rewrite, added].join("\r\n\r\n");
+    const { id: project_id } = await call<{ id: number }>("createProject", { name: "段落状态", goal: "", script: v1 });
+    const review = () => call<{ version: { id: number; number: number }; paragraph_marks: ParagraphMark[] }>("getProjectTextReview", { project_id });
+    const apply = (expected_revision: number, operation: DesignOperation) =>
+      call<DesignView>("applyDesignSpace", { project_id, expected_revision, operation });
+    const first = await review();
+    expect(first.paragraph_marks.map(item => item.mark)).toEqual(["+!", "+!"]);
+    const initial = await apply(0, { kind: "initialize", from: "script" });
+    expect((await review()).paragraph_marks.map(item => item.mark)).toEqual(["+=", "+="]);
+    await call("saveVersion", { project_id, expected_version_id: first.version.id, script: v2, change_reason: "改写和增补" });
+    const second = await review();
+    const [changed, newParagraph] = second.paragraph_marks;
+    expect(second.paragraph_marks.map(item => item.mark)).toEqual(["~!", "+!"]);
+    expect(changed?.source).toEqual({ version: 1, start: 0, end: previous.length });
+    expect(normalizeScript(v2).slice(changed!.start, changed!.end)).toEqual(rewrite);
+    expect(normalizeScript(v2).slice(newParagraph!.start, newParagraph!.end)).toEqual(added);
+    expect(newParagraph?.source).toBeNull();
+    const segment_id=initial.state.segments[0]!.id;
+    const comparison = await call<{ paragraph: { start: number; can_adopt: boolean } }>("getDesignScriptComparison", { project_id, segment_id });
+    expect(comparison.paragraph).toMatchObject({ start: v2.indexOf(rewrite), can_adopt: true });
+    const adopted = await apply(initial.revision, { kind: "adopt_script_paragraph", segment_id, version: 2, start: comparison.paragraph.start });
+    expect((await review()).paragraph_marks.map(item => item.mark)).toEqual(["~=", "+!"]);
+    const appended = await apply(adopted.revision, { kind: "adopt_script_paragraph", version: 2, start: v2.indexOf(added) });
+    expect((await review()).paragraph_marks.map(item => item.mark)).toEqual(["~=", "+="]);
+    await expect(apply(appended.revision, { kind: "adopt_script_paragraph", version: 2, start: v2.indexOf(added) })).rejects.toThrow("已采用");
+    await apply(appended.revision, { kind: "archive", segment_id: appended.state.segments.at(-1)!.id });
+    expect((await review()).paragraph_marks.map(item => item.mark)).toEqual(["~=", "+!"]);
+    await call("saveVersion", { project_id, expected_version_id: second.version.id, script: [added, rewrite, kept].join("\r\r"), change_reason: "只重排" });
+    expect((await review()).paragraph_marks).toEqual([]);
+  } finally { app.raw.close(); }
+});
+
+test("equally plausible rewrites stay unpaired in either reading order", () => {
+  const lead = "镜头先对准玻璃杯里的透明冰块，然后沿着杯沿缓慢向前移动";
+  const previous = scriptParagraphs(lead + "。");
+  for (const endings of [["到窗边。", "到桌边。"], ["到桌边。", "到窗边。"]]) {
+    const current = scriptParagraphs(endings.map(ending => lead + ending).join("\n\n"));
+    expect(diffScriptParagraphs(previous, current).map(({ change, source }) => [change, source])).toEqual([["+", null], ["+", null]]);
+  }
+});
 
 test("text ranges follow immutable project versions, preserve ambiguous citations and survive backup", async () => {
   const root = resolve(import.meta.dir, "..");

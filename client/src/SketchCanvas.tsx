@@ -41,9 +41,10 @@ const secondsLabel = (frame:number,fps:number) => `${Number((frame/fps).toFixed(
 const moveShape = (shape:SketchShape,x:number,y:number) => ({
   ...shape, x:round(clamp(x,0,100-shape.w)), y:round(clamp(y,0,100-shape.h)),
 });
+const defaultSketchBackground = "#263B52";
 function blank(): SketchDocument {
   return {title:"未命名草图",anchor:null,aspect:"wide",fps:30,frames:150,
-    keyframes:[{id:frameId(),frame:0,background:"#263B52",lockBackground:false,note:"",shapes:[]}]};
+    keyframes:[{id:frameId(),frame:0,background:defaultSketchBackground,lockBackground:false,note:"",shapes:[]}]};
 }
 type History = { doc:SketchDocument; undo:SketchDocument[]; redo:SketchDocument[] };
 type Drag = { pointer:number; shape:SketchShape; mode:"move"|"resize"|"rotate"; x:number; y:number; next:SketchShape };
@@ -54,9 +55,10 @@ type Props = {
   saved?:SketchDocument;
   save:(doc:SketchDocument,base:SketchDocument|undefined)=>Promise<{revision:number;doc:SketchDocument}>;
   queue:(revision:number)=>Promise<{run_id:number;reused:boolean}>;
+  initialFrame?:number;
 };
 
-export default function SketchCanvas({ projectId,sketchId,segments,saved,save,queue }:Props) {
+export default function SketchCanvas({ projectId,sketchId,segments,saved,save,queue,initialFrame }:Props) {
   const cache = `director.sketch.${projectId}.${sketchId}`;
   const [base,setBase] = useState(saved);
   const [initial] = useState(() => {
@@ -67,12 +69,28 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
         if (parsed.success) return parsed.data;
       }
     } catch { /* 草图仍可保存到项目 */ }
-    return saved ?? blank();
+    if (saved) return saved;
+    const seeded = blank();
+    if (!initialFrame) return seeded;
+    // 审片时打开设计画布：在空白草图里追加一个对应审片位置的关键帧（首帧仍固定第 0 帧，满足契约）
+    const frameNo = clamp(Math.round(initialFrame), 1, seeded.frames - 1);
+    return {...seeded, keyframes:[...seeded.keyframes,
+      {id:frameId(),frame:frameNo,background:defaultSketchBackground,lockBackground:false,note:"",shapes:[]}]};
   });
   const [history,setHistory] = useState<History>({doc:initial,undo:[],redo:[]});
   const [active,setActive] = useState(()=>{
-    try { return sessionStorage.getItem(cache+".frame") ?? initial.keyframes[0]!.id; }
-    catch { return initial.keyframes[0]!.id; }
+    try {
+      const stored = sessionStorage.getItem(cache+".frame");
+      if (stored) return stored;
+    } catch { /* 编辑不依赖浏览器存储 */ }
+    if (initialFrame !== undefined && initial.keyframes.length > 1) {
+      // 预填：选中与审片位置最接近的关键帧（新建草图时就是刚追加的那一帧）
+      const target = initialFrame;
+      return initial.keyframes.reduce((nearest,item) =>
+        Math.abs(item.frame-target) < Math.abs(nearest.frame-target) ? item : nearest
+      ).id;
+    }
+    return initial.keyframes[0]!.id;
   });
   const [selection,setSelection] = useState("");
   const [preview,setPreview] = useState<SketchShape|null>(null);

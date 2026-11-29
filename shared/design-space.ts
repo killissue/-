@@ -81,7 +81,7 @@ export const designOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("initialize"), from: z.enum(["scenes", "script"]) }),
   z.object({ kind: z.literal("append"), title, text, scene_id: z.number().int().positive().nullable().default(null) }),
   z.object({ kind: z.literal("edit"), ...id, title, text, scene_id: z.number().int().positive().nullable().optional() }),
-  z.object({ kind: z.literal("adopt_script_paragraph"), ...id, version: z.number().int().positive(), start: z.number().int().nonnegative() }),
+  z.object({ kind: z.literal("adopt_script_paragraph"), segment_id: designId.optional(), version: z.number().int().positive(), start: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("split"), ...id, first: text, second: text }),
   z.object({ kind: z.literal("merge"), ...id }),
   z.object({ kind: z.literal("move"), ...id, offset: z.union([z.literal(-1), z.literal(1)]) }),
