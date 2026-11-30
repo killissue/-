@@ -24,13 +24,14 @@
   animation: human-toast-out 190ms ease-in both;
 }
 .human-toast-icon {
-  align-self: center;
+  place-self: center;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid color-mix(in srgb, var(--handoff-mark) 35%, var(--border));
-  border-radius: 10px;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid color-mix(in srgb, var(--handoff-mark) 75%, var(--border));
+  border-radius: 50%;
   color: var(--handoff-mark);
   background: color-mix(in srgb, var(--handoff-mark) 12%, var(--surface));
   box-shadow: inset 0 1px #ffffff16;
