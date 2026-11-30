@@ -12,7 +12,10 @@
   padding: 13px 11px 13px 14px;
   color: var(--text);
   text-align: left;
-  background: linear-gradient(150deg, var(--surface2), var(--surface) 66%);
+  /* Shade the cap without dimming the icon or the text column. */
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .16) 50px, transparent 69px),
+    linear-gradient(150deg, var(--surface2), var(--surface) 66%);
   border: 1px solid var(--border);
   border-right: 3px solid var(--handoff-mark);
   /* The oversized left radii are scaled to half the actual card height. */
