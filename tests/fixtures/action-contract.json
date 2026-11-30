@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 167,
+  "count": 170,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -47,6 +47,7 @@
     "exportVerifiedSkill",
     "failRun",
     "forkDesignSystem",
+    "getCapabilityUsage",
     "getCollection",
     "getCollectionMotion",
     "getComparison",
@@ -76,6 +77,7 @@
     "getRunFocus",
     "getRunMode",
     "getRunRevisionPlan",
+    "getRunStepCapabilities",
     "getSketchRenderRequest",
     "getUnitManifest",
     "importAll",
@@ -128,6 +130,7 @@
     "recordRunCheckpoint",
     "recordRunDecision",
     "recordRunPoolResult",
+    "recordRunStepCapability",
     "recordStandardOverride",
     "removeCollection",
     "removeComparisonScene",
@@ -198,7 +201,7 @@
     },
     "addRunBatch": {
       "description": "4a0ba4a5e63c2b81",
-      "request": "234c364fdc001718",
+      "request": "b7bf27b2d264e5d3",
       "response": "43899abc238344f1"
     },
     "adjustIntentContract": {
@@ -298,7 +301,7 @@
     },
     "createRun": {
       "description": "04e1a76fdda2fa2e",
-      "request": "a8c55bffdf43ef7e",
+      "request": "a0425a5ac47de97c",
       "response": "d0cf6206deb0bf4a"
     },
     "createTextReviewNote": {
@@ -395,6 +398,11 @@
       "description": "c4b98d79ad198f08",
       "request": "cf8430116a83f63b",
       "response": "ba8c0182928f7ad0"
+    },
+    "getCapabilityUsage": {
+      "description": "2608016973c64801",
+      "request": "b5ceb7c3c697ea95",
+      "response": "51864afd2cb2c45c"
     },
     "getCollection": {
       "description": "0e9b5185d471ef09",
@@ -522,7 +530,7 @@
       "response": "a08323d719dd7483"
     },
     "getRunExecutionPlan": {
-      "description": "4a08c835e2f6c78d",
+      "description": "e39431218b35d977",
       "request": "16c297011dc0cefa",
       "response": "d20b38ddbd3a4b5a"
     },
@@ -532,7 +540,7 @@
       "response": "6f2c9ab698174c3a"
     },
     "getRunMode": {
-      "description": "4be92abc26cb9992",
+      "description": "3a4eed5cd6ce3942",
       "request": "16c297011dc0cefa",
       "response": "679e2af75bb34af7"
     },
@@ -540,6 +548,11 @@
       "description": "00442935fbe955e0",
       "request": "38c078f1e183c33b",
       "response": "305cfd839e3d029c"
+    },
+    "getRunStepCapabilities": {
+      "description": "6fc0fa854f39a893",
+      "request": "60e20838493bfad5",
+      "response": "1ce5ee4f61666655"
     },
     "getSketchRenderRequest": {
       "description": "5137b3bed63295d1",
@@ -694,7 +707,7 @@
     "listRuns": {
       "description": "7db438b8b3b578bf",
       "request": "7a08a215876852bd",
-      "response": "a1e4879f1391d8c2"
+      "response": "7ab92300d24b3493"
     },
     "listScenes": {
       "description": "114ed8fc1debce6a",
@@ -782,12 +795,12 @@
       "response": "dc75d981d29df91c"
     },
     "recordRunAttempt": {
-      "description": "ca13dbd619039fbb",
+      "description": "23850e6d0439a378",
       "request": "7b0c5ab80a7cf0c1",
       "response": "2c78e36740dcd6a2"
     },
     "recordRunCheckpoint": {
-      "description": "321beea354db3721",
+      "description": "b6fb75900ecf185d",
       "request": "127d73fc56e3223c",
       "response": "8c1cfc3cb265ec82"
     },
@@ -799,6 +812,11 @@
     "recordRunPoolResult": {
       "description": "1d5f908e54fd65aa",
       "request": "c6797d56ef9f7304",
+      "response": "8b28b9832db90dc6"
+    },
+    "recordRunStepCapability": {
+      "description": "ba3dfb222f893560",
+      "request": "b5a113540101bb37",
       "response": "8b28b9832db90dc6"
     },
     "recordStandardOverride": {
@@ -942,7 +960,7 @@
       "response": "8b28b9832db90dc6"
     },
     "switchRunMode": {
-      "description": "a0c296ebcd51a4ee",
+      "description": "64e66300e41a00fc",
       "request": "2025823d73f37ff0",
       "response": "5d620b4ba5659639"
     },
@@ -1007,5 +1025,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-30T02:10:30.364Z"
+  "recorded_at": "2026-11-30T04:07:52.841Z"
 }
