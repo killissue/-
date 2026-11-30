@@ -322,9 +322,32 @@
   background: var(--text);
 }
 .module-view-navigation a {
-  font-size:12px; padding:8px 17px; min-block-size:34px; color:var(--dim); border:1px solid transparent; text-decoration:none;
+  position: relative;
+  isolation: isolate;
+  font-size:14px; padding:8px 17px; min-block-size:34px; color:var(--dim); border:1px solid transparent; text-decoration:none;
 }
 .module-view-navigation a[aria-current] { color:var(--accent); font-weight:650; }
+/* 选中状态的边框和背景：不是矩形，是和整条顶栏共用的平行四边形同一个斜切角度。
+   普通 border 配 clip-path 只会在上下两条直边显示、斜边会被裁掉，所以改用两层
+   叠加的办法：::before 是外层（边框色，占满整个选项），::after 是内层（背景色，
+   四周收进 1.5px，用同一斜切比例），露出中间 1.5px 的边框色条带，形成真正的
+   平行四边形描边；适合的背景色用主区域渐变右端 --cat-b 的浅色调。 */
+.module-view-navigation a[aria-current]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(var(--tab-skew) 0, 100% 0, calc(100% - var(--tab-skew)) 100%, 0 100%);
+  background: var(--cat-b);
+}
+.module-view-navigation a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  clip-path: polygon(calc(var(--tab-skew) + 1.5px) 0, 100% 0, calc(100% - var(--tab-skew) - 1.5px) 100%, 0 100%);
+  background: color-mix(in srgb, var(--cat-b) 30%, var(--surface));
+}
 .workbench-topbar { flex-wrap:wrap; justify-content:flex-end; }
 .workbench-actions { display:flex; align-items:center; gap:6px; margin-inline-start:auto; }
 .workbench-topbar[hidden],.workbench-topbar:empty { display:none; }

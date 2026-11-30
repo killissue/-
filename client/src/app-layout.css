@@ -259,7 +259,8 @@ body {
   content: "";
   position: absolute;
   inset-block: 10px;
-  inset-inline-end: 6px;
+  /* 往右移动，贴近导航栏右边缘，避开按钮区域，不再被按钮遮挡 */
+  inset-inline-end: 2px;
   inline-size: 5px;
   background-image: radial-gradient(circle, #fff 50%, transparent 52%);
   background-size: 5px 18px;
@@ -943,7 +944,6 @@ body {
 .workspace-section-nav a:hover { background:var(--surface2); color:var(--text); }
 .workspace-section-nav a[aria-current="page"] { background:var(--ceramic-glaze); border-color:var(--ceramic-edge); color:var(--accent); font-weight:600; box-shadow:var(--ceramic-inset); }
 @media(pointer:coarse) { .workspace-section-nav a { min-height:44px; } }
-@media(forced-colors:active) { .workspace-section-nav a[aria-current="page"] { outline:2px solid Highlight; } }
 /* “新建项目”按钮：只影响这一个按钮实例，不影响其他 PrimaryButton（用 filter 提升亮度，
    不与按钮自带的内联背景色冲突），并加一道玻璃光泽高光（::after，上半部分更亮，覆盖在
    按钮表面但不拦截点击）。 */
@@ -960,4 +960,11 @@ body {
   border-radius: 8px 8px 50% 50% / 8px 8px 12px 12px;
   background: linear-gradient(to bottom, rgba(255,255,255,.55), rgba(255,255,255,0));
   pointer-events: none;
+}
+/* 朱墨配色下“新建项目”按钮改用一个更贴合该风格的颜色：不再沿用 --accent（朱砂印泥红，
+   已经用在左侧导航高亮上，这里再用会和导航撞色），改用这套主题本就定义好的
+   --ceramic-mark（暗房铜金色调，在朱墨主题下是 #c17c4a / 深色是 #e0a868），
+   呼应“朱砂+泥金”的传统印章配色，不新增变量。用 !important 覆盖按钮自带的内联背景色。 */
+:root[data-palette="inkroom"] .new-project-action button {
+  background: var(--ceramic-mark) !important;
 }
