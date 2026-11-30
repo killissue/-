@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api, type ApiRequest } from "./api";
 import "./library-favorites.css";
@@ -15,7 +15,7 @@ export function useLibraryFavorites(enabled = true) {
 }
 
 export function useCapabilityUsage(enabled = true) {
-  const usage = useQuery({ queryKey: ["capability-usage"], queryFn: () => api.getCapabilityUsage({}), enabled });
+  const usage = useQuery({ queryKey: ["capability-usage"], queryFn: () => api.getCapabilityUsage({}), staleTime: Infinity, enabled });
   const stats = new Map(usage.data?.rows.map(row => [row.slug, row]));
   const compare = (a: { slug: string }, b: { slug: string }) =>
     (stats.get(b.slug)?.goals ?? 0) - (stats.get(a.slug)?.goals ?? 0) ||
@@ -33,10 +33,8 @@ type Request = ApiRequest<typeof api, "setLibraryFavorite">;
 type FavoriteItem = { kind: "resource"; id: string } | { kind: "capability"; id: number };
 
 export function FavoriteButton({ item, title, active, disabled }: { item: FavoriteItem; title: string; active: boolean; disabled: boolean }) {
-  const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: (request: Request) => api.setLibraryFavorite(request),
-    onSuccess: () => client.invalidateQueries({ queryKey: libraryFavoritesKey }),
   });
   return <span className="library-favorite-control">
     <button type="button" className="app-button library-favorite-toggle" aria-label={`收藏 ${title}`} aria-pressed={active}

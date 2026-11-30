@@ -20,8 +20,18 @@ export const humanTaskActions = {
       const i = schema.intentContracts;
       const c = schema.changeRequests;
       const p = schema.capabilityProposals;
+      // Retain lightweight run identities for approvals, but do not load terminal goal
+      // histories or older review batches. For a malformed legacy final entry, keep the
+      // existing parser's fallback to the last valid batch instead of guessing.
+      const waitingSteps = sql<string>`CASE WHEN ${r.status} IN ('claimed', 'running')
+        AND instr(${r.stepsJson}, '"waiting"') > 0 THEN ${r.stepsJson} ELSE '[]' END`;
+      const latestBatch = sql<string>`CASE WHEN ${r.status} IN ('claimed', 'running', 'done')
+        AND json_valid(${r.batchesJson}) THEN
+          CASE WHEN json_type(${r.batchesJson}, '$[#-1].id') = 'text'
+            THEN json_array(json_extract(${r.batchesJson}, '$[#-1]'))
+            ELSE ${r.batchesJson} END ELSE '[]' END`;
       const [runs, annotations, intents, changes, proposals] = await Promise.all([
-        db.select({ id: r.id, projectId: r.projectId, title: r.title, status: r.status, steps: r.stepsJson, batches: r.batchesJson, created: r.createdAt }).from(r).orderBy(desc(r.id)),
+        db.select({ id: r.id, projectId: r.projectId, title: r.title, status: r.status, steps: waitingSteps, batches: latestBatch, created: r.createdAt }).from(r).orderBy(desc(r.id)),
         db.select({ id: a.id, runId: a.runId, text: a.text, at: a.addressedAt, version: a.reqVersion }).from(a)
           .where(and(eq(a.status, "addressed"), eq(a.handledReqVersion, a.reqVersion))),
         db.select({ id: i.id, projectId: i.projectId, title: i.target, at: i.updatedAt }).from(i).where(eq(i.status, "proposed")),

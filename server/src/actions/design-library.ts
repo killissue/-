@@ -1,3 +1,4 @@
+import { ne } from "drizzle-orm";
 // 设计资料库管理：新增、编辑、删除资料目录里的条目。
 // - 本地设计资料（library/guides/design-assets/catalog.json）：可新增、编辑、删除，可上传海报、源码包和附件；
 // - 上游 OpenMotion 目录（library/guides/openmotion/catalog.json）：按用户决定可直接编辑、删除，不能新增或上传文件。
@@ -280,12 +281,12 @@ export const designLibraryActions = {
     response: z.object({ counts: z.record(z.string(), z.number().int()) }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
-      const counts: Record<string, number> = {};
+      const counts: Record<string, number> = Object.create(null);
       const tally = (json: string) => {
         for (const resource of parsedAnnotationResources(json)) counts[resource.id] = (counts[resource.id] ?? 0) + 1;
       };
-      for (const row of await db.select({ json: schema.annotations.designResourcesJson }).from(schema.annotations)) tally(row.json);
-      for (const row of await db.select({ json: schema.annotationComments.designResourcesJson }).from(schema.annotationComments)) tally(row.json);
+      for (const row of await db.select({ json: schema.annotations.designResourcesJson }).from(schema.annotations).where(ne(schema.annotations.designResourcesJson, "[]"))) tally(row.json);
+      for (const row of await db.select({ json: schema.annotationComments.designResourcesJson }).from(schema.annotationComments).where(ne(schema.annotationComments.designResourcesJson, "[]"))) tally(row.json);
       return { counts };
     },
   }),

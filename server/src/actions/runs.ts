@@ -465,6 +465,8 @@ export const runActions = {
         const target = steps.find(step => step.key === args.key);
         if (!target) throw new Error("小目标不存在，请先拆分目标");
         if (steps.some(step => step.parent_key === args.key)) throw new Error("分组进度由子目标汇总，请推进具体小目标");
+        const waiting = target.status === "waiting" || args.status === "waiting";
+        const beforeUses = new Set(target.usage?.map(item => item.slug));
         if (target.status === "completed" && args.status === "pending") throw new Error("已完成目标不能静默重置为待开始");
         if (args.status === "completed" && target.design_pool && !target.design_pool.result) throw new Error("请先记录本轮双池的实际结果");
         if (args.progress && args.status !== "running") throw new Error("工具计数只在执行中回报");
@@ -508,7 +510,9 @@ export const runActions = {
         runStepsSchema.parse(steps);
         const db = ctx.db<typeof schema>();
         await db.update(schema.runs).set({ stepsJson: JSON.stringify(steps), updatedAt: new Date() }).where(eq(schema.runs.id, args.run_id));
-        ctx.invalidateQueries(runProgressQueries);
+        const nextUses = new Set(target.usage?.map(item => item.slug));
+        const usageChanged = beforeUses.size !== nextUses.size || [...nextUses].some(slug => !beforeUses.has(slug));
+        ctx.invalidateQueries([...runProgressQueries, ...(waiting ? ["human-tasks"] : []), ...(usageChanged ? ["capability-usage"] : [])]);
         return { ok: true as const };
       }, () => ({ detail: `${args.key} → ${args.status}；${args.note.slice(0, 120)}` }));
     },

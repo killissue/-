@@ -52,8 +52,8 @@ async function serveFile(base: string, path: string, request?: Request) {
   return new Response(request?.method === "HEAD" ? null : file, { headers: { ...headers, "Content-Length": String(file.size) } });
 }
 
-app.listeners.add(keys => {
-  const event = encoder.encode(`data: ${JSON.stringify({ keys: keys ?? null })}\n\n`);
+app.listeners.add((keys, derived, eventId) => {
+  const event = encoder.encode(`data: ${JSON.stringify({ keys: keys ?? null, derived, eventId })}\n\n`);
   for (const client of eventClients) {
     try { client.enqueue(event); } catch { eventClients.delete(client); }
   }

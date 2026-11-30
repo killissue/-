@@ -33,7 +33,7 @@ export function DesignResourcePicker({ resources, onChange, label = "引用设�
   const [limit, setLimit] = useState(pageSize);
   const catalog = useDesignResourceCatalog(open);
   const favorites = useLibraryFavorites(open);
-  const usage = useQuery({ queryKey: ["design-resource-usage"], queryFn: () => api.getDesignResourceUsage({}), enabled: open });
+  const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, queryFn: () => api.getDesignResourceUsage({}), enabled: open });
   const counts = usage.data?.counts;
   const results = favoriteFirst(findOpenMotionResources(catalog.data?.resources ?? [], query), item => favorites.resources.has(item.id),
     (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));

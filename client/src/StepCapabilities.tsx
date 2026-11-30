@@ -23,7 +23,7 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
       api.recordRunStepCapability({ run_id: runId, key: step.key, slug, change }),
     onMutate: () => setNotice(""),
     onSuccess: async (_, { change }) => {
-      await Promise.all(["step-capabilities", "runs", "capability-usage"].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(["step-capabilities", "runs"].map(key => client.invalidateQueries({ queryKey: [key] })));
       setNotice(change.kind === "use" ? "已登记实际使用" : "选用已更新");
     },
   });

@@ -11,8 +11,8 @@ const labels: Record<HumanTask["kind"], string> = {
 };
 
 export function HumanTaskToast({ onOpen }: { onOpen: (task: HumanTask) => void }) {
-  // The local client's existing SSE invalidates this query along with other run views.
-  const { data } = useQuery({ queryKey: ["runs", "human-tasks"], queryFn: () => api.listHumanTasks({}) });
+  // SSE refreshes this independently of ordinary run updates.
+  const { data } = useQuery({ queryKey: ["human-tasks"], queryFn: () => api.listHumanTasks({}), staleTime: Infinity });
   const previous = useRef<Set<string> | null>(null);
   const [queue, setQueue] = useState<HumanTask[]>([]);
   const [suspended, setSuspended] = useState(() => document.hidden || !!document.querySelector("dialog:modal"));

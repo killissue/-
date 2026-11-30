@@ -14,6 +14,7 @@ import { CreativeSuggestions } from "./CreativeSuggestions";
 import "./design-space.css";
 
 const Studio3d = lazy(() => import("./Studio3d"));
+const SketchPlayback = lazy(() => import("./SketchPlayback"));
 
 const marks = { green: "●", gray: "○", yellow: "▲", red: "■" };
 const names = { green: "有效", gray: "未确认", yellow: "待复核", red: "硬约束冲突" };
@@ -279,23 +280,68 @@ function CandidatePanel({ segment, save, pending }: { segment: Segment; save: (o
   </>;
 }
 
+function FrozenSketch({ timeline, frame }: { timeline: SketchTimelineOpen; frame?: number }) {
+  const source = timeline.frozen!;
+  const request = useQuery({
+    queryKey: ["sketch-review-snapshot", source.runId, source.key, timeline.sketchId, source.revision],
+    queryFn: async () => {
+      const result = await api.getSketchRenderRequest({ run_id: source.runId, key: source.key });
+      if (result.sketch_id !== timeline.sketchId || result.design_revision !== source.revision) {
+        throw new Error("冻结草图与当前审片版本不一致。");
+      }
+      return result;
+    },
+    staleTime: Infinity, retry: false,
+  });
+  if (request.isPending) return <p role="status">正在读取冻结草图…</p>;
+  if (request.isError) return <p role="alert">无法读取这份冻结草图：{request.error.message}</p>;
+  const doc = request.data.sketch;
+  const startFrame = Math.max(0, Math.round((frame ?? 0) * doc.fps / timeline.fps));
+  return <section className="sketch-review-readonly" aria-label="冻结草图预览">
+    <h3>{doc.title} · v{source.revision}</h3>
+    <p className="cds-muted">只读预览。拖动进度可查看原版画面，不会编辑、保存或重新提交这个版本。</p>
+    <div className="sketch-stage" data-aspect={doc.aspect}>
+      <Suspense fallback={<p role="status">正在打开只读预览…</p>}>
+        <SketchPlayback doc={doc} startFrame={startFrame} />
+      </Suspense>
+    </div>
+  </section>;
+}
+
 function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>;initialFrame?:number;timelineOpen?:SketchTimelineOpen}) {
   const projectId = view.project_id;
   const drafts = view.state.sketches ?? [];
-  const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID(), timelineOpen?.detachedDraftId ?? (timelineOpen?.sketchId && drafts.some(item=>item.id===timelineOpen.sketchId) ? timelineOpen.sketchId : undefined));
+  const linkedReview = timelineOpen?.frozen;
+  const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID(), timelineOpen?.detachedDraftId ?? (linkedReview || drafts.some(item => item.id === timelineOpen?.sketchId) ? timelineOpen?.sketchId : undefined));
   const current = drafts.find(draft => draft.id === sketchId);
-  const outputs = useQuery({ queryKey:["sketch-renders",projectId,sketchId], enabled:!!current,
+  const [mode, setMode] = useState<"choose" | "frozen" | "draft">(
+    () => linkedReview && current?.revision !== linkedReview.revision ? "choose" : "draft");
+  const canEdit = mode === "draft" && (!linkedReview || !!current);
+  const outputs = useQuery({ queryKey:["sketch-renders",projectId,sketchId], enabled:canEdit && !!current,
     queryFn:()=>api.listSketchRenders({project_id:projectId,sketch_id:sketchId}), refetchInterval:10_000 });
   return <section className="cds-stage" aria-label="项目草图">
-    <div className="sketch-switcher">
+    {linkedReview ? <section className="sketch-review-versions" aria-label="审片与草稿版本">
+      <div className="cds-actions">
+        <strong>当前审片 v{linkedReview.revision}</strong>
+        <span>{current ? `当前草稿 v${current.revision}` : "当前草稿不可用"}</span>
+      </div>
+      <p className="cds-muted">{mode === "choose" ? "审片版本与当前草稿不同，请选择要打开的版本。" : "审片版本固定在提交时；修改只会保存到当前草稿。"}</p>
+      <div className="cds-actions" role="group" aria-label="选择草图版本">
+        <button type="button" className="app-button" aria-pressed={mode === "frozen"}
+          onClick={() => setMode("frozen")}>查看 v{linkedReview.revision}（只读）</button>
+        <button type="button" className="app-button is-primary" aria-pressed={mode === "draft" && !!current} disabled={!current}
+          onClick={() => setMode("draft")}>{current ? `继续编辑 v${current.revision}` : "没有可编辑草稿"}</button>
+      </div>
+    </section> : <div className="sketch-switcher">
       <label>当前草图<select value={sketchId} onChange={event=>setSketchId(event.target.value)}>
         {!current ? <option value={sketchId}>未保存草图</option> : null}
         {drafts.map(draft=><option key={draft.id} value={draft.id}>{draft.sketch.title}</option>)}
       </select></label>
       <button type="button" className="app-button" disabled={!current} onClick={()=>setSketchId(crypto.randomUUID())}>新建草图</button>
-    </div>
+    </div>}
     {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
-    <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}
+    {linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
+    {canEdit ? <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}
       save={async (doc,base)=>{
         if (JSON.stringify(base)!==JSON.stringify(current?.sketch)) throw new Error("草图有新版本，请核对已保存的版本");
         const parsed=sketchDocumentSchema.parse(doc);
@@ -309,9 +355,9 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
         const result=await api.queueSketchRender({project_id:projectId,sketch_id:sketchId,design_revision:revision});
         await outputs.refetch();
         return result;
-      }}/>
-    {outputs.isError ? <p role="alert">草图输出记录暂时无法读取。</p> : null}
-    {outputs.data?.renders.length ? <details className="cds-fold" open><summary>草图输出 · {outputs.data.renders.length}</summary>
+      }}/> : null}
+    {canEdit && outputs.isError ? <p role="alert">草图输出记录暂时无法读取。</p> : null}
+    {canEdit && !!outputs.data?.renders.length ? <details className="cds-fold" open><summary>草图输出 · {outputs.data.renders.length}</summary>
       <ul className="cds-history">{outputs.data.renders.map(render=><li key={render.run_id}>
         <span>草图修订 {render.revision} · {render.output ? "已有预演" : {pending:"等待渲染",running:"渲染中",completed:"已完成",waiting:"等待确认",failed:"渲染遇阻"}[render.status]}</span>
         <a className="app-button" href={`/?module=${render.output ? "runs" : "overview"}&run=${render.run_id}`}>{render.output ? "审看片段" : "查看渲染进度"}</a>

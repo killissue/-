@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { defineAction, type ActionsModule, type Ctx, z } from "../../../runtime/actions";
 import { parseRunSteps, runStepsSchema, stepPlanSchema, stepUseInputSchema } from "../../../shared/execution";
 import { favoriteFirst } from "../../../shared/library-ranking.mjs";
@@ -13,7 +13,7 @@ import { getRunRow } from "./lib/run";
 
 const target = { run_id: z.number().int().positive(), key: stepPlanSchema.shape.key };
 const slug = stepUseInputSchema.shape.slug;
-const queries = ["runs", "run-mode", "step-capabilities", "capability-usage", "logs"] as const;
+const queries = ["runs", "run-mode", "step-capabilities", "logs"] as const;
 const scenesSchema = z.object({ id: z.string(), title: z.string() });
 const optionSchema = z.object({
   slug, name: z.string(), status: z.enum(["registered-manual", "wired", "removed"]), version: z.string(), chosen: z.boolean(),
@@ -109,6 +109,7 @@ export const workflowCapabilityActions = {
         const db = ctx.db<typeof schema>();
         const [capability] = await db.select().from(schema.capabilities).where(eq(schema.capabilities.slug, args.slug));
         const now = new Date();
+        const beforeUses = new Set(step.usage?.map(item => item.slug));
         if (args.change.kind === "choose") {
           const choices = new Set(step.capability_choices ?? []);
           if (args.change.selected) {
@@ -130,7 +131,9 @@ export const workflowCapabilityActions = {
           step.usage = records.slice(-30);
         }
         await db.update(schema.runs).set({ stepsJson: JSON.stringify(runStepsSchema.parse(steps)), updatedAt: now }).where(eq(schema.runs.id, run.id));
-        ctx.invalidateQueries([...queries]);
+        const nextUses = new Set(step.usage?.map(item => item.slug));
+        const usageChanged = beforeUses.size !== nextUses.size || [...nextUses].some(slug => !beforeUses.has(slug));
+        ctx.invalidateQueries([...queries, ...(usageChanged ? ["capability-usage"] : [])]);
         return { ok: true as const };
       }, () => ({ detail: args.key + " · " + args.slug + " · " + args.change.kind }));
     },
@@ -142,10 +145,15 @@ export const workflowCapabilityActions = {
     response: z.object({ rows: z.array(usageSchema) }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
+      const lci = schema.lciEvents;
       const [caps, runs, events] = await Promise.all([
         db.select({ slug: schema.capabilities.slug }).from(schema.capabilities),
-        db.select({ stepsJson: schema.runs.stepsJson }).from(schema.runs),
-        db.select({ payloadJson: schema.lciEvents.payloadJson }).from(schema.lciEvents),
+        db.select({ stepsJson: schema.runs.stepsJson }).from(schema.runs).where(sql`instr(${schema.runs.stepsJson}, '"usage"') > 0`),
+        db.select({ payloadJson: lci.payloadJson }).from(lci).where(sql`EXISTS (
+          SELECT 1 FROM lci_events AS paired
+          WHERE paired.id = substr(${lci.id}, 1, length(${lci.id}) - length(${lci.kind})) ||
+            CASE ${lci.kind} WHEN 'tool_started' THEN 'tool_finished' ELSE 'tool_started' END
+        )`),
       ]);
       const rows = new Map(caps.map(capability => [capability.slug,
         { slug: capability.slug, finished: 0, successful: 0, failed: 0, goals: 0 }]));

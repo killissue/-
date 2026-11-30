@@ -315,7 +315,7 @@ export function runOut(
   };
 }
 
-export const runProgressQueries = ["runs", "index", "logs", "sketch-renders", "step-capabilities", "capability-usage"] as const;
+export const runProgressQueries = ["runs", "index", "logs", "sketch-renders", "step-capabilities"] as const;
 
 export function runPurpose(taskPack: string): "production" | "sketch" {
   try { return asRecord(JSON.parse(taskPack))?.purpose === "sketch" ? "sketch" : "production"; }

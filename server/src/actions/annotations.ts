@@ -135,6 +135,7 @@ export const annotationActions = {
             .returning({ id: schema.annotations.id });
           if (!ins) throw new Error("createAnnotation: insert returned no rows");
           ctx.invalidateQueries();
+          if (resources.length) ctx.invalidateQueries(["design-resource-usage"]);
           return { id: ins.id, skillName, resourceCount: resources.length };
         },
         (r) => ({
@@ -267,6 +268,8 @@ export const annotationActions = {
             }).run();
           });
           ctx.invalidateQueries();
+          // 历史要求保留原引用，因此新增当前版本有引用时才改变计数。
+          if (newResources.length) ctx.invalidateQueries(["design-resource-usage"]);
           return { id: args.id, req_version: newVersion };
         },
         () => ({

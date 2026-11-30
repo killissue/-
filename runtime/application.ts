@@ -5,6 +5,8 @@ import type { ActionDefinition, Ctx, LocalDatabase } from "./actions";
 import { openDatabase, openReadConnection } from "./database";
 import * as schema from "../server/src/schema";
 import type { z } from "zod";
+import { changedDerivedScopes } from "./local-query-scopes";
+import type { DerivedQueryScope } from "../shared/local-query-scopes";
 import { materialColorIntegration } from "../shared/local-capabilities";
 
 // 只读动作：不写库、不写文件、不调用外部进程。参数合法时绕开写入队列，用只读连接直接执行；
@@ -40,7 +42,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   const reader = openReadConnection(database.databasePath);
   const restoredMarker = resolve(dataDirectory, "initialized.json");
   let queue: Promise<unknown> = Promise.resolve();
-  const listeners = new Set<(keys?: string[]) => void>();
+  const listeners = new Set<(keys: string[] | undefined, derived: DerivedQueryScope[], eventId: string) => void>();
 
   async function execute(name: string, args: unknown, readOnly = false) {
     if (!Object.hasOwn(Actions, name)) throw new Error(`未知动作：${name}`);
@@ -63,8 +65,12 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     const data = action.response.parse(await action.handler(ctx, action.request.parse(args)));
     if (name === "importAll") await reconcileLocalCapabilities();
     const invalidationKeys = fullInvalidation || !keys.size ? undefined : [...keys];
-    if (invalidated) for (const listener of listeners) listener(invalidationKeys);
-    return { data, invalidated, ...(invalidationKeys ? { invalidation_keys:invalidationKeys } : {}) };
+    if (!invalidated) return { data, invalidated };
+    const derived = changedDerivedScopes(name, keys);
+    const eventId = crypto.randomUUID();
+    for (const listener of listeners) listener(invalidationKeys, derived, eventId);
+    return { data, invalidated, ...(invalidationKeys ? { invalidation_keys:invalidationKeys } : {}),
+      derived_invalidation_keys: derived, invalidation_event_id: eventId };
   }
 
   // 能力对账（把原执行环境的能力记录改成本机口径）只在导入数据后，或本机还没对账过时运行一次；

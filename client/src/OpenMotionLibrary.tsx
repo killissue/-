@@ -123,7 +123,7 @@ export default function OpenMotionLibrary() {
   const catalog = useDesignResourceCatalog(!mine);
   const entries = catalog.data?.resources ?? [];
   const favorites = useLibraryFavorites(!mine);
-  const usage = useQuery({ queryKey: ["design-resource-usage"], enabled: !mine, queryFn: () => api.getDesignResourceUsage({}) });
+  const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, enabled: !mine, queryFn: () => api.getDesignResourceUsage({}) });
   const usageCounts = usage.data?.counts ?? {};
   const filtered = exact && query === requested
     ? entries.filter(entry => entry.id === requested && (!kind || entry.kind === kind))

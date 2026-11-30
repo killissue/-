@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "../api";
+import { invalidateLocalQueries } from "../local-client";
 import { ANNOTATION_STATUS_LABEL } from "../app/shared";
 import { CAPABILITIES_LABEL } from "../SectionNavigation";
 import { usePreferences, usePreferenceMutation } from "../preferences";
@@ -112,7 +113,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     () => assetsFor(run.batches, run.outputs, timeline),
     [run.batches, run.outputs, timeline],
   );
-  const sketchId = run.steps.find(step => step.sketch_request)?.sketch_request?.sketch_id;
+  const sketchStep = run.steps.find(step => step.sketch_request);
+  const sketchRequest = sketchStep?.sketch_request;
+  const sketchId = sketchRequest?.sketch_id;
+  const frozenSketch = sketchStep && sketchRequest
+    ? { runId: run.id, key: sketchStep.key, revision: sketchRequest.design_revision } : undefined;
   const reserveKey = `director.review-edit-through.${run.id}.${timeline.fps}.${timeline.total}`;
   const [addedThrough, setAddedThrough] = useState(() => {
     try { return Math.min(maxSketchFrames, Math.max(0, parseInt(sessionStorage.getItem(reserveKey) ?? "", 10) || 0)); }
@@ -302,7 +307,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   }, []);
 
   const refresh = async () => {
-    await queryClient.invalidateQueries();
+    await invalidateLocalQueries(undefined, [], queryClient);
   };
   const onError = (e: unknown) => {
     setError(e instanceof Error ? e.message : String(e));
@@ -821,7 +826,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 onClick={() => { setAnnotate(value => !value); setPlaying(false); }}>点画面批注</button>
               {onTool ? <button type="button" aria-haspopup="dialog"
                 onClick={() => void openViewerTool("sketch", sketchId || inReserve ? frame : Math.max(0, frame - (asset?.start ?? 0)),
-                  { fps: timeline.fps, through: sketchId || inReserve ? editableThrough : 0, ...(sketchId ? {sketchId} : inReserve ? {detachedDraftId:`review-${run.id}-extra`} : {}) })}>设计画布</button> : null}
+                  { fps: timeline.fps, through: sketchId || inReserve ? editableThrough : 0, ...(sketchId ? {sketchId, frozen:frozenSketch} : inReserve ? {detachedDraftId:`review-${run.id}-extra`} : {}) })}>设计画布</button> : null}
               <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}>当前帧批注</button>
             </div>
           </div>

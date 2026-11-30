@@ -1,3 +1,4 @@
+import { invalidateLocalQueries } from "../local-client";
 // 由 App.tsx 迁出（前端拆分第 1 组，2026-11-23）：共享类型、文案常量、格式化与基础组件。逻辑未改。
 import { PRIMARY_MODULES } from "../SectionNavigation";
 import { api, type ApiResponse } from "../api";
@@ -264,7 +265,7 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 export function useInvalidate() {
   const qc = useQueryClient();
   return () => {
-    void qc.invalidateQueries();
+    void invalidateLocalQueries(undefined, [], qc);
   };
 }
 

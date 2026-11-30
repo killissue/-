@@ -67,7 +67,13 @@ export const sketchDraftSchema = z.object({ id, revision: sketchSubmissionSchema
 
 export const maxSketchFrames = 14400;
 export const sketchExtensionSeconds = 5;
-export type SketchTimelineOpen = { fps: number; through: number; sketchId?: string; detachedDraftId?: string };
+export type SketchTimelineOpen = {
+  fps: number;
+  through: number;
+  sketchId?: string;
+  detachedDraftId?: string;
+  frozen?: { runId: number; key: string; revision: number };
+};
 
 export type SketchDocument = z.infer<typeof sketchDocumentSchema>;
 export type SketchShape = z.infer<typeof sketchShapeSchema>;
