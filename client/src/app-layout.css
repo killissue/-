@@ -261,9 +261,10 @@ body {
   inset-block: 10px;
   /* 往右移动，贴近导航栏右边缘，避开按钮区域，不再被按钮遮挡 */
   inset-inline-end: 2px;
-  inline-size: 5px;
+  inline-size: 4px;
+  /* 继续降低密度：点更小、间距更大，比上一版更稀疏 */
   background-image: radial-gradient(circle, #fff 50%, transparent 52%);
-  background-size: 5px 18px;
+  background-size: 4px 28px;
   background-repeat: repeat-y;
   pointer-events: none;
 }
