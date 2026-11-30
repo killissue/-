@@ -296,17 +296,23 @@
    即右下角用的 --cat-b），::after 只在整条末尾（最右边）加一条与斜边平行的细线，
    颜色用文字色 --text，不会在每个选项之间重复。 */
 .module-view-navigation {
-  display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-block-end:14px; padding-block-end:10px;
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-block-end:14px;
+  padding-block-end: var(--tab-footer-gap);
   position: relative;
   isolation: isolate;
   /* 只覆盖文字：收缩到实际内容宽度，而不是撑满整条导航栏剩余空间 */
   inline-size: fit-content;
   --tab-skew: 12px;
+  /* 整条顶栏自己留的下方间距：选中态的平行四边形贴着每个选项文字本身（没有这段间距），
+     所以下面两个 ::before/::after 共用背景必须把底边往上收回同样的距离，上下才能和
+     选中态的平行四边形严格贴合，不留一条多余的纯背景色窄边；左右方向本来就没有任何
+     内边距（inline-size:fit-content 且无 padding-inline），已经是贴合的，不用改。 */
+  --tab-footer-gap: 10px;
 }
 .module-view-navigation::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--tab-footer-gap) 0;
   z-index: -1;
   /* 朝左斜：顶边相对底边向左偏移（左边顶点更靠左，右边顶点也更靠左），即 "\" 方向 */
   clip-path: polygon(0 0, calc(100% - var(--tab-skew)) 0, 100% 100%, var(--tab-skew) 100%);
@@ -315,7 +321,7 @@
 .module-view-navigation::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--tab-footer-gap) 0;
   z-index: -1;
   pointer-events: none;
   clip-path: polygon(calc(100% - var(--tab-skew) - 2px) 0, calc(100% - var(--tab-skew)) 0, 100% 100%, calc(100% - 2px) 100%);
