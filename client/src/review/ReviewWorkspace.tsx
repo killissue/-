@@ -1,3 +1,4 @@
+import type { HumanTaskFocus } from "../../../shared/human-tasks";
 import {
   lazy,
   Suspense,
@@ -94,7 +95,8 @@ const dateText = (value: string) =>
 
 export type StudioTool = "plan" | "design" | "sketch" | "evaluation" | "compare" | "capabilities" | "settings" | "receipts";
 
-export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls }: {
+export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls, humanFocus }: {
+  humanFocus?: HumanTaskFocus | null;
   run: Run; onTool?: (tool: StudioTool, initialFrame?: number) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -434,6 +436,25 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     );
     setAnnotationJump(value => value + 1);
   };
+  const appliedHumanFocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (!visible || !humanFocus || appliedHumanFocus.current === humanFocus.nonce) return;
+    const task = humanFocus.task;
+    if (task.kind === "annotation") {
+      const note = annotations.find(item => item.id === task.annotation_id);
+      if (!note) return;
+      appliedHumanFocus.current = humanFocus.nonce;
+      setFilter("unresolved");
+      jump(note);
+    } else if (task.kind === "batch") {
+      const matching = assets.filter(item => item.batchId === task.batch_id);
+      const next = matching.find(item => item.type === "video") ?? matching[0];
+      if (!next) return;
+      appliedHumanFocus.current = humanFocus.nonce;
+      chooseAsset(next);
+      setFrame(next.stillFrame ?? next.start);
+    }
+  });
   const openDraft = (next: Draft) => {
     setShowInspector(true);
     setPlaying(false);

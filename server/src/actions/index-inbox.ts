@@ -1,10 +1,76 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 7 组，2026-11-22），逻辑未改。
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { goalSummary, parseRunSteps } from "../../../shared/execution";
+import { humanTaskSchema, type HumanTask } from "../../../shared/human-tasks";
 import * as schema from "../schema";
 import { capabilityNameBySlug } from "./lib/capability";
 import { sha256Hex, stableStringify } from "./lib/hash";
-import { annotationOut, annotationOutSchema, commentOut } from "./lib/run";
+import { annotationOut, annotationOutSchema, commentOut, parseRunBatches } from "./lib/run";
+
+export const humanTaskActions = {
+  listHumanTasks: defineAction({
+    description: "全局人工待办只读摘要：等待人工的小目标、新交付审片、待确认批注回应，以及执行单的意图、受控修改和入库审批；不读取任务包全文。",
+    request: z.object({}),
+    response: z.object({ tasks: z.array(humanTaskSchema) }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const r = schema.runs;
+      const a = schema.annotations;
+      const i = schema.intentContracts;
+      const c = schema.changeRequests;
+      const p = schema.capabilityProposals;
+      const [runs, annotations, intents, changes, proposals] = await Promise.all([
+        db.select({ id: r.id, projectId: r.projectId, title: r.title, status: r.status, steps: r.stepsJson, batches: r.batchesJson, created: r.createdAt }).from(r).orderBy(desc(r.id)),
+        db.select({ id: a.id, runId: a.runId, text: a.text, at: a.addressedAt, version: a.reqVersion }).from(a)
+          .where(and(eq(a.status, "addressed"), eq(a.handledReqVersion, a.reqVersion))),
+        db.select({ id: i.id, projectId: i.projectId, title: i.target, at: i.updatedAt }).from(i).where(eq(i.status, "proposed")),
+        db.select({ id: c.id, runId: c.runId, at: c.updatedAt }).from(c).where(eq(c.status, "needs_approval")),
+        db.select({ id: p.id, runId: p.runId, at: p.updatedAt }).from(p).where(eq(p.status, "proposed")),
+      ]);
+      const tasks: HumanTask[] = [];
+      const byRun = new Map(runs.map(run => [run.id, run]));
+      const byProject = new Map<number, typeof runs[number]>();
+      const add = (run: typeof runs[number], task: Omit<HumanTask, "run_id" | "run_title">) =>
+        tasks.push({ ...task, run_id: run.id, run_title: run.title.slice(0, 120) });
+      for (const run of runs) {
+        if (!byProject.has(run.projectId)) byProject.set(run.projectId, run);
+        const active = run.status === "claimed" || run.status === "running";
+        const waiting = active ? goalSummary(parseRunSteps(run.steps)).leaves.filter(step => step.status === "waiting") : [];
+        for (const step of waiting) {
+          // 备注/心跳不是新待办。连续 waiting 使用这一轮首次进入 waiting 的时间。
+          let first = step.updates.length;
+          while (first > 0 && step.updates[first - 1]?.status === "waiting") first--;
+          const at = step.updates[first]?.at ?? step.updated_at ?? run.created.toISOString();
+          add(run, { id: `step:${run.id}:${step.key}:${at}`, kind: "step", title: step.title, detail: step.note.slice(0, 140), step_key: step.key, at });
+        }
+        const batch = active || run.status === "done" ? parseRunBatches(run.batches).at(-1) : undefined;
+        if (batch && !batch.reviewed_at && batch.outputs.length) add(run, {
+          id: `batch:${run.id}:${batch.id}`, kind: "batch", title: "新交付批次待审片",
+          detail: batch.note.slice(0, 140), batch_id: batch.id, at: batch.at,
+        });
+      }
+      for (const item of annotations) {
+        const run = byRun.get(item.runId);
+        if (run) add(run, { id: `annotation:${item.id}:${item.version}:${item.at?.getTime() ?? 0}`, kind: "annotation", title: "批注回应待确认",
+          detail: item.text.slice(0, 140), annotation_id: item.id, at: (item.at ?? run.created).toISOString() });
+      }
+      for (const item of intents) {
+        const run = byProject.get(item.projectId);
+        if (run) add(run, { id: `intent:${item.id}`, kind: "intent", title: "意图契约待确认", detail: item.title.slice(0, 140), at: item.at });
+      }
+      for (const item of changes) {
+        const run = item.runId === null ? undefined : byRun.get(item.runId);
+        if (run) add(run, { id: `change:${item.id}`, kind: "intent", title: `修改方案 #${item.id} 待批准`, at: item.at });
+      }
+      for (const item of proposals) {
+        const run = byRun.get(item.runId);
+        if (run) add(run, { id: `proposal:${item.id}`, kind: "proposal", title: `能力入库建议 #${item.id} 待确认`, at: item.at });
+      }
+      return { tasks: tasks.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id)) };
+    },
+  }),
+} satisfies ActionsModule;
 
 export const inboxActions = {
   getReviewInbox: defineAction({

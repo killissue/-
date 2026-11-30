@@ -180,6 +180,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   addRunBatch: { module: "run", action: "追加交付批次" },
   listAnnotations: { module: "annotation", action: "查询批注" },
   getReviewInbox: { module: "annotation", action: "增量读取批注" },
+  listHumanTasks: { module: "run", action: "查询人工待办" },
   createAnnotation: { module: "annotation", action: "新建批注" },
   addAnnotationComment: { module: "annotation", action: "跟进批注" },
   updateAnnotationRequirement: { module: "annotation", action: "修改批注要求" },

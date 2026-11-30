@@ -18,7 +18,7 @@ import { capabilityActions } from "./capabilities";
 import { receiptActions } from "./receipts";
 import { comparisonActions } from "./comparisons";
 import { lessonActions } from "./lessons";
-import { inboxActions } from "./index-inbox";
+import { humanTaskActions, inboxActions } from "./index-inbox";
 import { presetsIndexActions } from "./presets-index";
 import { dataActions } from "./data";
 import { reviewCaseActions } from "./review-cases";
@@ -81,6 +81,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   runFocus: runFocusActions,
   skillRelease: skillReleaseActions,
   workflowCapabilities: workflowCapabilityActions,
+  humanTasks: humanTaskActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -178,6 +179,7 @@ const actionsImpl = {
   ...runFocusActions,
   ...skillReleaseActions,
   ...workflowCapabilityActions,
+  ...humanTaskActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

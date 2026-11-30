@@ -1,3 +1,4 @@
+import type { HumanTaskFocus } from "../../../shared/human-tasks";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
 import { EmptyNote, Field, type Project, type Run, RUN_STATUS_LABEL, type RunStatus, SectionTitle, Select } from "../app/shared";
@@ -20,8 +21,9 @@ function closeFilters(select: HTMLSelectElement) {
 }
 
 export function RunsModule({
-  focus, embedded = false, onTool, runId, onSelectRun, visible = true,
+  focus, humanFocus, embedded = false, onTool, runId, onSelectRun, visible = true,
 }: {
+  humanFocus?: HumanTaskFocus | null;
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
   onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number) => void;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;
@@ -116,7 +118,7 @@ export function RunsModule({
         </EmptyNote>
       ) : (
         <div className="runs-active">
-          {activeRun ? <RunCard key={activeRun.id} run={activeRun} visible={visible} onTool={onTool} actionHost={actionHost} /> : <EmptyNote>执行单 #{runId} 不存在或已被筛选隐藏。<button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看当前列表</button></EmptyNote>}
+          {activeRun ? <RunCard key={activeRun.id} humanFocus={humanFocus?.task.run_id === activeRun.id ? humanFocus : null} run={activeRun} visible={visible} onTool={onTool} actionHost={actionHost} /> : <EmptyNote>执行单 #{runId} 不存在或已被筛选隐藏。<button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看当前列表</button></EmptyNote>}
         </div>
       )}
 

@@ -109,14 +109,14 @@ function ChangeRow({ change }: { change: { id: number; target: string; status: s
   );
 }
 
-export function IntentPanel({ run }: { run: Run }) {
+export function IntentPanel({ run, autoOpen }: { run: Run; autoOpen?: boolean }) {
   const intents = useQuery({ queryKey: ["intent-contracts", run.project_id], queryFn: () => api.listIntentContracts({ project_id: run.project_id }) });
   const changes = useQuery({ queryKey: ["change-requests", run.id], queryFn: () => api.listChangeRequests({ run_id: run.id }) });
   const [open, setOpen] = useState<number | null>(null);
   const contracts = intents.data?.contracts ?? [];
   const pending = contracts.filter(item => item.status === "proposed").length + (changes.data?.changes.filter(item => item.status === "needs_approval").length ?? 0);
   return (
-    <details className="mt-4 rounded-md border p-3" style={{ borderColor: "var(--border)" }}>
+    <details open={autoOpen || undefined} className="mt-4 rounded-md border p-3" style={{ borderColor: "var(--border)" }}>
       <summary className="cursor-pointer text-sm">
         意图与受控修改 · {contracts.filter(item => item.status === "confirmed").length} 份已确认契约
         {pending ? <> · <Badge tone="accent">待你确认 {pending}</Badge></> : null}

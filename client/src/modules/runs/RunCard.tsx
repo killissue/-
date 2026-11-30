@@ -1,3 +1,4 @@
+import type { HumanTaskFocus } from "../../../../shared/human-tasks";
 // 由 RunsModule.tsx 原样迁出（前端二次拆分，2026-11-23），逻辑未改。
 import { OutputReference } from "../../OutputReference";
 import { api } from "../../api";
@@ -17,7 +18,8 @@ const controlSections = [
   { key: "receipts", label: "验证收据" },
 ] as const;
 
-export function RunCard({ run, onTool, visible = true, actionHost }: {
+export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }: {
+  humanFocus?: HumanTaskFocus | null;
   run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
 }) {
   const invalidate = useInvalidate();
@@ -100,7 +102,17 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
     outputs.some((o) => o.label.trim() && o.ref.trim()) &&
     outputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
   useEffect(() => { if (!visible) controlDialog.current?.close(); }, [visible]);
-  const review = <ReviewWorkspace run={run} visible={visible} onTool={onTool ? (tool, initialFrame) => onTool(tool, run.project_id, initialFrame, run.id) : undefined} actionHost={actionHost}
+  const handledFocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (!visible || !humanFocus || handledFocus.current === humanFocus.nonce) return;
+    const kind = humanFocus.task.kind;
+    if (kind !== "intent" && kind !== "proposal") return;
+    handledFocus.current = humanFocus.nonce;
+    setControlsLoaded(true);
+    setSection(kind === "intent" ? "intent" : "mode");
+    controlDialog.current?.showModal();
+  }, [visible, humanFocus]);
+  const review = <ReviewWorkspace humanFocus={humanFocus} run={run} visible={visible} onTool={onTool ? (tool, initialFrame) => onTool(tool, run.project_id, initialFrame, run.id) : undefined} actionHost={actionHost}
     onExecutionControls={() => {
       setControlsLoaded(true);
       controlDialog.current?.showModal();
@@ -125,7 +137,7 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
               onClick={() => { setSection(item.key); if (item.key === "receipts") setReceiptsVisited(true); }}>{item.label}</button>)}
           </div>
           <div hidden={section !== "mode"}><RunModePanel run={run} /></div>
-          <div hidden={section !== "intent"}><IntentPanel run={run} /></div>
+          <div hidden={section !== "intent"}><IntentPanel run={run} autoOpen={humanFocus?.task.kind === "intent"} /></div>
           {receiptsVisited ? <div hidden={section !== "receipts"}><RunReceipts projectId={run.project_id} /></div> : null}
           <div hidden={section !== "delivery"}>
       <details className="run-editor-facts"><summary>执行信息 · {run.scene_count} 个镜头 · {run.batches.length} 批交付</summary>

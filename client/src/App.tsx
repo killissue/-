@@ -1,3 +1,5 @@
+import { HumanTaskToast } from "./app/HumanTaskToast";
+import type { HumanTask, HumanTaskFocus } from "../../shared/human-tasks";
 import { type StudioTool } from "./review/ReviewWorkspace";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { SettingsModule } from "./SettingsModule";
@@ -87,6 +89,7 @@ export function App() {
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null);
   const [planFocus, setPlanFocus] = useState<{ anchor: string; nonce: number } | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(() => runIdFromSearch(window.location.search));
+  const [humanFocus, setHumanFocus] = useState<HumanTaskFocus | null>(null);
   const [runsFocus, setRunsFocus] = useState<{ runId: number; nonce: number } | null>(() => { const id = runIdFromSearch(window.location.search); return id ? { runId: id, nonce: Date.now() } : null; });
   const [reviewPrefill, setReviewPrefill] = useState<{
     project_id: number;
@@ -99,12 +102,13 @@ export function App() {
   const [lastModuleBeforeOverview, setLastModuleBeforeOverview] = useState<ModuleKey | null>(null);
   const seededRef = useRef(false);
   const selectRun = useCallback((id: number | null, replace = false) => {
+    if (id !== selectedRunId) setHumanFocus(null);
     setSelectedRunId(id);
     const url = new URL(window.location.href);
     if (module !== "runs" && module !== "overview") return;
     if (id) url.searchParams.set("run", String(id)); else url.searchParams.delete("run");
     if (url.search !== window.location.search) window.history[replace ? "replaceState" : "pushState"](null, "", url);
-  }, [module]);
+  }, [module, selectedRunId]);
 
   useEffect(() => { if (preferences.data && !initialPage.current) { initialPage.current = true; setModule(preferences.preferences.start_page); } }, [preferences.data, preferences.preferences.start_page]);
 
@@ -127,6 +131,7 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      setHumanFocus(null);
       const search = window.location.search;
       const location = workspaceLocation(search, cachedPreferences().start_page);
       const runId = runIdFromSearch(search);
@@ -147,8 +152,8 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const openSettings = (section: SettingsSection) => { const next = sectionUrl("settings", section); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setSettingsSection(section); setModule("settings"); };
-  const openExecution = (section: ExecutionSection, runId = selectedRunId) => { const next = sectionUrl("runs", section, runId); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setExecutionSection(section); setSelectedRunId(runId); setModule("runs"); };
+  const openSettings = (section: SettingsSection) => { setHumanFocus(null); const next = sectionUrl("settings", section); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setSettingsSection(section); setModule("settings"); };
+  const openExecution = (section: ExecutionSection, runId = selectedRunId) => { setHumanFocus(null); const next = sectionUrl("runs", section, runId); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setExecutionSection(section); setSelectedRunId(runId); setModule("runs"); };
 
   useEffect(() => {
     if (seededRef.current) return;
@@ -157,6 +162,7 @@ export function App() {
   }, []);
 
   const openProjectModule = (key: ModuleKey, id: number | null) => {
+    setHumanFocus(null);
     const next = projectModuleUrl(key, id);
     if (`${window.location.search}${window.location.hash}` !== next) window.history.pushState(null, "", next);
     setOpenProjectId(id);
@@ -203,6 +209,7 @@ export function App() {
   }, [studioTool]);
   const progressHref = `?module=overview${selectedRunId ? `&run=${selectedRunId}` : ""}`;
   const navigateModule = (key: ModuleKey) => {
+    setHumanFocus(null);
     if (key === "runs") openExecution("review");
     else if (key === "settings") openSettings("general");
     else if (isProjectModule(key)) {
@@ -212,6 +219,21 @@ export function App() {
     else { const next = key === "overview" ? progressHref : `?module=${key}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
     setMobileMenu(false);
     requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
+  };
+
+  const openHumanTask = (task: HumanTask) => {
+    setMobileMenu(false);
+    if (task.kind === "step") {
+      const next = `?module=overview&run=${task.run_id}`;
+      if (location.search !== next) history.pushState(null, "", next);
+      setSelectedRunId(task.run_id);
+      setModule("overview");
+    } else {
+      setRunsFocus({ runId: task.run_id, nonce: Date.now() });
+      openExecution("review", task.run_id);
+    }
+    setHumanFocus({ task, nonce: Date.now() });
+    if (task.kind !== "step") requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
   };
 
   return (
@@ -280,7 +302,7 @@ export function App() {
             actionsRef={setHeaderActionsEl}
           /> : null}
           {module === "overview" ? (
-            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
+            <OverviewDashboard humanFocus={humanFocus} runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
           {module === "projects" ? (
             <ProjectsModule
@@ -301,7 +323,7 @@ export function App() {
           ) : null}
           {module === "runs" || module === "overview" ? <div className="execution-page workbench-review-view" data-active={module === "runs"} inert={module !== "runs"} aria-hidden={module !== "runs"}>
             <h1 className="sr-only">执行与审片工作台</h1>
-            <RunsModule focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
+            <RunsModule humanFocus={humanFocus} focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
           </div> : null}
           {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}
@@ -328,6 +350,7 @@ export function App() {
           </div>
         </dialog>
       </div>
+      <HumanTaskToast onOpen={openHumanTask} />
     </div>
   );
 }

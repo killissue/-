@@ -1,3 +1,4 @@
+import type { HumanTaskFocus } from "../../shared/human-tasks";
 import { mediaFormat } from "../../shared/media";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { CAPABILITIES_LABEL } from "./SectionNavigation";
@@ -180,7 +181,8 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   </div>;
 }
 
-export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun }: {
+export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun, humanFocus }: {
+  humanFocus?: HumanTaskFocus | null;
   onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
   onProject: (id: number) => void;
   onRun: (id: number) => void;
@@ -192,6 +194,10 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
   const [now, setNow] = useState(Date.now());
   const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: boolean }>();
   const inspector = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const task = humanFocus?.task;
+    if (task?.kind === "step" && task.step_key) setNodeChoice({ runId: task.run_id, key: task.step_key, pool: false });
+  }, [humanFocus]);
   const groups = index.data?.groups ?? [];
   const projects = groups.find(group => group.key === "projects");
   const count = (key: string) => groups.find(group => group.key === key)?.count ?? 0;
