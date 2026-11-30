@@ -268,7 +268,7 @@ body {
   display: grid;
   gap: 3px;
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: 14px;
   padding: 10px 12px;
   text-align: start;
   cursor: pointer;
@@ -277,7 +277,7 @@ body {
   position: relative;
   isolation: isolate;
 }
-/* 悬停显影：原来是整块矩形背景，改成一个圆球背景，贴在按钮最左侧 */
+/* 悬停显影：圆球背景，贴在按钮最左侧，用分类色做渐变（不是纯色实底） */
 .app-nav-item::before {
   content: "";
   position: absolute;
@@ -287,7 +287,6 @@ body {
   inline-size: 40px;
   block-size: 40px;
   border-radius: 50%;
-  background: var(--ceramic-raised);
   opacity: 0;
   transition: opacity .15s ease;
   z-index: -1;
@@ -296,24 +295,31 @@ body {
 .app-nav-item:hover::before {
   opacity: 1;
 }
-.app-nav-item[data-nav="projects"]::before { background: var(--cat-a-soft); }
-.app-nav-item[data-nav="runs"]::before { background: var(--cat-b-soft); }
-.app-nav-item[data-nav="settings"]::before { background: var(--cat-d-soft); }
-/* 选中（点击后）的框选状态：圆角矩形描边框，覆盖整个按钮 */
+.app-nav-item[data-nav="projects"]::before { background: radial-gradient(circle, var(--cat-a), transparent 72%); }
+.app-nav-item[data-nav="runs"]::before { background: radial-gradient(circle, var(--cat-b), transparent 72%); }
+.app-nav-item[data-nav="settings"]::before { background: radial-gradient(circle, var(--cat-d), transparent 72%); }
+/* 选中（点击后）的框选状态：圆角矩形描边框，覆盖整个按钮；边框本身也是渐变，
+   和悬停圆球用同一个分类色，只是深浅两端做渐变过渡（而非纯色实框）。
+   用 mask 让 padding 区域只留边框厚度，实现“渐变描边+圆角”都生效。 */
 .app-nav-item[aria-current="page"] {
   color: var(--accent);
+  box-shadow: var(--ceramic-inset);
 }
 .app-nav-item[aria-current="page"]::after {
   content: "";
   position: absolute;
   inset: 0;
-  border: 1.5px solid currentColor;
-  border-radius: 11px;
+  border-radius: 14px;
+  padding: 1.5px;
+  background: linear-gradient(135deg, var(--nav-accent), color-mix(in srgb, var(--nav-accent) 25%, transparent));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
   pointer-events: none;
 }
-.app-nav-item[aria-current="page"][data-nav="projects"] { color: var(--cat-a); }
-.app-nav-item[aria-current="page"][data-nav="runs"] { color: var(--cat-b); }
-.app-nav-item[aria-current="page"][data-nav="settings"] { color: var(--cat-d); }
+.app-nav-item[aria-current="page"][data-nav="projects"] { color: var(--cat-a); --nav-accent: var(--cat-a); }
+.app-nav-item[aria-current="page"][data-nav="runs"] { color: var(--cat-b); --nav-accent: var(--cat-b); }
+.app-nav-item[aria-current="page"][data-nav="settings"] { color: var(--cat-d); --nav-accent: var(--cat-d); }
 .app-nav-label {
   font-size: 14px;
   font-weight: 600;
@@ -326,7 +332,7 @@ body {
   min-inline-size: 0;
   padding: var(--page-gap);
   /* 主区域渐变背景：左边是站内已有的强调色，右边新选一种分类色，两色从左到右过渡 */
-  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--cat-b) 32%, transparent));
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 48%, transparent), color-mix(in srgb, var(--cat-b) 52%, transparent));
 }
 .app-content:focus {
   outline: none;
