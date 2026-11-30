@@ -1,0 +1,37 @@
+﻿{
+    "label":  "pending-changes",
+    "at":  "2026-11-30T16:02:47.3491607+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  12.4
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  29.6
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  8
+                  },
+                  {
+                      "name":  "ui",
+                      "exit":  1,
+                      "seconds":  31.8
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2752392,
+                 "css_bytes":  155176,
+                 "entry_js_bytes":  661626,
+                 "files":  25
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  333
+                    },
+    "log":  "C:\\Users\\17796\\Documents\\Codex\\2026-11-26\\https-github-com-killissue-https-github\\work\\killissue-project\\docs\\verification\\split\\pending-changes-2026-11-30T16-01-25.log"
+}

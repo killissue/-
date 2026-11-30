@@ -24,21 +24,30 @@ export function projectModuleUrl(module: ModuleKey, projectId: number | null) {
   return `?${params}`;
 }
 
-export function ModuleNavigation({ items, active, projectId, onSelect, label }: {
+// actionsRef：顶栏右侧操作区的容器挂载点。不直接接收渲染好的按钮（ReactNode），而是
+// 把这个 DOM 容器的引用递给调用方；各个子模块（创作项目 / 能力与资料 / 经验沉淀……）
+// 自己把各自的“新建/登记”按钮通过 createPortal 挂进这个容器，这样每个子模块可以继续
+// 管理自己的表单状态，不需要把内部状态逐层提升到 App.tsx。容器本身始终渲染（即使当前
+// 子模块没有按钮要挂，也只是个空 div，不占视觉空间）。
+export function ModuleNavigation({ items, active, projectId, onSelect, label, actionsRef }: {
   items: readonly { key: ModuleKey; label: string }[];
   active: ModuleKey;
   projectId: number | null;
   onSelect: (key: ModuleKey) => void;
   label: string;
+  actionsRef?: (el: HTMLDivElement | null) => void;
 }) {
-  return <nav className="module-view-navigation" aria-label={label}>
-    {items.map(item => <a key={item.key} href={projectModuleUrl(item.key, projectId)}
-      aria-current={item.key === active ? "page" : undefined} onClick={event => {
-        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        onSelect(item.key);
-      }}>{item.label}</a>)}
-  </nav>;
+  return <div className="module-view-navigation-row">
+    <nav className="module-view-navigation" aria-label={label}>
+      {items.map(item => <a key={item.key} href={projectModuleUrl(item.key, projectId)}
+        aria-current={item.key === active ? "page" : undefined} onClick={event => {
+          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onSelect(item.key);
+        }}>{item.label}</a>)}
+    </nav>
+    <div className="module-view-navigation-actions" ref={actionsRef} />
+  </div>;
 }
 export const SETTINGS_SECTIONS = [
   { key: "general", label: "常规设置" },

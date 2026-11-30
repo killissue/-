@@ -2,7 +2,7 @@
 import { api } from "../api";
 import { useInlineEditor } from "../app/useInlineEditor";
 import { ContinuityPanel } from "./plan/ContinuityPanel";
-import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { AdvancedFold } from "./plan/AdvancedFold";
 import { GuideAttach, SceneGuideDirectory } from "./plan/GuideAttach";
@@ -36,7 +36,9 @@ export function PlanModule({ projectId, setProjectId, focus }: {
   }, [projectId, project, setProjectId]);
 
   return <div>
-    <SectionTitle>视觉规划</SectionTitle>
+    {/* 视觉上不再重复显示“视觉规划”（顶栏子选项本身已经是这个文字），但页面语义
+       标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
+    <h2 className="sr-only">视觉规划</h2>
     {projectList.length ? <div className="mb-5 w-full max-w-sm">
       <Field label="所属项目">
         <Select aria-label="规划所属项目" value={project?.id ?? ""}

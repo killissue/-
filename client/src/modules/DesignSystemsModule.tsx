@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
-import { Badge, Chip, EmptyNote, GhostButton, PrimaryButton, SectionTitle, Select, TextInput, useInvalidate } from "../app/shared";
+import { Badge, Chip, EmptyNote, GhostButton, PrimaryButton, Select, TextInput, useInvalidate } from "../app/shared";
 import { errorText, KIND_LABEL, ORIGIN_LABEL, StatusBadge } from "./design-systems/shared";
 import { UnitDetail } from "./design-systems/UnitDetail";
 import { UnitEditor } from "./design-systems/UnitEditor";
@@ -164,7 +164,9 @@ export default function DesignSystemsModule() {
   const pick = (id: string) => { setSelected(id); setUnit(""); setCreating(""); };
   return (
     <section className="design-admin" aria-label="设计系统管理">
-      <SectionTitle>设计系统</SectionTitle>
+      {/* 视觉上不再重复显示“设计系统”（顶栏子选项本身已经是这个文字），但页面语义
+         标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
+      <h2 className="sr-only">设计系统</h2>
       <div className="design-admin-layout">
         <nav className="design-admin-list" aria-label="设计系统列表">
           <TextInput aria-label="搜索设计系统" placeholder="搜索设计系统" value={search} onChange={event => setSearch(event.target.value)} />

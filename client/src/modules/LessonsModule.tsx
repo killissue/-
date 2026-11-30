@@ -1,8 +1,9 @@
 // 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
 import { api } from "../api";
-import { Badge, Chip, EmptyNote, Field, fmtDate, GhostButton, type Lesson, LESSON_STATUS_LABEL, type LessonStatus, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { Badge, Chip, EmptyNote, Field, fmtDate, GhostButton, type Lesson, LESSON_STATUS_LABEL, type LessonStatus, PrimaryButton, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { lessonFeedbackLimit, type LessonDraftResult } from "../../../shared/creative-suggestions";
 
 async function makeLessonDraft(feedback: string): Promise<LessonDraftResult> {
@@ -15,7 +16,7 @@ async function makeLessonDraft(feedback: string): Promise<LessonDraftResult> {
   return result.data;
 }
 
-export function LessonsModule() {
+export function LessonsModule({ headerActions }: { headerActions: HTMLDivElement | null }) {
   const invalidate = useInvalidate();
   const [filter, setFilter] = useState<LessonStatus | "all">("all");
   const lessons = useQuery({
@@ -98,28 +99,30 @@ export function LessonsModule() {
 
   return (
     <div>
-      <SectionTitle
-        right={
-          <PrimaryButton
-            onClick={() => {
-              setEditing("new");
-              setRule("");
-              setWhy("");
-              setCheck("");
-              setTriggersText("");
-              setStatus("candidate");
-              setFailReason("");
-              setSource("");
-              setErr("");
-              resetFeedback();
-            }}
-          >
-            ＋ 记一条经验
-          </PrimaryButton>
-        }
-      >
-        经验沉淀
-      </SectionTitle>
+      {/* 视觉上不再重复显示“经验沉淀”（顶栏子选项本身已经是这个文字），但页面语义
+         标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。
+         “记一条经验”按钮通过 createPortal 挂到顶栏右侧的操作区容器，和下面分栏文字
+         横向对齐，点击逻辑（重置整套表单字段）原样保留在本组件里，没有提升到外层。 */}
+      <h2 className="sr-only">经验沉淀</h2>
+      {headerActions ? createPortal(
+        <PrimaryButton
+          onClick={() => {
+            setEditing("new");
+            setRule("");
+            setWhy("");
+            setCheck("");
+            setTriggersText("");
+            setStatus("candidate");
+            setFailReason("");
+            setSource("");
+            setErr("");
+            resetFeedback();
+          }}
+        >
+          ＋ 记一条经验
+        </PrimaryButton>,
+        headerActions,
+      ) : null}
 
       <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="按状态筛选经验">
         {(["all", "candidate", "verified", "failed"] as const).map((s) => (

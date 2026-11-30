@@ -1,12 +1,13 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
-import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, SectionTitle, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 
 export const ProjectTextEditor = lazy(() => import("../ProjectTextEditor"));
 const SCRIPT_STYLE_OPTIONS = [
@@ -220,12 +221,14 @@ export function ProjectDetail({
 export function ProjectsModule({
   openId,
   setOpenId,
+  headerActions,
   onOpenDesign,
   onOpenPlan,
   onSuggest,
 }: {
   openId: number | null;
   setOpenId: (id: number | null) => void;
+  headerActions: HTMLDivElement | null;
   onOpenDesign: (id: number) => void;
   onOpenPlan: (id: number) => void;
   onSuggest: (projectId: number, s: Suggestion) => void;
@@ -235,6 +238,8 @@ export function ProjectsModule({
     queryKey: ["projects"],
     queryFn: () => api.listProjects({}),
   });
+  // 展开/收起状态仍然是本组件自己的，不用提升到 App.tsx；只有按钮本身的渲染位置
+  // 通过 headerActions 容器挂到顶栏那一行。
   const [showNew, setShowNew] = useState(false);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
@@ -282,15 +287,21 @@ export function ProjectsModule({
   const projects: Project[] = list.data?.projects ?? [];
   return (
     <div>
-      <SectionTitle
-        right={
-          <span className="new-project-action"><PrimaryButton onClick={() => setShowNew(!showNew)}>
+      {/* 视觉上不再重复显示“创作项目”（顶栏子选项本身已经是这个文字），但页面语义
+         标题（heading 角色）必须保留——屏幕阅读器和既有测试都依赖它判断当前在哪个
+         页面，所以用 sr-only 只隐藏视觉呈现，不去掉语义结构。
+         “新建项目”按钮通过 createPortal 挂到顶栏右侧的操作区容器（headerActions，
+         来自 App.tsx 里 ModuleNavigation 的 actionsRef），和下面分栏文字横向对齐，
+         展开/收起状态仍留在本组件自己管理。 */}
+      <h2 className="sr-only">创作项目</h2>
+      {headerActions ? createPortal(
+        <span className="new-project-action">
+          <PrimaryButton onClick={() => setShowNew(v => !v)}>
             {showNew ? "收起" : "＋ 新建项目"}
-          </PrimaryButton></span>
-        }
-      >
-        创作项目
-      </SectionTitle>
+          </PrimaryButton>
+        </span>,
+        headerActions,
+      ) : null}
 
       {showNew ? (
         <form

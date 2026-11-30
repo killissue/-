@@ -295,8 +295,19 @@
    平行四边形底部布局：::before 是整条共享的斜切背景（颜色引用主区域渐变右端
    即右下角用的 --cat-b），::after 只在整条末尾（最右边）加一条与斜边平行的细线，
    颜色用文字色 --text，不会在每个选项之间重复。 */
+/* 外层行容器：顶栏标签和右侧操作按钮（如“新建项目”）同一行水平对齐；按钮推到最右边
+   （margin-inline-start:auto），纵向居中。原来挂在 .module-view-navigation 自己身上的
+   margin-block-end 移到这层，避免和标签自己的斜切背景混在一起被一起拉伸变形。 */
+.module-view-navigation-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: 14px;
+}
+.module-view-navigation-actions { margin-inline-start: auto; display: flex; align-items: center; }
 .module-view-navigation {
-  display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-block-end:14px;
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
   padding-block-end: var(--tab-footer-gap);
   position: relative;
   isolation: isolate;

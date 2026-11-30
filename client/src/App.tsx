@@ -81,6 +81,10 @@ export function App() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const initialPage = useRef(new URLSearchParams(window.location.search).has("module"));
   const [openProjectId, setOpenProjectId] = useState<number | null>(() => projectIdFromSearch(window.location.search));
+  // 顶栏子选项（ModuleNavigation）右侧操作区的挂载容器：创作项目/能力与资料/经验沉淀
+  // 这些子模块各自把自己的“新建/登记”按钮通过 createPortal 挂进这个 DOM 节点，和
+  // 下方分栏文字同一行、横向对齐，不需要把每个子模块的内部表单状态提升到这里。
+  const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null);
   const [planFocus, setPlanFocus] = useState<{ anchor: string; nonce: number } | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(() => runIdFromSearch(window.location.search));
   const [runsFocus, setRunsFocus] = useState<{ runId: number; nonce: number } | null>(() => { const id = runIdFromSearch(window.location.search); return id ? { runId: id, nonce: Date.now() } : null; });
@@ -272,7 +276,9 @@ export function App() {
         </nav>
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
-          {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule} /> : null}
+          {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule}
+            actionsRef={setHeaderActionsEl}
+          /> : null}
           {module === "overview" ? (
             <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
@@ -280,6 +286,7 @@ export function App() {
             <ProjectsModule
               openId={openProjectId}
               setOpenId={setOpenProjectId}
+              headerActions={headerActionsEl}
               onOpenDesign={id => openStudioTool("sketch", id)}
               onOpenPlan={openPlan}
               onSuggest={handleSuggest}
@@ -299,7 +306,7 @@ export function App() {
           {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}
           {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
-        {module === "lessons" ? <LessonsModule /> : null}
+        {module === "lessons" ? <LessonsModule headerActions={headerActionsEl} /> : null}
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
             <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={openSettings} />

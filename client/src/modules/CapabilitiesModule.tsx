@@ -2,7 +2,7 @@
 import { LciDiagnostics } from "../LciDiagnostics";
 import { api } from "../api";
 import { useInlineEditor } from "../app/useInlineEditor";
-import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { registeredSkillKind } from "../../../shared/skill-kind";
@@ -55,6 +55,8 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
           aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
       ))}
     </div>
+    {/* 登记新能力按钮留在各自的 CapabilityRegistry 内部渲染（不挪到顶栏），
+       因为按钮要跟它创建记录所属的那个列表绑在同一个区域内，见下方说明。 */}
     <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry /></section>
     <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry skillsOnly /></section>
     {view === "diagnostics" ? <LciDiagnostics /> : null}
@@ -143,21 +145,25 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
 
   return (
     <div>
-      <SectionTitle
-        right={
-          <PrimaryButton
-            onClick={() => {
-              openEditor("new");
-              setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
-              setErr("");
-            }}
-          >
-            ＋ 登记新能力
-          </PrimaryButton>
-        }
-      >
-        {skillsOnly ? "Skill" : "能力登记"}
-      </SectionTitle>
+      {/* 视觉上不再重复显示“能力登记”/“Skill”（和这份记录对应的子标签已经在上一层
+         视图切换按钮组里显示），但页面语义标题（heading 角色）必须保留，用 sr-only
+         只隐藏视觉呈现；两个实例一直挂载，但各自父级 <section> 用 hidden 属性互斥
+         显示，hidden 元素本就退出无障碍树，所以同一时刻只有一个标题会被读到/测到。
+         “登记新能力”按钮没有挪到顶栏：这里和“创作项目”不一样——能力登记/Skill是
+         两个并存的列表，按钮要跟它创建记录所对应的那个列表绑在一起（同一区域内），
+         挪出去会让按钮脱离它所属的记录区域，所以保留原地渲染。 */}
+      <h2 className="sr-only">{skillsOnly ? "Skill" : "能力登记"}</h2>
+      <div className="mb-3 flex justify-end">
+        <PrimaryButton
+          onClick={() => {
+            openEditor("new");
+            setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
+            setErr("");
+          }}
+        >
+          ＋ 登记新能力
+        </PrimaryButton>
+      </div>
 
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
         显示已登记的 Skill 和 Skill 包。登记不会自动安装到 Agent。
