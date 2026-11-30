@@ -103,9 +103,11 @@ export function buildStudioRecipe(settings: StudioSettings) {
   };
 }
 
+const studioRunId = z.number().int().positive().optional();
 export const studioPreviewSchema = z.discriminatedUnion("source", [
-  z.strictObject({ source: z.literal("template"), settings: studioSettingsSchema, time: z.number().min(0).max(studioMotionDuration) }),
-  z.strictObject({ source: z.literal("project"), project_id: z.number().int().positive(), recipe_id: z.number().int().positive(),
+  z.strictObject({ source: z.literal("template"), settings: studioSettingsSchema, time: z.number().min(0).max(studioMotionDuration),
+    run_id: studioRunId, project_id: z.number().int().positive().optional() }),
+  z.strictObject({ source: z.literal("project"), project_id: z.number().int().positive(), run_id: studioRunId, recipe_id: z.number().int().positive(),
     content_hash: z.string().regex(/^[a-f0-9]{64}$/), time: z.number().min(0).max(60) }),
 ]);
 export type StudioPreviewRequest = z.infer<typeof studioPreviewSchema>;

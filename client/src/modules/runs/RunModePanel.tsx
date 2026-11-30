@@ -1,4 +1,4 @@
-// 执行单的调试 / 极速模式面板（双模式第一阶段）：当前模式与策略、检查点、切换记录。
+// 执行单面板：当前模式与策略、检查点、切换记录。
 // 切换只能在最新检查点上、且状态与检查点一致时进行；服务端会再次核对。
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -119,6 +119,7 @@ export function RunModePanel({ run }: { run: Run }) {
       {blockers.length ? <ul className="mt-2 text-xs" style={{ color: "var(--dim)" }}>{blockers.map(item => <li key={item}>暂不能切换：{item}</li>)}</ul> : null}
       {drift.length ? <ul className="mt-2 text-xs" style={{ color: "var(--danger, #c0392b)" }}>{drift.map(item => <li key={item}>检查点之后：{item}</li>)}</ul> : null}
       {!finished ? <div className="mt-3 grid gap-2">
+        <p className="text-xs" style={{ color: "var(--dim)" }}>验收后是否归档预训练证据，按创建执行单时的用途决定。</p>
         <div className="flex flex-wrap items-center gap-2">
           <Select aria-label="检查点阶段" value={stage} onChange={event => setStage(event.target.value as Stage)}>
             {(Object.keys(checkpointStageLabels) as Stage[]).map(key => <option key={key} value={key}>{checkpointStageLabels[key]}</option>)}

@@ -23,7 +23,7 @@ export function RunsModule({
   focus, embedded = false, onTool, runId, onSelectRun, visible = true,
 }: {
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
-  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number) => void;
+  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number) => void;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;
 }) {
   const projects = useQuery({

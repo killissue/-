@@ -36,6 +36,7 @@ import { capabilityIntakeActions } from "./capability-intake";
 import { runFocusActions } from "./run-focus";
 import { skillReleaseActions } from "./skill-release";
 import { designAdminActions } from "./design-admin";
+import { workflowCapabilityActions } from "./workflow-capabilities";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -79,6 +80,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   filmTypes: filmTypeActions,
   runFocus: runFocusActions,
   skillRelease: skillReleaseActions,
+  workflowCapabilities: workflowCapabilityActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -175,6 +177,7 @@ const actionsImpl = {
   ...filmTypeActions,
   ...runFocusActions,
   ...skillReleaseActions,
+  ...workflowCapabilityActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

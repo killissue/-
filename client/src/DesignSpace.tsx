@@ -317,7 +317,7 @@ function ProjectSketches({ view, save, initialFrame }: {view:DesignView;save:(op
   </section>;
 }
 
-function DesignProject({ projectId, startInSketch, initialFrame }: { projectId:number; startInSketch?:boolean; initialFrame?:number }) {
+function DesignProject({ projectId, runId, startInSketch, initialFrame }: { projectId:number; runId?:number; startInSketch?:boolean; initialFrame?:number }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
@@ -388,7 +388,7 @@ function DesignProject({ projectId, startInSketch, initialFrame }: { projectId:n
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
-    {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId}/></Suspense>
+    {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId} runId={runId}/></Suspense>
       : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame}/>:<><div className="cds-layout">
       <Rules view={view} segment={current} save={save} />
       <section className="cds-stage" aria-label="逐段设计" tabIndex={-1}>
@@ -451,7 +451,7 @@ function DesignProject({ projectId, startInSketch, initialFrame }: { projectId:n
   </div>;
 }
 
-export default function DesignSpace({ projectId, startInSketch, initialFrame }: { projectId?:number|null; startInSketch?:boolean; initialFrame?:number }) {
+export default function DesignSpace({ projectId, runId, startInSketch, initialFrame }: { projectId?:number|null; runId?:number; startInSketch?:boolean; initialFrame?:number }) {
   const list = useQuery({ queryKey:["design-projects"], queryFn:()=>api.listProjects({}), enabled:!projectId });
   const requested = Number(new URLSearchParams(location.search).get("project"));
   const [preferred, setPreferred] = useDraft("director.cds.project", Number.isSafeInteger(requested) && requested>0 ? requested : 0);
@@ -459,5 +459,5 @@ export default function DesignSpace({ projectId, startInSketch, initialFrame }: 
   const [requestedOverride, setRequestedOverride] = useState(Number.isSafeInteger(requested) && requested > 0 ? requested : 0);
   const id = projectId ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
   if (!id) return <p role={list.isError ? "alert" : "status"}>{list.isError ? String(list.error) : list.isPending ? "正在读取项目…" : "先创建一个项目。"}</p>;
-  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} startInSketch={startInSketch} initialFrame={initialFrame}/></div>;
+  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame}/></div>;
 }

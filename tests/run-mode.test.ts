@@ -48,7 +48,7 @@ test("work and pretraining runs keep their initial policy after preferences chan
   expect(initial).toMatchObject({ latest_checkpoint: null, blockers: [], can_switch: true });
   const switched = (await app.call("switchRunMode", { run_id: freshRun, mode: "production", checkpoint_id: null, reason: "直接交付", policy: { max_auto_retries: 1 } })).data as { policy: Record<string, unknown> };
   expect(switched.policy).toEqual({ approval: "major_changes", inspection: "incremental", reuse: "verified_only", recording: "minimal", max_auto_retries: 1 });
-  await expect(app.call("switchRunMode", { run_id: freshRun, mode: "production", checkpoint_id: null, reason: "再切一次" })).rejects.toThrow("已经是极速模式");
+  await expect(app.call("switchRunMode", { run_id: freshRun, mode: "production", checkpoint_id: null, reason: "再切一次" })).rejects.toThrow("已经是工作模式");
   await expect(app.call("switchRunMode", { run_id: freshRun, mode: "debug", checkpoint_id: "cp-9", reason: "回到调试" })).rejects.toThrow("cp-9 不存在");
 });
 

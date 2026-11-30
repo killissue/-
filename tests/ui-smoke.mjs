@@ -4,7 +4,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = process.cwd();
@@ -134,6 +134,15 @@ try {
     const { state } = await call("getDesignSpace", { project_id: plainId });
     assert.deepEqual(state.sketches[0].sketch.anchor, { kind: "frame", frame: 0 });
     assert.equal(state.sketches[0].sketch.keyframes[0].shapes[0].kind, "rect");
+    const previewButton = canvas.getByRole("button", { name: "预览动画", exact: true });
+    await previewButton.click();
+    await canvas.getByRole("img", { name: "草图动画画面" }).locator("canvas").waitFor();
+    const progress = canvas.getByRole("slider", { name: "草图播放进度" });
+    await progress.focus();
+    await progress.press("End");
+    assert.equal(await progress.inputValue(), String(state.sketches[0].sketch.frames - 1));
+    await previewButton.click();
+    await canvas.getByRole("group", { name: "关键帧画布" }).waitFor();
     await designDialog.getByRole("button", { name: /返回项目/ }).click();
     await designDialog.waitFor({ state: "hidden" });
     const projectCanvas = page.getByRole("button", { name: "设计画布", exact: true });
@@ -297,13 +306,41 @@ try {
     await json.click();
     await page.getByRole("heading", { name: "任务包预览", exact: true }).waitFor();
   });
+  await step("工作模式与预训练切换、建单及验收", async () => {
+    await page.goto(`${base}/?module=overview`, { waitUntil: "domcontentloaded" });
+    const modes = page.getByRole("group", { name: "新建执行单的默认用途" });
+    const work = modes.getByRole("button", { name: "工作模式", exact: true });
+    const pretrain = modes.getByRole("button", { name: "预训练", exact: true });
+    await waitFor(async () => (await work.getAttribute("aria-pressed")) === "true", "默认选中工作模式");
+    await pretrain.click();
+    await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "pretrain", "保存预训练设置");
+    const pretrainRun = (await call("createRun", { project_id: projectId, title: "预训练验证" })).id;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitFor(async () => (await pretrain.getAttribute("aria-pressed")) === "true", "刷新后保留预训练设置");
+    await work.click();
+    await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "work", "保存工作模式设置");
+    const workRun = (await call("createRun", { project_id: projectId, title: "工作模式验收验证" })).id;
+    assert.equal((await call("getRunMode", { run_id: workRun })).record.mode, "production");
+    assert.equal((await call("getRunMode", { run_id: pretrainRun })).record.mode, "debug");
+
+    await call("claimRun", { id: workRun, claimed_by: "冒烟测试" });
+    await call("startRun", { id: workRun });
+    writeFileSync(resolve(fixture, "deliverables", "work-mode-check.md"), "工作模式验收验证\n", "utf8");
+    const { batch_id } = await call("addRunBatch", { run_id: workRun, outputs: [{ label: "验证交付", ref: "deliverables/work-mode-check.md" }] });
+    await call("acceptRunBatch", { run_id: workRun, batch_id });
+    const { runs: [accepted] } = await call("listRuns", { run_id: workRun });
+    assert.equal(accepted.run_intent, "work");
+    assert.equal(accepted.workflow.phase, "accepted");
+    assert.equal((await call("listReviewCases", { run_id: workRun })).total, 0);
+  });
+
   await step("执行模式与意图面板", async () => {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     await page.locator(`#run-card-${runId}`).first().waitFor();
     const control = page.getByRole("button", { name: "执行控制", exact: true });
     const dialog = page.getByRole("dialog", { name: "执行控制" });
     await control.click();
-    await dialog.getByText(/执行模式：/).first().waitFor();
+    await dialog.getByText("工作模式", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "意图控制", exact: true }).click();
     await dialog.getByText(/意图与受控修改/).first().waitFor();
     await dialog.getByRole("button", { name: "交付与管理", exact: true }).click();
@@ -578,8 +615,20 @@ try {
     assert.equal(await map.locator(".goal-use-badge").count(), 0);
     for (const [slug, name, kind] of [["map-skill", "图表叙事", "skill"], ["map-render", "本地渲染", "cli"]]) {
       await call("upsertCapability", { slug, name, kind, description: "", version: "v1", repo_url: "", license: "",
-        attribution: "", inputs: "", outputs: "", interfaces: [], checks: [], triggers: [], status: "registered-manual", notes: "" });
+        attribution: "", inputs: "", outputs: "", interfaces: [], checks: [], triggers: slug === "map-skill" ? ["数据镜头"] : [], status: "registered-manual", notes: "" });
     }
+    await detail.getByText("能力建议与选用", { exact: true }).click();
+    await detail.getByText("命中 数据镜头", { exact: false }).waitFor();
+    const pick = detail.getByRole("checkbox", { name: "图表叙事", exact: true });
+    await pick.click();
+    await detail.getByText("选用已更新", { exact: true }).waitFor();
+    assert.equal(await pick.isChecked(), true);
+    assert.equal((await call("getCapabilityUsage")).rows.find(row => row.slug === "map-skill").goals, 0);
+    await detail.getByRole("combobox", { name: "实际使用的能力" }).selectOption("map-skill");
+    await detail.getByRole("textbox", { name: "采用说明或产物路径" }).fill("图表采用对照轴和分组");
+    await detail.getByRole("button", { name: "登记实际使用", exact: true }).click();
+    await detail.getByText("图表采用对照轴和分组", { exact: true }).waitFor();
+    assert.equal((await call("getCapabilityUsage")).rows.find(row => row.slug === "map-skill").goals, 1);
     await call("updateRunStep", { run_id: mapRunId, key: "animate", status: "running", note: "已实际调用",
       usage: [{ slug: "map-skill", kind: "skill" }, { slug: "map-render", kind: "capability" }] });
     const activeNode = map.locator('[data-goal="animate"] > button');
@@ -799,11 +848,13 @@ try {
     assert.deepEqual(after.references.skills.map(item => item.slug), ["verify-cap-skill"]);
   });
 
-  await step("视觉规划的 Skill 随场景进任务包", async () => {
+  await step("视觉规划编辑定位与场景 Skill", async () => {
     const { id } = await call("createProject", { name: "视觉规划 Skill 验证", goal: "保留场景技能引用", script: "" });
     await page.goto(`${base}/?module=plan`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("规划所属项目").selectOption(String(id));
     await page.getByRole("button", { name: /新增场景/ }).click();
+    const newHeading = page.getByRole("heading", { name: "新增场景卡" });
+    await waitFor(() => newHeading.evaluate(el => document.activeElement === el), "新增场景定位");
     await page.getByRole("textbox", { name: "场景标题", exact: true }).fill("开场测试 Skill");
     await page.getByRole("textbox", { name: "场景表达意图（why）", exact: true }).fill("用固定机位检查形体。");
     const picker = page.locator(".skill-picker");
@@ -822,7 +873,20 @@ try {
     const notes = (await call("listAnnotations", { run_id: run })).annotations;
     assert.equal(notes[0].skill_id, "verify-cap-skill");
     assert.equal(notes[0].origin, "preset");
-    await page.getByRole("button", { name: "编辑", exact: true }).first().click();
+    const edit = page.getByRole("button", { name: "编辑", exact: true }).first();
+    const editHeading = page.getByRole("heading", { name: "编辑场景卡", exact: true });
+    for (const viewport of [{ width: 1560, height: 1100 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await edit.click();
+      await waitFor(() => editHeading.evaluate(el => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return document.activeElement === el && top >= 0 && bottom <= window.innerHeight;
+      }), "编辑场景标题聚焦且进入视口");
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      await waitFor(() => edit.evaluate(el => document.activeElement === el), "取消后返回场景编辑按钮");
+    }
+    await page.setViewportSize({ width: 1560, height: 1100 });
+    await edit.click();
     await picker.locator("summary").click();
     await picker.getByRole("button", { name: "移除 独立 Skill 验证", exact: true }).click();
     await page.getByRole("button", { name: "保存场景", exact: true }).click();

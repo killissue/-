@@ -13,7 +13,7 @@ const positive = z.number().int().positive();
 export const runModeSchema = z.enum(["debug", "production"]);
 export type RunMode = z.infer<typeof runModeSchema>;
 // 执行单用途（全局入口）：创建时写死在任务包快照里，之后调试/极速怎么切都不会改它。
-// work 工作模式只负责创作与交付，复用极速策略；pretrain 预训练模式复用调试策略，
+// work 使用工作模式策略，负责创作与交付；pretrain 使用预训练策略，
 // 验收后触发一轮资源包证据搬运（见 server/src/actions/batches.ts 的 acceptRunBatch）。
 export const runIntentSchema = z.enum(["work", "pretrain"]);
 export type RunIntent = z.infer<typeof runIntentSchema>;
@@ -34,7 +34,7 @@ export const DEFAULT_RUN_POLICIES: Record<RunMode, RunPolicy> = {
   debug: { approval: "at_checkpoints", inspection: "detailed", reuse: "allow_candidate", recording: "full", max_auto_retries: 0 },
   production: { approval: "major_changes", inspection: "incremental", reuse: "verified_only", recording: "minimal", max_auto_retries: 2 },
 };
-// 新执行单默认调试模式：保持现有的完整记录与逐步确认方式。
+// 未保存用途的旧执行单沿用完整记录与逐步确认策略。
 export const DEFAULT_RUN_MODE: RunMode = "debug";
 
 export const checkpointStageSchema = z.enum(["plan", "generate", "build", "render", "review", "submit", "manual"]);
@@ -127,8 +127,8 @@ export const runModeRecordSchema = z.object({
 });
 export type RunModeRecord = z.infer<typeof runModeRecordSchema>;
 
-export const runModeLabels = { debug: "调试模式", production: "极速模式" } as const;
-export const runIntentLabels = { work: "工作模式", pretrain: "预训练模式" } as const;
+export const runModeLabels = { debug: "预训练", production: "工作模式" } as const;
+export const runIntentLabels = { work: runModeLabels.production, pretrain: runModeLabels.debug } as const;
 export const checkpointStageLabels = {
   plan: "规划", generate: "生成", build: "构建", render: "渲染", review: "审查", submit: "提交前", manual: "手动",
 } as const;

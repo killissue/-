@@ -66,7 +66,7 @@ export const batchActions = {
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
       audio_sync: audioSyncSchema.optional(),
-      expected_previous_batch_id: z.string().min(1).optional(),
+      expected_previous_batch_id: z.string().min(1).nullable().optional(),
     }),
     response: z.object({ batch_id: z.string(), batch_count: z.number() }),
     async handler(ctx, args) {
@@ -137,7 +137,7 @@ export const batchActions = {
             }
           }
           const batches = parseRunBatches(row.batchesJson);
-          if (args.expected_previous_batch_id && batches.at(-1)?.id !== args.expected_previous_batch_id) throw new Error("已有新批次，请以最新交付重新核对返工范围");
+          if (args.expected_previous_batch_id !== undefined && (batches.at(-1)?.id ?? null) !== args.expected_previous_batch_id) throw new Error("已有新批次，请以最新交付重新核对返工范围");
           if (args.audio_sync) {
             if (!audioSyncMatchesOutputs(args.audio_sync,outputs)) throw new Error("声画报告、视频与试听文件必须属于同一交付批次");
             const pack = JSON.parse(row.taskPackJson) as {fps?:number;scenes?:{dur?:number}[]};
@@ -262,7 +262,7 @@ export const batchActions = {
           await db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: now }).where(eq(schema.runs.id, row.id));
           ctx.invalidateQueries();
         }
-        // 预训练模式验收后的证据搬运：只机械搬运本批次已有的真实批注原文（直接关联，不复制改写），
+        // 预训练验收后的证据搬运：只机械搬运本批次已有的真实批注原文（直接关联，不复制改写），
         // 不加任何判断；候选归因、对照实验、优势画像、确认新版本等判断性内容留给后续人工/AI
         // 另行调用审查池流程（openReviewCase/recordReviewFinding/resolveReviewCase）完成。
         // 用 pretrain_processed_batches 标记本批次证据已处理过，防止重复搬运；这里独立于上面

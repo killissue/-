@@ -77,6 +77,7 @@ export function App() {
   const toolDialog = useRef<HTMLDialogElement>(null);
   const [studioTool, setStudioTool] = useState<StudioTool | null>(null);
   const [studioProjectId, setStudioProjectId] = useState<number | null>(null);
+  const [studioRunId, setStudioRunId] = useState<number>();
   const [mobileMenu, setMobileMenu] = useState(false);
   const initialPage = useRef(new URLSearchParams(window.location.search).has("module"));
   const [openProjectId, setOpenProjectId] = useState<number | null>(() => projectIdFromSearch(window.location.search));
@@ -178,8 +179,9 @@ export function App() {
   };
 
   const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "验证收据" };
-  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number) => {
+  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number) => {
     setStudioProjectId(projectId ?? null);
+    setStudioRunId(runId);
     setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", nonce: Date.now() } : null);
     setStudioInitialFrame(tool === "sketch" ? initialFrame : undefined);
     setStudioTool(tool);
@@ -305,7 +307,7 @@ export function App() {
           <div className="studio-tool-content">
             {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
             {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<p role="status">正在打开{toolTitles[studioTool]}…</p>}>
-              <DesignSpace projectId={studioProjectId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} />
+              <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} />
             </Suspense> : null}
             {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
             {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}

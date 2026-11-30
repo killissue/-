@@ -27,6 +27,9 @@
 .sketch-stage .sketch-picture {
   box-shadow:0 5px 18px #0a0d1640, 0 0 0 1px #ffffff24;
 }
+.sketch-stage canvas { border-radius:inherit; }
+.sketch-playback { inline-size:100%; margin-block-start:.5rem; font-size:.78rem; }
+.sketch-playback input[type="range"] { flex:1 1 8rem; min-inline-size:0; }
 .sketch-stage [data-shape], .sketch-resize, .sketch-rotate { touch-action:none; -webkit-user-select:none; user-select:none; }
 .sketch-stage [data-shape] { cursor:grab; }
 .sketch-stage [data-shape]:active { cursor:grabbing; }

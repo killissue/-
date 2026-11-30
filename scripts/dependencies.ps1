@@ -220,6 +220,14 @@ function Get-GroupIssues([string]$Name, $Group, [string]$Location) {
     Get-NpmIssues $Group
     if (-not (Test-Path -LiteralPath $Location -PathType Container)) { return }
     if ($Name -eq 'Core') {
+        if ($node) {
+            Push-Location -LiteralPath $Group.directory
+            try {
+                $pixi = Invoke-Probe $node.Source @('--input-type=module', '-e', 'import {Application, Graphics, VERSION} from "pixi.js"; if (typeof Application !== "function" || typeof Graphics !== "function") process.exit(1); console.log(VERSION)')
+            } finally { Pop-Location }
+            if (-not $pixi.ok) { 'cannot load PixiJS for 2D sketches from the Core dependency group' }
+            else { Write-Host "[2d] PixiJS $($pixi.output) at $(Join-Path $Location 'pixi.js')" }
+        }
         if (-not (Test-Path -LiteralPath $bunPath -PathType Leaf)) { "missing $bunPath" }
         else {
             $bun = Invoke-Probe $bunPath @('--version')

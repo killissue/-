@@ -27,7 +27,7 @@ async function captureEnabled(ctx: Ctx) {
   return parsePreferences(row?.value).lci_capture;
 }
 
-function materialize(events: Event[]) {
+export function materializeLciTraces(events: Event[]) {
   const endings = new Map(events.filter((event): event is Finished => event.kind === "tool_finished")
     .map(event => [`${event.run_id}:${event.attempt_id}`, event]));
   return events.filter((event): event is Started => event.kind === "tool_started")
@@ -155,7 +155,7 @@ export const lciActions = {
       }
       if (inserts.length) {
         await db.insert(schema.lciEvents).values(inserts);
-        ctx.invalidateQueries(["lci","lci-trace"]);
+        ctx.invalidateQueries(["lci","lci-trace","capability-usage"]);
       }
       return { enabled, inserted: inserts.length };
     },
@@ -170,7 +170,7 @@ export const lciActions = {
       const raw = await db.select().from(schema.lciEvents).where(and(args.run_id ? eq(schema.lciEvents.runId, args.run_id) : undefined))
         .orderBy(desc(schema.lciEvents.at), desc(schema.lciEvents.id)).limit(atMost + 1);
       const events = raw.slice(0, atMost).map(row => lciEventSchema.parse(JSON.parse(row.payloadJson))).reverse();
-      const traces = materialize(events);
+      const traces = materializeLciTraces(events);
       const runIds = [...new Set(traces.map(item => item.start.run_id))];
       const runs = [];
       for (let offset = 0; offset < runIds.length; offset += 200) {

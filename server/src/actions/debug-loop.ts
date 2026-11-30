@@ -92,7 +92,7 @@ export const debugLoopActions = {
   }),
 
   getRunExecutionPlan: defineAction({
-    description: "按执行单当前的执行模式与策略给出执行计划：任务包冻结的设计系统栈里命中的单元哪些可用、哪些被拦下（极速模式只用已验证单元，优先生产就绪；已废弃的一律不用；调试模式可用未验证单元但须标注风险），其中正被审查池复核的单元；两种模式都不能省略的底线标准（来自冻结栈里各层的 baseline 判断标准）；任务包里的检查数；与当前规划相比改动过的场景（增量范围）；各小目标的连续失败次数、剩余自动重试次数和是否该升级。只读。",
+    description: "按执行单当前的执行模式与策略给出执行计划：任务包冻结的设计系统栈里命中的单元哪些可用、哪些被拦下（工作模式默认只用已验证单元，优先生产就绪；已废弃的一律不用；预训练可用未验证单元并标注风险），其中正被审查池复核的单元；两种模式都不能省略的底线标准（来自冻结栈里各层的 baseline 判断标准）；任务包里的检查数；与当前规划相比改动过的场景（增量范围）；各小目标的连续失败次数、剩余自动重试次数和是否该升级。只读。",
     request: z.object({ run_id: positive }),
     response: z.object({
       mode: runModeSchema, policy: runPolicySchema,
@@ -127,7 +127,7 @@ export const debugLoopActions = {
         const base = { id: item["id"], system_id: String(item["system_id"] ?? ""), version: String(item["version"] ?? ""), status: String(item["status"] ?? "") };
         const ready = item["production_ready"] === true;
         if (base.status === "deprecated") blocked.push({ ...base, reason: "已废弃" });
-        else if (base.status !== "verified" && verifiedOnly) blocked.push({ ...base, reason: `未验证，${runModeLabels[record.mode]}默认不引用；需要时切回调试模式或先验收升级` });
+        else if (base.status !== "verified" && verifiedOnly) blocked.push({ ...base, reason: `未验证，当前策略不引用；可切换到${runModeLabels.debug}或先验收升级` });
         else usable.push({ ...base, production_ready: ready, note: base.status === "verified" ? (ready ? "生产就绪" : "已验证") : "未验证，使用时标注风险" });
       }
       usable.sort((a, b) => Number(b.production_ready) - Number(a.production_ready));
@@ -184,7 +184,7 @@ export const debugLoopActions = {
       }));
       const escalated = steps.filter(step => step.escalate).map(step => step.step_key);
       if (escalated.length) notes.push(record.mode === "production"
-        ? `小目标 ${escalated.join("、")} 连续失败已超过自动重试次数：保留现场，记录检查点后建议切换到调试模式定位原因`
+        ? `小目标 ${escalated.join("、")} 连续失败已超过自动重试次数：保留现场，记录检查点后建议切换到${runModeLabels.debug}定位原因`
         : `小目标 ${escalated.join("、")} 失败：先用受控修改的对照定位原因，必要时回退`);
       return {
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
@@ -195,7 +195,7 @@ export const debugLoopActions = {
   }),
 
   recordRunAttempt: defineAction({
-    description: "记录小目标的一次执行尝试（success / fail）及说明、证据。返回该小目标从最近一次成功之后的连续失败次数、剩余自动重试次数，以及是否应当升级：极速模式连续失败超过自动重试次数时，应保留现场、记录检查点并建议用户切换到调试模式；调试模式（自动重试 0 次）失败即应定位原因。不改变小目标状态。",
+    description: "记录小目标的一次执行尝试（success / fail）及说明、证据。返回该小目标从最近一次成功之后的连续失败次数、剩余自动重试次数，以及是否应当升级：工作模式连续失败超过自动重试次数时，应保留现场、记录检查点并建议用户切换到预训练；预训练默认不自动重试，失败时定位原因。不改变小目标状态。",
     request: z.object({
       run_id: positive, step_key: z.string().trim().min(1).max(64), result: z.enum(["success", "fail"]),
       note: z.string().trim().min(1).max(1000), evidence: z.string().trim().max(2000).default(""),
@@ -216,8 +216,8 @@ export const debugLoopActions = {
         const state = attemptState(record.attempts, args.step_key, record.policy.max_auto_retries);
         const suggestion = args.result === "success" ? "已成功，连续失败计数清零"
           : !state.escalate ? `还可以自动重试 ${state.retries_left} 次`
-          : record.mode === "production" ? "连续失败已超过自动重试次数：保留现场，记录检查点后建议用户切换到调试模式定位原因，不要重新开执行单"
-          : "调试模式不自动重试：用受控修改的对照定位原因，必要时回退后再试";
+          : record.mode === "production" ? `连续失败已超过自动重试次数：保留现场，记录检查点后建议用户切换到${runModeLabels.debug}定位原因，不要重新开执行单`
+          : `${runModeLabels.debug}的重试次数已用完：用受控修改的对照定位原因，必要时回退后再试`;
         return { ...state, suggestion };
       }, result => ({ detail: `${args.step_key} · ${args.result}${result.escalate ? " · 需要升级" : ""}` }));
     },

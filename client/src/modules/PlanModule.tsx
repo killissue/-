@@ -1,5 +1,6 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
+import { useInlineEditor } from "../app/useInlineEditor";
 import { ContinuityPanel } from "./plan/ContinuityPanel";
 import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
@@ -122,7 +123,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
 
   const [fmtOpen, setFmtOpen] = useState<number | null>(null);
 
-  const [editing, setEditing] = useState<number | "new" | null>(null);
+  const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
   const [form, setForm] = useState<SceneFormState>(emptySceneForm);
   const [formErr, setFormErr] = useState("");
   // 渐进折叠状态（不持久化，默认收起）：每图层「高级时序」按下标、场景级「高级细项」一个开关
@@ -206,7 +207,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         carry: { in: form.carryIn.trim(), out: form.carryOut.trim(), hold_frames: Math.max(0, intOr(form.holdFrames, 0)) },
       }),
     onSuccess: () => {
-      setEditing(null);
+      closeEditor();
       setForm(emptySceneForm);
       setFormErr("");
       invalidate();
@@ -268,11 +269,11 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     },
   });
 
-  const startEdit = (s: Scene) => {
+  const startEdit = (s: Scene, trigger: HTMLButtonElement) => {
+    if (!openEditor(s.id, trigger)) return;
     setFormErr("");
     setLayerAdvOpen({});
     setDetailOpen(false);
-    setEditing(s.id);
     setForm({
       title: s.title,
       slug: s.slug,
@@ -383,7 +384,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     </span>
                   </p>
                   <div className="flex gap-2">
-                    <GhostButton onClick={() => startEdit(s)}>编辑</GhostButton>
+                    <GhostButton onClick={event => startEdit(s, event.currentTarget)}>编辑</GhostButton>
                     <GhostButton danger onClick={() => del.mutate(s.id)}>
                       删除
                     </GhostButton>
@@ -555,7 +556,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             <div className="mt-4">
               <PrimaryButton
                 onClick={() => {
-                  setEditing("new");
+                  openEditor("new");
                   setFormErr("");
                   setForm({ ...emptySceneForm });
                   setLayerAdvOpen({});
@@ -570,9 +571,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               className="mt-4 rounded-lg border p-4"
               style={{ background: "var(--surface)", borderColor: "var(--accent-dim)" }}
             >
-              <p className="font-display mb-3 text-lg font-bold">
+              <h3 ref={editorHeading} tabIndex={-1} className="font-display mb-3 scroll-mt-4 text-lg font-bold">
                 {editing === "new" ? "新增场景卡" : "编辑场景卡"}
-              </p>
+              </h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field
                   label={
@@ -1294,7 +1295,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 >
                   保存场景
                 </PrimaryButton>
-                <GhostButton onClick={() => setEditing(null)}>取消</GhostButton>
+                <GhostButton onClick={closeEditor}>取消</GhostButton>
               </div>
             </div>
           )}

@@ -6,6 +6,7 @@ import { api } from "./api";
 import "./sketch-canvas.css";
 
 const CollectionLibrary=lazy(()=>import("./CollectionLibrary"));
+const SketchPlayback=lazy(()=>import("./SketchPlayback"));
 
 function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:SketchKeyframe;selection:string;projectId:number;sketchId:string;doc:SketchDocument}) {
   const [open,setOpen]=useState(false);
@@ -98,6 +99,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [browseCollection,setBrowseCollection]=useState(false);
+  const [playingPreview,setPlayingPreview]=useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Drag|null>(null);
   const busy = useRef(false);
@@ -290,6 +292,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
           disabled={frame.shapes.length>=36||!!work} onClick={()=>add(kind)}>{names[kind]}</button>)}
       </div>
       <div className="sketch-tools" role="group" aria-label="草图操作">
+        <button type="button" className="app-button" aria-pressed={playingPreview}
+          onClick={()=>setPlayingPreview(open=>!open)}>预览动画</button>
         <button type="button" className="app-button" disabled={!history.undo.length||!!work} onClick={()=>historyStep("undo")}>撤销</button>
         <button type="button" className="app-button" disabled={!history.redo.length||!!work} onClick={()=>historyStep("redo")}>重做</button>
         <button type="button" className="app-button" disabled={(!dirty && !!saved)||!!work||conflict} onClick={()=>void persist(false)}>保存草图</button>
@@ -310,10 +314,12 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     </div>
     <div className="sketch-body">
       <div className="sketch-stage" data-aspect={doc.aspect}>
-        <SketchPicture frame={pictured} aspect={doc.aspect} selected={selectedShape?.id} canvasRef={svg}
+        {playingPreview ? <Suspense fallback={<p role="status">正在加载动画预览…</p>}>
+          <SketchPlayback key={doc.aspect} doc={doc} startFrame={frame.frame} />
+        </Suspense> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={selectedShape?.id} canvasRef={svg}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
           rotate={(event,item)=>begin(event,item,"rotate")}
-          keyShape={keyShape} move={move} finish={finish} clear={()=>setSelection("")} />
+          keyShape={keyShape} move={move} finish={finish} clear={()=>setSelection("")} />}
       </div>
       <aside className="sketch-inspector" aria-label="元素与标注">
         {frame.shapes.length ? <div className="sketch-layer-list" aria-label="画布元素">

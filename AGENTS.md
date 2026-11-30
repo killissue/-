@@ -28,7 +28,7 @@
 
 ## 执行模式
 
-- 接手时用 `getRunMode`、`getRunExecutionPlan` 看模式、可用单元和不可省略的底线检查；极速模式不用被拦下的单元。
+- 接手时用 `getRunMode`、`getRunExecutionPlan` 看模式、可用单元和不可省略的底线检查；工作模式不用被拦下的单元。
 - 安全暂停点用 `recordRunCheckpoint` 记检查点，换模式用 `switchRunMode`。每次尝试用 `recordRunAttempt` 记成败，`escalate` 为真时停止自动重试，按 `suggestion` 处理，不要重开执行单。
 
 ## 判断标准与审查

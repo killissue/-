@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +35,9 @@ const require=createRequire(resolve(fixture,"package.json"));
 const {bundle}=require("@remotion/bundler");
 const {openBrowser,selectComposition,renderMedia,renderStill}=require("@remotion/renderer");
 const {version:remotionVersion}=JSON.parse(readFileSync(resolve(fixture,"node_modules/@remotion/renderer/package.json"),"utf8"));
+const pixiManifest=resolve(root,"node_modules/pixi.js/package.json");
+assert(existsSync(pixiManifest),"缺少 PixiJS，请运行 依赖管理.cmd -Install -Scope Core");
+const {version:pixiVersion}=JSON.parse(readFileSync(pixiManifest,"utf8"));
 const {browser:browserExecutable}=JSON.parse(readFileSync(resolve(root,"integrations/67js/config.json"),"utf8"));
 const {ffmpeg,ffprobe}=JSON.parse(readFileSync(resolve(root,"integrations/67js/verified.json"),"utf8"));
 const tag=`sketch-run-${run_id}-${crypto.randomUUID().slice(0,8)}`;
@@ -52,21 +55,25 @@ const poses=Object.fromEntries(["front","standing","walking"].map(pose=>[pose,"d
 writeFileSync(resolve(scratch,"input.json"),JSON.stringify({doc:input.sketch,poses}));
 const pathForImport=file=>JSON.stringify(resolve(root,file).replaceAll("\\","/"));
 writeFileSync(src,`
-import React from "react";
-import {AbsoluteFill,Composition,registerRoot,useCurrentFrame} from "remotion";
-import {SketchPicture} from ${pathForImport("client/src/SketchPicture.tsx")};
+import React, {useState} from "react";
+import {AbsoluteFill,Composition,registerRoot,useCurrentFrame,useDelayRender} from "remotion";
+import {PixiSketchPicture} from ${pathForImport("client/src/PixiSketchPicture.tsx")};
+import {sketchPoseSources} from ${pathForImport("client/src/pixi-sketch.ts")};
 import {sketchFrameAt} from ${pathForImport("shared/sketch-playback.ts")};
 import data from "./input.json";
+const poses=sketchPoseSources(data.doc,data.poses);
 function Frame() {
- const frame=sketchFrameAt(data.doc,useCurrentFrame());
- return <AbsoluteFill><style>{".sketch-picture{width:100%;height:100%;display:block;font-family:Microsoft YaHei,sans-serif}"}</style>
-  <SketchPicture frame={frame} aspect={data.doc.aspect} characterSource={pose=>data.poses[pose]}/></AbsoluteFill>;
+  const frame=sketchFrameAt(data.doc,useCurrentFrame());
+  const {delayRender,continueRender,cancelRender}=useDelayRender();
+  const [handle]=useState(()=>delayRender("等待 PixiJS 草图画布"));
+  return <AbsoluteFill><PixiSketchPicture frame={frame} aspect={data.doc.aspect} width={${width}} height={${height}}
+    poses={poses} onReady={()=>continueRender(handle)} onError={cancelRender}/></AbsoluteFill>;
 }
 registerRoot(()=><Composition id="Sketch" component={Frame} width={${width}} height={${height}} fps={data.doc.fps} durationInFrames={data.doc.frames}/>);
 `);
 if(run.status==="pending") await call("claimRun",{id:run_id,claimed_by:"Codex"});
 if(run.status==="pending"||run.status==="claimed") await call("startRun",{id:run_id});
-const tool="Remotion / Edge / FFmpeg";
+const tool="PixiJS / Remotion / Edge / FFmpeg";
 const progress=(status,note,evidence) => call("updateRunStep",{run_id,key,status,tool,note,...(evidence?{evidence}:{})});
 await progress("running","按冻结的草图制作可播放预演。");
 
@@ -99,7 +106,7 @@ try {
         return config;
       },
     });
-    const browser=await observe("edge",null,"sketch-browser-start",()=>openBrowser("chrome",{browserExecutable}));
+    const browser=await observe("edge",null,"sketch-browser-start",()=>openBrowser("chrome",{browserExecutable,chromiumOptions:{gl:"angle"}}));
     try {
       const composition=await selectComposition({serveUrl,id:"Sketch",puppeteerInstance:browser,timeoutInMilliseconds:30000});
       await renderStill({serveUrl,composition,puppeteerInstance:browser,frame:0,imageFormat:"png",output:still,overwrite:false});
@@ -115,7 +122,8 @@ try {
     const probe=JSON.parse(execFileSync(ffprobe,["-v","error","-count_frames","-select_streams","v:0","-show_entries",
       "stream=width,height,r_frame_rate,nb_read_frames,duration","-of","json",output],{...options,encoding:"utf8"})).streams[0];
     assert.deepEqual([probe.width,probe.height,probe.r_frame_rate,Number(probe.nb_read_frames)],[width,height,`${input.sketch.fps}/1`,input.sketch.frames]);
-    writeFileSync(resolve(delivery,"render.json"),JSON.stringify({run_id,key,sketch_id:input.sketch_id,design_revision:input.design_revision,anchor:input.anchor,probe},null,2),{flag:"wx"});
+    writeFileSync(resolve(delivery,"render.json"),JSON.stringify({run_id,key,sketch_id:input.sketch_id,design_revision:input.design_revision,anchor:input.anchor,
+      engine:{name:"PixiJS",version:pixiVersion},remotion_version:remotionVersion,probe},null,2),{flag:"wx"});
     return {probe,artifact:await mediaArtifact("render.json",[media[0].id])};
   }, result=>({evidence:proof,artifacts:[result.artifact]}));
   const {batch_id}=await call("addRunBatch",{run_id,note:`「${input.title}」草图预演 · 修订 ${input.design_revision} · ${input.keyframe_count} 张关键帧。`,

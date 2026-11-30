@@ -18,7 +18,7 @@ const controlSections = [
 ] as const;
 
 export function RunCard({ run, onTool, visible = true, actionHost }: {
-  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
+  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
 }) {
   const invalidate = useInvalidate();
   const controlDialog = useRef<HTMLDialogElement>(null);
@@ -100,7 +100,7 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
     outputs.some((o) => o.label.trim() && o.ref.trim()) &&
     outputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
   useEffect(() => { if (!visible) controlDialog.current?.close(); }, [visible]);
-  const review = <ReviewWorkspace run={run} visible={visible} onTool={onTool ? (tool, initialFrame) => onTool(tool, run.project_id, initialFrame) : undefined} actionHost={actionHost}
+  const review = <ReviewWorkspace run={run} visible={visible} onTool={onTool ? (tool, initialFrame) => onTool(tool, run.project_id, initialFrame, run.id) : undefined} actionHost={actionHost}
     onExecutionControls={() => {
       setControlsLoaded(true);
       controlDialog.current?.showModal();
@@ -218,7 +218,7 @@ export function RunCard({ run, onTool, visible = true, actionHost }: {
 
       <details className="mt-4 rounded-md border p-3" style={{ borderColor: "var(--border)" }}>
         <summary className="cursor-pointer text-sm" style={{ color: "var(--dim)" }}>批次交付与高级管理</summary>
-        <RunCollab run={run} />
+        <RunCollab key={run.id} run={run} />
       </details>
 
       {run.status === "running" && run.blocking_annotation_count > 0 ? (

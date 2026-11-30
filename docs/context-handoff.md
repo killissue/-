@@ -21,6 +21,12 @@ node scripts/director.mjs inbox --run <执行单编号>
 
 两种 `context` 输出均不推进批注游标。默认摘要中的 `truncated` 或 `omitted_annotations` 表示有额外内容。对草图输出任务，用 `sketch_requests` 找小目标 key，再用 `getSketchRenderRequest` 取提交时的版本。详见 [连续设计空间](连续设计空间.md)。
 
+开做小目标前，可用 `getRunStepCapabilities` 按执行单、目标 key 和可选的冻结场景查看触发词命中及人工选用。选用可随任务调整。实际运行工具或采用 Skill 后，再通过 `recordRunStepCapability` 提交采用说明或产物路径，也可以继续用 `updateRunStep` 的 `usage` 一并回报。能力登记分别统计已结束的工具调用和记录了实际使用的小目标数。
+
+在设计画布点「预览动画」可播放 PixiJS 预览。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用 PixiJS 绘制冻结关键帧，用 Remotion 逐帧导出，并用 FFmpeg 和 FFprobe 校验成片。依赖分属 `Core`、`Media` 和 `Experiments`。
+
+读稿可用「全文配音」或选字后用「配音选段」生成 Piper 华燕 WAV。配音以界面上的已保存版本为准，产物和来源证据进入独立配音执行单。可直接试听或下载。
+
 ## 接手时核对
 
 - 进度总数只计叶目标。小目标保留最后状态、工具、结果和证据，并显示较早省略数。完整摘要全局展开最近 8 条操作，每个目标保留最近 500 条历史更新。
@@ -64,6 +70,10 @@ node scripts/register-capabilities.mjs director-revision-check
 脚本只生成要提交的批次参数，实际执行者先补齐项目原有的检查项，再沿用现有批次流程。遇到画面文字、遮挡或节奏等语义性要求，保留人工审片，不能用解码通过代替。
 
 有本机 FFmpeg/FFprobe 时，可在仓库根目录运行 `node tests/review-revision-skill-e2e.mjs`，复现「普通批次接口只记录响应／按 Skill 拒绝改帧率、丢音轨和音轨错位」的同条件对照。测试只用隔离数据库和合成媒体。
+
+执行控制的「追加这一批」会校验本地视频，然后提交批次和证据。带画面锚点的批注可先点「准备返工」锁定原批次和要求版本。返工交付时，每一批都可独立选择是否保留原画面规格、原音轨。明确允许的变更记录实测差异，供人工审片。
+
+脚本可用 `node scripts/deliver-video.mjs <交付规格 JSON>`，JSON 的 `batch` 使用追加批次参数，可另附 `revision_plans`（批注 ID 到返工计划引用）和 `revision_policy`（`preserve_video_specs`、`preserve_audio`）。Remotion 导出规格中可选填 `"publish": true`，导出后直接进入同一校验交付流程。
 
 
 ## 精简接手与可分发 Skill

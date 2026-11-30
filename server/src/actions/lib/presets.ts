@@ -233,10 +233,10 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
     name: "ffmpeg 剪辑合成",
     description:
       "剪辑合成环节：本机 ffmpeg 命令行完成视频段拼接、xfade 转场、音频轨混音与编码输出，把分段产物合成为可交付成片。",
-    version: "8.1.2",
+    version: "",
     repo_url: "ffmpeg.org",
     license: "LGPL 2.1+（视构建配置含 GPL 组件）",
-    attribution: "FFmpeg — ffmpeg.org；本机 ffmpeg 8.1.2 已验",
+    attribution: "FFmpeg — ffmpeg.org",
     kind: "cli",
     interfaces: [
       { face: "cli", note: "CLI：本机 ffmpeg / ffprobe 命令行" },
@@ -250,7 +250,7 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
     triggers: ["剪辑", "合成", "拼接", "ffmpeg", "成片", "混音"],
     status: "registered-manual",
     notes:
-      "实证：手机开机 57s 成片（六段拼接 + 配音混音）与蒙德里安完整版 v3（51.5s）均由本机 ffmpeg 合成交付。仅登记：由 Muse 在任务中手动调用。",
+      "工作台可在交付前调用本机 FFmpeg 与 FFprobe 执行完整解码和媒体核验。贡献诊断记录实际使用的 FFmpeg 版本。",
   },
   {
     slug: "muse-file-distribution",

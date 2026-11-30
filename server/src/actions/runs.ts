@@ -54,6 +54,7 @@ export const runActions = {
       project_id: z.number().int().positive(),
       title: z.string().default(""),
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
+      voice_version_id: z.number().int().positive().optional(),
     }),
     response: z.object({ id: z.number(), title: z.string() }),
     async handler(ctx, args) {
@@ -74,6 +75,15 @@ export const runActions = {
           const pack: TaskPackObject = { ...basePack, checks, check_scope: "run", index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
+          if (args.voice_version_id !== undefined) {
+            const versions = schema.projectVersions;
+            const [version] = await db.select().from(versions).where(and(eq(versions.id, args.voice_version_id), eq(versions.projectId, args.project_id)));
+            if (!version?.script.trim()) throw new Error("未找到可配音的文案版本");
+            pack.voice_version_id = version.id;
+            pack.project = { ...asRecord(basePack.project), version: version.versionNo, script: version.script };
+            pack.scenes = [];
+            pack.index = { ...asRecord(pack.index), scenes: [] };
+          }
           const existing = await db
             .select()
             .from(schema.runs)

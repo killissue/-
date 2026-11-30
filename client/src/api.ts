@@ -12,6 +12,15 @@ import { createActionClient } from "./local-client";
 
 export const api = createActionClient<typeof Actions>();
 
+export async function runProductionTool<T>(path: "project-voice" | "prepare-video-revision" | "publish-verified-video", input: unknown): Promise<T> {
+  const response = await fetch("/api/" + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  });
+  const result = await response.json() as { ok: boolean; data?: T; error?: string };
+  if (!response.ok || !result.ok || result.data === undefined) throw new Error(result.error || `操作失败（${response.status}）`);
+  return result.data;
+}
+
 export async function requestTextAssist(input: TextAssistRequest, signal: AbortSignal): Promise<TextAssistResult> {
   const response = await fetch("/api/text-assist", {
     method: "POST",

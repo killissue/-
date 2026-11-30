@@ -1,9 +1,10 @@
 // 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
 import { LciDiagnostics } from "../LciDiagnostics";
 import { api } from "../api";
+import { useInlineEditor } from "../app/useInlineEditor";
 import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, SectionTitle, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { registeredSkillKind } from "../../../shared/skill-kind";
 
 export const OpenMotionLibrary = lazy(() => import("../OpenMotionLibrary"));
@@ -44,11 +45,6 @@ export const emptyCapForm: CapFormState = {
   faces: {},
 };
 
-function revealEditor(heading: HTMLHeadingElement | null) {
-  heading?.scrollIntoView({ block: "start", behavior: "instant" });
-  heading?.focus({ preventScroll: true });
-}
-
 export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
   const [view, setView] = useState<"registry" | "skills" | "diagnostics" | "openmotion">(openResources ? "openmotion" : "registry");
   useEffect(() => { if (openResources) setView("openmotion"); }, [openResources]);
@@ -78,22 +74,13 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
   });
   const allCaps: Capability[] = list.data?.capabilities ?? [];
   const caps = skillsOnly ? allCaps.filter(capability => registeredSkillKind(capability.kind)) : allCaps;
+  const usage = useQuery({ queryKey: ["capability-usage"], queryFn: () => api.getCapabilityUsage({}) });
+  const usageBySlug = new Map(usage.data?.rows.map(row => [row.slug, row]));
 
-  const [editing, setEditing] = useState<number | "new" | null>(null);
+  const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
   const [form, setForm] = useState<CapFormState>(emptyCapForm);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [err, setErr] = useState("");
-  const editorHeading = useRef<HTMLHeadingElement>(null);
-  const editTrigger = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (editing === null) {
-      editTrigger.current?.focus();
-      editTrigger.current = null;
-      return;
-    }
-    revealEditor(editorHeading.current);
-  }, [editing]);
 
   const upsert = useMutation({
     mutationFn: async () =>
@@ -116,7 +103,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         notes: form.notes,
       }),
     onSuccess: () => {
-      setEditing(null);
+      closeEditor();
       setErr("");
       invalidate();
     },
@@ -131,11 +118,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
   });
 
   const startEdit = (c: Capability, trigger: HTMLButtonElement) => {
-    editTrigger.current = trigger;
-    if (editing === c.id) {
-      revealEditor(editorHeading.current);
-      return;
-    }
+    if (!openEditor(c.id, trigger)) return;
     const faces: Record<string, string> = {};
     for (const i of c.interfaces) faces[i.face] = i.note;
     setForm({
@@ -155,7 +138,6 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
       checksText: c.checks.join("\n"),
       faces,
     });
-    setEditing(c.id);
     setErr("");
   };
 
@@ -165,8 +147,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         right={
           <PrimaryButton
             onClick={() => {
-              editTrigger.current = null;
-              setEditing("new");
+              openEditor("new");
               setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
               setErr("");
             }}
@@ -181,6 +162,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
         显示已登记的 Skill 和 Skill 包。登记不会自动安装到 Agent。
       </p> : null}
+      <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>已结束的工具调用和记录了实际使用的小目标分开统计。</p>
       <div className="mb-5 max-w-md">
         <TextInput
           aria-label="按关键词搜索能力"
@@ -310,7 +292,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
             >
               保存能力记录
             </PrimaryButton>
-            <GhostButton onClick={() => setEditing(null)}>取消</GhostButton>
+            <GhostButton onClick={closeEditor}>取消</GhostButton>
           </div>
         </div>
       ) : null}
@@ -321,7 +303,9 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         <EmptyNote>{skillsOnly ? "没有匹配的 Skill 记录。" : "没有匹配的能力记录。"}</EmptyNote>
       ) : (
         <div className="space-y-3">
-          {caps.map((c) => (
+          {caps.map((c) => {
+            const stat = usageBySlug.get(c.slug);
+            return (
             <div
               key={c.id}
               className="rounded-lg border p-4"
@@ -340,6 +324,9 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
                 {c.license ? <Badge>{c.license}</Badge> : null}
               </div>
               <p className="mt-2 text-sm">{c.description}</p>
+              {stat ? <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
+                执行 {stat.finished} 次 · 失败 {stat.failed} 次 · 用于 {stat.goals} 个小目标
+              </p> : null}
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {c.interfaces.map((i) => (
@@ -413,7 +400,8 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

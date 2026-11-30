@@ -3,7 +3,7 @@ import { z } from "zod";
 export const preferencesSchema = z
   .object({
     palette: z.enum(["porcelain", "inkroom"]),
-    // 新建执行单的全局默认用途：work 工作模式（复用极速策略）/ pretrain 预训练模式（复用调试策略）。
+    // 新建执行单的全局默认用途：work 工作模式 / pretrain 预训练。
     default_run_intent: z.enum(["work", "pretrain"]),
     theme: z.enum(["system", "light", "dark"]),
     density: z.enum(["comfortable", "compact"]),

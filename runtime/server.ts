@@ -17,6 +17,8 @@ import { generalizeLesson, reviewText, suggestCreativeOptions } from "../server/
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
 import { StudioRenderer } from "./studio3d";
+import { traceLciTool } from "../scripts/lci-trace.mjs";
+import { prepareVideoRevision, publishVerifiedVideo, synthesizeProjectVoice } from "../scripts/lib/production-tools";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -69,7 +71,7 @@ const server = Bun.serve({
   port,
   maxRequestBodySize: 16 * 1024 * 1024,
   idleTimeout: 90,
-  async fetch(request) {
+  async fetch(request, server) {
     const url = new URL(request.url);
     try {
       if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
@@ -83,6 +85,15 @@ const server = Bun.serve({
           return json({ok:true,data:await analyzeMusicUpload(root,dirname(app.databasePath),request)});
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/api/project-voice" || url.pathname === "/api/prepare-video-revision" || url.pathname === "/api/publish-verified-video") {
+          server.timeout(request, 300);
+          const input: unknown = await request.json();
+          const context = { endpoint: `http://127.0.0.1:${port}`,
+            call: async (name: string, args: unknown) => (await app.call(name, args)).data };
+          const handler = url.pathname === "/api/project-voice" ? synthesizeProjectVoice
+            : url.pathname === "/api/prepare-video-revision" ? prepareVideoRevision : publishVerifiedVideo;
+          return json({ ok: true, data: await handler(input, context) });
+        }
         if (url.pathname === "/api/studio-preview") {
           const parsed = studioPreviewSchema.safeParse(await request.json().catch(() => null));
           if (!parsed.success) return json({ ok: false, error: "影棚预览参数不正确。" }, 400);
@@ -98,7 +109,14 @@ const server = Bun.serve({
             if (saved.content_hash !== input.content_hash) return json({ ok: false, error: "三维配方已有更新，请重新预览。" }, 409);
             recipe = saved.recipe;
           }
-          const preview = await studioRenderer.preview(recipe, input.time);
+          const run_id = input.run_id;
+          const matchingRun = run_id && input.project_id ? (await app.call("listRuns", {
+            run_id, project_id: input.project_id,
+          })).data as { runs: { id: number }[] } : undefined;
+          const preview = await studioRenderer.preview(recipe, input.time, run_id && matchingRun?.runs.length
+            ? (version, backend) => traceLciTool(run_id, {
+              tool: "67js", version, task_type: "3d-preview", environment: `${process.platform}-${backend}`, timing: "adapter",
+            }, `http://127.0.0.1:${port}`) : undefined);
           if (!preview) return json({ ok: false, error: "67js 正在生成另一张预览，请稍后再试。" }, 409);
           return new Response(preview, { headers: { ...securityHeaders, "Cache-Control": "no-store", "Content-Type": "image/png" } });
         }

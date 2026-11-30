@@ -21,7 +21,7 @@ function beyond(base, path) {
   const rel = relative(base, path);
   return rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel);
 }
-async function refPath(ref, mode) {
+export async function refPath(ref, mode) {
   const parts = ref.replace(/^\//, "").split("/");
   const bucket = parts.shift();
   if ((bucket !== "deliverables" && !(mode === "source" && bucket === "viz3d-run")) ||
@@ -36,13 +36,13 @@ async function refPath(ref, mode) {
   if (!(await stat(actual)).isFile()) throw new Error("批次产物不是文件");
   return actual;
 }
-async function sha256(path) {
+export async function sha256(path) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest("hex");
 }
-async function origin(runId, annotationId) {
-  const plan = await call("getRunRevisionPlan", { run_id: runId, annotation_ids: [annotationId] });
+async function origin(runId, annotationId, action) {
+  const plan = await action("getRunRevisionPlan", { run_id: runId, annotation_ids: [annotationId] });
   const note = plan.annotations[0];
   const source = plan.source_outputs?.[0];
   if (!note?.anchor || note.kind === "keep" || !plan.scenes.length || plan.unmapped_annotation_ids.length) {
@@ -50,7 +50,7 @@ async function origin(runId, annotationId) {
   }
   if (source?.status !== "ready") throw new Error(source?.message || "原件不能核验，停止返工");
   if (!/\.(mp4|webm)$/i.test(source.output.ref)) throw new Error("此 Skill 只验收 MP4 / WebM 视频原件");
-  const { runs } = await call("listRuns", { run_id: runId });
+  const { runs } = await action("listRuns", { run_id: runId });
   const run = runs.find(item => item.id === runId);
   const batch = run?.batches.at(-1);
   if (!batch) throw new Error("没有可核验的原批次");
@@ -81,24 +81,18 @@ export function compareUnchangedAudio(before, after) {
     : { result: "pass", note: "解码音频内容、声道规格及相对画面的音轨起点一致" };
 }
 
-async function main(args) {
-  const [mode, a, b, c] = args;
-  if (args.length !== 4 || !["prepare", "verify"].includes(mode)) throw new Error(
-    "用法：review-revision.mjs prepare <run> <annotation> <plan.json> 或 verify <plan.json> <deliverables/video.mp4> <deliverables/report.json>");
-  if (mode === "prepare") {
-    const run_id = id.parse(Number(a)), annotation_id = id.parse(Number(b));
-    const now = await origin(run_id, annotation_id);
-    const source_ref = now.source.output.ref;
-    const lock = planSchema.parse({ run_id, annotation_id, req_version: now.note.req_version,
-      source_batch_id: now.source.batch_id, previous_batch_id: now.batch.id,
-      source_ref, source_sha256: await sha256(await refPath(source_ref, "source")) });
-    const summary = { ...lock, request: now.note.text, anchor: now.note.anchor, scenes: now.plan.scenes };
-    await writeFile(c, JSON.stringify(summary, null, 2) + "\n", { flag: "wx" });
-    console.log(JSON.stringify(summary));
-    return;
-  }
-  const lock = planSchema.parse(JSON.parse(await readFile(a, "utf8")));
-  const now = await origin(lock.run_id, lock.annotation_id);
+export async function prepareRevision(run_id, annotation_id, action = call) {
+  const now = await origin(run_id, annotation_id, action);
+  const source_ref = now.source.output.ref;
+  const lock = planSchema.parse({ run_id, annotation_id, req_version: now.note.req_version,
+    source_batch_id: now.source.batch_id, previous_batch_id: now.batch.id,
+    source_ref, source_sha256: await sha256(await refPath(source_ref, "source")) });
+  return { ...lock, request: now.note.text, anchor: now.note.anchor, scenes: now.plan.scenes };
+}
+
+export async function verifyRevision(input, b, c, action = call, policy = { preserve_video_specs: true, preserve_audio: true }) {
+  const lock = planSchema.parse(input);
+  const now = await origin(lock.run_id, lock.annotation_id, action);
   match(lock, now);
   if (!/^deliverables\/.+\.(mp4|webm)$/i.test(b) || !/^deliverables\/.+\.json$/i.test(c)) throw new Error("新交付必须是 deliverables 下的 MP4 / WebM 与 JSON 证据");
   if (now.run.batches.some(batch => batch.outputs.some(output => output.ref.replace(/^\.?\//, "") === b))) {
@@ -117,16 +111,22 @@ async function main(args) {
   const beforeAudio = await fingerprintAudio(sourcePath, beforeVideo.start_seconds),
     afterAudio = await fingerprintAudio(revisedPath, afterVideo.start_seconds);
   const audio = compareUnchangedAudio(beforeAudio, afterAudio);
-  match(lock, await origin(lock.run_id, lock.annotation_id));
+  const videoCheck = stable
+    ? { result: "pass", note: "两版均可完整解码，画幅、帧率、帧数和时长一致" }
+    : policy.preserve_video_specs
+      ? { result: "fail", note: "两版解码成功，但至少一项原技术规格已变更" }
+      : { result: "manual", note: "本批允许调整视频规格，实际参数已记录，请审片确认" };
+  const audioCheck = !policy.preserve_audio && audio.result === "fail"
+    ? { result: "manual", note: "本批允许调整音轨。实测差异：" + audio.note + "。请审片确认。" } : audio;
+  match(lock, await origin(lock.run_id, lock.annotation_id, action));
   if (await sha256(sourcePath) !== beforeSha || await sha256(revisedPath) !== afterSha) throw new Error("核验期间文件发生变化，请重新验收");
   const checks = [
     { check: "批注原件与要求版本", result: "pass", note: `核验原批 ${lock.source_batch_id} 的文件哈希及要求 v${lock.req_version}`, evidence: c },
-    { check: "新片解码与保留规格", result: stable ? "pass" : "fail", note: stable
-      ? "两版均可完整解码，画幅、帧率、帧数和时长一致" : "两版解码成功，但至少一项原技术规格已变更", evidence: c },
-    { check: "音轨内容与起点", ...audio, evidence: c },
+    { check: "新片解码与保留规格", ...videoCheck, evidence: c },
+    { check: "音轨内容与起点", ...audioCheck, evidence: c },
     { check: "画面改动与保留项", result: "manual", note: "请以批注锚点对照原片和新片，核对改动及应保留的画面细节", evidence: c },
   ];
-  const report = { schema_version: 1, ...lock, revised: { ref: b, sha256: afterSha },
+  const report = { schema_version: 1, ...lock, policy, revised: { ref: b, sha256: afterSha },
     source_video: beforeVideo, revised_video: afterVideo, source_audio: beforeAudio, revised_audio: afterAudio, checks };
   await writeFile(evidencePath, JSON.stringify(report, null, 2) + "\n", { flag: "wx" });
   const batch_args = checks.some(item => item.result === "fail") ? null : {
@@ -134,11 +134,26 @@ async function main(args) {
     outputs: [{ label: "返工成片", ref: b }, { label: "验收证据", ref: c }],
     // Lock review alignment to the original batch coverage rather than treating a trimmed asset as a full timeline.
     covers: now.plan.source_batch.covers,
-    ...(now.plan.source_batch.full_timeline ? { full_timeline: true } : {}),
+    ...(now.plan.source_batch.full_timeline && Math.abs(beforeVideo.duration_seconds - afterVideo.duration_seconds) <= 0.002
+      ? { full_timeline: true } : {}),
     responds_to: [lock.annotation_id], response_versions: { [lock.annotation_id]: lock.req_version },
     expected_previous_batch_id: lock.previous_batch_id, checks,
   };
-  console.log(JSON.stringify({ evidence: c, batch_args }, null, 2));
+  return { evidence: c, batch_args };
+}
+
+async function main(args) {
+  const [mode, a, b, c] = args;
+  if (args.length !== 4 || !["prepare", "verify"].includes(mode)) throw new Error(
+    "用法：review-revision.mjs prepare <run> <annotation> <plan.json> 或 verify <plan.json> <deliverables/video.mp4> <deliverables/report.json>");
+  if (mode === "prepare") {
+    const summary = await prepareRevision(id.parse(Number(a)), id.parse(Number(b)));
+    await writeFile(c, JSON.stringify(summary, null, 2) + "\n", { flag: "wx" });
+    console.log(JSON.stringify(summary));
+    return;
+  }
+  const { evidence, batch_args } = await verifyRevision(JSON.parse(await readFile(a, "utf8")), b, c);
+  console.log(JSON.stringify({ evidence, batch_args }, null, 2));
   if (!batch_args) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

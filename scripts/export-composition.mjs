@@ -9,12 +9,14 @@ import { z } from "zod";
 import { directorCall } from "./67js.mjs";
 import { artifactStat, verifyVideoOutput } from "./lib/video-output.mjs";
 import { planVideoExport } from "../shared/export-timing.mjs";
+import { deliverVideo } from "./deliver-video.mjs";
 
 const options = z.object({
   run_id: z.number().int().positive(), fps: z.union([z.literal(30), z.literal(60)]).default(30),
   orientation: z.enum(["wide", "vertical"]).default("wide"),
   entry: z.string().min(1), composition: z.string().min(1), output: z.string().regex(/\.mp4$/i),
   public_dir: z.string().min(1).optional(), input_props: z.record(z.string(), z.unknown()).default({}),
+  publish: z.boolean().default(false),
 });
 if (process.argv.length !== 3) throw new Error("用法：node scripts/export-composition.mjs <导出规格 JSON>");
 const spec = options.parse(JSON.parse(await readFile(process.argv[2], "utf8")));
@@ -30,6 +32,7 @@ if (relativeParent === ".." || relativeParent.startsWith(".." + sep) || isAbsolu
 const { runs } = await directorCall("listRuns", { run_id: spec.run_id }, process.env.DIRECTOR_URL);
 const run = runs.find(item => item.id === spec.run_id);
 if (!run) throw new Error("找不到执行单");
+if (spec.publish && !["claimed", "running"].includes(run.status)) throw new Error("请先领取执行单再导出并交付");
 const pack = JSON.parse(run.task_pack_json);
 const total = (pack.scenes ?? []).reduce((sum, scene) => sum + scene.dur, 0);
 const plan = planVideoExport({ fps: pack.fps ?? 30, total }, spec);
@@ -55,7 +58,13 @@ try {
     codec: "h264", crf: 17, imageFormat: "png", concurrency: 2, outputLocation: temporary });
   const media = await verifyVideoOutput(temporary, plan);
   await copyFile(temporary, output, constants.COPYFILE_EXCL);
-  console.log(JSON.stringify({ run_id: spec.run_id, output: `deliverables/${relativeOutput.replaceAll(sep, "/")}`, plan, media }, null, 2));
+  const ref = `deliverables/${relativeOutput.replaceAll(sep, "/")}`;
+  const batch = spec.publish ? await deliverVideo({ batch: {
+    run_id: spec.run_id, expected_previous_batch_id: run.batches.at(-1)?.id ?? null, full_timeline: true,
+    covers: (pack.scenes ?? []).map(scene => scene.id), note: "完成合成导出，已验证视频。",
+    outputs: [{ label: "成片 · " + plan.width + "×" + plan.height + " · " + plan.fps + " fps", ref }],
+  } }) : undefined;
+  console.log(JSON.stringify({ run_id: spec.run_id, output: ref, plan, media, ...(batch ? { batch } : {}) }, null, 2));
 } finally {
   try { await browser?.close({ silent: true }); }
   finally { await rm(scratch, { recursive: true, force: true }); }

@@ -9,6 +9,7 @@ import { mediaHref } from "./review/model";
 import { runIntentLabels, type RunIntent } from "../../shared/run-mode";
 import { usePreferenceMutation, usePreferences } from "./preferences";
 import { DeliveryChecks } from "./review/DeliveryChecks";
+import { StepCapabilities } from "./StepCapabilities";
 
 const statusLabels: Record<StepStatus, string> = {
   pending: "待开始", running: "正在执行", completed: "已完成", waiting: "等待确认", failed: "执行遇阻",
@@ -47,7 +48,7 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
   </div>;
 }
 
-// 全局入口：新建执行单的默认用途（工作模式复用极速策略 / 预训练模式复用调试策略）。
+// 全局入口：新建执行单的默认用途。
 // 只决定之后新建的执行单，不改已建立的执行单、历史任务包和在途状态。
 function RunIntentToggle() {
   const { preferences } = usePreferences();
@@ -153,8 +154,10 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
     {step.usage?.length ? <div className="goal-use-details"><strong>已记录使用</strong>
       <ul>{step.usage.map(item => <li key={`${item.kind}:${item.slug}:${item.version}`}>
         {useLabel(item.kind)} · {item.name} <small>{item.slug}{item.version ? ` · ${item.version}` : ""} · {clock(item.at)}</small>
+        {item.evidence ? <p className="goal-evidence">{item.evidence}</p> : null}
       </li>)}</ul>
     </div> : null}
+      {!terminal && leaf ? <StepCapabilities key={`${runId}:${step.key}`} runId={runId} step={step} /> : null}
       {step.note ? <p className="goal-result">{step.note}</p> : null}
       {step.design_pool ? <PoolDetails id={poolDetailId(runId, step.key)} record={step.design_pool} /> : null}
       {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates">

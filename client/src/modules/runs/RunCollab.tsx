@@ -1,9 +1,9 @@
 // 由 RunsModule.tsx 原样迁出（前端二次拆分，2026-11-23），逻辑未改。
 import { OutputReference } from "../../OutputReference";
-import { api } from "../../api";
+import { api, runProductionTool } from "../../api";
 import { type Annotation, ANNOTATION_KIND_LABEL, ANNOTATION_STATUS_LABEL, Badge, Chip, Field, fmtDate, GhostButton, PrimaryButton, type Run, type RunBatch, TextInput, useInvalidate } from "../../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export type CheckRowForm = { result: "pass" | "fail"; note: string };
 
@@ -64,9 +64,32 @@ export function RunCollab({ run }: { run: Run }) {
   const [bResponseVersions, setBResponseVersions] = useState<Record<string, number>>({});
   const [bErr, setBErr] = useState("");
   const [bMsg, setBMsg] = useState("");
+  const [preserveVideoSpecs, setPreserveVideoSpecs] = useState(true);
+  const [preserveAudio, setPreserveAudio] = useState(true);
+  const hasVideoRevision = openAnns.some(item => bResponds.includes(item.id) && item.kind !== "keep"
+    && item.anchor && /\.(mp4|webm)$/i.test(item.anchor.output_ref));
+  type RevisionPlan = { ref: string; req_version: number; previous_batch_id: string };
+  const revisionKey = `director.revision-plans.${run.id}`;
+  const [revisionPlans, setRevisionPlans] = useState<Record<string, RevisionPlan>>(() => {
+    try { return JSON.parse(sessionStorage.getItem(revisionKey) || "{}") ?? {}; }
+    catch { return {}; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem(revisionKey, JSON.stringify(revisionPlans)); }
+    catch { /* 返工计划仍可从当前面板打开。 */ }
+  }, [revisionKey, revisionPlans]);
+  const prepareRevision = useMutation({
+    mutationFn: (annotation_id: number) => runProductionTool<RevisionPlan & { annotation_id: number }>(
+      "prepare-video-revision", { run_id: run.id, annotation_id }),
+    onSuccess: result => {
+      setBErr("");
+      setRevisionPlans(plans => ({ ...plans, [result.annotation_id]: result }));
+    },
+    onError: error => setBErr(error.message),
+  });
   const addBatch = useMutation({
-    mutationFn: async () =>
-      await api.addRunBatch({
+    mutationFn: async () => {
+      const batch = {
         run_id: run.id,
         note: bNote.trim(),
         outputs: bOutputs
@@ -78,7 +101,13 @@ export function RunCollab({ run }: { run: Run }) {
           .filter(Boolean),
         responds_to: bResponds,
         response_versions: bResponseVersions,
-      }),
+        expected_previous_batch_id: run.batches.at(-1)?.id ?? null,
+      };
+      return runProductionTool<{ batch_id: string; batch_count: number }>("publish-verified-video", {
+        batch, revision_plans: Object.fromEntries(bResponds.flatMap(id => revisionPlans[id] ? [[id, revisionPlans[id].ref]] : [])),
+        ...(hasVideoRevision ? { revision_policy: { preserve_video_specs: preserveVideoSpecs, preserve_audio: preserveAudio } } : {}),
+      });
+    },
     onSuccess: (r) => {
       setBErr("");
       setBMsg(
@@ -87,8 +116,11 @@ export function RunCollab({ run }: { run: Run }) {
       setBNote("");
       setBOutputs([{ label: "", ref: "" }]);
       setBCovers("");
+      setRevisionPlans(plans => Object.fromEntries(Object.entries(plans).filter(([id]) => !bResponds.includes(Number(id)))));
       setBResponds([]);
       setBResponseVersions({});
+      setPreserveVideoSpecs(true);
+      setPreserveAudio(true);
       invalidate();
     },
     onError: (e) => setBErr(String(e)),
@@ -264,7 +296,10 @@ export function RunCollab({ run }: { run: Run }) {
                   回应批注（交付后，勾选的批注会转为「{ANNOTATION_STATUS_LABEL.addressed}」）
                 </span>
                 <ul className="space-y-1">
-                  {openAnns.map((a) => (
+                  {openAnns.map((a) => {
+                    const revisionPlan = revisionPlans[a.id];
+                    const stale = revisionPlan && (revisionPlan.req_version !== a.req_version || revisionPlan.previous_batch_id !== run.batches.at(-1)?.id);
+                    return (
                     <li key={a.id}>
                       <label className="flex min-h-9 items-center gap-2 text-sm">
                         <input
@@ -286,26 +321,43 @@ export function RunCollab({ run }: { run: Run }) {
                           {a.req_version >= 2 ? `（要求 v${a.req_version}）` : ""} {a.text}
                         </span>
                       </label>
+                      {a.anchor && a.kind !== "keep" && /\.(mp4|webm)$/i.test(a.anchor.output_ref) ? <div className="flex flex-wrap items-center gap-2">
+                        <GhostButton disabled={prepareRevision.isPending || addBatch.isPending} onClick={() => prepareRevision.mutate(a.id)}>
+                          {stale ? "重新准备返工" : "准备返工"}
+                        </GhostButton>
+                        {revisionPlan ? <OutputReference label={stale ? "旧返工计划" : "已锁定 · 返工计划"} reference={revisionPlan.ref} /> : null}
+                      </div> : null}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}
+            {hasVideoRevision ? <fieldset className="flex flex-wrap gap-3">
+              <legend>本批返工保留项</legend>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={preserveVideoSpecs}
+                onChange={event => setPreserveVideoSpecs(event.target.checked)} />保留原画面规格</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={preserveAudio}
+                onChange={event => setPreserveAudio(event.target.checked)} />保留原音轨</label>
+            </fieldset> : null}
             <div>
               <PrimaryButton
-                disabled={!bOutputsValid || addBatch.isPending}
+                disabled={!bOutputsValid || addBatch.isPending || prepareRevision.isPending}
                 onClick={() => addBatch.mutate()}
               >
-                追加这一批
+                {addBatch.isPending ? "正在校验并交付…" : "追加这一批"}
               </PrimaryButton>
             </div>
+            {addBatch.isPending || prepareRevision.isPending ? <p role="status" className="text-sm">
+              {prepareRevision.isPending ? "正在核对批注原件…" : "正在核对产物并登记批次…"}
+            </p> : null}
             {bMsg ? (
-              <p className="text-sm" style={{ color: "var(--ok)" }}>
+              <p role="status" className="text-sm" style={{ color: "var(--ok)" }}>
                 {bMsg}
               </p>
             ) : null}
             {bErr ? (
-              <p className="text-sm" style={{ color: "var(--danger)" }}>
+              <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>
                 {bErr}
               </p>
             ) : null}

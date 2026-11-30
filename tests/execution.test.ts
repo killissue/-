@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { RunStep } from "../shared/execution";
 import type { RunPool } from "../shared/design-pools";
+import type { workflowCapabilityActions } from "../server/src/actions/workflow-capabilities";
+import type { z } from "zod";
 
 const root = resolve(import.meta.dir, "..");
 test("AI goals advance individually, reject conflicting active goals, and survive restart and backups", async () => {
@@ -68,6 +70,58 @@ test("AI goals advance individually, reject conflicting active goals, and surviv
     await app.call("completeRun", { id: run.id, summary: "完成制作", outputs: [{ label: "预览", ref: "deliverables/test.html" }], check_results: [] });
     await expect(update("animate", "running")).rejects.toThrow("终态");
   } finally { app.raw.close(); restored.raw.close(); }
+});
+
+test("capability suggestions use frozen scenes and choices are distinct from actual usage", async () => {
+  const app = await createApplication(root, mkdtempSync(resolve(root, "work/step-capabilities-")), false);
+  try {
+    const { id: project_id } = (await app.call("createProject", { name: "能力验收", goal: "测试", script: "" })).data as { id: number };
+    const blank = { project_id, dur_frames: 60, style: "", camera: "", motion: "", material: "", sound: "",
+      keep: "", avoid: "", layers: [], marks: [], cues: [] };
+    const { id: scene_id } = (await app.call("upsertScene", { ...blank, slug: "model", title: "物体", intent: "三维建模" })).data as { id: number };
+    await app.call("upsertScene", { ...blank, slug: "math", title: "公式", intent: "公式推导" });
+    const register = (slug: string, triggers: string[]) => app.call("upsertCapability", {
+      slug, name: slug, version: "v1", kind: "cli", status: "registered-manual", triggers,
+      description: "", repo_url: "", license: "", attribution: "", inputs: "", outputs: "", interfaces: [], checks: [], notes: "",
+    });
+    await register("viz3d", ["三维建模"]);
+    await register("formula-tool", ["公式推导"]);
+    const { id: run_id } = (await app.call("createRun", { project_id })).data as { id: number };
+    const target = { run_id, key: "scene" };
+    await app.call("planRunSteps", { run_id, steps: [{ key: target.key, title: "制作镜头" }] });
+    await app.call("upsertScene", { ...blank, id: scene_id, slug: "model", title: "物体", intent: "新的规划" });
+    const read = async () => (await app.call("getRunStepCapabilities", { ...target, scene_id: "model" })).data as
+      z.output<typeof workflowCapabilityActions.getRunStepCapabilities.response>;
+    const stats = async (slug: string) => ((await app.call("getCapabilityUsage", {})).data as
+      z.output<typeof workflowCapabilityActions.getCapabilityUsage.response>).rows.find(row => row.slug === slug);
+    const change = (slug: string, change: { kind: "choose"; selected: boolean } | { kind: "use"; evidence: string }) =>
+      app.call("recordRunStepCapability", { ...target, slug, change });
+    const options = (await read()).options;
+    expect(options.find(item => item.slug === "viz3d")?.matched).toEqual(["三维建模"]);
+    expect(options.find(item => item.slug === "formula-tool")?.matched).toEqual([]);
+    await change("formula-tool", { kind: "choose", selected: true });
+    expect((await read()).options.find(item => item.slug === "formula-tool")).toMatchObject({ chosen: true, used: false });
+    expect(await stats("formula-tool")).toMatchObject({ finished: 0, goals: 0 });
+    const use = { kind: "use", evidence: "已采用公式推导顺序" } as const;
+    await expect(change("formula-tool", use)).rejects.toThrow("尚未开始");
+    await app.call("claimRun", { id: run_id, claimed_by: "fixture" });
+    await app.call("startRun", { id: run_id });
+    await app.call("updateRunStep", { ...target, status: "running", note: "已开始制作" });
+    await change("formula-tool", use);
+    await change("formula-tool", use);
+    await change("formula-tool", { kind: "choose", selected: false });
+    expect((await read()).options.find(item => item.slug === "formula-tool")).toMatchObject({ chosen: false, used: true });
+    expect(await stats("formula-tool")).toMatchObject({ finished: 0, goals: 1 });
+
+    const identity = { run_id, attempt_id: "preview", at: new Date().toISOString(), schema_version: 1 };
+    const start = { ...identity, kind: "tool_started", tool: "67js", version: "0.19.0", task_type: "3d-preview",
+      environment: "cpu", timing: "adapter", source: "live" };
+    const finish = { ...identity, kind: "tool_finished", result: "success", duration_ms: 100 };
+    await app.call("recordLciEvents", { events: [start, { ...start, attempt_id: "incomplete" }] });
+    expect(await stats("viz3d")).toMatchObject({ finished: 0, goals: 0 });
+    await app.call("recordLciEvents", { events: [finish] });
+    expect(await stats("viz3d")).toMatchObject({ finished: 1, successful: 1, failed: 0, goals: 0 });
+  } finally { app.raw.close(); }
 });
 
 test("design pools recall task-specific elements and bind findings to one run batch", async () => {

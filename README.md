@@ -68,7 +68,7 @@ node scripts/director.mjs resources --query "素材或工具"
 
 | 范围 | 安装位置 | 依赖 |
 | --- | --- | --- |
-| `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun |
+| `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun 和 2D 草图动画引擎 PixiJS |
 | `Media` | `integrations/67js/node_modules/` | 67js、共享的 FFmpeg 和 FFprobe |
 | `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
 | `Voice` | `integrations/piper/venv/`、`integrations/piper/models/` | Piper 华燕普通话，CPU 离线合成 |

@@ -1,4 +1,4 @@
-// 双模式第一阶段（路线图阶段 F）：执行单的调试 / 极速模式、检查点与切换记录。
+// 执行单的工作模式、预训练、检查点与切换记录。
 // 只记录执行策略和状态快照，不复制项目、资源或意图；两种模式共享同一张执行单。
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -27,8 +27,8 @@ export async function loadRecord(ctx: Ctx, run: RunRow): Promise<{ record: RunMo
   const [row] = await ctx.db<typeof schema>().select().from(schema.runModes).where(eq(schema.runModes.runId, run.id)).limit(1);
   if (row) return { record: runModeRecordSchema.parse(JSON.parse(row.recordJson)), stored: true };
   const now = new Date(run.createdAt).toISOString();
-  // 执行单用途决定首次触碰时的初始策略：work 工作模式复用极速（production）策略，
-  // pretrain 预训练模式复用调试（debug）策略；没写过 run_intent 的旧执行单沿用原有默认（调试）。
+  // 创建时的用途决定初始策略：work 选 production，pretrain 选 debug。
+  // 没写过 run_intent 的旧执行单沿用原有策略。
   const intent = runIntent(run.taskPackJson);
   const initialMode = intent === "pretrain" ? "debug" as const : intent === "work" ? "production" as const : DEFAULT_RUN_MODE;
   return {
@@ -102,7 +102,7 @@ function switchRisks(snapshot: RunSnapshot, to: "debug" | "production"): string[
   const out: string[] = [];
   for (const unit of snapshot.unit_locks) {
     if (unit.status === "deprecated") out.push(`设计单元 ${unit.unit_id} 已废弃`);
-    else if (unit.status === "candidate" && to === "production") out.push(`设计单元 ${unit.unit_id} 尚未验证（candidate），极速模式默认不引用`);
+    else if (unit.status === "candidate" && to === "production") out.push(`设计单元 ${unit.unit_id} 尚未验证（candidate），${runModeLabels.production}默认不引用`);
   }
   for (const change of snapshot.open_changes) if (change.status === "needs_approval") out.push(`受控修改 #${change.id} 等待用户确认`);
   for (const intent of snapshot.intents) if (intent.status === "proposed") out.push(`意图契约 #${intent.id}（${intent.target}）尚未确认`);
@@ -124,7 +124,7 @@ const stateSchema = z.object({
 
 export const runModeActions = {
   getRunMode: defineAction({
-    description: "读取执行单当前的执行模式（debug 调试 / production 极速）与执行策略，检查点和切换记录，当前状态快照（意图契约版本、未结受控修改、任务包、剧本版本、交付批次、小目标状态、锁定的设计单元），与最新检查点的差异，以及能否切换。从未设置过的执行单为调试模式。只读。",
+    description: "读取执行单当前的执行模式（production 工作模式 / debug 预训练）与执行策略、检查点、切换记录、当前状态快照、与最新检查点的差异，以及能否切换。初始模式由创建执行单时的用途决定；未保存用途的旧执行单沿用 debug 策略。只读。",
     request: z.object({ run_id: positive }),
     response: stateSchema,
     async handler(ctx, args) {
@@ -141,7 +141,7 @@ export const runModeActions = {
   }),
 
   recordRunCheckpoint: defineAction({
-    description: "在安全暂停点记录检查点：没有正在执行的小目标、没有已登记未回报的受控修改时才可记录。保存当前状态快照，unit_refs 指定本次引用并锁定的设计单元（按当前版本与内容哈希记录；不填则沿用上一个检查点锁定的单元）。调试模式可在规划、生成、构建、渲染、审查、提交前设断点；切换模式前必须先记录检查点。",
+    description: "在安全暂停点记录检查点：没有正在执行的小目标、没有已登记未回报的受控修改时才可记录。保存当前状态快照，unit_refs 指定本次引用并锁定的设计单元（按当前版本与内容哈希记录；不填则沿用上一个检查点锁定的单元）。预训练可在规划、生成、构建、渲染、审查、提交前设断点；已开始执行时，切换前先记录检查点。",
     request: z.object({
       run_id: positive,
       stage: checkpointStageSchema,
@@ -174,7 +174,7 @@ export const runModeActions = {
   }),
 
   switchRunMode: defineAction({
-    description: "切换执行单的执行模式（debug 调试 ↔ production 极速）。必须指定最新检查点，且当前状态与该检查点一致（期间没有新的执行、意图修订或资源变化）；尚未开始执行的执行单可不指定检查点。切到极速模式时冻结检查点锁定的设计单元版本，未验证或已废弃的资源、待确认的修改和意图作为风险记入切换记录。policy 可覆盖新模式的默认策略；两种模式都不能跳过底线检查。切换前界面应提示保存或放弃未保存的参数修改。",
+    description: "切换执行单的执行模式（production 工作模式 ↔ debug 预训练）。必须指定最新检查点，且当前状态与该检查点一致（期间没有新的执行、意图修订或资源变化）；尚未开始执行的执行单可不指定检查点。切到工作模式时冻结检查点锁定的设计单元版本，未验证或已废弃的资源、待确认的修改和意图作为风险记入切换记录。policy 可覆盖新模式的默认策略；两种模式都不能跳过底线检查。切换前界面应提示保存或放弃未保存的参数修改。",
     request: z.object({
       run_id: positive,
       mode: runModeSchema,

@@ -31,6 +31,11 @@ async function invoke(name, args) {
 
 export const isVideoOutput = path => /\.(mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path);
 
+export async function ffmpegVersion() {
+  const { stdout } = await invoke("ffmpeg", ["-version"]);
+  return stdout.match(/^ffmpeg version n?(\d+(?:\.\d+)+)/)?.[1] ?? null;
+}
+
 export async function verifyVideoOutput(path, expected) {
   if (!artifactStat(path)?.isFile()) throw new Error("预期视频不是本机文件");
   const { stdout, stderr } = await invoke("ffprobe", ["-v", "error", "-select_streams", "v:0", "-count_frames",

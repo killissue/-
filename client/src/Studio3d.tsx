@@ -22,7 +22,7 @@ async function renderFrame(request: StudioPreviewRequest, signal: AbortSignal) {
   return response.blob();
 }
 
-export default function Studio3d({ projectId }: { projectId: number }) {
+export default function Studio3d({ projectId, runId }: { projectId: number; runId?: number }) {
   const client = useQueryClient();
   const groupId = useId();
   const [settings, setSettings] = useState(initialStudioSettings);
@@ -44,7 +44,7 @@ export default function Studio3d({ projectId }: { projectId: number }) {
   useEffect(() => {
     const controller = new AbortController();
     let url: string | undefined;
-    void renderFrame(request, controller.signal).then(blob => {
+    void renderFrame(runId ? { ...request, run_id: runId, project_id: projectId } : request, controller.signal).then(blob => {
       if (controller.signal.aborted) return;
       url = URL.createObjectURL(blob);
       setRendered({ request, url });
@@ -55,7 +55,7 @@ export default function Studio3d({ projectId }: { projectId: number }) {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [request]);
+  }, [request, runId, projectId]);
   const save = useMutation({ mutationFn: () => api.upsertRecipe3d({ project_id: projectId,
     title: `3D 影棚 · ${studioPresets.subject[settings.subject]}`, recipe: buildStudioRecipe(settings) }),
     onSuccess: async data => {

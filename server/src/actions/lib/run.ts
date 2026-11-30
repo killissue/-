@@ -315,7 +315,7 @@ export function runOut(
   };
 }
 
-export const runProgressQueries = ["runs", "index", "logs", "sketch-renders"] as const;
+export const runProgressQueries = ["runs", "index", "logs", "sketch-renders", "step-capabilities", "capability-usage"] as const;
 
 export function runPurpose(taskPack: string): "production" | "sketch" {
   try { return asRecord(JSON.parse(taskPack))?.purpose === "sketch" ? "sketch" : "production"; }
@@ -335,7 +335,7 @@ export const runOutSchema = z.object({
   project_name: z.string(),
   title: z.string(),
   purpose: z.enum(["production", "sketch"]),
-  // 全局入口用途：work 工作模式 / pretrain 预训练模式；null 为本功能上线前创建的旧执行单，未写过该字段
+  // 全局入口用途：work 工作模式 / pretrain 预训练；null 为未保存用途的旧执行单
   run_intent: z.enum(["work", "pretrain"]).nullable(),
   status: z.enum(["pending", "claimed", "running", "done", "failed"]),
   claimed_by: z.string(),

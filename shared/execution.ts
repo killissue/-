@@ -29,6 +29,7 @@ export const stepUseSchema = stepUseInputSchema.extend({
   name: z.string().trim().min(1),
   version: z.string(),
   at: z.iso.datetime(),
+  evidence: z.string().trim().min(1).max(2000).optional(),
 });
 export const stepUpdateSchema = z.object({
   at: z.iso.datetime(),
@@ -47,6 +48,7 @@ export const runStepSchema = stepPlanSchema.extend({
   design_pool: runPoolSchema.optional(),
   sketch_request: sketchSubmissionSchema.optional(),
   usage: z.array(stepUseSchema).max(30).optional(),
+  capability_choices: z.array(stepUseInputSchema.shape.slug).max(30).optional(),
   updates: z.array(stepUpdateSchema).max(500).default([]),
   omitted_updates: z.number().int().nonnegative().default(0),
   started_at: z.iso.datetime().nullable().default(null),
