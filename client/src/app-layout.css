@@ -299,7 +299,7 @@ body {
   min-inline-size: 0;
   padding: var(--page-gap);
   /* 主区域渐变背景：左边是站内已有的强调色，右边新选一种分类色，两色从左到右过渡 */
-  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 10%, transparent), color-mix(in srgb, var(--cat-b) 12%, transparent));
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--cat-b) 32%, transparent));
 }
 .app-content:focus {
   outline: none;
