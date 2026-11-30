@@ -6,6 +6,8 @@ import { api } from "./api";
 import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
 import { findingLabels, poolLabels, type RunPool } from "../../shared/design-pools";
 import { mediaHref } from "./review/model";
+import { runIntentLabels, type RunIntent } from "../../shared/run-mode";
+import { usePreferenceMutation, usePreferences } from "./preferences";
 import { DeliveryChecks } from "./review/DeliveryChecks";
 
 const statusLabels: Record<StepStatus, string> = {
@@ -42,6 +44,23 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
         <strong>{poolLabels[kind]}</strong><span>{label}</span><span className="dashboard-pool-arrow" aria-hidden="true">↘</span>
       </button>;
     })}
+  </div>;
+}
+
+// 全局入口：新建执行单的默认用途（工作模式复用极速策略 / 预训练模式复用调试策略）。
+// 只决定之后新建的执行单，不改已建立的执行单、历史任务包和在途状态。
+function RunIntentToggle() {
+  const { preferences } = usePreferences();
+  const mutation = usePreferenceMutation();
+  const current = preferences.default_run_intent;
+  return <div className="run-intent-toggle" role="group" aria-label="新建执行单的默认用途">
+    {(["work", "pretrain"] as RunIntent[]).map(intent => (
+      <button key={intent} type="button" data-intent={intent} data-active={current === intent}
+        aria-pressed={current === intent} disabled={mutation.isPending || current === intent}
+        onClick={() => mutation.mutate({ default_run_intent: intent })}>
+        {runIntentLabels[intent]}
+      </button>
+    ))}
   </div>;
 }
 
@@ -158,17 +177,22 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   </div>;
 }
 
-export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun }: {
+export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun, homeSignal }: {
   onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
   onProject: (id: number) => void;
   onRun: (id: number) => void;
   runId: number | null;
   onSelectRun: (id: number | null, replace?: boolean) => void;
+  // 再次点击“导演台”品牌入口时递增：用于清空节点聚焦，回到总览默认视图；可选，不传不影响原行为
+  homeSignal?: number;
 }) {
   const index = useQuery({ queryKey: ["index"], queryFn: () => api.getIndex({}) });
   const runs = useQuery({ queryKey: ["runs", "dashboard"], queryFn: () => api.listRuns({}), refetchInterval: 15_000 });
   const [now, setNow] = useState(Date.now());
   const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: boolean }>();
+  // 再次点击“导演台”回到主界面：清空任务节点聚焦，和下面 runId 变回首选执行单一起，
+  // 把总览恢复到刚进入时的默认样子。
+  useEffect(() => { setNodeChoice(undefined); }, [homeSignal]);
   const inspector = useRef<HTMLDivElement>(null);
   const groups = index.data?.groups ?? [];
   const projects = groups.find(group => group.key === "projects");
@@ -237,6 +261,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={key => selectNode(key, true)}
         emptyText={selected ? "尚未调用" : runs.isPending ? "读取中" : runs.isError ? "读取失败" : "暂无执行单"} />
     </header>
+    <RunIntentToggle />
     {index.isError || runs.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
       <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>

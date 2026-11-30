@@ -388,10 +388,15 @@ try {
   });
 
   await step("重渲染规格独立于冻结时间轴与当前批次的下载", async () => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     const profile = page.locator(".review-export-profile");
     await profile.getByText("重渲染规格", { exact: true }).click();
     await profile.getByText(/30 fps · 90 帧 · 3 秒/).waitFor();
+    assert.ok(await profile.locator(":scope > div").evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.top >= 0 && bounds.bottom <= innerHeight && document.documentElement.scrollHeight === innerHeight;
+    }));
     await profile.getByRole("combobox", { name: "重渲染帧率", exact: true }).selectOption("60");
     await profile.getByRole("combobox", { name: "重渲染画幅", exact: true }).selectOption("vertical");
     await profile.getByText(/1080 × 1920 · 60 fps · 180 帧 · 3 秒/).waitFor();
@@ -402,9 +407,10 @@ try {
     await profile.getByRole("button", { name: "复制渲染参数" }).click();
     await profile.getByText("已复制渲染参数", { exact: true }).waitFor();
     assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { run_id: runId, fps: 60, orientation: "vertical" });
+    await page.setViewportSize({ width: 1560, height: 1100 });
   });
 
-  await step("批注跟随缩放时间轴、同帧轮换和设计空间恢复", async () => {
+  await step("桌面全屏同屏审片、设计画布紧邻批注、缩放定位与画布恢复", async () => {
     const video = "deliverables/anchor-preview.webm";
     const label = "定位验证视频";
     copyFileSync(resolve(root, "tests/fixtures/review-sample.webm"), resolve(fixture, video));
@@ -436,6 +442,24 @@ try {
       return bounds.left >= left + label.offsetWidth - 1 && bounds.right <= left + viewport.clientWidth + 1;
     });
     await waitFor(() => review.locator("video").evaluate(video => video.readyState >= 2), "定位验证视频已加载");
+    for (const [width, height] of [[1560, 1100], [1366, 768], [1280, 720], [1024, 768]]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await review.evaluate(element => {
+        const fits = selector => {
+          const bounds = element.querySelector(selector).getBoundingClientRect();
+          return bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight + 1;
+        };
+        return document.documentElement.scrollHeight <= innerHeight + 1 &&
+          [".review-stage", ".review-transport", ".review-timeline", ".review-tool-shelf"].every(fits);
+      }), `${width}×${height} 审片操作需同屏可见`);
+    }
+    const compare = review.getByRole("button", { name: "双画面对照", exact: true });
+    await compare.click();
+    await review.locator(".review-viewers.is-compare .review-stage").nth(1).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 768);
+    await compare.click();
+    await review.locator(".review-viewers.is-compare").waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1560, height: 1100 });
     for (let count = 0; count < 2; count++) await review.getByRole("button", { name: "放大时间轴" }).click();
     await timeline.evaluate(element => { element.scrollLeft = 0; });
     assert.equal(await markerInTimeline(), false);
@@ -463,7 +487,10 @@ try {
     await page.keyboard.press("ArrowDown");
     assert.equal(await frame.inputValue(), String(anchorFrame));
 
-    const openDesign = page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true });
+    const frameActions = review.getByRole("group", { name: "批注操作" });
+    const openDesign = frameActions.getByRole("button", { name: "设计画布", exact: true });
+    assert.deepEqual(await frameActions.getByRole("button").allTextContents(), ["点画面批注", "设计画布", "当前帧批注"]);
+    assert.equal(await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).count(), 0);
     const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     const options = dialog.getByRole("button", { name: "方案与规则", exact: true });
     await openDesign.click();

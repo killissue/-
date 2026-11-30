@@ -12,7 +12,7 @@ import {
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { findDesignUnit } from "./lib/design-unit-lookup";
-import { getRunRow, parseRunBatches, type RunRow } from "./lib/run";
+import { getRunRow, parseRunBatches, runIntent, type RunRow } from "./lib/run";
 
 const positive = z.number().int().positive();
 const queries = ["run-mode", "runs", "logs"] as const;
@@ -27,9 +27,13 @@ export async function loadRecord(ctx: Ctx, run: RunRow): Promise<{ record: RunMo
   const [row] = await ctx.db<typeof schema>().select().from(schema.runModes).where(eq(schema.runModes.runId, run.id)).limit(1);
   if (row) return { record: runModeRecordSchema.parse(JSON.parse(row.recordJson)), stored: true };
   const now = new Date(run.createdAt).toISOString();
+  // 执行单用途决定首次触碰时的初始策略：work 工作模式复用极速（production）策略，
+  // pretrain 预训练模式复用调试（debug）策略；没写过 run_intent 的旧执行单沿用原有默认（调试）。
+  const intent = runIntent(run.taskPackJson);
+  const initialMode = intent === "pretrain" ? "debug" as const : intent === "work" ? "production" as const : DEFAULT_RUN_MODE;
   return {
     stored: false,
-    record: { run_id: run.id, project_id: run.projectId, mode: DEFAULT_RUN_MODE, policy: DEFAULT_RUN_POLICIES[DEFAULT_RUN_MODE], checkpoints: [], switches: [], attempts: [], overrides: [], created_at: now, updated_at: now },
+    record: { run_id: run.id, project_id: run.projectId, mode: initialMode, policy: DEFAULT_RUN_POLICIES[initialMode], checkpoints: [], switches: [], attempts: [], overrides: [], pretrain_processed_batches: [], created_at: now, updated_at: now },
   };
 }
 

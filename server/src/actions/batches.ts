@@ -9,7 +9,9 @@ import { parseRunSteps, runWorkflow } from "../../../shared/execution";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
 import { asRecord, okResponse } from "./lib/parse";
-import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, type RunBatch, runBatchSchema, runOutputSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, runIntent, type RunBatch, runBatchSchema, runOutputSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+import { loadRecord, nextTimestamp, saveRecord } from "./run-mode";
+import { reviewCaseActions } from "./review-cases";
 
 export const revisionSourceSchema = z.object({
   annotation_id: z.number().int().positive(),
@@ -259,6 +261,39 @@ export const batchActions = {
           batch.reviewed_at = now.toISOString();
           await db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: now }).where(eq(schema.runs.id, row.id));
           ctx.invalidateQueries();
+        }
+        // 预训练模式验收后的证据搬运：只机械搬运本批次已有的真实批注原文（直接关联，不复制改写），
+        // 不加任何判断；候选归因、对照实验、优势画像、确认新版本等判断性内容留给后续人工/AI
+        // 另行调用审查池流程（openReviewCase/recordReviewFinding/resolveReviewCase）完成。
+        // 用 pretrain_processed_batches 标记本批次证据已处理过，防止重复搬运；这里独立于上面
+        // reviewed_at 的首次设置判断，即使上一次验收设完 reviewed_at 后在这一步意外失败，
+        // 下一次验收调用仍会发现标记未打上而补做，不会因为批次已验收就永久丢失这步。
+        if (runIntent(row.taskPackJson) === "pretrain") {
+          const { record, stored } = await loadRecord(ctx, row);
+          if (!record.pretrain_processed_batches.includes(batch.id)) {
+            const batchAnnotations = annotations.filter(item => item.batchId === batch.id);
+            const keepIds = batchAnnotations.filter(item => item.kind === "keep").map(item => item.id);
+            const warnIds = batchAnnotations.filter(item => item.kind === "problem" || item.kind === "change").map(item => item.id);
+            const openCase = reviewCaseActions.openReviewCase;
+            if (keepIds.length) {
+              await openCase.handler(ctx, openCase.request.parse({
+                kind: "strength", title: `预训练证据 · 执行单#${row.id} · 批次 ${batch.id} · 保留批注`,
+                fingerprint: `pretrain:${row.id}:${batch.id}:strength`, project_id: row.projectId,
+                run_ids: [row.id], batch_ids: [batch.id], annotation_ids: keepIds,
+              }));
+            }
+            if (warnIds.length) {
+              await openCase.handler(ctx, openCase.request.parse({
+                kind: "defect", title: `预训练证据 · 执行单#${row.id} · 批次 ${batch.id} · 问题与修改批注`,
+                fingerprint: `pretrain:${row.id}:${batch.id}:defect`, project_id: row.projectId,
+                run_ids: [row.id], batch_ids: [batch.id], annotation_ids: warnIds,
+              }));
+            }
+            const previous = record.updated_at;
+            record.pretrain_processed_batches = [...record.pretrain_processed_batches, batch.id].slice(-200);
+            record.updated_at = nextTimestamp(previous);
+            await saveRecord(ctx, record, stored, previous);
+          }
         }
         return { ok: true as const };
       }, () => ({ detail: args.batch_id }));

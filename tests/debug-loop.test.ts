@@ -80,7 +80,9 @@ test("the debug loop compares a change against its snapshot, flags other paramet
 test("the production loop blocks unverified units, keeps baseline checks, shows the incremental scope and escalates repeated failures", async () => {
   const projectId = ((await app.call("createProject", { name: "卡点短片", goal: "节拍卡点短片", script: "" })).data as { id: number }).id;
   await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { entries: [] } });
+  await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
   const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  await app.call("resetPreferences", {});
   const plan = async () => (await app.call("getRunExecutionPlan", { run_id: runId })).data as Plan;
 
   let current = await plan();

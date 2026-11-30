@@ -484,7 +484,7 @@
     "getPreferences": {
       "description": "f8f48fdb1cd1249c",
       "request": "b5ceb7c3c697ea95",
-      "response": "8441822c322d7e02"
+      "response": "e2ab0af4d2702769"
     },
     "getProject": {
       "description": "f61798e5779c9717",
@@ -534,7 +534,7 @@
     "getRunMode": {
       "description": "4be92abc26cb9992",
       "request": "16c297011dc0cefa",
-      "response": "6a5a48d15918aa78"
+      "response": "679e2af75bb34af7"
     },
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
@@ -694,7 +694,7 @@
     "listRuns": {
       "description": "7db438b8b3b578bf",
       "request": "7a08a215876852bd",
-      "response": "fb9d54f8db592f69"
+      "response": "a1e4879f1391d8c2"
     },
     "listScenes": {
       "description": "114ed8fc1debce6a",
@@ -824,7 +824,7 @@
     "resetPreferences": {
       "description": "1a29a10c0375fc8b",
       "request": "b5ceb7c3c697ea95",
-      "response": "8441822c322d7e02"
+      "response": "e2ab0af4d2702769"
     },
     "resolveCapabilityProposal": {
       "description": "d9b04c9c365c575e",
@@ -963,8 +963,8 @@
     },
     "updatePreferences": {
       "description": "ec2811f48724c7f0",
-      "request": "b98ac1e90eef16a0",
-      "response": "8441822c322d7e02"
+      "request": "febb4390592bfad7",
+      "response": "e2ab0af4d2702769"
     },
     "updateProject": {
       "description": "fbad04149644ed53",
@@ -1007,5 +1007,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-11-29T11:11:53.014Z"
+  "recorded_at": "2026-11-30T02:10:30.364Z"
 }

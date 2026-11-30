@@ -45,7 +45,9 @@ afterAll(() => {
 
 test("a debug result is proposed with evidence, confirmed by the user, and reused with a frozen version in a second task", async () => {
   const projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "陶瓷按钮的阻尼反馈", script: "" })).data as { id: number }).id;
+  await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
   const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  await app.call("resetPreferences", {});
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });
   await app.call("startRun", { id: runId });
   const file = relative(root, resolve(mkdtempSync(resolve(root, "work/capability-intake-files-")), "button.ts")).replaceAll("\\", "/");
@@ -84,8 +86,8 @@ test("a debug result is proposed with evidence, confirmed by the user, and reuse
   const pack = JSON.parse((app.raw.query("SELECT task_pack_json AS json FROM runs WHERE id = ?").get(reuseRun) as { json: string }).json);
   const frozen = (pack.designStack.selected_units as Selected[]).find(item => item.id === "templates/ceramic-press")!;
   expect(frozen).toMatchObject({ system_id: "brand", version: "1.0.0", status: "verified", content_hash: stored.content_hash });
-  await app.call("switchRunMode", { run_id: reuseRun, mode: "production", checkpoint_id: null, reason: "复用已验证能力" });
-  const plan = (await app.call("getRunExecutionPlan", { run_id: reuseRun })).data as { units: { usable: { id: string }[] } };
+  const plan = (await app.call("getRunExecutionPlan", { run_id: reuseRun })).data as { mode: string; units: { usable: { id: string }[] } };
+  expect(plan.mode).toBe("production");
   expect(plan.units.usable.map(item => item.id)).toContain("templates/ceramic-press");
 
   // 新版本、指定旧版本引用、回退

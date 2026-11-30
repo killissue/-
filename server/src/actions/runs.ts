@@ -6,6 +6,7 @@ import { poolActivationSchema, poolKindSchema, poolLabels, poolResultSchema, run
 import { sketchDocumentSchema, sketchSubmissionSchema } from "../../../shared/design-sketch";
 import { designId } from "../../../shared/design-space";
 import { decisionInputSchema, decisionSchema, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, stepUseInputSchema, workflowSchema } from "../../../shared/execution";
+import { parsePreferences } from "../../../shared/preferences";
 import { activateDesignPool } from "../design-pools";
 import { readDesignSketch } from "../design-space";
 import * as schema from "../schema";
@@ -68,9 +69,11 @@ export const runActions = {
           const db = ctx.db<typeof schema>();
           const basePack = await buildPackObject(ctx, args.project_id);
           const checks = [...new Set(args.acceptance_checks)];
+          const [settingsRow] = await db.select().from(schema.settings).where(eq(schema.settings.key, "app_preferences"));
+          const runIntentDefault = parsePreferences(settingsRow?.value).default_run_intent;
           const pack: TaskPackObject = { ...basePack, checks, check_scope: "run", index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
-          } };
+          }, run_intent: runIntentDefault };
           const existing = await db
             .select()
             .from(schema.runs)

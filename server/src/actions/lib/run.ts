@@ -1,6 +1,7 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 3 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
+import type { RunIntent } from "../../../../shared/run-mode";
 import { annotationDesignResourcesSchema } from "../../../../shared/annotation-resources";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
 import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
@@ -286,6 +287,7 @@ export function runOut(
     project_name: projectName,
     title: row.title,
     purpose: runPurpose(row.taskPackJson),
+    run_intent: runIntent(row.taskPackJson),
     status: row.status,
     claimed_by: row.claimedBy,
     claimed_at: row.claimedAt ? row.claimedAt.toISOString() : null,
@@ -320,12 +322,21 @@ export function runPurpose(taskPack: string): "production" | "sketch" {
   catch { return "production"; }
 }
 
+// 执行单用途（全局入口 work/pretrain）：只在创建时由 createRun 写入任务包快照的 run_intent 字段；
+// 返回 null 表示该执行单没有写过这个字段（本功能上线前创建的旧执行单），不强行补一个默认值。
+export function runIntent(taskPack: string): RunIntent | null {
+  try { const value = asRecord(JSON.parse(taskPack))?.run_intent; return value === "pretrain" ? "pretrain" : value === "work" ? "work" : null; }
+  catch { return null; }
+}
+
 export const runOutSchema = z.object({
   id: z.number(),
   project_id: z.number(),
   project_name: z.string(),
   title: z.string(),
   purpose: z.enum(["production", "sketch"]),
+  // 全局入口用途：work 工作模式 / pretrain 预训练模式；null 为本功能上线前创建的旧执行单，未写过该字段
+  run_intent: z.enum(["work", "pretrain"]).nullable(),
   status: z.enum(["pending", "claimed", "running", "done", "failed"]),
   claimed_by: z.string(),
   claimed_at: z.string().nullable(),

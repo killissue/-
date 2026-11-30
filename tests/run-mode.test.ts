@@ -13,6 +13,7 @@ const root = resolve(import.meta.dir, "..");
 let app: App;
 let restored: App | undefined;
 let projectId = 0;
+let workRun = 0;
 let freshRun = 0;
 let runId = 0;
 let intentId = 0;
@@ -24,8 +25,11 @@ const step = (key: string, status: string, note: string) => app.call("updateRunS
 beforeAll(async () => {
   app = await createApplication(root, mkdtempSync(resolve(root, "work/run-mode-")), false);
   projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "阻尼感的按压反馈", script: "按下后颜色从中心扩散" })).data as { id: number }).id;
+  workRun = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
   freshRun = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
   runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  await app.call("resetPreferences", {});
   const { id } = (await app.call("draftIntentContract", { project_id: projectId, target: "ceramic-button", purpose: "表现具有阻尼感的陶瓷按钮",
     invariants: [{ id: "colorLagsPress", text: "颜色变化滞后于按压位移" }], adjustable: [{ key: "colorDelay", value: "120" }] })).data as { id: number };
   intentId = id;
@@ -37,7 +41,8 @@ afterAll(() => {
   app.reader.raw.close(); app.raw.close();
 });
 
-test("a fresh run starts in debug mode and may switch before execution without a checkpoint", async () => {
+test("work and pretraining runs keep their initial policy after preferences change and may switch before execution", async () => {
+  expect((await state(workRun)).record).toMatchObject({ mode: "production", policy: { reuse: "verified_only" }, checkpoints: [], switches: [] });
   const initial = await state(freshRun);
   expect(initial.record).toMatchObject({ mode: "debug", policy: { approval: "at_checkpoints", reuse: "allow_candidate", recording: "full" }, checkpoints: [], switches: [] });
   expect(initial).toMatchObject({ latest_checkpoint: null, blockers: [], can_switch: true });

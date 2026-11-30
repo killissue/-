@@ -50,14 +50,20 @@ const ceramicRecipePath = /^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.interac
 function CollectReviewAsset({runId,asset,offset,pause}: {runId:number;asset:Asset;offset:number;pause:()=>void}) {
   const [captured,setCaptured]=useState<number|null>(null);
   if(!mediaCollectionFormat(asset.ref)||/^https?:/i.test(asset.ref)) return null;
-  return <details className="collection-disclosure review-collection" onToggle={event=>{
+  const label = asset.type==="video" ? "收藏当前视频" : "收藏当前静帧";
+  return <details className="review-corner-collect" onToggle={event=>{
     if(event.currentTarget.open){pause();setCaptured(offset);}else setCaptured(null);
   }}>
-    <summary>{asset.type==="video"?"收藏当前视频":"收藏当前静帧"}</summary>
-    {captured!==null ? <CollectionForm initial={{title:asset.label.slice(0,120),tags:[],note:""}}
-      save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
-      <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
-    </CollectionForm>:null}
+    <summary className="review-corner" aria-label={label} title={label}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" /></svg>
+    </summary>
+    {captured!==null ? <div className="review-corner-collect-panel">
+      <CollectionForm initial={{title:asset.label.slice(0,120),tags:[],note:""}}
+        save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
+        <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
+      </CollectionForm>
+      <a className="app-button" href="?module=capabilities&resource=openmotion&collection=mine" target="_blank" rel="noreferrer">打开我的收藏 ↗</a>
+    </div>:null}
   </details>;
 }
 
@@ -187,8 +193,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
   const duration = asset ? durations[asset.key] : undefined;
   const workbenchActions = <>
-    {onTool ? <button className="app-button" type="button" aria-haspopup="dialog"
-      onClick={() => { setPlaying(false); onTool("sketch", frame - (asset?.start ?? 0)); }}>设计画布</button> : null}
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
     {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>下载当前批次视频</a>
@@ -289,6 +293,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const onError = (e: unknown) => {
     setError(e instanceof Error ? e.message : String(e));
   };
+  async function openViewerTool(tool: StudioTool, initialFrame?: number) {
+    setPlaying(false);
+    try {
+      if (document.fullscreenElement === workspace.current) await document.exitFullscreen();
+      onTool?.(tool, initialFrame);
+    } catch (error) { onError(error); }
+  }
   const accept = useMutation({
     mutationFn: (id: string) => api.acceptRunBatch({ run_id: run.id, batch_id: id }),
     onSuccess: async () => { setNotice("当前批次已验收。"); setError(""); await refresh(); },
@@ -616,9 +627,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><path d="M7 9h10M7 13h6" /></svg>
               {openCount + addressedCount > 0 ? <span className="review-corner-count" aria-hidden="true">{Math.min(99, openCount + addressedCount)}</span> : null}
             </button>
-            <button type="button" className="review-corner review-corner--settings" aria-label="工作台设置" aria-haspopup="dialog" title="打开工作台设置" disabled={!onTool} onClick={() => { setPlaying(false); const open = async () => { if (document.fullscreenElement === workspace.current) await document.exitFullscreen(); onTool?.("settings"); }; void open().catch(onError); }}>
+            <button type="button" className="review-corner review-corner--settings" aria-label="工作台设置" aria-haspopup="dialog" title="打开工作台设置" disabled={!onTool} onClick={() => void openViewerTool("settings")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" /><circle cx="8" cy="7" r="2" fill="var(--review-bg)" /><circle cx="16" cy="17" r="2" fill="var(--review-bg)" /></svg>
             </button>
+            {asset ? <CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
+              offset={asset.type === "video" ? Math.max(0, (frame - asset.start) / timeline.fps) : 0} pause={() => setPlaying(false)} /> : null}
             {document.fullscreenEnabled ? <button type="button" className="review-corner review-corner--expand" aria-label={expanded ? "退出全屏" : "放大审片"} aria-pressed={expanded} title={expanded ? "退出全屏审片" : "放大审片"} onClick={() => { const operation = expanded ? document.exitFullscreen() : workspace.current?.requestFullscreen(); void operation?.catch(onError); }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded ? "M9 3v6H3m18 6h-6v6M9 9 3 3m12 12 6 6" : "M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6"} /></svg>
             </button> : null}
@@ -763,6 +776,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <div className="review-annotation-actions" role="group" aria-label="批注操作">
               <button type="button" className="review-primary" disabled={!canWrite || !hasFrame || !timeline.total} aria-pressed={annotate}
                 onClick={() => { setAnnotate(value => !value); setPlaying(false); }}>点画面批注</button>
+              {onTool ? <button type="button" aria-haspopup="dialog"
+                onClick={() => void openViewerTool("sketch", frame - (asset?.start ?? 0))}>设计画布</button> : null}
               <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}>当前帧批注</button>
             </div>
           </div>
@@ -1264,7 +1279,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       </dialog>:null}
       <footer className="review-tool-shelf" aria-label="审片快捷工具">
         <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>工具与资料</summary><div>
-          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => { setPlaying(false); onTool?.(tool.key); }}>{tool.label} ↗</button>)}
+          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}>{tool.label} ↗</button>)}
           <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
           {interaction ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
           {effectRecipe ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}
@@ -1272,10 +1287,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
         </div></details>
         <ExportSettings key={run.id} runId={run.id} timeline={timeline} />
-        {asset ? <CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
-          offset={asset.type === "video" ? Math.max(0, (frame - asset.start) / timeline.fps) : 0} pause={() => setPlaying(false)} /> : null}
       </footer>
-      {visible && asset?.type === "video" ? <section id={`review-references-${run.id}`} aria-label="参考对照" hidden={!referencesOpen}>
+      {visible && asset?.type === "video" ? <section id={`review-references-${run.id}`} className="review-references" aria-label="参考对照" hidden={!referencesOpen}>
         {referencesOpen ? <>
           <MotionCompare key={`motion-${run.id}`} projectId={run.project_id} runId={run.id} asset={asset}
             fps={timeline.fps} endFrame={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))} seek={seek}/>

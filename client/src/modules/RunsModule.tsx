@@ -12,12 +12,18 @@ import { RunReceipts } from "./runs/RunReceipts";
 export { batchCoverageBadge, type CheckRowForm, coverageInfo, RunCollab } from "./runs/RunCollab";
 export { RunCard } from "./runs/RunCard";
 
+function closeFilters(select: HTMLSelectElement) {
+  const filter = select.closest("details");
+  if (!filter) return;
+  filter.open = false;
+  filter.querySelector("summary")?.focus({ preventScroll: true });
+}
+
 export function RunsModule({
-  focus, embedded = false, onTool, runId, onSelectRun, visible = true, actionHost,
+  focus, embedded = false, onTool, runId, onSelectRun, visible = true,
 }: {
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
   onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number) => void;
-  actionHost?: HTMLElement | null;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;
 }) {
   const projects = useQuery({
@@ -27,6 +33,7 @@ export function RunsModule({
   const projectList: Project[] = projects.data?.projects ?? [];
   const [projectFilter, setProjectFilter] = useState<number | "all">("all");
   const [statusFilter, setStatusFilter] = useState<RunStatus | "all">("all");
+  const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
   const runs = useQuery({
     queryKey: ["runs", projectFilter, statusFilter],
     queryFn: () =>
@@ -65,6 +72,7 @@ export function RunsModule({
               setProjectFilter(
                 e.target.value === "all" ? "all" : Number(e.target.value),
               ); onSelectRun(null, true);
+              closeFilters(e.currentTarget);
             }}
           >
             <option value="all">全部项目</option>
@@ -79,7 +87,7 @@ export function RunsModule({
           <Select
             aria-label="执行单按状态筛选"
             value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value as RunStatus | "all"); onSelectRun(null, true); }}
+            onChange={(e) => { setStatusFilter(e.target.value as RunStatus | "all"); onSelectRun(null, true); closeFilters(e.currentTarget); }}
           >
             <option value="all">全部状态</option>
             {(Object.keys(RUN_STATUS_LABEL) as RunStatus[]).map((s) => (
@@ -91,6 +99,7 @@ export function RunsModule({
         </Field>
           </div>
         </details>
+        <div className="workbench-topbar workbench-actions" ref={setActionHost} hidden={!visible} />
       </div>
 
       {focus && runList.some((r) => r.id === focus.runId) ? (
@@ -106,7 +115,7 @@ export function RunsModule({
           还没有执行单。去「视觉规划」选一个项目，点「生成执行单」，它的任务包快照会出现在这里等待领取。
         </EmptyNote>
       ) : (
-        <div className="space-y-3">
+        <div className="runs-active">
           {activeRun ? <RunCard key={activeRun.id} run={activeRun} visible={visible} onTool={onTool} actionHost={actionHost} /> : <EmptyNote>执行单 #{runId} 不存在或已被筛选隐藏。<button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看当前列表</button></EmptyNote>}
         </div>
       )}

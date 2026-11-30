@@ -74,7 +74,6 @@ export function App() {
   const [executionSection, setExecutionSection] = useState<ExecutionSection>(() => workspaceLocation(window.location.search).execution);
   const preferences = useApplyPreferences();
   const main = useRef<HTMLElement>(null);
-  const [workbenchActions, setWorkbenchActions] = useState<HTMLDivElement | null>(null);
   const toolDialog = useRef<HTMLDialogElement>(null);
   const [studioTool, setStudioTool] = useState<StudioTool | null>(null);
   const [studioProjectId, setStudioProjectId] = useState<number | null>(null);
@@ -90,6 +89,8 @@ export function App() {
     nonce: number;
   } | null>(null);
   const [studioInitialFrame, setStudioInitialFrame] = useState<number | undefined>(undefined);
+  // 已经在总览页面时，再次点击“导演台”品牌入口递增这个信号，让总览清空节点聚焦回到默认视图。
+  const [overviewHomeSignal, setOverviewHomeSignal] = useState(0);
   const seededRef = useRef(false);
   const selectRun = useCallback((id: number | null, replace = false) => {
     setSelectedRunId(id);
@@ -206,7 +207,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--bg)", color: "var(--text)" }}>
+    <div className="app-root min-h-screen" style={{ background: "var(--bg)", color: "var(--text)" }}>
       <a className="skip-link" href="#app-main">跳到内容</a>
       <div className={`app-shell is-workbench ${module === "runs" ? "is-studio" : ""}`}>
         {/* 左侧导航（手机上转为顶部换行网格，不横滑） */}
@@ -224,7 +225,13 @@ export function App() {
               onClick={event => {
                 if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                navigateModule("overview");
+                if (module === "overview") {
+                  // 已经在总览页面：再次点击“导演台”清空选中的执行单和节点聚焦，回到默认主界面
+                  selectRun(null, true);
+                  setOverviewHomeSignal(value => value + 1);
+                } else {
+                  navigateModule("overview");
+                }
               }}
             >
               导演台
@@ -259,12 +266,9 @@ export function App() {
         </nav>
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
-          {module === "overview" || module === "runs" ? (
-            <div className="workbench-topbar workbench-actions" ref={setWorkbenchActions} hidden={module !== "runs"} />
-          ) : null}
           {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule} /> : null}
           {module === "overview" ? (
-            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
+            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} homeSignal={overviewHomeSignal} />
           ) : null}
           {module === "projects" ? (
             <ProjectsModule
@@ -284,7 +288,7 @@ export function App() {
           ) : null}
           {module === "runs" || module === "overview" ? <div className="execution-page workbench-review-view" data-active={module === "runs"} inert={module !== "runs"} aria-hidden={module !== "runs"}>
             <h1 className="sr-only">执行与审片工作台</h1>
-            <RunsModule focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} actionHost={workbenchActions} />
+            <RunsModule focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
           </div> : null}
           {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}
