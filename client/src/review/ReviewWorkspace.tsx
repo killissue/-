@@ -1,3 +1,4 @@
+import { useRankedCapabilities } from "../library-favorites";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 import {
   lazy,
@@ -240,6 +241,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     queryFn: () => api.listCapabilities({}),
     enabled: canWrite && visible,
   });
+  const rankedCapabilities = useRankedCapabilities(capabilities.data?.capabilities, canWrite && visible);
   const visibleAnnotations = annotations.filter(
     (annotation) =>
       filter === "all" ||
@@ -996,7 +998,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     onChange={(event) => setDraftSkill(event.target.value)}
                   >
                     <option value="">由 Codex 判断</option>
-                    {capabilities.data?.capabilities.map((capability) => (
+                    {rankedCapabilities.map((capability) => (
                       <option key={capability.slug} value={capability.slug}>
                         {capability.name}
                       </option>
@@ -1198,9 +1200,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                         着重技能
                         <select value={edit.skill} onChange={event => setEdit({ ...edit, skill: event.target.value })}>
                           <option value="">由 Codex 判断</option>
-                          {edit.skill && !capabilities.data?.capabilities.some(capability => capability.slug === edit.skill)
+                          {edit.skill && !rankedCapabilities.some(capability => capability.slug === edit.skill)
                             ? <option value={edit.skill}>{edit.skill}</option> : null}
-                          {capabilities.data?.capabilities.map(capability =>
+                          {rankedCapabilities.map(capability =>
                             <option key={capability.slug} value={capability.slug}>{capability.name}</option>
                           )}
                         </select>

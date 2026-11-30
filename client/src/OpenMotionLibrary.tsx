@@ -8,12 +8,14 @@ import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
 import { catalogOf, DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
+import { favoriteFirst } from "../../shared/library-ranking.mjs";
+import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
 import "./openmotion-library.css";
 
 const pageSize = 12;
 const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
-function ResourceCard({ entry, commit, initiallyOpen, usageCount }: { entry: MotionResource; commit: string; initiallyOpen: boolean; usageCount: number }) {
+function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favoritesReady }: { entry: MotionResource; commit: string; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -43,7 +45,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount }: { entry: Mot
       setNotice("剪贴板不可用，可从下方创作引用中手动复制。");
     }
   }
-  return <li>
+  return <li className="motion-resource-result">
     <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined}>
       <summary>
         <span className="motion-resource-summary">
@@ -101,6 +103,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount }: { entry: Mot
         {notice.startsWith("剪贴板") ? <textarea aria-label="创作引用" rows={6} readOnly value={brief} /> : null}
       </div>
     </details>
+    <FavoriteButton item={{ kind: "resource", id: entry.id }} title={entry.title} active={favorite} disabled={!favoritesReady} />
   </li>;
 }
 
@@ -114,21 +117,24 @@ export default function OpenMotionLibrary() {
   const [query, setQuery] = useState(requested);
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [adding, setAdding] = useState(false);
   const [sortBy, setSortBy] = useState<"default" | "usage">("default");
   const catalog = useDesignResourceCatalog(!mine);
   const entries = catalog.data?.resources ?? [];
-  const usage = useQuery({ queryKey: ["design-resource-usage"], queryFn: () => api.getDesignResourceUsage({}) });
+  const favorites = useLibraryFavorites(!mine);
+  const usage = useQuery({ queryKey: ["design-resource-usage"], enabled: !mine, queryFn: () => api.getDesignResourceUsage({}) });
   const usageCounts = usage.data?.counts ?? {};
   const filtered = exact && query === requested
     ? entries.filter(entry => entry.id === requested && (!kind || entry.kind === kind))
     : findOpenMotionResources(entries, query, kind);
   // 按真实的审片批注引用次数排序，不是编造的热度；没被引用过的资源保持目录原有顺序靠后。
-  const results = sortBy === "usage"
-    ? [...filtered].sort((a, b) => (usageCounts[b.id] ?? 0) - (usageCounts[a.id] ?? 0))
-    : filtered;
+  const isFavorite = (entry: MotionResource) => favorites.resources.has(entry.id);
+  const results = favoriteFirst(onlyFavorites ? filtered.filter(isFavorite) : filtered, isFavorite,
+    sortBy === "usage" ? (a, b) => (usageCounts[b.id] ?? 0) - (usageCounts[a.id] ?? 0) : undefined);
   const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
   const pages = Math.ceil(results.length / pageSize);
+  const shownPage = Math.min(page, Math.max(0, pages - 1));
   const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";
   const sortId = useId();
 
@@ -181,21 +187,24 @@ export default function OpenMotionLibrary() {
         </select>
       </div>
     </search>
+    {favorites.isError ? <p role="alert">收藏读取失败。<button type="button" className="app-button" onClick={() => void favorites.refetch()}>重试</button></p> : null}
     {sortBy === "usage" && usage.isPending ? <p role="status" className="motion-resource-meta">正在统计引用次数…</p> : null}
     {sortBy === "usage" && usage.isError ? <p role="alert" className="motion-resource-meta">{usage.error.message}</p> : null}
     <div className="motion-resource-toolbar motion-resource-result-tools">
-      {catalog.isPending ? <p role="status">正在读取本地目录…</p> : catalog.isError ? (
+      <button type="button" className="app-button" aria-pressed={onlyFavorites}
+        onClick={() => { setOnlyFavorites(value => !value); setPage(0); }}>已收藏资料</button>
+      {catalog.isPending || (onlyFavorites && favorites.isPending) ? <p role="status">正在读取列表…</p> : catalog.isError ? (
         <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
       ) : <p role="status" className="motion-resource-meta">
-        {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (page + 1) + " / " + pages + " 页" : "") : "没有匹配的资源。"}
+        {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (shownPage + 1) + " / " + pages + " 页" : "") : onlyFavorites ? "没有符合条件的已收藏资料。点资料卡的星标即可收藏。" : "没有匹配的资源。"}
       </p>}
       {!catalog.isError && pages > 1 ? <nav className="motion-resource-links" aria-label="资源分页">
-        <button type="button" className="app-button" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>
-        <button type="button" className="app-button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+        <button type="button" className="app-button" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>上一页</button>
+        <button type="button" className="app-button" disabled={shownPage + 1 >= pages} onClick={() => setPage(shownPage + 1)}>下一页</button>
       </nav> : null}
     </div>
     <ul className="motion-resource-results">
-      {catalog.data && results.slice(page * pageSize, (page + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} />)}
+      {catalog.data && results.slice(shownPage * pageSize, (shownPage + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
     </ul>
     </>}
   </section>;

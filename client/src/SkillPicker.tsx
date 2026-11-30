@@ -2,6 +2,8 @@ import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { registeredSkillKind } from "../../shared/skill-kind";
 import { api } from "./api";
+import { favoriteFirst } from "../../shared/library-ranking.mjs";
+import { useCapabilityUsage, useLibraryFavorites } from "./library-favorites";
 import "./skill-picker.css";
 
 export function SkillPicker({ selected, onAdd, onRemove, description, maximum, label = "追加 Skill" }: {
@@ -13,7 +15,10 @@ export function SkillPicker({ selected, onAdd, onRemove, description, maximum, l
   const [next, setNext] = useState("");
   const catalog = useQuery({ queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}), enabled: open || selected.length > 0 });
   const options = catalog.data?.capabilities.filter(item => registeredSkillKind(item.kind) && item.slug.length <= 256) ?? [];
-  const available = options.filter(item => !selected.includes(item.slug));
+  const favorites = useLibraryFavorites(open);
+  const { compare } = useCapabilityUsage(open);
+  const isFavorite = (item: { id: number }) => favorites.capabilities.has(item.id);
+  const available = favoriteFirst(options.filter(item => !selected.includes(item.slug)), isFavorite, compare);
   const atLimit = maximum !== undefined && selected.length >= maximum;
   const canAdd = !atLimit && available.some(item => item.slug === next);
 
@@ -36,7 +41,7 @@ export function SkillPicker({ selected, onAdd, onRemove, description, maximum, l
           <div className="skill-picker-row">
             <select id={field} value={next} onChange={event => setNext(event.target.value)}>
               <option value="">选择 Skill</option>
-              {available.map(item => <option key={item.slug} value={item.slug}>{item.name}{registeredSkillKind(item.kind) === "skill-pack" ? " · Skill 包" : ""}</option>)}
+              {available.map(item => <option key={item.slug} value={item.slug}>{isFavorite(item) ? "★ " : ""}{item.name}{registeredSkillKind(item.kind) === "skill-pack" ? " · Skill 包" : ""}</option>)}
             </select>
             <button type="button" className="app-button" disabled={!canAdd} onClick={() => {
               onAdd(next);setNext("");

@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { defineAction, type ActionsModule, type Ctx, z } from "../../../runtime/actions";
 import { parseRunSteps, runStepsSchema, stepPlanSchema, stepUseInputSchema } from "../../../shared/execution";
+import { favoriteFirst } from "../../../shared/library-ranking.mjs";
+import { readLibraryFavorites } from "./library-favorites";
 import { registeredSkillKind } from "../../../shared/skill-kind";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
 import { materializeLciTraces } from "../lci";
@@ -83,8 +85,13 @@ export const workflowCapabilityActions = {
       for (const slug of choices) if (!available.has(slug)) {
         options.push({ slug, name: slug, status: "removed", version: "", chosen: true, used: used.has(slug), matched: [] });
       }
-      options.sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.matched.length - a.matched.length || a.slug.localeCompare(b.slug));
-      return { scenes: scenes.map(({ id, title }) => ({ id, title })), options };
+      const favoriteIds = new Set((await readLibraryFavorites(ctx)).capability_ids);
+      const favorites = new Set(catalogue.filter(capability => favoriteIds.has(capability.id)).map(capability => capability.slug));
+      return {
+        scenes: scenes.map(({ id, title }) => ({ id, title })),
+        options: favoriteFirst(options, item => favorites.has(item.slug),
+          (a, b) => Number(b.chosen) - Number(a.chosen) || b.matched.length - a.matched.length || a.slug.localeCompare(b.slug)),
+      };
     },
   }),
 

@@ -210,3 +210,16 @@
 .design-resource-editor label { display: grid; gap: 0.25rem; }
 .design-resource-editor input:not([type="file"]), .design-resource-editor textarea, .design-resource-editor select { width: 100%; }
 .design-resource-editor fieldset { display: grid; gap: 0.5rem; }
+
+.motion-resource-result {
+  position: relative;
+  min-inline-size: 0;
+}
+.motion-resource-result .motion-resource-card > summary {
+  padding-inline-end: 3.7rem;
+}
+.motion-resource-result > .library-favorite-control {
+  position: absolute;
+  inset-inline-end: .65rem;
+  inset-block-start: .45rem;
+}

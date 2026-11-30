@@ -5,6 +5,7 @@ import { designActions } from "../design-space";
 import { makeCollectionActions } from "../collections";
 import { textReviewActions } from "../text-review";
 import { audited, withParamRejectLog } from "./lib/audit";
+import { libraryFavoriteActions } from "./library-favorites";
 import { preferenceActions } from "./preferences";
 import { parseRunBatches, parseRunOutputs } from "./lib/run";
 import { projectActions } from "./projects";
@@ -82,6 +83,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   skillRelease: skillReleaseActions,
   workflowCapabilities: workflowCapabilityActions,
   humanTasks: humanTaskActions,
+  libraryFavorites: libraryFavoriteActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -180,6 +182,7 @@ const actionsImpl = {
   ...skillReleaseActions,
   ...workflowCapabilityActions,
   ...humanTaskActions,
+  ...libraryFavoriteActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

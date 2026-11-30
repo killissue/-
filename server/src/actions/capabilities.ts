@@ -2,6 +2,8 @@
 import { asc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import * as schema from "../schema";
+import { favoriteFirst } from "../../../shared/library-ranking.mjs";
+import { readLibraryFavorites } from "./library-favorites";
 import { audited, diffSummary } from "./lib/audit";
 import { capabilityInput, capabilityOut, capOut } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
@@ -31,7 +33,8 @@ export const capabilityActions = {
             return hay.includes(q);
           })
         : rows;
-      return { capabilities: filtered.map(capOut) };
+      const favorites = new Set((await readLibraryFavorites(ctx)).capability_ids);
+      return { capabilities: favoriteFirst(filtered, row => favorites.has(row.id)).map(capOut) };
     },
   }),
 

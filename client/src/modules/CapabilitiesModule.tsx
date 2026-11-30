@@ -6,6 +6,8 @@ import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FA
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { registeredSkillKind } from "../../../shared/skill-kind";
+import { favoriteFirst } from "../../../shared/library-ranking.mjs";
+import { FavoriteButton, useCapabilityUsage, useLibraryFavorites } from "../library-favorites";
 
 export const OpenMotionLibrary = lazy(() => import("../OpenMotionLibrary"));
 
@@ -70,14 +72,17 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
   const invalidate = useInvalidate();
   const formId = useId();
   const [query, setQuery] = useState("");
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const list = useQuery({
     queryKey: ["capabilities", query],
     queryFn: () => api.listCapabilities({ query }),
   });
   const allCaps: Capability[] = list.data?.capabilities ?? [];
-  const caps = skillsOnly ? allCaps.filter(capability => registeredSkillKind(capability.kind)) : allCaps;
-  const usage = useQuery({ queryKey: ["capability-usage"], queryFn: () => api.getCapabilityUsage({}) });
-  const usageBySlug = new Map(usage.data?.rows.map(row => [row.slug, row]));
+  const favorites = useLibraryFavorites();
+  const { stats: usageBySlug, compare } = useCapabilityUsage();
+  const isFavorite = (item: Capability) => favorites.capabilities.has(item.id);
+  const caps = favoriteFirst(allCaps.filter(item => (!skillsOnly || registeredSkillKind(item.kind)) &&
+    (!onlyFavorites || isFavorite(item))), isFavorite, compare);
 
   const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
   const [form, setForm] = useState<CapFormState>(emptyCapForm);
@@ -169,14 +174,17 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         显示已登记的 Skill 和 Skill 包。登记不会自动安装到 Agent。
       </p> : null}
       <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>已结束的工具调用和记录了实际使用的小目标分开统计。</p>
-      <div className="mb-5 max-w-md">
-        <TextInput
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-48 max-w-md"><TextInput
           aria-label="按关键词搜索能力"
           placeholder="按名称 / 触发关键词搜索，如：三维、抽帧、规范"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-        />
+        /></div>
+        <button type="button" className="app-button" aria-pressed={onlyFavorites}
+          onClick={() => setOnlyFavorites(value => !value)}>{skillsOnly ? "仅看已收藏 Skill" : "仅看已收藏能力"}</button>
       </div>
+      {favorites.isError ? <p role="alert">收藏读取失败。<button type="button" className="app-button" onClick={() => void favorites.refetch()}>重试</button></p> : null}
 
       {editing !== null ? (
         <div
@@ -303,10 +311,10 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         </div>
       ) : null}
 
-      {list.isPending ? (
+      {list.isPending || (onlyFavorites && favorites.isPending) ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
       ) : caps.length === 0 ? (
-        <EmptyNote>{skillsOnly ? "没有匹配的 Skill 记录。" : "没有匹配的能力记录。"}</EmptyNote>
+        <EmptyNote>{onlyFavorites ? "没有符合条件的收藏。点记录上的星标即可收藏。" : skillsOnly ? "没有匹配的 Skill 记录。" : "没有匹配的能力记录。"}</EmptyNote>
       ) : (
         <div className="space-y-3">
           {caps.map((c) => {
@@ -328,6 +336,8 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
                 </Badge>
                 {registeredSkillKind(c.kind) ? <Badge tone="accent">{registeredSkillKind(c.kind) === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
                 {c.license ? <Badge>{c.license}</Badge> : null}
+                <div className="ml-auto"><FavoriteButton item={{ kind: "capability", id: c.id }} title={c.name}
+                  active={isFavorite(c)} disabled={!favorites.isSuccess} /></div>
               </div>
               <p className="mt-2 text-sm">{c.description}</p>
               {stat ? <p className="mt-1 text-xs" style={{ color: "var(--dim)" }}>

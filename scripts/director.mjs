@@ -6,6 +6,8 @@ import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput } from "./director-args.mjs";
 import { findOpenMotionResources, localDesignCatalogPath, openMotionCatalogPath, resourceKinds } from "../shared/openmotion-resources.mjs";
 
+import { favoriteFirst } from "../shared/library-ranking.mjs";
+
 const base = process.env.DIRECTOR_URL || "http://127.0.0.1:18735";
 async function get(path) {
   const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(60_000) });
@@ -82,10 +84,16 @@ try {
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
       result = resource.origin === "local-design" ? { catalog: localDesignCatalogPath, resource } : { commit: catalog.commit, resource };
     } else {
-      const matches = findOpenMotionResources(resources, options.query);
+      const [{ data: favorites }, { data: usage }] = await Promise.all([
+        post("/actions", { action: "getLibraryFavorites", args: {} }),
+        post("/actions", { action: "getDesignResourceUsage", args: {} }),
+      ]);
+      const saved = new Set(favorites.resource_ids);
+      const matches = favoriteFirst(findOpenMotionResources(resources, options.query), item => saved.has(item.id),
+        (a, b) => (usage.counts[b.id] ?? 0) - (usage.counts[a.id] ?? 0));
       result = {
         commit: catalog.commit, total: matches.length,
-        results: matches.slice(0, 12).map(({ id, title, kind, summary, author }) => ({ id, title, kind: resourceKinds[kind], summary, author })),
+        results: matches.slice(0, 12).map(({ id, title, kind, summary, author }) => ({ id, title, kind: resourceKinds[kind], summary, author, ...(saved.has(id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。",
         catalog: openMotionCatalogPath,
         local_catalog: localDesignCatalogPath,

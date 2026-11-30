@@ -1,3 +1,4 @@
+import { useRankedCapabilities } from "../library-favorites";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
 import { useInlineEditor } from "../app/useInlineEditor";
@@ -79,7 +80,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     queryKey: ["capabilities", ""],
     queryFn: () => api.listCapabilities({}),
   });
-  const planCapList: Capability[] = planCaps.data?.capabilities ?? [];
+  const planCapList: Capability[] = useRankedCapabilities(planCaps.data?.capabilities);
 
   const [fpsDraft, setFpsDraft] = useState("");
   const [fpsDirty, setFpsDirty] = useState(false);

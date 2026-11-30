@@ -1,3 +1,5 @@
+import { favoriteFirst } from "../../shared/library-ranking.mjs";
+import { useCapabilityUsage, useLibraryFavorites } from "./library-favorites";
 import { useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RunStep } from "../../shared/execution";
@@ -25,9 +27,14 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
       setNotice(change.kind === "use" ? "已登记实际使用" : "选用已更新");
     },
   });
-  const available = options.data?.options ?? [];
+  const favorites = useLibraryFavorites(open);
+  const { compare } = useCapabilityUsage(open);
+  const registry = useQuery({ queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}), enabled: open });
+  const favoriteSlugs = new Set(registry.data?.capabilities.filter(item => favorites.capabilities.has(item.id)).map(item => item.slug));
+  const isFavorite = (item: { slug: string }) => favoriteSlugs.has(item.slug);
+  const available = favoriteFirst(options.data?.options ?? [], isFavorite, compare);
   const recordable = available.filter(item => item.status !== "removed");
-  const visible = showAll ? available : available.filter(item => item.matched.length || item.chosen || item.used);
+  const visible = showAll ? available : available.filter(item => item.matched.length || item.chosen || item.used || isFavorite(item));
   function record(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -57,7 +64,7 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
             <label className="flex flex-wrap items-center gap-x-2">
               <input type="checkbox" checked={change?.kind === "choose" ? change.selected : item.chosen} disabled={update.isPending}
                 onChange={event => update.mutate({ slug: item.slug, change: { kind: "choose", selected: event.currentTarget.checked } })} />
-              <span>{item.name}</span>
+              <span>{isFavorite(item) ? "★ " : ""}{item.name}</span>
             </label>
             <small>{item.status === "wired" ? "已接通" : item.status === "removed" ? "已移除" : "手动调用"}{item.used ? " · 已有使用记录" : ""}
               {item.matched.length ? " · 命中 " + item.matched.join("、") : ""}</small>
@@ -67,7 +74,7 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
       {step.status !== "pending" && recordable.length ? <form aria-label="登记实际使用" onSubmit={record}>
         <label>实际使用的能力<select required name="capability" defaultValue="">
           <option value="" disabled>请选择</option>
-          {recordable.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+          {recordable.map(item => <option key={item.slug} value={item.slug}>{isFavorite(item) ? "★ " : ""}{item.name}</option>)}
         </select></label>
         <label>采用说明或产物路径<textarea required name="evidence" rows={2} maxLength={2000} /></label>
         <button type="submit" className="app-button" disabled={update.isPending}>登记实际使用</button>

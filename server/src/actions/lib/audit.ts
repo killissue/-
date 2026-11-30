@@ -241,6 +241,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   listAnnotationTags: { module: "annotation", action: "查询批注标签" },
   saveDesignResource: { module: "library", action: "保存设计资料" },
   deleteDesignResource: { module: "library", action: "删除设计资料" },
+  getLibraryFavorites: { module: "library", action: "查询资料与技能收藏" },
+  setLibraryFavorite: { module: "library", action: "设置资料与技能收藏" },
   getDesignResourceUsage: { module: "library", action: "查询资料引用统计" },
   getRunMode: { module: "runmode", action: "查询执行模式" },
   recordRunCheckpoint: { module: "runmode", action: "记录检查点" },

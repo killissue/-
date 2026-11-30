@@ -1,0 +1,31 @@
+.library-favorite-control {
+  display: inline-grid;
+  position: relative;
+  justify-items: start;
+}
+.library-favorite-control .library-favorite-toggle {
+  min-inline-size: 2.55rem;
+  min-block-size: 2.55rem;
+  padding: .24rem .45rem;
+  font-size: 1.18rem;
+  line-height: 1;
+}
+.library-favorite-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-color: var(--accent);
+}
+.library-favorite-error {
+  position: absolute;
+  inset-block-start: calc(100% + .25rem);
+  inset-inline-end: 0;
+  z-index: 1;
+  inline-size: min(14rem, 68vw);
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: .4rem;
+  background: var(--surface);
+  color: var(--danger);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}

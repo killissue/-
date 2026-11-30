@@ -1,4 +1,8 @@
 import { useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { favoriteFirst } from "../../shared/library-ranking.mjs";
+import { api } from "./api";
+import { useLibraryFavorites } from "./library-favorites";
 import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
 import { findOpenMotionResources, resourceKinds } from "../../shared/openmotion-resources.mjs";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
@@ -28,7 +32,11 @@ export function DesignResourcePicker({ resources, onChange, label = "引用设�
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(pageSize);
   const catalog = useDesignResourceCatalog(open);
-  const results = findOpenMotionResources(catalog.data?.resources ?? [], query);
+  const favorites = useLibraryFavorites(open);
+  const usage = useQuery({ queryKey: ["design-resource-usage"], queryFn: () => api.getDesignResourceUsage({}), enabled: open });
+  const counts = usage.data?.counts;
+  const results = favoriteFirst(findOpenMotionResources(catalog.data?.resources ?? [], query), item => favorites.resources.has(item.id),
+    (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));
   const selected = new Set(resources.map(resource => resource.id));
   const remove = (id: string) => onChange(resources.filter(resource => resource.id !== id));
 
@@ -63,7 +71,7 @@ export function DesignResourcePicker({ resources, onChange, label = "引用设�
                 onChange={event => event.target.checked
                   ? onChange([...resources, { id: resource.id, title: resource.title }])
                   : remove(resource.id)} />
-              <span>{resource.title}<small>{resourceKinds[resource.kind]}</small></span>
+              <span>{favorites.resources.has(resource.id) ? "★ " : ""}{resource.title}<small>{resourceKinds[resource.kind]}</small></span>
             </label>
           </li>)}
         </ul> : null}
