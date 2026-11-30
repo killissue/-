@@ -69,6 +69,11 @@ try {
     const { x, width } = await toast.boundingBox();
     assert.ok(page.viewportSize().width - x - width <= 25);
     assert.ok(x >= 0);
+    const icon = toast.locator(".human-toast-icon");
+    const [, card, mark] = await Promise.all([icon.locator("svg > circle").waitFor(), toast.boundingBox(), icon.boundingBox()]);
+    assert.ok(mark.x + mark.width < (await toast.locator(".human-toast-open").boundingBox()).x);
+    assert.ok(Math.abs((mark.y + mark.height / 2) - (card.y + card.height / 2)) <= 1, "感叹号应相对整个提示框上下居中");
+    assert.ok(await icon.evaluate(el => parseFloat(getComputedStyle(el).borderTopLeftRadius) > 0));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   };
   await checkRight();
@@ -137,7 +142,7 @@ try {
   await dialog.getByRole("button", { name: "意图控制", exact: true, pressed: true }).waitFor();
   await dialog.getByRole("button", { name: /封面层次/ }).waitFor();
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ passed: true, fixture, checked: ["SSE", "旧事项不回放", "同一状态不重复", "多条排队", "悬停暂停", "自动消失", "右侧与无横向滚动", "390px / 减弱动态", "手动关闭不修改数据库", "小目标直达", "批次直达", "批注区直达", "模态窗口期间排队", "意图审批直达"] }));
+  console.log(JSON.stringify({ passed: true, fixture, checked: ["SSE", "旧事项不回放", "同一状态不重复", "多条排队", "悬停暂停", "自动消失", "右侧与无横向滚动", "左侧圆角感叹号垂直居中", "390px / 减弱动态", "手动关闭不修改数据库", "小目标直达", "批次直达", "批注区直达", "模态窗口期间排队", "意图审批直达"] }));
   passed = true;
 } finally {
   if (!passed && page) await page.screenshot({ path: resolve(fixture, "failure.png") }).catch(() => {});

@@ -77,7 +77,12 @@ export function HumanTaskToast({ onOpen }: { onOpen: (task: HumanTask) => void }
       onPointerLeave={() => setHovered(null)}
       onFocus={() => setFocused(task.id)}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(null); }}>
-      <span className="human-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 8v5m0 3h.01M5.5 19h13l2-2V7l-2-2h-13l-2 2v10z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
+      <span className="human-toast-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22">
+          <path d="M12 6.5v6.25" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="12" cy="17" r="1.2" fill="currentColor" />
+        </svg>
+      </span>
       <button type="button" className="human-toast-open" onClick={() => {
         setQueue(items => items.filter(item => item.id !== task.id));
         onOpen(task);
