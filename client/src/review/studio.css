@@ -9,7 +9,8 @@
 .is-studio .app-brand > p:nth-child(2) { font-size:8px; letter-spacing:.04em; }
 .is-studio .app-nav-links { gap:10px; }
 .is-studio .app-nav-item { padding:12px 5px; text-align:center; border:1px solid transparent; border-radius:8px; }
-.is-studio .app-nav-item[aria-current] { border-color:var(--ceramic-edge); box-shadow:var(--ceramic-inset); }
+/* 选中态的描边矩形统一由 app-layout.css 里的 ::after 渐变描边负责，这里不再叠加一层真实 border，
+   避免和那层描边重复显示成两个矩形。 */
 .is-studio .app-nav-label { font-size:12px; line-height:1.6; }
 .is-studio .app-nav-description { display:none; }
 .is-studio .app-content { padding:14px 18px 24px; }

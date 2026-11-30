@@ -252,6 +252,15 @@ body {
   background: var(--ceramic-panel);
   padding: 24px 14px;
 }
+/* 主界面竖栏（左侧导航）内衬点状虚线，纯白，不随内容滚动 */
+.app-navigation::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1.5px dotted #fff;
+  border-radius: 20px 0 0 20px;
+  pointer-events: none;
+}
 .app-brand {
   padding: 0 12px 22px;
   display: grid;
@@ -304,12 +313,15 @@ body {
 .app-nav-item[aria-current="page"] {
   color: var(--accent);
   box-shadow: var(--ceramic-inset);
+  /* 矩形内填充色：同一个分类色，从左到右由浅到深 */
+  background: linear-gradient(to right, color-mix(in srgb, var(--nav-accent) 10%, transparent), color-mix(in srgb, var(--nav-accent) 38%, transparent));
 }
 .app-nav-item[aria-current="page"]::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 14px;
+  /* 跟随按钮自身的圆角（紧凑的工作台布局会把圆角改成 8px），避免描边圆角和按钮圆角不一致 */
+  border-radius: inherit;
   padding: 1.5px;
   background: linear-gradient(135deg, var(--nav-accent), color-mix(in srgb, var(--nav-accent) 25%, transparent));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -823,7 +835,9 @@ body {
     min-block-size: 100dvh;
   }
   .app-navigation {
-    position: static;
+    /* 用 relative 而非 static：既保持在正常文档流中（移动端布局不受影响），
+       又能继续作为内衬虚线 ::after 的定位基准，否则虚线会跑到页面错误的位置 */
+    position: relative;
     block-size: auto;
     min-block-size: 0;
     max-block-size: none;
@@ -832,6 +846,9 @@ body {
     border-inline-end: 0;
     border-block-end: 1px solid var(--border);
     overflow: visible;
+  }
+  .app-navigation::after {
+    border-radius: 0;
   }
   .app-brand {
     display: flex;
