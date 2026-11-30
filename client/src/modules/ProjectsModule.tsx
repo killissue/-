@@ -284,9 +284,9 @@ export function ProjectsModule({
     <div>
       <SectionTitle
         right={
-          <PrimaryButton onClick={() => setShowNew(!showNew)}>
+          <span className="new-project-action"><PrimaryButton onClick={() => setShowNew(!showNew)}>
             {showNew ? "收起" : "＋ 新建项目"}
-          </PrimaryButton>
+          </PrimaryButton></span>
         }
       >
         创作项目

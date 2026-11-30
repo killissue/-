@@ -2,7 +2,7 @@
   color-scheme: light dark;
   /* Porcelain Lab V15: warm ceramic, celadon glaze, and cobalt in low light. */
   --bg-light: #e9e6df;
-  --surface-light: #f8f6ef;
+
   --surface2-light: #edece3;
   --text-light: #282f2a;
   --dim-light: #536158;
@@ -252,13 +252,18 @@ body {
   background: var(--ceramic-panel);
   padding: 24px 14px;
 }
-/* 主界面竖栏（左侧导航）内衬点状虚线，纯白，不随内容滚动 */
+/* 主界面竖栏（左侧导航）内衬点状虚线：只在右边一条，纯白，不随内容滚动；
+   用重复径向渐变画圆点而不是 border-style:dotted，这样可以单独控制点的大小和间距，
+   不会像边框虚线那样又密又小。 */
 .app-navigation::after {
   content: "";
   position: absolute;
-  inset: 6px;
-  border: 1.5px dotted #fff;
-  border-radius: 20px 0 0 20px;
+  inset-block: 10px;
+  inset-inline-end: 6px;
+  inline-size: 5px;
+  background-image: radial-gradient(circle, #fff 50%, transparent 52%);
+  background-size: 5px 18px;
+  background-repeat: repeat-y;
   pointer-events: none;
 }
 .app-brand {
@@ -345,6 +350,17 @@ body {
   padding: var(--page-gap);
   /* 主区域渐变背景：左边是站内已有的强调色，右边新选一种分类色，两色从左到右过渡 */
   background: linear-gradient(to right, color-mix(in srgb, var(--accent) 48%, transparent), color-mix(in srgb, var(--cat-b) 52%, transparent));
+}
+/* 主区域左边框的渐变阴影：贴在左侧边缘的一条竖向暗色渐变，从边缘向内侧淡出，
+   不是实色分割线，而是柔和的投影效果（position:relative 已在 studio.css 里全局设好）。 */
+.app-content::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 14px;
+  background: linear-gradient(to right, var(--ceramic-shadow), transparent);
+  pointer-events: none;
 }
 .app-content:focus {
   outline: none;
@@ -847,9 +863,7 @@ body {
     border-block-end: 1px solid var(--border);
     overflow: visible;
   }
-  .app-navigation::after {
-    border-radius: 0;
-  }
+  /* 移动端这条右侧点状虚线不需要圆角相关调整（已改为纯色点阵，没有 border-radius 可调） */
   .app-brand {
     display: flex;
     align-items: center;
@@ -930,3 +944,20 @@ body {
 .workspace-section-nav a[aria-current="page"] { background:var(--ceramic-glaze); border-color:var(--ceramic-edge); color:var(--accent); font-weight:600; box-shadow:var(--ceramic-inset); }
 @media(pointer:coarse) { .workspace-section-nav a { min-height:44px; } }
 @media(forced-colors:active) { .workspace-section-nav a[aria-current="page"] { outline:2px solid Highlight; } }
+/* “新建项目”按钮：只影响这一个按钮实例，不影响其他 PrimaryButton（用 filter 提升亮度，
+   不与按钮自带的内联背景色冲突），并加一道玻璃光泽高光（::after，上半部分更亮，覆盖在
+   按钮表面但不拦截点击）。 */
+.new-project-action { display: inline-flex; }
+.new-project-action button {
+  position: relative;
+  isolation: isolate;
+  filter: brightness(1.18) saturate(1.1);
+}
+.new-project-action button::after {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 50% 1px;
+  border-radius: 8px 8px 50% 50% / 8px 8px 12px 12px;
+  background: linear-gradient(to bottom, rgba(255,255,255,.55), rgba(255,255,255,0));
+  pointer-events: none;
+}

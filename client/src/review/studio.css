@@ -269,8 +269,9 @@
   text-decoration:none;
 }
 /* 悬停显影改成渐变：左上角仍用原来 --ceramic-raised 渐变的起始色（本来颜色），
-   右下角过渡到这个按钮所在区域（左侧导航栏，背景 --ceramic-panel）底部的背景色 --bg */
-.app-brand-link:hover { background: linear-gradient(135deg, var(--ceramic-rim), var(--bg)); }
+   右下角过渡到这个按钮所在区域（左侧导航栏，背景 --ceramic-panel）底部的背景色 --bg；
+   两色占比改成 1:2——起始色占前 1/3，过渡到底色占后 2/3 */
+.app-brand-link:hover { background: linear-gradient(135deg, var(--ceramic-rim) 0%, var(--ceramic-rim) 33.33%, var(--bg) 100%); }
 .app-brand-link[aria-current="page"] { border-color:var(--ceramic-edge); background:var(--ceramic-glaze); color:var(--accent); }
 .app-brand-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .app-brand-link::before {
@@ -298,6 +299,8 @@
   display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-block-end:14px; padding-block-end:10px;
   position: relative;
   isolation: isolate;
+  /* 只覆盖文字：收缩到实际内容宽度，而不是撑满整条导航栏剩余空间 */
+  inline-size: fit-content;
   --tab-skew: 12px;
 }
 .module-view-navigation::before {
@@ -305,7 +308,8 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  clip-path: polygon(var(--tab-skew) 0, 100% 0, calc(100% - var(--tab-skew)) 100%, 0 100%);
+  /* 朝左斜：顶边相对底边向左偏移（左边顶点更靠左，右边顶点也更靠左），即 "\" 方向 */
+  clip-path: polygon(0 0, calc(100% - var(--tab-skew)) 0, 100% 100%, var(--tab-skew) 100%);
   background: color-mix(in srgb, var(--cat-b) 16%, var(--surface));
 }
 .module-view-navigation::after {
@@ -314,7 +318,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  clip-path: polygon(calc(100% - 2px) 0, 100% 0, calc(100% - var(--tab-skew)) 100%, calc(100% - var(--tab-skew) - 2px) 100%);
+  clip-path: polygon(calc(100% - var(--tab-skew) - 2px) 0, calc(100% - var(--tab-skew)) 0, 100% 100%, calc(100% - 2px) 100%);
   background: var(--text);
 }
 .module-view-navigation a {
