@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { get67jsIntegration } from "../runtime/67js-status";
-import { assertFrozenRecipe, deliveryDirectory, loadRecipe, reviewShots } from "../scripts/67js.mjs";
+import { assertFrozenRecipe, deliveryDirectory, inspectRenderedVideo, loadRecipe, reviewShots } from "../scripts/67js.mjs";
 import { McpSession, runtimeOptions } from "../scripts/lib/67js-runtime.mjs";
 import { buildStudioRecipe, initialStudioSettings, studioPreviewSchema } from "../shared/studio3d";
 import { validateRecipe3d } from "../server/src/actions/lib/recipe3d";
@@ -93,6 +94,36 @@ test("67js preserves previous batches and rejects output outside deliverables", 
   expect(() => deliveryDirectory("../escape", root)).toThrow("deliverables");
   expect(readFileSync(resolve(output, "old.mp4"), "utf8")).toBe("old render");
   expect(existsSync(deliveryDirectory("deliverables/batch-2", root))).toBe(true);
+});
+
+const mediaTools = { ffmpeg: process.env.FFMPEG_PATH || "ffmpeg", ffprobe: process.env.FFPROBE_PATH || "ffprobe" };
+const noMediaTools = Object.values(mediaTools).some(command => spawnSync(command, ["-version"]).status !== 0);
+
+test.skipIf(noMediaTools)("67js counts actual variable-rate frames in one decode and rejects damaged packets", () => {
+  const directory = temporary();
+  const video = resolve(directory, "variable.mp4");
+  execFileSync(mediaTools.ffmpeg, [
+    "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=96x64:r=12:d=1",
+    "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+    "-vf", "select=not(eq(n\\,4)+eq(n\\,5))", "-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac", video,
+  ]);
+  const expected = { width: 96, height: 64, frameCount: 10 };
+  const metadata = inspectRenderedVideo(mediaTools, video, expected);
+  expect(metadata.streams[0]).toMatchObject({ codec_name: "h264", nb_read_frames: "10", width: 96, height: 64 });
+  expect(metadata.streams[0].duration).toBe("1.000000");
+  expect(metadata.streams[1]?.codec_type).toBe("audio");
+  expect(() => inspectRenderedVideo(mediaTools, video, { ...expected, frameCount: 11 })).toThrow("完整帧数");
+  expect(() => inspectRenderedVideo(mediaTools, video, { ...expected, width: 128 })).toThrow("尺寸");
+
+  const { packets } = JSON.parse(execFileSync(mediaTools.ffprobe, [
+    "-v", "error", "-select_streams", "v:0", "-show_packets", "-show_entries", "packet=pos,size", "-of", "json", video,
+  ], { encoding: "utf8" }));
+  const bytes = readFileSync(video);
+  const { pos, size } = packets[5];
+  bytes.fill(0, Number(pos), Number(pos) + Number(size));
+  const damaged = resolve(directory, "damaged.mp4");
+  writeFileSync(damaged, bytes);
+  expect(() => inspectRenderedVideo(mediaTools, damaged, expected)).toThrow("完整解码");
 });
 
 test("67js validates the actual frozen index hash and rejects unbound or stale recipes", () => {

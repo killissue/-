@@ -34,6 +34,37 @@ export async function directorCall(action, args, endpoint = 'http://127.0.0.1:18
 
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 function saveJson(path, value) { writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' }); }
+
+export function inspectRenderedVideo(options, path, expected) {
+  const processOptions = { encoding: 'utf8', windowsHide: true };
+  const metadata = JSON.parse(execFileSync(options.ffprobe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', path], processOptions));
+  const stream = metadata.streams.find(item => item.codec_type === 'video');
+  if (!stream || stream.codec_name !== 'h264' || stream.width !== expected.width || stream.height !== expected.height) {
+    throw new Error('视频未通过 H.264 编码与尺寸检查');
+  }
+  let progress;
+  try {
+    progress = execFileSync(options.ffmpeg, [
+      '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
+      '-nostats', '-stats_period', '3600', '-progress', 'pipe:1',
+      '-i', path, '-map', '0:v:0', '-map', '0:a?', '-fps_mode', 'passthrough', '-f', 'null', '-',
+    ], { ...processOptions, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (error) {
+    throw new Error('视频未通过完整解码：' + (error.stderr?.trim() || error.message).slice(-2000), { cause: error });
+  }
+  // Count frames from the completed decode, not the MP4 header or an earlier progress report.
+  let frames;
+  for (const line of progress.trim().split(/\r?\n/)) {
+    if (line.startsWith('frame=')) frames = Number(line.slice(6).trim());
+    if (line === 'progress=continue') frames = undefined;
+  }
+  if (!progress.trimEnd().endsWith('\nprogress=end') || !Number.isSafeInteger(frames) || frames <= 0 || frames !== Number(expected.frameCount)) {
+    throw new Error(`视频未通过完整帧数检查：预期 ${expected.frameCount}，解码得到 ${frames ?? '未知'}`);
+  }
+  stream.nb_read_frames = String(frames);
+  return metadata;
+}
+
 function saveImage(result, filename) {
   const item = result.content?.find(item => item.type === 'image' && item.mimeType === 'image/png');
   if (!item) throw new Error('67js 未返回 PNG 图像');
@@ -145,11 +176,9 @@ export async function renderRecipe(values, command) {
       if (settings.kind === 'video') {
         const video = manifest.artifacts.find(item => item.path.endsWith('.mp4'));
         if (!video) throw new Error('渲染未返回MP4');
-        const metadata = JSON.parse(execFileSync(options.ffprobe, ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', video.path], { encoding: 'utf8', windowsHide: true }));
-        const stream = metadata.streams.find(item => item.codec_type === 'video');
-        if (!stream || stream.codec_name !== 'h264' || Number(stream.nb_read_frames) !== Number(state.frameCount) || stream.width !== result.metrics.width || stream.height !== result.metrics.height) throw new Error('视频未通过H.264解码、尺寸与完整帧数检查');
-        manifest.media = metadata;
-        execFileSync(options.ffmpeg, ['-v', 'error', '-i', video.path, '-f', 'null', '-'], { windowsHide: true });
+        manifest.media = inspectRenderedVideo(options, video.path, {
+          frameCount: state.frameCount, width: result.metrics.width, height: result.metrics.height,
+        });
         manifest.checks.videoDecoded = true;
       }
       manifest.checks.render = true;
