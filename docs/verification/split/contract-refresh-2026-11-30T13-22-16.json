@@ -1,0 +1,37 @@
+﻿{
+    "label":  "contract-refresh",
+    "at":  "2026-11-30T13:23:24.1154967+08:00",
+    "steps":  [
+                  {
+                      "name":  "typecheck",
+                      "exit":  0,
+                      "seconds":  11.3
+                  },
+                  {
+                      "name":  "test",
+                      "exit":  0,
+                      "seconds":  24.8
+                  },
+                  {
+                      "name":  "build",
+                      "exit":  0,
+                      "seconds":  7.7
+                  },
+                  {
+                      "name":  "ui",
+                      "exit":  0,
+                      "seconds":  23.6
+                  }
+              ],
+    "dist":  {
+                 "js_bytes":  2752134,
+                 "css_bytes":  152515,
+                 "entry_js_bytes":  661319,
+                 "files":  25
+             },
+    "line_counts":  {
+                        "server\\src\\actions.ts":  3,
+                        "client\\src\\App.tsx":  326
+                    },
+    "log":  "C:\\Users\\17796\\Documents\\Codex\\2026-11-26\\https-github-com-killissue-https-github\\work\\killissue-project\\docs\\verification\\split\\contract-refresh-2026-11-30T13-22-16.log"
+}
