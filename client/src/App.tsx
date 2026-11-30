@@ -90,8 +90,9 @@ export function App() {
     nonce: number;
   } | null>(null);
   const [studioInitialFrame, setStudioInitialFrame] = useState<number | undefined>(undefined);
-  // 已经在总览页面时，再次点击“导演台”品牌入口递增这个信号，让总览清空节点聚焦回到默认视图。
-  const [overviewHomeSignal, setOverviewHomeSignal] = useState(0);
+  // 已经在总览页面时，再次点击“导演台”品牌入口把总览内容隐藏（像收起一个小窗口）；
+  // 再点一次重新显示。只影响这一处的显示与否，不改变模块导航本身的逻辑。
+  const [overviewHidden, setOverviewHidden] = useState(false);
   const seededRef = useRef(false);
   const selectRun = useCallback((id: number | null, replace = false) => {
     setSelectedRunId(id);
@@ -136,6 +137,7 @@ export function App() {
       setReviewPrefill(null);
       setStudioInitialFrame(undefined);
       setStudioTool(location.module === "runs" && location.execution !== "review" ? location.execution : null);
+      setOverviewHidden(false);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -223,16 +225,17 @@ export function App() {
               href={progressHref}
               aria-label="导演台 · AI 执行进度"
               aria-current={module === "overview" ? "page" : undefined}
+              aria-expanded={module === "overview" ? !overviewHidden : undefined}
               title="AI 执行进度"
               onClick={event => {
                 if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 if (module === "overview") {
-                  // 已经在总览页面：再次点击“导演台”清空选中的执行单和节点聚焦，回到默认主界面
-                  selectRun(null, true);
-                  setOverviewHomeSignal(value => value + 1);
+                  // 已经在总览页面：再次点击“导演台”把总览内容隐藏/显示切换，不跳转、不改变其他状态
+                  setOverviewHidden(value => !value);
                 } else {
                   navigateModule("overview");
+                  setOverviewHidden(false);
                 }
               }}
             >
@@ -248,6 +251,7 @@ export function App() {
                 <button
                   key={m.key}
                   type="button"
+                  data-nav={m.key}
                   aria-current={active ? "page" : undefined}
                   onClick={() => { navigateModule(m.key); requestAnimationFrame(() => main.current?.focus()); }}
                   className="app-nav-item"
@@ -269,8 +273,8 @@ export function App() {
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
           {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule} /> : null}
-          {module === "overview" ? (
-            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} homeSignal={overviewHomeSignal} />
+          {module === "overview" && !overviewHidden ? (
+            <OverviewDashboard runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
           {module === "projects" ? (
             <ProjectsModule

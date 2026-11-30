@@ -32,7 +32,7 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
     {(["imagination", "review"] as const).map(kind => {
       const step = recent.find(item => item.design_pool?.activation.pool === kind);
       const record = step?.design_pool;
-      if (!record || !step || runId === undefined) return <div key={kind} className="dashboard-pool">
+      if (!record || !step || runId === undefined) return <div key={kind} className="dashboard-pool" data-pool={kind}>
         <strong>{poolLabels[kind]}</strong><span>{emptyText}</span>
       </div>;
 
@@ -41,7 +41,7 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
       const label = result?.pool === "imagination" ? `已记录 · ${result.hypotheses.length} 个假设`
         : result?.pool === "review" ? `已记录 · ${result.findings.length} 条发现`
         : `${state === "active" ? "处理中 · " : state === "failed" ? "执行遇阻 · " : ""}已召回 ${record.activation.elements.length} 项`;
-      return <button key={kind} type="button" className="dashboard-pool" data-state={state} onClick={() => onOpen(step.key)}>
+      return <button key={kind} type="button" className="dashboard-pool" data-state={state} data-pool={kind} onClick={() => onOpen(step.key)}>
         <strong>{poolLabels[kind]}</strong><span>{label}</span><span className="dashboard-pool-arrow" aria-hidden="true">↘</span>
       </button>;
     })}
@@ -180,22 +180,17 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   </div>;
 }
 
-export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun, homeSignal }: {
+export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun }: {
   onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
   onProject: (id: number) => void;
   onRun: (id: number) => void;
   runId: number | null;
   onSelectRun: (id: number | null, replace?: boolean) => void;
-  // 再次点击“导演台”品牌入口时递增：用于清空节点聚焦，回到总览默认视图；可选，不传不影响原行为
-  homeSignal?: number;
 }) {
   const index = useQuery({ queryKey: ["index"], queryFn: () => api.getIndex({}) });
   const runs = useQuery({ queryKey: ["runs", "dashboard"], queryFn: () => api.listRuns({}), refetchInterval: 15_000 });
   const [now, setNow] = useState(Date.now());
   const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: boolean }>();
-  // 再次点击“导演台”回到主界面：清空任务节点聚焦，和下面 runId 变回首选执行单一起，
-  // 把总览恢复到刚进入时的默认样子。
-  useEffect(() => { setNodeChoice(undefined); }, [homeSignal]);
   const inspector = useRef<HTMLDivElement>(null);
   const groups = index.data?.groups ?? [];
   const projects = groups.find(group => group.key === "projects");
@@ -319,10 +314,10 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
         <div className="compact-project-list">{projects?.entities.slice(0, 3).map(project => <button type="button" key={project.ref} onClick={() => onProject(Number(project.ref))}><span className="project-monogram" aria-hidden="true">{project.name.slice(0, 1)}</span><strong>{project.name}</strong><span aria-hidden="true">↗</span></button>)}{!index.isPending && !projects?.entities.length ? <p className="settings-note">暂无项目</p> : null}</div>
       </section>
       <section className="dashboard-card dashboard-shortcuts"><div className="dashboard-card-heading"><h2>创作工具</h2></div><div className="compact-shortcuts">
-        <a href="?module=systems">设计系统 <span aria-hidden="true">{count("designSystems")} ↗</span></a>
-        <a href="?module=plan#plan-guides">场景参考指南 <span aria-hidden="true">{count("guides")} ↗</span></a>
-        <button type="button" onClick={() => onNavigate("capabilities")}>{CAPABILITIES_LABEL} <span>{count("capabilities")} ↗</span></button>
-        <button type="button" onClick={() => onNavigate("lessons")}>经验沉淀 <span>{count("lessons")} ↗</span></button>
+        <a href="?module=systems"><span className="shortcut-dot" data-cat="a" aria-hidden="true" />设计系统 <span aria-hidden="true">{count("designSystems")} ↗</span></a>
+        <a href="?module=plan#plan-guides"><span className="shortcut-dot" data-cat="b" aria-hidden="true" />场景参考指南 <span aria-hidden="true">{count("guides")} ↗</span></a>
+        <button type="button" onClick={() => onNavigate("capabilities")}><span className="shortcut-dot" data-cat="c" aria-hidden="true" />{CAPABILITIES_LABEL} <span>{count("capabilities")} ↗</span></button>
+        <button type="button" onClick={() => onNavigate("lessons")}><span className="shortcut-dot" data-cat="d" aria-hidden="true" />经验沉淀 <span>{count("lessons")} ↗</span></button>
       </div></section>
     </div>
   </div>;

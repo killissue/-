@@ -40,6 +40,10 @@
   --mark-rewrite: #9a6316;
   --mark-pending: #6d3fa0;
   --mark-applied: #6b7280;
+  --cat-a: #b05a42; --cat-a-soft: #f1ded7;
+  --cat-b: #1f7d8c; --cat-b-soft: #d9ecee;
+  --cat-c: #a67a1f; --cat-c-soft: #f3e6c6;
+  --cat-d: #6b4fa0; --cat-d-soft: #e6ddf1;
   --ceramic-rim: #fffdf7;
   --ceramic-edge: #7e8a7e;
   --ceramic-recess: #d7d4ca;
@@ -78,6 +82,10 @@
     --mark-rewrite: #e8b65a;
     --mark-pending: #c9a3f0;
     --mark-applied: #9aa4b2;
+    --cat-a: #e8927c; --cat-a-soft: #3a2420;
+    --cat-b: #6fc2c9; --cat-b-soft: #1c3435;
+    --cat-c: #e0b45a; --cat-c-soft: #3a2f18;
+    --cat-d: #b79ae0; --cat-d-soft: #2f2740;
     --ceramic-rim: #344550;
     --ceramic-edge: #748a9a;
     --ceramic-recess: #17212a;
@@ -106,6 +114,10 @@
   --mark-rewrite: #e8b65a;
   --mark-pending: #c9a3f0;
   --mark-applied: #9aa4b2;
+  --cat-a: #e8927c; --cat-a-soft: #3a2420;
+  --cat-b: #6fc2c9; --cat-b-soft: #1c3435;
+  --cat-c: #e0b45a; --cat-c-soft: #3a2f18;
+  --cat-d: #b79ae0; --cat-d-soft: #2f2740;
   --ceramic-rim: #344550;
   --ceramic-edge: #748a9a;
   --ceramic-recess: #17212a;
@@ -147,6 +159,10 @@
   --mark-rewrite: #9a6316;
   --mark-pending: #6d3fa0;
   --mark-applied: #6b7280;
+  --cat-a: #2f7a6e; --cat-a-soft: #d9e8e0;
+  --cat-b: #5b4fa8; --cat-b-soft: #ded9f0;
+  --cat-c: #a98a1a; --cat-c-soft: #f0e3bf;
+  --cat-d: #935a86; --cat-d-soft: #ecdce7;
   --ceramic-rim: #fffaea;
   --ceramic-edge: #a87d3f;
   --ceramic-recess: #d6b974;
@@ -163,6 +179,10 @@
     --mark-rewrite: #e8b65a;
     --mark-pending: #c9a3f0;
     --mark-applied: #9aa4b2;
+    --cat-a: #6fd6c0; --cat-a-soft: #16332c;
+    --cat-b: #9a93e0; --cat-b-soft: #2a2650;
+    --cat-c: #e8b43f; --cat-c-soft: #3a2f16;
+    --cat-d: #e8829a; --cat-d-soft: #3a2030;
     --ceramic-rim: #3d2a14;
     --ceramic-edge: #a87d3f;
     --ceramic-recess: #0c0804;
@@ -179,6 +199,10 @@
   --mark-rewrite: #e8b65a;
   --mark-pending: #c9a3f0;
   --mark-applied: #9aa4b2;
+  --cat-a: #6fd6c0; --cat-a-soft: #16332c;
+  --cat-b: #9a93e0; --cat-b-soft: #2a2650;
+  --cat-c: #e8b43f; --cat-c-soft: #3a2f16;
+  --cat-d: #e8829a; --cat-d-soft: #3a2030;
   --ceramic-rim: #3d2a14;
   --ceramic-edge: #a87d3f;
   --ceramic-recess: #0c0804;
@@ -260,6 +284,9 @@ body {
   box-shadow: var(--ceramic-inset);
   color: var(--accent);
 }
+.app-nav-item[aria-current="page"][data-nav="projects"] { color: var(--cat-a); background: linear-gradient(153deg, var(--ceramic-rim), var(--cat-a-soft) 64%); }
+.app-nav-item[aria-current="page"][data-nav="runs"] { color: var(--cat-b); background: linear-gradient(153deg, var(--ceramic-rim), var(--cat-b-soft) 64%); }
+.app-nav-item[aria-current="page"][data-nav="settings"] { color: var(--cat-d); background: linear-gradient(153deg, var(--ceramic-rim), var(--cat-d-soft) 64%); }
 .app-nav-label {
   font-size: 14px;
   font-weight: 600;
@@ -442,6 +469,10 @@ body {
   block-size: 42px;
   font-size: 20px;
 }
+.compact-project-list button:nth-of-type(4n+1) .project-monogram { background: var(--cat-a-soft); color: var(--cat-a); }
+.compact-project-list button:nth-of-type(4n+2) .project-monogram { background: var(--cat-b-soft); color: var(--cat-b); }
+.compact-project-list button:nth-of-type(4n+3) .project-monogram { background: var(--cat-c-soft); color: var(--cat-c); }
+.compact-project-list button:nth-of-type(4n+4) .project-monogram { background: var(--cat-d-soft); color: var(--cat-d); }
 .dashboard-project strong {
   display: block;
   font-size: 14px;
