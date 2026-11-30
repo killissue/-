@@ -71,12 +71,12 @@ node scripts/director.mjs resources --query "素材或工具"
 | `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun 和 2D 草图动画引擎 PixiJS |
 | `Media` | `integrations/67js/node_modules/` | 67js、共享的 FFmpeg 和 FFprobe |
 | `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
-| `Voice` | `integrations/piper/venv/`、`integrations/piper/models/` | Piper 华燕普通话，CPU 离线合成 |
+| `Voice` | `integrations/piper/venv/`、`integrations/piper/models/` | Piper 小雅普通话，CPU 离线合成 |
 | `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
 
 npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
 
-配音使用独立的 Piper / ONNX Runtime 环境和校验过的华燕普通话模型。安装 `Voice` 依赖需要 Python 3.11 或更新版本。新旁白可直接由 UTF-8 文稿生成 22,050 Hz 单声道 WAV。
+默认音色是 Piper 小雅（`zh_CN-xiao_ya-medium`）。安装或更新后运行 `依赖管理.cmd -Install -Scope Voice`，用 Python 3.11 或更新版本安装固定版本的依赖和小雅模型。合成全程在本机完成，输出为 22,050 Hz 单声道 WAV。正文支持中文、数字和逐字母朗读的英文缩写。 [小雅模型卡](https://huggingface.co/rhasspy/piper-voices/blob/a60bfb1358818a92675b3a2d9d48fb8ea47035c1/zh/zh_CN/xiao_ya/medium/MODEL_CARD)（训练数据限非商业使用）
 
 ```powershell
 node scripts/synthesize-voice.mjs work/narration.txt work/narration.wav

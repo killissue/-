@@ -72,6 +72,8 @@ export async function synthesizeProjectVoice(input: unknown, context: ToolContex
   const piperRegistered = capabilities.some(item => item.slug === "piper-voice");
   const requirement = await readFile(resolve(root, "integrations/piper/requirements.txt"), "utf8");
   const version = requirement.match(/^piper-tts==([0-9.]+)/m)?.[1] ?? null;
+  const voiceModel = JSON.parse(await readFile(resolve(root, "integrations/piper/model.json"), "utf8")) as { id: string; display_name: string };
+  const voiceName = "Piper " + voiceModel.display_name;
   const job = await newDirectory("piper-voice-");
   const output = job.ref + "/voice.wav";
   const evidence = job.ref + "/voice.json";
@@ -80,10 +82,10 @@ export async function synthesizeProjectVoice(input: unknown, context: ToolContex
   }) as { id: number };
   const key = "piper-voice";
   const update = (status: string, note: string, proof?: string) => context.call("updateRunStep", {
-    run_id, key, status, tool: "Piper 华燕", note, ...(proof ? { evidence: proof,
+    run_id, key, status, tool: voiceName, note, ...(proof ? { evidence: proof,
       ...(piperRegistered ? { usage: [{ slug: "piper-voice", kind: "capability" }] } : {}) } : {}),
   });
-  await context.call("planRunSteps", { run_id, steps: [{ key, title: "用 Piper 华燕配音", tool: "Piper" }] });
+  await context.call("planRunSteps", { run_id, steps: [{ key, title: "用 " + voiceName + " 配音", tool: voiceName }] });
   await context.call("claimRun", { id: run_id, claimed_by: "导演台" });
   await context.call("startRun", { id: run_id });
   await update("running", "从已保存文案生成普通话配音");
@@ -102,12 +104,12 @@ export async function synthesizeProjectVoice(input: unknown, context: ToolContex
     const outputPath = await refPath(output, "new");
     await copyFile(staged, outputPath, constants.COPYFILE_EXCL);
     const audio = await artifact(output, outputPath);
-    await writeEvidence(evidence, { engine: "Piper", model: "zh_CN-huayan-medium", version, version_id, version_no, range: range ?? null,
+    await writeEvidence(evidence, { engine: "Piper", model: voiceModel.id, version, version_id, version_no, range: range ?? null,
       speed, characters: text.length, output: audio.ref, sha256: audio.sha256 });
     await finish("success", { evidence, artifacts: [audio] });
     traced = true;
     await context.call("addRunBatch", { run_id, expected_previous_batch_id: null,
-      note: "Piper 华燕配音，文案 v" + version_no + (range ? " · 选段" : ""),
+      note: voiceName + "配音，文案 v" + version_no + (range ? " · 选段" : ""),
       outputs: [{ label: "普通话配音", ref: output }, { label: "配音来源与规格", ref: evidence }] });
     await update("completed", "已生成配音 WAV", output);
     return { run_id, version_id, version_no, output, evidence };

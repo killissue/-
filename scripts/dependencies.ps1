@@ -200,13 +200,21 @@ function Install-Voice([string]$Venv) {
     if ($ready.ok) { return }
 
     $manifest = Get-Content -LiteralPath $voiceManifest -Raw -Encoding UTF8 | ConvertFrom-Json
-    $archive = Join-Path $Venv ("piper-model-{0}.tar.bz2" -f [guid]::NewGuid().ToString('N'))
+    $download = Join-Path $Venv ("piper-model-{0}" -f [guid]::NewGuid().ToString('N'))
+    $downloads = @($manifest.files.PSObject.Properties | ForEach-Object {
+        if ($_.Name -ne [IO.Path]::GetFileName($_.Name)) { throw "invalid model filename: $($_.Name)" }
+        @{ name = $_.Name; path = Join-Path $download $_.Name }
+    })
+    New-Item -ItemType Directory -Path $download | Out-Null
     try {
         Write-Host "[download] $($manifest.id)"
-        Invoke-WebRequest -Uri $manifest.archive -UseBasicParsing -TimeoutSec 180 -OutFile $archive
-        Invoke-Installer $voicePython @('-I', '-B', '-X', 'utf8', $voiceScript, 'install-model', $archive)
+        foreach ($file in $downloads) {
+            Invoke-WebRequest -Uri ($manifest.base_url + $file.name) -UseBasicParsing -TimeoutSec 180 -OutFile $file.path
+        }
+        Invoke-Installer $voicePython @('-I', '-B', '-X', 'utf8', $voiceScript, 'install-model', $download)
     } finally {
-        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+        foreach ($file in $downloads) { Remove-Item -LiteralPath $file.path -Force -ErrorAction SilentlyContinue }
+        if (-not (Get-ChildItem -LiteralPath $download -Force | Select-Object -First 1)) { [IO.Directory]::Delete($download) }
     }
 }
 

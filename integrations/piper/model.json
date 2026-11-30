@@ -1,9 +1,10 @@
 {
-  "id": "zh_CN-huayan-medium",
-  "archive": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-zh_CN-huayan-medium.tar.bz2",
-  "sha256": "dbdfec42b91d9cee31cce9ff4b3e9c305eb6fbf60546d071f7e46273554cce6b",
+  "id": "zh_CN-xiao_ya-medium",
+  "display_name": "小雅",
+  "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/a60bfb1358818a92675b3a2d9d48fb8ea47035c1/zh/zh_CN/xiao_ya/medium/",
   "files": {
-    "zh_CN-huayan-medium.onnx": "04234ec24907e9efa7e153669e07d4e0cf6d260adc005323aa929386dae53f86",
-    "zh_CN-huayan-medium.onnx.json": "d521dc45504a8ccc99e325822b35946dd701840bfb07e3dbb31a40929ed6a82b"
+    "zh_CN-xiao_ya-medium.onnx": "cb2ce4ca1f5a36a7b23ae48f0651ce2c854c331ef7a804e5c5dc643d0f74f0e2",
+    "zh_CN-xiao_ya-medium.onnx.json": "e1ec027b7065959643c1463705398d413ed4fdaa626d7d8ef1d12ab87e9a0320",
+    "MODEL_CARD": "5720e170d3872dcea10803c77a4a6b4424a9af366431fdc5668adafd95e33f42"
   }
 }

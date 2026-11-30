@@ -490,7 +490,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
       </div> : null}
     </div>
     {mode === "read" ? <div className="text-editor-row" role="group" aria-label="Piper 配音">
-      {voice.isPending ? <p role="status">正在用 Piper 华燕生成配音…</p> : null}
+      {voice.isPending ? <p role="status">正在用默认音色生成配音…</p> : null}
       {voice.error ? <p role="alert">{voice.error.message}</p> : null}
       {voice.data && voiceUrl ? <>
         <span role="status">已生成 v{voice.data.version_no} 配音</span>
