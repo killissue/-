@@ -298,6 +298,11 @@ body {
 .app-content {
   min-inline-size: 0;
   padding: var(--page-gap);
+  /* 主区域渐变背景：两角柔和色晕，中间保持透明不影响文字对比度 */
+  background:
+    radial-gradient(ellipse 65% 55% at 100% 0%, color-mix(in srgb, var(--cat-b) 13%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 0% 100%, color-mix(in srgb, var(--cat-d) 11%, transparent), transparent 70%);
+  background-repeat: no-repeat;
 }
 .app-content:focus {
   outline: none;
