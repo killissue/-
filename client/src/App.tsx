@@ -297,7 +297,7 @@ export function App() {
           </div>
         </nav>
 
-        <main ref={main} id="app-main" tabIndex={-1} className="app-content">
+        <main ref={main} id="app-main" tabIndex={-1} className="app-content" data-workspace-actions={module === "projects" ? "" : undefined}>
           {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule}
             actionsRef={setHeaderActionsEl}
           /> : null}

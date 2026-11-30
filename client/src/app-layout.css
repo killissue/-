@@ -168,6 +168,10 @@
   --ceramic-recess: #d6b974;
   --ceramic-shadow: #2e1d0530;
   --ceramic-mark: #c17c4a;
+  --inkroom-workspace-fill: var(--ceramic-mark);
+  --inkroom-workspace-ink: #1a1408;
+  --inkroom-workspace-lift: brightness(1.18) saturate(1.1);
+  --inkroom-workspace-sheen: "";
 }
 @media (prefers-color-scheme: dark) {
   :root[data-palette="inkroom"]:not(:has(> head > meta[name="color-scheme"][content="light"])) {
@@ -188,6 +192,10 @@
     --ceramic-recess: #0c0804;
     --ceramic-shadow: #05020040;
     --ceramic-mark: #e0a868;
+    --inkroom-workspace-fill: initial;
+    --inkroom-workspace-ink: initial;
+    --inkroom-workspace-lift: initial;
+    --inkroom-workspace-sheen: initial;
   }
 }
 :root[data-palette="inkroom"]:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -208,6 +216,10 @@
   --ceramic-recess: #0c0804;
   --ceramic-shadow: #05020040;
   --ceramic-mark: #e0a868;
+  --inkroom-workspace-fill: initial;
+  --inkroom-workspace-ink: initial;
+  --inkroom-workspace-lift: initial;
+  --inkroom-workspace-sheen: initial;
 }
 :root[data-density="compact"] {
   --page-gap: 16px;
@@ -407,15 +419,15 @@ body {
 }
 .app-button:hover:not(:disabled) {
   border-color: var(--ceramic-edge);
-  background: var(--ceramic-glaze);
+  background: var(--workspace-action-hover, var(--ceramic-glaze));
 }
 /* 主按钮（is-primary，全站约25处复用，含“立即备份”）：静止状态不再和下面的悬停规则
    用同一个 --ceramic-glaze，改用普通按钮静止态的 --ceramic-raised（微凸起陶瓷感），
    这样才会出现“静止凸起→悬停才发光”的变化，不会让按钮一直看起来像被悬停。悬停时
    仍由上面 .app-button:hover:not(:disabled) 规则（优先级更高）接管换成 --ceramic-glaze。 */
 .app-button.is-primary {
-  background: var(--ceramic-raised);
-  color: var(--accent);
+  background: var(--workspace-action-fill, var(--ceramic-raised));
+  color: var(--workspace-action-ink, var(--accent));
   border-color: var(--ceramic-edge);
   font-weight: 600;
 }
@@ -949,27 +961,39 @@ body {
 .workspace-section-nav a:hover { background:var(--surface2); color:var(--text); }
 .workspace-section-nav a[aria-current="page"] { background:var(--ceramic-glaze); border-color:var(--ceramic-edge); color:var(--accent); font-weight:600; box-shadow:var(--ceramic-inset); }
 @media(pointer:coarse) { .workspace-section-nav a { min-height:44px; } }
-/* “新建项目”按钮：只影响这一个按钮实例，不影响其他 PrimaryButton（用 filter 提升亮度，
-   不与按钮自带的内联背景色冲突），并加一道玻璃光泽高光（::after，上半部分更亮，覆盖在
-   按钮表面但不拦截点击）。 */
+/* 主操作和状态、删除等危险操作使用独立的颜色入口。 */
+.app-primary-solid {
+  background: var(--workspace-action-fill, var(--accent));
+  color: var(--workspace-action-ink, #1a1408);
+}
+
 .new-project-action { display: inline-flex; }
-.new-project-action button {
+.new-project-action .app-primary-solid {
+  --workspace-action-lift: brightness(1.18) saturate(1.1);
+  --workspace-action-sheen: "";
+}
+:root[data-palette="inkroom"] .new-project-action .app-primary-solid {
+  --workspace-action-fill: var(--ceramic-mark);
+}
+
+/* 仅浅色朱墨：创作项目、文案和视觉规划共用「新建项目」的铜金主操作。 */
+[data-workspace-actions] :is(.app-primary-solid, button.app-button.is-primary) {
+  --workspace-action-fill: var(--inkroom-workspace-fill);
+  --workspace-action-ink: var(--inkroom-workspace-ink);
+  --workspace-action-hover: var(--inkroom-workspace-fill);
+  --workspace-action-lift: var(--inkroom-workspace-lift);
+  --workspace-action-sheen: var(--inkroom-workspace-sheen);
+}
+:is(.new-project-action .app-primary-solid, [data-workspace-actions] :is(.app-primary-solid, button.app-button.is-primary)) {
   position: relative;
   isolation: isolate;
-  filter: brightness(1.18) saturate(1.1);
+  filter: var(--workspace-action-lift, none);
 }
-.new-project-action button::after {
-  content: "";
+:is(.new-project-action .app-primary-solid, [data-workspace-actions] :is(.app-primary-solid, button.app-button.is-primary))::after {
+  content: var(--workspace-action-sheen, none);
   position: absolute;
   inset: 1px 1px 50% 1px;
   border-radius: 8px 8px 50% 50% / 8px 8px 12px 12px;
   background: linear-gradient(to bottom, rgba(255,255,255,.55), rgba(255,255,255,0));
   pointer-events: none;
-}
-/* 朱墨配色下“新建项目”按钮改用一个更贴合该风格的颜色：不再沿用 --accent（朱砂印泥红，
-   已经用在左侧导航高亮上，这里再用会和导航撞色），改用这套主题本就定义好的
-   --ceramic-mark（暗房铜金色调，在朱墨主题下是 #c17c4a / 深色是 #e0a868），
-   呼应“朱砂+泥金”的传统印章配色，不新增变量。用 !important 覆盖按钮自带的内联背景色。 */
-:root[data-palette="inkroom"] .new-project-action button {
-  background: var(--ceramic-mark) !important;
 }

@@ -36,7 +36,7 @@ export function PlanModule({ projectId, setProjectId, focus }: {
     if (projectId === null && project) setProjectId(project.id, true);
   }, [projectId, project, setProjectId]);
 
-  return <div>
+  return <div data-workspace-actions>
     {/* 视觉上不再重复显示“视觉规划”（顶栏子选项本身已经是这个文字），但页面语义
        标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
     <h2 className="sr-only">视觉规划</h2>

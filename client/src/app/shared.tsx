@@ -203,8 +203,7 @@ export function PrimaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="rounded-md px-4 py-2 text-sm font-semibold disabled:opacity-40"
-      style={{ background: "var(--accent)", color: "#1a1408" }}
+      className="app-primary-solid rounded-md px-4 py-2 text-sm font-semibold disabled:opacity-40"
     >
       {children}
     </button>
