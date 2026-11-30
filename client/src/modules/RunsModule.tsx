@@ -1,3 +1,4 @@
+import type { SketchTimelineOpen } from "../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
@@ -25,7 +26,7 @@ export function RunsModule({
 }: {
   humanFocus?: HumanTaskFocus | null;
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
-  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number) => void;
+  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => void;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;
 }) {
   const projects = useQuery({

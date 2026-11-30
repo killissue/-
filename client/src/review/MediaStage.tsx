@@ -12,6 +12,7 @@ export type Pin = {
 
 export function MediaStage({
   asset,
+  reserved = false,
   frame,
   fps,
   total,
@@ -29,6 +30,7 @@ export function MediaStage({
   onMetadata,
 }: {
   asset: Asset | null;
+  reserved?: boolean;
   frame: number;
   fps: number;
   total: number;
@@ -167,9 +169,9 @@ export function MediaStage({
       {!asset || !href ? (
         <div className="review-stage-empty">
           <strong>
-            {asset ? "文件尚不能在这里预览" : "还没有可审片的图片或视频"}
+            {reserved ? "编辑预留空白帧" : asset ? "文件尚不能在这里预览" : "还没有可审片的图片或视频"}
           </strong>
-          <span>交付批次带上图片或视频文件后，会在这里出现。</span>
+          <span>{reserved ? "这一帧不属于旧批次，可打开设计画布继续制作。" : "交付批次带上图片或视频文件后，会在这里出现。"}</span>
         </div>
       ) : (
         <>

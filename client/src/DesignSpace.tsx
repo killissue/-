@@ -1,3 +1,4 @@
+import type { SketchTimelineOpen } from "../../shared/design-sketch";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { propertyLabels, visualPlanSchema, type Candidate, type DesignOperation, type DesignStatus, type DesignView, type PropertyKey, type Segment } from "../../shared/design-space";
@@ -278,10 +279,10 @@ function CandidatePanel({ segment, save, pending }: { segment: Segment; save: (o
   </>;
 }
 
-function ProjectSketches({ view, save, initialFrame }: {view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>;initialFrame?:number}) {
+function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>;initialFrame?:number;timelineOpen?:SketchTimelineOpen}) {
   const projectId = view.project_id;
   const drafts = view.state.sketches ?? [];
-  const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID());
+  const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID(), timelineOpen?.detachedDraftId ?? (timelineOpen?.sketchId && drafts.some(item=>item.id===timelineOpen.sketchId) ? timelineOpen.sketchId : undefined));
   const current = drafts.find(draft => draft.id === sketchId);
   const outputs = useQuery({ queryKey:["sketch-renders",projectId,sketchId], enabled:!!current,
     queryFn:()=>api.listSketchRenders({project_id:projectId,sketch_id:sketchId}), refetchInterval:10_000 });
@@ -293,7 +294,8 @@ function ProjectSketches({ view, save, initialFrame }: {view:DesignView;save:(op
       </select></label>
       <button type="button" className="app-button" disabled={!current} onClick={()=>setSketchId(crypto.randomUUID())}>新建草图</button>
     </div>
-    <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments} initialFrame={initialFrame}
+    {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
+    <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}
       save={async (doc,base)=>{
         if (JSON.stringify(base)!==JSON.stringify(current?.sketch)) throw new Error("草图有新版本，请核对已保存的版本");
         const parsed=sketchDocumentSchema.parse(doc);
@@ -317,7 +319,7 @@ function ProjectSketches({ view, save, initialFrame }: {view:DesignView;save:(op
   </section>;
 }
 
-function DesignProject({ projectId, runId, startInSketch, initialFrame }: { projectId:number; runId?:number; startInSketch?:boolean; initialFrame?:number }) {
+function DesignProject({ projectId, runId, startInSketch, initialFrame, timelineOpen }: { projectId:number; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
@@ -389,7 +391,7 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame }: { proj
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
     {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId} runId={runId}/></Suspense>
-      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame}/>:<><div className="cds-layout">
+      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame} timelineOpen={timelineOpen}/>:<><div className="cds-layout">
       <Rules view={view} segment={current} save={save} />
       <section className="cds-stage" aria-label="逐段设计" tabIndex={-1}>
         {!current && !view.state.archived.length ? <div className="cds-empty"><h3>导入段落</h3><p>用现有场景或最新文案作为设计起点。</p><div className="cds-actions"><button type="button" className="app-button is-primary" disabled={!view.scenes.length} onClick={()=>save({kind:"initialize",from:"scenes"})}>导入项目场景</button><button type="button" className="app-button" onClick={()=>save({kind:"initialize",from:"script"})}>导入最新文案</button></div></div> : null}
@@ -451,7 +453,7 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame }: { proj
   </div>;
 }
 
-export default function DesignSpace({ projectId, runId, startInSketch, initialFrame }: { projectId?:number|null; runId?:number; startInSketch?:boolean; initialFrame?:number }) {
+export default function DesignSpace({ projectId, runId, startInSketch, initialFrame, timelineOpen }: { projectId?:number|null; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
   const list = useQuery({ queryKey:["design-projects"], queryFn:()=>api.listProjects({}), enabled:!projectId });
   const requested = Number(new URLSearchParams(location.search).get("project"));
   const [preferred, setPreferred] = useDraft("director.cds.project", Number.isSafeInteger(requested) && requested>0 ? requested : 0);
@@ -459,5 +461,5 @@ export default function DesignSpace({ projectId, runId, startInSketch, initialFr
   const [requestedOverride, setRequestedOverride] = useState(Number.isSafeInteger(requested) && requested > 0 ? requested : 0);
   const id = projectId ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
   if (!id) return <p role={list.isError ? "alert" : "status"}>{list.isError ? String(list.error) : list.isPending ? "正在读取项目…" : "先创建一个项目。"}</p>;
-  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame}/></div>;
+  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame} timelineOpen={timelineOpen}/></div>;
 }

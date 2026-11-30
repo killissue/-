@@ -544,3 +544,8 @@
     }
   }
 }
+
+.review-edit-reserve { position:absolute; inset-block:0; inset-inline-end:0; pointer-events:none;
+  border-inline-start:1px dashed var(--dim); background:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--dim) 14%,transparent) 7px 9px); }
+.review-timeline-foot { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.review-timeline-foot > .app-button { flex:none; }

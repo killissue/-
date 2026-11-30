@@ -1,3 +1,4 @@
+import type { SketchTimelineOpen } from "../../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../../shared/human-tasks";
 // 由 RunsModule.tsx 原样迁出（前端二次拆分，2026-11-23），逻辑未改。
 import { OutputReference } from "../../OutputReference";
@@ -20,7 +21,7 @@ const controlSections = [
 
 export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
-  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number) => void; visible?: boolean; actionHost?: HTMLElement | null;
+  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => void; visible?: boolean; actionHost?: HTMLElement | null;
 }) {
   const invalidate = useInvalidate();
   const controlDialog = useRef<HTMLDialogElement>(null);
@@ -112,7 +113,7 @@ export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }:
     setSection(kind === "intent" ? "intent" : "mode");
     controlDialog.current?.showModal();
   }, [visible, humanFocus]);
-  const review = <ReviewWorkspace humanFocus={humanFocus} run={run} visible={visible} onTool={onTool ? (tool, initialFrame) => onTool(tool, run.project_id, initialFrame, run.id) : undefined} actionHost={actionHost}
+  const review = <ReviewWorkspace humanFocus={humanFocus} run={run} visible={visible} onTool={onTool ? (tool, initialFrame, timelineOpen) => onTool(tool, run.project_id, initialFrame, run.id, timelineOpen) : undefined} actionHost={actionHost}
     onExecutionControls={() => {
       setControlsLoaded(true);
       controlDialog.current?.showModal();

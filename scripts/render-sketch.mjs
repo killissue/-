@@ -5,6 +5,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } 
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sketchRenderFrames } from "../shared/sketch-duration.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
@@ -28,6 +29,8 @@ assert(goal&&["pending","failed"].includes(goal.status),"草图目标需要处�
 assert(!["done","failed"].includes(run.status),"当前执行单已结单");
 assert(!run.steps.some(step=>step.status==="running"),"等待该执行单正在运行的目标完成");
 const input=await call("getSketchRenderRequest",{run_id,key});
+const renderFrames=sketchRenderFrames(input.sketch);
+assert(renderFrames>0,"草图没有可导出的片段");
 const dimensions={wide:[1920,1080],portrait:[1080,1920],square:[1080,1080]};
 const [width,height]=dimensions[input.sketch.aspect];
 const fixture=resolve(root,"experiments/dual-engine-shot");
@@ -52,7 +55,7 @@ const still=resolve(delivery,"first-frame.png");
 const src=resolve(scratch,"composition.jsx");
 const poses=Object.fromEntries(["front","standing","walking"].map(pose=>[pose,"data:image/svg+xml;base64,"+
   readFileSync(resolve(root,"library/guides/design-assets/public-sign-figure",pose+".svg")).toString("base64")]));
-writeFileSync(resolve(scratch,"input.json"),JSON.stringify({doc:input.sketch,poses}));
+writeFileSync(resolve(scratch,"input.json"),JSON.stringify({doc:input.sketch,poses,renderFrames}));
 const pathForImport=file=>JSON.stringify(resolve(root,file).replaceAll("\\","/"));
 writeFileSync(src,`
 import React, {useState} from "react";
@@ -69,7 +72,7 @@ function Frame() {
   return <AbsoluteFill><PixiSketchPicture frame={frame} aspect={data.doc.aspect} width={${width}} height={${height}}
     poses={poses} onReady={()=>continueRender(handle)} onError={cancelRender}/></AbsoluteFill>;
 }
-registerRoot(()=><Composition id="Sketch" component={Frame} width={${width}} height={${height}} fps={data.doc.fps} durationInFrames={data.doc.frames}/>);
+registerRoot(()=><Composition id="Sketch" component={Frame} width={${width}} height={${height}} fps={data.doc.fps} durationInFrames={data.renderFrames}/>);
 `);
 if(run.status==="pending") await call("claimRun",{id:run_id,claimed_by:"Codex"});
 if(run.status==="pending"||run.status==="claimed") await call("startRun",{id:run_id});
@@ -121,14 +124,15 @@ try {
     execFileSync(ffmpeg,["-v","error","-xerror","-i",output,"-f","null","-"],options);
     const probe=JSON.parse(execFileSync(ffprobe,["-v","error","-count_frames","-select_streams","v:0","-show_entries",
       "stream=width,height,r_frame_rate,nb_read_frames,duration","-of","json",output],{...options,encoding:"utf8"})).streams[0];
-    assert.deepEqual([probe.width,probe.height,probe.r_frame_rate,Number(probe.nb_read_frames)],[width,height,`${input.sketch.fps}/1`,input.sketch.frames]);
+    assert.deepEqual([probe.width,probe.height,probe.r_frame_rate,Number(probe.nb_read_frames)],[width,height,`${input.sketch.fps}/1`,renderFrames]);
     writeFileSync(resolve(delivery,"render.json"),JSON.stringify({run_id,key,sketch_id:input.sketch_id,design_revision:input.design_revision,anchor:input.anchor,
+      editable_frames:input.sketch.frames, rendered_frames:renderFrames,
       engine:{name:"PixiJS",version:pixiVersion},remotion_version:remotionVersion,probe},null,2),{flag:"wx"});
     return {probe,artifact:await mediaArtifact("render.json",[media[0].id])};
   }, result=>({evidence:proof,artifacts:[result.artifact]}));
   const {batch_id}=await call("addRunBatch",{run_id,note:`「${input.title}」草图预演 · 修订 ${input.design_revision} · ${input.keyframe_count} 张关键帧。`,
     outputs:[{label:"草图首帧",ref:artifacts+"first-frame.png"},{label:"媒体检查",ref:proof},{label:"草图预演",ref:artifacts+"preview.mp4"}],
-    checks:[{check:"草图预演可解码",result:"pass",note:`${width} × ${height}，${input.sketch.frames} 帧`,evidence:proof}]});
+    checks:[{check:"草图预演可解码",result:"pass",note:`${width} × ${height}，${renderFrames} 帧`,evidence:proof}]});
   await progress("completed",`已交付草图预演 ${batch_id}。关键帧按提交修订重建。`,artifacts+"preview.mp4");
   console.log(JSON.stringify({run_id,key,batch_id,ref:artifacts+"preview.mp4",probe}));
 } catch(error) {

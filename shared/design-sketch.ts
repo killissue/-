@@ -23,7 +23,7 @@ export const sketchShapeSchema = z.object({
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效");
 
 export const sketchKeyframeSchema = z.object({
-  id, frame: z.number().int().nonnegative(), background: color, lockBackground: z.boolean(),
+  id, frame: z.number().int().nonnegative(), section_id: id.optional(), background: color, lockBackground: z.boolean(),
   note: z.string().max(500), shapes: z.array(sketchShapeSchema).max(36),
 }).refine(frame => new Set(frame.shapes.map(shape => shape.id)).size === frame.shapes.length, "同帧元素标识重复");
 export const sketchAnchorSchema = z.discriminatedUnion("kind", [
@@ -37,9 +37,24 @@ export const sketchDocumentSchema = z.object({
   fps: z.number().int().min(1).max(120),
   frames: z.number().int().min(2).max(14400),
   keyframes: z.array(sketchKeyframeSchema).min(1).max(24),
+  // 不存在时沿用旧草图：frames 同时是片段和导出的长度。
+  sections: z.array(z.object({ id, start: z.number().int().nonnegative(), end: z.number().int().positive() })).max(24).optional(),
 }).refine(sketch => sketch.keyframes[0]?.frame === 0 &&
   sketch.keyframes.every((frame, i) => frame.frame < sketch.frames && (!i || frame.frame > sketch.keyframes[i-1]!.frame)) &&
-  new Set(sketch.keyframes.map(frame => frame.id)).size === sketch.keyframes.length, "关键帧须从第 0 帧开始，时间连续递增且在片段范围内");
+  new Set(sketch.keyframes.map(frame => frame.id)).size === sketch.keyframes.length, "关键帧须从第 0 帧开始，时间连续递增且在片段范围内")
+  .refine(sketch => {
+    if (!sketch.sections) return sketch.keyframes.every(frame => !frame.section_id);
+    const sections = new Map(sketch.sections.map(section => [section.id, section]));
+    return sections.size === sketch.sections.length && sketch.sections.every((section, i) =>
+      section.start < section.end && section.end <= sketch.frames && (!i || section.start >= sketch.sections![i - 1]!.end) &&
+      sketch.keyframes.some(frame => frame.frame === section.start && frame.section_id === section.id)) &&
+      sketch.keyframes.every(frame => {
+        const section = frame.section_id ? sections.get(frame.section_id) : undefined;
+        // 端点帧可以放在区间的结束时刻，作为最后一个采样间隔的插值目标。
+        return section ? frame.frame >= section.start && frame.frame <= section.end :
+          frame.frame === 0 && !frame.section_id && !frame.shapes.length;
+      });
+  }, "草图片段不能重叠，关键帧须在所属片段内");
 
 export const sketchSubmissionSchema = z.object({
   sketch_id: id,
@@ -49,6 +64,10 @@ export const sketchSubmissionSchema = z.object({
   keyframe_count: z.number().int().min(1).max(24),
 });
 export const sketchDraftSchema = z.object({ id, revision: sketchSubmissionSchema.shape.design_revision, sketch: sketchDocumentSchema });
+
+export const maxSketchFrames = 14400;
+export const sketchExtensionSeconds = 5;
+export type SketchTimelineOpen = { fps: number; through: number; sketchId?: string; detachedDraftId?: string };
 
 export type SketchDocument = z.infer<typeof sketchDocumentSchema>;
 export type SketchShape = z.infer<typeof sketchShapeSchema>;

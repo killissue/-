@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { sketchHeights, sketchPoseFiles, type SketchDocument } from "../../shared/design-sketch";
-import { sketchFrameAt } from "../../shared/sketch-playback";
+import { sketchFrameAt, sketchRenderFrames } from "../../shared/sketch-playback";
 import { PixiSketchPicture } from "./PixiSketchPicture";
 import { sketchPoseSources } from "./pixi-sketch";
 import { SketchPicture } from "./SketchPicture";
@@ -10,7 +10,7 @@ export default function SketchPlayback({ doc, startFrame }: { doc: SketchDocumen
   const [playFrom, setPlayFrom] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const last = doc.frames - 1;
+  const last = Math.max(0, sketchRenderFrames(doc) - 1);
   const current = Math.min(frame, last);
   const poses = useMemo(() => sketchPoseSources(doc, sketchPoseFiles), [doc]);
   const picture = sketchFrameAt(doc, current);

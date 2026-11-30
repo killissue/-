@@ -1,3 +1,4 @@
+import { maxSketchFrames, sketchExtensionSeconds, type SketchTimelineOpen } from "../../../shared/design-sketch";
 import { useRankedCapabilities } from "../library-favorites";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 import {
@@ -98,7 +99,7 @@ export type StudioTool = "plan" | "design" | "sketch" | "evaluation" | "compare"
 
 export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
-  run: Run; onTool?: (tool: StudioTool, initialFrame?: number) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
+  run: Run; onTool?: (tool: StudioTool, initialFrame?: number, timelineOpen?: SketchTimelineOpen) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { preferences } = usePreferences();
@@ -111,6 +112,14 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     () => assetsFor(run.batches, run.outputs, timeline),
     [run.batches, run.outputs, timeline],
   );
+  const sketchId = run.steps.find(step => step.sketch_request)?.sketch_request?.sketch_id;
+  const reserveKey = `director.review-edit-through.${run.id}.${timeline.fps}.${timeline.total}`;
+  const [addedThrough, setAddedThrough] = useState(() => {
+    try { return Math.min(maxSketchFrames, Math.max(0, parseInt(sessionStorage.getItem(reserveKey) ?? "", 10) || 0)); }
+    catch { return 0; }
+  });
+  const editableThrough = Math.max(timeline.total, timeline.editable ?? 0, addedThrough);
+  const canExtendEdit = editableThrough + sketchExtensionSeconds * timeline.fps <= maxSketchFrames;
   const lastAsset = assets.at(-1);
   const latestAsset = assets.find(item => item.batchId === lastAsset?.batchId && item.type === "video") ?? lastAsset;
   const [assetKey, setAssetKey] = useState(() => {
@@ -134,6 +143,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [frame, setFrame] = useState(
     () => asset?.stillFrame ?? asset?.start ?? 0,
   );
+  const inReserve = frame >= timeline.total && editableThrough > timeline.total;
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(preferences.review_muted);
   const [rate, setRate] = useState<number>(preferences.review_rate);
@@ -202,7 +212,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可下载的视频">下载当前批次视频</button>}
   </>;
   const hasFrame =
-    !!asset &&
+    !!asset && !inReserve &&
     (asset.type === "image" ||
       (duration !== undefined &&
         frame >= asset.start &&
@@ -297,11 +307,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const onError = (e: unknown) => {
     setError(e instanceof Error ? e.message : String(e));
   };
-  async function openViewerTool(tool: StudioTool, initialFrame?: number) {
+  async function openViewerTool(tool: StudioTool, initialFrame?: number, timelineOpen?: SketchTimelineOpen) {
     setPlaying(false);
     try {
       if (document.fullscreenElement === workspace.current) await document.exitFullscreen();
-      onTool?.(tool, initialFrame);
+      onTool?.(tool, initialFrame, timelineOpen);
     } catch (error) { onError(error); }
   }
   const accept = useMutation({
@@ -406,10 +416,18 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const seek = useCallback(
     (next: number) => {
       setPlaying(false);
-      setFrame(clampFrame(next, timeline.total));
+      setFrame(clampFrame(next, editableThrough));
     },
-    [timeline.total],
+    [editableThrough],
   );
+  const extendEdit = () => {
+    if (!canExtendEdit) return;
+    const next = editableThrough + sketchExtensionSeconds * timeline.fps;
+    setPlaying(false);
+    setAnnotate(false);
+    setAddedThrough(next);
+    try { sessionStorage.setItem(reserveKey, String(next)); } catch { /* 本次会话仍可使用 */ }
+  };
   const chooseAsset = (next: Asset) => {
     setPlaying(false);
     setAssetKey(next.key);
@@ -668,7 +686,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 <span>{asset?.label ?? "等待交付"}</span>
               </figcaption>
               <MediaStage
-                asset={asset}
+                asset={inReserve ? null : asset}
+                reserved={inReserve}
                 frame={frame}
                 fps={timeline.fps}
                 total={timeline.total}
@@ -713,7 +732,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   </select>
                 </figcaption>
                 <MediaStage
-                  asset={comparison}
+                  asset={inReserve ? null : comparison}
+                  reserved={inReserve}
                   frame={frame}
                   fps={timeline.fps}
                   total={timeline.total}
@@ -730,7 +750,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <button
               type="button"
               aria-label="后退一帧"
-              disabled={!timeline.total || frame === 0}
+              disabled={!editableThrough || frame === 0}
               onClick={() => seek(frame - 1)}
             >
               ‹ 帧
@@ -738,7 +758,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <button
               type="button"
               aria-label={playing ? "暂停预览" : "播放预览"}
-              disabled={asset?.type !== "video"}
+              disabled={inReserve || asset?.type !== "video"}
               onClick={() => {
                 if (!hasFrame || frame >= timeline.total - 1)
                   setFrame(asset?.start ?? 0);
@@ -750,7 +770,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <button
               type="button"
               aria-label="前进一帧"
-              disabled={!timeline.total || frame >= timeline.total - 1}
+              disabled={!editableThrough || frame >= editableThrough - 1}
               onClick={() => seek(frame + 1)}
             >
               帧 ›
@@ -778,7 +798,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 aria-label={`执行单${run.id}当前帧`}
                 type="number"
                 min={0}
-                max={Math.max(0, timeline.total - 1)}
+                max={Math.max(0, editableThrough - 1)}
                 value={frame}
                 onChange={(event) => seek(Number(event.target.value) || 0)}
               />
@@ -800,10 +820,14 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               <button type="button" className="review-primary" disabled={!canWrite || !hasFrame || !timeline.total} aria-pressed={annotate}
                 onClick={() => { setAnnotate(value => !value); setPlaying(false); }}>点画面批注</button>
               {onTool ? <button type="button" aria-haspopup="dialog"
-                onClick={() => void openViewerTool("sketch", frame - (asset?.start ?? 0))}>设计画布</button> : null}
+                onClick={() => void openViewerTool("sketch", sketchId || inReserve ? frame : Math.max(0, frame - (asset?.start ?? 0)),
+                  { fps: timeline.fps, through: sketchId || inReserve ? editableThrough : 0, ...(sketchId ? {sketchId} : inReserve ? {detachedDraftId:`review-${run.id}-extra`} : {}) })}>设计画布</button> : null}
               <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}>当前帧批注</button>
             </div>
           </div>
+          {inReserve ? <p className="review-instruction">当前是编辑预留区，原批次没有这帧。打开设计画布继续制作。
+            {!sketchId ? " 已交付视频不能拆成可编辑元素；原视频仍保留在本批次。" : ""}
+          </p> : null}
           {preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={timeline.total} frame={frame} onSeek={seek} /> : null}
           {annotate ? (
             <p className="review-instruction">
@@ -815,6 +839,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             batches={run.batches}
             frame={frame}
             onSeek={seek}
+            editableThrough={editableThrough}
+            onExtend={onTool && canExtendEdit ? extendEdit : undefined}
             markers={showMarkers ? markers : []}
             selectedAnnotationId={selectedId}
             annotationJump={annotationJump}
@@ -837,7 +863,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             }}
           />
           <p className="review-current-address">
-            <span>{frameAddress(frame, timeline)}</span>
+            <span>{inReserve ? "编辑预留帧" : frameAddress(frame, timeline)}</span>
             <span>
               {asset
                 ? run.batches.find((batch) => batch.id === asset.batchId)

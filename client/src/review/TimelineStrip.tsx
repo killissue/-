@@ -13,6 +13,8 @@ export function TimelineStrip({
   annotationJump,
   activeBatchId,
   showAllBatches = true,
+  editableThrough = timeline.total,
+  onExtend,
 }: {
   timeline: Timeline;
   batches: Batch[];
@@ -25,13 +27,15 @@ export function TimelineStrip({
   annotationJump: number;
   activeBatchId?: string;
   showAllBatches?: boolean;
+  editableThrough?: number;
+  onExtend?: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
   const [dragging, setDragging] = useState(false);
   const scrollport = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const selectedMarker = useRef<HTMLButtonElement>(null);
-  const total = Math.max(1, timeline.total);
+  const total = Math.max(1, editableThrough);
 
   useLayoutEffect(() => {
     if (!annotationJump) return;
@@ -74,7 +78,8 @@ export function TimelineStrip({
       <div className="review-timeline-heading">
         <h4>时间轴</h4>
         <span>
-          {timeline.fps} fps · {timeline.total} 帧
+          {timeline.fps} fps · 成片 {+(timeline.total / timeline.fps).toFixed(2)} 秒
+          {editableThrough > timeline.total ? ` · 可编辑到 ${+(editableThrough / timeline.fps).toFixed(2)} 秒` : ""}
         </span>
         <div className="review-zoom">
           <button
@@ -109,7 +114,7 @@ export function TimelineStrip({
               tabIndex={0}
               aria-label="审片播放头"
               aria-valuemin={0}
-              aria-valuemax={Math.max(0, timeline.total - 1)}
+              aria-valuemax={Math.max(0, total - 1)}
               aria-valuenow={frame}
               aria-valuetext={`${timecode(frame, timeline.fps)}，第 ${frame} 帧`}
               onPointerDown={(event) => {
@@ -149,6 +154,8 @@ export function TimelineStrip({
                 }
               }}
             >
+              {editableThrough > timeline.total ? <div className="review-edit-reserve"
+                style={{ left: `${(timeline.total / total) * 100}%` }} aria-hidden="true" /> : null}
               {Array.from({ length: 9 }, (_, index) => (
                 <span
                   key={index}
@@ -253,10 +260,15 @@ export function TimelineStrip({
       <span className="sr-only" role="status">
         {selected ? `已选第 ${selected.frame} 帧批注 #${selected.id}` : ""}
       </span>
+      <div className="review-timeline-foot">
       <p className="review-timeline-help">
         拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。
         {[...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
       </p>
+        {onExtend ? <button type="button" className="app-button" aria-label="增加 5 秒编辑空间"
+          title="只扩展画布编辑范围，不改变当前批次"
+          onClick={onExtend}>&gt;&gt;</button> : null}
+      </div>
     </div>
   );
 }

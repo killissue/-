@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { sketchDocumentSchema, sketchHeights, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, type SketchTimelineOpen, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+import { sketchBlankBackground, sketchEditSpace, sketchFrameAt, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import { SketchPicture } from "./SketchPicture";
 import { CollectionForm } from "./CollectionForm";
 import { api } from "./api";
@@ -42,7 +43,7 @@ const secondsLabel = (frame:number,fps:number) => `${Number((frame/fps).toFixed(
 const moveShape = (shape:SketchShape,x:number,y:number) => ({
   ...shape, x:round(clamp(x,0,100-shape.w)), y:round(clamp(y,0,100-shape.h)),
 });
-const defaultSketchBackground = "#263B52";
+const defaultSketchBackground = sketchBlankBackground;
 function blank(): SketchDocument {
   return {title:"未命名草图",anchor:null,aspect:"wide",fps:30,frames:150,
     keyframes:[{id:frameId(),frame:0,background:defaultSketchBackground,lockBackground:false,note:"",shapes:[]}]};
@@ -57,41 +58,37 @@ type Props = {
   save:(doc:SketchDocument,base:SketchDocument|undefined)=>Promise<{revision:number;doc:SketchDocument}>;
   queue:(revision:number)=>Promise<{run_id:number;reused:boolean}>;
   initialFrame?:number;
+  timelineOpen?:SketchTimelineOpen;
 };
 
-export default function SketchCanvas({ projectId,sketchId,segments,saved,save,queue,initialFrame }:Props) {
+export default function SketchCanvas({ projectId,sketchId,segments,saved,save,queue,initialFrame,timelineOpen }:Props) {
   const cache = `director.sketch.${projectId}.${sketchId}`;
   const [base,setBase] = useState(saved);
   const [initial] = useState(() => {
+    let seeded = saved ?? blank();
     try {
       const stored = JSON.parse(sessionStorage.getItem(cache) || "null");
       if (stored && stored.base === JSON.stringify(saved ?? null)) {
         const parsed = sketchDocumentSchema.safeParse(stored.doc);
-        if (parsed.success) return parsed.data;
+        if (parsed.success) seeded = parsed.data;
       }
     } catch { /* 草图仍可保存到项目 */ }
-    if (saved) return saved;
-    const seeded = blank();
-    if (!initialFrame) return seeded;
-    // 审片时打开设计画布：在空白草图里追加一个对应审片位置的关键帧（首帧仍固定第 0 帧，满足契约）
-    const frameNo = clamp(Math.round(initialFrame), 1, seeded.frames - 1);
-    return {...seeded, keyframes:[...seeded.keyframes,
-      {id:frameId(),frame:frameNo,background:defaultSketchBackground,lockBackground:false,note:"",shapes:[]}]};
+    if (timelineOpen) {
+      const requested = Math.ceil(timelineOpen.through * seeded.fps / timelineOpen.fps);
+      if (requested > seeded.frames) seeded = sketchEditSpace(seeded, Math.min(requested, maxSketchFrames));
+    }
+    return seeded;
   });
   const [history,setHistory] = useState<History>({doc:initial,undo:[],redo:[]});
-  const [active,setActive] = useState(()=>{
+  const [cursor,setCursor] = useState(() => {
+    if (initialFrame !== undefined) return Math.round(initialFrame * initial.fps / (timelineOpen?.fps ?? initial.fps));
     try {
-      const stored = sessionStorage.getItem(cache+".frame");
-      if (stored) return stored;
+      const stored = sessionStorage.getItem(cache+".position");
+      if (stored !== null && Number.isFinite(Number(stored))) return Number(stored);
+      const prior = initial.keyframes.find(item => item.id === sessionStorage.getItem(cache+".frame"));
+      if (prior) return prior.frame;
     } catch { /* 编辑不依赖浏览器存储 */ }
-    if (initialFrame !== undefined && initial.keyframes.length > 1) {
-      // 预填：选中与审片位置最接近的关键帧（新建草图时就是刚追加的那一帧）
-      const target = initialFrame;
-      return initial.keyframes.reduce((nearest,item) =>
-        Math.abs(item.frame-target) < Math.abs(nearest.frame-target) ? item : nearest
-      ).id;
-    }
-    return initial.keyframes[0]!.id;
+    return 0;
   });
   const [selection,setSelection] = useState("");
   const [preview,setPreview] = useState<SketchShape|null>(null);
@@ -105,7 +102,14 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   const busy = useRef(false);
   const {doc}=history;
   const referenceSegment = doc.anchor?.kind === "segment" ? doc.anchor.segment_id : null;
-  const frame = doc.keyframes.find(item=>item.id===active) ?? doc.keyframes[0]!;
+  const position = clamp(cursor,0,doc.frames-1);
+  const storedFrame = doc.keyframes.find(item => item.frame === position);
+  const section = doc.sections?.find(item => item.id === storedFrame?.section_id) ?? sketchSectionAt(doc,position);
+  const frame = storedFrame ?? { ...sketchFrameAt(doc,position), id:"unsaved-timeline-position", frame:position, note:"" };
+  const renderFrames = sketchRenderFrames(doc);
+  const reserve = !!doc.sections && !section;
+  const canEditFrame = !!storedFrame || doc.keyframes.length < 24;
+  const canExtend = doc.frames + doc.fps * sketchExtensionSeconds <= maxSketchFrames;
   const shape = frame.shapes.find(item=>item.id===selection);
   const selectedShape = shape && preview?.id===shape.id ? preview : shape;
   const dirty = JSON.stringify(doc) !== JSON.stringify(base) && (doc !== initial || initial !== saved);
@@ -118,15 +122,39 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     catch { /* 当前编辑仍保留在画布 */ }
   },[cache,doc,base,conflict]);
   useEffect(()=>{
-    try { sessionStorage.setItem(cache+".frame",frame.id); } catch { /* 编辑不依赖浏览器存储 */ }
-  },[cache,frame.id]);
+    try { sessionStorage.setItem(cache+".position",String(position)); } catch { /* 编辑不依赖浏览器存储 */ }
+  },[cache,position]);
 
   function commit(next:SketchDocument) {
     if (busy.current) return;
     setHistory(previous=>({doc:next,undo:[...previous.undo.slice(-39),previous.doc],redo:[]}));
     setMessage("");
   }
-  const changeFrame = (fields:Partial<SketchKeyframe>) => commit({...doc,keyframes:doc.keyframes.map(item=>item.id===frame.id ? {...item,...fields} : item).sort((a,b)=>a.frame-b.frame)});
+  function changeFrame(fields:Partial<SketchKeyframe>) {
+    if (!canEditFrame) { setError("每张草图最多 24 张关键帧。"); return; }
+    const at = fields.frame ?? position;
+    let sections = doc.sections;
+    let sectionId = section?.id;
+    if (sections) {
+      if (!section) {
+        sectionId = frameId();
+        sections = [...sections,{id:sectionId,start:at,end:at+1}].sort((a,b) => a.start-b.start);
+      } else if (at !== position) {
+        const neighbors = doc.keyframes.filter(item => item.id !== frame.id && item.section_id === section.id);
+        const start = Math.min(at,...neighbors.map(item => item.frame));
+        const end = Math.max(start+1, at, ...neighbors.map(item => item.frame), position === section.end ? 0 : section.end);
+        const candidate = sections.map(item => item.id === section.id ? {...item,start,end} : item).sort((a,b)=>a.start-b.start);
+        if (candidate.some((item,i) => i>0 && item.start < candidate[i-1]!.end)) { setError("关键帧不能跨进另一个片段。"); return; }
+        sections = candidate;
+      }
+    }
+    const edited = {...frame, ...fields, id:storedFrame?.id ?? frameId(), ...(sectionId ? {section_id:sectionId} : {})};
+    const next = {...doc, ...(sections ? {sections} : {}), keyframes:[...doc.keyframes.filter(item => item.id !== storedFrame?.id), edited].sort((a,b)=>a.frame-b.frame)};
+    if (!sketchDocumentSchema.safeParse(next).success) { setError("该帧不能移到这个位置。"); return; }
+    setError("");
+    commit(next);
+    if (at !== position) setCursor(at);
+  }
   const changeShape = (updated:SketchShape) => changeFrame({shapes:frame.shapes.map(item=>item.id===updated.id ? updated : item)});
   const patchShape = (fields:Partial<SketchShape>) => { if(shape) changeShape({...shape,...fields}); };
   function historyStep(direction:"undo"|"redo") {
@@ -139,7 +167,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     });
     setMessage("");
   }
-  function chooseFrame(id:string) { setActive(id);setSelection("");setPreview(null); }
+  function chooseFrame(at:number) { setCursor(at);setSelection("");setPreview(null);setPlayingPreview(false); }
   function add(kind:SketchShape["kind"]) {
     const id=frameId(), figure=kind==="figure";
     const offset=Math.min(frame.shapes.length,8)*3;
@@ -220,17 +248,41 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     changeFrame({shapes:ordered});
   }
   const occupied=new Set(doc.keyframes.map(item=>item.frame));
-  const preferred=Math.min(doc.frames-1,frame.frame+doc.fps);
-  let nextFrame=preferred;
-  while (nextFrame<doc.frames && occupied.has(nextFrame)) nextFrame++;
-  if(nextFrame===doc.frames) {
-    nextFrame=frame.frame+1;
-    while (nextFrame<doc.frames && occupied.has(nextFrame)) nextFrame++;
+  const nextSection = doc.sections?.find(item => item.start>position);
+  const maxNext = Math.min(doc.frames-1, (nextSection?.start ?? doc.frames)-1);
+  let nextFrame = Math.min(maxNext, position+doc.fps);
+  while(nextFrame<=maxNext && occupied.has(nextFrame)) nextFrame++;
+  if(nextFrame>maxNext) {
+    nextFrame=position+1;
+    while(nextFrame<=maxNext && occupied.has(nextFrame)) nextFrame++;
+  }
+  const previousSection = doc.sections?.filter(item=>item.end<=position).at(-1);
+  function extendEdit() {
+    if (canExtend) commit(sketchEditSpace(doc,doc.frames+doc.fps*sketchExtensionSeconds));
   }
   function duplicate() {
+    if(nextFrame<=position || nextFrame>maxNext || doc.keyframes.length>=24) return;
+    const sections = doc.sections?.map(item=>item.id===section?.id ? {...item,end:Math.max(item.end,nextFrame)} : item);
     const id=frameId();
-    commit({...doc,keyframes:[...doc.keyframes,{...frame,id,frame:nextFrame}].sort((a,b)=>a.frame-b.frame)});
-    chooseFrame(id);
+    commit({...doc,...(sections ? {sections} : {}),keyframes:[...doc.keyframes,{...frame,id,frame:nextFrame}].sort((a,b)=>a.frame-b.frame)});
+    chooseFrame(nextFrame);
+  }
+  function extendPreviousSection() {
+    if (!previousSection || !doc.sections || doc.keyframes.length>=24 || occupied.has(position)) return;
+    const prior = doc.keyframes.filter(item=>item.section_id===previousSection.id).at(-1);
+    if (!prior) return;
+    commit({...doc,sections:doc.sections.map(item=>item.id===previousSection.id ? {...item,end:position+1} : item),
+      keyframes:[...doc.keyframes,{...prior,id:frameId(),frame:position}].sort((a,b)=>a.frame-b.frame)});
+  }
+  function removeFrame() {
+    if(!storedFrame || !storedFrame.frame) return;
+    const keyframes=doc.keyframes.filter(item=>item.id!==storedFrame.id);
+    const siblings=keyframes.filter(item=>item.section_id===section?.id);
+    const sections=doc.sections?.flatMap(item=>item.id!==section?.id ? [item] : siblings.length ? [{
+      ...item,start:siblings[0]!.frame,end:position===item.end ? Math.max(siblings[0]!.frame+1,siblings.at(-1)!.frame) : item.end,
+    }] : []);
+    commit({...doc,...(sections ? {sections} : {}),keyframes});
+    chooseFrame(position);
   }
   async function persist(submit:boolean) {
     if(busy.current) return;
@@ -256,7 +308,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     }} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}} />;
   function reset() {
     const current=saved ?? blank();
-    setBase(saved);setHistory({doc:current,undo:[],redo:[]});chooseFrame(current.keyframes[0]!.id);setError("");
+    setBase(saved);setHistory({doc:current,undo:[],redo:[]});chooseFrame(current.keyframes[0]!.frame);setError("");
   }
   return <section className="sketch" aria-label="关键帧草图">
     <div className="sketch-settings">
@@ -289,7 +341,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     <div className="sketch-toolbar">
       <div className="sketch-tools" role="group" aria-label="添加元素">
         {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button"
-          disabled={frame.shapes.length>=36||!!work} onClick={()=>add(kind)}>{names[kind]}</button>)}
+          disabled={!canEditFrame||frame.shapes.length>=36||!!work} onClick={()=>add(kind)}>{names[kind]}</button>)}
       </div>
       <div className="sketch-tools" role="group" aria-label="草图操作">
         <button type="button" className="app-button" aria-pressed={playingPreview}
@@ -305,8 +357,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
       <label>画幅<select value={doc.aspect} onChange={event=>commit({...doc,aspect:event.target.value as SketchDocument["aspect"]})}>
         {Object.entries(projectAspects).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label>片段长度（秒）{timeInput(doc.frames,n=>{
-        const length=clamp(n,Math.max(2,doc.keyframes.at(-1)!.frame+1),14400);
+      <label>{doc.sections ? "可编辑长度（秒）" : "片段长度（秒）"}{timeInput(doc.frames,n=>{
+        const length=clamp(n,Math.max(2,doc.sections?.at(-1)?.end ?? 0,doc.keyframes.at(-1)!.frame+1),maxSketchFrames);
         if (length!==doc.frames) commit({...doc,frames:length});
       })}</label>
       <label>本帧背景<input type="color" value={frame.background} onChange={e=>changeFrame({background:e.target.value})} /></label>
@@ -382,21 +434,41 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
       <div className="sketch-toolbar">
         <h4>关键帧</h4>
         <div className="sketch-tools">
-          <button type="button" className="app-button" disabled={nextFrame>=doc.frames||doc.keyframes.length>=24||!!work} onClick={duplicate}>复制为下一帧</button>
-          <button type="button" className="app-button" disabled={frame.frame===0||!!work}
-            onClick={()=>{commit({...doc,keyframes:doc.keyframes.filter(item=>item.id!==frame.id)});chooseFrame(doc.keyframes[0]!.id);}}>删除本帧</button>
+          <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={duplicate}>{section&&nextFrame>section.end?"复制并延长片段":"复制为下一帧"}</button>
+          <button type="button" className="app-button" disabled={!storedFrame||frame.frame===0||!!work}
+            onClick={removeFrame}>删除本帧</button>
         </div>
       </div>
       <div className="sketch-frame-strip" role="group" aria-label="草图关键帧">
-        {doc.keyframes.map(item=><button type="button" key={item.id} aria-pressed={item.id===frame.id} onClick={()=>chooseFrame(item.id)}>
+        {doc.keyframes.map(item=><button type="button" key={item.id} aria-pressed={item.id===storedFrame?.id} onClick={()=>chooseFrame(item.frame)}>
           <span className="sketch-thumb"><SketchPicture frame={item} aspect={doc.aspect}/></span>
           {secondsLabel(item.frame,doc.fps)}
         </button>)}
       </div>
+      <div className="sketch-edit-timeline" aria-label="草图编辑时间轴">
+        <div className="sketch-tools">
+          <label>编辑位置（秒） <input type="number" aria-label="编辑位置（秒）" min={0} max={(doc.frames-1)/doc.fps} step="any"
+            key={position} defaultValue={Number((position/doc.fps).toFixed(3))} onBlur={event=>{
+              const at = event.currentTarget.valueAsNumber;
+              const next = Number.isFinite(at) ? clamp(Math.round(at*doc.fps),0,doc.frames-1) : position;
+              event.currentTarget.value = String(+(next/doc.fps).toFixed(3));
+              if (next !== position) chooseFrame(next);
+            }} onKeyDown={event=>{if(event.key==="Enter") event.currentTarget.blur();}} /></label>
+          <span>可编辑到 {secondsLabel(doc.frames,doc.fps)} · 成片到 {secondsLabel(renderFrames,doc.fps)}</span>
+        </div>
+        <div className="sketch-edit-ruler">
+          <input type="range" aria-label="草图编辑播放头" min={0} max={doc.frames-1} value={position}
+            onChange={event=>chooseFrame(event.currentTarget.valueAsNumber)}/>
+          <button type="button" className="app-button" aria-label="增加 5 秒编辑空间" title="只增加编辑空间，不增加成片时长" disabled={!canExtend||!!work} onClick={extendEdit}>&gt;&gt;</button>
+        </div>
+        {reserve ? <p className="cds-muted">空白帧 · 添加元素可在这里开始新片段。
+          {previousSection ? <button type="button" className="app-button" disabled={doc.keyframes.length>=24||!!work||occupied.has(position)} onClick={extendPreviousSection}>延续上一片段到这里</button> : null}
+        </p> : null}
+      </div>
       <div className="sketch-settings">
-        {frame.frame!==0 ? <label>关键帧时间（秒）{timeInput(frame.frame,n=>{
+        {storedFrame && frame.frame!==0 ? <label>关键帧时间（秒）{timeInput(frame.frame,n=>{
           if(n>0 && n<doc.frames && !occupied.has(n)) changeFrame({frame:n});
-        })}</label>:<span className="cds-muted">0 秒 · 起始帧</span>}
+        })}</label>:<span className="cds-muted">{secondsLabel(position,doc.fps)}{position===0?" · 起始帧":""}</span>}
         <label className="sketch-frame-note">本帧说明<input placeholder="这帧要表达什么？" value={frame.note} maxLength={500} onChange={e=>changeFrame({note:e.target.value})}/></label>
       </div>
     </div>

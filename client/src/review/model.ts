@@ -14,7 +14,7 @@ export type Batch = {
   responds_to: number[];
   full_timeline?: true;
 };
-export type Timeline = { fps: number; scenes: Scene[]; total: number };
+export type Timeline = { fps: number; scenes: Scene[]; total: number; editable?: number };
 export type Asset = {
   key: string;
   batchId: string;
@@ -31,6 +31,7 @@ export function parseTimeline(json: string): Timeline {
   try {
     const value = JSON.parse(json) as {
       fps?: number;
+      sketch_editable_frames?: number;
       scenes?: {
         id?: string;
         title?: string;
@@ -55,7 +56,8 @@ export function parseTimeline(json: string): Timeline {
       total += scene.dur;
       return scene;
     });
-    return { fps, scenes, total };
+    const editable = value.sketch_editable_frames;
+    return { fps, scenes, total, ...(Number.isInteger(editable) && editable! > total && editable! <= 14400 ? { editable } : {}) };
   } catch {
     return { fps: 30, scenes: [], total: 0 };
   }

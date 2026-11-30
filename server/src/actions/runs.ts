@@ -1,3 +1,4 @@
+import { sketchRenderFrames } from "../../../shared/sketch-playback";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
@@ -253,7 +254,7 @@ export const runActions = {
         const [row] = await db.insert(schema.runs).values({projectId:args.project_id, title:`草图输出 · ${request.title}`,
           taskPackJson:JSON.stringify({purpose:"sketch",check_scope:"run",checks:[],
             project:{id:args.project_id,goal:"按用户提交的草图版本制作预演"},
-            scenes:[{id:"sketch",title:request.title,dur:sketch.frames}],fps:sketch.fps}),
+            scenes:[{id:"sketch",title:request.title,dur:sketchRenderFrames(sketch)}],fps:sketch.fps,sketch_editable_frames:sketch.frames}),
           stepsJson:JSON.stringify(steps),updatedAt:now}).returning({id:schema.runs.id});
         if (!row) throw new Error("无法建立草图输出执行单");
         ctx.invalidateQueries();

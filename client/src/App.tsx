@@ -1,3 +1,4 @@
+import type { SketchTimelineOpen } from "../../shared/design-sketch";
 import { HumanTaskToast } from "./app/HumanTaskToast";
 import type { HumanTask, HumanTaskFocus } from "../../shared/human-tasks";
 import { type StudioTool } from "./review/ReviewWorkspace";
@@ -96,6 +97,7 @@ export function App() {
     scene_label: string;
     nonce: number;
   } | null>(null);
+  const [studioTimelineOpen, setStudioTimelineOpen] = useState<SketchTimelineOpen>();
   const [studioInitialFrame, setStudioInitialFrame] = useState<number | undefined>(undefined);
   // 记录“点导演台进总览”之前停留的模块：已经在总览页面时再点一次导演台，
   // 回到这个模块，而不是清空画面或显示空白；不是从logo进来的普通导航不会动它。
@@ -144,7 +146,7 @@ export function App() {
       setPlanFocus(null);
       setStudioProjectId(null);
       setReviewPrefill(null);
-      setStudioInitialFrame(undefined);
+      setStudioInitialFrame(undefined); setStudioTimelineOpen(undefined);
       setStudioTool(location.module === "runs" && location.execution !== "review" ? location.execution : null);
       setLastModuleBeforeOverview(null);
     };
@@ -191,14 +193,15 @@ export function App() {
   };
 
   const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "验证收据" };
-  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number) => {
+  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => {
     setStudioProjectId(projectId ?? null);
     setStudioRunId(runId);
     setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", nonce: Date.now() } : null);
+    setStudioTimelineOpen(tool === "sketch" ? timelineOpen : undefined);
     setStudioInitialFrame(tool === "sketch" ? initialFrame : undefined);
     setStudioTool(tool);
   };
-  const closeStudioTool = () => { setStudioTool(null); setStudioInitialFrame(undefined); if (executionSection !== "review") setExecutionSection("review"); };
+  const closeStudioTool = () => { setStudioTool(null); setStudioInitialFrame(undefined); setStudioTimelineOpen(undefined); if (executionSection !== "review") setExecutionSection("review"); };
   useEffect(() => {
     setStudioTool(module === "runs" && executionSection !== "review" ? executionSection : null);
   }, [module, executionSection]);
@@ -340,7 +343,7 @@ export function App() {
           <div className="studio-tool-content">
             {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
             {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<p role="status">正在打开{toolTitles[studioTool]}…</p>}>
-              <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} />
+              <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} timelineOpen={studioTimelineOpen} />
             </Suspense> : null}
             {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
             {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}

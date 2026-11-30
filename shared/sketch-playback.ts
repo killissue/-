@@ -12,11 +12,33 @@ function blendShape(from: SketchShape, to: SketchShape, progress:number): Sketch
     fill:mixColor(from.fill,to.fill,progress),stroke:mixColor(from.stroke,to.stroke,progress),opacity:mix(from.opacity,to.opacity,progress)};
 }
 
-/** Preserve every authored frame exactly. Between frames, hold draw order and interpolate matching shapes. */
+import { sketchBlankBackground } from "./sketch-duration.mjs";
+export { sketchBlankBackground, sketchRenderFrames } from "./sketch-duration.mjs";
+
+export function sketchSectionAt(doc: SketchDocument, frame: number) {
+  return doc.sections?.find(section => frame >= section.start && frame < section.end);
+}
+
+export function sketchEditSpace(doc: SketchDocument, frames: number): SketchDocument {
+  if (doc.sections) return { ...doc, frames };
+  const hasContent = doc.keyframes.length > 1 || doc.keyframes.some(frame =>
+    frame.shapes.length || frame.note || frame.lockBackground || frame.background.toLowerCase() !== sketchBlankBackground.toLowerCase());
+  if (!hasContent) return { ...doc, frames, sections: [], keyframes: doc.keyframes.slice(0, 1) };
+  const id = doc.keyframes[0]!.id;
+  return { ...doc, frames, sections: [{ id, start: 0, end: doc.frames }],
+    keyframes: doc.keyframes.map(frame => ({ ...frame, section_id: id })) };
+}
+
+/** 片段内保持最后一帧；片段间和尾部预留区不继承任何元素或插值。 */
 export function sketchFrameAt(doc:SketchDocument,time:number):SketchKeyframe {
-  const next=doc.keyframes.findIndex(frame=>frame.frame>time);
-  if(next<=0) return next<0 ? doc.keyframes.at(-1)! : doc.keyframes[0]!;
-  const from=doc.keyframes[next-1]!, to=doc.keyframes[next]!;
+  const section = sketchSectionAt(doc, time);
+  if (doc.sections && !section) return {
+    id: doc.keyframes[0]!.id, frame: Math.floor(time), background: sketchBlankBackground, lockBackground: false, note: "", shapes: [],
+  };
+  const keyframes = section ? doc.keyframes.filter(frame => frame.section_id === section.id) : doc.keyframes;
+  const next=keyframes.findIndex(frame=>frame.frame>time);
+  if(next<=0) return next<0 ? keyframes.at(-1)! : keyframes[0]!;
+  const from=keyframes[next-1]!, to=keyframes[next]!;
   if(time===from.frame) return from;
   const progress=(time-from.frame)/(to.frame-from.frame);
   const previous=new Set(from.shapes.map(shape=>shape.id));

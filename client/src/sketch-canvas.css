@@ -72,3 +72,9 @@
 @container (width < 860px) { .sketch-body { grid-template-columns:minmax(0,1fr) minmax(0,190px); } }
 @container (width < 600px) { .sketch-body { grid-template-columns:minmax(0,1fr); } }
 @media(pointer:coarse) { .sketch :is(button,.sketch-check) { min-block-size:44px; } .sketch-swatches button { inline-size:44px; } }
+
+.sketch-edit-timeline { display:grid; gap:.45rem; min-width:0; margin-block:.65rem; }
+.sketch-edit-ruler { display:flex; align-items:center; gap:.55rem; min-width:0; }
+.sketch-edit-ruler input[type="range"] { flex:1; min-width:0; }
+.sketch-edit-timeline input[type="number"] { inline-size:6rem; }
+.sketch-edit-timeline p .app-button { margin-inline-start:.5rem; }
