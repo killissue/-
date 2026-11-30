@@ -2,7 +2,7 @@
   color-scheme: light dark;
   /* Porcelain Lab V15: warm ceramic, celadon glaze, and cobalt in low light. */
   --bg-light: #e9e6df;
-
+  --surface-light: #f8f6ef;
   --surface2-light: #edece3;
   --text-light: #282f2a;
   --dim-light: #536158;
@@ -408,8 +408,12 @@ body {
   border-color: var(--ceramic-edge);
   background: var(--ceramic-glaze);
 }
+/* 主按钮（is-primary，全站约25处复用，含“立即备份”）：静止状态不再和下面的悬停规则
+   用同一个 --ceramic-glaze，改用普通按钮静止态的 --ceramic-raised（微凸起陶瓷感），
+   这样才会出现“静止凸起→悬停才发光”的变化，不会让按钮一直看起来像被悬停。悬停时
+   仍由上面 .app-button:hover:not(:disabled) 规则（优先级更高）接管换成 --ceramic-glaze。 */
 .app-button.is-primary {
-  background: var(--ceramic-glaze);
+  background: var(--ceramic-raised);
   color: var(--accent);
   border-color: var(--ceramic-edge);
   font-weight: 600;
