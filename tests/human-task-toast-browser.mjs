@@ -73,12 +73,18 @@ try {
     const [, card, mark] = await Promise.all([icon.locator("svg > circle").waitFor(), toast.boundingBox(), icon.boundingBox()]);
     assert.ok(mark.x + mark.width < (await toast.locator(".human-toast-open").boundingBox()).x);
     assert.ok(Math.abs((mark.y + mark.height / 2) - (card.y + card.height / 2)) <= 1, "感叹号应相对整个提示框上下居中");
-    assert.equal(mark.width, mark.height);
-    assert.equal(await icon.evaluate(el => getComputedStyle(el).borderTopLeftRadius), "50%");
-    const glyph = await icon.locator("svg").boundingBox();
-    assert.ok(glyph.width < mark.width && glyph.height < mark.height);
-    assert.ok(Math.abs((glyph.x + glyph.width / 2) - (mark.x + mark.width / 2)) <= 1);
-    assert.ok(Math.abs((glyph.y + glyph.height / 2) - (mark.y + mark.height / 2)) <= 1);
+    const shape = await toast.evaluate(card => {
+      const { left, top, height } = card.getBoundingClientRect();
+      const hits = (x, y) => card.contains(document.elementFromPoint(left + x, top + y));
+      return {
+        center: hits(2, height / 2),
+        // At a quarter-height a true semicircle is inset by about 6.7% of the card height.
+        quarters: [height / 4, 3 * height / 4].map(y => [hits(height * .03, y), hits(height * .12, y)]),
+        corners: [hits(8, 8), hits(8, height - 8)],
+        iconBorder: getComputedStyle(card.querySelector(".human-toast-icon")).borderLeftWidth,
+      };
+    });
+    assert.deepEqual(shape, { center: true, quarters: [[false, true], [false, true]], corners: [false, false], iconBorder: "0px" });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   };
   await checkRight();
@@ -147,7 +153,7 @@ try {
   await dialog.getByRole("button", { name: "意图控制", exact: true, pressed: true }).waitFor();
   await dialog.getByRole("button", { name: /封面层次/ }).waitFor();
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ passed: true, fixture, checked: ["SSE", "旧事项不回放", "同一状态不重复", "多条排队", "悬停暂停", "自动消失", "右侧与无横向滚动", "左侧圆形外环包住感叹号且垂直居中", "390px / 减弱动态", "手动关闭不修改数据库", "小目标直达", "批次直达", "批注区直达", "模态窗口期间排队", "意图审批直达"] }));
+  console.log(JSON.stringify({ passed: true, fixture, checked: ["SSE", "旧事项不回放", "同一状态不重复", "多条排队", "悬停暂停", "自动消失", "右侧与无横向滚动", "弹窗左边沿为连续半圆，感叹号居中且无小圈", "390px / 减弱动态", "手动关闭不修改数据库", "小目标直达", "批次直达", "批注区直达", "模态窗口期间排队", "意图审批直达"] }));
   passed = true;
 } finally {
   if (!passed && page) await page.screenshot({ path: resolve(fixture, "failure.png") }).catch(() => {});
