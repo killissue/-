@@ -31,13 +31,13 @@
   place-self: center;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  color: var(--handoff-mark);
+  width: 38px;
+  height: 38px;
+  color: color-mix(in srgb, var(--handoff-mark) 90%, white);
 }
 .human-toast-icon svg {
-  width: 27px;
-  height: 27px;
+  width: 38px;
+  height: 38px;
 }
 .human-toast-open {
   display: grid;
