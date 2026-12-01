@@ -49,6 +49,7 @@ node scripts/director.mjs resources --query "素材或工具"
 | 经验怎样检索、何时进入任务包 | [经验资源库检索](docs/经验资源库检索.md) |
 | 资源检索和复用 | [本地资料库](library/00-资料包说明.md) · [OpenMotion 资源](docs/OpenMotion资源接入.md) |
 | 本机 3D 和诊断 | [67js 接入](docs/67js接入.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
+| 调度参考、检索迁移、接通和源码同步 | [调度检索和能力接通](docs/调度检索和能力接通.md) |
 | 历史研究、初次迁移和清理状态 | [架构参考库](handover/architecture/INDEX.md) · [原始交接](handover/00-交接说明.md) · [旧工程收敛记录](docs/项目收敛与清理.md) |
 
 ## 本机维护与恢复

@@ -80,6 +80,24 @@ export function SettingsModule({
     },
     onError: (e) => setError(String(e)),
   });
+  const syncPackage = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/source-sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      if (!response.ok) throw new Error((await response.json()).error || "同步包导出失败");
+      const filename = response.headers.get("Content-Disposition")?.match(/filename="(director-source-[a-f0-9]{12}\.zip)"/)?.[1];
+      if (!filename) throw new Error("同步包文件名无效");
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+    onSuccess: () => { setError(""); setNotice("已开始下载源码同步包。"); },
+    onError: e => { setNotice(""); setError(e.message); },
+  });
   const reset = useMutation({
     mutationFn: () => api.resetPreferences({}),
     onSuccess: (result) => {
@@ -309,6 +327,10 @@ export function SettingsModule({
               </button>
             ) : null}
           </div>
+          <button type="button" className="app-button" disabled={syncPackage.isPending} onClick={() => syncPackage.mutate()}>
+            {syncPackage.isPending ? "正在打包…" : "导出同步包"}
+          </button>
+          <p className="settings-note">同步包只取当前 Git 提交中的源码及内置结构，不含未提交改动、项目数据、素材和成片。</p>
           <p className="settings-note">
             导出、恢复和运行记录可在设置下的数据管理与日志子页操作。
           </p>

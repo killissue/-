@@ -12,6 +12,7 @@
 
 - 所有业务写入走动作接口，`data/app.db` 是真源。`actions --name <动作名>` 查输入输出，`call <动作名> --args-file <路径>` 提交复杂参数。
 - `planRunSteps` 拆小目标；开始、换工具、完成、等待、失败都用 `updateRunStep` 回写，完成时附结果和证据。执行命令可用 `node scripts/execute-goal.mjs <规格文件>`。
+- 规划时只有已知任务类型、本机执行环境、计时口径和候选版本，才按需查 `recommendRunTools`；只参考足量实测。未知条件、没有数据或服务异常时照原流程，不能为了查评价扩大上下文或阻塞。
 - 任务包在建单时冻结；规划变化看漂移比较，外部文件和进程另行检查。
 
 ## 开工前读任务包
@@ -34,7 +35,7 @@
 ## 判断标准与审查
 
 - 底线不能推翻，「不编造事实和数字」也是底线。惯性标准（AI 痕迹）默认要避免，确有理由保留时用 `recordStandardOverride` 写明理由。
-- 双池用 `activateRunPool`、`recordRunPoolResult`；无批次只报预测风险，有批次按产物和定位记录。
+- 双池用 `activateRunPool`、`recordRunPoolResult`；无批次只报预测风险，有批次按产物和定位记录。已有产物但不指定批次会先提示，显式 `planning_only: true` 才继续只做预测。
 - 失败、同类问题再次出现、用户标优秀或要求归因时 `openReviewCase` 立案；执行层没排除前不能判单元缺陷；`resolveReviewCase` 只在用户决定后调用。规则见 [审查池归因机制](docs/审查池系统归因与能力进化机制.md)。
 
 ## 设计系统与单元

@@ -1,3 +1,4 @@
+import { exportSourceSync } from "./source-sync";
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { resolve, relative, isAbsolute, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,6 +145,11 @@ const server = Bun.serve({
         if (url.pathname === "/actions" || url.pathname === "/api/actions") {
           const body = z.object({ action: z.string().min(1), args: z.unknown().optional() }).parse(await request.json());
           return json({ ok: true, ...await app.call(body.action, body.args ?? {}) });
+        }
+        if (url.pathname === "/api/source-sync") {
+          const { archive, filename } = await exportSourceSync(root);
+          return new Response(new Uint8Array(archive), { headers: { ...securityHeaders, "Cache-Control": "no-store",
+            "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${filename}"` } });
         }
         if (url.pathname === "/api/backup") return json({ ok: true, ...app.backup() });
         return json({ ok: false, error: "接口不存在" }, 404);

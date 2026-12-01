@@ -130,7 +130,7 @@ test("design pools recall task-specific elements and bind findings to one run ba
     const call = (name: string, args: unknown) => app.call(name, args);
     const { id: project_id } = (await call("createProject", { name: "双池验收", goal: "验证设计", script: "" })).data as { id: number };
     const { id: run_id } = (await call("createRun", { project_id })).data as { id: number };
-    await call("planRunSteps", { run_id, steps: [{ key: "idea", title: "设计" }, { key: "risk", title: "前置审查" }, { key: "review", title: "批次审查" }] });
+    await call("planRunSteps", { run_id, steps: [{ key: "idea", title: "设计" }, { key: "risk", title: "前置审查" }, { key: "review", title: "批次审查" }, { key: "predict", title: "只做预测" }] });
     const idea = { run_id, key: "idea", pool: "imagination", task: "注意力与光标提示", prompt_budget_chars: 200 };
     await expect(call("activateRunPool", idea)).rejects.toThrow("领取");
     await call("claimRun", { id: run_id, claimed_by: "test" });
@@ -167,6 +167,8 @@ test("design pools recall task-specific elements and bind findings to one run ba
     const { batch_id } = (await call("addRunBatch", { run_id, outputs: [{ label: "样片", ref }] })).data as { batch_id: string };
     await update("review", "running");
     const review = { run_id, key: "review", pool: "review", task: "检查提示文字" };
+    await expect(call("activateRunPool", review)).rejects.toThrow(batch_id);
+    await expect(call("activateRunPool", { ...review, planning_only: true, batch_id })).rejects.toThrow("仅预测");
     await expect(call("activateRunPool", { ...review, batch_id: "unknown" })).rejects.toThrow("批次不存在");
     await call("activateRunPool", { ...review, batch_id });
     const evidence = { ref, location: "第 30 帧", observation: "完整文字只显示 10 帧" };
@@ -176,9 +178,13 @@ test("design pools recall task-specific elements and bind findings to one run ba
     await expect(submit("deliverables/other.webm")).rejects.toThrow("属于本次绑定");
     await submit(ref);
     await update("review", "completed");
+    await update("predict", "running");
+    const onlyPredict = await call("activateRunPool", { ...review, key: "predict", planning_only: true });
+    expect((onlyPredict.data as { activation: RunPool["activation"] }).activation.batch).toBeUndefined();
+    expect((await call("activateRunPool", { ...review, key: "predict", planning_only: true })).data).toEqual(onlyPredict.data);
     const { runs } = (await call("listRuns", { run_id })).data as { runs: { steps: RunStep[] }[] };
-    expect(runs[0]!.steps.map(step => step.design_pool?.result?.pool)).toEqual(["imagination", "review", "review"]);
+    expect(runs[0]!.steps.map(step => step.design_pool?.result?.pool)).toEqual(["imagination", "review", "review", undefined]);
     const { design_pools } = (await call("getRunBrief", { run_id })).data as { design_pools: { basis: string; reported: boolean }[] };
-    expect(design_pools.map(item => [item.basis, item.reported])).toEqual([["planning", true], ["batch", true]]);
+    expect(design_pools.map(item => [item.basis, item.reported])).toEqual([["batch", true], ["planning", false]]);
   } finally { app.raw.close(); }
 });

@@ -191,6 +191,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   deleteReceipt: { module: "receipt", action: "删除时刻验证收据" },
   listProjectAddresses: { module: "scene", action: "查询项目地址" },
   listCapabilities: { module: "capability", action: "查询能力" },
+  recommendRunTools: { module: "capability", action: "查询工具历史参考" },
   getRunStepCapabilities: { module: "capability", action: "查询小目标能力" },
   recordRunStepCapability: { module: "run", action: "登记小目标能力" },
   getCapabilityUsage: { module: "capability", action: "查询能力使用统计" },

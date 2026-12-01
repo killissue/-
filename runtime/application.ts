@@ -14,7 +14,7 @@ import { materialColorIntegration } from "../shared/local-capabilities";
 // 新增只读动作时加入此表；tests/runtime-read-bypass.test.ts 检查表内名字都是真实动作。
 export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "getDesignScriptComparison", "getDesignSpace", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts",
-  "getLciDiagnostics", "getProjectTextReview", "getReviewInbox", "listHumanTasks", "getPreferences", "getLibraryFavorites", "getDesignResourceUsage", "getIndex", "getRunStepCapabilities", "getCapabilityUsage",
+  "getLciDiagnostics", "recommendRunTools", "getProjectTextReview", "getReviewInbox", "listHumanTasks", "getPreferences", "getLibraryFavorites", "getDesignResourceUsage", "getIndex", "getRunStepCapabilities", "getCapabilityUsage",
   "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
   "listScenes", "listRecipes3d", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
   "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",

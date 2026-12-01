@@ -366,24 +366,31 @@ export const runActions = {
   }),
 
   activateRunPool: defineAction({
-    description: "为正在执行的小目标按任务和冻结场景召回想象池或审查池，将命中依据、预算和批次快照写入执行进度。审查未指定批次时只能提交预测风险。",
+    description: "为正在执行的小目标按任务和冻结场景召回想象池或审查池，将命中依据、预算和批次快照写入执行进度。审查未指定批次时只能提交预测风险；已有产物时提示显式选批次。",
     request: z.object({
       run_id: z.number().int().positive(), key: stepPlanSchema.shape.key,
       ...poolActivationSchema.pick({ pool: true, task: true, scene_id: true }).shape,
+      planning_only: z.boolean().optional(),
       batch_id: z.string().trim().min(1).max(160).optional(),
       prompt_budget_chars: poolActivationSchema.shape.prompt_budget_chars.default(700),
     }),
     response: z.object({ activation: poolActivationSchema }),
     async handler(ctx, args) {
-      const { run_id, key, pool, task, scene_id, batch_id, prompt_budget_chars } = args;
+      const { run_id, key, pool, task, scene_id, batch_id, planning_only, prompt_budget_chars } = args;
       return audited(ctx, { module: "run", action: "激活设计双池", targetType: "run", targetId: run_id }, async () => {
         const { run, steps, step } = await activePoolGoal(ctx, run_id, key);
         if (pool === "imagination" && batch_id) throw new Error("想象池不能绑定审查批次");
+        const batches = pool === "review" ? parseRunBatches(run.batchesJson) : [];
+        const latest = batches.filter(item => item.outputs.length > 0).at(-1);
+        if (planning_only && (pool !== "review" || batch_id)) throw new Error("仅预测只能用于不绑定批次的审查");
         const prior = step.design_pool?.activation;
         if (prior) {
           if (prior.pool === pool && prior.task === task && prior.scene_id === scene_id &&
               prior.batch?.id === batch_id && prior.prompt_budget_chars === prompt_budget_chars) return { activation: prior };
           throw new Error("本目标已有一次激活记录，请使用新目标开展另一轮");
+        }
+        if (pool === "review" && !batch_id && latest && !planning_only) {
+          throw new Error(`已有审查产物（最新批次：${latest.id}）。请用 batch_id 指定要审的批次；只做预测请传 planning_only: true。本轮尚未激活。`);
         }
         const pack = asRecord(JSON.parse(run.taskPackJson));
         const scenes = (Array.isArray(pack?.scenes) ? pack.scenes : []).flatMap(scene => {
@@ -393,7 +400,7 @@ export const runActions = {
         if (scene_id && !scenes.length) throw new Error("冻结计划中没有该场景");
         const context = [step.title, ...scenes.flatMap(scene =>
           [scene.title, scene.why, scene.style, scene.camera, scene.motion, scene.sound].filter((value): value is string => typeof value === "string"))];
-        const batch = batch_id ? parseRunBatches(run.batchesJson).find(item => item.id === batch_id) : undefined;
+        const batch = batch_id ? batches.find(item => item.id === batch_id) : undefined;
         if (batch_id && !batch?.outputs.length) throw new Error("审查批次不存在或没有已登记的产物");
         const now = new Date();
         const activation = activateDesignPool({ pool, task, scene_id, at: now.toISOString(), prompt_budget_chars,

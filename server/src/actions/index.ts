@@ -1,3 +1,4 @@
+import { schedulingAdviceActions } from "./scheduling-advice";
 // 导演台动作入口：合并所有动作组，做运行时重名检查，施加参数拒绝日志包装。
 import { type ActionDefinition, type ActionsModule } from "../../../runtime/actions";
 import { lciActions } from "../lci";
@@ -44,7 +45,7 @@ const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs
 
 // 分组清单：用于重名检查和 tests/action-contract.test.ts 的一致性检查（分组动作数之和必须等于 Actions 动作数）。
 export const actionGroups: Record<string, ActionsModule> = {
-  lci: lciActions,
+  lci: { ...lciActions, ...schedulingAdviceActions },
   design: designActions,
   textReview: textReviewActions,
   collection: collectionActions,
@@ -183,6 +184,7 @@ const actionsImpl = {
   ...workflowCapabilityActions,
   ...humanTaskActions,
   ...libraryFavoriteActions,
+  ...schedulingAdviceActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。
