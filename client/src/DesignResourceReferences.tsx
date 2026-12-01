@@ -22,10 +22,11 @@ export function DesignResourceReferences({ resources }: { resources: AnnotationD
   </section>;
 }
 
-export function DesignResourcePicker({ resources, onChange, label = "引用设计资源" }: {
+export function DesignResourcePicker({ resources, onChange, maximum, label = "引用设计资源" }: {
   resources: AnnotationDesignResource[];
   onChange: (resources: AnnotationDesignResource[]) => void;
   label?: string;
+  maximum?: number;
 }) {
   const field = useId();
   const [open, setOpen] = useState(false);
@@ -38,6 +39,7 @@ export function DesignResourcePicker({ resources, onChange, label = "引用设�
   const results = favoriteFirst(findOpenMotionResources(catalog.data?.resources ?? [], query), item => favorites.resources.has(item.id),
     (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));
   const selected = new Set(resources.map(resource => resource.id));
+  const atLimit = maximum !== undefined && selected.size >= maximum;
   const remove = (id: string) => onChange(resources.filter(resource => resource.id !== id));
 
   return <details className="annotation-resource-picker" onToggle={event => setOpen(event.currentTarget.open)}>
@@ -58,6 +60,7 @@ export function DesignResourcePicker({ resources, onChange, label = "引用设�
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
           }} />
       </search>
+      {atLimit ? <p>最多绑定 {maximum} 项设计资源。</p> : null}
       {catalog.isError ? <p role="alert">
         无法读取资料目录。 <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button>
       </p> : catalog.isPending ? <p role="status">正在读取设计资源…</p> : <>
@@ -67,7 +70,7 @@ export function DesignResourcePicker({ resources, onChange, label = "引用设�
         {results.length ? <ul className="annotation-resource-options">
           {results.slice(0, limit).map(resource => <li key={resource.id}>
             <label>
-              <input type="checkbox" name="design_resource_ids" value={resource.id} checked={selected.has(resource.id)}
+              <input type="checkbox" name="design_resource_ids" value={resource.id} checked={selected.has(resource.id)} disabled={atLimit&&!selected.has(resource.id)}
                 onChange={event => event.target.checked
                   ? onChange([...resources, { id: resource.id, title: resource.title }])
                   : remove(resource.id)} />

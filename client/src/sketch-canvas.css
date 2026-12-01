@@ -78,3 +78,7 @@
 .sketch-edit-ruler input[type="range"] { flex:1; min-width:0; }
 .sketch-edit-timeline input[type="number"] { inline-size:6rem; }
 .sketch-edit-timeline p .app-button { margin-inline-start:.5rem; }
+.sketch-marquee { fill: color-mix(in srgb, #4faeff 18%, transparent); stroke: #87cdff; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.sketch-multi-outline { fill: none; stroke: #87cdff; stroke-width: 2; }
+.sketch-stage[data-box-mode] .sketch-picture, .sketch-stage[data-box-mode] [data-shape] { cursor: crosshair; }
+.sketch-bindings { display: grid; gap: .4rem; min-width: 0; }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { annotationDesignResourcesSchema } from "./annotation-resources";
 
 const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const percent = z.number().min(0).max(100);
@@ -18,6 +19,10 @@ export const sketchShapeSchema = z.object({
   border: z.boolean(), shadow: z.boolean(), opacity: percent,
   text: z.string().max(150), note: z.string().max(500),
   pose: sketchPoseSchema.optional(),
+  references: z.object({
+    resources: annotationDesignResourcesSchema.max(8).refine(items => new Set(items.map(item => item.id)).size === items.length),
+    skills: z.array(z.string().trim().min(1).max(256)).max(8).refine(items => new Set(items).size === items.length),
+  }).optional(),
   locks: z.object({ position: z.boolean(), color: z.boolean(), order: z.boolean() }),
 }).refine(shape => shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效");

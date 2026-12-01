@@ -5,11 +5,12 @@ import {CollectionForm} from "./CollectionForm";
 import {SketchPicture} from "./SketchPicture";
 import {CollectionMotion} from "./MotionReference";
 import type { CollectionView } from "../../shared/collection";
+import { sketchCollectionDrag } from "../../shared/sketch-selection";
 
-type ShapeCollection=Extract<CollectionView,{kind:"shapes"}>;
-const labels={video:"视频",image:"静帧",shapes:"图形组"};
+export type ShapeCollection=Extract<CollectionView,{kind:"shapes"}>;
+const labels={video:"视频",image:"静帧",shapes:"画布元素"};
 
-function CollectionCard({item,insert,space}: {item:CollectionView;insert?:(item:ShapeCollection)=>void;space:number}) {
+function CollectionCard({item,insert,drag,space}: {item:CollectionView;insert?:(item:ShapeCollection)=>void;drag?:(item:ShapeCollection|null)=>void;space:number}) {
   const [expanded,setExpanded]=useState(false);
   const [armed,setArmed]=useState(false);
   const [editing,setEditing]=useState(false);
@@ -33,7 +34,13 @@ function CollectionCard({item,insert,space}: {item:CollectionView;insert?:(item:
         {item.tags.length?<ul className="collection-tags" aria-label="收藏标签">{item.tags.map(tag=><li key={tag}>{tag}</li>)}</ul>:null}
         {item.note?<p className="collection-note">{item.note}</p>:null}
         {insert&&item.kind==="shapes" ? <div className="collection-actions"><button type="button" className="app-button is-primary"
-          disabled={item.design.shapes.length>space} onClick={()=>insert(item)}>插入本帧</button>
+          disabled={item.design.shapes.length>space} onClick={()=>insert(item)}
+          draggable={!!drag && item.design.shapes.length<=space} onDragStart={event=>{
+            if(!drag || item.design.shapes.length>space){event.preventDefault();return;}
+            event.dataTransfer.effectAllowed="copy";
+            event.dataTransfer.setData(sketchCollectionDrag,item.id);
+            drag(item);
+          }} onDragEnd={()=>drag?.(null)} title="也可拖到画布指定位置">插入本帧</button>
           {item.design.shapes.length>space?<span>此帧最多再放 {space} 个元素</span>:null}</div> : !insert ? <>
           <div className="collection-actions">
             {src&&item.available?<a href={src} className="app-button" download={`${item.title}.${item.kind!=="shapes" ? item.media.file.split(".").at(-1) : ""}`}>下载</a>:null}
@@ -52,7 +59,7 @@ function CollectionCard({item,insert,space}: {item:CollectionView;insert?:(item:
   </li>;
 }
 
-export default function CollectionLibrary({insert,space=36}: {insert?:(item:ShapeCollection)=>void;space?:number}) {
+export default function CollectionLibrary({insert,drag,space=36}: {insert?:(item:ShapeCollection)=>void;drag?:(item:ShapeCollection|null)=>void;space?:number}) {
   const [query,setQuery]=useState("");
   const [kind,setKind]=useState<keyof typeof labels|"">("");
   const [page,setPage]=useState(0);
@@ -76,6 +83,7 @@ export default function CollectionLibrary({insert,space=36}: {insert?:(item:Shap
         <button type="button" className="app-button" disabled={(page+1)*size>=total} onClick={()=>setPage(page+1)}>下一页</button>
       </nav>:null}
     </div>
-    <ul className="collection-list">{response.data?.items.map(item=><CollectionCard key={item.id} item={item} insert={insert} space={space}/>)}</ul>
+    {!insert?<p className="collection-source">这里是收录的作品：视频、静帧和画布元素。设计资料或 Skill 的星标在各自的列表查看。</p>:null}
+    <ul className="collection-list">{response.data?.items.map(item=><CollectionCard key={item.id} item={item} insert={insert} drag={drag} space={space}/>)}</ul>
   </section>;
 }

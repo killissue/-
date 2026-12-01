@@ -5,6 +5,8 @@ type Props = {
   frame: SketchKeyframe;
   aspect: SketchDocument["aspect"];
   selected?: string;
+  selectedIds?: readonly string[];
+  marquee?: {x:number;y:number;w:number;h:number} | null;
   canvasRef?: Ref<SVGSVGElement>;
   select?: (event: PointerEvent<SVGGElement>, shape: SketchShape) => void;
   resize?: (event: PointerEvent<SVGRectElement>, shape: SketchShape) => void;
@@ -12,11 +14,11 @@ type Props = {
   keyShape?: (event: KeyboardEvent<SVGGElement>, shape: SketchShape) => void;
   move?: (event: PointerEvent<SVGSVGElement>) => void;
   finish?: (event: PointerEvent<SVGSVGElement>, cancelled: boolean) => void;
-  clear?: () => void;
+  clear?: (event:PointerEvent<SVGRectElement>) => void;
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
 };
 
-export function SketchPicture({ frame, aspect, selected, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
+export function SketchPicture({ frame, aspect, selected, selectedIds, marquee, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
   characterSource = pose => sketchPoseFiles[pose] }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
@@ -34,7 +36,7 @@ export function SketchPicture({ frame, aspect, selected, canvasRef, select, resi
     <rect width={1000} height={height} fill={frame.background} onPointerDown={clear} />
     {frame.shapes.map(shape => {
       const { x,y,w,h } = {x:shape.x*10,y:shape.y*scale,w:shape.w*10,h:shape.h*scale};
-      const active = shape.id === selected;
+      const active = shape.id === selected || !!selectedIds?.includes(shape.id);
       const color = { fill:shape.fill, stroke:shape.border ? shape.stroke : "none", strokeWidth:2 };
       const bar = Math.max(3, Math.min(18,h*.18));
       const pose = shape.pose ?? "front";
@@ -65,10 +67,12 @@ export function SketchPicture({ frame, aspect, selected, canvasRef, select, resi
             </> : null}
           </g>
           {select && shape.note ? <circle cx={Math.max(8,w-10)} cy="11" r="7" className="sketch-pin"><title>{shape.note}</title></circle> : null}
+          {select && active && shape.id !== selected ? <rect className="sketch-multi-outline" width={w} height={h} rx="4" vectorEffect="non-scaling-stroke" pointerEvents="none" /> : null}
         </g>
       </g>;
     })}
     {selection ? <Selection shape={selection} height={height} resize={resize} rotate={rotate}/> : null}
+    {marquee ? <rect className="sketch-marquee" x={marquee.x*10} y={marquee.y*scale} width={marquee.w*10} height={marquee.h*scale} vectorEffect="non-scaling-stroke" pointerEvents="none" /> : null}
   </svg>;
 }
 

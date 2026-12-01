@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { CollectionView } from "../shared/collection";
+import { type SketchDocument, type SketchShape } from "../shared/design-sketch";
+import { placeSketchShapes, sketchBox, sketchIdsInBox } from "../shared/sketch-selection";
 
 test("collection copies survive project deletion and identical media share a single file", async () => {
   const root=resolve(import.meta.dir,".."), temp=resolve(tmpdir());
@@ -39,4 +41,43 @@ test("collection copies survive project deletion and identical media share a sin
   } finally {
     app.raw.close();
   }
+});
+
+test("canvas collection and frozen render request preserve each element's references independently", async () => {
+  const app=await createApplication(resolve(import.meta.dir,".."),mkdtempSync(resolve(tmpdir(),"director-shape-refs-")),false);
+  try {
+    const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;
+    const {id:project}=await call<{id:number}>("createProject",{name:"逐元素参考",goal:"验证收藏",script:""});
+    const base:SketchShape={id:"left",kind:"rect",name:"卡片",x:8,y:12,w:14,h:18,rotation:0,fill:"#ddeeff",stroke:"#000000",
+      border:true, shadow:false, opacity:100, text:"",note:"",locks:{position:false,color:false,order:false}};
+    const shapes:SketchShape[]=[
+      {...base,references:{resources:[{id:"public-sign-figure",title:"公共标志小人"}],skills:[]}},
+      {...base,id:"right",name:"人物",x:54,references:{resources:[],skills:["example-layout-skill"]}},
+    ];
+    const frame={id:"zero",frame:0,background:"#263B52",lockBackground:false,note:"",shapes};
+    const sketch:SketchDocument={title:"元素小样",anchor:null,aspect:"wide",fps:30,frames:60,keyframes:[frame]};
+    const {revision}=await call<{revision:number}>("applyDesignSpace",{project_id:project,expected_revision:0,
+      operation:{kind:"sketch",sketch_id:"shape-study",sketch}});
+    const {run_id,key}=await call<{run_id:number;key:string}>("queueSketchRender",{project_id:project,sketch_id:"shape-study",design_revision:revision});
+    const frozen=await call<{sketch:SketchDocument}>("getSketchRenderRequest",{run_id,key});
+    expect(frozen.sketch.keyframes[0]?.shapes).toEqual(shapes);
+    const {id}=await call<{id:string}>("collectSketchShapes",{project_id:project,title:"卡片和人物",tags:[],note:"",design:{
+      aspect:"wide",frame:0,sketch_id:"shape-study",shapes,
+    }});
+    const {json}=await call<{json:string}>("exportAll",{include_logs:false});
+    await call("deleteProject",{id:project});
+    async function stored() {
+      const result=await call<CollectionView>("getCollection",{id});
+      if(result.kind!=="shapes") throw Error("expected a canvas collection");
+      return result.design.shapes;
+    }
+    expect(await stored()).toEqual(shapes);
+    await call("importAll",{json});
+    expect(await stored()).toEqual(shapes);
+    const moved=placeSketchShapes(shapes,{x:96,y:95});
+    expect((moved[1]?.x??0)-(moved[0]?.x??0)).toBe(46);
+    expect(moved.map(shape=>shape.references)).toEqual(shapes.map(shape=>shape.references));
+    expect(sketchIdsInBox(shapes,sketchBox({x:5,y:10},{x:70,y:34}),"wide")).toEqual(["left","right"]);
+    expect(sketchIdsInBox(shapes,sketchBox({x:5,y:10},{x:30,y:34}),"wide")).toEqual(["left"]);
+  } finally { app.raw.close(); }
 });

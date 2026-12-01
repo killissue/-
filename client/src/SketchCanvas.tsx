@@ -1,24 +1,28 @@
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, type SketchTimelineOpen, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchFrameAt, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
+import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
 import { SketchPicture } from "./SketchPicture";
 import { CollectionForm } from "./CollectionForm";
+import type { ShapeCollection } from "./CollectionLibrary";
+import { DesignResourcePicker } from "./DesignResourceReferences";
+import { SkillPicker } from "./SkillPicker";
 import { api } from "./api";
 import "./sketch-canvas.css";
 
 const CollectionLibrary=lazy(()=>import("./CollectionLibrary"));
 const SketchPlayback=lazy(()=>import("./SketchPlayback"));
 
-function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:SketchKeyframe;selection:string;projectId:number;sketchId:string;doc:SketchDocument}) {
+function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:SketchKeyframe;selection:string[];projectId:number;sketchId:string;doc:SketchDocument}) {
   const [open,setOpen]=useState(false);
   const [picked,setPicked]=useState<string[]>([]);
   const selected=frame.shapes.filter(shape=>picked.includes(shape.id));
   return <details className="collection-disclosure" onToggle={event=>{
     const expanded=event.currentTarget.open;setOpen(expanded);
-    if(expanded)setPicked(selection?[selection]:[]);
+    if(expanded)setPicked(selection);
   }}>
     <summary>收藏画布元素</summary>
-    {open ? <CollectionForm initial={{title:frame.shapes.find(shape=>shape.id===selection)?.name||`图形组 · ${doc.title}`.slice(0,120),tags:[],note:""}}
+    {open ? <CollectionForm initial={{title:(selection.length===1&&frame.shapes.find(shape=>shape.id===selection[0])?.name)||`图形组 · ${doc.title}`.slice(0,120),tags:[],note:""}}
       disabled={!selected.length} save={fields=>api.collectSketchShapes({...fields,project_id:projectId,
         design:{aspect:doc.aspect,sketch_id:sketchId,frame:frame.frame,shapes:selected}})}>
       <fieldset className="collection-select-shapes"><legend>要收录的元素</legend>
@@ -90,7 +94,9 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     } catch { /* 编辑不依赖浏览器存储 */ }
     return 0;
   });
-  const [selection,setSelection] = useState("");
+  const [selection,setSelection] = useState<string[]>([]);
+  const [boxMode,setBoxMode] = useState(false);
+  const [marquee,setMarquee] = useState<ReturnType<typeof sketchBox>|null>(null);
   const [preview,setPreview] = useState<SketchShape|null>(null);
   const [work,setWork] = useState<"save"|"queue"|null>(null);
   const [message,setMessage] = useState("");
@@ -99,6 +105,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   const [playingPreview,setPlayingPreview]=useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Drag|null>(null);
+  const boxGesture = useRef<{pointer:number;start:SketchPoint;additive:boolean}|null>(null);
+  const draggedCollection = useRef<ShapeCollection|null>(null);
   const busy = useRef(false);
   const {doc}=history;
   const referenceSegment = doc.anchor?.kind === "segment" ? doc.anchor.segment_id : null;
@@ -110,7 +118,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   const reserve = !!doc.sections && !section;
   const canEditFrame = !!storedFrame || doc.keyframes.length < 24;
   const canExtend = doc.frames + doc.fps * sketchExtensionSeconds <= maxSketchFrames;
-  const shape = frame.shapes.find(item=>item.id===selection);
+  const selectedIds=frame.shapes.filter(item=>selection.includes(item.id)).map(item=>item.id);
+  const shape = selectedIds.length===1 ? frame.shapes.find(item=>item.id===selectedIds[0]) : undefined;
   const selectedShape = shape && preview?.id===shape.id ? preview : shape;
   const dirty = JSON.stringify(doc) !== JSON.stringify(base) && (doc !== initial || initial !== saved);
   const conflict = JSON.stringify(saved) !== JSON.stringify(base);
@@ -126,12 +135,13 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   },[cache,position]);
 
   function commit(next:SketchDocument) {
-    if (busy.current) return;
+    if (busy.current || conflict) return;
     setHistory(previous=>({doc:next,undo:[...previous.undo.slice(-39),previous.doc],redo:[]}));
     setMessage("");
   }
   function changeFrame(fields:Partial<SketchKeyframe>) {
-    if (!canEditFrame) { setError("每张草图最多 24 张关键帧。"); return; }
+    if (busy.current || conflict) return false;
+    if (!canEditFrame) { setError("每张草图最多 24 张关键帧。"); return false; }
     const at = fields.frame ?? position;
     let sections = doc.sections;
     let sectionId = section?.id;
@@ -144,16 +154,17 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
         const start = Math.min(at,...neighbors.map(item => item.frame));
         const end = Math.max(start+1, at, ...neighbors.map(item => item.frame), position === section.end ? 0 : section.end);
         const candidate = sections.map(item => item.id === section.id ? {...item,start,end} : item).sort((a,b)=>a.start-b.start);
-        if (candidate.some((item,i) => i>0 && item.start < candidate[i-1]!.end)) { setError("关键帧不能跨进另一个片段。"); return; }
+        if (candidate.some((item,i) => i>0 && item.start < candidate[i-1]!.end)) { setError("关键帧不能跨进另一个片段。"); return false; }
         sections = candidate;
       }
     }
     const edited = {...frame, ...fields, id:storedFrame?.id ?? frameId(), ...(sectionId ? {section_id:sectionId} : {})};
     const next = {...doc, ...(sections ? {sections} : {}), keyframes:[...doc.keyframes.filter(item => item.id !== storedFrame?.id), edited].sort((a,b)=>a.frame-b.frame)};
-    if (!sketchDocumentSchema.safeParse(next).success) { setError("该帧不能移到这个位置。"); return; }
+    if (!sketchDocumentSchema.safeParse(next).success) { setError("该帧不能保存，请检查元素数量、位置和绑定。"); return false; }
     setError("");
     commit(next);
     if (at !== position) setCursor(at);
+    return true;
   }
   const changeShape = (updated:SketchShape) => changeFrame({shapes:frame.shapes.map(item=>item.id===updated.id ? updated : item)});
   const patchShape = (fields:Partial<SketchShape>) => { if(shape) changeShape({...shape,...fields}); };
@@ -167,36 +178,73 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     });
     setMessage("");
   }
-  function chooseFrame(at:number) { setCursor(at);setSelection("");setPreview(null);setPlayingPreview(false); }
-  function add(kind:SketchShape["kind"]) {
+  function chooseFrame(at:number) { gesture.current=null;boxGesture.current=null;setCursor(at);setSelection([]);setMarquee(null);setPreview(null);setPlayingPreview(false); }
+  function insertShapes(shapes:SketchShape[],at?:SketchPoint) {
+    if (!canEditFrame || playingPreview || busy.current || conflict || frame.shapes.length+shapes.length>36) return false;
+    const copies=(at?placeSketchShapes(shapes,at):shapes).map(item=>({...item,id:frameId()}));
+    if (!changeFrame({shapes:[...frame.shapes,...copies]})) return false;
+    setSelection(copies.map(item=>item.id));
+    return true;
+  }
+  function insertCollection(item:ShapeCollection,at?:SketchPoint) {
+    if(insertShapes(item.design.shapes,at)) setMessage(`已插入 ${item.title} · ${item.design.shapes.length} 个元素`);
+  }
+  function add(kind:SketchShape["kind"],at?:SketchPoint) {
     const id=frameId(), figure=kind==="figure";
     const offset=Math.min(frame.shapes.length,8)*3;
     const size = kind==="text" || kind==="arrow" || kind==="line" ? {w:28,h:10} : {w:figure?24:19,h:figure?52:28};
-    changeFrame({shapes:[...frame.shapes,{id,kind,name:names[kind],x:12+offset,y:12+offset,...size,rotation:0,
+    insertShapes([{id,kind,name:names[kind],x:12+offset,y:12+offset,...size,rotation:0,
       fill:colors[frame.shapes.length%colors.length]!,stroke:"#101C2B",border:kind==="rect"||kind==="ellipse",
       shadow:kind!=="line",opacity:100,text:kind==="text"?"说明":"","note":"",
-      locks:{position:false,color:false,order:false},...(figure?{pose:"front" as const}:{})}]});
-    setSelection(id);
+      locks:{position:false,color:false,order:false},...(figure?{pose:"front" as const}:{})}],at);
   }
-  function point(event:PointerEvent) {
+  function point(event:{clientX:number;clientY:number}) {
     const screen = svg.current?.getScreenCTM();
     if (!screen) return null;
     const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(screen.inverse());
     return {x:point.x/10,y:point.y*100/sketchHeights[doc.aspect]};
   }
+  const boundedPoint = (at:SketchPoint) => ({x:clamp(at.x,0,100),y:clamp(at.y,0,100)});
+  function drop(event:DragEvent) {
+    const kind=sketchKindSchema.safeParse(event.dataTransfer.getData(sketchShapeDrag));
+    const item=draggedCollection.current;
+    const collected=item && event.dataTransfer.getData(sketchCollectionDrag)===item.id;
+    if(!kind.success&&!collected)return;
+    event.preventDefault();
+    const at=point(event);
+    if(!at||at.x<0||at.y<0||at.x>100||at.y>100)return;
+    if(kind.success)add(kind.data,at);
+    else if(collected)insertCollection(item,at);
+    draggedCollection.current=null;
+  }
+  function startBox(event:PointerEvent) {
+    if(!event.isPrimary||event.button!==0||busy.current)return;
+    const at=point(event);
+    if(!at)return;
+    event.preventDefault();event.stopPropagation();
+    boxGesture.current={pointer:event.pointerId,start:boundedPoint(at),additive:event.shiftKey};
+    svg.current?.setPointerCapture(event.pointerId);
+  }
+  function toggleSelection(id:string) {
+    setSelection(ids=>ids.includes(id)?ids.filter(item=>item!==id):[...ids,id]);
+  }
   function begin(event:PointerEvent, item:SketchShape, mode:Drag["mode"]) {
     if (!event.isPrimary || event.button!==0 || busy.current) return;
+    if (boxMode && mode==="move") { startBox(event);return; }
+    if (mode==="move" && event.shiftKey) { event.preventDefault();event.stopPropagation();toggleSelection(item.id);return; }
     const at=point(event);
     if (!at) return;
     event.preventDefault();event.stopPropagation();
     if (event.currentTarget instanceof SVGElement && event.currentTarget.tagName==="g") event.currentTarget.focus();
-    setSelection(item.id);
+    setSelection([item.id]);
     gesture.current={pointer:event.pointerId,shape:item,mode,x:at.x,y:at.y,next:item};
     svg.current?.setPointerCapture(event.pointerId);
   }
   function move(event:PointerEvent) {
     const drag=gesture.current;
     const at=point(event);
+    const box=boxGesture.current;
+    if (box?.pointer===event.pointerId&&at) { setMarquee(sketchBox(box.start,boundedPoint(at)));return; }
     if (!drag || drag.pointer!==event.pointerId || !at) return;
     const {shape,x,y,mode}=drag;
     const dx=at.x-x,dy=at.y-y;
@@ -219,6 +267,17 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     setPreview(drag.next);
   }
   function finish(event:PointerEvent,cancelled:boolean) {
+    const box=boxGesture.current;
+    if (box?.pointer===event.pointerId) {
+      boxGesture.current=null;setMarquee(null);
+      const at=cancelled?null:point(event);
+      if(at) {
+        const area=sketchBox(box.start,boundedPoint(at));
+        const ids=area.w>=0.5 && area.h>=0.5 ? sketchIdsInBox(frame.shapes,area,doc.aspect) : [];
+        setSelection(previous=>box.additive?[...new Set([...previous,...ids])]:ids);
+      }
+      return;
+    }
     const drag=gesture.current;
     if (!drag || drag.pointer!==event.pointerId) return;
     gesture.current=null;setPreview(null);
@@ -233,11 +292,11 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     const direction=delta[event.key];
     if (direction) {
       event.preventDefault();
-      setSelection(item.id);
+      setSelection([item.id]);
       const speed=event.shiftKey?5:1;
       changeShape(moveShape(item,item.x+speed*direction[0],item.y+speed*direction[1]));
       setMessage(`${item.name}已移动`);
-    } else if (event.key==="Enter" || event.key===" ") { event.preventDefault();setSelection(item.id); }
+    } else if (event.key==="Enter" || event.key===" ") { event.preventDefault();if(event.shiftKey)toggleSelection(item.id);else setSelection([item.id]); }
   }
   function shiftLayer(direction:number) {
     if (!shape) return;
@@ -341,9 +400,14 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     <div className="sketch-toolbar">
       <div className="sketch-tools" role="group" aria-label="添加元素">
         {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button"
-          disabled={!canEditFrame||frame.shapes.length>=36||!!work} onClick={()=>add(kind)}>{names[kind]}</button>)}
+          disabled={!canEditFrame||frame.shapes.length>=36||!!work||playingPreview||conflict} onClick={()=>add(kind)}
+          draggable={canEditFrame&&frame.shapes.length<36&&!work&&!playingPreview&&!conflict}
+          onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}
+          title="点击添加，也可拖入画布">{names[kind]}</button>)}
       </div>
       <div className="sketch-tools" role="group" aria-label="草图操作">
+        <button type="button" className="app-button" aria-pressed={boxMode} disabled={playingPreview}
+          onClick={()=>setBoxMode(value=>!value)} title="拖动框选，按 Shift 可追加到当前选择">框选</button>
         <button type="button" className="app-button" aria-pressed={playingPreview}
           onClick={()=>setPlayingPreview(open=>!open)}>预览动画</button>
         <button type="button" className="app-button" disabled={!history.undo.length||!!work} onClick={()=>historyStep("undo")}>撤销</button>
@@ -365,19 +429,25 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
       <label className="sketch-check"><input type="checkbox" checked={frame.lockBackground} onChange={e=>changeFrame({lockBackground:e.target.checked})} />保留背景色</label>
     </div>
     <div className="sketch-body">
-      <div className="sketch-stage" data-aspect={doc.aspect}>
+      <div className="sketch-stage" data-aspect={doc.aspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
+        if(!canEditFrame||playingPreview||work||conflict)return;
+        if(event.dataTransfer.types.includes(sketchShapeDrag)||event.dataTransfer.types.includes(sketchCollectionDrag)){
+          event.preventDefault();event.dataTransfer.dropEffect="copy";
+        }
+      }} onDrop={drop}>
         {playingPreview ? <Suspense fallback={<p role="status">正在加载动画预览…</p>}>
           <SketchPlayback key={doc.aspect} doc={doc} startFrame={frame.frame} />
-        </Suspense> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={selectedShape?.id} canvasRef={svg}
+        </Suspense> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} canvasRef={svg}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
           rotate={(event,item)=>begin(event,item,"rotate")}
-          keyShape={keyShape} move={move} finish={finish} clear={()=>setSelection("")} />}
+          keyShape={keyShape} move={move} finish={finish} clear={startBox} />}
       </div>
       <aside className="sketch-inspector" aria-label="元素与标注">
         {frame.shapes.length ? <div className="sketch-layer-list" aria-label="画布元素">
           {[...frame.shapes].reverse().map(item=><button key={item.id} type="button" className="app-button"
-            aria-pressed={item.id===selection} onClick={()=>setSelection(item.id)}>{item.name}</button>)}
-        </div> : <p className="cds-muted">从上方选一个图形放入画布。</p>}
+            aria-pressed={selectedIds.includes(item.id)} onClick={event=>event.shiftKey||boxMode?toggleSelection(item.id):setSelection([item.id])}>{item.name}</button>)}
+        </div> : <p className="cds-muted">点击或拖入上方的元素开始画草图。</p>}
+        {selectedIds.length>1?<p className="cds-muted">已选 {selectedIds.length} 个元素，可在下方收藏为一组。</p>:null}
         {shape ? <div className="sketch-fields">
           <label>元素名称<input key={shape.id+shape.name} defaultValue={shape.name} maxLength={80} onBlur={e=>{if(e.target.value.trim()&&e.target.value.trim()!==shape.name) patchShape({name:e.target.value.trim()});}} /></label>
           <div className="sketch-position">
@@ -405,6 +475,14 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
             <option value="front">正面站姿</option><option value="standing">侧面站姿</option><option value="walking">侧面行走</option>
           </select></label>:null}
           <label>元素标注<textarea value={shape.note} maxLength={500} rows={2} onChange={e=>patchShape({note:e.target.value})} /></label>
+          <div className="sketch-bindings" key={shape.id}>
+            <DesignResourcePicker resources={shape.references?.resources??[]} maximum={8} label="绑定设计资源"
+              onChange={resources=>patchShape({references:{resources,skills:shape.references?.skills??[]}})} />
+            <SkillPicker selected={shape.references?.skills??[]} maximum={8} label="绑定 Skill"
+              description="草图只是占位，绑定用于正式制作时参考，不会自动执行。"
+              onAdd={slug=>patchShape({references:{resources:shape.references?.resources??[],skills:[...shape.references?.skills??[],slug]}})}
+              onRemove={slug=>patchShape({references:{resources:shape.references?.resources??[],skills:(shape.references?.skills??[]).filter(item=>item!==slug)}})} />
+          </div>
           <fieldset className="sketch-locks"><legend>渲染时保留</legend>
             {(["position","color","order"] as const).map((key,index)=><label key={key} className="sketch-check">
               <input type="checkbox" checked={shape.locks[key]} onChange={e=>patchShape({locks:{...shape.locks,[key]:e.target.checked}})}/>{["位置和尺寸","颜色","叠放顺序"][index]}</label>)}
@@ -412,22 +490,17 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
           <div className="sketch-tools">
             <button type="button" className="app-button" disabled={frame.shapes.at(-1)?.id===shape.id} onClick={()=>shiftLayer(1)}>前移</button>
             <button type="button" className="app-button" disabled={frame.shapes[0]?.id===shape.id} onClick={()=>shiftLayer(-1)}>后移</button>
-            <button type="button" className="app-button" onClick={()=>{changeFrame({shapes:frame.shapes.filter(item=>item.id!==shape.id)});setSelection("");}}>删除元素</button>
+            <button type="button" className="app-button" onClick={()=>{changeFrame({shapes:frame.shapes.filter(item=>item.id!==shape.id)});setSelection([]);}}>删除元素</button>
           </div>
         </div>:null}
       </aside>
     </div>
-    {frame.shapes.length?<ShapeCollectionForm key={frame.id} frame={frame} selection={selection} projectId={projectId} sketchId={sketchId} doc={doc}/>:null}
+    {frame.shapes.length?<ShapeCollectionForm key={frame.id} frame={frame} selection={selectedIds} projectId={projectId} sketchId={sketchId} doc={doc}/>:null}
     <details className="collection-disclosure" onToggle={event=>setBrowseCollection(event.currentTarget.open)}>
       <summary>插入收藏的图形组</summary>
       {browseCollection?<Suspense fallback={<p role="status">正在打开收藏…</p>}>
-        <CollectionLibrary space={work?0:36-frame.shapes.length} insert={item=>{
-          if(busy.current||frame.shapes.length+item.design.shapes.length>36)return;
-          const copies=item.design.shapes.map(shape=>({...shape,id:frameId()}));
-          changeFrame({shapes:[...frame.shapes,...copies]});
-          setSelection(copies.at(-1)!.id);
-          setMessage(`已插入 ${item.title} · ${copies.length} 个元素`);
-        }}/>
+        <CollectionLibrary space={work||!canEditFrame||playingPreview||conflict?0:36-frame.shapes.length}
+          insert={item=>insertCollection(item)} drag={item=>{draggedCollection.current=item;}}/>
       </Suspense>:null}
     </details>
     <div className="sketch-keyframes">
