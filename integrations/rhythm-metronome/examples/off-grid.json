@@ -1,0 +1,21 @@
+{
+  "durationMs": 12000,
+  "fps": 60,
+  "toleranceMs": 85,
+  "tempos": [
+    {"id":"a","fromMs":0,"bpm":96,"division":2},
+    {"id":"b","fromMs":3750,"bpm":120,"division":2},
+    {"id":"c","fromMs":7750,"bpm":150,"division":2}
+  ],
+  "markers": [{"id":"jam","ms":6566.666666666667,"kind":"action"}],
+  "cues": [
+    {"id":"cut-a","ms":0,"snapTo":["downbeat"]},
+    {"id":"cut-b","ms":2460,"snapTo":["downbeat"]},
+    {"id":"cut-c","ms":3702,"snapTo":["downbeat"]},
+    {"id":"cut-d","ms":5713,"snapTo":["downbeat"]},
+    {"id":"cut-e","ms":7710,"snapTo":["downbeat"]},
+    {"id":"cut-f","ms":9392,"snapTo":["downbeat"]},
+    {"id":"cut-g","ms":10917,"snapTo":["downbeat"]},
+    {"id":"collision","ms":6566.666666666667,"type":"sync","anchorId":"marker:jam"}
+  ]
+}

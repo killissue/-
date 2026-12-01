@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>卡点台 · 导演台实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171915;color:#eae8db;font:15px/1.5 system-ui,"Noto Sans CJK SC",sans-serif}main{width:min(1050px,100%);margin:auto;padding:34px 24px 48px}header{border-bottom:1px solid #43483c;margin-bottom:20px;padding-bottom:14px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}.kicker{color:#b4c6a8;letter-spacing:.18em;font:12px monospace}h1{font-size:clamp(36px,7vw,64px);line-height:1.06;margin:8px 0 11px}p{margin:0;color:#bac2ae}button,select,input{font:inherit}button,select,label.file{color:#eaeadc;background:#272b22;border:1px solid #505847;border-radius:7px;padding:8px 12px;cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible,label.file:focus-within{outline:2px solid #e8bf80;outline-offset:3px}button.primary{color:#172018;background:#b9d5a9;border-color:#b9d5a9;font-weight:700}.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}.inputs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}.inputs label{color:#b9c1ad}.inputs input{background:#22271e;color:#eee;border:1px solid #505847;border-radius:5px;width:74px;padding:4px 6px}.inputs input[type=checkbox]{width:auto}input.hidefile{position:absolute;inline-size:1px;block-size:1px;opacity:0}.grid{border:1px solid #424a3d;border-radius:12px;padding:16px;background:#1f251c}.lane{display:grid;grid-template-columns:70px 1fr;gap:5px;align-items:center;min-height:33px}.lane span{color:#b5c1ac;font-size:12px}.rail{height:25px;position:relative;border-bottom:1px solid #434a3d;background:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#343b30 calc(12.5% - 1px) 12.5%);overflow:hidden}.mark{position:absolute;top:5px;width:2px;height:15px;background:#7fc6ae}.mark.downbeat{width:4px;background:#ecbd79}.mark.subdivision{height:7px;top:13px;opacity:.55}.mark.onset{background:#ad91d2}.mark.action,.mark.manual,.mark.cut{background:#dcdbb6}.mark.cue{background:#ef947a;width:4px}.mark.original{background:#889181;height:6px;top:15px}.grid .time{width:100%;accent-color:#b8d4ab;margin:8px 0 0}#clock{font:13px monospace;color:#becea9}.results{display:grid;gap:4px;margin-top:14px}.entry{display:grid;grid-template-columns:minmax(100px,1fr) minmax(105px,1.4fr) minmax(64px,.8fr);gap:6px;padding:8px 6px;border-top:1px solid #353c31}.entry small{color:#ecbd79}.note{font-size:12px;color:#aab39e;margin-top:10px}.error{color:#ffc0a8}.playing{color:#ecbd79}@media(max-width:500px){main{padding:20px 13px}.lane{grid-template-columns:58px 1fr}.grid{padding:11px}.entry{font-size:12px}button,select,label.file{padding:7px 9px}}
+</style>
+<main>
+<header><div><div class="kicker">DIRECTOR DESK · TIMING LAB / 01</div><h1>卡点台</h1><p>节奏可以吸附，口型和撞击不必让路。</p></div><span id="clock">0.00 s</span></header>
+<div class="row"><button id="play" class="primary">试听节拍</button><button id="stop">停止</button>
+<select id="example" aria-label="参考场景"><option value="free">自由 BPM</option><option value="live">变速音乐点</option><option value="marks">只用镜头与动作</option><option value="custom" hidden>导入配置</option></select>
+<label class="file">导入项目 JSON<input class="hidefile" id="project" type="file" accept=".json,application/json"></label>
+<label class="file">导入音乐分析 JSON<input class="hidefile" id="music" type="file" accept=".json,application/json"></label>
+</div>
+<div class="inputs"><label>速度 <input type="number" min="20" max="400" id="bpm" value="120"> BPM</label>
+<button id="tap" title="连点 4 次以上获取速度">敲拍定速</button><label>拍号 <select id="meter" aria-label="拍号"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select></label><label>细分 <select id="division" aria-label="细分"><option value="1">一拍</option><option value="2" selected>二等分</option><option value="3">三连音</option><option value="4">四等分</option></select></label><label>首拍 <input type="number" min="-2000" max="8000" id="phase" value="0"> ms</label>
+<label>窗口 <input type="number" min="0" max="500" id="tol" value="90"> ms</label>
+<label><input type="checkbox" id="sub">试听细分</label></div>
+<section class="grid" aria-label="节拍与音效时间轴">
+<div class="lane"><span>音乐／拍点</span><div class="rail" id="beat"></div></div>
+<div class="lane"><span>动作／切镜</span><div class="rail" id="visual"></div></div>
+<div class="lane"><span>音效建议</span><div class="rail" id="cue"></div></div>
+<input class="time" aria-label="播放位置" id="time" type="range" min="0" max="7999" value="0">
+</section>
+<div class="row"><button id="mark">记当前卡点</button><select id="snap" aria-label="音效吸附依据"><option value="beat">吸附拍点</option><option value="downbeat">吸附重拍</option><option value="onset">吸附音乐起音</option><option value="manual">吸附手动标记</option><option value="cut">吸附切镜</option><option value="action">吸附动作</option><option value="sync">保持原位</option></select><button id="propose">记录一条音效</button><button id="clear">清除本轮新增</button></div>
+<div id="rows" class="results"></div>
+<div class="row"><button id="save">保存项目配置</button><button id="json">导出时间表</button><button id="wav">导出点击 WAV</button></div>
+<div id="status" class="note" role="status">橙色是重拍，浅橙色是吸附后音效；每条音效保留原时间。示例曲线是测试数据，不含原曲。</div>
+</main><script>
+const ok=(x,m)=>{ if(!x)throw new Error(m); };
+const numeric=(x,a,b)=>typeof x==="number"&&Number.isFinite(x)&&x>=a&&x<=b;
+const id=x=>typeof x==="string"&&/^[a-z0-9][a-z0-9:_-]{0,79}$/i.test(x);
+const kinds=["beat","downbeat","subdivision","onset","action","cut","manual"];
+const round=x=>Math.round(x*1000)/1000;
+function unique(xs, label){
+ const seen=new Set();
+ for(const v of xs){ok(!seen.has(v),label+"：重复 ID");seen.add(v);}
+}
+function orderedNumbers(xs,max=20000){
+ return Array.isArray(xs)&&xs.length<=max&&xs.every((x,i)=>numeric(x,0,86400000)&&(!i||x>xs[i-1]));
+}
+function buildGrid({durationMs,tempos=[],music=[],markers=[]}={}){
+ ok(numeric(durationMs,1,3600000),"时间轴必须在 1 ms 到 1 小时之间");
+ ok(Array.isArray(tempos)&&tempos.length<=64&&Array.isArray(music)&&music.length<=64&&Array.isArray(markers)&&markers.length<=20000,"音轨或标记数量异常");
+ const points=[];
+ const add=(p)=>{
+   if(p.ms<0||p.ms>=durationMs)return;
+   ok(points.length<20000,"节拍点超过 20000，请分段或减少细分");
+   points.push(p);
+ };
+ const tempoFields=(s,i)=>s&&id(s.id)&&numeric(s.fromMs,0,durationMs)&&s.fromMs<durationMs&&(!i||s.fromMs>tempos[i-1].fromMs)
+     &&numeric(s.bpm,20,400)&&Number.isInteger(s.beatsPerBar??4)&&numeric(s.beatsPerBar??4,1,12)
+     &&[1,2,3,4,6,8].includes(s.division??1)&&numeric(s.phaseMs??s.fromMs,-3600000,3600000);
+ ok(tempos.every(tempoFields),"BPM 段落必须按起点升序，且需要合法拍号、细分及 BPM");
+ unique(tempos.map(x=>x.id),"BPM 段落");
+ for(const [i,s] of tempos.entries()){
+   const end=tempos[i+1]?.fromMs??durationMs, meter=s.beatsPerBar??4, division=s.division??1;
+   const origin=s.phaseMs??s.fromMs, interval=60000/s.bpm/division;
+   const first=Math.ceil((s.fromMs-origin)/interval-1e-10);
+   for(let n=first;;n++){
+     const ms=origin+n*interval;
+     if(ms>=end-1e-9)break;
+     const kind=n%(meter*division)===0?"downbeat":n%division===0?"beat":"subdivision";
+     add({id:"tempo:"+s.id+":"+n,ms:Math.max(s.fromMs,ms),kind,source:"tempo",sourceId:s.id});
+   }
+ }
+ for(const s of music){
+   ok(s&&id(s.id)&&numeric(s.atMs??0,-3600000,durationMs)&&numeric(s.sourceInMs??0,0,86400000)
+    &&numeric(s.sourceOutMs??86400000,s.sourceInMs??0,86400000)&&numeric(s.speed??1,.125,8),"音乐导入范围无效");
+   const src=s.analysis??s;
+   const {beats=[],onsets=[],downbeats=[]}=src;
+   ok([beats,onsets,downbeats].every(x=>orderedNumbers(x)),"音乐时间戳必须非负、升序且去重");
+   const start=s.sourceInMs??0,end=s.sourceOutMs??src.duration_ms??86400000,at=s.atMs??0,speed=s.speed??1;
+   ok(end>start&&numeric(end,.001,86400000),"音乐截取范围或检测时长无效");
+   const accented=new Set(downbeats);
+   for(const [kind, seq] of [["beat",beats],["downbeat",downbeats],["onset",onsets]]){
+     for(const [i,t] of seq.entries()){
+       if(t<start||t>=end||(kind==="beat"&&accented.has(t)))continue;
+       add({id:"music:"+s.id+":"+kind+":"+i,ms:at+(t-start)/speed,kind,source:"music",sourceId:s.id});
+     }
+   }
+ }
+ unique(music.map(x=>x.id),"音乐轨");
+ for(const m of markers){
+   ok(m&&id(m.id)&&numeric(m.ms,0,durationMs)&&m.ms<durationMs&&["action","cut","manual"].includes(m.kind),"动作／切镜／手动标记无效或超出时间轴");
+   if(m.status==="candidate"||m.enabled===false)continue;
+   add({id:"marker:"+m.id,ms:m.ms,kind:m.kind,source:"marker",sourceId:m.id});
+ }
+ unique(markers.map(x=>x.id),"动作／切镜标记");
+ return points.sort((a,b)=>a.ms-b.ms||a.id.localeCompare(b.id,"en"));
+}
+function planCues(config){
+ const {durationMs,cues=[],fps=24,sampleRate=48000,toleranceMs=90}=config;
+ ok(numeric(fps,1,240)&&Number.isInteger(sampleRate)&&numeric(sampleRate,8000,192000)&&numeric(toleranceMs,0,500)&&Array.isArray(cues)&&cues.length<=20000,"帧率、采样率、窗口或音效数量无效");
+ const points=buildGrid(config);
+ const lane=Object.fromEntries(kinds.map(k=>[k,[]]));
+ for(const p of points){
+   lane[p.kind].push(p);
+   if(p.kind==="downbeat")lane.beat.push(p);
+ }
+ const byId=new Map(points.map(p=>[p.id,p]));
+ const latestFrame=Math.ceil(durationMs*fps/1000)-1, latestSample=Math.ceil(durationMs*sampleRate/1000)-1;
+ function near(rows,target,tol){
+   let l=0,r=rows.length;
+   while(l<r){const m=(l+r)>>1;if(rows[m].ms<target)l=m+1;else r=m;}
+   const pair=[rows[l-1],rows[l]].filter(Boolean).sort((a,b)=>Math.abs(a.ms-target)-Math.abs(b.ms-target)||a.ms-b.ms||a.id.localeCompare(b.id,"en"));
+   if(!pair.length||Math.abs(pair[0].ms-target)>tol+1e-9)return null;
+   const winner=pair[0]; 
+   // Equal-time duplicates across lanes use the first stable ID.
+   let left=0,right=Math.min(rows.length,l+1); while(left<right){const m=(left+right)>>1;if(rows[m].ms<winner.ms)left=m+1;else right=m;} 
+   return rows[left];
+ }
+ const plans=cues.map(c=>{
+   ok(c&&id(c.id)&&numeric(c.ms,0,durationMs)&&c.ms<durationMs,"音效 ID 或时间无效");
+   const snapTo=c.snapTo??["beat"], tol=c.toleranceMs??toleranceMs;
+   const use=c.type??"flexible";
+   ok(["flexible","sync"].includes(use)&&Array.isArray(snapTo)&&snapTo.every(k=>kinds.includes(k))&&numeric(tol,0,500),"吸附类型或窗口无效");
+   let result=c.ms, p=null, status="outside-window";
+   if(c.anchorId!==undefined)ok(typeof c.anchorId==="string"&&c.anchorId.length<=140&&numeric(c.offsetMs??0,-10000,10000),"锚点 ID 或偏移量无效");
+   if(c.locked)status="locked";
+   else if(c.anchorId){
+     p=byId.get(c.anchorId)??null;
+     const anchored=p?p.ms+(c.offsetMs??0):NaN;
+     if(numeric(anchored,0,durationMs)&&anchored<durationMs){result=anchored;status="anchored";}
+     else {p=null;status="missing-anchor";}
+   } else if(use==="sync"||!snapTo.length)status=use==="sync"?"protected":"unsnapped";
+   else {
+     for(const kind of snapTo){p=near(lane[kind],c.ms,tol);if(p)break;}
+     if(p){result=p.ms;status="snapped";}
+   }
+   return {id:c.id,originalMs:round(c.ms),ms:round(result),deltaMs:round(result-c.ms),status,pointId:p?.id??null,kind:p?.kind??null,
+     frame:Math.min(latestFrame,Math.round(result*fps/1000)),sample:Math.min(latestSample,Math.round(result*sampleRate/1000))};
+ });
+ unique(plans.map(c=>c.id),"音效");
+ return {version:1,durationMs,fps,sampleRate,points:points.map(p=>({...p,ms:round(p.ms)})),cues:plans};
+}
+function clicks(plan,{subdivisions=false,includeCues=false}={}){
+ const output=[];
+ for(const p of plan.points){
+   if(!["beat","downbeat",...(subdivisions?["subdivision"]:[])].includes(p.kind))continue;
+   if(output.length&&Math.abs(output.at(-1).ms-p.ms)<.001){if(p.kind==="downbeat")output.at(-1).kind="downbeat";continue;}
+   output.push({ms:p.ms,kind:p.kind});
+ }
+ if(includeCues)for(const c of plan.cues)output.push({ms:c.ms,kind:"cue"});
+ return output.sort((a,b)=>a.ms-b.ms);
+}
+
+
+function clickWav(plan,events,startMs=0){
+ const rate=plan.sampleRate,n=Math.ceil((plan.durationMs-startMs)*rate/1000);
+ if(n<1||n>rate*300)throw Error("WAV 最长 5 分钟，请分段导出");
+ const buf=new Float32Array(n);
+ for(const e of events){
+  if(e.ms<startMs)continue;
+  const start=Math.round((e.ms-startMs)*rate/1000);
+  const freq={downbeat:1450,beat:920,subdivision:650,cue:420}[e.kind]??920;
+  const level={downbeat:.36,beat:.25,subdivision:.115,cue:.24}[e.kind]??.2;
+  const len=Math.min(n-start,Math.ceil(rate*.055));
+  for(let i=0;i<len;i++)buf[start+i]+=level*Math.sin(2*Math.PI*freq*i/rate)*Math.exp(-i/rate*94)*(1-i/len);
+ }
+ const bytes=new ArrayBuffer(44+n*2),v=new DataView(bytes);
+ function ascii(o,s){for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));}
+ ascii(0,"RIFF");v.setUint32(4,36+n*2,true);ascii(8,"WAVEfmt ");v.setUint32(16,16,true);
+ v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);
+ v.setUint16(32,2,true);v.setUint16(34,16,true);ascii(36,"data");v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++)v.setInt16(44+2*i,Math.round(32767*Math.max(-1,Math.min(1,buf[i]))),true);
+ return bytes;
+}
+
+const demos={
+  free:{durationMs:8000,fps:24,tempos:[{id:"free",fromMs:0,bpm:120,division:2}],markers:[
+    {id:"camera",kind:"cut",ms:2000},{id:"impact",kind:"action",ms:2730},{id:"key",kind:"action",ms:4810}],
+    cues:[{id:"transition",ms:1962,snapTo:["beat"]},{id:"impact",ms:2730,type:"sync",anchorId:"marker:impact"},{id:"text",ms:4017,snapTo:["downbeat"]},{id:"ambient",ms:6380,locked:true}]},
+  live:{durationMs:8000,fps:30,music:[{id:"music",beats:[0,610,1185,1730,2238,2740,3260,3810,4390,4970,5560,6150,6782,7470],
+    downbeats:[0,2238,4390,6782],onsets:[360,965,2510,3635,4315,5280,7110]}],
+    markers:[{id:"camera",kind:"cut",ms:4390},{id:"impact",kind:"action",ms:2870}],
+    cues:[{id:"intro",ms:615,snapTo:["beat"]},{id:"impact",ms:2870,type:"sync"},{id:"transition",ms:4320,snapTo:["downbeat","onset"]},{id:"spark",ms:5289,snapTo:["onset"]}]},
+  marks:{durationMs:8000,fps:24,markers:[{id:"closeup",kind:"cut",ms:1400},{id:"turn",kind:"action",ms:2440},
+    {id:"drop",kind:"action",ms:3916,status:"candidate"},{id:"pause",kind:"manual",ms:5110}],
+    cues:[{id:"transition",ms:1440,snapTo:["cut"]},{id:"movement",ms:2451,snapTo:["action"]},{id:"uncertain",ms:3912,snapTo:["action"]},{id:"title",ms:5180,snapTo:["manual"]}]}
+};
+
+const $=id=>document.getElementById(id);
+let effective, serial=0;const drafts={};
+let plan, imported, ctx, source, raf, initial=0, started=0, active=false, playbackGeneration=0, taps=[];
+const status=(value,err=false)=>{$("status").textContent=value;$("status").classList.toggle("error",err);};
+function stop(){
+ playbackGeneration++;active=false;cancelAnimationFrame(raf); $("clock").classList.remove("playing");
+ if(source){source.onended=null;try{source.stop();}catch{}source=null;}
+}
+function clock(ms){$("time").value=ms; $("clock").textContent=(ms/1000).toFixed(2)+" s";}
+function draw(keepPosition=false){
+ const pos=keepPosition?+$("time").value:0;stop();
+ const ex=$("example").value, isFree=ex==="free"; $("bpm").disabled=!isFree;$("phase").disabled=!isFree;for(const name of ["meter","division","tap"])$(name).disabled=!isFree;
+ const config=structuredClone(ex==="custom"?imported:demos[ex]);
+ if(isFree){config.tempos[0].bpm=$("bpm").valueAsNumber;config.tempos[0].phaseMs=$("phase").valueAsNumber;config.tempos[0].beatsPerBar=+$("meter").value;config.tempos[0].division=+$("division").value;}
+ config.toleranceMs=$("tol").valueAsNumber;
+ const draft=drafts[ex];
+ if(draft){config.markers=[...(config.markers??[]),...draft.markers];config.cues=[...(config.cues??[]),...draft.cues];}
+ plan=planCues(config);effective=config;
+ $("time").max=Math.ceil(plan.durationMs)-1;clock(Math.min(pos,+$("time").max));
+ for(const lane of ["beat","visual","cue","rows"])$(lane).replaceChildren();
+ const mark=(lane,ms,kind,desc)=>{
+  const tag=document.createElement("i");tag.className="mark "+kind;tag.style.left=100*ms/plan.durationMs+"%";tag.title=desc+" · "+ms+" ms";$(lane).append(tag);
+ };
+ for(const p of plan.points)mark(p.source==="marker"?"visual":"beat",p.ms,p.kind,p.kind);
+ for(const c of plan.cues){
+  mark("cue",c.originalMs,"original",c.id+" 原位置");mark("cue",c.ms,"cue",c.id+" 建议位置");
+  const line=document.createElement("div");line.className="entry";
+  const state={locked:"已锁定",protected:"同步音，不挪动",unsnapped:"不上拍","outside-window":"窗口内无点",snapped:"已吸附",anchored:"跟随锚点","missing-anchor":"锚点缺失，未移动"}[c.status];
+  for(const [i,t] of [c.id,c.originalMs+" → "+c.ms+" ms",state].entries()){
+   const x=document.createElement(i===2?"small":"span");x.textContent=t;line.append(x);
+  }
+  $("rows").append(line);
+ }
+ status(plan.points.length+" 个参考点 · "+plan.cues.length+" 条位置建议。试听为点击参考，不替换原素材。");
+}
+function refresh(){try{draw();}catch(e){plan=null;status(e.message,true);}}
+$("example").addEventListener("change",refresh);
+for(const n of ["bpm","phase","tol","meter","division"])$(n).addEventListener("change",refresh);
+$("time").addEventListener("input",()=>{const ms=+$("time").value;stop();clock(ms);});
+$("tap").addEventListener("click",()=>{
+ const now=performance.now();if(taps.length&&now-taps.at(-1)>3000)taps=[];
+ if(taps.length&&now-taps.at(-1)<145)return;
+ taps.push(now);if(taps.length>8)taps.shift();
+ if(taps.length<4){status("继续敲拍（"+taps.length+"/4）");return;}
+ const d=taps.slice(1).map((t,i)=>t-taps[i]).sort((a,b)=>a-b),mid=Math.floor(d.length/2);
+ const median=d.length%2?d[mid]:(d[mid-1]+d[mid])/2;
+ const bpm=Math.min(400,Math.max(20,Math.round(600000/median)/10));
+ $("bpm").value=bpm;refresh();if(plan)status("敲拍估计 "+bpm+" BPM；首拍位置仍可单独设定。");
+});
+$("stop").addEventListener("click",()=>{stop();clock(0);});
+$("play").addEventListener("click",async()=>{
+ if(!plan)return;
+ stop();
+ try{
+  const current=plan, generation=playbackGeneration;ctx??=new AudioContext();await ctx.resume();
+  if(current!==plan||generation!==playbackGeneration)return;
+  initial=+$("time").value;
+  if(initial>=plan.durationMs-12)initial=0;
+  const durationMs=Math.min(plan.durationMs,initial+60000);
+  const wav=clickWav({...plan,durationMs},clicks(plan,{subdivisions:$("sub").checked,includeCues:true}).filter(e=>e.ms<durationMs),initial);
+  const rendered=await ctx.decodeAudioData(wav);
+  if(current!==plan||generation!==playbackGeneration)return;
+  source=ctx.createBufferSource();source.buffer=rendered;source.connect(ctx.destination);
+  started=ctx.currentTime+.025;active=true;
+  $("clock").classList.add("playing");
+  const step=()=>{if(!active)return;clock(Math.min(durationMs-1,initial+Math.max(0,ctx.currentTime-started)*1000));raf=requestAnimationFrame(step);};
+  source.onended=()=>{stop();clock(durationMs>=plan.durationMs?0:durationMs);};
+  source.start(started);step();
+ }catch(e){status(e.message,true);}
+});
+async function file(event,music){
+ try{
+  const f=event.target.files[0];if(!f)return;
+  if(f.size>5e6)throw Error("JSON 最大 5 MB");
+  const data=JSON.parse(await f.text());
+  const analysis=data.analysis??data;
+  imported=music?{
+   durationMs:Math.max(8000,analysis.duration_ms??0,...["beats","onsets","downbeats"].flatMap(k=>Array.isArray(analysis[k])?[0,Number(analysis[k].at(-1))+1||0]:[0])),
+   music:[{id:"imported",analysis}]
+  }:data;
+  delete drafts.custom;$("tol").value=imported.toleranceMs??90;
+  $("example").value="custom";draw();
+ }catch(e){stop();plan=null;status(e.message,true);}
+ finally{event.target.value="";}
+}
+$("project").addEventListener("change",e=>file(e,false));
+$("music").addEventListener("change",e=>file(e,true));
+function download(data,type,name){
+ const a=document.createElement("a");a.download=name;a.href=URL.createObjectURL(new Blob([data],{type}));a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
+for(const [button,list] of [["mark","markers"],["propose","cues"]])$(button).addEventListener("click",()=>{
+ if(!plan)return;
+ const d=drafts[$("example").value]??={markers:[],cues:[]};
+ const mode=$("snap").value;
+ let id;
+ do{id="added-"+(++serial);}while((effective[list]??[]).some(x=>x.id===id));
+ const ms=+$("time").value;
+ d[list].push(list==="markers"?{id,ms,kind:"manual"}:mode==="sync"?{id,ms,type:"sync"}:{id,ms,snapTo:[mode]});
+ try {draw(true);status((list==="markers"?"已记卡点 ":"已记录音效 ")+ms+" ms。");}
+ catch(e){d[list].pop();status(e.message,true);}
+});
+$("clear").addEventListener("click",()=>{delete drafts[$("example").value];try{draw(true);}catch(e){status(e.message,true);}});
+$("save").addEventListener("click",()=>{if(plan)download(JSON.stringify(effective,null,2),"application/json","卡点-项目配置.json");});
+$("wav").addEventListener("click",()=>{if(!plan)return;try{download(clickWav(plan,clicks(plan,{subdivisions:$("sub").checked,includeCues:true})),"audio/wav","卡点-点击轨.wav");}catch(e){status(e.message,true);}});
+$("json").addEventListener("click",()=>{if(plan)download(JSON.stringify(plan,null,2),"application/json","卡点-时间表.json");});
+draw();
+
+</script></html>

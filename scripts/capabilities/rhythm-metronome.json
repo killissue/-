@@ -1,0 +1,20 @@
+{
+  "slug": "rhythm-metronome",
+  "name": "卡点台｜本地通用节拍器",
+  "kind": "utility",
+  "version": "0.1.0",
+  "description": "用分段 BPM、实测音乐点或动作/切镜标记规划节奏；锁定口型和撞击等不应挪动的声音。",
+  "repo_url": "",
+  "license": "导演台自制，不含外部素材",
+  "attribution": "导演台",
+  "interfaces": [
+    {"face":"cli","note":"node integrations/rhythm-metronome/cli.mjs demo:live plan.json click.wav"},
+    {"face":"file","note":"浏览器打开 integrations/rhythm-metronome/index.html；用法见同目录 README。"}
+  ],
+  "inputs": "BPM 分段及细分、现有音乐分析 JSON、剪辑或动作标记、音效吸附与锁定设置。",
+  "outputs": "卡点与原位置的时间表（毫秒、帧、采样点），可试听的点击轨 WAV。",
+  "checks": ["边界不重复","可移动音效只在窗口内吸附","锚点缺失不强制吸附","有无音乐均可运行"],
+  "triggers": ["节拍器","卡点","节奏规划","重拍切镜","动作声同步"],
+  "status": "registered-manual",
+  "notes": "离线浏览器工具＋CLI；不直接分析 MP3，不自动改工程，不接管审片。"
+}

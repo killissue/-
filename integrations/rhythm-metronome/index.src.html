@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>卡点台 · 导演台实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171915;color:#eae8db;font:15px/1.5 system-ui,"Noto Sans CJK SC",sans-serif}main{width:min(1050px,100%);margin:auto;padding:34px 24px 48px}header{border-bottom:1px solid #43483c;margin-bottom:20px;padding-bottom:14px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}.kicker{color:#b4c6a8;letter-spacing:.18em;font:12px monospace}h1{font-size:clamp(36px,7vw,64px);line-height:1.06;margin:8px 0 11px}p{margin:0;color:#bac2ae}button,select,input{font:inherit}button,select,label.file{color:#eaeadc;background:#272b22;border:1px solid #505847;border-radius:7px;padding:8px 12px;cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible,label.file:focus-within{outline:2px solid #e8bf80;outline-offset:3px}button.primary{color:#172018;background:#b9d5a9;border-color:#b9d5a9;font-weight:700}.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}.inputs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}.inputs label{color:#b9c1ad}.inputs input{background:#22271e;color:#eee;border:1px solid #505847;border-radius:5px;width:74px;padding:4px 6px}.inputs input[type=checkbox]{width:auto}input.hidefile{position:absolute;inline-size:1px;block-size:1px;opacity:0}.grid{border:1px solid #424a3d;border-radius:12px;padding:16px;background:#1f251c}.lane{display:grid;grid-template-columns:70px 1fr;gap:5px;align-items:center;min-height:33px}.lane span{color:#b5c1ac;font-size:12px}.rail{height:25px;position:relative;border-bottom:1px solid #434a3d;background:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#343b30 calc(12.5% - 1px) 12.5%);overflow:hidden}.mark{position:absolute;top:5px;width:2px;height:15px;background:#7fc6ae}.mark.downbeat{width:4px;background:#ecbd79}.mark.subdivision{height:7px;top:13px;opacity:.55}.mark.onset{background:#ad91d2}.mark.action,.mark.manual,.mark.cut{background:#dcdbb6}.mark.cue{background:#ef947a;width:4px}.mark.original{background:#889181;height:6px;top:15px}.grid .time{width:100%;accent-color:#b8d4ab;margin:8px 0 0}#clock{font:13px monospace;color:#becea9}.results{display:grid;gap:4px;margin-top:14px}.entry{display:grid;grid-template-columns:minmax(100px,1fr) minmax(105px,1.4fr) minmax(64px,.8fr);gap:6px;padding:8px 6px;border-top:1px solid #353c31}.entry small{color:#ecbd79}.note{font-size:12px;color:#aab39e;margin-top:10px}.error{color:#ffc0a8}.playing{color:#ecbd79}@media(max-width:500px){main{padding:20px 13px}.lane{grid-template-columns:58px 1fr}.grid{padding:11px}.entry{font-size:12px}button,select,label.file{padding:7px 9px}}
+</style>
+<main>
+<header><div><div class="kicker">DIRECTOR DESK · TIMING LAB / 01</div><h1>卡点台</h1><p>节奏可以吸附，口型和撞击不必让路。</p></div><span id="clock">0.00 s</span></header>
+<div class="row"><button id="play" class="primary">试听节拍</button><button id="stop">停止</button>
+<select id="example" aria-label="参考场景"><option value="free">自由 BPM</option><option value="live">变速音乐点</option><option value="marks">只用镜头与动作</option><option value="custom" hidden>导入配置</option></select>
+<label class="file">导入项目 JSON<input class="hidefile" id="project" type="file" accept=".json,application/json"></label>
+<label class="file">导入音乐分析 JSON<input class="hidefile" id="music" type="file" accept=".json,application/json"></label>
+</div>
+<div class="inputs"><label>速度 <input type="number" min="20" max="400" id="bpm" value="120"> BPM</label>
+<button id="tap" title="连点 4 次以上获取速度">敲拍定速</button><label>拍号 <select id="meter" aria-label="拍号"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select></label><label>细分 <select id="division" aria-label="细分"><option value="1">一拍</option><option value="2" selected>二等分</option><option value="3">三连音</option><option value="4">四等分</option></select></label><label>首拍 <input type="number" min="-2000" max="8000" id="phase" value="0"> ms</label>
+<label>窗口 <input type="number" min="0" max="500" id="tol" value="90"> ms</label>
+<label><input type="checkbox" id="sub">试听细分</label></div>
+<section class="grid" aria-label="节拍与音效时间轴">
+<div class="lane"><span>音乐／拍点</span><div class="rail" id="beat"></div></div>
+<div class="lane"><span>动作／切镜</span><div class="rail" id="visual"></div></div>
+<div class="lane"><span>音效建议</span><div class="rail" id="cue"></div></div>
+<input class="time" aria-label="播放位置" id="time" type="range" min="0" max="7999" value="0">
+</section>
+<div class="row"><button id="mark">记当前卡点</button><select id="snap" aria-label="音效吸附依据"><option value="beat">吸附拍点</option><option value="downbeat">吸附重拍</option><option value="onset">吸附音乐起音</option><option value="manual">吸附手动标记</option><option value="cut">吸附切镜</option><option value="action">吸附动作</option><option value="sync">保持原位</option></select><button id="propose">记录一条音效</button><button id="clear">清除本轮新增</button></div>
+<div id="rows" class="results"></div>
+<div class="row"><button id="save">保存项目配置</button><button id="json">导出时间表</button><button id="wav">导出点击 WAV</button></div>
+<div id="status" class="note" role="status">橙色是重拍，浅橙色是吸附后音效；每条音效保留原时间。示例曲线是测试数据，不含原曲。</div>
+</main><script>
+/* JS_BUNDLE */
+</script></html>
