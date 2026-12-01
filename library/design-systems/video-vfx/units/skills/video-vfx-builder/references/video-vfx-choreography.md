@@ -1,6 +1,6 @@
 # 视频特效编排 — 五拍、轮廓矩阵与几何构建
 
-改编自 threejs-aaa-vfx-builder 的 vfx-architecture.md 与 vfx-geometry-and-motion.md（MIT，Majid Manzarpour），为离线视频改写：一切运动写成片时 `t` 的解析函数。
+离线视频按片时 `t` 计算所有运动。
 
 ## 1. 五拍与强度曲线
 

@@ -4,7 +4,7 @@
   "kind": "skill",
   "name": "视频特效构建",
   "version": "1.0.0+video.20261201",
-  "description": "为离线渲染视频制作电影级特效（法术/能量/爆炸/护盾/冲击波/法阵）：五拍编排、反光圈轮廓多样化、深度柔化融合、HDR 选择性泛光、光学冲击后期；特效为片时 t 的确定性纯函数，适配 three.js 分层渲染与 Canvas/ffmpeg 后期两条路线。改编自游戏技能 threejs-aaa-vfx-builder（MIT），与实时游戏无关。",
+  "description": "为离线渲染视频制作电影级特效（法术/能量/爆炸/护盾/冲击波/法阵）：五拍编排、反光圈轮廓多样化、深度柔化融合、HDR 选择性泛光、光学冲击后期；特效为片时 t 的确定性纯函数，适配 three.js 分层渲染与 Canvas/ffmpeg 后期两条路线。",
   "source": {
     "origin": "github.com/majidmanzarpour/threejs-game-skills",
     "url": "https://github.com/majidmanzarpour/threejs-game-skills/tree/main/skills/threejs-aaa-vfx-builder",

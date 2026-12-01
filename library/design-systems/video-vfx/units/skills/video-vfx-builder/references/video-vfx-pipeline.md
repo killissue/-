@@ -1,6 +1,6 @@
 # 视频特效管线 — 图集、着色器、深度/HDR 与冲击后期
 
-改编自 threejs-aaa-vfx-builder 的 vfx-shaders-and-textures.md 与 vfx-architecture.md 管线部分（MIT，Majid Manzarpour）。目标运行时 three ^0.184（`three/addons/*`），逐帧捕获渲染。
+目标运行时 three ^0.184（`three/addons/*`），逐帧捕获渲染。
 
 ## 1. NaN 安全四条（所有自定义着色器强制）
 

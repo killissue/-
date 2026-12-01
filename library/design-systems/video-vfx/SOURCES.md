@@ -8,7 +8,7 @@
 | --- | --- |
 | 源仓库 | majidmanzarpour/threejs-game-skills |
 | 仓库内路径 | skills/threejs-aaa-vfx-builder |
-| 许可 | MIT License（仓库根 LICENSE，Copyright (c) 2026 Majid Manzarpour，2026-12-01 核对原文） |
+| 许可 | MIT License（[原许可全文](LICENSE-upstream)，Copyright (c) 2026 Majid Manzarpour，2026-12-01 核对原文） |
 | 快照 | 2026-12-01（SKILL.md SHA 75be9723；参考文档三篇一并存于单元 source-notes/，原文未改） |
 
 ## 改编说明（视频版与游戏原版的差异）

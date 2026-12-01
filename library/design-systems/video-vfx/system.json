@@ -4,7 +4,7 @@
   "name": "视频特效技能",
   "origin": "user",
   "version": "0.1.0",
-  "description": "为离线渲染视频制作特效的技能系统（2026-12-01 建立）。video-vfx-builder 改编自 majidmanzarpour 的游戏技能 threejs-aaa-vfx-builder（MIT）：保留五拍编排、轮廓多样化矩阵、深度柔化与 HDR 选择性泛光管线、NaN 安全规则；删除实时预算与游戏耦合，换成渲染时长预算、舞台锚点与旁白/音效 cue 同步，全部特效为片时 t 的确定性纯函数。继承 core。",
+  "description": "为离线渲染视频制作特效的技能系统。包含五拍编排、轮廓多样化、局部泛光管线、舞台锚点与音画同步，按统一片时驱动。",
   "extends": [
     "core"
   ],
