@@ -328,8 +328,8 @@
       "response": "8b28b9832db90dc6"
     },
     "deleteDesignResource": {
-      "description": "b012088d70d34dc1",
-      "request": "fbcad24d8bbc1677",
+      "description": "9d80bb4c316bc4b1",
+      "request": "37cf9b0a69d779c4",
       "response": "3ba9229fb4bdfba1"
     },
     "deleteDesignSystem": {
@@ -653,7 +653,7 @@
       "response": "c8718940cd2a8696"
     },
     "listDesignUnits": {
-      "description": "8c46adc490d41596",
+      "description": "8e8d57fd4ef500cc",
       "request": "2c9d2265faa6df0a",
       "response": "c7d0ef13aca09455"
     },
@@ -893,8 +893,8 @@
       "response": "6b6af09266f496e3"
     },
     "saveDesignResource": {
-      "description": "e63bd533d3aca0b4",
-      "request": "70b796765710015a",
+      "description": "7183d85a84c435c3",
+      "request": "d5d13bea7883905e",
       "response": "0234e72ba9c2edfb"
     },
     "saveVersion": {

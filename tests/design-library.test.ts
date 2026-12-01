@@ -45,8 +45,7 @@ test("local design resources can be created with uploaded files, edited with an 
   expect(readFileSync(resolve(lib, "guides/design-assets/catalog.json"), "utf8").startsWith("{\n  ")).toBe(true);
 
   await expect(app.call("saveDesignResource", { catalog: "design-assets", id: "ceramic-button", expected: null, entry: base })).rejects.toThrow("已被本地设计资料使用");
-  await expect(app.call("saveDesignResource", { catalog: "design-assets", id: "alpha", expected: null, entry: base })).rejects.toThrow("OpenMotion");
-  await expect(app.call("saveDesignResource", { catalog: "openmotion", id: "new-one", expected: null, entry: base })).rejects.toThrow("上游目录只能编辑或删除");
+  await expect(app.call("saveDesignResource", { catalog: "openmotion", id: "new-one", expected: null, entry: base })).rejects.toThrow("参数校验拒绝");
   await expect(app.call("saveDesignResource", { catalog: "design-assets", id: "bad-file", expected: null, entry: base,
     files: [{ role: "file", name: "run.exe", data_base64: "AA==" }] })).rejects.toThrow("不支持的文件类型");
   await expect(app.call("saveDesignResource", { catalog: "design-assets", id: "../escape", expected: null, entry: base })).rejects.toThrow("参数校验拒绝");
@@ -61,22 +60,13 @@ test("local design resources can be created with uploaded files, edited with an 
   expect(updated.entry["archive"]).toBe("/guides/design-assets/ceramic-button/source.zip");
 });
 
-test("upstream OpenMotion entries can be edited and deleted directly while files still used elsewhere are kept", async () => {
+test("retired catalog cannot be edited or deleted even when an old catalog is on disk", async () => {
   const alpha = entry("openmotion", "alpha");
-  await expect(app.call("saveDesignResource", { catalog: "openmotion", id: "alpha", expected: alpha, entry: { ...base, title: "Alpha" },
-    files: [{ role: "poster", name: "x.png", data_base64: png }] })).rejects.toThrow("不能上传文件");
-  await app.call("saveDesignResource", { catalog: "openmotion", id: "alpha", expected: alpha, entry: { kind: "reference", title: "Alpha 改", summary: "A", keywords: ["参考"], source: "https://example.com/a" } });
-  const raw = readFileSync(resolve(lib, "guides/openmotion/catalog.json"), "utf8");
-  expect(raw.startsWith('{"commit":"abc1234"')).toBe(true);
-  expect(entry("openmotion", "alpha")).toMatchObject({ title: "Alpha 改", keywords: ["参考"], poster: "/guides/openmotion/posters/shared.jpg" });
-
-  const removedAlpha = (await app.call("deleteDesignResource", { catalog: "openmotion", id: "alpha", expected: entry("openmotion", "alpha") })).data as { removed_files: string[] };
-  expect(removedAlpha.removed_files).toEqual([]);
+  const before = readFileSync(resolve(lib, "guides/openmotion/catalog.json"), "utf8");
+  await expect(app.call("saveDesignResource", { catalog: "openmotion", id: "alpha", expected: alpha, entry: base })).rejects.toThrow("参数校验拒绝");
+  await expect(app.call("deleteDesignResource", { catalog: "openmotion", id: "alpha", expected: alpha })).rejects.toThrow("参数校验拒绝");
+  expect(readFileSync(resolve(lib, "guides/openmotion/catalog.json"), "utf8")).toBe(before);
   expect(existsSync(file("/guides/openmotion/posters/shared.jpg"))).toBe(true);
-  const removedGamma = (await app.call("deleteDesignResource", { catalog: "openmotion", id: "gamma", expected: entry("openmotion", "gamma") })).data as { removed_files: string[] };
-  expect(removedGamma.removed_files).toEqual(["/guides/openmotion/posters/own.jpg"]);
-  expect(catalog("openmotion").resources.map(item => item.id)).toEqual(["beta"]);
-  await expect(app.call("deleteDesignResource", { catalog: "openmotion", id: "gamma", expected: {} })).rejects.toThrow("不存在");
 });
 
 test("deleting a local resource can keep or remove its files and every change is logged", async () => {
@@ -88,7 +78,7 @@ test("deleting a local resource can keep or remove its files and every change is
   expect(existsSync(resolve(lib, "guides/design-assets/ceramic-button"))).toBe(false);
   expect(catalog("design-assets").resources).toEqual([]);
   const logs = app.raw.query("SELECT action, result FROM op_logs WHERE module = 'library' ORDER BY id").all() as { action: string; result: string }[];
-  expect(logs.filter(log => log.result === "success").map(log => log.action)).toEqual(["新增设计资料", "编辑设计资料", "编辑设计资料", "删除设计资料", "删除设计资料", "删除设计资料", "删除设计资料"]);
+  expect(logs.filter(log => log.result === "success").map(log => log.action)).toEqual(["新增设计资料", "编辑设计资料", "删除设计资料", "删除设计资料"]);
   expect(logs.some(log => log.result === "rejected")).toBe(true);
 });
 
@@ -113,12 +103,11 @@ test("cleanup keeps shared references, unmanaged files, and files the deleted it
   const other = "/guides/design-assets/another-pack/borrowed.png";
   for (const url of [shared, own, managed, unmanaged, other]) put(url.slice(1), url);
 
-  const local = catalog("design-assets"), upstream = catalog("openmotion");
+  const local = catalog("design-assets");
   const target = { id: "ownership", ...base, poster: managed, files: [shared, own, other].map(ref => ({ ref })) };
   local.resources.push(target, { id: "borrower", ...base, files: [{ ref: owner + "/nested/shared%20cue.wav?preview=1" }] });
-  upstream.resources.push({ id: "upstream-borrower", ...base, guide: managed + "#sample" });
+  local.resources.push({ id: "local-borrower", ...base, guide: managed + "#sample" });
   put("guides/design-assets/catalog.json", JSON.stringify(local));
-  put("guides/openmotion/catalog.json", JSON.stringify(upstream));
 
   const updated = (await app.call("saveDesignResource", { catalog: "design-assets", id: target.id, expected: target,
     entry: base, files: [{ role: "poster", name: "new.png", data_base64: png }] })).data as {entry: Entry; removed_files: string[]};
@@ -133,7 +122,7 @@ test("cleanup keeps shared references, unmanaged files, and files the deleted it
   expect(entry("design-assets", "borrower")).toBeDefined();
 });
 
-test("an unreadable other catalog prevents attachment cleanup even when removing a local entry", async () => {
+test("a stale unreadable external file is not read by the local delete flow", async () => {
   const upstream = catalog("openmotion");
   const ref = "/guides/design-assets/unreadable-catalog/own.png";
   const target = {id: "unreadable-catalog", ...base, poster: ref};
@@ -144,8 +133,9 @@ test("an unreadable other catalog prevents attachment cleanup even when removing
   put("guides/openmotion/catalog.json", "{");
   try {
     const result = (await app.call("deleteDesignResource", {catalog:"design-assets", id:target.id, expected:target})).data;
-    expect(result).toEqual({removed_files: []});
-    expect(readFileSync(file(ref), "utf8")).toBe("keep");
+    expect(result).toEqual({removed_files: [ref, "/guides/design-assets/unreadable-catalog/"]});
+    expect(existsSync(file(ref))).toBe(false);
+    expect(readFileSync(resolve(lib, "guides/openmotion/catalog.json"), "utf8")).toBe("{");
     expect(entry("design-assets",target.id)).toBeUndefined();
   } finally {
     put("guides/openmotion/catalog.json", JSON.stringify(upstream));

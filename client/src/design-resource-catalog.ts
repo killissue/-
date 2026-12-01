@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { localDesignCatalogPath, openMotionCatalogPath, type MotionCatalog } from "../../shared/openmotion-resources.mjs";
+import { localDesignCatalogPath, type MotionCatalog } from "../../shared/design-resources.mjs";
 
 export function useDesignResourceCatalog(enabled: boolean) {
   return useQuery({
@@ -13,8 +13,7 @@ export function useDesignResourceCatalog(enabled: boolean) {
         if (!Array.isArray(catalog.resources)) throw new Error("设计资料目录格式无效。");
         return catalog;
       };
-      const [local, upstream] = await Promise.all([load(localDesignCatalogPath), load(openMotionCatalogPath)]);
-      return { commit: upstream.commit, resources: [...local.resources, ...upstream.resources] };
+      return load(localDesignCatalogPath);
     },
   });
 }

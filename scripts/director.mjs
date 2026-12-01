@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput } from "./director-args.mjs";
-import { findOpenMotionResources, localDesignCatalogPath, openMotionCatalogPath, resourceKinds } from "../shared/openmotion-resources.mjs";
+import { findDesignResources, localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
 
@@ -77,25 +77,24 @@ try {
   else if (command === "actions") result = await (await get(`/api/actions?schema=1${options.name ? `&name=${encodeURIComponent(options.name)}` : ""}`)).json();
   else if (command === "resources") {
     const load = async (path) => (await get(path)).json();
-    const [catalog, local] = await Promise.all([load(openMotionCatalogPath), load(localDesignCatalogPath)]);
-    const resources = [...local.resources, ...catalog.resources];
+    const { resources } = await load(localDesignCatalogPath);
     if (options.id) {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
-      result = resource.origin === "local-design" ? { catalog: localDesignCatalogPath, resource } : { commit: catalog.commit, resource };
+      result = { catalog: localDesignCatalogPath, resource };
     } else {
       const [{ data: favorites }, { data: usage }] = await Promise.all([
         post("/actions", { action: "getLibraryFavorites", args: {} }),
         post("/actions", { action: "getDesignResourceUsage", args: {} }),
       ]);
       const saved = new Set(favorites.resource_ids);
-      const matches = favoriteFirst(findOpenMotionResources(resources, options.query), item => saved.has(item.id),
+      const matches = favoriteFirst(findDesignResources(resources, options.query), item => saved.has(item.id),
         (a, b) => (usage.counts[b.id] ?? 0) - (usage.counts[a.id] ?? 0));
       result = {
-        commit: catalog.commit, total: matches.length,
+        total: matches.length,
         results: matches.slice(0, 12).map(({ id, title, kind, summary, author }) => ({ id, title, kind: resourceKinds[kind], summary, author, ...(saved.has(id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。",
-        catalog: openMotionCatalogPath,
+        catalog: localDesignCatalogPath,
         local_catalog: localDesignCatalogPath,
       };
     }

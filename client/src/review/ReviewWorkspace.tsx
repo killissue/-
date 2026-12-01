@@ -73,7 +73,7 @@ function CollectReviewAsset({runId,asset,offset,pause}: {runId:number;asset:Asse
         save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
         <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
       </CollectionForm>
-      <a className="app-button" href="?module=capabilities&resource=openmotion&collection=mine" target="_blank" rel="noreferrer">打开我的收藏 ↗</a>
+      <a className="app-button" href="?module=capabilities&resource=design&collection=mine" target="_blank" rel="noreferrer">打开我的收藏 ↗</a>
     </div>:null}
   </details>;
 }

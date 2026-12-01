@@ -1,4 +1,3 @@
-export const openMotionCatalogPath = "/guides/openmotion/catalog.json";
 export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
 
 /**
@@ -10,7 +9,7 @@ export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
  *   keep?: string, replace?: string, note?: string, origin?: "local-design", sha256?: string,
  *   files?: { label: string, ref: string }[]
  * }} MotionResource
- * @typedef {{ commit: string, resources: MotionResource[] }} MotionCatalog
+ * @typedef {{ resources: MotionResource[] }} MotionCatalog
  */
 
 export const resourceKinds = /** @type {const} */ ({
@@ -46,7 +45,7 @@ export function getResourceLayer(kind) {
 }
 
 /** @param {MotionResource[]} resources @param {string} query @param {ResourceKind | ""} kind */
-export function findOpenMotionResources(resources, query, kind = "") {
+export function findDesignResources(resources, query, kind = "") {
   const normalizedQuery = query.normalize("NFKC").trim().toLowerCase();
   const words = normalizedQuery.split(/\s+/u).filter(Boolean);
   return resources.filter(entry => {
@@ -59,14 +58,13 @@ export function findOpenMotionResources(resources, query, kind = "") {
   });
 }
 
-/** @param {MotionResource} entry @param {string} commit */
-export function openMotionBrief(entry, commit) {
-  const local = entry.origin === "local-design";
+/** @param {MotionResource} entry */
+export function designResourceBrief(entry) {
   const defaultKeep = entry.kind === "sound" ? "按独立声音选用素材，保留来源与对齐点。" : entry.kind === "reference" ? "选取可迁移的镜头结构、时间关系和动效节奏。" : "按所选资源核对节奏、布局和可编辑项。";
   return [
     "## 创作来源",
-    (local ? "导演台设计资料 · " : "OpenMotion · ") + entry.title + "（" + resourceKinds[entry.kind] + "）",
-    "资源标识 " + entry.id + (local ? "" : " · 固定提交 " + commit),
+    "导演台设计资料 · " + entry.title + "（" + resourceKinds[entry.kind] + "）",
+    "资源标识 " + entry.id,
     "来源 " + entry.source,
     ...(entry.guide ? ["制作资料 " + entry.guide] : []),
     ...(entry.archive ? ["导演台内本地源码 " + entry.archive] : []),

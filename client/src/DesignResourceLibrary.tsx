@@ -1,44 +1,36 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  findOpenMotionResources, getResourceLayer, isLocalSoundFile, openMotionBrief, resourceKinds, resourceLayers,
+  findDesignResources, getResourceLayer, isLocalSoundFile, designResourceBrief, resourceKinds, resourceLayers,
   type MotionResource, type ResourceKind, type ResourceLayer,
-} from "../../shared/openmotion-resources.mjs";
+} from "../../shared/design-resources.mjs";
 import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
-import { catalogOf, DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
+import { DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
-import "./openmotion-library.css";
+import "./design-resource-library.css";
 
 const pageSize = 12;
 const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
-function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favoritesReady }: { entry: MotionResource; commit: string; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
+function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesReady }: { entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const refresh = useRefreshDesignCatalog();
   const remove = useMutation({
     mutationFn: (deleteFiles: boolean) => api.deleteDesignResource({
-      catalog: catalogOf(entry), id: entry.id, expected: entry as unknown as Record<string, unknown>, delete_files: deleteFiles,
+      catalog: "design-assets", id: entry.id, expected: entry as unknown as Record<string, unknown>, delete_files: deleteFiles,
     }),
     onSuccess: () => refresh(),
   });
   const deletedFileCount = remove.data?.removed_files.filter(ref => !ref.endsWith("/")).length ?? 0;
-  const upstream = catalogOf(entry) === "openmotion";
-  const hasFiles = !upstream || Boolean(entry.poster || entry.archive || entry.preview || entry.files?.length);
-  const creating = useRef(false);
-  const brief = openMotionBrief(entry, commit);
-  const localDesign = entry.origin === "local-design";
+  const brief = designResourceBrief(entry);
   const layer = getResourceLayer(entry.kind);
-  const soundFiles=entry.kind==="sound" && localDesign ? (entry.files??[]).filter(file=>isLocalSoundFile(file.ref)) : [];
-  const localPreview = entry.preview?.startsWith("/guides/openmotion/previews/") ? entry.preview : undefined;
-  const draft = useMutation({
-    mutationFn: () => api.createProject({ name: entry.title + " · 改编草稿", goal: "参考 OpenMotion 资源「" + entry.title + "」进行改编", script: brief }),
-    onSettled: () => { creating.current = false; },
-  });
+  const soundFiles = entry.kind === "sound" ? (entry.files ?? []).filter(file => isLocalSoundFile(file.ref)) : [];
+  const localPreview = entry.preview?.startsWith("/guides/design-assets/") ? entry.preview : undefined;
   async function copyBrief() {
     try {
       await navigator.clipboard.writeText(brief);
@@ -74,7 +66,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
           </li>)}</ul> : null}
         {localPreview ? <video src={localPreview} poster={entry.poster} controls playsInline preload="none" width="640" height="360"
           aria-label={entry.title + "无声预览"} />
-          : entry.poster ? <img src={entry.poster} alt={localDesign ? entry.title + "姿态预览" : ""} width="640" height="360" loading="lazy" /> : null}
+          : entry.poster ? <img src={entry.poster} alt={entry.title + "预览"} width="640" height="360" loading="lazy" /> : null}
         <p>{entry.summary}</p>
         {(entry.keep || entry.replace || entry.note) ? <dl>
           {entry.keep ? <div><dt>保留</dt><dd>{entry.keep}</dd></div> : null}
@@ -86,16 +78,8 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
           {entry.files?.filter(file=>!soundFiles.includes(file)).map(file => <a key={file.ref} href={file.ref} download className="app-button">{file.label}</a>)}
           {entry.preview && !localPreview ? <a href={entry.preview} target="_blank" rel="noreferrer" className="app-button">观看预览 ↗</a> : null}
           {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">阅读制作资料</a> : null}
-          {!localDesign ? <a href={entry.source} target="_blank" rel="noreferrer" className="app-button">上游文件</a> : null}
           {entry.original ? <a href={entry.original} target="_blank" rel="noreferrer" className="app-button">查看原作</a> : null}
           <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
-          {!localDesign && (draft.data ? <a className="app-button" href={"/?module=projects&project=" + draft.data.id} target="_blank" rel="noreferrer">打开创作草稿</a>
-            : <button type="button" className="app-button motion-resource-create" disabled={draft.isPending} onClick={() => {
-              if (creating.current) return;
-              creating.current = true;
-              setNotice("");
-              draft.mutate();
-            }}>{draft.isPending ? "正在建立草稿…" : "建立改编草稿"}</button>)}
           <div className="motion-resource-management" role="group" aria-label="管理资料">
             <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
             {deleting || remove.isSuccess ? null : <button type="button" className="app-button" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
@@ -103,16 +87,15 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
         </div>
         {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{deletedFileCount ? "，同时删除了 " + deletedFileCount + " 个本地文件" : ""}，列表正在刷新。</p>
           : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
-          <p className="motion-resource-meta">删除资料「{entry.title}」？{upstream ? "这会直接修改上游 OpenMotion 目录。" : ""}{hasFiles ? "共享文件和未登记文件会保留。" : ""}</p>
+          <p className="motion-resource-meta">删除资料「{entry.title}」？共享文件和未登记文件会保留。</p>
           {remove.isPending ? <span className="motion-resource-meta" role="status">正在删除…</span> : null}
-          {hasFiles ? <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button> : null}
-          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(false)}>{hasFiles ? "只从目录移除，保留文件" : "确认删除"}</button>
+          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button>
+          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(false)}>只从目录移除，保留文件</button>
           <button type="button" className="app-button" disabled={remove.isPending} onClick={() => setDeleting(false)}>取消</button>
         </div> : null}
         {remove.error ? <p role="alert">{remove.error.message}</p> : null}
         {editing ? <DesignResourceEditor entry={entry} onClose={() => setEditing(false)} /> : null}
-        {draft.error ? <p role="alert">{draft.error.message}</p> : null}
-        <p className="motion-resource-meta" role="status">{notice || (draft.data ? "已在导演台建立创作草稿。" : "")}</p>
+        <p className="motion-resource-meta" role="status">{notice}</p>
         {notice.startsWith("剪贴板") ? <textarea aria-label="创作引用" rows={6} readOnly value={brief} /> : null}
       </div>
     </details>
@@ -120,7 +103,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
   </li>;
 }
 
-export default function OpenMotionLibrary() {
+export default function DesignResourceLibrary() {
   const heading = useId();
   const queryId = useId();
   const typeId = useId();
@@ -140,7 +123,7 @@ export default function OpenMotionLibrary() {
   const usageCounts = usage.data?.counts ?? {};
   const filtered = exact && query === requested
     ? entries.filter(entry => entry.id === requested && (!kind || entry.kind === kind))
-    : findOpenMotionResources(entries, query, kind);
+    : findDesignResources(entries, query, kind);
   // 按真实的审片批注引用次数排序，不是编造的热度；没被引用过的资源保持目录原有顺序靠后。
   const isFavorite = (entry: MotionResource) => favorites.resources.has(entry.id);
   const results = favoriteFirst(onlyFavorites ? filtered.filter(isFavorite) : filtered, isFavorite,
@@ -148,7 +131,6 @@ export default function OpenMotionLibrary() {
   const count = (type: ResourceKind) => entries.filter(entry => entry.kind === type).length;
   const pages = Math.ceil(results.length / pageSize);
   const shownPage = Math.min(page, Math.max(0, pages - 1));
-  const source = catalog.data && "https://github.com/nexu-io/openmotion/tree/" + catalog.data.commit + "/library";
   const sortId = useId();
 
   return <section className="motion-resource-library" aria-labelledby={heading}>
@@ -157,7 +139,6 @@ export default function OpenMotionLibrary() {
         <h2 id={heading}>设计资料库</h2>
         <p>查找基础人物、音效包、动效参考和可复用源码。</p>
       </div>
-      {source && !mine ? <a href={source} target="_blank" rel="noreferrer">查看上游资源库 ↗</a> : null}
     </header>
     <div className="motion-resource-toolbar">
       <div className="motion-resource-links" role="group" aria-label="资料库视图">
@@ -217,7 +198,7 @@ export default function OpenMotionLibrary() {
       </nav> : null}
     </div>
     <ul className="motion-resource-results">
-      {catalog.data && results.slice(shownPage * pageSize, (shownPage + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} commit={catalog.data.commit} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
+      {catalog.data && results.slice(shownPage * pageSize, (shownPage + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
     </ul>
     </>}
   </section>;

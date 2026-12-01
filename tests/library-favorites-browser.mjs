@@ -59,6 +59,8 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(9000);
   const errors = [];
+  const retiredReads = [];
+  page.on("request", request => { if (request.url().includes("/guides/openmotion/")) retiredReads.push(request.url()); });
   page.on("pageerror", error => errors.push(error.message));
   const proof = async name => { if (process.env.DIRECTOR_FAVORITES_PROOF) await page.screenshot({ path: resolve(fixture, name + ".png") }); };
   const star = title => page.getByRole("button", { name: "收藏 " + title, exact: true });
@@ -154,6 +156,7 @@ try {
   assert.deepEqual(await call("getLibraryFavorites"), { resource_ids: [], capability_ids: [] });
   assert.deepEqual(await call("getDesignResourceUsage"), resourcesBefore);
   assert.deepEqual(await call("getCapabilityUsage"), skillsBefore);
+  assert.deepEqual(retiredReads, []);
   assert.deepEqual(errors, []);
   passed = true;
   console.log(JSON.stringify({ passed, fixture, checked: ["可按触发词找到设计系统 Skill，显示来源和验证状态，不加入登记选择器", "收藏及筛选设计资料", "原媒体收藏独立", "收藏及筛选 Skill 包", "文案关联的资料 / Skill 排序", "CLI 资料检索排序与筛选", "小目标候选收藏置顶但不选用", "跨标签页取消实时更新", "不自动选用或增加计数", "390px 无横向溢出"] }));

@@ -6,7 +6,7 @@ import { findDesignUnit, loadDesignUnits, unitDetailSchema, unitSummarySchema } 
 
 export const designUnitActions = {
   listDesignUnits: defineAction({
-    description: "检索设计系统里的单元（技能、工具、模板、算法、数据、指南、配方、经验、判断标准）。可按设计系统、类型、状态、关键词和是否待复核筛选，关键词须全部出现在 id、名称、描述、标签或触发词中。来源包括 unit.json、由指南和 OpenMotion 等资料目录投影的单元，以及能力表（作为 core 的工具单元）。open_case_ids 列出引用该单元且未结案的审查池案件（待复核）。附带扫描发现的问题。只读。",
+    description: "检索设计系统里的单元（技能、工具、模板、算法、数据、指南、配方、经验、判断标准）。可按设计系统、类型、状态、关键词和是否待复核筛选，关键词须全部出现在 id、名称、描述、标签或触发词中。来源包括 unit.json、由指南和本地设计资料目录投影的单元，以及能力表（作为 core 的工具单元）。open_case_ids 列出引用该单元且未结案的审查池案件（待复核）。附带扫描发现的问题。只读。",
     request: z.object({
       system_id: z.string().trim().min(1).max(80).optional(),
       kind: unitKindSchema.optional(),

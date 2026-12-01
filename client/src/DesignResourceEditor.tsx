@@ -1,17 +1,13 @@
-// 设计资料库条目的新增与编辑表单。本地设计资料可上传海报、源码包和附件；上游 OpenMotion 条目只改文字字段。
+// 设计资料库条目的新增与编辑表单。本地设计资料可上传海报、源码包和附件。
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { resourceKinds, type MotionResource, type ResourceKind } from "../../shared/openmotion-resources.mjs";
+import { resourceKinds, type MotionResource, type ResourceKind } from "../../shared/design-resources.mjs";
 import { api } from "./api";
 
 type Role = "poster" | "archive" | "file";
 type Upload = { role: Role; name: string; label: string; data_base64: string; size: number };
 const MAX_BYTES = 10 * 1024 * 1024;
 const roleLabel: Record<Role, string> = { poster: "海报", archive: "源码包", file: "附件" };
-
-export function catalogOf(entry: MotionResource): "design-assets" | "openmotion" {
-  return entry.origin === "local-design" ? "design-assets" : "openmotion";
-}
 
 export function useRefreshDesignCatalog() {
   const client = useQueryClient();
@@ -29,7 +25,6 @@ function readBase64(file: File): Promise<string> {
 
 export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: MotionResource | null; onClose: () => void; initialKind?:ResourceKind }) {
   const refresh = useRefreshDesignCatalog();
-  const catalog = entry ? catalogOf(entry) : "design-assets";
   const [id, setId] = useState(entry?.id ?? "");
   const [kind, setKind] = useState<ResourceKind>(entry?.kind ?? initialKind ?? "design");
   const [title, setTitle] = useState(entry?.title ?? "");
@@ -46,7 +41,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: M
 
   const save = useMutation({
     mutationFn: () => api.saveDesignResource({
-      catalog, id: id.trim(), expected: entry ? (entry as unknown as Record<string, unknown>) : null,
+      catalog: "design-assets", id: id.trim(), expected: entry ? (entry as unknown as Record<string, unknown>) : null,
       entry: {
         kind, title, summary, author, source, guide, keep, replace, note,
         keywords: keywords.split(/[、,，\n]/).map(word => word.trim()).filter(Boolean),
@@ -72,13 +67,12 @@ export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: M
 
   return <form className="design-resource-editor" onSubmit={event => { event.preventDefault(); save.mutate(); }}>
     <h3>{entry ? "编辑「" + entry.title + "」" : "新增本地设计资料"}</h3>
-    {catalog === "openmotion" ? <p role="note">这是上游 OpenMotion 目录的条目，保存会直接修改 library/guides/openmotion/catalog.json。</p> : null}
     {entry ? null : <label>标识（小写字母、数字、点、下划线、连字符）
       <input value={id} required maxLength={80} pattern="[a-z0-9][a-z0-9._\-]*" autoComplete="off" spellCheck={false} onChange={event => setId(event.target.value)} />
     </label>}
     <label>资源类型
       <select value={kind} onChange={event => setKind(event.target.value as ResourceKind)}>
-        {(Object.keys(resourceKinds) as ResourceKind[]).filter(type=>catalog==="design-assets" || type!=="sound").map(type => <option key={type} value={type}>{resourceKinds[type]}</option>)}
+        {(Object.keys(resourceKinds) as ResourceKind[]).map(type => <option key={type} value={type}>{resourceKinds[type]}</option>)}
       </select>
     </label>
     <label>名称<input value={title} required maxLength={160} onChange={event => setTitle(event.target.value)} /></label>
@@ -90,7 +84,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: M
     <label>保留<textarea value={keep} maxLength={1000} rows={2} onChange={event => setKeep(event.target.value)} /></label>
     <label>替换<textarea value={replace} maxLength={1000} rows={2} onChange={event => setReplace(event.target.value)} /></label>
     <label>使用范围<textarea value={note} maxLength={1000} rows={2} onChange={event => setNote(event.target.value)} /></label>
-    {catalog === "design-assets" ? <fieldset>
+    <fieldset>
       <legend>文件（合计不超过 10MB）</legend>
       <label>海报<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" onChange={event => void addFiles("poster", event.target.files)} /></label>
       <label>源码包<input type="file" accept=".zip" onChange={event => void addFiles("archive", event.target.files)} /></label>
@@ -101,7 +95,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: M
           <button type="button" className="app-button" onClick={() => setUploads(uploads.filter((_, other) => other !== index))}>移除</button>
         </li>)}
       </ul> : null}
-    </fieldset> : null}
+    </fieldset>
     {error ? <p role="alert">{error}</p> : null}
     {save.error ? <p role="alert">{save.error.message}</p> : null}
     <div className="motion-resource-links">

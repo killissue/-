@@ -1,6 +1,5 @@
 // 设计系统综合体第 2 期：把现有资料目录投影为 core 的单元，不复制、不改写原文件。
 // - guides：server/src/guides.ts 索引 + library/guides/<id>.md，内容哈希取 md 原文；
-// - openmotion：library/guides/openmotion/catalog.json，内容哈希取条目（含源码包 SHA-256）；
 // - design-assets：library/guides/design-assets/catalog.json。
 // 上游资料在本项目尚无交付验收证据，单元状态一律为 candidate。
 import { createHash } from "node:crypto";
@@ -88,21 +87,6 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
         tags: tagsOf([guide.category]), status: "candidate",
         body: { catalog: "guides", entry_id: guide.id, category: guide.category },
       }, present ? sha256(readFileSync(file)) : sha256(stable(guide)), `library/${rel}`);
-    }
-  }
-
-  if (source === "openmotion") {
-    const catalog = readCatalog("guides/openmotion/catalog.json");
-    const commit = (catalog?.commit ?? "").slice(0, 7).replace(/[^0-9a-f]/g, "") || "unknown";
-    for (const entry of catalog?.resources ?? []) {
-      const recipe = entry.kind === "recipe";
-      add({
-        schema: UNIT_SCHEMA, id: `${recipe ? "recipes" : "templates"}/openmotion.${slug(entry.id)}`, kind: recipe ? "recipe" : "template",
-        name: clip(entry.title, 120), version: `0.0.0+openmotion.${commit}`, description: clip(entry.summary, 2000),
-        source: { origin: "nexu-io/openmotion", url: clip(entry.source, 500), license: "Apache-2.0（见 library/guides/openmotion/LICENSE-openmotion.txt）", attribution: clip(entry.author ?? "OpenMotion", 500) },
-        tags: tagsOf(entry.keywords ?? []), status: "candidate",
-        body: { catalog: "openmotion", entry_id: entry.id, resource_kind: entry.kind, ...pick(entry, ["guide", "archive", "poster", "preview", "duration", "width", "height", "note"]) },
-      }, sha256(stable(entry)), localRef(entry.archive ?? entry.guide ?? entry.source));
     }
   }
 

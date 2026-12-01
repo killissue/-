@@ -1,14 +1,13 @@
 import { ne } from "drizzle-orm";
 // 设计资料库管理：新增、编辑、删除资料目录里的条目。
 // - 本地设计资料（library/guides/design-assets/catalog.json）：可新增、编辑、删除，可上传海报、源码包和附件；
-// - 上游 OpenMotion 目录（library/guides/openmotion/catalog.json）：按用户决定可直接编辑、删除，不能新增或上传文件。
 // 目录文件仍是资料的真源，写入保留原有排版（紧凑或两格缩进）。
 // 并发保护：编辑、删除须带上读取时的条目原样（expected），与当前条目逐字比较，不一致即拒绝。
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
-import { isLocalSoundFile } from "../../../shared/openmotion-resources.mjs";
+import { isLocalSoundFile } from "../../../shared/design-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
 import * as schema from "../schema";
@@ -21,12 +20,11 @@ interface Catalog { data: Record<string, unknown> & { resources: Entry[] }; comp
 
 const CATALOGS = {
   "design-assets": { dir: "guides/design-assets", label: "本地设计资料" },
-  openmotion: { dir: "guides/openmotion", label: "OpenMotion 上游目录" },
 } as const;
 type CatalogName = keyof typeof CATALOGS;
 type Role = "poster" | "archive" | "file";
 
-const catalogSchema = z.enum(["design-assets", "openmotion"]);
+const catalogSchema = z.literal("design-assets");
 const idSchema = z.string().trim().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/, "标识只能使用小写字母、数字、点、下划线和连字符，以字母或数字开头，最长 80 个字符");
 const kindSchema = z.enum(["local", "editable", "reference", "recipe", "design", "character", "sound"]);
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -77,9 +75,8 @@ export function resolveAnnotationResources(library: string, ids: string[], previ
   const known = new Map(previous.map(item => [item.id, item]));
   const unique = [...new Set(ids)];
   if (unique.some(id => !known.has(id))) {
-    for (const name of Object.keys(CATALOGS) as CatalogName[]) {
-      if (!existsSync(resolve(library, CATALOGS[name].dir, "catalog.json"))) continue;
-      for (const entry of readCatalog(library, name).data.resources) {
+    if (existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) {
+      for (const entry of readCatalog(library, "design-assets").data.resources) {
         const title = entry["title"];
         if (!known.has(entry.id) && typeof title === "string" && title.trim()) {
           known.set(entry.id, { id: entry.id, title: title.trim() });
@@ -132,24 +129,15 @@ function pathKey(path: string): string {
   return process.platform === "win32" ? path.toLowerCase() : path;
 }
 
-// 单次读取两个目录。已知存在但无法读取的目录视作未知引用，不清理文件。
-function retainedFiles(library: string, activeName: CatalogName, active: Catalog): Set<string> | null {
-  const refs = new Set<string>();
-  for (const name of Object.keys(CATALOGS) as CatalogName[]) {
-    let catalog: Catalog;
-    if (name === activeName) catalog = active;
-    else {
-      if (!existsSync(resolve(library, CATALOGS[name].dir, "catalog.json"))) continue;
-      try { catalog = readCatalog(library, name); } catch { return null; }
-    }
-    refs.add(pathKey(catalog.file));
-    for (const entry of catalog.data.resources) {
-      for (const url of entryRefs(entry, ["poster", "archive", "preview", "guide", "source", "original"])) {
-        const full = localFile(library, url);
-        if (!full) continue;
-        refs.add(pathKey(full));
-        if (existsSync(full)) refs.add(pathKey(realpathSync(full)));
-      }
+// 使用已经读过的本地目录，保留其他条目仍引用的文件。
+function retainedFiles(library: string, catalog: Catalog): Set<string> {
+  const refs = new Set<string>([pathKey(catalog.file)]);
+  for (const entry of catalog.data.resources) {
+    for (const url of entryRefs(entry, ["poster", "archive", "preview", "guide", "source", "original"])) {
+      const full = localFile(library, url);
+      if (!full) continue;
+      refs.add(pathKey(full));
+      if (existsSync(full)) refs.add(pathKey(realpathSync(full)));
     }
   }
   return refs;
@@ -212,7 +200,7 @@ const entryRecordSchema = z.record(z.string(), z.unknown());
 
 export const designLibraryActions = {
   saveDesignResource: defineAction({
-    description: "新增或编辑设计资料库条目。expected 为 null 表示新增，只能新增到本地设计资料（design-assets）；编辑时 expected 须为读取时的条目原样，条目已被他人修改则拒绝。本地资料可上传海报（poster）、源码包（archive，自动记录 SHA-256）和附件（file），合计不超过 10MB，文件保存在 library/guides/design-assets/<标识>/；被替换的旧海报或源码包若不再被引用会一并删除。上游 OpenMotion 条目可直接编辑文字字段，不能上传文件。",
+    description: "新增或编辑设计资料库条目。expected 为 null 表示新增，只能新增到本地设计资料（design-assets）；编辑时 expected 须为读取时的条目原样，条目已被他人修改则拒绝。本地资料可上传海报（poster）、源码包（archive，自动记录 SHA-256）和附件（file），合计不超过 10MB，文件保存在 library/guides/design-assets/<标识>/；被替换的旧海报或源码包若不再被引用会一并删除。",
     request: z.object({
       catalog: catalogSchema,
       id: idSchema,
@@ -229,16 +217,10 @@ export const designLibraryActions = {
         let index = -1;
         let current: Entry | null = null;
         if (args.expected === null) {
-          if (args.catalog !== "design-assets") throw new BusinessError("上游目录只能编辑或删除，新资料请添加到本地设计资料");
-          for (const name of Object.keys(CATALOGS) as CatalogName[]) {
-            let other: Catalog;
-            try { other = name === args.catalog ? catalog : readCatalog(library, name); } catch { continue; }
-            if (other.data.resources.some(entry => entry.id === args.id)) throw new BusinessError(`标识「${args.id}」已被${CATALOGS[name].label}使用`);
-          }
+          if (resources.some(entry => entry.id === args.id)) throw new BusinessError(`标识「${args.id}」已被本地设计资料使用`);
         } else {
           ({ index, current } = findEntry(catalog, args.id, args.expected));
         }
-        if (args.files.length && args.catalog !== "design-assets") throw new BusinessError("上游目录的条目不能上传文件");
         const uploads = args.files.map(file => ({ ...file, name: safeName(file.name, file.role), bytes: Buffer.from(file.data_base64, "base64") }));
         if (uploads.some(file => !file.bytes.length)) throw new BusinessError("上传的文件为空");
         const total = uploads.reduce((sum, file) => sum + file.bytes.length, 0);
@@ -256,10 +238,9 @@ export const designLibraryActions = {
           if (value) next[key] = value;
           else delete next[key];
         }
-        if (args.catalog === "design-assets" && !next["source"]) next["source"] = "用户提供";
+        if (!next["source"]) next["source"] = "用户提供";
 
         if (args.entry.kind === "sound") {
-          if (args.catalog!=="design-assets") throw new BusinessError("音效包须放在本地设计资料库");
           const refs = Array.isArray(next["files"]) ? next["files"].map(file => (file as {ref:string}).ref) : [];
           if (![...refs,...uploads.filter(file=>file.role==="file").map(file=>`/guides/design-assets/${args.id}/${file.name}`)]
             .some(ref=>typeof ref==="string" && isLocalSoundFile(ref)))
@@ -290,7 +271,7 @@ export const designLibraryActions = {
         else resources.push(next);
         writeCatalog(catalog);
         const { removed } = replaced.length && ownedPath(resolve(library, CATALOGS["design-assets"].dir), directory)
-          ? cleanOwnedFiles(library, directory, replaced.filter(url => !written.includes(url)), retainedFiles(library, args.catalog, catalog))
+          ? cleanOwnedFiles(library, directory, replaced.filter(url => !written.includes(url)), retainedFiles(library, catalog))
           : { removed: [] as string[] };
         afterWrite(ctx);
         return { id: args.id, entry: next, removed_files: removed };
@@ -299,7 +280,7 @@ export const designLibraryActions = {
   }),
 
   deleteDesignResource: defineAction({
-    description: "从设计资料库删除一个条目（本地设计资料或上游 OpenMotion 目录）。expected 须为读取时的条目原样。delete_files 为 true 时，只清理归该条目管理且不再被其他条目引用的本地附件；本地资料仅清理空目录，共享文件和未登记文件会保留。为 false 时只从目录移除，文件保留。",
+    description: "从设计资料库删除一个条目。expected 须为读取时的条目原样。delete_files 为 true 时，只清理归该条目管理且不再被其他条目引用的本地附件；本地资料仅清理空目录，共享文件和未登记文件会保留。为 false 时只从目录移除，文件保留。",
     request: z.object({ catalog: catalogSchema, id: idSchema, expected: expectedSchema, delete_files: z.boolean().default(true) }),
     response: z.object({ removed_files: z.array(z.string()) }),
     async handler(ctx, args) {
@@ -312,17 +293,14 @@ export const designLibraryActions = {
         let removed: string[] = [];
         if (args.delete_files) {
           const base = resolve(library, CATALOGS[args.catalog].dir);
-          const local = args.catalog === "design-assets";
-          const owner = local ? resolve(base, args.id) : base;
-          const retained = retainedFiles(library, args.catalog, catalog);
-          if (retained && ownedPath(library, base) && (!local || ownedPath(base, owner))) {
+          const owner = resolve(base, args.id);
+          const retained = retainedFiles(library, catalog);
+          if (ownedPath(library, base) && ownedPath(base, owner)) {
             const cleanup = cleanOwnedFiles(library, owner, entryRefs(current), retained);
             removed = cleanup.removed;
-            if (local) {
-              // 不递归扫目录，只向上收拾本次清理涉及的空目录。
-              for (const folder of [...cleanup.parents].sort((a, b) => b.length - a.length)) removeEmptyFolder(folder);
-              if (removeEmptyFolder(owner)) removed.push(`/guides/design-assets/${args.id}/`);
-            }
+            // 不递归扫目录，只向上收拾本次清理涉及的空目录。
+            for (const folder of [...cleanup.parents].sort((a, b) => b.length - a.length)) removeEmptyFolder(folder);
+            if (removeEmptyFolder(owner)) removed.push(`/guides/design-assets/${args.id}/`);
           }
         }
         afterWrite(ctx);

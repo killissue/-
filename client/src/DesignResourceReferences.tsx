@@ -4,7 +4,7 @@ import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api } from "./api";
 import { useLibraryFavorites } from "./library-favorites";
 import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
-import { findOpenMotionResources, resourceKinds, type ResourceKind } from "../../shared/openmotion-resources.mjs";
+import { findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import "./design-resource-references.css";
 
@@ -38,7 +38,7 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
   const favorites = useLibraryFavorites(open);
   const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, queryFn: () => api.getDesignResourceUsage({}), enabled: open });
   const counts = usage.data?.counts;
-  const results = favoriteFirst(findOpenMotionResources(catalog.data?.resources ?? [], query, kind), item => favorites.resources.has(item.id),
+  const results = favoriteFirst(findDesignResources(catalog.data?.resources ?? [], query, kind), item => favorites.resources.has(item.id),
     (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));
   const selected = new Set(resources.map(resource => resource.id));
   const atLimit = maximum !== undefined && selected.size >= maximum;

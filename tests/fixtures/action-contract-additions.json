@@ -6,7 +6,6 @@
     "applyDesignSpace",
     "collectSketchShapes",
     "createAnnotation",
-    "deleteDesignResource",
     "getCollection",
     "getDesignSpace",
     "getReviewInbox",
@@ -15,7 +14,6 @@
     "getSketchRenderRequest",
     "listAnnotations",
     "listCollections",
-    "listRuns",
-    "saveDesignResource"
+    "listRuns"
   ]
 }

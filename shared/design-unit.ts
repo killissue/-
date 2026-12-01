@@ -14,6 +14,7 @@ export const unitStatusSchema = z.enum(["candidate", "verified", "deprecated"]);
 export const systemOriginSchema = z.enum(["vendored", "core", "user", "fork"]);
 export const systemBadgeSchema = z.enum(["official", "base", ""]);
 // 由现有资料目录投影出的单元来源（第 2 期）：不复制文件，扫描时按目录生成单元。
+// 旧清单可能仍声明 openmotion；仅保留读取旧清单的 schema 兼容，已无目录投影。
 export const catalogSourceSchema = z.enum(["guides", "openmotion", "design-assets"]);
 
 export const systemIdSchema = z.string().max(80).regex(/^[a-z0-9][a-z0-9._-]*$/, "只能使用小写字母、数字、点、下划线和连字符");
