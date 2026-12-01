@@ -3,7 +3,9 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
 import { registeredSkillKind } from "../../../shared/skill-kind";
 import * as schema from "../schema";
-import { revisionSource, revisionSourceSchema } from "./batches";
+import { addressFrame, parseTimeline } from "../../../shared/review-timeline";
+import { revisionSource, revisionSourceSchema, revisionTarget, revisionTargetSchema, sketchVideoFrames } from "./batches";
+import { discussionSchema, readRevisionDiscussions } from "./lib/revision-discussion";
 import { BusinessError } from "./lib/audit";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord } from "./lib/parse";
@@ -15,6 +17,7 @@ export const runFocusActions = {
   getRunFocus: defineAction({
     description: "低上下文接手：只读一个冻结场景或一条指定批注。带其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；不注入素材、全片任务包、历史或关键词经验。",
     request: z.object({ run_id: id, scene_id: z.string().min(1).max(160).optional(), annotation_id: id.optional(),
+      discussion_before: id.optional(), discussion_full: z.boolean().optional(),
       skill_slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/).optional() })
       .refine(value => Boolean(value.scene_id) !== Boolean(value.annotation_id), "必须且只能选择一个场景或批注"),
     response: z.object({
@@ -25,6 +28,8 @@ export const runFocusActions = {
         truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), design_resources: annotationDesignResourcesSchema,
         omitted_design_resources: z.number() }).nullable(),
       source: revisionSourceSchema.nullable(),
+      target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
+      scene_plan: z.object({ formats:z.array(z.string()), plan:z.record(z.string(),z.unknown()) }).optional(),
       skill: z.object({ slug: z.string(), name: z.string(), version: z.string() }).nullable(),
       missing: z.array(z.string()), more: z.array(z.object({ action: z.string(), args: z.record(z.string(), z.unknown()) })),
     }),
@@ -44,14 +49,23 @@ export const runFocusActions = {
         const start = first; first += Math.max(0, plan.dur);
         return [{ id: plan.id, start, end: first, plan }];
       });
-      const frame = note?.anchor?.frame;
+      const timeline = parseTimeline(run.taskPackJson);
+      const batches = parseRunBatches(run.batchesJson);
+      const source = note ? await revisionSource(ctx, batches, note) : null;
+      const batch = batches.find(item => item.id === source?.batch_id);
+      const located = note?.anchor?.frame ?? (note ? addressFrame(note.address,timeline) : null);
+      const extended = pack?.purpose === "sketch" && scenes.length === 1 && located != null && located >= timeline.total && source?.status === "ready" && source.output && batch
+        ? await sketchVideoFrames(ctx,batch,source.output.ref,fps) : 0;
+      if (scenes.length === 1 && extended > scenes[0]!.end) scenes[0]!.end = extended;
+      const target = note ? revisionTarget(note, source, batch, timeline, extended) : null;
+      const frame = note?.anchor?.frame ?? (target?.kind === "frame" ? target.frame : undefined);
       const selected = args.scene_id ? scenes.find(scene => scene.id === args.scene_id)
         : frame !== undefined ? scenes.find(scene => frame >= scene.start && frame < scene.end)
           : scenes.filter(scene => note?.address === scene.id || note?.address.startsWith(scene.id + ".")).sort((a,b) => b.id.length - a.id.length)[0];
       if (args.scene_id && !selected) throw new BusinessError("冻结任务包没有指定场景");
       const missing: string[] = [];
       if (!selected) missing.push("未能把批注定位到冻结场景");
-      const source = note ? await revisionSource(ctx, parseRunBatches(run.batchesJson), note) : null;
+      const discussion = note ? (await readRevisionDiscussions(ctx,[note],{before:args.discussion_before, full:args.discussion_full}))[String(note.id)] ?? null : null;
       if (source && source.status !== "ready") missing.push(source.message);
       const slug = args.skill_slug ?? note?.skill_id;
       let skill: { slug: string; name: string; version: string } | null = null;
@@ -68,7 +82,11 @@ export const runFocusActions = {
         ...(Array.isArray(shape?.avoid) ? shape.avoid.map(x => "避免：" + String(x)) : []),
       ]).filter((item): item is string => typeof item === "string");
       const more = [
-        ...(selected ? [{ action: "getRunBrief", args: { run_id: run.id, scene_id: selected.id } as Record<string, unknown> }] : []),
+        ...(note && discussion && (discussion.omitted > 0 || discussion.notes.some(n=>n.truncated)) ? [{
+          action:"getRunFocus", args:{run_id:run.id,annotation_id:note.id,discussion_full:true,
+            ...(discussion.notes.some(n=>n.truncated) ? (args.discussion_before ? {discussion_before:args.discussion_before} : {}) : {discussion_before:discussion.next_before})}
+        }] : []),
+        ...(selected && !args.scene_id ? [{ action: "getRunFocus", args: { run_id: run.id, scene_id: selected.id } as Record<string, unknown> }] : []),
         ...(note && run.status !== "done" && run.status !== "failed" && (note.status === "open" || note.handled_req_version < note.req_version)
           ? [{ action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: [note.id] } }] : []),
       ];
@@ -80,7 +98,8 @@ export const runFocusActions = {
           text: shorten(note.text, 600), prompt: note.prompt === note.text ? "" : shorten(note.prompt, 300),
           truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
-        source, skill, missing, more };
+        source, target, discussion, skill, missing, more,
+        ...(args.scene_id && selected && {scene_plan:{formats: Array.isArray(pack?.formats) ? pack.formats.filter((v):v is string=>typeof v==="string") : [],plan:selected.plan}}) };
     },
   }),
 } satisfies ActionsModule;

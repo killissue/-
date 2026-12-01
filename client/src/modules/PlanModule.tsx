@@ -259,11 +259,13 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   // 以当前任务包快照生成执行单（快照冻结，之后改规划不影响它）
   const [runTitle, setRunTitle] = useState("");
   const [runChecks, setRunChecks] = useState("");
+  const runCheckList = [...new Set(runChecks.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+  const plannedFrames = sceneList.reduce((sum, scene) => sum + Math.max(0, scene.dur_frames), 0);
   const [newRun, setNewRun] = useState<{ id: number; title: string; projectId: number } | null>(null);
   const createRun = useMutation({
     mutationFn: async (projectId: number) =>
       await api.createRun({ project_id: projectId, title: runTitle,
-        acceptance_checks: runChecks.split(/\r?\n/).map(line => line.trim()).filter(Boolean) }),
+        acceptance_checks: runCheckList }),
     onSuccess: (r, projectId) => {
       setRunTitle("");
       setRunChecks("");
@@ -1427,9 +1429,15 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
             aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
         </Field></div>
+        <div className="mt-3 text-sm" role="region" aria-label="建单摘要">
+          <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length} 条本次验收项</p>
+          {sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>
+            <ul>{sceneList.map(scene => <li key={scene.id}>{scene.title} · {scene.dur_frames} 帧</li>)}</ul>
+          </details> : null}
+        </div>
         <div className="mt-3">
           <PrimaryButton
-            disabled={createRun.isPending}
+            disabled={createRun.isPending || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
             生成执行单
@@ -1446,6 +1454,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       <details className="mt-4 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
         <summary className="cursor-pointer text-sm font-semibold">高级操作</summary>
         <div className="mt-3">
+          <p className="mb-2 text-sm" style={{ color:"var(--dim)" }}>完整任务包用于导出与排查，含能力库参考检查；建单只冻结上方填写的本次验收项，不需要先生成此预览。</p>
           <GhostButton onClick={() => gen.mutate()} disabled={gen.isPending}>{pack ? "刷新任务包 JSON" : "查看任务包 JSON"}</GhostButton>
           {gen.isError ? <p role="alert">{gen.error.message}</p> : null}
         </div>

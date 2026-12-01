@@ -6,13 +6,15 @@ import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
 import { parseRunSteps, runWorkflow } from "../../../shared/execution";
+import { addressFrame, locateWholeFrame, parseTimeline, type Timeline } from "../../../shared/review-timeline";
 import { mediaFormat } from "../../../shared/media";
 import { probeMotionVideo } from "../motion-analysis";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
 import { asRecord, okResponse } from "./lib/parse";
-import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, runIntent, type RunBatch, runBatchSchema, runOutputSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, runIntent, type RunBatch, runBatchSchema, runOutputSchema, visualAnchorSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
 import { loadRecord, nextTimestamp, saveRecord } from "./run-mode";
+import { discussionSchema, readRevisionDiscussions } from "./lib/revision-discussion";
 import { reviewCaseActions } from "./review-cases";
 
 export const revisionSourceSchema = z.object({
@@ -22,6 +24,17 @@ export const revisionSourceSchema = z.object({
   status: z.enum(["ready", "missing_batch", "missing_output", "missing_file", "not_local"]),
   message: z.string(),
 });
+
+export const revisionTargetSchema = z.union([
+  z.object({ kind: z.literal("geometry"), anchor: visualAnchorSchema }),
+  z.object({ kind: z.literal("frame"), frame: z.number().int().nonnegative(), media_time: z.number().nonnegative() }),
+]);
+export function revisionTarget(annotation: z.infer<typeof annotationOutSchema>, source: z.infer<typeof revisionSourceSchema> | null,
+  batch: RunBatch | undefined, timeline: Timeline, measuredEnd = 0): z.infer<typeof revisionTargetSchema> | null {
+  if (!source?.output || !batch) return null;
+  if (annotation.anchor) return { kind:"geometry", anchor:annotation.anchor };
+  return locateWholeFrame(annotation.address, timeline, batch, measuredEnd);
+}
 
 async function originalFile(ctx: Ctx, ref: string): Promise<{ status: "ready"; path: string } | { status: "missing_file" | "not_local" }> {
   const mounts = { deliverables: ctx.paths.deliverables, "viz3d-run": resolve(ctx.paths.library, "试跑证据"),
@@ -73,6 +86,7 @@ export const batchActions = {
       covers: z.array(z.string()).default([]),
       responds_to: z.array(z.number().int().positive()).default([]),
       response_versions: z.record(z.string(), z.number().int().positive()).default({}),
+      response_discussion_heads: z.record(z.string(), z.number().int().nonnegative()).optional(),
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
       audio_sync: audioSyncSchema.optional(),
@@ -138,6 +152,14 @@ export const batchActions = {
               if (version !== annotation.reqVersion) {
                 throw new Error(`回应批注 #${annotation.id} 必须携带当前要求版本 response_versions（当前 v${annotation.reqVersion}，提交 ${version === undefined ? "未提供" : `v${version}`}），请重读要求后再交付`);
               }
+            }
+            if (args.response_discussion_heads) {
+              const entries = Object.entries(args.response_discussion_heads);
+              if (entries.some(([id]) => !respondsTo.includes(Number(id)))) throw new Error("讨论版本不属于本次回应");
+              const discussion = await readRevisionDiscussions(ctx, anns.filter(a => Object.hasOwn(args.response_discussion_heads!, String(a.id)))
+                .map(a => ({id:a.id, req_version:a.reqVersion})));
+              for (const [id, head] of entries) if (discussion[id]?.head !== head)
+                throw new Error(`批注 #${id} 有新的跟进：请重读并重新准备返工`);
             }
             addressedIds = anns
               .filter((a) => a.status === "open" || a.handledReqVersion < a.reqVersion)
@@ -312,11 +334,14 @@ export const batchActions = {
 
   getRunRevisionPlan: defineAction({
     description: "读取待返工批注的当前要求及全片帧范围。使用冻结场景顺序和批注画面锚点；无锚点时按时刻地址定位。end_frame 为开区间，不包含该帧。",
-    request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100) }),
+    request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100), candidate_ref:z.string().min(1).optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), fps: z.number(), total_frames: z.number(),
       source_batch: runBatchSchema.nullable(), source_outputs: z.array(revisionSourceSchema), annotations: z.array(annotationOutSchema),
       response_versions: z.record(z.string(), z.number()),
+      targets: z.record(z.string(), revisionTargetSchema.nullable()),
+      previous_batch_id: z.string().nullable(), candidate_is_published:z.boolean().optional(),
+      discussion: z.record(z.string(), discussionSchema),
       scenes: z.array(z.object({ id: z.string(), title: z.string(), start_frame: z.number(), end_frame: z.number(), annotation_ids: z.array(z.number()) })),
       unmapped_annotation_ids: z.array(z.number()),
     }),
@@ -339,6 +364,7 @@ export const batchActions = {
       const batches = parseRunBatches(run.batchesJson);
       const source_outputs = await Promise.all(annotations.map(annotation => revisionSource(ctx, batches, annotation)));
       const fps = snapshot.fps ?? 30;
+      const timeline = parseTimeline(run.taskPackJson);
       const frozenEnd = end;
       const measured = new Map<string, Promise<number>>();
       const originalFrameCount = (index: number) => {
@@ -353,12 +379,20 @@ export const batchActions = {
         return frames;
       };
       const unmapped = [];
+      const targets: Record<string, z.infer<typeof revisionTargetSchema> | null> = {};
       for (const [index, annotation] of annotations.entries()) {
-        const frame = annotation.anchor?.frame;
+        const source = source_outputs[index]!;
+        const batch = batches.find(batch => batch.id === source.batch_id);
+        const addressedFrame = annotation.anchor?.frame ?? addressFrame(annotation.address, timeline) ?? undefined;
+        const extended = addressedFrame !== undefined && addressedFrame >= frozenEnd && scenes.length === 1
+          ? await originalFrameCount(index) : 0;
+        const target = revisionTarget(annotation, source, batch, timeline, extended);
+        targets[String(annotation.id)] = target;
+        const frame = target?.kind === "frame" ? target.frame : annotation.anchor?.frame;
         let scene = frame !== undefined ? scenes.find(item => frame >= item.start_frame && frame < Math.min(item.end_frame, frozenEnd))
           : scenes.filter(item => annotation.address === item.id || annotation.address.startsWith(`${item.id}.`)).sort((a, b) => b.id.length - a.id.length)[0];
         if (scenes.length === 1 && frame !== undefined && frame >= frozenEnd) {
-          const count = await originalFrameCount(index);
+          const count = extended;
           if (frame < count) {
             scene = scenes[0]!;
             scene.end_frame = end = Math.max(end, count);
@@ -374,6 +408,9 @@ export const batchActions = {
       return { run_id: run.id, project_id: run.projectId, fps, total_frames: end,
         source_batch: source ? { ...source, outputs: [first!.output!] } : null, source_outputs, annotations,
         response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),
+        targets, discussion: await readRevisionDiscussions(ctx, annotations), previous_batch_id:batches.at(-1)?.id ?? null,
+        ...(args.candidate_ref && {candidate_is_published:batches.some(batch=>batch.outputs.some(output=>
+          output.ref.replace(/^\.?\//,"") === args.candidate_ref))}),
         scenes: scenes.filter(scene => scene.annotation_ids.length), unmapped_annotation_ids: unmapped };
     },
   }),

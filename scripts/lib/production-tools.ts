@@ -10,7 +10,7 @@ import { batchActions } from "../../server/src/actions/batches";
 import { lciArtifactSchema } from "../../shared/lci-event.mjs";
 import { normalizeScript } from "../../shared/text-review";
 import { traceLciTool } from "../lci-trace.mjs";
-import { prepareRevision, refPath, sha256, verifyRevision } from "../review-revision.mjs";
+import { createRevisionMediaInspection, prepareRevision, refPath, sha256, verifyRevision } from "../review-revision.mjs";
 import { artifactStat, ffmpegVersion, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -33,7 +33,8 @@ type Call = (name: string, args: unknown) => Promise<unknown>;
 type ToolContext = { call: Call; endpoint: string };
 type Check = NonNullable<z.infer<typeof batchActions.addRunBatch.request>["checks"]>[number];
 type Run = { id: number; status: string; batches: { id: string; outputs: { label: string; ref: string }[] }[] };
-type Note = { id: number; kind: string; req_version: number; output_label: string; anchor: { output_ref: string } | null };
+type Note = { id: number; kind: string; req_version: number; batch_id: string | null; address: string; output_label: string;
+  anchor: { output_ref: string } | null; comments: { id:number; kind:string; req_version:number }[] };
 
 async function newDirectory(prefix: string) {
   const base = await realpath(resolve(root, process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables"));
@@ -131,7 +132,7 @@ export async function prepareVideoRevision(input: unknown, context: ToolContext)
   const folder = await newDirectory("revision-plan-");
   const ref = folder.ref + "/plan.json";
   await writeEvidence(ref, plan);
-  return { ref, annotation_id, req_version: plan.req_version, previous_batch_id: plan.previous_batch_id };
+  return { ref, annotation_id, req_version: plan.req_version, discussion_head:plan.discussion_head, previous_batch_id: plan.previous_batch_id };
 }
 
 export async function publishVerifiedVideo(input: unknown, context: ToolContext) {
@@ -152,19 +153,35 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
     ? await context.call("listAnnotations", { run_id }) as { annotations: Note[] }
     : { annotations: [] };
   const selected = new Set(batch.responds_to);
-  const revisions = annotations.filter(note => selected.has(note.id) && note.kind !== "keep" && note.anchor && /\.(mp4|webm)$/i.test(note.anchor.output_ref));
+  const sourceRef = (note: Note) => note.anchor?.output_ref || run.batches.find(item => item.id === note.batch_id)
+    ?.outputs.find(item => item.label === note.output_label && /\.(mp4|webm)$/i.test(item.ref))?.ref;
+  const revisions = annotations.filter(note => selected.has(note.id) && note.kind !== "keep" && (note.anchor || note.address)
+    && /\.(mp4|webm)$/i.test(sourceRef(note) ?? ""));
   if (revisions.some(note => batch.response_versions[note.id] !== note.req_version)) throw new Error("批注要求已更新，请重新勾选当前版本");
   const oldOutputs = new Set(run.batches.flatMap(item => item.outputs.map(output => output.ref.replace(/^\/(?=deliverables\/)/, ""))));
   if (videos.some(item => !/^deliverables\//.test(item.ref) || oldOutputs.has(item.ref))) throw new Error("请在 deliverables 中使用一个尚未交付的视频新路径");
+  const plans = new Map<number, Awaited<ReturnType<typeof prepareRevision>>>();
+  for (const note of revisions) {
+    const ref = revision_plans[note.id];
+    const head = note.comments.reduce((latest, c) => c.kind === "note" && c.req_version === note.req_version ? Math.max(latest,c.id) : latest, 0);
+    if (!ref && head) throw new Error("该批注有跟进：请先读当前讨论并准备返工，再带计划交付");
+    if (ref && !/^deliverables\/revision-plan-[a-zA-Z0-9]+\/plan\.json$/.test(ref)) throw new Error("返工计划引用不正确");
+    const plan = ref ? JSON.parse(await readFile(await refPath(ref, "existing"), "utf8")) : await prepareRevision(run_id,note.id,context.call);
+    if (plan.run_id !== run_id || plan.annotation_id !== note.id) throw new Error("返工计划与当前批注不匹配");
+    if (plan.req_version !== note.req_version) throw new Error("要求版本已变：请重新准备返工");
+    if ((plan.discussion_head ?? 0) !== head) throw new Error("这条批注有新的跟进：请重读并重新准备返工");
+    plans.set(note.id,plan);
+  }
   const folder = await newDirectory("video-check-");
   const evidence = folder.ref + "/verification.json";
   const finish = trace(context, run_id, "ffmpeg-editing", await ffmpegVersion().catch(() => null), "video-delivery-check");
+  const inspection = createRevisionMediaInspection();
   const verified: { media: Awaited<ReturnType<typeof verifyVideoOutput>>; output: Awaited<ReturnType<typeof artifact>>; path: string }[] = [];
   try {
     for (const video of videos) {
       const path = await refPath(video.ref, "existing");
       const output = await artifact(video.ref, path);
-      const media = await verifyVideoOutput(path);
+      const media = await inspection.video(path, output.sha256);
       verified.push({ media, output, path });
     }
     await writeEvidence(evidence, { files: verified.map(item => ({ ...item.media, ref: item.output.ref, sha256: item.output.sha256 })) });
@@ -179,7 +196,8 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const checks: Check[] = [...(batch.checks ?? []), { check: "FFmpeg 完整解码", result: "pass",
     note: "已核验视频实际尺寸、帧率、帧数和时长，并完整解码。", evidence }];
   const outputs = [...batch.outputs, { label: "视频校验证据", ref: evidence }];
-  const sourceRefs = new Set(revisions.map(note => note.anchor?.output_ref));
+  const sourceRefs = new Set(revisions.map(sourceRef));
+  const discussionHeads: Record<string, number> = { ...batch.response_discussion_heads };
   const covers = new Set(batch.covers);
   let fullTimeline = batch.full_timeline ?? (revisions.length > 0 ? true : undefined);
   const reportedChecks = new Set(checks.map(check => check.check));
@@ -188,21 +206,18 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
     const finishRevision = trace(context, run_id, "director-revision-check", "1.0.0", "picture-revision");
     let traced = false;
     try {
-      const ref = revision_plans[note.id];
-      if (ref && !/^deliverables\/revision-plan-[a-zA-Z0-9]+\/plan\.json$/.test(ref)) throw new Error("返工计划引用不正确");
-      const plan = ref ? JSON.parse(await readFile(await refPath(ref, "existing"), "utf8"))
-        : await prepareRevision(run_id, note.id, context.call);
-      if (plan.run_id !== run_id || plan.annotation_id !== note.id) throw new Error("返工计划与当前批注不匹配");
+      const plan = plans.get(note.id)!;
       const matches = videos.filter(output => output.label === note.output_label);
       const revised = videos.length === 1 && sourceRefs.size === 1 ? videos[0] : matches.length === 1 ? matches[0] : null;
       if (!revised) throw new Error("批注指向不同成片时，请用原产物名称分别填写对应的返工视频");
       const report = folder.ref + "/revision-" + note.id + ".json";
-      const result = await verifyRevision(plan, revised.ref, report, context.call, revision_policy);
+      const result = await verifyRevision(plan, revised.ref, report, context.call, revision_policy, inspection);
       if (!result.batch_args) {
         await finishRevision("failed", { error_code: "revision_mismatch", evidence: report });
         traced = true;
         throw new Error("批注 #" + note.id + " 的返工视频规格或音轨不一致。核对报告：" + report);
       }
+      discussionHeads[String(note.id)] = result.batch_args.response_discussion_heads[note.id]!;
       const reportAsset = await artifact(report, await refPath(report, "existing"));
       await finishRevision("success", { evidence: report, artifacts: [reportAsset] });
       traced = true;
@@ -226,7 +241,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const publication = trace(context, run_id, "muse-file-distribution", "local-1", "video-publication");
   try {
     const result = await context.call("addRunBatch", { ...batch, outputs, checks, covers: [...covers], full_timeline: fullTimeline,
-      expected_previous_batch_id: previous });
+      response_discussion_heads:discussionHeads, expected_previous_batch_id: previous });
     await publication("success", { evidence });
     return result;
   } catch (error) {

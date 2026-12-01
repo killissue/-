@@ -29,6 +29,14 @@ async function invoke(name, args) {
   }
 }
 
+export async function probeStreams(path) {
+  const {stdout,stderr} = await invoke("ffprobe", ["-v","error","-show_entries",
+    "stream=codec_type,codec_name,profile,level,pix_fmt,width,height,time_base,avg_frame_rate,nb_frames,start_time,duration,field_order,sample_aspect_ratio,color_space,color_transfer,color_primaries,color_range:format=duration","-of","json",path]);
+  if (stderr.trim()) throw new Error("媒体规格无法核对");
+  return JSON.parse(stdout);
+}
+
+export const runFfmpeg = args => invoke("ffmpeg",args);
 export const isVideoOutput = path => /\.(mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path);
 
 export async function ffmpegVersion() {

@@ -66,9 +66,12 @@ export function RunCollab({ run }: { run: Run }) {
   const [bMsg, setBMsg] = useState("");
   const [preserveVideoSpecs, setPreserveVideoSpecs] = useState(true);
   const [preserveAudio, setPreserveAudio] = useState(true);
-  const hasVideoRevision = openAnns.some(item => bResponds.includes(item.id) && item.kind !== "keep"
-    && item.anchor && /\.(mp4|webm)$/i.test(item.anchor.output_ref));
-  type RevisionPlan = { ref: string; req_version: number; previous_batch_id: string };
+  const canPrepare = (item: Annotation) => item.kind !== "keep" && (item.anchor
+    ? /\.(mp4|webm)$/i.test(item.anchor.output_ref)
+    : !!item.address && !!run.batches.find(batch => batch.id === item.batch_id)?.outputs
+      .some(output => output.label === item.output_label && /\.(mp4|webm)$/i.test(output.ref)));
+  const hasVideoRevision = openAnns.some(item => bResponds.includes(item.id) && canPrepare(item));
+  type RevisionPlan = { ref: string; req_version: number; discussion_head?: number; previous_batch_id: string };
   const revisionKey = `director.revision-plans.${run.id}`;
   const [revisionPlans, setRevisionPlans] = useState<Record<string, RevisionPlan>>(() => {
     try { return JSON.parse(sessionStorage.getItem(revisionKey) || "{}") ?? {}; }
@@ -298,7 +301,9 @@ export function RunCollab({ run }: { run: Run }) {
                 <ul className="space-y-1">
                   {openAnns.map((a) => {
                     const revisionPlan = revisionPlans[a.id];
-                    const stale = revisionPlan && (revisionPlan.req_version !== a.req_version || revisionPlan.previous_batch_id !== run.batches.at(-1)?.id);
+                    const currentHead = a.comments.reduce((head,c)=>c.kind==="note" && c.req_version===a.req_version ? Math.max(head,c.id) : head,0);
+                    const stale = revisionPlan && (revisionPlan.req_version !== a.req_version ||
+                      revisionPlan.previous_batch_id !== run.batches.at(-1)?.id || (revisionPlan.discussion_head ?? 0) !== currentHead);
                     return (
                     <li key={a.id}>
                       <label className="flex min-h-9 items-center gap-2 text-sm">
@@ -321,7 +326,7 @@ export function RunCollab({ run }: { run: Run }) {
                           {a.req_version >= 2 ? `（要求 v${a.req_version}）` : ""} {a.text}
                         </span>
                       </label>
-                      {a.anchor && a.kind !== "keep" && /\.(mp4|webm)$/i.test(a.anchor.output_ref) ? <div className="flex flex-wrap items-center gap-2">
+                      {canPrepare(a) ? <div className="flex flex-wrap items-center gap-2">
                         <GhostButton disabled={prepareRevision.isPending || addBatch.isPending} onClick={() => prepareRevision.mutate(a.id)}>
                           {stale ? "重新准备返工" : "准备返工"}
                         </GhostButton>

@@ -9,7 +9,9 @@ import { z } from "zod";
 import { directorCall } from "./67js.mjs";
 import { artifactStat, verifyVideoOutput } from "./lib/video-output.mjs";
 import { planVideoExport } from "../shared/export-timing.mjs";
+import { sceneExportRanges } from "../shared/scene-export.mjs";
 import { deliverVideo } from "./deliver-video.mjs";
+import { sha256 } from "./review-revision.mjs";
 
 const options = z.object({
   run_id: z.number().int().positive(), fps: z.union([z.literal(30), z.literal(60)]).default(30),
@@ -17,6 +19,7 @@ const options = z.object({
   entry: z.string().min(1), composition: z.string().min(1), output: z.string().regex(/\.mp4$/i),
   public_dir: z.string().min(1).optional(), input_props: z.record(z.string(), z.unknown()).default({}),
   publish: z.boolean().default(false),
+  scene_id:z.string().min(1).optional(),
 });
 if (process.argv.length !== 3) throw new Error("用法：node scripts/export-composition.mjs <导出规格 JSON>");
 const spec = options.parse(JSON.parse(await readFile(process.argv[2], "utf8")));
@@ -36,6 +39,10 @@ if (spec.publish && !["claimed", "running"].includes(run.status)) throw new Erro
 const pack = JSON.parse(run.task_pack_json);
 const total = (pack.scenes ?? []).reduce((sum, scene) => sum + scene.dur, 0);
 const plan = planVideoExport({ fps: pack.fps ?? 30, total }, spec);
+if (spec.scene_id && spec.publish) throw new Error("局部片段不能直接作为全片交付；请先拼接并验收");
+const scene = spec.scene_id ? sceneExportRanges(pack.scenes ?? [], pack.fps ?? 30, plan.fps)
+  .find(item => item.scene_id === spec.scene_id) : undefined;
+if (spec.scene_id && !scene) throw new Error("冻结任务包里没有指定镜头");
 const fromFixture = createRequire(new URL("../experiments/dual-engine-shot/package.json", import.meta.url));
 const { bundle } = fromFixture("@remotion/bundler");
 const { openBrowser, renderMedia, selectComposition } = fromFixture("@remotion/renderer");
@@ -55,8 +62,9 @@ try {
   }
   const temporary = join(scratch, "output.mp4");
   await renderMedia({ composition, serveUrl, inputProps, puppeteerInstance: browser,
+    ...(scene ? {frameRange:[scene.first_frame, scene.end_frame-1], muted:true} : {}),
     codec: "h264", crf: 17, imageFormat: "png", concurrency: 2, outputLocation: temporary });
-  const media = await verifyVideoOutput(temporary, plan);
+  const media = await verifyVideoOutput(temporary, scene ? {...plan,frames:scene.frames} : plan);
   await copyFile(temporary, output, constants.COPYFILE_EXCL);
   const ref = `deliverables/${relativeOutput.replaceAll(sep, "/")}`;
   const batch = spec.publish ? await deliverVideo({ batch: {
@@ -64,7 +72,7 @@ try {
     covers: (pack.scenes ?? []).map(scene => scene.id), note: "完成合成导出，已验证视频。",
     outputs: [{ label: "成片 · " + plan.width + "×" + plan.height + " · " + plan.fps + " fps", ref }],
   } }) : undefined;
-  console.log(JSON.stringify({ run_id: spec.run_id, output: ref, plan, media, ...(batch ? { batch } : {}) }, null, 2));
+  console.log(JSON.stringify({ run_id: spec.run_id, output: ref, plan, media, ...(scene ? { scene, sha256:await sha256(output) } : {}), ...(batch ? { batch } : {}) }, null, 2));
 } finally {
   try { await browser?.close({ silent: true }); }
   finally { await rm(scratch, { recursive: true, force: true }); }
