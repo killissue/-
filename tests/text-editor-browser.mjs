@@ -54,12 +54,34 @@ try {
   const focus = button("文案专注布局");
   await focus.click();
   assert.equal(await outline.isVisible(),false);
+  const checkFocusedReadingColumn = async () => {
+    const layout=await read.evaluate(node=>{
+      const column=node.getBoundingClientRect(), spread=node.parentElement.getBoundingClientRect();
+      return {
+        left:column.left-spread.left, right:spread.right-column.right,
+        columns:getComputedStyle(node.parentElement).gridTemplateColumns.split(/\s+/).length,
+        align:getComputedStyle(node.querySelector("[data-text-start]")).textAlign,
+      };
+    });
+    assert.equal(layout.columns,1,"a hidden outline must not create an implicit second column");
+    assert.ok(Math.abs(layout.left-layout.right)<=2,`reading column isn't centered: ${JSON.stringify(layout)}`);
+    assert.ok(layout.left>=-1 && layout.right>=-1,"the reading column fits inside the available space");
+    assert.ok(["left","start"].includes(layout.align),"body text remains left aligned");
+  };
+  await checkFocusedReadingColumn();
+  await page.screenshot({path:resolve(fixture,"text-editor-focused-desktop.png")});
+  await page.setViewportSize({width:390,height:844});
+  await checkFocusedReadingColumn();
+  await page.screenshot({path:resolve(fixture,"text-editor-focused-mobile.png")});
+  await page.setViewportSize({width:1440,height:960});
   assert.equal(await button("全文配音").isVisible(),false);
   assert.equal(await read.locator("[data-paragraph]").count(),4);
   await button("更多文案工具").click();
   assert.equal(await button("全文配音").isVisible(),true);
   await button("段落目录").click();
   assert.equal(await outline.isVisible(),true);
+  await button("段落目录").click();
+  await checkFocusedReadingColumn();
   await focus.click();
   await outline.getByRole("button",{name:/小镇的人点亮灯塔/}).click();
   assert.equal(await page.locator("[data-paragraph]:focus p").innerText(),"小镇的人点亮灯塔。");

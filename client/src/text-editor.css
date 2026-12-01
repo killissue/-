@@ -157,6 +157,7 @@
 }
 
 .text-editor[data-text-focus="true"] .text-editor-spread[data-outline-hidden="true"] { grid-template-columns:minmax(0,1fr); }
+.text-editor[data-text-focus="true"] .text-editor-spread[data-outline-hidden="true"] > .text-editor-manuscript { grid-column:1; }
 .text-editor[data-text-focus="true"] :is(.text-editor-outline,.text-editor-views > label)[hidden] { display:none; }
 .text-editor[data-text-focus="true"] .text-focus-action { min-block-size:44px; font-weight:650; }
 .text-editor[data-text-focus="true"] .text-editor-manuscript { max-inline-size:76ch; inline-size:100%; justify-self:center; }
