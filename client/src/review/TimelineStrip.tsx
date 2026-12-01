@@ -17,7 +17,7 @@ export function TimelineStrip({
   renderedThrough = timeline.total,
   editableThrough = renderedThrough,
   onExtend,
-  mode, onMode, audio, audioKey, playing, pause, onMarkAudioTime, onMarkAudioClip, clipNotes, linkedAudioClip,
+  mode, onMode, audioFocused, onToggleAudioFocus, audio, audioKey, playing, pause, onMarkAudioTime, onMarkAudioClip, clipNotes, linkedAudioClip,
 }: {
   timeline: Timeline;
   batches: Batch[];
@@ -35,6 +35,8 @@ export function TimelineStrip({
   onExtend?: () => void;
   mode:"picture"|"audio";
   onMode:(mode:"picture"|"audio")=>void;
+  audioFocused:boolean;
+  onToggleAudioFocus:()=>void;
   audio:AudioRowModel;
   audioKey:string;
   playing:boolean;
@@ -114,6 +116,10 @@ export function TimelineStrip({
           <button type="button" aria-pressed={mode==="picture"} onClick={()=>{preview.current?.pause();onMode("picture")}}>画面</button>
           <button type="button" aria-pressed={mode==="audio"} onClick={()=>onMode("audio")}>音频</button>
         </div>
+        {mode === "audio" ? <button type="button" className="review-audio-focus-toggle"
+          aria-pressed={audioFocused} aria-label="音轨专注布局" onClick={onToggleAudioFocus}>
+          {audioFocused ? "退出专注" : "专注"}
+        </button> : null}
         <div className="review-zoom">
           <button
             type="button"
@@ -292,23 +298,30 @@ export function TimelineStrip({
           </div> : null}
         </div>
       </div>
-      {picked ? <div className="review-audio-selected" aria-label="所选声音">
-        <span>{picked.label} · {timecode(picked.frame,timeline.fps)}{picked.end!==undefined ? ` → ${timecode(picked.end,timeline.fps)}` : ""}</span>
-        {onMarkAudioClip && picked.kind==="clip" && picked.track_id && picked.clip_id ?
-          <button type="button" onClick={()=>{preview.current?.pause();onMarkAudioClip(picked)}}>标记这条音效</button> : null}
-        {picked.preview_ref ? <>
-          <audio key={picked.key} ref={preview} src={"/"+picked.preview_ref} preload="none" hidden onError={()=>setAudioError("无法播放这段试听文件。")}/>
-          <button type="button" onClick={()=>{
-            pause();setAudioError("");
-            const element=preview.current;
-            if (element) {
-              element.currentTime=0;
-              void element.play().catch(()=>setAudioError("无法播放这段试听文件。"));
-            }
-          }}>试听片段</button>
-          <button type="button" onClick={()=>preview.current?.pause()}>停止试听</button>
-          {audioError ? <span role="status">{audioError}</span> : null}
-        </> : <span className="review-audio-muted">从上方播放器听这一段混音</span>}
+      {mode === "audio" ? <div className="review-audio-controls" role="group" aria-label="音频操作">
+        <div className="review-audio-selected" aria-label="所选声音">
+          <span>{picked ? `${picked.label} · ${timecode(picked.frame,timeline.fps)}${picked.end!==undefined ? ` → ${timecode(picked.end,timeline.fps)}` : ""}` : "尚未选择音效"}</span>
+          {picked?.preview_ref ? <>
+            <audio key={picked.key} ref={preview} src={"/"+picked.preview_ref} preload="none" hidden onError={()=>setAudioError("无法播放这段试听文件。")}/>
+            <button type="button" className="review-audio-listen" onClick={()=>{
+              pause();setAudioError("");
+              const element=preview.current;
+              if (element) {
+                element.currentTime=0;
+                void element.play().catch(()=>setAudioError("无法播放这段试听文件。"));
+              }
+            }}>试听片段</button>
+            <button type="button" onClick={()=>preview.current?.pause()}>停止试听</button>
+            {audioError ? <span role="status">{audioError}</span> : null}
+          </> : picked ? <span className="review-audio-muted">从上方播放器听这一段混音</span> : null}
+        </div>
+        <div className="review-audio-marks">
+          <button type="button" className="app-button review-mark-audio-time"
+            onClick={onMarkAudioTime} disabled={!onMarkAudioTime}>标记当前时间</button>
+          {onMarkAudioClip && picked?.kind==="clip" && picked.track_id && picked.clip_id ?
+            <button type="button" className="review-mark-audio-clip"
+              onClick={()=>{preview.current?.pause();onMarkAudioClip(picked)}}>标记这条音效</button> : null}
+        </div>
       </div> : null}
       <span className="sr-only" role="status">
         {selected ? `已选第 ${selected.frame} 帧批注 #${selected.id}` : ""}
@@ -318,8 +331,6 @@ export function TimelineStrip({
         {mode==="audio" ? "拖动标尺定位；同一时刻叠加的声音各占一层。点片段跳到起点。" : "拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。"}
         {mode==="picture" && [...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
       </p>
-        {mode==="audio" ? <button type="button" className="app-button review-mark-audio-time"
-          onClick={onMarkAudioTime} disabled={!onMarkAudioTime}>标记当前时间</button> : null}
         {mode==="picture" && onExtend ? <button type="button" className="app-button" aria-label="增加 5 秒编辑空间"
           title="只扩展画布编辑范围，不改变当前批次"
           onClick={onExtend}>&gt;&gt;</button> : null}

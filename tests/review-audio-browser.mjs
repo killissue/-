@@ -101,6 +101,12 @@ try {
   const frame=review.getByRole("spinbutton",{name:`执行单${run_id}当前帧`});
   const asset=review.getByRole("combobox",{name:`执行单${run_id}预览产物`});
   const ruler=review.getByRole("slider",{name:"审片播放头"});
+  const focus=review.getByRole("button",{name:"音轨专注布局"});
+  const libraryToggle=review.getByRole("button",{name:"批次与素材",exact:true});
+  const librarySearch=review.getByRole("searchbox",{name:`执行单${run_id}搜索素材`});
+  const moreTools=review.locator(".review-more-tools");
+  const inspectorToggle=review.getByRole("button",{name:"批注面板",exact:true});
+  const sketchAction=review.getByRole("button",{name:"设计画布",exact:true});
   await asset.selectOption(`${newer.batch_id}:deliverables/mix.mp4`);
   await frame.fill("31");
   await review.getByRole("button",{name:"放大时间轴"}).click();
@@ -115,8 +121,48 @@ try {
   assert.ok(a&&b&&b.y>a.y&&b.x<a.x+a.width,"overlapping sounds stacked in real horizontal ranges");
   assert.equal(await first.locator("svg line").count(),5);
   await review.getByRole("group",{name:"环境底声",exact:true}).getByRole("button",{name:/风声/}).waitFor();
+  assert.equal(await focus.getAttribute("aria-pressed"),"false");
+  if (await libraryToggle.getAttribute("aria-expanded") !== "true") await libraryToggle.click();
+  await librarySearch.fill("有混音");
   await first.click();
   assert.equal(await ruler.getAttribute("aria-valuenow"),"18");
+  const audition=review.getByRole("button",{name:"试听片段",exact:true});
+  const regularHeight=(await audition.boundingBox()).height;
+  const prefsBeforeFocus=await call("getPreferences",{});
+  const videoNode=review.locator(".review-viewers video").first();
+  await videoNode.evaluate(node=>node.dataset.focusProbe="existing-player");
+  await focus.click();
+  assert.equal(await focus.getAttribute("aria-pressed"),"true");
+  assert.equal(await review.getAttribute("data-audio-focus"),"true");
+  assert.equal(await ruler.getAttribute("aria-valuenow"),"18");
+  assert.equal(await first.getAttribute("aria-pressed"),"true");
+  assert.equal(await videoNode.getAttribute("data-focus-probe"),"existing-player");
+  assert.equal(await review.locator(".review-zoom span").innerText(),"2×");
+  assert.equal(await librarySearch.isVisible(),false);
+  assert.equal(await inspectorToggle.getAttribute("aria-expanded"),"false");
+  await inspectorToggle.click();
+  assert.equal(await inspectorToggle.getAttribute("aria-expanded"),"true");
+  await inspectorToggle.click();
+  assert.equal(await sketchAction.isVisible(),false);
+  assert.equal(await review.getByRole("button",{name:"双画面对照",exact:true}).isVisible(),false);
+  assert.ok((await audition.boundingBox()).height>=44&&(await audition.boundingBox()).height>regularHeight);
+  await moreTools.locator("summary").click();
+  assert.equal(await sketchAction.isVisible(),true);
+  assert.equal(await review.getByRole("button",{name:"双画面对照",exact:true}).isVisible(),true);
+  await moreTools.locator("summary").click();
+  await libraryToggle.click();
+  assert.equal(await librarySearch.inputValue(),"有混音");
+  await libraryToggle.click();
+  assert.deepEqual(await call("getPreferences",{}),prefsBeforeFocus);
+  if(process.env.DIRECTOR_AUDIO_FOCUS_SHOTS) {
+    const destination=resolve(process.env.DIRECTOR_AUDIO_FOCUS_SHOTS);
+    await mkdir(destination,{recursive:true});
+    await page.screenshot({path:resolve(destination,"audio-focus-desktop.png")});
+    await page.setViewportSize({width:390,height:844});
+    await audition.scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(destination,"audio-focus-mobile.png")});
+    await page.setViewportSize({width:1440,height:970});
+  }
   await review.getByRole("button",{name:"试听片段",exact:true}).click();
   await page.waitForFunction(()=>[...document.querySelectorAll(".review-audio-selected audio")].some(a=>a.currentTime>0));
   await review.getByRole("button",{name:"停止试听",exact:true}).click();
@@ -127,7 +173,11 @@ try {
   assert.equal(await playingPreview.evaluate(node=>node.paused),true);
   assert.equal(await ruler.getAttribute("aria-valuenow"),"18");
   assert.equal(await review.getByRole("group",{name:"批次音轨"}).count(),0);
+  assert.equal(await review.getAttribute("data-audio-focus"),null);
+  assert.equal(await librarySearch.inputValue(),"有混音");
   await view.getByRole("button",{name:"音频",exact:true}).click();
+  assert.equal(await focus.getAttribute("aria-pressed"),"false");
+  assert.equal(await first.getAttribute("aria-pressed"),"true");
   await frame.fill("28");
   const audioDraft=review.getByRole("textbox",{name:`执行单${run_id}音频批注内容`});
   const markTime=review.getByRole("button",{name:"标记当前时间",exact:true});
@@ -140,6 +190,25 @@ try {
   await second.click();
   await review.getByRole("button",{name:"标记这条音效",exact:true}).click();
   await audioDraft.fill("只替换门响，脚步和风声保留");
+  const draftValue=await audioDraft.inputValue();
+  await focus.click();
+  assert.equal(await audioDraft.isVisible(),true);
+  assert.ok(await inspectorToggle.isDisabled());
+  assert.equal(await audioDraft.inputValue(),draftValue);
+  assert.equal(await ruler.getAttribute("aria-valuenow"),"24");
+  assert.equal(await second.getAttribute("aria-pressed"),"true");
+  for(const label of ["标记当前时间","标记这条音效"]) {
+    const mark=review.getByRole("button",{name:label,exact:true});
+    assert.ok((await mark.boundingBox()).height>=44);
+  }
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await audioDraft.isVisible(),true);
+  await page.setViewportSize({width:1440,height:970});
+  await focus.click();
+  assert.equal(await audioDraft.inputValue(),draftValue);
+  assert.equal(await second.getAttribute("aria-pressed"),"true");
+  assert.equal(await review.locator(".review-zoom span").innerText(),"2×");
   await review.getByText("引用音效包",{exact:true}).click();
   const packInput=review.getByRole("checkbox",{name:/音效基础包 · 四个动作提示/});
   await packInput.waitFor();
@@ -218,7 +287,7 @@ try {
   assert.equal(await view.getByRole("button",{name:"画面",exact:true}).getAttribute("aria-pressed"),"true");
   assert.deepEqual(errors,[]);
   passed=true;
-  console.log("通过：音效包分类、试听、收藏、复制引用、导入影片；同时间音效独立标记、按时间标记、精简交接、备份复原、旧片混音/静音和手机布局。");
+  console.log("通过：音轨专注布局、恢复面板和选中状态、保存前草稿保留；音效包分类、试听、收藏、复制引用、导入影片；同时间音效独立标记、按时间标记、精简交接、备份复原、旧片混音/静音和手机布局。");
 } finally {
   if (!passed) {
     if(page)await page.screenshot({path:resolve(fixture,"failure.png")}).catch(()=>{});

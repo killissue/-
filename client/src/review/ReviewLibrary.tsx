@@ -1,16 +1,14 @@
-import { useState } from "react";
 import { mediaHref, type Asset, type Batch } from "./model";
 
-export function ReviewLibrary({ assets, batches, selected, onSelect, runId }: {
-  assets: Asset[]; batches: Batch[]; selected: Asset | null; onSelect: (asset: Asset) => void; runId: number;
+export function ReviewLibrary({ assets, batches, selected, onSelect, runId, hidden, query, onQuery }: {
+  assets: Asset[]; batches: Batch[]; selected: Asset | null; onSelect: (asset: Asset) => void; runId: number; hidden?: boolean; query: string; onQuery: (query: string) => void;
 }) {
-  const [query, setQuery] = useState("");
   const needle = query.trim().toLocaleLowerCase();
   const groups = [...batches].map((batch, index) => ({ ...batch, index })).reverse();
   const finalAssets = assets.filter(asset => asset.batchId === "final");
-  return <aside id={`review-library-${runId}`} className="review-library" aria-label={`执行单${runId}批次与素材`}>
+  return <aside id={`review-library-${runId}`} className="review-library" hidden={hidden} aria-label={`执行单${runId}批次与素材`}>
     <header><span className="studio-panel-icon" aria-hidden="true">▱</span><h4>批次与素材</h4><span>{batches.length}</span></header>
-    <search><input type="search" aria-label={`执行单${runId}搜索素材`} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索素材或批次" /></search>
+    <search><input type="search" aria-label={`执行单${runId}搜索素材`} value={query} onChange={event => onQuery(event.target.value)} placeholder="搜索素材或批次" /></search>
     <div className="review-library-scroll">
       {groups.map(batch => {
         const media = assets.filter(asset => asset.batchId === batch.id && (!needle || `${asset.label} ${asset.ref} 第${batch.index + 1}批`.toLocaleLowerCase().includes(needle)));
