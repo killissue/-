@@ -628,7 +628,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 </p>
               ) : null}
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {SCENE_FIELDS.map((f) => (
+                {SCENE_FIELDS.filter(field => ["intent", "keep", "avoid"].includes(field.key)).map((f) => (
                   <Field
                     key={f.key}
                     label={
@@ -647,6 +647,35 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 ))}
               </div>
 
+              <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
+                <summary className="cursor-pointer text-sm font-semibold">
+                  视听参数{[form.style, form.camera, form.motion, form.material, form.sound].some(value => value.trim()) ? " · 已填写" : ""}
+                </summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {SCENE_FIELDS.filter(field => !["intent", "keep", "avoid"].includes(field.key)).map((f) => (
+                  <Field
+                    key={f.key}
+                    label={
+                      f.key === "intent" && editing === "new"
+                        ? "表达意图（why · 新建必填）"
+                        : f.label
+                    }
+                  >
+                    <TextArea
+                      aria-label={`场景${f.label}`}
+                      rows={f.rows}
+                      value={form[f.key]}
+                      onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                    />
+                  </Field>
+                ))}
+              </div>
+
+              </details>
+              <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
+                <summary className="cursor-pointer text-sm font-semibold">
+                  场景衔接与停顿{(form.carryIn.trim() || form.carryOut.trim() || Number(form.holdFrames) > 0) ? " · 已填写" : ""}
+                </summary>
               {/* 衔接：每个交接处要有东西带过去，避免像翻幻灯片 */}
               <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <Field label="从上一场带进来" hint="上一场留下的哪个东西变成本场的开头">
@@ -659,6 +688,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   <TextInput aria-label="计划静止帧数" type="number" min={0} value={form.holdFrames} onChange={(e) => setForm({ ...form, holdFrames: e.target.value })} />
                 </Field>
               </div>
+
+              </details>
 
               {/* 参考指南挂载（Modern Web Guidance 知识面） */}
               <GuideAttach
@@ -1413,6 +1444,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
           执行单会记录已保存的场景规划和本次验收项。
         </p>
+        <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
+          <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length ? " · 已填写" : ""}</summary>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <div className="min-w-56 flex-1">
             <Field label="执行单标题（可选）">
@@ -1429,6 +1462,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
             aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
         </Field></div>
+        </details>
         <div className="mt-3 text-sm" role="region" aria-label="建单摘要">
           <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length} 条本次验收项</p>
           {sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>

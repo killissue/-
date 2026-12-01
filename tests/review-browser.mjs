@@ -382,6 +382,7 @@ try {
   try {
     await poolPage.setViewportSize({ width: 390, height: 844 });
     await poolPage.goto(base + "/?module=plan");
+    await poolPage.getByText("自定义执行单",{exact:true}).click();
     await poolPage.getByRole("textbox",{name:"执行单标题"}).fill("浏览器双池回归");
     await poolPage.getByRole("button",{name:"生成执行单",exact:true}).click();
     await poolPage.getByRole("link",{name:"查看 AI 执行进度 →"}).click();

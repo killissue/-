@@ -146,30 +146,33 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   const leaf = !steps.some(child => child.parent_key === step.key);
   const status = groupStatus(step, steps);
   const historical = terminal && (status === "running" || status === "waiting");
+  const latest = step.updates.at(-1);
+  const attention = status === "failed" || status === "waiting";
   return <div id="goal-map-inspector" ref={panel} tabIndex={-1} className="goal-inspector" role="region" aria-label="选中节点的详情">
     <div className="goal-inspector-heading">
       <div><span className="page-eyebrow">节点详情</span><h3>{step.title}</h3></div>
       <div><span>{statusLabels[status]}{historical ? "（最后记录）" : ""}</span><button type="button" onClick={onBack}>↖ 返回导图节点</button></div>
     </div>
     {step.tool ? <p className="goal-tool">工具 · {step.tool}</p> : null}
-    {step.usage?.length ? <div className="goal-use-details"><strong>已记录使用</strong>
-      <ul>{step.usage.map(item => <li key={`${item.kind}:${item.slug}:${item.version}`}>
+    {step.note || (attention && latest?.note) ? <p className="goal-result">{step.note || latest?.note}</p> : null}
+    {attention && latest?.evidence ? <p className="goal-evidence"><strong>最近一条证据：</strong>{latest.evidence}</p> : null}
+    {step.usage?.length ? <details className="goal-use-details" key={step.key}><summary>已记录使用 · {step.usage.length} 项</summary>
+      <ul>{step.usage.map((item, index) => <li key={`${item.kind}:${item.slug}:${item.version}:${item.at}:${index}`}>
         {useLabel(item.kind)} · {item.name} <small>{item.slug}{item.version ? ` · ${item.version}` : ""} · {clock(item.at)}</small>
         {item.evidence ? <p className="goal-evidence">{item.evidence}</p> : null}
       </li>)}</ul>
-    </div> : null}
+    </details> : null}
       {!terminal && leaf ? <StepCapabilities key={`${runId}:${step.key}`} runId={runId} step={step} /> : null}
-      {step.note ? <p className="goal-result">{step.note}</p> : null}
       {step.design_pool ? <PoolDetails id={poolDetailId(runId, step.key)} record={step.design_pool} /> : null}
-      {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates">
-        <summary>操作明细 · {step.updates.length + step.omitted_updates} 次更新{step.completed_at ? ` · ${clock(step.completed_at)} 完成` : ""}</summary>
+      {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates" key={step.key}>
+        <summary>操作明细{step.updates.length || step.omitted_updates ? ` · ${step.updates.length + step.omitted_updates} 次更新` : ""}{step.decisions?.length ? ` · ${step.decisions.length} 项决定` : ""}</summary>
         {step.omitted_updates > 0 ? <p className="goal-evidence">保留最近 {step.updates.length} 次；另有 {step.omitted_updates} 次较早更新已滚动省略。</p> : null}
-        <ol>{step.updates.map((update, i) => <li key={`${update.at}-${i}`}>
+        {step.updates.length ? <ol>{step.updates.map((update, i) => <li key={`${update.at}-${i}`}>
           <div><time dateTime={update.at}>{clock(update.at)}</time><b>{statusLabels[update.status]}</b><span>{update.tool}</span></div>
           <p>{update.note}</p>
           {update.progress ? <p>{update.progress.done} / {update.progress.total} {update.progress.unit}</p> : null}
           {update.evidence ? <p className="goal-evidence">结果：{update.evidence}</p> : null}
-        </li>)}</ol>
+        </li>)}</ol> : null}
         {step.decisions?.length ? <ul className="goal-decisions">{step.decisions.map((decision, index) => <li key={`${decision.at}-${index}`}>
           <div><time dateTime={decision.at}>{clock(decision.at)}</time><b>{decision.source === "user" ? "用户已确认" : "AI 决定"}</b></div>
           <p><strong>{decision.choice}</strong></p><p>{decision.reason}</p>

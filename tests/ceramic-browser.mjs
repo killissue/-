@@ -82,7 +82,6 @@ try {
   await dialog.getByRole("radio",{name:"无明显差别"}).check();
   await dialog.getByRole("textbox",{name:"理由"}).fill("隔离验证，退到 15 档后提交。");
   await dialog.getByRole("button",{name:"返回审片 ×",exact:true}).click();
-  await page.getByText("工具与资料",{exact:false}).first().click();
   await page.getByRole("button",{name:"打开交互审阅",exact:true}).click();
   assert.equal(await dialog.getByRole("textbox",{name:"理由"}).inputValue(),"隔离验证，退到 15 档后提交。");
   await dialog.getByRole("button",{name:"保存为审片批注"}).click();

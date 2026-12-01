@@ -115,7 +115,7 @@ button.dashboard-pool:hover, button.dashboard-pool:focus-visible { border-color:
 .goal-inspector-heading > div:last-child { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }
 .goal-inspector-heading button { min-block-size:36px; color:var(--accent); font-size:12px; cursor:pointer; }
 .goal-inspector-heading span,.goal-tool,.goal-result { color:var(--dim); font-size:11px; }
-.goal-updates > summary,.goal-pool > summary { color:var(--dim); font-size:12px; cursor:pointer; padding-block:7px; }
+.goal-updates > summary,.goal-pool > summary,.goal-use-details > summary { color:var(--dim); font-size:12px; cursor:pointer; padding-block:7px; }
 .goal-updates ol { list-style:none; margin:0; padding:0; }
 .goal-updates ol { border-inline-start:2px solid var(--border); padding-inline-start:12px; margin-block:6px 10px; display:grid; gap:12px; }
 .goal-updates li > div { display:flex; align-items:baseline; flex-wrap:wrap; gap:7px; font-size:10px; color:var(--dim); }

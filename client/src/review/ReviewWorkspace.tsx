@@ -1480,18 +1480,18 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         </Suspense>:null}</div>
       </dialog>:null}
       <footer className="review-tool-shelf" aria-label="审片快捷工具">
-        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>{audioFocused || pictureFocused ? "更多工具" : "工具与资料"}</summary><div>
+        {interaction ? <button className="review-context-tool" type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
+        {effectRecipe ? <button className="review-context-tool" type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}
+        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>更多工具</summary><div>
           {audioFocused || pictureFocused ? sketchButton : null}
           {audioFocused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
           {audioFocused && !compare ? compareButton : null}
           {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}>{tool.label} ↗</button>)}
           <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
-          {interaction ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
-          {effectRecipe ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}
           {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
             onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
+          <ExportSettings key={run.id} runId={run.id} timeline={timeline} />
         </div></details>
-        <ExportSettings key={run.id} runId={run.id} timeline={timeline} />
       </footer>
       {visible && asset?.type === "video" ? <section id={`review-references-${run.id}`} className="review-references" aria-label="参考对照" hidden={!referencesOpen}>
         {referencesOpen ? <>

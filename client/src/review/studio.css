@@ -517,7 +517,7 @@
     }
     .review-tool-shelf :is(.review-export-profile,.review-collection) { position:relative; order:0; flex-basis:auto; }
     .review-tool-shelf .review-collection { inline-size:auto; }
-    .review-tool-shelf :is(.review-export-profile > div,.review-collection > .collection-form) {
+    .review-tool-shelf .review-collection > .collection-form {
       position:absolute;
       inset-block-end:calc(100% + 8px);
       inset-inline-start:0;
@@ -549,3 +549,11 @@
   border-inline-start:1px dashed var(--dim); background:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--dim) 14%,transparent) 7px 9px); }
 .review-timeline-foot { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
 .review-timeline-foot > .app-button { flex:none; }
+
+/* Secondary commands share one shelf; keep the inner form in its scrollable menu. */
+.review-more-tools[open] > div { max-block-size:min(55dvh,26rem); overflow:auto; overscroll-behavior:contain; }
+.review-tool-shelf .review-more-tools .review-export-profile { grid-column:1 / -1; inline-size:auto; min-inline-size:0; }
+.review-tool-shelf .review-more-tools .review-export-profile > div {
+  position:static; inline-size:auto; max-block-size:none; overflow:visible; margin:4px 0 0;
+}
+.review-tool-shelf > button.review-context-tool { min-block-size:34px; padding:5px 10px; min-inline-size:0; }

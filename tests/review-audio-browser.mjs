@@ -183,10 +183,10 @@ try {
   assert.equal(await sketchAction.isVisible(),false);
   assert.equal(await review.getByRole("button",{name:"双画面对照",exact:true}).isVisible(),false);
   assert.ok((await audition.boundingBox()).height>=44);
-  await moreTools.locator("summary").click();
+  await moreTools.locator(":scope > summary").click();
   assert.equal(await sketchAction.isVisible(),true);
   assert.equal(await review.getByRole("button",{name:"双画面对照",exact:true}).isVisible(),true);
-  await moreTools.locator("summary").click();
+  await moreTools.locator(":scope > summary").click();
   await libraryToggle.click();
   assert.equal(await librarySearch.inputValue(),"有混音");
   await libraryToggle.click();

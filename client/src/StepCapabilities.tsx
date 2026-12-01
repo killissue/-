@@ -10,6 +10,7 @@ type Change = ApiRequest<typeof api, "recordRunStepCapability">["change"];
 export function StepCapabilities({ runId, step }: { runId: number; step: RunStep }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [scene, setScene] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [notice, setNotice] = useState("");
@@ -44,9 +45,9 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
     if (!slug || !evidence || update.isPending) return;
     update.mutate({ slug, change: { kind: "use", evidence } }, { onSuccess: () => form.reset() });
   }
-  return <details className="goal-step-capabilities" onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details className="goal-step-capabilities" onToggle={event => { const expanded=event.currentTarget.open; setOpen(expanded); if (expanded) setOpened(true); }}>
     <summary>能力建议与选用{step.capability_choices?.length ? " · " + step.capability_choices.length + " 项" : ""}</summary>
-    {open ? <>
+    {opened ? <>
       {options.isPending ? <p role="status">正在读取能力建议…</p> : null}
       {options.isError ? <p role="alert">{options.error.message}</p> : null}
       {options.data ? <fieldset className="grid gap-2">
