@@ -11,24 +11,38 @@ const packSchema = z.strictObject({
     triggers: z.array(z.string().trim().min(1).max(60)).min(1).max(20),
   })).min(1).max(50),
 }).refine(({ entries }) => new Set(entries.map(item => item.key)).size === entries.length, "经验包条目标识重复");
-const packId = "paper-archive-20261201";
 type LessonCall = (name: string, args: unknown) => Promise<{ data: unknown }>;
 
+// 随版本导入的经验包注册表：id 与 runtime/lesson-packs/<id> 目录同名；
+// sourceLabel 与条目 key 组成 source_project（<label> · <packId>/<key>），是去重与来源定位的唯一身份。
+const packs = [
+  { id: "paper-archive-20261201", sourceLabel: "今日三条 / 一份数字，两张日期" },
+  { id: "color-separation-20261201", sourceLabel: "多支成片 · 配色可辨识" },
+] as const;
+
 export async function installBundledLessons(root: string, directory: string, call: LessonCall) {
-  const marker = resolve(directory, `lesson-pack-${packId}.json`);
-  if (existsSync(marker)) return;
-  const path = resolve(root, "runtime", "lesson-packs", packId, "lessons.json");
-  if (!existsSync(path)) return;
-  const pack = packSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-  if (pack.id !== packId) throw new Error("经验包标识与目录不一致");
-  const source = (key: string) => `今日三条 / 一份数字，两张日期 · ${pack.id}/${key}`;
-  const { lessons } = (await call("listLessons", {})).data as { lessons: { source_project: string }[] };
-  const existing = new Set(lessons.map(lesson => lesson.source_project));
-  for (const { key, ...entry } of pack.entries) {
-    const source_project = source(key);
-    if (!existing.has(source_project)) await call("upsertLesson", { ...entry, source_project });
+  let existing: Set<string> | null = null;
+  for (const { id: packId, sourceLabel } of packs) {
+    const marker = resolve(directory, `lesson-pack-${packId}.json`);
+    if (existsSync(marker)) continue;
+    const path = resolve(root, "runtime", "lesson-packs", packId, "lessons.json");
+    if (!existsSync(path)) continue;
+    const pack = packSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    if (pack.id !== packId) throw new Error("经验包标识与目录不一致");
+    if (!existing) {
+      const { lessons } = (await call("listLessons", {})).data as { lessons: { source_project: string }[] };
+      existing = new Set(lessons.map(lesson => lesson.source_project));
+    }
+    const source = (key: string) => `${sourceLabel} · ${pack.id}/${key}`;
+    for (const { key, ...entry } of pack.entries) {
+      const source_project = source(key);
+      if (!existing.has(source_project)) {
+        await call("upsertLesson", { ...entry, source_project });
+        existing.add(source_project);
+      }
+    }
+    // Only stamp on success. Interrupted imports dedupe by source identity on the next start.
+    // Do not reinsert records the operator edited or removed after the first successful install.
+    writeFileSync(marker, JSON.stringify({ id: pack.id, applied_at: new Date().toISOString() }) + "\n");
   }
-  // Only stamp on success. Interrupted imports dedupe by source identity on the next start.
-  // Do not reinsert records the operator edited or removed after the first successful install.
-  writeFileSync(marker, JSON.stringify({ id: pack.id, applied_at: new Date().toISOString() }) + "\n");
 }

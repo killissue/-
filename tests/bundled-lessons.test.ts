@@ -14,6 +14,7 @@ async function list(app: App) {
 test("bundled experience appends to an existing workbench, is searchable, and does not revert user edits or resurrect deletions", async () => {
   const data = mkdtempSync(resolve(root, "work/lesson-pack-"));
   const marker = resolve(data, "lesson-pack-paper-archive-20261201.json");
+  const colorMarker = resolve(data, "lesson-pack-color-separation-20261201.json");
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
@@ -23,13 +24,16 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(7);
+    expect(lessons).toHaveLength(8);
     expect(existsSync(marker)).toBe(true);
+    expect(existsSync(colorMarker)).toBe(true);
     expect(lessons.find(x => x.id === own)?.rule).toBe("旧条目");
     for (const query of ["统计时点", "定向光", "批次证据", "字幕缓存", "中文方框", "配音许可"]) {
       const hits = (await app.call("searchLessons", { query })).data as { lessons: Lesson[] };
       expect(hits.lessons.some(x => x.source_project.includes("paper-archive-20261201/"))).toBe(true);
     }
+    const colorHits = (await app.call("searchLessons", { query: "明度" })).data as { lessons: Lesson[] };
+    expect(colorHits.lessons.some(x => x.source_project.includes("color-separation-20261201/"))).toBe(true);
     const style = lessons.find(x => x.source_project.endsWith("/readable-depth"))!;
     const factual = lessons.find(x => x.source_project.endsWith("/stat-scope"))!;
     expect(style.status).toBe("candidate");
@@ -42,13 +46,13 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     close(app);
     rmSync(marker);
     app = await createApplication(root, data);
-    expect(await list(app)).toHaveLength(7);
+    expect(await list(app)).toHaveLength(8);
     await app.call("deleteLesson", { id: style.id });
     await app.call("setLessonStatus", { id: factual.id, status: "candidate" });
     close(app);
     app = await createApplication(root, data);
     const reopened = await list(app);
-    expect(reopened).toHaveLength(6);
+    expect(reopened).toHaveLength(7);
     expect(reopened.find(x => x.id === factual.id)?.status).toBe("candidate");
     expect(reopened.find(x => x.id === style.id)).toBeUndefined();
   } finally {
