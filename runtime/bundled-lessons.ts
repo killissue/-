@@ -18,6 +18,7 @@ type LessonCall = (name: string, args: unknown) => Promise<{ data: unknown }>;
 const packs = [
   { id: "paper-archive-20261201", sourceLabel: "今日三条 / 一份数字，两张日期" },
   { id: "color-separation-20261201", sourceLabel: "多支成片 · 配色可辨识" },
+  { id: "draft-rewrite-tide-engine", sourceLabel: "潮汐引擎 · 文案初稿改写" },
 ] as const;
 
 export async function installBundledLessons(root: string, directory: string, call: LessonCall) {
