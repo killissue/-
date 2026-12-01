@@ -24,13 +24,27 @@ function AnnotationIcon({mode}: {mode:AnnotationTool}) {
   </svg>;
 }
 
-export function ReviewAnnotationTools({ disabled, active, focused, trigger, onSelect }: {
+type Props = {
   disabled: boolean;
   active: AnnotationMode | null;
-  focused?: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
   onSelect: (tool: AnnotationTool) => void;
-}) {
+};
+
+function annotationButtons({disabled, active, onSelect}: Props, activeRef?: Props["trigger"]) {
+  return tools.map(({mode,label}) => <button key={mode} type="button" disabled={disabled}
+    ref={active === mode ? activeRef : undefined}
+    aria-label={label} title={label} aria-pressed={mode === "frame" ? undefined : active === mode}
+    onClick={() => onSelect(mode)}><AnnotationIcon mode={mode} /></button>);
+}
+
+export function ReviewAnnotationTools({focused, ...props}: Props & {focused?: boolean}) {
+  return focused
+    ? <div role="group" className="review-quick-marks" aria-label="快捷画面标注">{annotationButtons(props, props.trigger)}</div>
+    : <AnnotationMenu {...props} />;
+}
+
+function AnnotationMenu({disabled, active, trigger, onSelect}: Props) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -39,44 +53,34 @@ export function ReviewAnnotationTools({ disabled, active, focused, trigger, onSe
   const control = invoker ? { commandfor: id, command: "toggle-popover" }
     : native ? { popoverTarget: id } : {};
 
-  return (
-    <div className="review-mark-tools"
-      data-focused={focused || undefined}
-      onBlur={event => {
-        if (!native && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-      onKeyDown={event => {
-        if (event.key === "Escape" && open) {
-          event.stopPropagation();
-          if (!native) { setOpen(false); trigger.current?.focus(); }
-        }
-      }}>
-      {focused ? <div role="group" className="review-quick-marks" aria-label="快捷画面标注">
-        {tools.filter(tool => tool.mode === "frame" || tool.mode === "rectangle").map(({ mode, label }) =>
-          <button key={mode} type="button" disabled={disabled} aria-label={label} title={label}
-            aria-pressed={mode === "rectangle" ? active === mode : undefined} onClick={() => onSelect(mode)}>
-            <AnnotationIcon mode={mode} /><span>{mode === "frame" ? "整帧标注" : "选区标注"}</span>
-          </button>)}
-      </div> : null}
-      <button type="button" ref={trigger} {...control} className="review-primary" disabled={disabled}
-        data-active={active ?? undefined} aria-controls={id} aria-expanded={open}
-        onClick={!native ? () => setOpen(value => !value) : undefined}>标注工具</button>
-      <div id={id} ref={panel} role="group" aria-label="标注方式"
-        popover={native ? "auto" : undefined} hidden={!native && !open}
-        className={native ? "review-mark-menu" : "review-mark-menu is-fallback"}
-        onToggle={native ? event => setOpen(event.currentTarget.matches(":popover-open")) : undefined}>
-        {tools.filter(tool => !focused || tool.mode === "point" || tool.mode === "stroke").map(({mode,label}) => (
-          <button key={mode} type="button" disabled={disabled}
-            aria-label={label} title={label}
-            aria-pressed={mode !== "frame" ? active === mode : undefined}
-            onClick={() => {
-              if (native) panel.current?.hidePopover();
-              else setOpen(false);
-              trigger.current?.focus({ preventScroll: true });
-              onSelect(mode);
-            }}><AnnotationIcon mode={mode} /></button>
-        ))}
-      </div>
+  return <div className="review-mark-tools"
+    onBlur={event => {
+      if (!native && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}
+    onKeyDown={event => {
+      if (event.key === "Escape" && open) {
+        event.stopPropagation();
+        if (!native) { setOpen(false); trigger.current?.focus(); }
+      }
+    }}>
+    <button type="button" ref={trigger} {...control} className="review-primary review-mark-trigger" disabled={disabled}
+      aria-label="标注工具" title="标注工具" data-active={active ?? undefined} aria-controls={id} aria-expanded={open}
+      onClick={!native ? () => setOpen(value => !value) : undefined}>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M12 5H5v14h14v-7M9 15l.8-3.1 7.9-7.9 2.3 2.3-7.9 7.9L9 15Z"/>
+      </svg>
+    </button>
+    <div id={id} ref={panel} role="group" aria-label="标注方式"
+      popover={native ? "auto" : undefined} hidden={!native && !open}
+      className={native ? "review-mark-menu" : "review-mark-menu is-fallback"}
+      onToggle={native ? event => setOpen(event.currentTarget.matches(":popover-open")) : undefined}>
+      {annotationButtons({disabled, active, trigger, onSelect:mode => {
+        if (native) panel.current?.hidePopover();
+        else setOpen(false);
+        trigger.current?.focus({ preventScroll: true });
+        onSelect(mode);
+      }})}
     </div>
-  );
+  </div>;
 }

@@ -562,7 +562,9 @@ try {
 
     const frameActions = review.getByRole("group", { name: "批注操作" });
     const openDesign = frameActions.getByRole("button", { name: "设计画布", exact: true });
-    assert.deepEqual(await frameActions.getByRole("button").allTextContents(), ["标注工具", "设计画布"]);
+    assert.equal(await frameActions.getByRole("button").count(),2);
+    assert.equal((await frameActions.getByRole("button",{name:"标注工具",exact:true}).innerText()).trim(),"");
+    assert.ok(await openDesign.isVisible());
     assert.equal(await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).count(), 0);
     const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     const options = dialog.getByRole("button", { name: "方案与规则", exact: true });

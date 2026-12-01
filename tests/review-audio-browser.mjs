@@ -113,7 +113,22 @@ try {
   const pictureFocus=review.getByRole("button",{name:"画面专注布局"});
   await pictureFocus.click();
   const marks=review.getByRole("group",{name:"快捷画面标注"});
-  assert.ok((await marks.getByRole("button",{name:"选区标注"}).boundingBox()).height>=44);
+  const markMenu=review.getByRole("button",{name:"标注工具",exact:true});
+  assert.equal(await markMenu.count(),0);
+  assert.equal(await marks.getByRole("button").count(),4);
+  for (const name of ["点画面批注","划线标注","选区标注","当前帧批注"]) {
+    const button=marks.getByRole("button",{name,exact:true});
+    assert.equal(await button.innerText(),"");
+    assert.equal(await button.getAttribute("title"),name);
+    const box=await button.boundingBox();
+    assert.ok(box.width>=44 && box.height>=44);
+  }
+  const regionMark=marks.getByRole("button",{name:"选区标注",exact:true});
+  await regionMark.click();
+  assert.equal(await regionMark.getAttribute("aria-pressed"),"true");
+  await regionMark.press("Escape");
+  assert.equal(await regionMark.getAttribute("aria-pressed"),"false");
+  assert.ok(await regionMark.evaluate(node=>node===document.activeElement));
   const videoIdentity=review.locator(".review-viewers video").first();
   await videoIdentity.evaluate(node=>node.dataset.pictureFocusProbe="same");
   await marks.getByRole("button",{name:"当前帧批注"}).click();
@@ -121,6 +136,7 @@ try {
   await pictureDraft.fill("专注布局切换测试（未提交）");
   await pictureFocus.click();
   assert.equal(await marks.count(),0);
+  assert.equal(await markMenu.innerText(),"");
   assert.equal(await pictureDraft.inputValue(),"专注布局切换测试（未提交）");
   assert.equal(await videoIdentity.getAttribute("data-picture-focus-probe"),"same");
   assert.equal(await ruler.getAttribute("aria-valuenow"),"31");

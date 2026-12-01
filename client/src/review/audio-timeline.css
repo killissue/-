@@ -87,10 +87,11 @@
 
 
 .review-workspace[data-picture-focus="true"] .review-transport .review-annotation-actions { flex:1 1 100%; margin-inline-start:0; }
-.review-mark-tools[data-focused="true"], .review-quick-marks { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.review-quick-marks { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .review-workspace[data-picture-focus="true"] .review-quick-marks button,
 .review-workspace[data-picture-focus="true"] .review-transport button:is([aria-label="后退一帧"],[aria-label="前进一帧"]) {
   display:inline-flex; align-items:center; gap:5px; min-block-size:44px; padding:6px 9px; font-size:12px; font-weight:650;
 }
 .review-quick-marks button[aria-pressed="true"] { border-color:var(--review-accent); background:var(--accent-soft); }
-.review-quick-marks svg { inline-size:19px; block-size:19px; }
+.review-workspace[data-picture-focus="true"] .review-quick-marks button { inline-size:44px; justify-content:center; padding:0; }
+.review-quick-marks svg { inline-size:22px; block-size:22px; }
