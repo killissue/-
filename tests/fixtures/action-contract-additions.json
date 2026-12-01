@@ -10,6 +10,7 @@
     "getRunFocus",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
-    "listCollections"
+    "listCollections",
+    "listRuns"
   ]
 }

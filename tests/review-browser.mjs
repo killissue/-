@@ -466,8 +466,12 @@ try {
     return waitFor(async()=>(await call("listAnnotations",{run_id:2})).annotations.find(note=>note.text===text),"saved mark");
   };
   const checkArrow=async outline=>{
-    const path=(await outline.locator("polyline").getAttribute("points")).split(" ");
-    const head=(await outline.locator("polygon.review-mark-arrow").getAttribute("points")).split(" ");
+    // Read both SVG elements in the same layout update when ResizeObserver is settling.
+    const [path,head]=await outline.evaluate(node=>[
+      node.querySelector("polyline")?.getAttribute("points")?.split(" "),
+      node.querySelector("polygon.review-mark-arrow")?.getAttribute("points")?.split(" "),
+    ]);
+    assert.ok(path&&head);
     assert.equal(head[0],path.at(-1));
     const [[tipX,tipY],[leftX,leftY],[rightX,rightY]]=head.map(point=>point.split(",").map(Number));
     assert.ok(tipX>(leftX+rightX)/2 && tipY<(leftY+rightY)/2,

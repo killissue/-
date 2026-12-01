@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { AudioTrackRows, type AudioRowModel, type PickedAudio } from "./AudioTrackRows";
 import { coverSpan, timecode, type Batch, type Timeline } from "./model";
 
 export function TimelineStrip({
@@ -16,6 +17,7 @@ export function TimelineStrip({
   renderedThrough = timeline.total,
   editableThrough = renderedThrough,
   onExtend,
+  mode, onMode, audio, audioKey, playing, pause,
 }: {
   timeline: Timeline;
   batches: Batch[];
@@ -31,9 +33,30 @@ export function TimelineStrip({
   renderedThrough?: number;
   editableThrough?: number;
   onExtend?: () => void;
+  mode:"picture"|"audio";
+  onMode:(mode:"picture"|"audio")=>void;
+  audio:AudioRowModel;
+  audioKey:string;
+  playing:boolean;
+  pause:()=>void;
 }) {
   const [zoom, setZoom] = useState(1);
   const [dragging, setDragging] = useState(false);
+  const [selection, setSelection] = useState<{asset:string; item:PickedAudio}|null>(null);
+  const picked=selection?.asset===audioKey && mode==="audio" ? selection.item : null;
+  const preview = useRef<HTMLAudioElement>(null);
+  const [audioError,setAudioError]=useState("");
+  useEffect(()=>{if(playing) preview.current?.pause()},[playing]);
+  useEffect(()=>{
+    const player=preview.current;
+    return ()=>player?.pause();
+  },[audioKey,picked?.key,picked?.preview_ref]);
+  const onPick=(item:PickedAudio)=>{
+    preview.current?.pause();
+    setAudioError("");
+    setSelection({asset:audioKey,item});
+    onSeek(item.frame);
+  };
   const scrollport = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const selectedMarker = useRef<HTMLButtonElement>(null);
@@ -83,6 +106,10 @@ export function TimelineStrip({
           {timeline.fps} fps · 成片 {+(renderedThrough / timeline.fps).toFixed(2)} 秒
           {editableThrough > renderedThrough ? ` · 可编辑到 ${+(editableThrough / timeline.fps).toFixed(2)} 秒` : ""}
         </span>
+        <div className="review-time-views" role="group" aria-label="时间轴视图">
+          <button type="button" aria-pressed={mode==="picture"} onClick={()=>{preview.current?.pause();onMode("picture")}}>画面</button>
+          <button type="button" aria-pressed={mode==="audio"} onClick={()=>onMode("audio")}>音频</button>
+        </div>
         <div className="review-zoom">
           <button
             type="button"
@@ -194,7 +221,9 @@ export function TimelineStrip({
               ))}
             </div>
           </div>
-          {batches.filter(batch => showAllBatches || batch.id === activeBatchId).map((batch) => {
+          {mode==="audio" ? <AudioTrackRows model={audio} fps={timeline.fps} total={total} frame={frame}
+            selected={picked?.key??null} pick={onPick}/> : null}
+          {mode==="picture" && batches.filter(batch => showAllBatches || batch.id === activeBatchId).map((batch) => {
             const index = batches.findIndex(item => item.id === batch.id);
             return (
             <div className="review-track-row" key={batch.id}>
@@ -232,7 +261,7 @@ export function TimelineStrip({
               </div>
             </div>
           );})}
-          <div className="review-track-row">
+          {mode==="picture" ? <div className="review-track-row">
             <span className="review-track-label">批注</span>
             <div className="review-marker-track">
               {[...groups].map(([position, group]) => {
@@ -256,18 +285,34 @@ export function TimelineStrip({
                 );
               })}
             </div>
-          </div>
+          </div> : null}
         </div>
       </div>
+      {picked ? <div className="review-audio-selected" aria-label="所选声音">
+        <span>{picked.label} · {timecode(picked.frame,timeline.fps)}{picked.end!==undefined ? ` → ${timecode(picked.end,timeline.fps)}` : ""}</span>
+        {picked.preview_ref ? <>
+          <audio key={picked.key} ref={preview} src={"/"+picked.preview_ref} preload="none" hidden onError={()=>setAudioError("无法播放这段试听文件。")}/>
+          <button type="button" onClick={()=>{
+            pause();setAudioError("");
+            const element=preview.current;
+            if (element) {
+              element.currentTime=0;
+              void element.play().catch(()=>setAudioError("无法播放这段试听文件。"));
+            }
+          }}>试听片段</button>
+          <button type="button" onClick={()=>preview.current?.pause()}>停止试听</button>
+          {audioError ? <span role="status">{audioError}</span> : null}
+        </> : <span className="review-audio-muted">从上方播放器听这一段混音</span>}
+      </div> : null}
       <span className="sr-only" role="status">
         {selected ? `已选第 ${selected.frame} 帧批注 #${selected.id}` : ""}
       </span>
       <div className="review-timeline-foot">
       <p className="review-timeline-help">
-        拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。
-        {[...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
+        {mode==="audio" ? "拖动标尺定位；同一时刻叠加的声音各占一层。点片段跳到起点。" : "拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。"}
+        {mode==="picture" && [...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
       </p>
-        {onExtend ? <button type="button" className="app-button" aria-label="增加 5 秒编辑空间"
+        {mode==="picture" && onExtend ? <button type="button" className="app-button" aria-label="增加 5 秒编辑空间"
           title="只扩展画布编辑范围，不改变当前批次"
           onClick={onExtend}>&gt;&gt;</button> : null}
       </div>

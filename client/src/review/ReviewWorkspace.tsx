@@ -31,6 +31,8 @@ import { runWorkflow } from "../../../shared/execution";
 import { mediaCollectionFormat } from "../../../shared/collection";
 import { CollectionForm } from "../CollectionForm";
 import { MotionCompare } from "./MotionCompare";
+import { audioCueTiming } from "../../../shared/audio-sync";
+import type { AudioRowModel } from "./AudioTrackRows";
 import { AudioSyncPanel } from "./AudioSyncPanel";
 import { MusicTimingReview } from "./MusicTimingReview";
 import { effectRecipePath } from "../../../shared/effect-tuning";
@@ -49,6 +51,7 @@ import {
 } from "./model";
 import "./review.css";
 import "./studio.css";
+import "./audio-timeline.css";
 
 const CeramicReview = lazy(() => import("./CeramicReview"));
 const EffectTuning = lazy(() => import("./EffectTuning"));
@@ -206,6 +209,23 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const canWrite = run.status === "claimed" || run.status === "running";
   const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
   const audioSync = selectedBatch?.audio_sync;
+  const [timelineMode,setTimelineMode] = useState<"picture"|"audio">("picture");
+  const trackReport = selectedBatch?.audio_timeline;
+  const deliveredTracks = trackReport?.asset_ref===asset?.ref && trackReport?.fps===timeline.fps &&
+    trackReport.media_start_frame===asset?.start ? trackReport.tracks : undefined;
+  const fallbackAudio=useQuery({
+    queryKey:["review-audio-probe",run.id,asset?.batchId,asset?.ref],
+    enabled:timelineMode==="audio" && asset?.type==="video" && !deliveredTracks && !/^https?:/i.test(asset.ref),
+    staleTime:60_000, retry:false,
+    queryFn:async ({signal})=>{
+      if (!asset) return false;
+      const query=new URLSearchParams({run:String(run.id),batch:asset.batchId,ref:asset.ref});
+      const response=await fetch("/api/review-audio?"+query,{signal});
+      const payload=await response.json();
+      if (!response.ok || payload.ok!==true || typeof payload.data?.has_audio!=="boolean") throw new Error("无法读取音轨");
+      return payload.data.has_audio as boolean;
+    },
+  });
   const interaction = selectedBatch?.outputs.find(output => ceramicRecipePath.test(output.ref));
   const effectRecipe = selectedBatch?.outputs.find(output=>effectRecipePath.test(output.ref));
   const latestBatch = run.batches.at(-1);
@@ -224,6 +244,16 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const renderedThrough = sketchVideo && mediaEnd !== undefined ? mediaEnd : timeline.total;
   const playbackThrough = Math.min(renderedThrough, mediaEnd ?? renderedThrough);
   const editableThrough = Math.max(renderedThrough, timeline.total, timeline.editable ?? 0, addedThrough);
+  const audioEnd=asset ? Math.min(editableThrough,sketchVideo ? renderedThrough : asset.end,mediaEnd??editableThrough) : 0;
+  const audioCues=audioSync && asset && audioSync.asset_ref===asset.ref && audioSync.fps===timeline.fps &&
+    audioSync.media_start_frame===asset.start ? audioSync.cues.map(cue=>({
+      id:cue.id,label:cue.label,frame:audioCueTiming(audioSync,cue)?.measuredFrame??cue.planned_frame,preview_ref:cue.preview_ref,
+    })).filter(cue=>cue.frame>=asset.start&&cue.frame<audioEnd) : [];
+  const audioModel:AudioRowModel = asset?.type!=="video" ? {status:"empty",tracks:[],cues:[]} :
+    deliveredTracks ? {status:"tracks",tracks:deliveredTracks,cues:audioCues} :
+    fallbackAudio.data===true && audioEnd>asset.start ? {status:"tracks",tracks:[{id:"mix",label:"成片混音",kind:"mix",
+      clips:[{id:"mix",label:"成片混音 · 无分轨",start_frame:asset.start,end_frame:audioEnd}]}],cues:audioCues} :
+    {status:fallbackAudio.data===false ? "silent" : fallbackAudio.isError || /^https?:/i.test(asset.ref) ? "unavailable" : "loading",tracks:[],cues:[]};
   const canExtendEdit = editableThrough + sketchExtensionSeconds * timeline.fps <= maxSketchFrames;
   const inReserve = frame >= renderedThrough && frame < editableThrough && (!sketchVideo || duration !== undefined);
   const workbenchActions = <>
@@ -870,9 +900,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {inReserve ? <p className="review-instruction">当前是编辑预留区，原批次没有这帧。打开设计画布继续制作。
             {!sketchId ? " 已交付视频不能拆成可编辑元素；原视频仍保留在本批次。" : ""}
           </p> : null}
-          {preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
+          {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           <TimelineStrip
+            mode={timelineMode} onMode={setTimelineMode} audio={audioModel} audioKey={asset?.key??""}
+            playing={playing} pause={()=>setPlaying(false)}
             timeline={timeline}
             batches={run.batches}
             frame={frame}

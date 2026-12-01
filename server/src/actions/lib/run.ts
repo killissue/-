@@ -4,6 +4,7 @@ import { type Ctx, z } from "../../../../runtime/actions";
 import type { RunIntent } from "../../../../shared/run-mode";
 import { annotationDesignResourcesSchema } from "../../../../shared/annotation-resources";
 import { reviewGeometrySchema } from "../../../../shared/review-geometry";
+import { audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
 import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
 import * as schema from "../../schema";
@@ -66,6 +67,7 @@ export const runBatchSchema = z.object({
   response_versions: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).default({}),
   checks: batchChecksSchema.optional(),
   audio_sync: audioSyncSchema.optional(),
+  audio_timeline: reviewAudioSchema.optional(),
   full_timeline: z.literal(true).optional(),
   reviewed_at: z.iso.datetime().optional(),
 });
@@ -89,6 +91,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
     const respondsTo = ids.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0);
     const checks = batchChecksSchema.safeParse(o.checks);
     const sound = audioSyncSchema.safeParse(o.audio_sync);
+    const tracks = reviewAudioSchema.safeParse(o.audio_timeline);
     const reviewedAt = z.iso.datetime().safeParse(o.reviewed_at);
     const outputs = parseRunOutputs(JSON.stringify(o.outputs ?? []));
     return [
@@ -106,6 +109,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
         response_versions: responseVersions(o.response_versions ?? o.responseVersions, respondsTo),
         ...(checks.success ? { checks: checks.data } : {}),
         ...(sound.success && audioSyncMatchesOutputs(sound.data,outputs) ? { audio_sync:sound.data } : {}),
+        ...(tracks.success && audioTimelineMatchesOutputs(tracks.data,outputs) ? { audio_timeline:tracks.data } : {}),
         ...(o.full_timeline === true ? { full_timeline: true as const } : {}),
         ...(reviewedAt.success ? { reviewed_at: reviewedAt.data } : {}),
       },

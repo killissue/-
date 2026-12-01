@@ -4,9 +4,10 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
+import { audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
 import { parseRunSteps, runWorkflow } from "../../../shared/execution";
-import { addressFrame, locateWholeFrame, parseTimeline, type Timeline } from "../../../shared/review-timeline";
+import { addressFrame, coverSpan, locateWholeFrame, parseTimeline, type Timeline } from "../../../shared/review-timeline";
 import { mediaFormat } from "../../../shared/media";
 import { probeMotionVideo } from "../motion-analysis";
 import * as schema from "../schema";
@@ -90,6 +91,7 @@ export const batchActions = {
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
       audio_sync: audioSyncSchema.optional(),
+      audio_timeline:reviewAudioSchema.optional(),
       expected_previous_batch_id: z.string().min(1).nullable().optional(),
     }),
     response: z.object({ batch_id: z.string(), batch_count: z.number() }),
@@ -179,6 +181,26 @@ export const batchActions = {
               throw new Error("声画记录与冻结时间轴的帧率或覆盖范围不一致");
             }
           }
+          if (args.audio_timeline) {
+            const sound=args.audio_timeline;
+            const timeline=parseTimeline(row.taskPackJson);
+            const output=outputs.find(output=>output.ref===sound.asset_ref);
+            if (!output || !audioTimelineMatchesOutputs(sound,outputs)) throw new Error("音轨、试听文件和视频必须属于同一交付批次");
+            const last = sound.media_start_frame+sound.media_frames;
+            const coverage={covers:args.covers,full_timeline:args.full_timeline};
+            const spans=coverage.covers.map(cover=>coverSpan(cover,timeline));
+            const ordered = spans.flatMap(span=>span?[span]:[]).sort((a,b)=>a.start-b.start);
+            let coveredThrough = ordered[0]?.start ?? 0;
+            let contiguous = true;
+            for (const span of ordered) {
+              if (span.start>coveredThrough || span.start<0 || span.end<=span.start) contiguous=false;
+              coveredThrough=Math.max(coveredThrough,span.end);
+            }
+            const start= !coverage.full_timeline && spans.length && spans.every(Boolean) ? Math.min(...spans.map(span=>span!.start)) : 0;
+            const end= !coverage.full_timeline && spans.length && spans.every(Boolean) ? Math.max(...spans.map(span=>span!.end)) : timeline.total;
+            if (sound.fps!==timeline.fps || start!==sound.media_start_frame || last>end || (!coverage.full_timeline && (!contiguous || spans.some(span=>!span))))
+              throw new Error("音轨元数据与冻结时间轴的帧率或视频覆盖范围不一致");
+          }
           let n = batches.length + 1;
           let batchId = `batch-${n}`;
           while (batches.some((b) => b.id === batchId)) {
@@ -195,6 +217,7 @@ export const batchActions = {
             response_versions: responseVersions(args.response_versions, respondsTo),
             ...(args.checks ? { checks: args.checks } : {}),
             ...(args.audio_sync ? { audio_sync: args.audio_sync } : {}),
+            ...(args.audio_timeline ? { audio_timeline:args.audio_timeline } : {}),
             ...(args.full_timeline ? { full_timeline: true } : {}),
           };
           const now = new Date();
@@ -406,7 +429,7 @@ export const batchActions = {
         item.status === "ready" && item.batch_id === first.batch_id && item.output?.ref === first.output?.ref)
         ? batches.find(batch => batch.id === first.batch_id) : null;
       return { run_id: run.id, project_id: run.projectId, fps, total_frames: end,
-        source_batch: source ? { ...source, outputs: [first!.output!] } : null, source_outputs, annotations,
+        source_batch: source ? { ...source, audio_timeline:undefined, outputs: [first!.output!] } : null, source_outputs, annotations,
         response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),
         targets, discussion: await readRevisionDiscussions(ctx, annotations), previous_batch_id:batches.at(-1)?.id ?? null,
         ...(args.candidate_ref && {candidate_is_published:batches.some(batch=>batch.outputs.some(output=>

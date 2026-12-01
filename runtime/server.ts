@@ -19,6 +19,8 @@ import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
 import { StudioRenderer } from "./studio3d";
 import { traceLciTool } from "../scripts/lci-trace.mjs";
 import { prepareVideoRevision, publishVerifiedVideo, synthesizeProjectVoice } from "../scripts/lib/production-tools";
+import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
+import { reviewVideoHasAudio } from "../server/src/review-audio-probe";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -154,6 +156,19 @@ const server = Bun.serve({
       }
       if (url.pathname === "/api/actions") {
         return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });
+      }
+      if (url.pathname === "/api/review-audio") {
+        const runId=Number(url.searchParams.get("run"));
+        const batchId=url.searchParams.get("batch") ?? "";
+        const ref=url.searchParams.get("ref") ?? "";
+        if (!Number.isSafeInteger(runId)||runId<=0||ref.length>1024||batchId.length>100)
+          return json({ok:false,error:"审片视频定位无效"},400);
+        const row=app.reader.raw.query("SELECT batches_json, outputs_json FROM runs WHERE id = ?").get(runId) as
+          {batches_json:string;outputs_json:string}|null;
+        const outputs=row && (batchId==="final" ? parseRunOutputs(row.outputs_json)
+          : parseRunBatches(row.batches_json).find(batch=>batch.id===batchId)?.outputs);
+        if (!outputs?.some(output=>output.ref===ref)) return json({ok:false,error:"未找到该批次视频"},404);
+        return json({ok:true,data:{has_audio:await reviewVideoHasAudio(ref)}});
       }
       if (url.pathname === "/events") {
         let controller: ReadableStreamDefaultController<Uint8Array>;

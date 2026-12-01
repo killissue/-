@@ -89,3 +89,9 @@ node scripts/register-capabilities.mjs director-revision-check
 - 通过校验交付入口提交多条指向同一文件的批注时，同次请求按文件路径与 SHA-256 复用媒体检查和解码音频指纹。每条批注的当前要求、跟进状态、原件和结果仍分别校验，画面是否改对要对照确认。
 - 对可以独立编码的镜头，已有 Remotion 导出规格可加 `"scene_id": "镜头地址"`，仅导出该镜的准确帧范围，保留合成的原始时钟，生成静音片段并返回 SHA-256；不能直接作为全片发布。旧镜头片段可复用，修改一个镜头只需出该镜。跨镜转场、跨镜动画或音轨变化须把影响范围纳入，不能把它们当成独立剪辑。
 - `node scripts/assemble-scenes.mjs work/assembly.json` 按冻结顺序无重编码拼接各镜静音 H.264 MP4，并核对完整成片。输入为 `{"run_id":1,"clips":{"镜头地址":{"ref":"deliverables/shot.mp4","sha256":"…"}},"output":"deliverables/new-cut.mp4"}`，须为每个镜头给出匹配片段；可选 `fps`（默认编辑帧率）和 `original_audio_from`（同本单旧片的 `ref`、`sha256`）。沿用原音轨时核对解码音频及起点；输出新路径后仍用正规交付入口和当前返工计划回应批注。
+
+### 审片时间轴音频视图
+
+- 审片「时间轴」可在「画面 / 音频」间切换，播放头、缩放和当前批次不变。音频视图是已交付音轨的查看与试听，不会改文案、画面或原音频。片段按项目帧范围摆放，同轨重叠片段自动分层；同一时刻的环境、动作等可同时可见。
+- 生产者通过 `addRunBatch` / 校验交付规格中的 `batch.audio_timeline` 登记随成片交付的分轨。格式为 `{version:1,asset_ref,fps,media_start_frame,media_frames,tracks:[{id,label,kind,clips:[{id,label,start_frame,end_frame,preview_ref?,peaks?}]}]}`。结束帧不包含；`preview_ref` 是该批交付的对应音效试听文件，`peaks` 是可选的 0–1 波形峰值序列。不要把计划中的 cue 假报成已交付分轨。
+- 没登记分轨的旧片只显示「成片混音 · 无分轨」；没有音轨的旧片明确显示无音轨。既有声画实测点可在音频视图定位试听，不与音效片段混为一类。AI 自动排布和重新混音不由这个只读视图触发。
