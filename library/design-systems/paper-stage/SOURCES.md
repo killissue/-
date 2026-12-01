@@ -43,3 +43,21 @@
 4. **转正（run 29）**：用户看三方对比后裁决"强版参数作全包默认"——包升 1.4：`PRINT_FX_DEFAULT` 单一出处、两绘卡器经 `resolveFx` 默认套用（规格按件合并覆盖、`rim:false`/`contactBand:false`/`printFx:false` 关闭通道、无 feet 卡只 rim）；关闭通道 31 文件逐像素 0 差异、全卡重烘焙锚点零位移、生产 mailbox 与批准的强版试验卡逐像素一致（maxdiff 0）、v11 样片审计/探针/灰度/缩略图全过。
 
 单元文件见 units/skills/print-layer-bake/unit.json 的 body.skill_files。同步约定同上：本地 paper-stage-pack 是唯一事实源，本单元是 1.4 定版快照；包侧再升版时整包替换本单元文件并更新版本号。
+
+## 模拟说话单元（2026-12-02 并入，纸片线 v2 验证）
+
+| 项 | 内容 |
+| --- | --- |
+| 源 | 配方源头 **kit 线 Film 8《只听妈妈话的音箱》**（`ricksclips-trial/speaker-dad/produce_audio_v2.py` 的 `render_mumble`，2026-11-30 定规）；纸片线应用原件 `paper-stage-films/youtongcehuang/audio/produce_audio_v2.py` §2b；均为用户项目自制（合成音，无真人录音、无 TTS 台词），无上游、无外部许可 |
+| 定版口径 | 人物对白点常设 mumble 层：共振峰 blip 配方（基频＋2 谐波、音高随机游走 ×0.94–1.07、sin^1.5 包络、presence 层 1000–3200 Hz 带通 +0.40）；响度纪律 RMS 差 ≤12 dB／峰值差 ≤15 dB／目标峰值约 −13 dB rel 旁白峰值；放置只跟人物开口子句（分段对白按旁白包络停顿切分）、与 SFX 错峰 ≥0.3 s、mumble 窗口内音乐再下压约 4 dB；纪律全文已写入包 README「生产清单」小节 |
+| 定版依据 | 《邮筒测谎仪》v2 的 `audio/master_report_v2.json`（6 段实测 RMS 差 9.20–9.22 dB、峰值差 11.08–11.58 dB；母带 −14.74 LUFS、成片 AAC 复测 TP −2.82 dB）＋ `audio/murmur_stem.wav` 分轨 |
+| 台账 | Muse 侧导演台：kit 线经验 16（Film 8 可闻标准修正，2026-11-30）；纸片线 project 14 run 30（v1 漏带）、run 31（v2 补回，五项检查全 pass）、经验 56（纸片舞台线常设音轨层，verified） |
+
+裁决链（模拟说话口径如何收束）：
+
+1. **kit 定规（2026-11-30）**：Film 8 v1 的人物声 cue 以约 −20 dB 混在旁白下、被用户耳判不可闻；音频修复 v2 定版 `render_mumble` 配方与 −13 dB 目标峰值，自此为系列常设规矩。
+2. **纸片线漏带（2026-12-02）**：《邮筒测谎仪》v1 的任务书只带了旗弹 SFX、漏了这一层，四处对白点全无模拟说话声，用户看片后指出。
+3. **v2 补回验证**：全分轨重建补入 6 段 mumble（句 3/6/8/11 四对白点），run 31 五项检查全 pass、经验 56 落定；包 README 新增「生产清单」小节收录本纪律，防再漏。
+4. **补录本系统**：用户裁决"能力包要补"，批准 v2 验证后并入本系统——与曲线偏移、印刷层并列为 paper-stage 第三单元；system.json 自身版本按加单元惯例 0.2.0 → 0.3.0。
+
+单元文件见 units/skills/simulated-speech-sfx/unit.json 的 body.skill_files。同步约定：生产纪律以本地 paper-stage-pack README「生产清单」与各片生产记录为事实源，本单元是定版快照；口径再变时整包替换本单元文件并更新版本号。
