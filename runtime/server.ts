@@ -127,7 +127,7 @@ const server = Bun.serve({
           if (!input.success) return json({ ok: false, error: "选段为空、超过长度限制，或请求格式有误。" }, 400);
           const slugs = input.data.skill_slugs ?? [];
           const catalog = slugs.length ? (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] } : undefined;
-          const skills = catalog ? await resolveTextAssistSkills(slugs, catalog.capabilities, resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills")) : [];
+          const skills = catalog ? await resolveTextAssistSkills(slugs, catalog.capabilities, resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills"), root) : [];
           if (!skills) return json({ ok: false, error: "所选 Skill 已移除或分类有变，请调整追加项再试。" }, 400);
           return json({ ok: true, data: await reviewText(input.data, request.signal, skills) });
         }

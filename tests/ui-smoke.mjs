@@ -771,7 +771,7 @@ try {
     assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
     await skills.click();
     assert.equal(await skills.getAttribute("aria-pressed"), "true");
-    for (const name of ["独立 Skill 验证", "Skill 包验证"]) {
+    for (const name of ["独立 Skill 验证", "Skill 包验证", "文案初稿改写 · 情绪提取"]) {
       await skillRecords.getByText(name, { exact: true }).waitFor();
     }
     assert.equal(await skillRecords.getByText(faceName, { exact: true }).count(), 0);
@@ -779,7 +779,7 @@ try {
     assert.equal(await skillRecords.getByRole("textbox", { name: "能力名称", exact: true }).count(), 0);
     const search = skillRecords.getByRole("textbox", { name: "按关键词搜索能力" });
     await search.fill("verify-cap-face");
-    await skillRecords.getByText("没有匹配的 Skill 记录。", { exact: true }).waitFor();
+    await skillRecords.getByText("没有匹配的已登记 Skill。", { exact: true }).waitFor();
     await registry.click();
     assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
     assert.equal(await registryRecords.getByRole("textbox", { name: "按关键词搜索能力" }).inputValue(), "");
@@ -829,6 +829,8 @@ try {
       await picker.getByRole("button", { name: "追加", exact: true }).click();
       assert.equal(await choose.locator(`option[value="${slug}"]`).count(), 0);
     }
+    await choose.selectOption("rewrite-video-draft");
+    await picker.getByRole("button", { name: "追加", exact: true }).click();
     const calls = [];
     const stub = route => {
       calls.push(route.request().postDataJSON());
@@ -843,7 +845,9 @@ try {
       const result = editor.getByRole("region", { name: "选段处理结果", exact: true });
       await result.getByText(/Skill 包验证（登记说明）/).waitFor();
       assert.equal(calls[0].selected, original);
-      assert.deepEqual(calls[0].skill_slugs, ["verify-cap-skill", "verify-cap-pack"]);
+      assert.deepEqual(calls[0].skill_slugs, ["verify-cap-skill", "verify-cap-pack", "rewrite-video-draft"]);
+      assert.equal(calls[0].mode, "diagnose");
+      await picker.getByRole("button", { name: "移除 文案初稿改写 · 情绪提取", exact: true }).click();
       await picker.getByRole("button", { name: "移除 独立 Skill 验证", exact: true }).click();
       await editor.getByRole("button", { name: "生成改写草稿", exact: true }).click();
       const apply = result.getByRole("button", { name: "应用到草稿", exact: true });

@@ -21,13 +21,15 @@ async function installedGuidance(skillRoot: string, slug: string) {
   }
 }
 
-export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssistCatalogEntry[], skillRoot: string) {
+export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssistCatalogEntry[], skillRoot: string, projectRoot?: string) {
   const registered = new Map(catalog.filter(item => registeredSkillKind(item.kind)).map(item => [item.slug, item]));
   const entries = slugs.map(slug => registered.get(slug));
   if (entries.some(item => !item)) return null;
   return Promise.all(entries.map(async item => {
     const entry = item!;
-    const installed = await installedGuidance(skillRoot, entry.slug);
+    const bundled = projectRoot && entry.slug === "rewrite-video-draft"
+      ? await installedGuidance(resolve(projectRoot, ".agents", "skills"), entry.slug) : "";
+    const installed = bundled || await installedGuidance(skillRoot, entry.slug);
     return {
       slug: entry.slug, name: entry.name.slice(0, 160), source: installed ? "installed" : "registry",
       guidance: installed || (entry.interfaces.find(face => face.face === "skill")?.note ?? "").slice(0, 350),
