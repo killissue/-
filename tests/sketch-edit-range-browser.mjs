@@ -81,6 +81,7 @@ try {
   await x.press("Enter");
   await canvas.getByText("可编辑到 10 秒 · 成片到 9 秒",{exact:true}).waitFor();
   await screenshot("nine-second-draft");
+  await canvas.locator(".sketch-more > summary").click();
   await canvas.getByRole("button",{name:"交给 AI 渲染",exact:true}).click();
   await canvas.getByText("草图已提交，等待 Codex 渲染",{exact:true}).waitFor();
 

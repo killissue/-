@@ -127,21 +127,57 @@ try {
     assert.equal(plain.versions[0].version_no, 1);
     const designDialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     const canvas = designDialog.getByRole("region", { name: "关键帧草图", exact: true });
+    const addTools = canvas.getByRole("group", { name: "添加元素" });
+    await addTools.getByRole("button",{name:"矩形",exact:true}).waitFor();
+    const basics = await addTools.getByRole("button").all();
+    assert.equal(basics.length,6);
+    for(const item of basics) {
+      assert.equal((await item.textContent()).trim(),"");
+      assert.equal(await item.locator("svg").count(),1);
+      assert.ok(await item.getAttribute("aria-label"));
+    }
+    const frames = canvas.locator(".sketch-keyframes");
+    const frameSummary = frames.locator("summary");
+    const playhead = canvas.getByRole("slider", {name:"草图编辑播放头"});
+    await canvas.getByRole("group", {name:"关键帧画布"}).waitFor();
+    assert.equal(await playhead.isVisible(),false);
+    await frameSummary.click();
+    await playhead.waitFor();
+    await frameSummary.click();
+    await playhead.waitFor({state:"hidden"});
+    const saveDraft = canvas.getByRole("button", { name: "保存草图", exact: true });
+    assert.equal(await canvas.locator(".sketch-footer").getByRole("button", {name:"保存草图",exact:true}).count(),1);
+    const saveInCorner = () => saveDraft.evaluate(button=>{
+      const box=button.getBoundingClientRect();
+      const pane=button.closest("[role=dialog], dialog").getBoundingClientRect();
+      return box.bottom<=Math.min(pane.bottom,innerHeight)+1 && box.right>pane.left+pane.width/2 &&
+        getComputedStyle(button.parentElement).position==="sticky";
+    });
+    const previousViewport=page.viewportSize();
+    for(const width of [1560,390]) {
+      await page.setViewportSize({width,height:844});
+      assert.ok(await saveInCorner(),`save stays in the lower-right at ${width}px`);
+    }
+    await page.setViewportSize(previousViewport);
+    await canvas.getByRole("button",{name:"画布设置",exact:true}).click();
     await canvas.getByRole("combobox", { name: "参考位置" }).selectOption("frame");
+    await canvas.getByRole("button",{name:"画布设置",exact:true}).click();
     await canvas.getByRole("group", { name: "添加元素" }).getByRole("button", { name: "矩形", exact: true }).click();
     await canvas.getByRole("button", { name: "保存草图", exact: true }).click();
     await canvas.getByText("草图已保存", { exact: true }).waitFor();
     const { state } = await call("getDesignSpace", { project_id: plainId });
     assert.deepEqual(state.sketches[0].sketch.anchor, { kind: "frame", frame: 0 });
     assert.equal(state.sketches[0].sketch.keyframes[0].shapes[0].kind, "rect");
-    const previewButton = canvas.getByRole("button", { name: "预览动画", exact: true });
-    await previewButton.click();
+    const more = canvas.locator(".sketch-more > summary");
+    await more.click();
+    await canvas.getByRole("button", { name: "预览动画", exact: true }).click();
     await canvas.getByRole("img", { name: "草图动画画面" }).locator("canvas").waitFor();
     const progress = canvas.getByRole("slider", { name: "草图播放进度" });
     await progress.focus();
     await progress.press("End");
     assert.equal(await progress.inputValue(), String(state.sketches[0].sketch.frames - 1));
-    await previewButton.click();
+    await more.click();
+    await canvas.getByRole("button", { name: "结束预览", exact: true }).click();
     await canvas.getByRole("group", { name: "关键帧画布" }).waitFor();
     await designDialog.getByRole("button", { name: /返回项目/ }).click();
     await designDialog.waitFor({ state: "hidden" });

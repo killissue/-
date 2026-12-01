@@ -84,6 +84,7 @@ try {
 
   await versions.getByRole("button",{name:"继续编辑 v3",exact:true}).click();
   const draft = page.getByRole("region",{name:"关键帧草图"});
+  await draft.getByRole("button",{name:"画布设置",exact:true}).click();
   const title = draft.getByRole("textbox",{name:"草图名称"});
   assert.equal(await title.inputValue(),"当前草稿矩形");
   await title.fill("来自新版草稿的编辑");

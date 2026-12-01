@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchFrameAt, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
@@ -38,6 +38,20 @@ function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:Sk
 }
 
 const names = { rect:"矩形", ellipse:"圆形", line:"线条", arrow:"箭头", text:"文字", figure:"基础人物" } as const;
+function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"more"}) {
+  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.65"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    {kind==="rect"? <rect x="4" y="6" width="16" height="12" rx="2"/> :
+      kind==="ellipse"? <circle cx="12" cy="12" r="7.5"/> :
+      kind==="line"? <path d="m5 19 14-14"/> :
+      kind==="arrow"? <path d="M4.5 12h14.8m-5.5-5.5 5.5 5.5-5.5 5.5"/> :
+      kind==="text"? <path d="M5 8V5h14v3M12 5v14m-3 0h6"/> :
+      kind==="figure"? <><circle cx="12" cy="5" r="2"/><path d="m6 11 6-2 6 2m-6-2v5m-4 6 4-6 4 6"/></> :
+      kind==="box"? <rect x="4" y="4" width="16" height="16" rx="1.2" strokeDasharray="2.25 2.25"/> :
+      kind==="settings"? <path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h3m4 0h9M12 4v4m4 2v4m-7 2v4"/> :
+      <g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.45"/><circle cx="12" cy="12" r="1.45"/><circle cx="18.5" cy="12" r="1.45"/></g>}
+  </svg>;
+}
 const colors = ["#F5EAD2","#EB5F48","#E8B553","#56BBA6","#37779C","#151C2D","#FFFFFF"];
 const projectAspects = { wide:"16:9 横屏", portrait:"9:16 竖屏", square:"1:1 方形" };
 const clamp = (value:number,min:number,max:number) => Math.max(min,Math.min(value,max));
@@ -103,6 +117,16 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   const [error,setError] = useState("");
   const [browseCollection,setBrowseCollection]=useState(false);
   const [playingPreview,setPlayingPreview]=useState(false);
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [keyframesOpen,setKeyframesOpen]=useState(!!timelineOpen||initialFrame!==undefined);
+  const settingsId=useId();
+  const more=useRef<HTMLDetailsElement>(null);
+  function closeMore() {
+    if(more.current) {
+      more.current.open=false;
+      more.current.querySelector("summary")?.focus({preventScroll:true});
+    }
+  }
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Drag|null>(null);
   const boxGesture = useRef<{pointer:number;start:SketchPoint;additive:boolean}|null>(null);
@@ -370,6 +394,36 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     setBase(saved);setHistory({doc:current,undo:[],redo:[]});chooseFrame(current.keyframes[0]!.frame);setError("");
   }
   return <section className="sketch" aria-label="关键帧草图">
+    <div className="sketch-toolbar sketch-editor-toolbar">
+      <div className="sketch-tools sketch-palette" role="group" aria-label="添加元素">
+        {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button sketch-icon-button"
+          aria-label={names[kind]} title={`${names[kind]} · 点击添加，也可拖入画布`}
+          disabled={!canEditFrame||frame.shapes.length>=36||!!work||playingPreview||conflict} onClick={()=>add(kind)}
+          draggable={canEditFrame&&frame.shapes.length<36&&!work&&!playingPreview&&!conflict}
+          onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
+          <SketchToolIcon kind={kind}/></button>)}
+      </div>
+      <div className="sketch-tools sketch-utilities" role="group" aria-label="草图操作">
+        <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode} disabled={playingPreview}
+          onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button>
+        <button type="button" className="app-button sketch-icon-button" aria-label="画布设置" aria-controls={settingsId} aria-expanded={settingsOpen}
+          onClick={()=>setSettingsOpen(open=>!open)} title="画布设置"><SketchToolIcon kind="settings"/></button>
+        <details className="sketch-more" ref={more} onKeyDown={event=>{
+          if(event.key==="Escape"&&event.currentTarget.open){event.stopPropagation();closeMore();}
+        }}>
+          <summary className="app-button sketch-icon-button" aria-label="更多草图操作" title="更多草图操作"><SketchToolIcon kind="more"/></summary>
+          <div className="sketch-more-panel">
+            <button type="button" className="app-button" aria-pressed={playingPreview}
+              onClick={()=>{setPlayingPreview(open=>!open);closeMore();}}>{playingPreview?"结束预览":"预览动画"}</button>
+            <button type="button" className="app-button" disabled={!history.undo.length||!!work} onClick={()=>{historyStep("undo");closeMore();}}>撤销</button>
+            <button type="button" className="app-button" disabled={!history.redo.length||!!work} onClick={()=>{historyStep("redo");closeMore();}}>重做</button>
+            <button type="button" className="app-button" disabled={!doc.keyframes.some(item=>item.shapes.length)||!!work||conflict}
+              onClick={()=>{closeMore();void persist(true);}}>交给 AI 渲染</button>
+          </div>
+        </details>
+      </div>
+    </div>
+    <div id={settingsId} className="sketch-settings-panel" hidden={!settingsOpen}>
     <div className="sketch-settings">
       <label>草图名称<input key={doc.title} maxLength={80} defaultValue={doc.title} onBlur={event=>{
         const title=event.currentTarget.value.trim() || doc.title;
@@ -397,26 +451,6 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
           if(frame!==current) commit({...doc,anchor:{kind:"frame",frame}});
         }} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/></label> : null}
     </div>
-    <div className="sketch-toolbar">
-      <div className="sketch-tools" role="group" aria-label="添加元素">
-        {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button"
-          disabled={!canEditFrame||frame.shapes.length>=36||!!work||playingPreview||conflict} onClick={()=>add(kind)}
-          draggable={canEditFrame&&frame.shapes.length<36&&!work&&!playingPreview&&!conflict}
-          onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}
-          title="点击添加，也可拖入画布">{names[kind]}</button>)}
-      </div>
-      <div className="sketch-tools" role="group" aria-label="草图操作">
-        <button type="button" className="app-button" aria-pressed={boxMode} disabled={playingPreview}
-          onClick={()=>setBoxMode(value=>!value)} title="拖动框选，按 Shift 可追加到当前选择">框选</button>
-        <button type="button" className="app-button" aria-pressed={playingPreview}
-          onClick={()=>setPlayingPreview(open=>!open)}>预览动画</button>
-        <button type="button" className="app-button" disabled={!history.undo.length||!!work} onClick={()=>historyStep("undo")}>撤销</button>
-        <button type="button" className="app-button" disabled={!history.redo.length||!!work} onClick={()=>historyStep("redo")}>重做</button>
-        <button type="button" className="app-button" disabled={(!dirty && !!saved)||!!work||conflict} onClick={()=>void persist(false)}>保存草图</button>
-        <button type="button" className="app-button is-primary" disabled={!doc.keyframes.some(item=>item.shapes.length)||!!work||conflict}
-          onClick={()=>void persist(true)}>交给 AI 渲染</button>
-      </div>
-    </div>
     <div className="sketch-settings">
       <label>画幅<select value={doc.aspect} onChange={event=>commit({...doc,aspect:event.target.value as SketchDocument["aspect"]})}>
         {Object.entries(projectAspects).map(([value,label])=><option key={value} value={value}>{label}</option>)}
@@ -427,6 +461,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
       })}</label>
       <label>本帧背景<input type="color" value={frame.background} onChange={e=>changeFrame({background:e.target.value})} /></label>
       <label className="sketch-check"><input type="checkbox" checked={frame.lockBackground} onChange={e=>changeFrame({lockBackground:e.target.checked})} />保留背景色</label>
+    </div>
     </div>
     <div className="sketch-body">
       <div className="sketch-stage" data-aspect={doc.aspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
@@ -503,9 +538,10 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
           insert={item=>insertCollection(item)} drag={item=>{draggedCollection.current=item;}}/>
       </Suspense>:null}
     </details>
-    <div className="sketch-keyframes">
+    <details className="sketch-keyframes" open={keyframesOpen} onToggle={event=>setKeyframesOpen(event.currentTarget.open)}>
+      <summary><span>关键帧</span><small>{secondsLabel(position,doc.fps)} · {doc.keyframes.length} 帧</small></summary>
+      <div className="sketch-keyframe-content">
       <div className="sketch-toolbar">
-        <h4>关键帧</h4>
         <div className="sketch-tools">
           <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={duplicate}>{section&&nextFrame>section.end?"复制并延长片段":"复制为下一帧"}</button>
           <button type="button" className="app-button" disabled={!storedFrame||frame.frame===0||!!work}
@@ -544,9 +580,14 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
         })}</label>:<span className="cds-muted">{secondsLabel(position,doc.fps)}{position===0?" · 起始帧":""}</span>}
         <label className="sketch-frame-note">本帧说明<input placeholder="这帧要表达什么？" value={frame.note} maxLength={500} onChange={e=>changeFrame({note:e.target.value})}/></label>
       </div>
-    </div>
+      </div>
+    </details>
     {conflict ? <div className="sketch-tools"><p role="alert">这张草图已有新版本。</p><button className="app-button" type="button" onClick={reset}>载入已保存的版本</button></div> : null}
     {error ? <p role="alert">{error}</p>:null}
-    <span role="status">{work ? "正在保存草图…" : message}</span>
+    <footer className="sketch-footer">
+      <span role="status">{work ? "正在保存草图…" : message}</span>
+      <button type="button" className="app-button is-primary" disabled={(!dirty && !!saved)||!!work||conflict}
+        onClick={()=>void persist(false)}>保存草图</button>
+    </footer>
   </section>;
 }

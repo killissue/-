@@ -98,6 +98,7 @@ try {
   await canvas.getByText("逐元素收藏验证",{exact:true}).click();
   await dropAt(button("插入本帧"),.76,.62);
   await canvas.getByText(/已选 2 个元素/).waitFor();
+  await canvas.locator(".sketch-more > summary").click();
   await button("交给 AI 渲染").click();
   await canvas.getByText(/草图已提交/).waitFor();
   const state=(await call("getDesignSpace",{project_id:to})).state;

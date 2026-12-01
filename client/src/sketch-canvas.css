@@ -3,6 +3,33 @@
   display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px;
 }
 .sketch-switcher,.sketch-toolbar { justify-content:space-between; }
+.sketch-editor-toolbar { gap:6px; }
+.sketch-editor-toolbar .sketch-tools { gap:4px; }
+.sketch-utilities { margin-inline-start:auto; }
+.sketch .sketch-icon-button {
+  display:inline-grid; place-items:center; inline-size:36px; min-inline-size:0; min-block-size:36px; padding:0;
+  flex:none; border-radius:7px;
+}
+.sketch-icon-button svg { pointer-events:none; }
+.sketch-icon-button[draggable=true] { cursor:grab; }
+.sketch-icon-button[aria-pressed=true],.sketch-icon-button[aria-expanded=true] {
+  color:var(--accent); border-color:var(--accent);
+}
+.sketch .sketch-more { position:relative; }
+.sketch-more summary { list-style:none; }
+.sketch-more summary::-webkit-details-marker { display:none; }
+.sketch-more[open] summary { color:var(--accent); border-color:var(--accent); }
+.sketch-more-panel {
+  position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 5px); z-index:5;
+  display:grid; gap:4px; min-inline-size:9rem; padding:5px;
+  border:1px solid var(--border); border-radius:8px; background:var(--surface);
+  box-shadow:var(--card-shadow);
+}
+.sketch-more-panel .app-button { justify-content:flex-start; white-space:nowrap; }
+.sketch-settings-panel:not([hidden]) {
+  display:grid; gap:8px; padding:9px;
+  border:1px solid var(--border); border-radius:8px; background:var(--surface2);
+}
 .sketch-switcher label,.sketch-settings label,.sketch-fields > label,.sketch-position label {
   display:grid; gap:4px; min-inline-size:0; font-size:.78rem; color:var(--dim);
 }
@@ -57,9 +84,12 @@
 .sketch-locks { display:flex; flex-wrap:wrap; gap:0 8px; font-size:.75rem; min-inline-size:0; }
 .sketch-locks legend { color:var(--dim); }
 .sketch-keyframes {
-  display:grid; gap:9px; padding:10px; min-inline-size:0;
+  padding:0 9px; min-inline-size:0;
   border:1px solid var(--border); border-radius:9px; background:var(--surface2);
 }
+.sketch-keyframes > summary { cursor:pointer; min-block-size:36px; padding-block:7px; font-size:.84rem; }
+.sketch-keyframes > summary small { margin-inline-start:.55rem; color:var(--dim); }
+.sketch-keyframe-content { display:grid; gap:9px; padding-block-end:9px; }
 .sketch-frame-strip { display:flex; overflow:auto; gap:8px; padding:2px; }
 .sketch-frame-strip button {
   flex:none; inline-size:118px; display:grid; gap:5px; padding:5px;
@@ -71,7 +101,17 @@
 .sketch-frame-note { flex:1 1 240px; }
 @container (width < 860px) { .sketch-body { grid-template-columns:minmax(0,1fr) minmax(0,190px); } }
 @container (width < 600px) { .sketch-body { grid-template-columns:minmax(0,1fr); } }
-@media(pointer:coarse) { .sketch :is(button,.sketch-check) { min-block-size:44px; } .sketch-swatches button { inline-size:44px; } }
+@media(pointer:coarse) {
+  .sketch :is(button,.sketch-check,.sketch-icon-button,.sketch-keyframes > summary) { min-block-size:44px; }
+  .sketch :is(.sketch-swatches button,.sketch-icon-button) { inline-size:44px; }
+}
+.sketch-footer {
+  position:sticky; inset-block-end:0; z-index:3; display:flex; align-items:center; justify-content:space-between;
+  gap:8px; min-inline-size:0; padding:7px 0; border-block-start:1px solid var(--border);
+  background:var(--surface);
+}
+.sketch-footer [role=status] { color:var(--dim); font-size:.79rem; }
+.sketch-footer .app-button { flex:none; margin-inline-start:auto; }
 
 .sketch-edit-timeline { display:grid; gap:.45rem; min-width:0; margin-block:.65rem; }
 .sketch-edit-ruler { display:flex; align-items:center; gap:.55rem; min-width:0; }
