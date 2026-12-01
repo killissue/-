@@ -20,7 +20,7 @@ import { StudioRenderer } from "./studio3d";
 import { traceLciTool } from "../scripts/lci-trace.mjs";
 import { prepareVideoRevision, publishVerifiedVideo, synthesizeProjectVoice } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
-import { reviewVideoHasAudio } from "../server/src/review-audio-probe";
+import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -168,7 +168,7 @@ const server = Bun.serve({
         const outputs=row && (batchId==="final" ? parseRunOutputs(row.outputs_json)
           : parseRunBatches(row.batches_json).find(batch=>batch.id===batchId)?.outputs);
         if (!outputs?.some(output=>output.ref===ref)) return json({ok:false,error:"未找到该批次视频"},404);
-        return json({ok:true,data:{has_audio:await reviewVideoHasAudio(ref)}});
+        return json({ok:true,data:await reviewVideoAudioInfo(ref)});
       }
       if (url.pathname === "/events") {
         let controller: ReadableStreamDefaultController<Uint8Array>;

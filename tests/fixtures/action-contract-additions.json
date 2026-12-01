@@ -5,12 +5,16 @@
     "addRunBatch",
     "applyDesignSpace",
     "collectSketchShapes",
+    "createAnnotation",
     "getCollection",
     "getDesignSpace",
+    "getReviewInbox",
     "getRunFocus",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
+    "listAnnotations",
     "listCollections",
-    "listRuns"
+    "listRuns",
+    "saveDesignResource"
   ]
 }

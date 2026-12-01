@@ -4,7 +4,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
-import { audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../shared/review-audio";
+import { audioAnchorSchema, audioTimelineMatchesOutputs, findAudioClip, reviewAudioSchema } from "../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
 import { parseRunSteps, runWorkflow } from "../../../shared/execution";
 import { addressFrame, coverSpan, locateWholeFrame, parseTimeline, type Timeline } from "../../../shared/review-timeline";
@@ -27,12 +27,21 @@ export const revisionSourceSchema = z.object({
 });
 
 export const revisionTargetSchema = z.union([
+  z.object({kind:z.literal("audio"), anchor:audioAnchorSchema, clip:z.object({
+    track_label:z.string(), label:z.string(), start_frame:z.number(), end_frame:z.number(), preview_ref:z.string().optional(),
+  }).optional()}),
   z.object({ kind: z.literal("geometry"), anchor: visualAnchorSchema }),
   z.object({ kind: z.literal("frame"), frame: z.number().int().nonnegative(), media_time: z.number().nonnegative() }),
 ]);
 export function revisionTarget(annotation: z.infer<typeof annotationOutSchema>, source: z.infer<typeof revisionSourceSchema> | null,
   batch: RunBatch | undefined, timeline: Timeline, measuredEnd = 0): z.infer<typeof revisionTargetSchema> | null {
   if (!source?.output || !batch) return null;
+  if (annotation.audio_anchor) {
+    const picked=findAudioClip(batch.audio_timeline,annotation.audio_anchor);
+    return {kind:"audio",anchor:annotation.audio_anchor,
+      ...(picked ? {clip:{track_label:picked.track.label,label:picked.clip.label,start_frame:picked.clip.start_frame,
+        end_frame:picked.clip.end_frame,preview_ref:picked.clip.preview_ref}} : {})};
+  }
   if (annotation.anchor) return { kind:"geometry", anchor:annotation.anchor };
   return locateWholeFrame(annotation.address, timeline, batch, measuredEnd);
 }
@@ -66,8 +75,9 @@ export async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: 
   const batch = batches.find(b => b.id === annotation.batch_id);
   const base = { annotation_id: annotation.id, batch_id: annotation.batch_id };
   if (!batch) return { ...base, output: null, status: "missing_batch", message: "未定位到批注的原始批次，请指定底稿" };
-  const outputs = batch.outputs.filter(o => annotation.anchor
-    ? o.ref === annotation.anchor.output_ref
+  const ref=annotation.audio_anchor?.output_ref ?? annotation.anchor?.output_ref;
+  const outputs = batch.outputs.filter(o => ref
+    ? o.ref === ref
     : !!annotation.output_label && o.label === annotation.output_label);
   const output = outputs.length === 1 ? outputs[0] : null;
   if (!output) return { ...base, output: null, status: "missing_output", message: "原批次未提供唯一的批注产物，请明确指定" };
@@ -406,12 +416,12 @@ export const batchActions = {
       for (const [index, annotation] of annotations.entries()) {
         const source = source_outputs[index]!;
         const batch = batches.find(batch => batch.id === source.batch_id);
-        const addressedFrame = annotation.anchor?.frame ?? addressFrame(annotation.address, timeline) ?? undefined;
+        const addressedFrame = (annotation.audio_anchor?.frame ?? annotation.anchor?.frame) ?? addressFrame(annotation.address, timeline) ?? undefined;
         const extended = addressedFrame !== undefined && addressedFrame >= frozenEnd && scenes.length === 1
           ? await originalFrameCount(index) : 0;
         const target = revisionTarget(annotation, source, batch, timeline, extended);
         targets[String(annotation.id)] = target;
-        const frame = target?.kind === "frame" ? target.frame : annotation.anchor?.frame;
+        const frame = target?.kind === "frame" ? target.frame : annotation.audio_anchor?.frame ?? annotation.anchor?.frame;
         let scene = frame !== undefined ? scenes.find(item => frame >= item.start_frame && frame < Math.min(item.end_frame, frozenEnd))
           : scenes.filter(item => annotation.address === item.id || annotation.address.startsWith(`${item.id}.`)).sort((a, b) => b.id.length - a.id.length)[0];
         if (scenes.length === 1 && frame !== undefined && frame >= frozenEnd) {

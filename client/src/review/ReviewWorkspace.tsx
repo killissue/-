@@ -32,7 +32,8 @@ import { mediaCollectionFormat } from "../../../shared/collection";
 import { CollectionForm } from "../CollectionForm";
 import { MotionCompare } from "./MotionCompare";
 import { audioCueTiming } from "../../../shared/audio-sync";
-import type { AudioRowModel } from "./AudioTrackRows";
+import { findAudioClip, type ReviewAudioAnchor } from "../../../shared/review-audio";
+import type { AudioRowModel, PickedAudio } from "./AudioTrackRows";
 import { AudioSyncPanel } from "./AudioSyncPanel";
 import { MusicTimingReview } from "./MusicTimingReview";
 import { effectRecipePath } from "../../../shared/effect-tuning";
@@ -90,6 +91,7 @@ type Draft = {
   address: string;
   frame: number;
   anchor: Anchor | null;
+  audioAnchor?: ReviewAudioAnchor;
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
 const markInstructions: Record<AnnotationMode, string> = {
@@ -211,7 +213,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const audioSync = selectedBatch?.audio_sync;
   const [timelineMode,setTimelineMode] = useState<"picture"|"audio">("picture");
   const trackReport = selectedBatch?.audio_timeline;
-  const deliveredTracks = trackReport?.asset_ref===asset?.ref && trackReport?.fps===timeline.fps &&
+  const deliveredTracks = trackReport && trackReport.asset_ref===asset?.ref && trackReport.fps===timeline.fps &&
     trackReport.media_start_frame===asset?.start ? trackReport.tracks : undefined;
   const fallbackAudio=useQuery({
     queryKey:["review-audio-probe",run.id,asset?.batchId,asset?.ref],
@@ -251,7 +253,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     })).filter(cue=>cue.frame>=asset.start&&cue.frame<audioEnd) : [];
   const audioModel:AudioRowModel = asset?.type!=="video" ? {status:"empty",tracks:[],cues:[]} :
     deliveredTracks ? {status:"tracks",tracks:deliveredTracks,cues:audioCues} :
-    fallbackAudio.data===true && audioEnd>asset.start ? {status:"tracks",tracks:[{id:"mix",label:"成片混音",kind:"mix",
+    fallbackAudio.data===true && audioEnd>asset.start ? {status:"tracks",fallbackMix:true,tracks:[{id:"mix",label:"成片混音",kind:"mix",
       clips:[{id:"mix",label:"成片混音 · 无分轨",start_frame:asset.start,end_frame:audioEnd}]}],cues:audioCues} :
     {status:fallbackAudio.data===false ? "silent" : fallbackAudio.isError || /^https?:/i.test(asset.ref) ? "unavailable" : "loading",tracks:[],cues:[]};
   const canExtendEdit = editableThrough + sketchExtensionSeconds * timeline.fps <= maxSketchFrames;
@@ -388,6 +390,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         output_label: draft.label,
         address: draft.address.trim(),
         anchor: draft.anchor,
+        ...(draft.audioAnchor ? {audio_anchor:draft.audioAnchor} : {}),
         text: draftText.trim(),
         kind: draftKind,
         prompt: draftPrompt,
@@ -498,8 +501,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setMarkMode(null);
   };
   const originalAsset = (annotation: Annotation) => {
+    const ref=annotation.audio_anchor?.output_ref ?? annotation.anchor?.output_ref;
     const matches = assets.filter((item) => item.batchId === annotation.batch_id &&
-      (annotation.anchor ? item.ref === annotation.anchor.output_ref : !!annotation.output_label && item.label === annotation.output_label));
+      (ref ? item.ref === ref : !!annotation.output_label && item.label === annotation.output_label));
     return matches.length === 1 ? matches[0] ?? null : null;
   };
   const jump = (annotation: Annotation) => {
@@ -510,8 +514,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setError("");
     const original = originalAsset(annotation);
     if (original) setAssetKey(original.key);
-    else if (annotation.batch_id || annotation.anchor) setNotice("找不到批注原件，未切换到其他产物。");
-    const target = annotation.anchor?.frame ??
+    else if (annotation.batch_id || annotation.anchor || annotation.audio_anchor) setNotice("找不到批注原件，未切换到其他产物。");
+    if (annotation.audio_anchor) setTimelineMode("audio");
+    else if (annotation.anchor || annotation.batch_id && annotation.address) setTimelineMode("picture");
+    const target = annotation.audio_anchor?.frame ?? annotation.anchor?.frame ??
         addressFrame(annotation.address, timeline) ??
         original?.stillFrame ??
         frame;
@@ -546,6 +552,26 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setError("");
     setMarkMode(null);
     setDraft(next);
+  };
+  const canMarkAudioTime = canAnnotate && audioModel.status==="tracks" && frame>=asset!.start && frame<audioEnd &&
+    (!deliveredTracks || (trackReport && frame<trackReport.media_start_frame+trackReport.media_frames));
+  const canMarkAudioClip = canWrite && !!asset && asset.batchId!=="final" && !!deliveredTracks;
+  const beginAudioDraft = (picked?:PickedAudio) => {
+    if (!asset || (picked ? !canMarkAudioClip || !picked.track_id || !picked.clip_id : !canMarkAudioTime)) return;
+    const target = picked?.frame ?? frame;
+    if (target<asset.start || target>=audioEnd) return;
+    const audioAnchor:ReviewAudioAnchor = picked && picked.track_id && picked.clip_id
+      ? {kind:"clip",track_id:picked.track_id,clip_id:picked.clip_id,frame:target,output_ref:asset.ref}
+      : {kind:"time",frame:target,output_ref:asset.ref};
+    if (audioAnchor.kind==="clip" && !findAudioClip(trackReport,audioAnchor)) return;
+    seek(target);
+    openDraft({assetKey:asset.key,batchId:asset.batchId,label:asset.label,address:frameAddress(target,timeline),
+      frame:target,anchor:null,audioAnchor});
+  };
+  const audioLabel = (audio: ReviewAudioAnchor, batchId: string | null) => {
+    if (audio.kind==="time") return "音频时刻";
+    const picked=findAudioClip(run.batches.find(batch=>batch.id===batchId)?.audio_timeline,audio);
+    return picked ? `音效 · ${picked.track.label} / ${picked.clip.label}` : `音效 · ${audio.clip_id}`;
   };
   const beginDraft = (
     mark: AnnotationMark | null = null,
@@ -613,9 +639,23 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       togglePlayback();
     }
   };
+  const clipNotes=new Map<string,number>();
+  const audioForAsset=(annotation:Annotation)=>annotation.batch_id===asset?.batchId &&
+    annotation.audio_anchor?.output_ref===asset?.ref && !!annotation.audio_anchor;
+  for (const annotation of annotations) {
+    const audio=annotation.audio_anchor;
+    if (audio?.kind==="clip" && audioForAsset(annotation)) {
+      const key=audio.track_id+":"+audio.clip_id;
+      clipNotes.set(key,(clipNotes.get(key)??0)+1);
+    }
+  }
+  const selectedAudio=selected?.audio_anchor;
+  const linkedAudioClip=selected && selectedAudio?.kind==="clip" && audioForAsset(selected)
+    ? selectedAudio.track_id+":"+selectedAudio.clip_id : undefined;
   const markers = annotations.flatMap((annotation) => {
+    if (timelineMode==="audio" ? !audioForAsset(annotation) : !!annotation.audio_anchor) return [];
     const location =
-      annotation.anchor?.frame ?? addressFrame(annotation.address, timeline);
+      annotation.audio_anchor?.frame ?? annotation.anchor?.frame ?? addressFrame(annotation.address, timeline);
     return location !== null
       ? [
           {
@@ -656,7 +696,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       : [...run.batches.flatMap(batch => batch.outputs), ...run.outputs]).map(output => output.label))]
     : [];
   const selectedFrame =
-    selected?.anchor?.frame ??
+    selected?.audio_anchor?.frame ?? selected?.anchor?.frame ??
     (selected ? addressFrame(selected.address, timeline) : null);
 
   return (
@@ -891,7 +931,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               </span>
             )}
             <div className="review-annotation-actions" role="group" aria-label="批注操作">
-              <ReviewAnnotationTools disabled={!canAnnotate} active={activeMarkMode} trigger={annotationTrigger} onSelect={selectAnnotationTool} />
+              {timelineMode==="picture" ? <ReviewAnnotationTools disabled={!canAnnotate} active={activeMarkMode} trigger={annotationTrigger} onSelect={selectAnnotationTool} /> : null}
               {onTool ? <button type="button" aria-haspopup="dialog"
                 onClick={() => void openViewerTool("sketch", sketchId || inReserve ? frame : Math.max(0, frame - (asset?.start ?? 0)),
                   { fps: timeline.fps, through: sketchId || inReserve ? editableThrough : 0, ...(sketchId ? {sketchId, frozen:frozenSketch} : inReserve ? {detachedDraftId:`review-${run.id}-extra`} : {}) })}>设计画布</button> : null}
@@ -903,8 +943,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           <TimelineStrip
-            mode={timelineMode} onMode={setTimelineMode} audio={audioModel} audioKey={asset?.key??""}
+            mode={timelineMode} onMode={mode=>{setTimelineMode(mode);setMarkMode(null)}} audio={audioModel} audioKey={asset?.key??""}
             playing={playing} pause={()=>setPlaying(false)}
+            onMarkAudioTime={canMarkAudioTime ? ()=>beginAudioDraft() : undefined}
+            onMarkAudioClip={canMarkAudioClip ? beginAudioDraft : undefined}
+            clipNotes={showMarkers ? clipNotes : new Map()} linkedAudioClip={linkedAudioClip}
             timeline={timeline}
             batches={run.batches}
             frame={frame}
@@ -990,8 +1033,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   </span>
                   <small>
                     {annotation.anchor?.geometry ? `${shapeLabels[annotation.anchor.geometry.kind]} · ` : ""}
-                    {annotation.anchor
-                      ? timecode(annotation.anchor.frame, timeline.fps)
+                    {annotation.audio_anchor
+                      ? `${audioLabel(annotation.audio_anchor,annotation.batch_id)} · ${timecode(annotation.audio_anchor.frame,timeline.fps)}`
+                      : annotation.anchor ? timecode(annotation.anchor.frame, timeline.fps)
                       : annotation.address || "整单批注"}
                     {annotation.comments.length
                       ? ` · ${annotation.comments.length} 条跟进`
@@ -1026,7 +1070,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     ?.batchIndex ?? 0) + 1,
                 )}{" "}
                 批 · {timecode(draft.frame, timeline.fps)} ·{" "}
-                {draft.anchor ? "已标记画面位置" : "时间定位"}
+                {draft.audioAnchor ? audioLabel(draft.audioAnchor,draft.batchId) : draft.anchor ? "已标记画面位置" : "时间定位"}
               </p> : <details open>
                 <summary>批注范围</summary>
                 <label>所在批次
@@ -1064,7 +1108,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 批注内容
                 <textarea
                   ref={textArea}
-                  aria-label={`执行单${run.id}${draft.assetKey ? "画面" : ""}批注内容`}
+                  aria-label={`执行单${run.id}${draft.audioAnchor ? "音频" : draft.assetKey ? "画面" : ""}批注内容`}
                   rows={3}
                   required
                   value={draftText}
@@ -1073,8 +1117,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 />
               </label>
               {draft.assetKey ? <CreativeSuggestions projectId={run.project_id} label="审片核对建议" collapsible
-                input={creativeContext("review", `${draft.label || "当前画面"} · ${timecode(draft.frame, timeline.fps)}`,
-                  `${draft.anchor ? "已有画面位置标记" : "已按时间定位"}。侧重${KIND[draftKind]}。`)}
+                input={creativeContext("review", `${draft.audioAnchor ? audioLabel(draft.audioAnchor,draft.batchId) : draft.label || "当前画面"} · ${timecode(draft.frame, timeline.fps)}`,
+                  `${draft.audioAnchor ? "音频批注" : draft.anchor ? "已有画面位置标记" : "已按时间定位"}。侧重${KIND[draftKind]}。`)}
                 onChoose={option => setDraftText(current => appendCreativeNote(current, option.text))} /> : null}
               <details>
                 <summary>修改指令与着重技能</summary>
@@ -1101,7 +1145,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   </select>
                 </label>
               </details>
-              <DesignResourcePicker resources={draftResources} onChange={setDraftResources} />
+              <DesignResourcePicker key={draft.audioAnchor ? "audio" : "visual"} resources={draftResources} onChange={setDraftResources}
+                {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用音效包"} : {})}/>
               <div className="review-action-row">
                 <button
                   type="submit"
@@ -1147,7 +1192,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 {selectedFrame !== null
                   ? timecode(selectedFrame, timeline.fps)
                   : "未记录精确帧"}{" "}
-                · {KIND[selected.kind]} · 要求 v{selected.req_version}
+                {selected.audio_anchor ? ` · ${audioLabel(selected.audio_anchor,selected.batch_id)}` : ""} · {KIND[selected.kind]} · 要求 v{selected.req_version}
               </p>
               <p className="review-thread-requirement">{selected.text}</p>
               <button type="button" onClick={async () => {
@@ -1169,7 +1214,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               ) : null}
               <div className="review-response-links">
                 <button type="button" onClick={() => jump(selected)}>
-                  查看原画面
+                  {selected.audio_anchor ? "定位原音频" : "查看原画面"}
                 </button>
                 {currentResponses.map((batch) => (
                   <button

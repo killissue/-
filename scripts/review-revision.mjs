@@ -60,6 +60,7 @@ async function origin(runId, annotationId, action, candidate) {
   const note = plan.annotations[0];
   const source = plan.source_outputs?.[0];
   const target = plan.targets?.[annotationId] ?? (note?.anchor ? {kind:"geometry",anchor:note.anchor} : null);
+  if (target?.kind==="audio" || note?.audio_anchor) throw new Error("这是音频批注，不走画面返工检查；请按音频目标试听与回应");
   if (!target || note.kind === "keep" || !plan.scenes.length || plan.unmapped_annotation_ids.length) {
     throw new Error("这条批注没有可核验的点位或整帧时间和冻结场景；请明确原件与范围");
   }

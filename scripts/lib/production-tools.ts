@@ -34,7 +34,7 @@ type ToolContext = { call: Call; endpoint: string };
 type Check = NonNullable<z.infer<typeof batchActions.addRunBatch.request>["checks"]>[number];
 type Run = { id: number; status: string; batches: { id: string; outputs: { label: string; ref: string }[] }[] };
 type Note = { id: number; kind: string; req_version: number; batch_id: string | null; address: string; output_label: string;
-  anchor: { output_ref: string } | null; comments: { id:number; kind:string; req_version:number }[] };
+  anchor: { output_ref: string } | null; audio_anchor?:{output_ref:string}; comments: { id:number; kind:string; req_version:number }[] };
 
 async function newDirectory(prefix: string) {
   const base = await realpath(resolve(root, process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables"));
@@ -155,7 +155,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const selected = new Set(batch.responds_to);
   const sourceRef = (note: Note) => note.anchor?.output_ref || run.batches.find(item => item.id === note.batch_id)
     ?.outputs.find(item => item.label === note.output_label && /\.(mp4|webm)$/i.test(item.ref))?.ref;
-  const revisions = annotations.filter(note => selected.has(note.id) && note.kind !== "keep" && (note.anchor || note.address)
+  const revisions = annotations.filter(note => selected.has(note.id) && !note.audio_anchor && note.kind !== "keep" && (note.anchor || note.address)
     && /\.(mp4|webm)$/i.test(sourceRef(note) ?? ""));
   if (revisions.some(note => batch.response_versions[note.id] !== note.req_version)) throw new Error("批注要求已更新，请重新勾选当前版本");
   const oldOutputs = new Set(run.batches.flatMap(item => item.outputs.map(output => output.ref.replace(/^\/(?=deliverables\/)/, ""))));

@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  findOpenMotionResources, getResourceLayer, openMotionBrief, resourceKinds, resourceLayers,
+  findOpenMotionResources, getResourceLayer, isLocalSoundFile, openMotionBrief, resourceKinds, resourceLayers,
   type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/openmotion-resources.mjs";
 import { api } from "./api";
@@ -32,6 +32,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
   const brief = openMotionBrief(entry, commit);
   const localDesign = entry.origin === "local-design";
   const layer = getResourceLayer(entry.kind);
+  const soundFiles=entry.kind==="sound" && localDesign ? (entry.files??[]).filter(file=>isLocalSoundFile(file.ref)) : [];
   const localPreview = entry.preview?.startsWith("/guides/openmotion/previews/") ? entry.preview : undefined;
   const draft = useMutation({
     mutationFn: () => api.createProject({ name: entry.title + " · 改编草稿", goal: "参考 OpenMotion 资源「" + entry.title + "」进行改编", script: brief }),
@@ -59,6 +60,17 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
         </span>
       </summary>
       <div className="motion-resource-content">
+        {soundFiles.length ? <ul className="motion-sound-previews" aria-label="音效试听">{soundFiles.map(file=>
+          <li key={file.ref}>
+            <span>{file.label}</span>
+            <audio src={file.ref} controls preload="none" aria-label={`试听 ${file.label}`}
+              onPlay={event=>{
+                const player=event.currentTarget;
+                player.closest(".motion-resource-library")?.querySelectorAll<HTMLAudioElement>(".motion-sound-previews audio")
+                  .forEach(other=>{if(other!==player) other.pause()});
+              }}/>
+            <a href={file.ref} download className="app-button" aria-label={`下载 ${file.label}`}>下载</a>
+          </li>)}</ul> : null}
         {localPreview ? <video src={localPreview} poster={entry.poster} controls playsInline preload="none" width="640" height="360"
           aria-label={entry.title + "无声预览"} />
           : entry.poster ? <img src={entry.poster} alt={localDesign ? entry.title + "姿态预览" : ""} width="640" height="360" loading="lazy" /> : null}
@@ -70,7 +82,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
         </dl> : null}
         <div className="motion-resource-links motion-resource-card-actions" role="group" aria-label="资料操作">
           {entry.archive ? <a href={entry.archive} download className="app-button">下载本地源码</a> : null}
-          {entry.files?.map(file => <a key={file.ref} href={file.ref} download className="app-button">{file.label}</a>)}
+          {entry.files?.filter(file=>!soundFiles.includes(file)).map(file => <a key={file.ref} href={file.ref} download className="app-button">{file.label}</a>)}
           {entry.preview && !localPreview ? <a href={entry.preview} target="_blank" rel="noreferrer" className="app-button">观看预览 ↗</a> : null}
           {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">阅读制作资料</a> : null}
           {!localDesign ? <a href={entry.source} target="_blank" rel="noreferrer" className="app-button">上游文件</a> : null}
@@ -142,7 +154,7 @@ export default function OpenMotionLibrary() {
     <header className="motion-resource-heading">
       <div>
         <h2 id={heading}>设计资料库</h2>
-        <p>查找基础人物、动效参考和可复用源码。</p>
+        <p>查找基础人物、音效包、动效参考和可复用源码。</p>
       </div>
       {source && !mine ? <a href={source} target="_blank" rel="noreferrer">查看上游资源库 ↗</a> : null}
     </header>
@@ -155,7 +167,7 @@ export default function OpenMotionLibrary() {
         onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
     </div>
     {mine ? <CollectionLibrary /> : <>
-    {adding ? <DesignResourceEditor entry={null} onClose={() => setAdding(false)} /> : null}
+    {adding ? <DesignResourceEditor entry={null} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
     <div className="motion-resource-guide">
       <ul className="motion-resource-layer-legend" aria-label="适用范围，由通用到具体">
         {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
@@ -168,7 +180,7 @@ export default function OpenMotionLibrary() {
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
         <input id={queryId} type="search" value={query} maxLength={150} autoComplete="off" spellCheck={false}
-          placeholder="基础人物、缓动、字幕…" onChange={event => { setQuery(event.target.value); setPage(0); }} />
+          placeholder="基础人物、音效、缓动、字幕…" onChange={event => { setQuery(event.target.value); setPage(0); }} />
       </div>
       <div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>

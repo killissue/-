@@ -2,7 +2,7 @@ export const openMotionCatalogPath = "/guides/openmotion/catalog.json";
 export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
 
 /**
- * @typedef {"local" | "editable" | "reference" | "recipe" | "design" | "character"} ResourceKind
+ * @typedef {"local" | "editable" | "reference" | "recipe" | "design" | "character" | "sound"} ResourceKind
  * @typedef {{
  *   id: string, kind: ResourceKind, title: string, summary: string, keywords: string[],
  *   source: string, author?: string, duration?: number, width?: number, height?: number,
@@ -20,7 +20,13 @@ export const resourceKinds = /** @type {const} */ ({
   recipe: "制作配方",
   design: "组件与设计规范",
   character: "基础人物",
+  sound: "音效包",
 });
+
+/** @param {string} ref */
+export function isLocalSoundFile(ref) {
+  return /^\/guides\/design-assets\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\.(wav|mp3|m4a|ogg|opus|flac)$/i.test(ref);
+}
 
 export const resourceLayers = /** @type {const} */ ({
   foundation: "通用底材",
@@ -31,7 +37,7 @@ export const resourceLayers = /** @type {const} */ ({
 
 // 视觉分组只投影已有 kind，不是可编辑的分类字段。
 const layerByKind = /** @type {const} */ ({
-  character: "foundation", recipe: "method", design: "method",
+  character: "foundation", sound: "foundation", recipe: "method", design: "method",
   local: "example", editable: "example", reference: "example",
 });
 /** @param {ResourceKind} kind @returns {ResourceLayer} */
@@ -56,7 +62,7 @@ export function findOpenMotionResources(resources, query, kind = "") {
 /** @param {MotionResource} entry @param {string} commit */
 export function openMotionBrief(entry, commit) {
   const local = entry.origin === "local-design";
-  const defaultKeep = entry.kind === "reference" ? "选取可迁移的镜头结构、时间关系和动效节奏。" : "按所选资源核对节奏、布局和可编辑项。";
+  const defaultKeep = entry.kind === "sound" ? "按独立声音选用素材，保留来源与对齐点。" : entry.kind === "reference" ? "选取可迁移的镜头结构、时间关系和动效节奏。" : "按所选资源核对节奏、布局和可编辑项。";
   return [
     "## 创作来源",
     (local ? "导演台设计资料 · " : "OpenMotion · ") + entry.title + "（" + resourceKinds[entry.kind] + "）",

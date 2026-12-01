@@ -15,7 +15,7 @@ import { audited, truncVal } from "./lib/audit";
 import { packFingerprint, stableStringify } from "./lib/hash";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord, okResponse } from "./lib/parse";
-import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
+import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
 import { buildPackObject, type TaskPackObject } from "./lib/task-pack";
 
 export const runActions = {
@@ -357,7 +357,7 @@ export const runActions = {
         })),
         annotations: [...blocking, ...unresolved.filter(row => !annotationBlocking(row))].slice(0, 3).map(row => ({
           id: row.id, req_version: row.reqVersion, status: row.status, address: row.address,
-          frame: parsedAnchor(row.anchorJson)?.frame ?? null, text: (row.text || row.prompt).slice(0, 240),
+          frame: parsedAudioAnchor(row.anchorJson)?.frame ?? parsedAnchor(row.anchorJson)?.frame ?? null, text: (row.text || row.prompt).slice(0, 240),
           design_resources: parsedAnnotationResources(row.designResourcesJson),
           truncated: Math.max(row.text.length, row.prompt.length) > 240 || !!(row.text && row.prompt && row.text !== row.prompt),
         })), omitted_annotations: Math.max(0, unresolved.length - 3), ...(scene ? { scene } : {}),

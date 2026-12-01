@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
+import { isLocalSoundFile } from "../../../shared/openmotion-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
 import * as schema from "../schema";
@@ -27,7 +28,7 @@ type Role = "poster" | "archive" | "file";
 
 const catalogSchema = z.enum(["design-assets", "openmotion"]);
 const idSchema = z.string().trim().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/, "标识只能使用小写字母、数字、点、下划线和连字符，以字母或数字开头，最长 80 个字符");
-const kindSchema = z.enum(["local", "editable", "reference", "recipe", "design", "character"]);
+const kindSchema = z.enum(["local", "editable", "reference", "recipe", "design", "character", "sound"]);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const entryInputSchema = z.object({
@@ -53,7 +54,7 @@ const expectedSchema = z.record(z.string(), z.unknown());
 const EXTENSIONS: Record<Role, readonly string[]> = {
   poster: ["png", "jpg", "jpeg", "webp", "gif", "svg"],
   archive: ["zip"],
-  file: ["png", "jpg", "jpeg", "webp", "gif", "svg", "mp4", "webm", "zip", "md", "json", "html", "txt"],
+  file: ["png", "jpg", "jpeg", "webp", "gif", "svg", "mp4", "webm", "zip", "md", "json", "html", "txt", "wav", "mp3", "m4a", "ogg", "opus", "flac"],
 };
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const OPTIONAL_KEYS = ["author", "source", "guide", "keep", "replace", "note"] as const;
@@ -204,6 +205,14 @@ export const designLibraryActions = {
           else delete next[key];
         }
         if (args.catalog === "design-assets" && !next["source"]) next["source"] = "用户提供";
+
+        if (args.entry.kind === "sound") {
+          if (args.catalog!=="design-assets") throw new BusinessError("音效包须放在本地设计资料库");
+          const refs = Array.isArray(next["files"]) ? next["files"].map(file => (file as {ref:string}).ref) : [];
+          if (![...refs,...uploads.filter(file=>file.role==="file").map(file=>`/guides/design-assets/${args.id}/${file.name}`)]
+            .some(ref=>typeof ref==="string" && isLocalSoundFile(ref)))
+            throw new BusinessError("音效包至少需要一个可试听的本地音频附件");
+        }
 
         const directory = resolve(library, CATALOGS["design-assets"].dir, args.id);
         if (uploads.length && !inside(resolve(library, CATALOGS["design-assets"].dir), directory)) throw new BusinessError("资料目录越界");

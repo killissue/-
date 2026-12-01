@@ -27,11 +27,11 @@ function readBase64(file: File): Promise<string> {
   });
 }
 
-export function DesignResourceEditor({ entry, onClose }: { entry: MotionResource | null; onClose: () => void }) {
+export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: MotionResource | null; onClose: () => void; initialKind?:ResourceKind }) {
   const refresh = useRefreshDesignCatalog();
   const catalog = entry ? catalogOf(entry) : "design-assets";
   const [id, setId] = useState(entry?.id ?? "");
-  const [kind, setKind] = useState<ResourceKind>(entry?.kind ?? "design");
+  const [kind, setKind] = useState<ResourceKind>(entry?.kind ?? initialKind ?? "design");
   const [title, setTitle] = useState(entry?.title ?? "");
   const [summary, setSummary] = useState(entry?.summary ?? "");
   const [keywords, setKeywords] = useState((entry?.keywords ?? []).join("、"));
@@ -78,7 +78,7 @@ export function DesignResourceEditor({ entry, onClose }: { entry: MotionResource
     </label>}
     <label>资源类型
       <select value={kind} onChange={event => setKind(event.target.value as ResourceKind)}>
-        {(Object.keys(resourceKinds) as ResourceKind[]).map(type => <option key={type} value={type}>{resourceKinds[type]}</option>)}
+        {(Object.keys(resourceKinds) as ResourceKind[]).filter(type=>catalog==="design-assets" || type!=="sound").map(type => <option key={type} value={type}>{resourceKinds[type]}</option>)}
       </select>
     </label>
     <label>名称<input value={title} required maxLength={160} onChange={event => setTitle(event.target.value)} /></label>
@@ -94,7 +94,7 @@ export function DesignResourceEditor({ entry, onClose }: { entry: MotionResource
       <legend>文件（合计不超过 10MB）</legend>
       <label>海报<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" onChange={event => void addFiles("poster", event.target.files)} /></label>
       <label>源码包<input type="file" accept=".zip" onChange={event => void addFiles("archive", event.target.files)} /></label>
-      <label>附件<input type="file" multiple onChange={event => void addFiles("file", event.target.files)} /></label>
+      <label>{kind==="sound" ? "附件（至少一条可试听音频）" : "附件"}<input type="file" multiple onChange={event => void addFiles("file", event.target.files)} /></label>
       {uploads.length ? <ul>
         {uploads.map((item, index) => <li key={item.role + item.name + index} className="motion-resource-upload">
           <span>{roleLabel[item.role]}：{item.name}（{(item.size / 1024).toFixed(0)} KB）</span>

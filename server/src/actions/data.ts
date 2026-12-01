@@ -1,3 +1,4 @@
+import { audioAnchorSchema } from "../../../shared/review-audio";
 // 由 server/src/actions.ts 原样迁出（拆分第 8 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
@@ -23,7 +24,7 @@ import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
 import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
-import { commentOut, parsedAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
+import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
 import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
 
 export const dataActions = {
@@ -175,6 +176,7 @@ export const dataActions = {
           batch_id: a.batchId ?? null,
           output_label: a.outputLabel,
           anchor: parsedAnchor(a.anchorJson),
+          ...(parsedAudioAnchor(a.anchorJson) ? {audio_anchor:parsedAudioAnchor(a.anchorJson)} : {}),
           address: a.address,
           kind: a.kind,
           text: a.text,
@@ -694,7 +696,8 @@ export const dataActions = {
                 ? (a["batch_id"] as string)
                 : null,
             outputLabel: str(a, "output_label"),
-            anchorJson: a["anchor"] ? JSON.stringify(visualAnchorSchema.parse(a["anchor"])) : "",
+            anchorJson: a["audio_anchor"] ? JSON.stringify(audioAnchorSchema.parse(a["audio_anchor"]))
+              : a["anchor"] ? JSON.stringify(visualAnchorSchema.parse(a["anchor"])) : "",
             address: str(a, "address"),
             kind: kind === "change" || kind === "keep" ? kind : "problem",
             text: str(a, "text"),

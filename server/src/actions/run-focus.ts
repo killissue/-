@@ -1,3 +1,4 @@
+import { audioAnchorSchema } from "../../../shared/review-audio";
 import { and, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
@@ -25,7 +26,7 @@ export const runFocusActions = {
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
         intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
-        truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), design_resources: annotationDesignResourcesSchema,
+        truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), audio_anchor:audioAnchorSchema.optional(), design_resources: annotationDesignResourcesSchema,
         omitted_design_resources: z.number() }).nullable(),
       source: revisionSourceSchema.nullable(),
       target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
@@ -53,12 +54,12 @@ export const runFocusActions = {
       const batches = parseRunBatches(run.batchesJson);
       const source = note ? await revisionSource(ctx, batches, note) : null;
       const batch = batches.find(item => item.id === source?.batch_id);
-      const located = note?.anchor?.frame ?? (note ? addressFrame(note.address,timeline) : null);
+      const located = note?.audio_anchor?.frame ?? note?.anchor?.frame ?? (note ? addressFrame(note.address,timeline) : null);
       const extended = pack?.purpose === "sketch" && scenes.length === 1 && located != null && located >= timeline.total && source?.status === "ready" && source.output && batch
         ? await sketchVideoFrames(ctx,batch,source.output.ref,fps) : 0;
       if (scenes.length === 1 && extended > scenes[0]!.end) scenes[0]!.end = extended;
       const target = note ? revisionTarget(note, source, batch, timeline, extended) : null;
-      const frame = note?.anchor?.frame ?? (target?.kind === "frame" ? target.frame : undefined);
+      const frame = note?.audio_anchor?.frame ?? note?.anchor?.frame ?? (target?.kind === "frame" ? target.frame : undefined);
       const selected = args.scene_id ? scenes.find(scene => scene.id === args.scene_id)
         : frame !== undefined ? scenes.find(scene => frame >= scene.start && frame < scene.end)
           : scenes.filter(scene => note?.address === scene.id || note?.address.startsWith(scene.id + ".")).sort((a,b) => b.id.length - a.id.length)[0];
@@ -94,7 +95,7 @@ export const runFocusActions = {
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,
           fps, intent: shorten(selected.plan.why, 240), constraints: constraints.slice(0, 6).map(value => shorten(value, 120)),
           omitted_constraints: Math.max(0, constraints.length - 6), truncated: shorten(selected.plan.why, 241).length > 240 || constraints.some(x => x.length > 120) } : null,
-        annotation: note ? { id: note.id, status: note.status, req_version: note.req_version, anchor: note.anchor,
+        annotation: note ? { id: note.id, status: note.status, req_version: note.req_version, anchor: note.anchor, ...(note.audio_anchor ? {audio_anchor:note.audio_anchor} : {}),
           text: shorten(note.text, 600), prompt: note.prompt === note.text ? "" : shorten(note.prompt, 300),
           truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,

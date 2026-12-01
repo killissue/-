@@ -91,3 +91,15 @@ test("deleting a local resource can keep or remove its files and every change is
   expect(logs.filter(log => log.result === "success").map(log => log.action)).toEqual(["新增设计资料", "编辑设计资料", "编辑设计资料", "删除设计资料", "删除设计资料", "删除设计资料", "删除设计资料"]);
   expect(logs.some(log => log.result === "rejected")).toBe(true);
 });
+
+test("sound packs use the ordinary local catalog and accept playable attachments", async () => {
+  const rhythm={catalog:"design-assets",id:"sound-fixture",expected:null,entry:{...base,kind:"sound",title:"落点音效"}};
+  await expect(app.call("saveDesignResource",rhythm)).rejects.toThrow("至少需要一个可试听");
+  const bytes=readFileSync(resolve(root,"library/guides/design-assets/sfx-cue-starter/soft-click.wav"));
+  expect(bytes.toString("utf8",0,4)).toBe("RIFF");
+  const saved=(await app.call("saveDesignResource",{...rhythm,files:[{role:"file",name:"tap.wav",label:"轻触",data_base64:bytes.toString("base64")}]})).data as {entry:Entry};
+  const ref="/guides/design-assets/sound-fixture/tap.wav";
+  expect(saved.entry).toMatchObject({kind:"sound",files:[{ref,label:"轻触"}]});
+  expect(readFileSync(file(ref))).toEqual(bytes);
+  expect(entry("design-assets","sound-fixture")).toMatchObject({title:"落点音效"});
+});

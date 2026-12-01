@@ -4,7 +4,7 @@ import { type Ctx, z } from "../../../../runtime/actions";
 import type { RunIntent } from "../../../../shared/run-mode";
 import { annotationDesignResourcesSchema } from "../../../../shared/annotation-resources";
 import { reviewGeometrySchema } from "../../../../shared/review-geometry";
-import { audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../../shared/review-audio";
+import { audioAnchorSchema, audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
 import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
 import * as schema from "../../schema";
@@ -149,6 +149,11 @@ export function parsedAnchor(json: string) {
   catch { return null; }
 }
 
+export function parsedAudioAnchor(json:string) {
+  try { const parsed=audioAnchorSchema.safeParse(JSON.parse(json)); return parsed.success ? parsed.data : undefined; }
+  catch { return undefined; }
+}
+
 export function parsedAnnotationResources(json: string) {
   const parsed = annotationDesignResourcesSchema.safeParse(parseJsonArray(json));
   return parsed.success ? parsed.data : [];
@@ -167,6 +172,7 @@ export const annotationOutSchema = z.object({
   batch_id: z.string().nullable(),
   output_label: z.string(),
   anchor: visualAnchorSchema.nullable(),
+  audio_anchor:audioAnchorSchema.optional(),
   comments: z.array(annotationCommentSchema),
   address: z.string(),
   kind: z.enum(["problem", "change", "keep"]),
@@ -208,13 +214,15 @@ export function annotationBlocking(row: AnnotationRow): boolean {
 }
 
 export function annotationOut(row: AnnotationRow, skillName: string | null = null, comments: z.infer<typeof annotationCommentSchema>[] = []) {
+  const audio=parsedAudioAnchor(row.anchorJson);
   return {
     id: row.id,
     project_id: row.projectId,
     run_id: row.runId,
     batch_id: row.batchId ?? null,
     output_label: row.outputLabel,
-    anchor: parsedAnchor(row.anchorJson),
+    anchor: audio ? null : parsedAnchor(row.anchorJson),
+    ...(audio ? {audio_anchor:audio} : {}),
     comments,
     address: row.address,
     kind: row.kind,

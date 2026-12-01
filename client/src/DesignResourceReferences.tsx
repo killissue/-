@@ -4,7 +4,7 @@ import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api } from "./api";
 import { useLibraryFavorites } from "./library-favorites";
 import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
-import { findOpenMotionResources, resourceKinds } from "../../shared/openmotion-resources.mjs";
+import { findOpenMotionResources, resourceKinds, type ResourceKind } from "../../shared/openmotion-resources.mjs";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import "./design-resource-references.css";
 
@@ -22,21 +22,23 @@ export function DesignResourceReferences({ resources }: { resources: AnnotationD
   </section>;
 }
 
-export function DesignResourcePicker({ resources, onChange, maximum, label = "引用设计资源" }: {
+export function DesignResourcePicker({ resources, onChange, maximum, initialKind, label = "引用设计资源" }: {
   resources: AnnotationDesignResource[];
   onChange: (resources: AnnotationDesignResource[]) => void;
   label?: string;
   maximum?: number;
+  initialKind?:ResourceKind;
 }) {
   const field = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [kind,setKind]=useState<ResourceKind|"">(initialKind??"");
   const [limit, setLimit] = useState(pageSize);
   const catalog = useDesignResourceCatalog(open);
   const favorites = useLibraryFavorites(open);
   const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, queryFn: () => api.getDesignResourceUsage({}), enabled: open });
   const counts = usage.data?.counts;
-  const results = favoriteFirst(findOpenMotionResources(catalog.data?.resources ?? [], query), item => favorites.resources.has(item.id),
+  const results = favoriteFirst(findOpenMotionResources(catalog.data?.resources ?? [], query, kind), item => favorites.resources.has(item.id),
     (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));
   const selected = new Set(resources.map(resource => resource.id));
   const atLimit = maximum !== undefined && selected.size >= maximum;
@@ -59,6 +61,10 @@ export function DesignResourcePicker({ resources, onChange, maximum, label = "�
           onKeyDown={event => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
           }} />
+        {initialKind ? <label>引用类型<select value={kind} onChange={event=>{setKind(event.target.value as ResourceKind|"");setLimit(pageSize)}}>
+          <option value={initialKind}>{resourceKinds[initialKind]}</option>
+          <option value="">全部设计资源</option>
+        </select></label> : null}
       </search>
       {atLimit ? <p>最多绑定 {maximum} 项设计资源。</p> : null}
       {catalog.isError ? <p role="alert">

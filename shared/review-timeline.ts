@@ -98,25 +98,26 @@ export function coverSpan(
   return frame === null ? null : { start: frame, end: frame + 1 };
 }
 
-/** Resolve a whole-frame instruction only with an exact address and unambiguous media coverage. */
-export function locateWholeFrame(address: string, timeline: Timeline,
-  batch: { covers: string[]; full_timeline?: true }, measuredEnd = 0) {
-  if (!address.includes(".")) return null; // Scene-level notes are not an exact frame.
-  const frame = addressFrame(address, timeline);
-  const end = Math.max(timeline.total, measuredEnd);
-  if (frame === null || !Number.isSafeInteger(frame) || frame < 0 || frame >= end) return null;
-  let start = 0, last = end;
-  if (!batch.full_timeline && batch.covers.length) {
-    const spans = batch.covers.map(cover => coverSpan(cover, timeline));
-    if (spans.some(s => !s)) return null;
-    const ordered = spans.flatMap(s => s ? [s] : []).sort((a,b) => a.start - b.start);
-    start = ordered[0]!.start;
-    last = start;
-    for (const span of ordered) {
-      if (span.start > last || span.start < 0 || span.end > end || span.start >= span.end) return null;
-      last = Math.max(last, span.end);
-    }
+/** Range shared by precise whole-frame and listening notes. Sparse cuts have no reliable offset. */
+export function contiguousReviewSpan(timeline:Timeline, batch:{covers:string[];full_timeline?:true}, measuredEnd=0) {
+  const total=Math.max(timeline.total,measuredEnd);
+  if (batch.full_timeline || !batch.covers.length) return {start:0,end:total};
+  const spans=batch.covers.map(cover=>coverSpan(cover,timeline));
+  if (spans.some(s=>!s)) return null;
+  const ordered=spans.flatMap(s=>s?[s]:[]).sort((a,b)=>a.start-b.start);
+  const start=ordered[0]!.start;
+  let end=start;
+  for (const span of ordered) {
+    if (span.start>end || span.start<0 || span.end>total || span.start>=span.end) return null;
+    end=Math.max(end,span.end);
   }
-  return frame >= start && frame < last
-    ? { kind: "frame" as const, frame, media_time: (frame - start) / timeline.fps } : null;
+  return {start,end};
+}
+
+export function locateWholeFrame(address:string, timeline:Timeline,
+  batch:{covers:string[];full_timeline?:true}, measuredEnd=0) {
+  if(!address.includes(".")) return null; // Scene-level notes are not an exact frame.
+  const frame=addressFrame(address,timeline), span=contiguousReviewSpan(timeline,batch,measuredEnd);
+  return span && frame!==null && Number.isSafeInteger(frame) && frame>=span.start && frame<span.end
+    ? {kind:"frame" as const,frame,media_time:(frame-span.start)/timeline.fps} : null;
 }

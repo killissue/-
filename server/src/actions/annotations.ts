@@ -1,3 +1,6 @@
+import { audioAnchorSchema, findAudioClip } from "../../../shared/review-audio";
+import { contiguousReviewSpan, frameAddress, parseTimeline } from "../../../shared/review-timeline";
+import { reviewVideoAudioInfo } from "../review-audio-probe";
 // 由 server/src/actions.ts 原样迁出（拆分第 6 组，2026-11-22），逻辑未改。
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
@@ -46,6 +49,7 @@ export const annotationActions = {
       output_label: z.string().default(""),
       address: z.string().default(""),
       anchor: visualAnchorSchema.nullable().optional(),
+      audio_anchor:audioAnchorSchema.optional(),
       kind: z.enum(["problem", "change", "keep"]),
       text: z.string(),
       prompt: z.string().default(""),
@@ -79,6 +83,8 @@ export const annotationActions = {
               `执行单当前状态是「${row.status}」，只有已领取/执行中的执行单可以新建批注（终态执行单的批注只读为历史，新一轮请开新执行单）`,
             );
           }
+          if (args.anchor && args.audio_anchor) throw new Error("音频批注与画面位置批注必须独立");
+          let address=args.address.trim();
           const batchId = args.batch_id?.trim() ? args.batch_id.trim() : null;
           if (batchId !== null) {
             const batches = parseRunBatches(row.batchesJson);
@@ -101,6 +107,33 @@ export const annotationActions = {
               const end = Math.max(total, videoEnd);
               if (args.anchor.frame >= end) throw new Error(`批注帧 ${args.anchor.frame} 超出审片范围（${end} 帧）`);
             }
+          }
+          if (args.audio_anchor) {
+            const sound=args.audio_anchor;
+            const batch=parseRunBatches(row.batchesJson).find(batch=>batch.id===batchId);
+            if (!batch || !/\.(mp4|webm|mov|m4v|ogv)$/i.test(sound.output_ref) ||
+                !batch.outputs.some(output=>output.ref===sound.output_ref && output.label===args.output_label.trim()))
+              throw new Error("音频批注必须对应所选批次的真实成片");
+            const timeline=parseTimeline(row.taskPackJson);
+            const report=batch.audio_timeline?.asset_ref===sound.output_ref ? batch.audio_timeline : undefined;
+            const isSketch=JSON.parse(row.taskPackJson).purpose==="sketch";
+            const extended=isSketch && sound.frame>=timeline.total ? await sketchVideoFrames(ctx,batch,sound.output_ref,timeline.fps) : 0;
+            const span=contiguousReviewSpan(timeline,batch,extended);
+            if (!span || sound.frame<span.start || sound.frame>=span.end)
+              throw new Error("该音频帧超出批次范围或批次覆盖不连续");
+            if (sound.kind==="clip") {
+              const picked=findAudioClip(report,sound);
+              if (!picked || sound.frame!==picked.clip.start_frame)
+                throw new Error("音效片段不属于所选批次或起始位置不一致");
+            } else if (report) {
+              if (sound.frame<report.media_start_frame || sound.frame>=report.media_start_frame+report.media_frames)
+                throw new Error("该音频帧超出已登记音轨范围");
+            } else {
+              const info=await reviewVideoAudioInfo(sound.output_ref);
+              if(!info.has_audio || (info.duration_seconds!==null && (sound.frame-span.start)/timeline.fps>=info.duration_seconds))
+                throw new Error("这个位置没有可标记的音频");
+            }
+            address=frameAddress(sound.frame,timeline);
           }
           const db = ctx.db<typeof schema>();
           // 着重技能校验：skill_id 非空时必须是能力中心真实存在的 slug
@@ -127,8 +160,8 @@ export const annotationActions = {
               runId: args.run_id,
               batchId,
               outputLabel: args.output_label.trim(),
-              anchorJson: args.anchor ? JSON.stringify(args.anchor) : "",
-              address: args.address.trim(),
+              anchorJson: args.audio_anchor || args.anchor ? JSON.stringify(args.audio_anchor ?? args.anchor) : "",
+              address,
               kind: args.kind,
               text: args.text.trim(),
               prompt: args.prompt.trim(),

@@ -47,3 +47,18 @@ export function audioLanes<T extends {id:string;start_frame:number;end_frame:num
   });
   return {lanes:Math.max(1,tails.length),placed};
 }
+
+// Separate from picture geometry: a clip note identifies the immutable delivered track and clip.
+const audioTarget = { frame, output_ref:z.string().trim().min(1).max(1024) };
+export const audioAnchorSchema = z.discriminatedUnion("kind",[
+  z.object({ ...audioTarget, kind:z.literal("time") }),
+  z.object({ ...audioTarget, kind:z.literal("clip"), track_id:id, clip_id:id }),
+]);
+export type ReviewAudioAnchor = z.infer<typeof audioAnchorSchema>;
+
+export function findAudioClip(report:ReviewAudio|undefined, anchor:ReviewAudioAnchor|undefined) {
+  if(!report || !anchor || anchor.kind!=="clip" || report.asset_ref!==anchor.output_ref) return null;
+  const track=report.tracks.find(track=>track.id===anchor.track_id);
+  const clip=track?.clips.find(clip=>clip.id===anchor.clip_id);
+  return track && clip ? {track,clip} : null;
+}

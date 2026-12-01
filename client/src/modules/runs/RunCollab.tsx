@@ -66,7 +66,7 @@ export function RunCollab({ run }: { run: Run }) {
   const [bMsg, setBMsg] = useState("");
   const [preserveVideoSpecs, setPreserveVideoSpecs] = useState(true);
   const [preserveAudio, setPreserveAudio] = useState(true);
-  const canPrepare = (item: Annotation) => item.kind !== "keep" && (item.anchor
+  const canPrepare = (item: Annotation) => !item.audio_anchor && item.kind !== "keep" && (item.anchor
     ? /\.(mp4|webm)$/i.test(item.anchor.output_ref)
     : !!item.address && !!run.batches.find(batch => batch.id === item.batch_id)?.outputs
       .some(output => output.label === item.output_label && /\.(mp4|webm)$/i.test(output.ref)));
