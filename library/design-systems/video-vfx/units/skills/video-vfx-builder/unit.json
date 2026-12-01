@@ -1,0 +1,80 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/video-vfx-builder",
+  "kind": "skill",
+  "name": "视频特效构建",
+  "version": "1.0.0+video.20261201",
+  "description": "为离线渲染视频制作电影级特效（法术/能量/爆炸/护盾/冲击波/法阵）：五拍编排、反光圈轮廓多样化、深度柔化融合、HDR 选择性泛光、光学冲击后期；特效为片时 t 的确定性纯函数，适配 three.js 分层渲染与 Canvas/ffmpeg 后期两条路线。改编自游戏技能 threejs-aaa-vfx-builder（MIT），与实时游戏无关。",
+  "source": {
+    "origin": "github.com/majidmanzarpour/threejs-game-skills",
+    "url": "https://github.com/majidmanzarpour/threejs-game-skills/tree/main/skills/threejs-aaa-vfx-builder",
+    "license": "MIT（仓库根 LICENSE，2026-12-01 核对）",
+    "attribution": "Majid Manzarpour（原作）；视频版改编：Muse"
+  },
+  "tags": [
+    "视频",
+    "特效",
+    "three.js",
+    "VFX"
+  ],
+  "triggers": [
+    "视频特效",
+    "特效镜头",
+    "大招",
+    "魔法阵",
+    "冲击波",
+    "泛光",
+    "能量特效",
+    "VFX"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/video-vfx/units/skills/video-vfx-builder/SKILL.md",
+    "requires": []
+  },
+  "checks": [
+    "样片闸门：特效最密的一镜先渲 3 秒样片确认风格，过闸再全量",
+    "五拍完整：停顿拍 2–3 帧、高潮 1–3 帧峰值，不许省停顿",
+    "泛光关/开各抽一帧：关泛光轮廓仍锐利可读；NaN 安全四条全过",
+    "不遮挡人脸、字幕行与标注；高潮帧与旁白重音/音效 cue 对齐",
+    "确定性：同一 t 重渲任意帧结果一致"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "status_history": [
+    {
+      "at": "2026-12-01T08:52:00.000Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户指示将 threejs-aaa-vfx-builder 改编为视频制作版后装入本项目（2026-12-01）；改编要点见同系统 SOURCES.md",
+      "evidence": [],
+      "version": "1.0.0+video.20261201"
+    }
+  ],
+  "body": {
+    "upstream": {
+      "repo": "majidmanzarpour/threejs-game-skills",
+      "path": "skills/threejs-aaa-vfx-builder",
+      "snapshot": "2026-12-01",
+      "adapted": "为离线视频制作改写，非原文快照"
+    },
+    "skill_files": [
+      "SKILL.md",
+      "references/video-vfx-choreography.md",
+      "references/video-vfx-pipeline.md",
+      "assets/capture-pipeline.ts",
+      "source-notes/vfx-architecture.md",
+      "source-notes/vfx-geometry-and-motion.md",
+      "source-notes/vfx-shaders-and-textures.md"
+    ],
+    "notes": [
+      "assets/capture-pipeline.ts 为起始代码，未实测；首次实片使用即接通测试",
+      "本地技能原件另存于 Muse 侧 ~/workspace/custom-skills/video-vfx-builder/，内容一致"
+    ]
+  }
+}
