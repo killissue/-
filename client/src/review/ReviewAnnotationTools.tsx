@@ -9,6 +9,21 @@ const tools = [
 ] as const;
 export type AnnotationTool = typeof tools[number]["mode"];
 
+function AnnotationIcon({mode}: {mode:AnnotationTool}) {
+  return <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"
+    fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    {mode === "point" ? <>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="12" r="2.15" fill="currentColor" stroke="none" />
+    </> : mode === "stroke" ? <path d="M3.5 17.5c3.2 0 4.1-7.4 8-6.7 2.5.4 3.1 1.8 5.3-.4L20.5 6m-5.1.4 5.1-.4-.4 5.1" />
+      : mode === "rectangle" ? <rect x="4.5" y="6" width="15" height="12" rx="1.1" strokeDasharray="2.2 2.2" />
+        : <>
+          <path d="M8 4.5H3.5V9m12.5-4.5h4.5V9M3.5 15v4.5H8m12.5-4.5v4.5H16" />
+          <rect x="7" y="8.5" width="10" height="7" rx="1.1" fill="currentColor" stroke="none" />
+        </>}
+  </svg>;
+}
+
 export function ReviewAnnotationTools({ disabled, active, trigger, onSelect }: {
   disabled: boolean;
   active: AnnotationMode | null;
@@ -43,13 +58,14 @@ export function ReviewAnnotationTools({ disabled, active, trigger, onSelect }: {
         onToggle={native ? event => setOpen(event.currentTarget.matches(":popover-open")) : undefined}>
         {tools.map(({mode,label}) => (
           <button key={mode} type="button" disabled={disabled}
+            aria-label={label} title={label}
             aria-pressed={mode !== "frame" ? active === mode : undefined}
             onClick={() => {
               if (native) panel.current?.hidePopover();
               else setOpen(false);
               trigger.current?.focus({ preventScroll: true });
               onSelect(mode);
-            }}>{label}</button>
+            }}><AnnotationIcon mode={mode} /></button>
         ))}
       </div>
     </div>

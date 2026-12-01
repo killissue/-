@@ -424,11 +424,32 @@ try {
   await frameInput.fill("21");
   const toolsButton=review.getByRole("button",{name:"标注工具",exact:true});
   const toolsPanel=review.getByRole("group",{name:"标注方式",exact:true});
+  for(const width of [1560,320]) {
+    await page.setViewportSize({width,height:1100});
+    await toolsButton.click();
+    for(const name of ["点画面批注","划线标注","选区标注","当前帧批注"]) {
+      const tool=toolsPanel.getByRole("button",{name,exact:true});
+      await tool.waitFor();
+      assert.equal((await tool.textContent()).trim(),"");
+      assert.equal(await tool.getAttribute("title"),name);
+      assert.equal(await tool.locator('svg[aria-hidden="true"]').count(),1);
+      const bounds=await tool.boundingBox();
+      assert.ok(bounds.width>=44&&bounds.height>=44);
+    }
+    assert.equal(await toolsPanel.getByRole("button").count(),4);
+    await page.keyboard.press("Escape");
+    await toolsPanel.waitFor({state:"hidden"});
+  }
+  await page.setViewportSize({width:1560,height:1100});
   const chooseTool=async name=>{
     await toolsButton.click();
     await toolsPanel.getByRole("button",{name,exact:true}).click();
     await toolsPanel.waitFor({state:"hidden"});
   };
+  await chooseTool("当前帧批注");
+  await review.getByRole("textbox",{name:"执行单2画面批注内容"}).waitFor();
+  assert.equal(await review.locator('.review-mark-outline[data-state="draft"], .review-pin.is-draft').count(),0);
+  await review.getByRole("button",{name:"取消批注",exact:true}).click();
   const draw=async (label,points)=>{
     const surface=review.getByRole("button",{name:label,exact:true});
     await surface.scrollIntoViewIfNeeded();
@@ -488,5 +509,6 @@ try {
   const report={passed:true,fixture,checks:["video playhead sync","frame stepping","pointer scrubbing","uncovered video time","video byte ranges","point annotation","discussion persistence","requirement history","stale version rejection","batch comparison","resolve and reopen","reload persistence","390/320px layout","pin alignment after resize","persistent theme and density","review preference behavior","backup from settings","mobile navigation","tool windows retain batch and frame","persistent panel layout","current batch timeline","corner panel keyboard entry","corner fullscreen and settings return","touch corner targets at least 44px","shared run route across review and progress","run selection refresh back and forward","current project in planning evaluation and comparison","terminal status overrides historical running goal","current old and unknown response versions","omitted goal history disclosure","human confirmation after completed delivery"],errors};
   report.checks.push("batch check disclosure at 1440/390/320px without layout shift","right-aligned human batch acceptance","legacy API workflow compatibility","execution link after run creation and live persisted pool results","dashboard pool status, keyboard jump to nested details, and responsive layout");
   report.checks.push("touch region drawing", "freehand and keyboard region persistence across frames, reload, resize and agent handoff", "arrowhead follows the last freehand segment");
+  report.checks.push("four icon-only annotation controls with accessible names at desktop and mobile widths");
   writeFileSync(resolve(fixture,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 } finally { if(browser)await browser.close();service.kill();writeFileSync(resolve(fixture,"server.log"),logs); }
