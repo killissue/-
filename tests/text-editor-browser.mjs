@@ -29,7 +29,8 @@ try {
   assert.ok(ready,logs);
   const script = "第一幕\n\n小镇的人点亮灯塔。\n\n第二幕\n\n船只从海面归来。";
   const {id} = await call("createProject",{name:"文本编辑验收",goal:"审阅并改写文字",script});
-  browser = await chromium.launch({channel:"msedge",headless:true});
+  const executablePath=process.env.DIRECTOR_COLLECTION_BROWSER;
+  browser = await chromium.launch(executablePath?{executablePath,args:["--no-sandbox"]}:{channel:"msedge",headless:true});
   page = await browser.newPage({viewport:{width:1440,height:960}});
   page.setDefaultTimeout(9000);
   const errors = [];
@@ -50,6 +51,16 @@ try {
   assert.equal(await read.locator("[data-paragraph]").count(),4);
   await page.screenshot({path:resolve(fixture,"text-editor-reader.png")});
   const outline = page.getByRole("navigation",{name:"段落目录"});
+  const focus = button("文案专注布局");
+  await focus.click();
+  assert.equal(await outline.isVisible(),false);
+  assert.equal(await button("全文配音").isVisible(),false);
+  assert.equal(await read.locator("[data-paragraph]").count(),4);
+  await button("更多文案工具").click();
+  assert.equal(await button("全文配音").isVisible(),true);
+  await button("段落目录").click();
+  assert.equal(await outline.isVisible(),true);
+  await focus.click();
   await outline.getByRole("button",{name:/小镇的人点亮灯塔/}).click();
   assert.equal(await page.locator("[data-paragraph]:focus p").innerText(),"小镇的人点亮灯塔。");
   await read.locator("[data-text-start]").nth(1).evaluate(element => {
@@ -80,6 +91,19 @@ try {
   const draft = "序章\n\n"+script;
   await editor.fill(draft);
   await reason.fill("新增序章");
+  await select("点亮灯塔");
+  const originalEditor=await editor.elementHandle();
+  const selectionBefore=await editor.evaluate(node=>[node.selectionStart,node.selectionEnd]);
+  await focus.click();
+  assert.equal(await originalEditor.evaluate(node=>node.isConnected),true);
+  assert.equal(await editor.inputValue(),draft);
+  assert.equal(await reason.inputValue(),"新增序章");
+  assert.deepEqual(await editor.evaluate(node=>[node.selectionStart,node.selectionEnd]),selectionBefore);
+  assert.ok((await button("生成改写草稿").boundingBox()).height>=44);
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.setViewportSize({width:1440,height:960});
+  await focus.click();
   await page.getByRole("link",{name:"视觉规划",exact:true}).click();
   await page.getByRole("link",{name:"创作项目",exact:true}).click();
   assert.equal(await editor.inputValue(),draft);

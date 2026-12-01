@@ -1,3 +1,4 @@
+import { FocusLayoutToggle } from "../FocusLayout";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { AudioTrackRows, type AudioRowModel, type PickedAudio } from "./AudioTrackRows";
 import { coverSpan, timecode, type Batch, type Timeline } from "./model";
@@ -17,7 +18,7 @@ export function TimelineStrip({
   renderedThrough = timeline.total,
   editableThrough = renderedThrough,
   onExtend,
-  mode, onMode, audioFocused, onToggleAudioFocus, audio, audioKey, playing, pause, onMarkAudioTime, onMarkAudioClip, clipNotes, linkedAudioClip,
+  mode, onMode, focused, onToggleFocus, audio, audioKey, playing, pause, onMarkAudioTime, onMarkAudioClip, clipNotes, linkedAudioClip,
 }: {
   timeline: Timeline;
   batches: Batch[];
@@ -35,8 +36,8 @@ export function TimelineStrip({
   onExtend?: () => void;
   mode:"picture"|"audio";
   onMode:(mode:"picture"|"audio")=>void;
-  audioFocused:boolean;
-  onToggleAudioFocus:()=>void;
+  focused:boolean;
+  onToggleFocus:()=>void;
   audio:AudioRowModel;
   audioKey:string;
   playing:boolean;
@@ -116,10 +117,8 @@ export function TimelineStrip({
           <button type="button" aria-pressed={mode==="picture"} onClick={()=>{preview.current?.pause();onMode("picture")}}>画面</button>
           <button type="button" aria-pressed={mode==="audio"} onClick={()=>onMode("audio")}>音频</button>
         </div>
-        {mode === "audio" ? <button type="button" className="review-audio-focus-toggle"
-          aria-pressed={audioFocused} aria-label="音轨专注布局" onClick={onToggleAudioFocus}>
-          {audioFocused ? "退出专注" : "专注"}
-        </button> : null}
+        <FocusLayoutToggle label={mode === "audio" ? "音轨专注布局" : "画面专注布局"}
+          active={focused} onToggle={onToggleFocus} />
         <div className="review-zoom">
           <button
             type="button"

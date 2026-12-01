@@ -54,12 +54,22 @@ try {
   };
   const current=async id=>(await call("getDesignSpace",{project_id:id})).state.sketches.at(-1).sketch;
   await open(from);
+  const focus=button("画布专注布局");
+  await focus.click();
+  assert.equal(await palette.isVisible(),true);
   await dropAt(palette.getByRole("button",{name:"矩形",exact:true}),.28,.26);
   await layers.getByRole("button",{name:"矩形",exact:true}).waitFor();
+  assert.equal(await palette.isVisible(),false);
+  await button("调整位置").click();
+  assert.equal(await canvas.getByRole("spinbutton",{name:"横向位置"}).evaluate(node=>node===document.activeElement),true);
+  await button("编辑关键帧").click();
+  assert.equal(await canvas.locator(".sketch-keyframes").evaluate(node=>node.open),true);
+  await canvas.locator(".sketch-keyframes > summary").click();
   await canvas.getByText("绑定设计资源",{exact:true}).click();
   await canvas.getByRole("searchbox",{name:"搜索设计资源"}).fill("公共标志小人");
   await canvas.getByRole("checkbox",{name:/公共标志小人/}).check();
   await canvas.getByText("绑定设计资源 · 1",{exact:true}).waitFor();
+  await button("添加元素").click();
   await dropAt(palette.getByRole("button",{name:"圆形",exact:true}),.7,.61);
   await layers.getByRole("button",{name:"圆形",exact:true}).waitFor();
   await canvas.getByText("绑定 Skill",{exact:true}).click();
@@ -75,11 +85,23 @@ try {
   await page.mouse.move(bounds.x+bounds.width*.86,bounds.y+bounds.height*.84,{steps:8});
   await page.mouse.up();
   await canvas.getByText(/已选 2 个元素/).waitFor();
-  await canvas.getByText("收藏画布元素",{exact:true}).click();
+  await button("左对齐").click();
+  await canvas.getByText("所选元素已左对齐",{exact:true}).waitFor();
+  await button("顶对齐").click();
+  await canvas.getByText("所选元素已顶对齐",{exact:true}).waitFor();
+  for (let i=0;i<2;i++) {
+    await canvas.locator(".sketch-more > summary").click();
+    await button("撤销").click();
+  }
+  await button("收藏为组合").click();
   const collectedElements=canvas.getByRole("group",{name:"要收录的元素"}).getByRole("checkbox",{checked:true});
   await collectedElements.last().waitFor();
   assert.equal(await collectedElements.count(),2);
   await canvas.getByRole("textbox",{name:"收藏名称"}).fill("逐元素收藏验证");
+  await focus.click();
+  assert.equal(await collectedElements.count(),2);
+  assert.equal(await canvas.getByRole("textbox",{name:"收藏名称"}).inputValue(),"逐元素收藏验证");
+  await focus.click();
   await button("确认收录").click();
   await canvas.getByText("已收录到我的收藏",{exact:true}).waitFor();
   await button("保存草图").click();

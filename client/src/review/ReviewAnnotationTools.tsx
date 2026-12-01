@@ -24,9 +24,10 @@ function AnnotationIcon({mode}: {mode:AnnotationTool}) {
   </svg>;
 }
 
-export function ReviewAnnotationTools({ disabled, active, trigger, onSelect }: {
+export function ReviewAnnotationTools({ disabled, active, focused, trigger, onSelect }: {
   disabled: boolean;
   active: AnnotationMode | null;
+  focused?: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
   onSelect: (tool: AnnotationTool) => void;
 }) {
@@ -40,6 +41,7 @@ export function ReviewAnnotationTools({ disabled, active, trigger, onSelect }: {
 
   return (
     <div className="review-mark-tools"
+      data-focused={focused || undefined}
       onBlur={event => {
         if (!native && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -49,6 +51,13 @@ export function ReviewAnnotationTools({ disabled, active, trigger, onSelect }: {
           if (!native) { setOpen(false); trigger.current?.focus(); }
         }
       }}>
+      {focused ? <div role="group" className="review-quick-marks" aria-label="快捷画面标注">
+        {tools.filter(tool => tool.mode === "frame" || tool.mode === "rectangle").map(({ mode, label }) =>
+          <button key={mode} type="button" disabled={disabled} aria-label={label} title={label}
+            aria-pressed={mode === "rectangle" ? active === mode : undefined} onClick={() => onSelect(mode)}>
+            <AnnotationIcon mode={mode} /><span>{mode === "frame" ? "整帧标注" : "选区标注"}</span>
+          </button>)}
+      </div> : null}
       <button type="button" ref={trigger} {...control} className="review-primary" disabled={disabled}
         data-active={active ?? undefined} aria-controls={id} aria-expanded={open}
         onClick={!native ? () => setOpen(value => !value) : undefined}>标注工具</button>
@@ -56,7 +65,7 @@ export function ReviewAnnotationTools({ disabled, active, trigger, onSelect }: {
         popover={native ? "auto" : undefined} hidden={!native && !open}
         className={native ? "review-mark-menu" : "review-mark-menu is-fallback"}
         onToggle={native ? event => setOpen(event.currentTarget.matches(":popover-open")) : undefined}>
-        {tools.map(({mode,label}) => (
+        {tools.filter(tool => !focused || tool.mode === "point" || tool.mode === "stroke").map(({mode,label}) => (
           <button key={mode} type="button" disabled={disabled}
             aria-label={label} title={label}
             aria-pressed={mode !== "frame" ? active === mode : undefined}
