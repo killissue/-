@@ -1,0 +1,17 @@
+{
+  "slug": "director-video-typography",
+  "name": "视频字体与构图",
+  "kind": "skill",
+  "version": "1.0.0",
+  "description": "让文字与场景共用构图结构，保住主体、阅读顺序和导出的可读性。",
+  "repo_url": "",
+  "license": "",
+  "attribution": "导演台项目原创",
+  "interfaces": [{"face": "skill", "note": "项目内 .agents/skills/director-video-typography/SKILL.md。在镜头构图、排版或审片时按需读取，不注入文案改写。"}],
+  "inputs": "文案、无字镜头或原片、主体和关键信息、交付画幅。",
+  "outputs": "文字构图轴与排版决策、对照样张、成片可读性检查。",
+  "checks": ["无字和有字对照", "主体、动作和关键光影不被文字误挡", "完整可读停留与最终画面验证", "基础字形与字框检查"],
+  "triggers": [],
+  "status": "registered-manual",
+  "notes": "可用 node scripts/register-capabilities.mjs director-video-typography 手动登记。未附字体，不自动安装依赖或修改项目。"
+}
