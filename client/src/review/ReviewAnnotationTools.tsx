@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AnnotationMode } from "./AnnotationSurface";
 
 const tools = [
@@ -39,6 +39,11 @@ function annotationButtons({disabled, active, onSelect}: Props, activeRef?: Prop
 }
 
 export function ReviewAnnotationTools({focused, ...props}: Props & {focused?: boolean}) {
+  const wasInline = useRef(false);
+  useLayoutEffect(() => {
+    if (Boolean(focused) !== wasInline.current) props.trigger.current?.focus({preventScroll:true});
+    wasInline.current = Boolean(focused);
+  }, [focused, props.trigger]);
   return focused
     ? <div role="group" className="review-quick-marks" aria-label="快捷画面标注">{annotationButtons(props, props.trigger)}</div>
     : <AnnotationMenu {...props} />;

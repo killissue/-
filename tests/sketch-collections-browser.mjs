@@ -54,8 +54,7 @@ try {
   };
   const current=async id=>(await call("getDesignSpace",{project_id:id})).state.sketches.at(-1).sketch;
   await open(from);
-  const focus=button("画布专注布局");
-  await focus.click();
+  assert.equal(await button("画布专注布局").count(),0);
   assert.equal(await palette.isVisible(),true);
   await dropAt(palette.getByRole("button",{name:"矩形",exact:true}),.28,.26);
   await layers.getByRole("button",{name:"矩形",exact:true}).waitFor();
@@ -98,10 +97,9 @@ try {
   await collectedElements.last().waitFor();
   assert.equal(await collectedElements.count(),2);
   await canvas.getByRole("textbox",{name:"收藏名称"}).fill("逐元素收藏验证");
-  await focus.click();
+  await button("添加元素").click();
   assert.equal(await collectedElements.count(),2);
   assert.equal(await canvas.getByRole("textbox",{name:"收藏名称"}).inputValue(),"逐元素收藏验证");
-  await focus.click();
   await button("确认收录").click();
   await canvas.getByText("已收录到我的收藏",{exact:true}).waitFor();
   await button("保存草图").click();
@@ -118,6 +116,8 @@ try {
   await open(to);
   await canvas.getByText("插入收藏的图形组",{exact:true}).click();
   await canvas.getByText("逐元素收藏验证",{exact:true}).click();
+  // Keep the collection control and the canvas onscreen together for native drag.
+  await page.setViewportSize({width:1500,height:1400});
   await dropAt(button("插入本帧"),.76,.62);
   await canvas.getByText(/已选 2 个元素/).waitFor();
   await canvas.locator(".sketch-more > summary").click();

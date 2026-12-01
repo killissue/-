@@ -123,9 +123,9 @@
 .sketch-stage[data-box-mode] .sketch-picture, .sketch-stage[data-box-mode] [data-shape] { cursor: crosshair; }
 .sketch-bindings { display: grid; gap: .4rem; min-width: 0; }
 
-.sketch[data-sketch-focus="true"] .sketch-palette[hidden] { display:none; }
-.sketch[data-sketch-focus="true"] :is(.sketch-focus-actions > button,.sketch-palette > button) {
+.sketch[data-selection-tools] .sketch-palette[hidden] { display:none; }
+.sketch[data-selection-tools] :is(.sketch-focus-actions > button,.sketch-palette > button) {
   min-block-size:44px; min-inline-size:44px;
 }
-.sketch[data-sketch-focus="true"] .sketch-focus-actions > button { font-weight:650; }
-.sketch[data-sketch-focus="true"] .sketch-stage { border-color:var(--accent); }
+.sketch[data-selection-tools] .sketch-focus-actions > button { font-weight:650; }
+.sketch[data-selection-tools] .sketch-stage { border-color:var(--accent); }

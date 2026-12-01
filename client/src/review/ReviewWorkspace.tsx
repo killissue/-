@@ -213,15 +213,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
   const audioSync = selectedBatch?.audio_sync;
   const [timelineMode,setTimelineMode] = useState<"picture"|"audio">("picture");
-  const [focusMode, setFocusMode] = useState<"picture"|"audio"|null>(null);
   const [focusLibraryOpen, setFocusLibraryOpen] = useState(false);
   const [focusInspectorOpen, setFocusInspectorOpen] = useState<boolean | null>(null);
-  const focused = timelineMode === focusMode;
-  const audioFocused = focused && timelineMode === "audio";
-  const pictureFocused = focused && timelineMode === "picture";
-  const libraryVisible = focused ? focusLibraryOpen : showLibrary;
+  const audioFocused = timelineMode === "audio";
+  const pictureFocused = timelineMode === "picture" && markMode !== null && !compare;
+  const libraryVisible = audioFocused ? focusLibraryOpen : showLibrary;
   const inspectorHasEdits = Boolean(draft || edit || (selectedId !== null && replyDrafts[selectedId]?.trim()));
-  const inspectorVisible = focused ? inspectorHasEdits || (focusInspectorOpen ?? selectedId !== null) : showInspector;
+  const inspectorVisible = audioFocused ? inspectorHasEdits || (focusInspectorOpen ?? selectedId !== null) : showInspector;
   const resetFocusPanels = () => {
     setFocusLibraryOpen(false);
     setFocusInspectorOpen(null);
@@ -230,16 +228,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setTimelineMode(mode);
     setMarkMode(null);
     if (mode !== timelineMode) {
-      setFocusMode(null);
       resetFocusPanels();
     }
   };
-  const toggleFocus = () => {
-    resetFocusPanels();
-    setFocusMode(mode => mode === timelineMode ? null : timelineMode);
-  };
   const toggleLibrary = () => {
-    if (focused) {
+    if (audioFocused) {
       setFocusLibraryOpen(open => !open);
       return;
     }
@@ -804,7 +797,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             )}
           </select>
         </label>
-        {!focused || compare ? compareButton : null}
+        {!audioFocused || compare ? compareButton : null}
       {selectedBatch && (selectedBatch.checks?.length || (run.check_scope === "run" && run.checks.length) || canAccept || selectedBatch.reviewed_at) ? (
         <div className="review-delivery-checks">
           <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} required={run.check_scope === "run" ? run.checks : []} />
@@ -824,13 +817,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <button type="button" className="review-corner review-corner--library" aria-label="批次与素材" aria-expanded={libraryVisible} aria-controls={`review-library-${run.id}`} title={libraryVisible ? "收起批次与素材" : "打开批次与素材"} onClick={toggleLibrary}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" /></svg>
             </button>
-            <button type="button" className="review-corner review-corner--inspector" aria-label="批注面板" aria-expanded={inspectorVisible} aria-controls={`review-inspector-${run.id}`} title={`${inspectorVisible ? "收起" : "打开"}批注与跟进 · ${openCount} 条待处理 · ${addressedCount} 条待确认`} disabled={focused && inspectorHasEdits} onClick={() => {
-              if (focused) { setFocusInspectorOpen(!inspectorVisible); return; }
+            <button type="button" className="review-corner review-corner--inspector" aria-label="批注面板" aria-expanded={inspectorVisible} aria-controls={`review-inspector-${run.id}`} title={`${inspectorVisible ? "收起" : "打开"}批注与跟进 · ${openCount} 条待处理 · ${addressedCount} 条待确认`} disabled={audioFocused && inspectorHasEdits} onClick={() => {
+              if (audioFocused) { setFocusInspectorOpen(!inspectorVisible); return; }
               const next = !showInspector; setShowInspector(next); preferenceChange.mutate({ studio_inspector: next }, { onError }); }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><path d="M7 9h10M7 13h6" /></svg>
               {openCount + addressedCount > 0 ? <span className="review-corner-count" aria-hidden="true">{Math.min(99, openCount + addressedCount)}</span> : null}
             </button>
-            {!focused ? <button type="button" className="review-corner review-corner--settings" aria-label="工作台设置" aria-haspopup="dialog" title="打开工作台设置" disabled={!onTool} onClick={() => void openViewerTool("settings")}>
+            {!audioFocused ? <button type="button" className="review-corner review-corner--settings" aria-label="工作台设置" aria-haspopup="dialog" title="打开工作台设置" disabled={!onTool} onClick={() => void openViewerTool("settings")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" /><circle cx="8" cy="7" r="2" fill="var(--review-bg)" /><circle cx="16" cy="17" r="2" fill="var(--review-bg)" /></svg>
             </button> : null}
             {asset ? <CollectReviewAsset key={asset.key} runId={run.id} asset={asset}
@@ -977,7 +970,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             )}
             {!audioFocused && (timelineMode === "picture" || onTool) ? <div className="review-annotation-actions" role="group" aria-label="批注操作">
               {timelineMode==="picture" ? <ReviewAnnotationTools disabled={!canAnnotate} active={activeMarkMode} focused={pictureFocused} trigger={annotationTrigger} onSelect={selectAnnotationTool} /> : null}
-              {!focused ? sketchButton : null}
+              {!pictureFocused ? sketchButton : null}
             </div> : null}
           </div>
           {inReserve ? <p className="review-instruction">当前是编辑预留区，原批次没有这帧。打开设计画布继续制作。
@@ -986,7 +979,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           <TimelineStrip
-            mode={timelineMode} onMode={changeTimelineMode} focused={focused} onToggleFocus={toggleFocus}
+            mode={timelineMode} onMode={changeTimelineMode}
             audio={audioModel} audioKey={asset?.key??""}
             playing={playing} pause={()=>setPlaying(false)}
             onMarkAudioTime={canMarkAudioTime ? ()=>beginAudioDraft() : undefined}
@@ -1487,10 +1480,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         </Suspense>:null}</div>
       </dialog>:null}
       <footer className="review-tool-shelf" aria-label="审片快捷工具">
-        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>{focused ? "更多工具" : "工具与资料"}</summary><div>
-          {focused ? sketchButton : null}
-          {focused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
-          {focused && !compare ? compareButton : null}
+        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>{audioFocused || pictureFocused ? "更多工具" : "工具与资料"}</summary><div>
+          {audioFocused || pictureFocused ? sketchButton : null}
+          {audioFocused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
+          {audioFocused && !compare ? compareButton : null}
           {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}>{tool.label} ↗</button>)}
           <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
           {interaction ? <button type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}

@@ -1,6 +1,3 @@
-.focus-layout-toggle[aria-pressed="true"] {
-  border-color:var(--review-accent,var(--accent)); background:var(--accent-soft,var(--surface2));
-}
 .focus-extras[data-active="false"], .focus-extras[data-active="false"] > .focus-extras-content { display:contents; }
 .focus-extras[data-active="true"] { display:flex; flex-wrap:wrap; align-items:start; gap:6px; min-inline-size:0; }
 .focus-extras[data-active="true"] > .focus-extras-content:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }

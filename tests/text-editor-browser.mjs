@@ -51,8 +51,11 @@ try {
   assert.equal(await read.locator("[data-paragraph]").count(),4);
   await page.screenshot({path:resolve(fixture,"text-editor-reader.png")});
   const outline = page.getByRole("navigation",{name:"段落目录"});
-  const focus = button("文案专注布局");
-  await focus.click();
+  const outlineToggle=button("段落目录");
+  assert.equal(await button("文案专注布局").count(),0);
+  assert.equal(await page.getByRole("group",{name:"Piper 配音"}).count(),0);
+  assert.equal(await page.getByRole("region",{name:"选段处理结果"}).count(),0);
+  await outlineToggle.click();
   assert.equal(await outline.isVisible(),false);
   const checkFocusedReadingColumn = async () => {
     const layout=await read.evaluate(node=>{
@@ -74,15 +77,13 @@ try {
   await checkFocusedReadingColumn();
   await page.screenshot({path:resolve(fixture,"text-editor-focused-mobile.png")});
   await page.setViewportSize({width:1440,height:960});
-  assert.equal(await button("全文配音").isVisible(),false);
-  assert.equal(await read.locator("[data-paragraph]").count(),4);
-  await button("更多文案工具").click();
   assert.equal(await button("全文配音").isVisible(),true);
+  assert.equal(await read.locator("[data-paragraph]").count(),4);
   await button("段落目录").click();
   assert.equal(await outline.isVisible(),true);
   await button("段落目录").click();
   await checkFocusedReadingColumn();
-  await focus.click();
+  await outlineToggle.click();
   await outline.getByRole("button",{name:/小镇的人点亮灯塔/}).click();
   assert.equal(await page.locator("[data-paragraph]:focus p").innerText(),"小镇的人点亮灯塔。");
   await read.locator("[data-text-start]").nth(1).evaluate(element => {
@@ -93,6 +94,10 @@ try {
     const selection=window.getSelection();
     selection.removeAllRanges();selection.addRange(range);
   });
+  await page.locator('.text-editor[data-text-focus="true"]').waitFor();
+  assert.equal(await button("配音选段").isVisible(),false);
+  await button("更多文案工具").click();
+  assert.equal(await button("配音选段").isVisible(),true);
   await button("批注所选文字").click();
   await note.fill("这里需要动作动机。");
   await page.reload();
@@ -116,7 +121,7 @@ try {
   await select("点亮灯塔");
   const originalEditor=await editor.elementHandle();
   const selectionBefore=await editor.evaluate(node=>[node.selectionStart,node.selectionEnd]);
-  await focus.click();
+  await page.locator('.text-editor[data-text-focus="true"]').waitFor();
   assert.equal(await originalEditor.evaluate(node=>node.isConnected),true);
   assert.equal(await editor.inputValue(),draft);
   assert.equal(await reason.inputValue(),"新增序章");
@@ -125,7 +130,9 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.setViewportSize({width:1440,height:960});
-  await focus.click();
+  await editor.evaluate(node=>node.setSelectionRange(0,0));
+  await page.locator('.text-editor[data-text-focus="true"]').waitFor({state:"detached"});
+  assert.equal(await editor.inputValue(),draft);
   await page.getByRole("link",{name:"视觉规划",exact:true}).click();
   await page.getByRole("link",{name:"创作项目",exact:true}).click();
   assert.equal(await editor.inputValue(),draft);

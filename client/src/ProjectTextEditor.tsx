@@ -1,4 +1,4 @@
-import { FocusExtras, FocusLayoutToggle } from "./FocusLayout";
+import { FocusExtras } from "./FocusLayout";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
@@ -149,8 +149,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const group = useId();
   const key = `director.text.v1.${projectId}.${projectKey}`;
   const [mode, setMode] = useState<View>(() => readLocal<View>(key+".view") ?? "read");
-  const [focused, setFocused] = useState(false);
-  const [showFocusOutline, setShowFocusOutline] = useState(false);
+  const [showOutline, setShowOutline] = useState(true);
   const [editRange, setEditRange] = useState<ScriptSpan|null>(null);
   const [activePart, setActivePart] = useState<number|null>(null);
   const [located, setLocated] = useState<(ScriptSpan & {version:number|null})|null>(null);
@@ -294,6 +293,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const busy = save.isPending || restore.isPending || saveReferences.isPending;
   const selectedText = text.slice(selection.start,selection.end);
   const selectionSize = selectedText.trim().length;
+  const contextual = mode !== "compare" && (selectionSize > 0 && selection.version === versionId || Boolean(assistance || noteDraft || referenceDraft));
   const canAssist = mode !== "compare" && !busy && !conflict && selection.version === versionId &&
     selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
   const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle ||
@@ -467,7 +467,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     </div>
   </div>;
 
-  return <section className="text-editor" data-text-focus={focused || undefined} aria-label="文案编辑">
+  return <section className="text-editor" data-text-focus={contextual || undefined} aria-label="文案编辑">
     <header className="text-editor-header">
       <div><h3>文案</h3><p className="text-editor-muted">{latest ? "当前 v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p></div>
       <span className="text-editor-muted" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
@@ -475,29 +475,27 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     <div className="text-editor-toolbar">
       <fieldset className="text-editor-views">
         <legend className="text-editor-sr-only">文案视图</legend>
-        {(Object.keys(views) as View[]).map(view => <label key={view} hidden={focused && view === "compare" && mode !== "compare"}>
+        {(Object.keys(views) as View[]).map(view => <label key={view}>
           <input type="radio" name={group} checked={mode===view} onChange={() => view==="compare" ? openCompare(changed) : showMode(view)}/>
           <span>{views[view]}</span>
         </label>)}
       </fieldset>
-      <FocusLayoutToggle label="文案专注布局" active={focused} onToggle={() => setFocused(value => !value)} />
       {mode !== "compare" ? <div className="text-editor-row">
         {noteButton}
         <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"}
           onClick={() => showReview(!reviewOpen)}>文字批注{mode==="read" && notes.length ? " · "+notes.filter(note=>!note.resolved).length : ""}</button>
-        <FocusExtras active={focused} label="更多文案工具">
-          {mode === "read" ? <button type="button" className="app-button" disabled={versionId === null || !saved.trim() || changed || voice.isPending}
+        {mode === "read" ? <FocusExtras active={contextual} label="更多文案工具">
+          <button type="button" className="app-button" disabled={versionId === null || !saved.trim() || changed || voice.isPending}
             onClick={() => voice.mutate(voiceRange)}>{voiceRange ? "配音选段" : "全文配音"}</button>
-            : <button type="button" className="app-button" disabled={!canAssociate}
-              aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onClick={startAssociation}>关联所选文字</button>}
-          {focused || (mode === "edit" && changed) ? <button type="button" className="app-button"
-            onClick={() => openCompare(changed)}>{changed ? "对照编辑稿" : "版本对照"}</button> : null}
-          {focused && paragraphs.length && (mode === "read" || localEdit) ? <button type="button" className="app-button"
-            aria-expanded={showFocusOutline} aria-controls={group+"-outline"} onClick={() => setShowFocusOutline(open => !open)}>段落目录</button> : null}
-        </FocusExtras>
+        </FocusExtras> : <button type="button" className="app-button" disabled={!canAssociate}
+          aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onClick={startAssociation}>关联所选文字</button>}
+        {mode === "edit" && changed ? <button type="button" className="app-button"
+          onClick={() => openCompare(true)}>对照编辑稿</button> : null}
+        {paragraphs.length && (mode === "read" || localEdit) ? <button type="button" className="app-button"
+          aria-expanded={showOutline} aria-controls={group+"-outline"} onClick={() => setShowOutline(open => !open)}>段落目录</button> : null}
       </div> : null}
     </div>
-    {mode === "read" ? <div className="text-editor-row" role="group" aria-label="Piper 配音">
+    {mode === "read" && (voice.isPending || voice.error || voiceUrl) ? <div className="text-editor-row" role="group" aria-label="Piper 配音">
       {voice.isPending ? <p role="status">正在用默认音色生成配音…</p> : null}
       {voice.error ? <p role="alert">{voice.error.message}</p> : null}
       {voice.data && voiceUrl ? <>
@@ -514,17 +512,18 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
       </div>
       <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
         `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
-      <FocusExtras active={focused} label="改写参考 Skill"><SkillPicker selected={skillSlugs} maximum={textAssistLimits.skills}
+      <SkillPicker selected={skillSlugs} maximum={textAssistLimits.skills}
         description="在线诊断和改写会将所选 Skill 的指南节选或登记说明发给 Codex。选择随当前标签页暂存。"
-        onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} /></FocusExtras>
-      <p className="text-editor-muted" role="status">{assistance?.status === "ready" ?
-        (assistStale ? "正文、版本、风格或追加 Skill 已有更新，请重新处理选段。" : "选段处理完成。") : assistance?.status === "error" ? assistance.message : ""}</p>
+        onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
       {assistance ? <section className="text-editor-assist-result" aria-label="选段处理结果">
         <div className="text-editor-row">
           {assistance.status === "pending" ? <><progress aria-label="正在处理选段" /> <span>正在处理选段</span></> : <h4>选段处理结果</h4>}
           <button type="button" className="app-button" onClick={closeAssistance}>{assistance.status === "pending" ? "取消处理" : "关闭结果"}</button>
         </div>
+        {assistance.status === "error" ? <p role="alert">{assistance.message}</p> : null}
         {assistance.status === "ready" ? <>
+          <p className="text-editor-muted" role="status">{assistStale ?
+            "正文、版本、风格或追加 Skill 已有更新，请重新处理选段。" : "选段处理完成。"}</p>
           <p className="text-editor-muted">{assistance.result.source === "model" ? "Codex · 叙事语义网络" : "本地文稿规则"}</p>
           {assistance.result.skill_references?.length ? <p className="text-editor-muted">
             追加参考 · {assistance.result.skill_references.map(skill => `${skill.name}（${skill.source === "installed" ? "本机指南节选" : "登记说明"}）`).join("、")}
@@ -573,8 +572,8 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
             </button>
           </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
       </section> : mode==="edit" && !localEdit ? editBody
-        : <div className="text-editor-spread" data-outline-hidden={focused && !showFocusOutline || undefined}>
-          {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={focused && !showFocusOutline} open>
+        : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
+          {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
             <summary>段落目录</summary>
             <nav aria-label="段落目录"><ol>{paragraphs.map((part,index) => <li key={part.start}>
               <button type="button" aria-current={activePart===part.start ? "location" : undefined}

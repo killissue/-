@@ -1,4 +1,3 @@
-import { FocusLayoutToggle } from "./FocusLayout";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchFrameAt, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
@@ -110,7 +109,6 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     return 0;
   });
   const [selection,setSelection] = useState<string[]>([]);
-  const [focused, setFocused] = useState(false);
   const [focusPalette, setFocusPalette] = useState(false);
   const collectionDisclosure = useRef<HTMLDetailsElement>(null);
   const keyframeDisclosure = useRef<HTMLDetailsElement>(null);
@@ -414,8 +412,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     target.querySelector("summary")?.focus();
     target.scrollIntoView({ block: "nearest" });
   }
-  const showPalette = !focused || !selectedIds.length || focusPalette;
-  return <section className="sketch" aria-label="关键帧草图" data-sketch-focus={focused || undefined}>
+  const showPalette = !selectedIds.length || focusPalette;
+  return <section className="sketch" aria-label="关键帧草图" data-selection-tools={selectedIds.length ? selectedIds.length === 1 ? "single" : "group" : "empty"}>
     <div className="sketch-toolbar sketch-editor-toolbar">
       <div className="sketch-tools sketch-palette" hidden={!showPalette} role="group" aria-label="添加元素">
         {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button sketch-icon-button"
@@ -425,7 +423,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
           onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
           <SketchToolIcon kind={kind}/></button>)}
       </div>
-      {focused && selectedIds.length ? <div className="sketch-tools sketch-focus-actions" role="group" aria-label="所选元素快捷操作">
+      {selectedIds.length ? <div className="sketch-tools sketch-focus-actions" role="group" aria-label="所选元素快捷操作">
         {shape ? <>
           <button type="button" className="app-button" onClick={() => positionControls.current?.querySelector("input")?.focus()}>调整位置</button>
           <button type="button" className="app-button" onClick={() => {setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}>编辑关键帧</button>
@@ -439,7 +437,6 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
         <button type="button" className="app-button" aria-expanded={showPalette} onClick={() => setFocusPalette(value => !value)}>添加元素</button>
       </div> : null}
       <div className="sketch-tools sketch-utilities" role="group" aria-label="草图操作">
-        <FocusLayoutToggle label="画布专注布局" active={focused} onToggle={() => {setFocusPalette(false);setFocused(value => !value);}} />
         <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode} disabled={playingPreview}
           onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="画布设置" aria-controls={settingsId} aria-expanded={settingsOpen}
