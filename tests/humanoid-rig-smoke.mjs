@@ -12,7 +12,8 @@ const browserOpts=process.env.DIRECTOR_RIG_BROWSER?{executablePath:process.env.D
 let server,browser;
 try {
  const model=cli('inspect'); assert.equal(model.status,0,model.stderr);
- const m=JSON.parse(model.stdout); assert.ok(m.boneNames.includes('leftLowerArm')&&m.skins>0);
+ const m=JSON.parse(model.stdout); assert.equal(m.name,'Rainlight Pixel Block'); assert.ok(m.boneNames.includes('leftLowerArm')&&m.skins>0);
+ assert.equal(cli('install-demo').status,1);
  const out=join(d,'poses.json');
  const bake=cli('bake','--out',out); assert.equal(bake.status,0,bake.stderr);
  const report=JSON.parse(bake.stdout);
@@ -44,6 +45,8 @@ try {
  const page=await browser.newPage({viewport:{width:980,height:620}});
  await page.goto(url);
  await page.waitForFunction(()=>window.frame);
+ assert.match(await page.locator('#model-name').innerText(),/Rainlight Pixel Block/);
+ assert.ok(await page.evaluate(()=>window.rigTextureCount>=7),'默认方块人的七种像素纹理未加载');
  await page.getByRole('button',{name:'播放',exact:true}).click();
  await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>.08);
  await page.getByRole('button',{name:'暂停',exact:true}).click();
@@ -51,6 +54,7 @@ try {
  assert.match(await page.locator('#shot').innerText(),/斜侧面/);
  await page.getByRole('button',{name:'检查接触'}).click();
  assert.match(await page.locator('#status').innerText(),/501/);
+ if(process.env.DIRECTOR_RIG_SCREENSHOT)await page.screenshot({path:process.env.DIRECTOR_RIG_SCREENSHOT});
  console.log(JSON.stringify({ok:true,report,negativeCases:['肘部外翻','拒绝覆盖已有文件'],preview:'播放、暂停、时间轴、检查接触'},null,2));
 } finally {
  await browser?.close();

@@ -1,13 +1,12 @@
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { readFile, stat, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root=new URL('../integrations/humanoid-rig/',import.meta.url);
 const help=`导演台 · 本地人形骨骼能力
-node scripts/humanoid-rig.mjs install-demo [--model 已有的示例.vrm]
 node scripts/humanoid-rig.mjs preview [--model 人物.vrm] [--action 动作.json]
 node scripts/humanoid-rig.mjs inspect [--model 人物.vrm]
 node scripts/humanoid-rig.mjs verify [--model 人物.vrm] [--action 动作.json]
@@ -17,14 +16,14 @@ const [mode='preview',...args]=process.argv.slice(2);
 const opts=new Map();
 function parseArgs() {
  if(['--help','-h','help'].includes(mode)){console.log(help);return false;}
- if(!['preview','inspect','verify','bake','install-demo'].includes(mode))throw Error(help);
+ if(!['preview','inspect','verify','bake'].includes(mode))throw Error(help);
  for(let i=0;i<args.length;i+=2){
   const k=args[i],v=args[i+1];
   if(!['--model','--action','--out'].includes(k)||!v||v.startsWith('--')||opts.has(k))throw Error('参数无效：'+k);
   opts.set(k,v);
  }
  if((mode==='bake')!==opts.has('--out'))throw Error('仅 bake 接收且必须提供 --out 新文件.json');
- if(['inspect','install-demo'].includes(mode)&&opts.has('--action'))throw Error(mode+' 不读取动作配方');
+ if(mode==='inspect'&&opts.has('--action'))throw Error(mode+' 不读取动作配方');
  return true;
 }
 const file=(f,local)=>f?resolve(f):new URL(local,root);
@@ -47,33 +46,6 @@ function inspectModel(bytes) {
  });
  return {format:'director.humanoid.model-v1',name:String(vrm.meta?.name??''),boneNames:Object.keys(vrm.humanoid.humanBones),skins:j.skins.length,sha256:createHash('sha256').update(bytes).digest('hex')};
 }
-const sampleHash='12c2b97e95e700783a6a550dc0eee2d7880aeedccef9ae67bc4c5a2f0f2631a2';
-const sampleUrl='https://pixiv.github.io/three-vrm/packages/three-vrm-animation/examples/models/VRM1_Constraint_Twist_Sample.vrm';
-const example=new URL('examples/Twist-Sample.vrm',root);
-async function installDemo(){
- try{
-  const existing=inspectModel(await bounded(example,14*1024*1024));
-  if(existing.sha256!==sampleHash)throw Error('示例位置已有不同内容，未覆盖');
-  console.log('示例模型已就绪');return;
- }catch(e){if(e.code!=='ENOENT')throw e;}
- let bytes;
- if(opts.has('--model'))bytes=await bounded(resolve(opts.get('--model')),14*1024*1024);
- else {
-  const res=await fetch(sampleUrl,{redirect:'error',signal:AbortSignal.timeout(60000)});
-  if(!res.ok||!res.body)throw Error('示例模型下载失败：HTTP '+res.status);
-  const reader=res.body.getReader(),parts=[];let size=0;
-  for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>14*1024*1024){await reader.cancel();throw Error('示例模型体积超限');}parts.push(value);}
-  bytes=Buffer.concat(parts,size);
- }
- if(inspectModel(bytes).sha256!==sampleHash)throw Error('示例模型 SHA-256 未通过；未写入');
- await mkdir(new URL('examples/',root),{recursive:true});
- await writeFile(example,bytes,{flag:'wx'});
- console.log('示例模型已校验并写入，可离线使用');
-}
-async function readModel(){
- try{return await bounded(file(opts.get('--model'),'examples/Twist-Sample.vrm'),80*1024*1024);}
- catch(e){if(e.code==='ENOENT'&&!opts.has('--model'))throw Error('缺少示例模型。先执行 node scripts/humanoid-rig.mjs install-demo，或用 --model 指定已有 VRM。');throw e;}
-}
 async function getAction(){
  const a=JSON.parse(await bounded(file(opts.get('--action'),'action.json'),65536));
  const vec=k=>Array.isArray(a?.[k])&&a[k].length===3&&a[k].every(x=>Number.isFinite(x)&&Math.abs(x)<10);
@@ -92,7 +64,7 @@ async function serve(model,action){
   ['/model.vrm',['model/gltf-binary',model]],
   ['/action.json',['application/json',Buffer.from(JSON.stringify(action))]]
  ]);
- const csp="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; worker-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+ const csp="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
  const server=createServer((req,res)=>{
   const addr=server.address();
   if(req.headers.host!==`127.0.0.1:${addr?.port}`){res.writeHead(403).end();return;}
@@ -114,7 +86,8 @@ async function checkBrowser(url,meta){
   const page=await browser.newPage({viewport:{width:980,height:620}});
   const unexpected=[];
   await page.route('**/*',route=>{
-   if(!route.request().url().startsWith(url)){unexpected.push(route.request().url());return route.abort();}
+   const request=route.request().url();
+   if(!request.startsWith(url)&&!request.startsWith('blob:'+url)&&!request.startsWith('data:')){unexpected.push(request);return route.abort();}
    return route.continue();
   });
   await page.goto(url);
@@ -142,9 +115,8 @@ async function checkBrowser(url,meta){
  } finally {await browser.close();}
 }
 try {
- if(parseArgs()&&mode==='install-demo')await installDemo();
- else if(['preview','inspect','verify','bake'].includes(mode)){
-  const model=await readModel();
+ if(parseArgs()){
+  const model=await bounded(file(opts.get('--model'),'models/rainlight-block.vrm'),80*1024*1024);
   const meta=inspectModel(model);
   if(mode==='inspect')console.log(JSON.stringify(meta,null,2));
   else{
