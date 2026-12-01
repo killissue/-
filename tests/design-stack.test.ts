@@ -27,15 +27,15 @@ const vendored = (id: string) => ({ id, name: id, category: "", color: "", font:
 // 能力表单元（tools/capability.*）也属于 core，可能按触发词命中；这里只看测试资料库里的单元
 const own = <T extends { id: string }>(items: T[]) => items.filter(item => !item.id.startsWith("tools/"));
 const preview = async (stack: unknown) => (await app.call("previewDesignStack", { project_id: projectId, stack })).data as Resolved;
-const layered = { entries: [{ system_id: "airbnb", role: "foundation-only" }, { system_id: "stripe", role: "foundation-only" }, { system_id: "brand" }] };
+const layered = { entries: [{ system_id: "carbon", role: "foundation-only" }, { system_id: "material-3", role: "foundation-only" }, { system_id: "brand" }] };
 
 beforeAll(async () => {
   lib = mkdtempSync(resolve(root, "work/design-stack-"));
-  put("design-systems/registry.json", { schema: "director-design-system-index/v1", systems: [vendored("airbnb"), vendored("stripe")] });
-  put("design-systems/airbnb/DESIGN.md", "# Airbnb\n");
-  put("design-systems/airbnb/design-tokens.json", { tokens: [{ name: "--bg", value: "#ff385c" }, { name: "--radius", value: "12px" }] });
-  put("design-systems/stripe/DESIGN.md", "# Stripe\n");
-  put("design-systems/stripe/design-tokens.json", { tokens: [{ name: "--bg", value: "#ffffff" }, { name: "--fg", value: "#0a2540" }] });
+  put("design-systems/registry.json", { schema: "director-design-system-index/v1", systems: [vendored("carbon"), vendored("material-3")] });
+  put("design-systems/carbon/DESIGN.md", "# Carbon\n");
+  put("design-systems/carbon/design-tokens.json", { tokens: [{ name: "--bg", value: "#ff385c" }, { name: "--radius", value: "12px" }] });
+  put("design-systems/material-3/DESIGN.md", "# Material 3\n");
+  put("design-systems/material-3/design-tokens.json", { tokens: [{ name: "--bg", value: "#ffffff" }, { name: "--fg", value: "#0a2540" }] });
   put("design-systems/core/system.json", { schema: "director-design-system/v1", id: "core", name: "核心", origin: "core", version: "0.1.0", source: {},
     units: ["units/algorithms/beat", "units/templates/title-a"] });
   put("design-systems/core/units/algorithms/beat/unit.json", unit("algorithms/beat", "algorithm", "1.0.0", ["节拍"]));
@@ -54,20 +54,20 @@ afterAll(() => {
 
 test("a stack merges layers bottom to top, reports overrides, exclusive conflicts and token overrides, and honours pins", async () => {
   const merged = await preview(layered);
-  expect(merged.resolution.layers.map(layer => layer.system_id)).toEqual(["core", "airbnb", "stripe", "brand"]);
-  expect([merged.resolution.primary_system_id, merged.resolution.legacy_design_system_id]).toEqual(["stripe", "stripe"]);
+  expect(merged.resolution.layers.map(layer => layer.system_id)).toEqual(["core", "carbon", "material-3", "brand"]);
+  expect([merged.resolution.primary_system_id, merged.resolution.legacy_design_system_id]).toEqual(["material-3", "material-3"]);
   expect(merged.resolution.conflicts).toEqual([
     expect.objectContaining({ kind: "override", unit_id: "algorithms/beat", winner: "brand", loser: "core" }),
     expect.objectContaining({ kind: "exclusive", unit_id: "templates/title-a", winner: "brand/templates/title-b", loser: "core/templates/title-a" }),
   ]);
   expect(merged.resolution.warnings.some(item => item.includes("互斥冲突"))).toBe(true);
-  expect(merged.resolution.tokens.overridden).toEqual([{ name: "--bg", winner: "stripe", losers: ["airbnb"], value: "#ffffff" }]);
+  expect(merged.resolution.tokens.overridden).toEqual([{ name: "--bg", winner: "material-3", losers: ["carbon"], value: "#ffffff" }]);
   expect(own(merged.selected_units).map(item => [item.id, item.system_id, item.version])).toEqual([["algorithms/beat", "brand", "2.0.0"], ["templates/title-b", "brand", "1.0.0"]]);
 
-  const pinned = await preview({ ...layered, pins: { units: { "templates/title-a": "core" }, tokens: { "--bg": "airbnb" } } });
+  const pinned = await preview({ ...layered, pins: { units: { "templates/title-a": "core" }, tokens: { "--bg": "carbon" } } });
   expect(own(pinned.selected_units).map(item => item.id)).toEqual(["algorithms/beat", "templates/title-a"]);
   expect(pinned.resolution.conflicts.find(item => item.kind === "exclusive")).toMatchObject({ unit_id: "templates/title-b", winner: "core/templates/title-a" });
-  expect(pinned.resolution.tokens.pinned).toEqual([{ name: "--bg", system_id: "airbnb", value: "#ff385c" }]);
+  expect(pinned.resolution.tokens.pinned).toEqual([{ name: "--bg", system_id: "carbon", value: "#ff385c" }]);
   expect(pinned.resolution.fingerprint).not.toBe(merged.resolution.fingerprint);
 
   const bare = await preview({ entries: [{ system_id: "brand", role: "units-only" }], include_core: false });
@@ -82,13 +82,13 @@ test("saving a stack freezes its resolution into new runs, and unit changes show
   const initial = (await app.call("getProjectDesignStack", { project_id: projectId })).data as { stored: boolean; version: number };
   expect(initial).toMatchObject({ stored: false, version: 0 });
   const saved = (await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: layered })).data as { version: number; design_system_id: string; conflict_count: number };
-  expect(saved).toMatchObject({ version: 1, design_system_id: "stripe", conflict_count: 2 });
+  expect(saved).toMatchObject({ version: 1, design_system_id: "material-3", conflict_count: 2 });
   await expect(app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: layered })).rejects.toThrow("已被修改");
-  expect(app.raw.query("SELECT design_system_id AS id FROM projects WHERE id = ?").get(projectId)).toEqual({ id: "stripe" });
+  expect(app.raw.query("SELECT design_system_id AS id FROM projects WHERE id = ?").get(projectId)).toEqual({ id: "material-3" });
 
   const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
   const pack = JSON.parse((app.raw.query("SELECT task_pack_json AS json FROM runs WHERE id = ?").get(runId) as { json: string }).json);
-  expect(pack.designStack).toMatchObject({ version: 1, primary_system_id: "stripe" });
+  expect(pack.designStack).toMatchObject({ version: 1, primary_system_id: "material-3" });
   expect(own(pack.designStack.selected_units as { id: string }[]).map(item => item.id)).toEqual(["algorithms/beat", "templates/title-b"]);
   const drift = async () => ((await app.call("listRuns", { project_id: projectId })).data as { runs: { id: number; drift: string }[] }).runs.find(run => run.id === runId)!.drift;
   expect(await drift()).toBe("same");
@@ -107,20 +107,20 @@ test("saving a stack freezes its resolution into new runs, and unit changes show
 test("design systems in use cannot be deleted, and legacy single-select preserves the saved stack", async () => {
   const brand = (await app.call("getDesignSystem", { id: "brand" })).data as { manifest_hash: string };
   await expect(app.call("deleteDesignSystem", { id: "brand", expected_hash: brand.manifest_hash })).rejects.toThrow("设计系统栈");
-  await app.call("setProjectDesignSystem", { id: projectId, design_system_id: "stripe" });
-  await expect(app.call("setProjectDesignSystem", { id: projectId, design_system_id: "airbnb" })).rejects.toThrow("已启用设计系统栈");
+  await app.call("setProjectDesignSystem", { id: projectId, design_system_id: "material-3" });
+  await expect(app.call("setProjectDesignSystem", { id: projectId, design_system_id: "carbon" })).rejects.toThrow("已启用设计系统栈");
   expect((await app.call("getProjectDesignStack", { project_id: projectId })).data).toMatchObject({ stored: true, version: 1 });
   await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 1, stack: null });
-  await app.call("setProjectDesignSystem", { id: projectId, design_system_id: "airbnb" });
+  await app.call("setProjectDesignSystem", { id: projectId, design_system_id: "carbon" });
   const reset = (await app.call("getProjectDesignStack", { project_id: projectId })).data as { stored: boolean; stack: { entries: { system_id: string }[] } };
   expect(reset.stored).toBe(false);
-  expect(reset.stack.entries.map(entry => entry.system_id)).toEqual(["airbnb"]);
+  expect(reset.stack.entries.map(entry => entry.system_id)).toEqual(["carbon"]);
   const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
   expect((await app.call("checkRunDesignStack", { run_id: runId })).data).toMatchObject({ frozen: false });
 });
 
 test("project design stacks survive export and import", async () => {
-  await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { ...layered, pins: { units: {}, tokens: { "--bg": "airbnb" } } } });
+  await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { ...layered, pins: { units: {}, tokens: { "--bg": "carbon" } } } });
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
   restored = await createApplication(root, mkdtempSync(resolve(root, "work/design-stack-restored-")), false, { libraryDir: lib });
   await restored.call("importAll", { json: exported.json });

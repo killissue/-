@@ -1,4 +1,4 @@
-// 设计系统库 — 上游只读索引（158 套）
+// 设计系统库 — 上游只读索引（官方与底座 6 套）
 // 2026-11-23 起索引内容放在 library/design-systems/registry.json，由 ./design-registry 读取；
 // 条目与顺序和原先写死的列表一致（tests/design-registry.test.ts 对照 tests/fixtures/design-systems-legacy.json）。
 // 主体 152 套来源：nexu-io/open-design（Apache-2.0），版本锚定同仓库提交 59e4f2a；

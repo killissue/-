@@ -8,14 +8,11 @@
 | 排版、间距或曲线取值不一致 | [Open Props](open-props/DESIGN.md) | 只取一致的字号、间距或缓动变量；固定内容，比较替换前后 |
 | 数据界面或交互结构没有基准 | [Carbon](carbon/DESIGN.md) 或 [Material 3](material-3/DESIGN.md) | 按载体选一套作结构参考；只取当前用得到的层级或间距规则，不复制品牌视觉 |
 | 不知道动效问题该怎么验 | [core 动效审查标准](core/units/standards/review.motion-quality/unit.json) | 标出起势、峰值和停稳；回看关键帧，把「看见的差异」和「是否更好」分开记 |
-| 需要第二套动效审查思路 | [recent-design 动效审查技能](recent-design/units/skills/review-animations/unit.json) | 它仍是候选，先拿同一段成片对照验证，不能视为已通过的标准 |
 
 确实需要与项目绑定时，到项目的设计系统页选择系统或钉选单元，新建执行单再冻结对应版本。原目录不变，完整检索用 [设计系统索引](index.tsv)。
 
-## 来源与许可
+## 来源与维护
 
-- 来源仓库：nexu-io/open-design（`design-systems/` 目录），本地克隆锚点见 `../research/open-design/`。
-- 许可证：Apache-2.0（全文见同目录 `LICENSE`）。本目录为依许可证复制的契约文件，保留原始出处；各包多为由品牌公开材料衍生的风格参数（upstream-derived），品牌名称仅作风格来源标识，不构成商标授权，产出不得冒充对应品牌。
-- 复制范围：每包的 `DESIGN.md`（散文契约）、`USAGE.md`、`design-tokens.json`、`tokens.css`、`tailwind-v4.css`、`manifest.json`。未复制 `preview/`、`source/`、`components.html` 等预览与素材文件（需要时回原仓库查看）。
-- 共 158 套：上述 OpenDesign 152 套（与原仓库一一对应，未做内容修改），另加 6 套官方/底座包，各自来源与许可证见其 DESIGN.md 头部与随行 LICENSE：material-3（Google Material Design 3 官方基线，Apache-2.0，摘要契约由 Muse 按九节格式整理）、carbon（IBM Carbon 官方，Apache-2.0，token 由官方 DTCG 文件机器解析）、primer（GitHub Primer 官方，MIT，基础色板机器解析）、antd-official（Ant Design 官方种子 token，MIT）、radix-colors（Radix Colors 色彩底座，MIT，全量色阶解析）、open-props（Open Props 变量底座，MIT，核心 CSS 合并 + 变量索引）。
-- `index.tsv`：由脚本从各包 DESIGN.md 抽取的索引（id、名称、类别、主色、主字体；个别包原文件未给主色/字体，字段留空），供导演台选择器与 AI 匹配调用使用。
+- 核心规则和自整理的设计单元通过各自的 `system.json` 和 `unit.json` 管理。「视频特效构建」是离线视频改编版，保留原始署名和许可。
+- [只读索引](index.tsv)仅含 6 套保留项：Material Design 3、Carbon、Primer、Ant Design 官方 Token、Radix Colors、Open Props。来源见各包及 [registry.json](registry.json)。
+- 旧版随项目分发的 OpenDesign 原样镜像与 Recent.design 上游 Skill 快照已移除。已有项目和执行记录不迁移、不清空；需要重新生成任务包时，若仍选着已移除的系统，请在设计系统栈移除该项、必要时重选。

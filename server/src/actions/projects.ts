@@ -187,7 +187,7 @@ export const projectActions = {
 
   listDesignSystems: defineAction({
     description:
-      "列出设计系统库内置只读索引（158 套：官方组 4 套置顶 — Google Material Design 3 / IBM Carbon / GitHub Primer / Ant Design 官方 token，底座组 2 套紧随 — Radix Colors / Open Props，其余 152 套 OpenDesign；id / 名称 / 类别 / 主色 / 主字体 / 标记 badge / 来源 source），可按名称、类别、id、字体、标记（官方 / 底座）关键词搜索。索引为外部库快照，不可编辑。",
+      "列出设计系统库内置只读索引（6 套：官方组 4 套置顶 — Google Material Design 3 / IBM Carbon / GitHub Primer / Ant Design 官方 token，底座组 2 套紧随 — Radix Colors / Open Props；id / 名称 / 类别 / 主色 / 主字体 / 标记 badge / 来源 source），可按名称、类别、id、字体、标记（官方 / 底座）关键词搜索。索引为外部库快照，不可编辑。",
     request: z.object({ query: z.string().default("") }),
     response: z.object({ systems: z.array(designSystemOut) }),
     async handler(_ctx, args) {

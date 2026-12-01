@@ -52,7 +52,7 @@ try {
   const blank = { style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] };
   await call("upsertScene", { ...blank, project_id: projectId, title: "意象", slug: "image", dur_frames: 60, intent: "一个画面想法" });
   await call("upsertScene", { ...blank, project_id: projectId, title: "落款", slug: "sign", dur_frames: 30, intent: "从意象长出落款" });
-  await call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { entries: [{ system_id: "recent-design", role: "units-only" }] } });
+  await call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { entries: [{ system_id: "video-vfx", role: "units-only" }] } });
   const { id: runId } = await call("createRun", { project_id: projectId });
 
   browser = await chromium.launch({ channel: "msedge", headless: true });
