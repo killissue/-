@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN" data-aura-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aura Clash UI · 独立试用</title>
+<style>
+html { color-scheme:dark; background:#11151f; color:#f2f4ff; font:16px/1.5 system-ui,sans-serif }
+main { margin:3rem auto; max-width:960px; padding:0 1rem } h1 { line-height:1.1 }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:1rem }
+section { border:1px solid #34394b; border-radius:12px; padding:1rem; background:#1b2130 }
+footer { margin-top:1.5rem; color:#bfc7e2 }
+</style></head>
+<body><main><h1>Aura Clash UI</h1><p>工作台能力 · 网页交互动效独立试用</p>
+<div class="grid">
+<section><h2>蓄力按钮</h2><p>按住再松开。</p><aura-button></aura-button></section>
+<section><h2>能量滑块</h2><p>左右拖动，观察能量对撞。</p><aura-slider value="50"></aura-slider></section>
+<section><h2>按住确认</h2><p>只预览动效，不触发工作台操作。</p><aura-hold></aura-hold></section>
+<section><h2>能量进度</h2><p>拖动滑块可改变进度。</p><aura-meter></aura-meter></section>
+</div>
+<footer>Justin Finkelman · MIT。示例与工作台分开运行，默认静音，不带外部采样音效。</footer>
+</main><script type="module" src="/preview.js"></script></body></html>

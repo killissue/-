@@ -1,3 +1,4 @@
+import { installBundledAura } from "./bundled-aura";
 import { installBundledLessons } from "./bundled-lessons";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -149,6 +150,8 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   if (restore) {
     try { await installBundledLessons(root, dataDirectory, call); }
     catch (error) { console.warn("内置经验包尚未导入，下次启动会重试：", error); }
+    try { await installBundledAura(root, dataDirectory, call); }
+    catch (error) { console.warn("Aura Clash UI 尚未登记，下次启动会重试：", error); }
   }
 
   function backup() {
