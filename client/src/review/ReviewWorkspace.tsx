@@ -1040,7 +1040,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   placeholder="这里需要怎么调整？"
                 />
               </label>
-              {draft.assetKey ? <CreativeSuggestions projectId={run.project_id} label="审片核对建议"
+              {draft.assetKey ? <CreativeSuggestions projectId={run.project_id} label="审片核对建议" collapsible
                 input={creativeContext("review", `${draft.label || "当前画面"} · ${timecode(draft.frame, timeline.fps)}`,
                   `${draft.anchor ? "已有画面位置标记" : "已按时间定位"}。侧重${KIND[draftKind]}。`)}
                 onChoose={option => setDraftText(current => appendCreativeNote(current, option.text))} /> : null}

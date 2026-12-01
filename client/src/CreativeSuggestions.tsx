@@ -12,17 +12,18 @@ async function askForSuggestions(input: CreativeContext, signal: AbortSignal) {
   return payload.data;
 }
 
-export function CreativeSuggestions({ projectId, input, onChoose, label }: {
-  projectId: number; input: CreativeContext; onChoose: (option: CreativeOption) => boolean | void; label: string;
+export function CreativeSuggestions({ projectId, input, onChoose, label, collapsible = false }: {
+  projectId: number; input: CreativeContext; onChoose: (option: CreativeOption) => boolean | void; label: string; collapsible?: boolean;
 }) {
   const hintId = useId();
   const storageKey = `director.creative-suggestions.${projectId}.${input.kind}`;
   const [active, setActive] = useState(() => {
     try { return sessionStorage.getItem(storageKey) === "on"; } catch { return false; }
   });
+  const [expanded, setExpanded] = useState(false);
   const [choice, setChoice] = useState("");
   const ideas = useQuery({ queryKey: ["creative-suggestions", projectId, input], queryFn: ({ signal }) => askForSuggestions(input, signal),
-    enabled: active, staleTime: "static", gcTime: 10 * 60_000, retry: false });
+    enabled: active && (!collapsible || expanded), staleTime: "static", gcTime: 10 * 60_000, retry: false });
   const result = active ? ideas.data : undefined;
   const suggestions = result?.suggestions ?? localCreativeOptions(input);
 
@@ -32,9 +33,9 @@ export function CreativeSuggestions({ projectId, input, onChoose, label }: {
     try { sessionStorage.setItem(storageKey, next ? "on" : "off"); } catch { /* 保留当前面板设置 */ }
   }
 
-  return <section className="creative-suggestions" aria-label={label}>
+  const content = <>
     <div className="creative-suggestions-heading">
-      <strong>{label}</strong>
+      {collapsible ? null : <strong>{label}</strong>}
       <button type="button" className="app-button" aria-pressed={active} aria-describedby={hintId} onClick={toggle}>主动 AI</button>
     </div>
     <p id={hintId} className="creative-suggestions-hint">开启后，本标签页在这里发送少量文字上下文给 Codex，自动给出建议。</p>
@@ -48,5 +49,11 @@ export function CreativeSuggestions({ projectId, input, onChoose, label }: {
         setChoice(onChoose(option) === false ? "草稿已接近字数上限，请精简后再带入。" : `已带入「${option.title}」`);
       }}>带入草稿</button>
     </li>)}</ul>
-  </section>;
+  </>;
+
+  if (collapsible) return <details onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>{label}</summary>
+    <div className="creative-suggestions">{content}</div>
+  </details>;
+  return <section className="creative-suggestions" aria-label={label}>{content}</section>;
 }

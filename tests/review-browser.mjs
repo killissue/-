@@ -128,6 +128,15 @@ try {
   const mediaBounds=await hit.boundingBox();
   await hit.click({position:{x:mediaBounds.width*.3,y:mediaBounds.height*.4}});
   await waitFor(()=>review.getByRole("textbox",{name:"执行单2画面批注内容"}).evaluate(element=>document.activeElement===element),"point annotation transfers focus to its editor");
+  const suggestions = review.locator(".review-draft details").filter({has:page.getByText("审片核对建议",{exact:true})});
+  const suggestionToggle = suggestions.locator("summary");
+  const suggestionButton = suggestions.getByRole("button",{name:"主动 AI",exact:true});
+  assert.equal(await suggestions.evaluate(details=>details.open),false);
+  assert.equal(await suggestionButton.isVisible(),false);
+  await suggestionToggle.press("Enter");
+  await suggestionButton.waitFor();
+  await suggestionToggle.click();
+  await suggestionButton.waitFor({state:"hidden"});
   await review.getByRole("textbox",{name:"执行单2画面批注内容"}).fill("调整白球高光（审片验收）");
   await review.getByRole("button",{name:"保存批注",exact:true}).click();
   let annotation=await waitFor(async()=>{const result=await call("listAnnotations",{run_id:2});return result.annotations.find((item)=>item.text==="调整白球高光（审片验收）");},"saved annotation");
