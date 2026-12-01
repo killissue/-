@@ -26,6 +26,7 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
     }),
     onSuccess: () => refresh(),
   });
+  const deletedFileCount = remove.data?.removed_files.filter(ref => !ref.endsWith("/")).length ?? 0;
   const upstream = catalogOf(entry) === "openmotion";
   const hasFiles = !upstream || Boolean(entry.poster || entry.archive || entry.preview || entry.files?.length);
   const creating = useRef(false);
@@ -100,9 +101,9 @@ function ResourceCard({ entry, commit, initiallyOpen, usageCount, favorite, favo
             {deleting || remove.isSuccess ? null : <button type="button" className="app-button" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
           </div>
         </div>
-        {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{remove.data.removed_files.length ? "，同时删除了 " + remove.data.removed_files.length + " 个本地文件" : ""}，列表正在刷新。</p>
+        {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{deletedFileCount ? "，同时删除了 " + deletedFileCount + " 个本地文件" : ""}，列表正在刷新。</p>
           : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
-          <p className="motion-resource-meta">删除资料「{entry.title}」？{upstream ? "这会直接修改上游 OpenMotion 目录。" : ""}</p>
+          <p className="motion-resource-meta">删除资料「{entry.title}」？{upstream ? "这会直接修改上游 OpenMotion 目录。" : ""}{hasFiles ? "共享文件和未登记文件会保留。" : ""}</p>
           {remove.isPending ? <span className="motion-resource-meta" role="status">正在删除…</span> : null}
           {hasFiles ? <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button> : null}
           <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(false)}>{hasFiles ? "只从目录移除，保留文件" : "确认删除"}</button>

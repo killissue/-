@@ -6,6 +6,7 @@
     "applyDesignSpace",
     "collectSketchShapes",
     "createAnnotation",
+    "deleteDesignResource",
     "getCollection",
     "getDesignSpace",
     "getReviewInbox",

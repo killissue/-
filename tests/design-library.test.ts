@@ -103,3 +103,51 @@ test("sound packs use the ordinary local catalog and accept playable attachments
   expect(readFileSync(file(ref))).toEqual(bytes);
   expect(entry("design-assets","sound-fixture")).toMatchObject({title:"落点音效"});
 });
+
+test("cleanup keeps shared references, unmanaged files, and files the deleted item does not own", async () => {
+  const owner = "/guides/design-assets/ownership";
+  const shared = owner + "/nested/shared cue.wav";
+  const own = owner + "/nested/only/own.png";
+  const managed = owner + "/poster.png";
+  const unmanaged = owner + "/generator.py";
+  const other = "/guides/design-assets/another-pack/borrowed.png";
+  for (const url of [shared, own, managed, unmanaged, other]) put(url.slice(1), url);
+
+  const local = catalog("design-assets"), upstream = catalog("openmotion");
+  const target = { id: "ownership", ...base, poster: managed, files: [shared, own, other].map(ref => ({ ref })) };
+  local.resources.push(target, { id: "borrower", ...base, files: [{ ref: owner + "/nested/shared%20cue.wav?preview=1" }] });
+  upstream.resources.push({ id: "upstream-borrower", ...base, guide: managed + "#sample" });
+  put("guides/design-assets/catalog.json", JSON.stringify(local));
+  put("guides/openmotion/catalog.json", JSON.stringify(upstream));
+
+  const updated = (await app.call("saveDesignResource", { catalog: "design-assets", id: target.id, expected: target,
+    entry: base, files: [{ role: "poster", name: "new.png", data_base64: png }] })).data as {entry: Entry; removed_files: string[]};
+  expect(updated.removed_files).toEqual([]);
+  expect(readFileSync(file(managed), "utf8")).toBe(managed);
+
+  const removed = (await app.call("deleteDesignResource", { catalog: "design-assets", id: target.id, expected: updated.entry })).data as { removed_files: string[] };
+  expect(removed.removed_files).toEqual([owner + "/new.png", own]);
+  for (const url of [shared, managed, unmanaged, other]) expect(readFileSync(file(url), "utf8")).toBe(url);
+  expect(existsSync(dirname(file(own)))).toBe(false);
+  expect(entry("design-assets", target.id)).toBeUndefined();
+  expect(entry("design-assets", "borrower")).toBeDefined();
+});
+
+test("an unreadable other catalog prevents attachment cleanup even when removing a local entry", async () => {
+  const upstream = catalog("openmotion");
+  const ref = "/guides/design-assets/unreadable-catalog/own.png";
+  const target = {id: "unreadable-catalog", ...base, poster: ref};
+  const local = catalog("design-assets");
+  local.resources.push(target);
+  put(ref.slice(1), "keep");
+  put("guides/design-assets/catalog.json", JSON.stringify(local));
+  put("guides/openmotion/catalog.json", "{");
+  try {
+    const result = (await app.call("deleteDesignResource", {catalog:"design-assets", id:target.id, expected:target})).data;
+    expect(result).toEqual({removed_files: []});
+    expect(readFileSync(file(ref), "utf8")).toBe("keep");
+    expect(entry("design-assets",target.id)).toBeUndefined();
+  } finally {
+    put("guides/openmotion/catalog.json", JSON.stringify(upstream));
+  }
+});

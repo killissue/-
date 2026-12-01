@@ -1347,8 +1347,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                           )}
                         </select>
                       </label>
-                      <DesignResourcePicker resources={edit.resources}
-                        onChange={resources => setEdit({ ...edit, resources })} />
+                      <DesignResourcePicker key={selected.id} resources={edit.resources}
+                        onChange={resources => setEdit({ ...edit, resources })}
+                        {...(selected.audio_anchor ? {initialKind:"sound" as const,label:"引用音效包"} : {})} />
                       <p className="review-muted">
                         保存会生成新版本并回到待处理，旧回应继续保留。
                       </p>

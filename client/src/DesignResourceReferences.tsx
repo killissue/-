@@ -44,7 +44,15 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
   const atLimit = maximum !== undefined && selected.size >= maximum;
   const remove = (id: string) => onChange(resources.filter(resource => resource.id !== id));
 
-  return <details className="annotation-resource-picker" onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details className="annotation-resource-picker" onToggle={event => {
+    const next = event.currentTarget.open;
+    setOpen(next);
+    if (!next && initialKind) {
+      setKind(initialKind);
+      setQuery("");
+      setLimit(pageSize);
+    }
+  }}>
     <summary>{label}{resources.length ? ` · ${resources.length}` : ""}</summary>
     <div className="annotation-resource-fields">
       {resources.length ? <ul className="annotation-resource-selected" aria-label="已选设计资源">

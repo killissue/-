@@ -5,8 +5,8 @@ import { ne } from "drizzle-orm";
 // 目录文件仍是资料的真源，写入保留原有排版（紧凑或两格缩进）。
 // 并发保护：编辑、删除须带上读取时的条目原样（expected），与当前条目逐字比较，不一致即拒绝。
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { isLocalSoundFile } from "../../../shared/openmotion-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
@@ -101,16 +101,21 @@ function writeCatalog(catalog: Catalog) {
   renameSync(temporary, catalog.file);
 }
 
-// 目录中 /guides/... 形式的地址 → 资料库内的文件；其他地址（外链）返回 null。
+// 与静态路由一致，使用解码后的本地路径判定共享文件，而不是比对 URL 文本。
 function localFile(library: string, url: string): string | null {
   if (!url.startsWith("/guides/")) return null;
-  const full = resolve(library, url.slice(1));
-  return inside(resolve(library, "guides"), full) ? full : null;
+  try {
+    const pathname = new URL(url, "http://localhost").pathname;
+    if (!pathname.startsWith("/guides/")) return null;
+    const base = resolve(library, "guides");
+    const full = resolve(base, decodeURIComponent(pathname.slice("/guides/".length)));
+    return inside(base, full) ? full : null;
+  } catch { return null; }
 }
 
-function entryRefs(entry: Entry): string[] {
+function entryRefs(entry: Entry, keys = ["poster", "archive", "preview"]): string[] {
   const refs: string[] = [];
-  for (const key of ["poster", "archive", "preview"]) {
+  for (const key of keys) {
     const value = entry[key];
     if (typeof value === "string") refs.push(value);
   }
@@ -123,14 +128,61 @@ function entryRefs(entry: Entry): string[] {
   return refs;
 }
 
-// 写入目录后调用：看两个目录里是否还有条目引用这个地址。
-function stillReferenced(library: string, url: string): boolean {
+function pathKey(path: string): string {
+  return process.platform === "win32" ? path.toLowerCase() : path;
+}
+
+// 单次读取两个目录。已知存在但无法读取的目录视作未知引用，不清理文件。
+function retainedFiles(library: string, activeName: CatalogName, active: Catalog): Set<string> | null {
+  const refs = new Set<string>();
   for (const name of Object.keys(CATALOGS) as CatalogName[]) {
     let catalog: Catalog;
-    try { catalog = readCatalog(library, name); } catch { continue; }
-    if (catalog.data.resources.some(entry => entryRefs(entry).includes(url))) return true;
+    if (name === activeName) catalog = active;
+    else {
+      if (!existsSync(resolve(library, CATALOGS[name].dir, "catalog.json"))) continue;
+      try { catalog = readCatalog(library, name); } catch { return null; }
+    }
+    refs.add(pathKey(catalog.file));
+    for (const entry of catalog.data.resources) {
+      for (const url of entryRefs(entry, ["poster", "archive", "preview", "guide", "source", "original"])) {
+        const full = localFile(library, url);
+        if (!full) continue;
+        refs.add(pathKey(full));
+        if (existsSync(full)) refs.add(pathKey(realpathSync(full)));
+      }
+    }
   }
-  return false;
+  return refs;
+}
+
+function ownedPath(base: string, full: string): boolean {
+  if (!inside(base, full) || !existsSync(full)) return false;
+  // 不通过目录链接删除目标文件。
+  return pathKey(resolve(realpathSync(base), relative(base, full))) === pathKey(realpathSync(full));
+}
+
+function cleanOwnedFiles(library: string, owner: string, urls: string[], retained: Set<string> | null) {
+  const removed: string[] = [];
+  const parents = new Set<string>();
+  if (!retained) return { removed, parents };
+  for (const url of new Set(urls)) {
+    const full = localFile(library, url);
+    if (!full || retained.has(pathKey(full)) || !ownedPath(owner, full)
+      || retained.has(pathKey(realpathSync(full))) || !lstatSync(full).isFile()) continue;
+    unlinkSync(full);
+    removed.push(url);
+    for (let parent = dirname(full); inside(owner, parent); parent = dirname(parent)) parents.add(parent);
+  }
+  return { removed, parents };
+}
+
+function removeEmptyFolder(folder: string): boolean {
+  if (!existsSync(folder) || !lstatSync(folder).isDirectory()) return false;
+  try { rmdirSync(folder); return true; }
+  catch (error) {
+    if (["ENOTEMPTY", "EEXIST", "ENOENT"].includes((error as NodeJS.ErrnoException).code ?? "")) return false;
+    throw error;
+  }
 }
 
 function safeName(name: string, role: Role): string {
@@ -237,14 +289,9 @@ export const designLibraryActions = {
         if (index >= 0) resources[index] = next;
         else resources.push(next);
         writeCatalog(catalog);
-        const removed: string[] = [];
-        for (const url of replaced) {
-          const full = localFile(library, url);
-          if (full && !written.includes(url) && existsSync(full) && statSync(full).isFile() && !stillReferenced(library, url)) {
-            unlinkSync(full);
-            removed.push(url);
-          }
-        }
+        const { removed } = replaced.length && ownedPath(resolve(library, CATALOGS["design-assets"].dir), directory)
+          ? cleanOwnedFiles(library, directory, replaced.filter(url => !written.includes(url)), retainedFiles(library, args.catalog, catalog))
+          : { removed: [] as string[] };
         afterWrite(ctx);
         return { id: args.id, entry: next, removed_files: removed };
       }, result => ({ detail: `${args.entry.title}${args.files.length ? ` · 上传 ${args.files.length} 个文件` : ""}${result.removed_files.length ? ` · 删除旧文件 ${result.removed_files.length} 个` : ""}` }));
@@ -252,7 +299,7 @@ export const designLibraryActions = {
   }),
 
   deleteDesignResource: defineAction({
-    description: "从设计资料库删除一个条目（本地设计资料或上游 OpenMotion 目录）。expected 须为读取时的条目原样。delete_files 为 true 时，同时删除该条目引用、且没有被其他条目引用的本地文件；本地资料还会删除其目录 library/guides/design-assets/<标识>/。为 false 时只从目录移除，文件保留。",
+    description: "从设计资料库删除一个条目（本地设计资料或上游 OpenMotion 目录）。expected 须为读取时的条目原样。delete_files 为 true 时，只清理归该条目管理且不再被其他条目引用的本地附件；本地资料仅清理空目录，共享文件和未登记文件会保留。为 false 时只从目录移除，文件保留。",
     request: z.object({ catalog: catalogSchema, id: idSchema, expected: expectedSchema, delete_files: z.boolean().default(true) }),
     response: z.object({ removed_files: z.array(z.string()) }),
     async handler(ctx, args) {
@@ -262,20 +309,20 @@ export const designLibraryActions = {
         const { index, current } = findEntry(catalog, args.id, args.expected);
         catalog.data.resources.splice(index, 1);
         writeCatalog(catalog);
-        const removed: string[] = [];
+        let removed: string[] = [];
         if (args.delete_files) {
-          for (const url of [...new Set(entryRefs(current))]) {
-            const full = localFile(library, url);
-            if (full && existsSync(full) && statSync(full).isFile() && !stillReferenced(library, url)) {
-              unlinkSync(full);
-              removed.push(url);
+          const base = resolve(library, CATALOGS[args.catalog].dir);
+          const local = args.catalog === "design-assets";
+          const owner = local ? resolve(base, args.id) : base;
+          const retained = retainedFiles(library, args.catalog, catalog);
+          if (retained && ownedPath(library, base) && (!local || ownedPath(base, owner))) {
+            const cleanup = cleanOwnedFiles(library, owner, entryRefs(current), retained);
+            removed = cleanup.removed;
+            if (local) {
+              // 不递归扫目录，只向上收拾本次清理涉及的空目录。
+              for (const folder of [...cleanup.parents].sort((a, b) => b.length - a.length)) removeEmptyFolder(folder);
+              if (removeEmptyFolder(owner)) removed.push(`/guides/design-assets/${args.id}/`);
             }
-          }
-          const base = resolve(library, CATALOGS["design-assets"].dir);
-          const directory = resolve(base, args.id);
-          if (args.catalog === "design-assets" && inside(base, directory) && existsSync(directory) && statSync(directory).isDirectory()) {
-            rmSync(directory, { recursive: true, force: true });
-            removed.push(`/guides/design-assets/${args.id}/`);
           }
         }
         afterWrite(ctx);
