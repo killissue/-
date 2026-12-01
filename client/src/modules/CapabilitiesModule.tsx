@@ -1,4 +1,5 @@
 // 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
+import { DesignSystemSkills } from "./DesignSystemSkills";
 import { LciDiagnostics } from "../LciDiagnostics";
 import { api } from "../api";
 import { useInlineEditor } from "../app/useInlineEditor";
@@ -60,7 +61,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
     {/* 登记新能力按钮留在各自的 CapabilityRegistry 内部渲染（不挪到顶栏），
        因为按钮要跟它创建记录所属的那个列表绑在同一个区域内，见下方说明。 */}
     <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry /></section>
-    <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry skillsOnly /></section>
+    <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry skillsOnly showDesignSkills={view === "skills"} /></section>
     {view === "diagnostics" ? <LciDiagnostics /> : null}
     {view === "openmotion" ? <Suspense fallback={<p role="status">正在打开设计资料库…</p>}>
       <OpenMotionLibrary />
@@ -68,7 +69,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
   </div>;
 }
 
-export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolean }) {
+export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = false }: { skillsOnly?: boolean; showDesignSkills?: boolean }) {
   const invalidate = useInvalidate();
   const formId = useId();
   const [query, setQuery] = useState("");
@@ -171,7 +172,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
       </div>
 
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
-        显示已登记的 Skill 和 Skill 包。登记不会自动安装到 Agent。
+        显示已登记的 Skill 和设计系统里的 Skill；只收藏已登记记录，登记也不会自动安装到 Agent。
       </p> : null}
       <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>已结束的工具调用和记录了实际使用的小目标分开统计。</p>
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -311,10 +312,11 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
         </div>
       ) : null}
 
+      {skillsOnly ? <h3 className="mb-2 font-display text-base font-bold">已登记 Skill</h3> : null}
       {list.isPending || (onlyFavorites && favorites.isPending) ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
       ) : caps.length === 0 ? (
-        <EmptyNote>{onlyFavorites ? "没有符合条件的收藏。点记录上的星标即可收藏。" : skillsOnly ? "没有匹配的 Skill 记录。" : "没有匹配的能力记录。"}</EmptyNote>
+        <EmptyNote>{onlyFavorites ? "没有符合条件的收藏。点记录上的星标即可收藏。" : skillsOnly ? "没有匹配的已登记 Skill。" : "没有匹配的能力记录。"}</EmptyNote>
       ) : (
         <div className="space-y-3">
           {caps.map((c) => {
@@ -420,6 +422,7 @@ export function CapabilityRegistry({ skillsOnly = false }: { skillsOnly?: boolea
           })}
         </div>
       )}
+      {showDesignSkills && !onlyFavorites ? <DesignSystemSkills key={query.trim()} query={query.trim().slice(0, 200)} /> : null}
     </div>
   );
 }

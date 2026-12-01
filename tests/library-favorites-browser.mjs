@@ -86,11 +86,21 @@ try {
 
   await page.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "Skill", exact: true }).click();
   const skills = page.getByRole("region", { name: "Skill 记录" });
+  const designSkills = skills.getByRole("region", { name: "设计系统 Skill", exact: true });
+  const vfx = designSkills.getByRole("listitem").filter({ hasText: "视频特效构建" });
+  const skillSearch = skills.getByRole("textbox", { name: "按关键词搜索能力" });
+  await skillSearch.fill("冲击波");
+  await vfx.getByText("未验证", { exact: true }).waitFor();
+  assert.match(await vfx.innerText(), /来源：视频特效技能/);
+  await skillSearch.fill("没有这个技能abc123");
+  await designSkills.getByText("没有匹配的设计系统 Skill。", { exact: true }).waitFor();
+  await skillSearch.fill("");
   const capStar = name => skills.getByRole("button", { name: "收藏 验证技能 " + name, exact: true });
   await capStar("C").click();
   await capStar("C").and(skills.locator('[aria-pressed="true"]')).waitFor();
   await skills.getByRole("button", { name: "仅看已收藏 Skill" }).click();
   assert.equal(await capStar("A").count(), 0);
+  assert.equal(await designSkills.count(), 0);
   await proof("skills");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -110,6 +120,7 @@ try {
   await capPicker.locator('option[value="favorite-fixture-c"]').waitFor({ state: "attached" });
   assert.deepEqual(await capOptions(), ["favorite-fixture-c", "favorite-fixture-a", "favorite-fixture-b"]);
   assert.equal(await capPicker.inputValue(), "");
+  assert.equal(await capPicker.locator("option").filter({ hasText: "视频特效构建" }).count(), 0);
   await form.getByText("关联设计资源", { exact: true }).click();
   const resourcePicker = form.locator(".annotation-resource-options input");
   await resourcePicker.first().waitFor();
@@ -145,7 +156,7 @@ try {
   assert.deepEqual(await call("getCapabilityUsage"), skillsBefore);
   assert.deepEqual(errors, []);
   passed = true;
-  console.log(JSON.stringify({ passed, fixture, checked: ["收藏及筛选设计资料", "原媒体收藏独立", "收藏及筛选 Skill 包", "文案关联的资料 / Skill 排序", "CLI 资料检索排序与筛选", "小目标候选收藏置顶但不选用", "跨标签页取消实时更新", "不自动选用或增加计数", "390px 无横向溢出"] }));
+  console.log(JSON.stringify({ passed, fixture, checked: ["可按触发词找到设计系统 Skill，显示来源和验证状态，不加入登记选择器", "收藏及筛选设计资料", "原媒体收藏独立", "收藏及筛选 Skill 包", "文案关联的资料 / Skill 排序", "CLI 资料检索排序与筛选", "小目标候选收藏置顶但不选用", "跨标签页取消实时更新", "不自动选用或增加计数", "390px 无横向溢出"] }));
 } finally {
   if (!passed && page) await page.screenshot({ path: resolve(fixture, "failure.png") }).catch(() => {});
   await browser?.close();
