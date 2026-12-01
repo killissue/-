@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { installBundledLessons } from "../runtime/bundled-lessons";
 import { createApplication } from "../runtime/application";
 
 const root = resolve(import.meta.dir, "..");
@@ -45,6 +47,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     const style = lessons.find(x => x.source_project.endsWith("/readable-depth"))!;
     const factual = lessons.find(x => x.source_project.endsWith("/stat-scope"))!;
     expect(style.status).toBe("candidate");
+    expect(style.rule).toContain("近侧挡边");
     expect(factual.status).toBe("verified");
     const pack = JSON.parse(((await app.call("buildTaskPack", { project_id })).data as { json: string }).json);
     expect(pack.lessons.some((item: { id: number }) => item.id === factual.id)).toBe(true);
@@ -69,5 +72,37 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   } finally {
     close(app);
     rmSync(data, { recursive: true, force: true });
+  }
+});
+
+test("lesson-pack revisions update only unedited prior content, without inserting removed items", async () => {
+  const fixture = mkdtempSync(resolve(root, "work/lesson-revision-"));
+  const dir = resolve(fixture, "data");
+  const packId = "paper-archive-20261201";
+  const target = resolve(fixture, "runtime", "lesson-packs", packId);
+  mkdirSync(target, { recursive: true });
+  const old = { rule: "原规则", why: "原说明", check_text: "原检查", triggers: ["纵深"], status: "candidate" };
+  const digest = createHash("sha256").update(JSON.stringify([old.rule, old.why, old.check_text, old.status, old.triggers])).digest("hex");
+  const current = { ...old, rule: "新版规则" };
+  const source = (key: string) => `今日三条 / 一份数字，两张日期 · ${packId}/${key}`;
+  writeFileSync(resolve(target, "lessons.json"), JSON.stringify({ id: packId, entries: ["pristine", "edited", "removed"].map(key => ({
+    ...current, key, previous_version_sha256: digest,
+  })) }));
+  const app = await createApplication(root, dir, false);
+  try {
+    const { id } = (await app.call("upsertLesson", { ...old, source_project: source("pristine") })).data as { id: number };
+    await app.call("upsertLesson", { ...old, check_text: "我自己的验收步骤", source_project: source("edited") });
+    writeFileSync(resolve(dir, `lesson-pack-${packId}.json`), "{}");
+    await installBundledLessons(fixture, dir, app.call);
+    const lessons = await list(app);
+    expect(lessons).toHaveLength(2);
+    expect(lessons.find(x => x.id === id)).toMatchObject({ rule: current.rule, status: "candidate" });
+    expect(lessons.find(x => x.source_project === source("edited"))).toMatchObject({ rule: old.rule, check_text: "我自己的验收步骤" });
+    expect(existsSync(resolve(dir, `lesson-pack-${packId}-r2.json`))).toBe(true);
+    await installBundledLessons(fixture, dir, app.call);
+    expect(await list(app)).toEqual(lessons);
+  } finally {
+    close(app);
+    rmSync(fixture, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
   }
 });
