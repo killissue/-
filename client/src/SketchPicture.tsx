@@ -6,6 +6,8 @@ type Props = {
   aspect: SketchDocument["aspect"];
   selected?: string;
   selectedIds?: readonly string[];
+  liveIds?:readonly string[];
+  liveRevision?:number;
   marquee?: {x:number;y:number;w:number;h:number} | null;
   canvasRef?: Ref<SVGSVGElement>;
   select?: (event: PointerEvent<SVGGElement>, shape: SketchShape) => void;
@@ -18,7 +20,7 @@ type Props = {
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
 };
 
-export function SketchPicture({ frame, aspect, selected, selectedIds, marquee, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
+export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
   characterSource = pose => sketchPoseFiles[pose] }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
@@ -66,6 +68,8 @@ export function SketchPicture({ frame, aspect, selected, selectedIds, marquee, c
               <image href={image} width={w} height={h} opacity=".18" />
             </> : null}
           </g>
+          {liveIds?.includes(shape.id)?<rect key={liveRevision} className="cds-live-mark" x={-3} y={-3} width={w+6} height={h+6} rx="5"
+            vectorEffect="non-scaling-stroke" pointerEvents="none" />:null}
           {select && shape.note ? <circle cx={Math.max(8,w-10)} cy="11" r="7" className="sketch-pin"><title>{shape.note}</title></circle> : null}
           {select && active && shape.id !== selected ? <rect className="sketch-multi-outline" width={w} height={h} rx="4" vectorEffect="non-scaling-stroke" pointerEvents="none" /> : null}
         </g>

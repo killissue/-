@@ -1,3 +1,4 @@
+import {updateDrawing} from "../../shared/draw-sketch";
 import { mediaFormat } from "../../shared/media";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -199,7 +200,7 @@ export const designActions = {
     },
   }),
   applyDesignSpace: defineAction({
-    description: "追加一次连续设计修订，包含段落、关键帧草图、候选、确认、例外、关系或迁移。需要当前修订号，AI 仅可拟方案和提出软规则。",
+    description: "追加一次连续设计修订，包含段落、关键帧草图、候选、确认、例外、关系或迁移。需要当前修订号，AI 可拟方案、提出软规则，或在已指定草图调用 sketch_draw 逐步修改。",
     request: getProjectArgs.extend({ expected_revision: z.number().int().nonnegative(), actor: z.enum(["user", "ai"]).default("user"), operation: designOperationSchema }),
     response: designViewSchema,
     async handler(ctx, args) {
@@ -208,6 +209,11 @@ export const designActions = {
       if (!project) throw new Error("项目不存在");
       const [loaded, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
       const { operation: op, actor } = args;
+      if(actor==="ai"&&op.kind==="sketch_draw"&&op.step.phase==="stroke"){
+        const id=op.step.step_id;
+        const draft=loaded.state.sketches?.find(x=>x.id===op.sketch_id);
+        if(draft?.live?.session===op.session_id&&draft.live.steps.some(x=>x.id===id))return view(args.project_id,loaded.revision,loaded.state,sources);
+      }
       if (loaded.revision !== args.expected_revision) throw new Error("设计空间已有新修订，请刷新后再提交");
       let state = loaded.state;
       const at = new Date().toISOString();
@@ -302,10 +308,14 @@ export const designActions = {
           part.motion_reference={collection_id:collection.id,title:collection.title,analysis:collection.motion,target_start_frame:op.reference.target_start_frame};
         } else delete part.motion_reference;
         result.touched=[part.id];
+      } else if(op.kind==="sketch_draw"){
+        updateDrawing(state,op,actor,loaded.revision+1);
+        result.touched=[op.sketch_id];
       } else if (op.kind === "sketch") {
         if (actor !== "user") throw new Error("草图由用户保存");
         const anchor = op.sketch.anchor;
         const stored = state.sketches?.find(item => item.id === op.sketch_id);
+        if(stored?.live?.status==="drawing")throw new Error("AI 正在这份草图作画，请先停止作画");
         if (anchor?.kind === "segment" && !state.segments.some(item => item.id === anchor.segment_id) &&
           !(stored?.sketch.anchor?.kind === "segment" && stored.sketch.anchor.segment_id === anchor.segment_id)) {
           throw new Error("所引用的段落不在当前项目中");
@@ -344,7 +354,8 @@ export const designActions = {
         database.insert(schema.opLogs).values({ module: "design", action: "连续设计修订", targetType: "project", targetId: args.project_id,
           detail: `修订 ${revision} · ${op.kind} · ${event.affected.length} 段` }),
       ]);
-      ctx.invalidateQueries();
+      if(op.kind==="sketch_draw")ctx.invalidateQueries(["design-space","design-revisions"]);
+      else ctx.invalidateQueries();
       return view(args.project_id, revision, state, sources);
     },
   }),

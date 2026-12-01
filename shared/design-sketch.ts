@@ -68,7 +68,13 @@ export const sketchSubmissionSchema = z.object({
   design_revision: z.number().int().positive(),
   keyframe_count: z.number().int().min(1).max(24),
 });
-export const sketchDraftSchema = z.object({ id, revision: sketchSubmissionSchema.shape.design_revision, sketch: sketchDocumentSchema });
+export const sketchLiveSchema=z.object({
+  session:id,
+  status:z.enum(["drawing","completed","stopped"]),count:z.number().int().min(0).max(48),
+  frame:z.number().int().min(0).max(14399),label:z.string().max(80),changed:z.array(id).max(8),
+  steps:z.array(z.object({id,label:z.string().max(80),frame:z.number().int().min(0).max(14399)})).max(48),
+});
+export const sketchDraftSchema = z.object({ id, revision: sketchSubmissionSchema.shape.design_revision, sketch: sketchDocumentSchema,live:sketchLiveSchema.optional() });
 
 export const maxSketchFrames = 14400;
 export const sketchExtensionSeconds = 5;
@@ -80,6 +86,7 @@ export type SketchTimelineOpen = {
   frozen?: { runId: number; key: string; revision: number };
 };
 
+export type SketchLive = z.infer<typeof sketchLiveSchema>;
 export type SketchDocument = z.infer<typeof sketchDocumentSchema>;
 export type SketchShape = z.infer<typeof sketchShapeSchema>;
 export type SketchKeyframe = z.infer<typeof sketchKeyframeSchema>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {sketchDrawingOperation} from "./draw-sketch";
 import { sketchDocumentSchema, sketchDraftSchema } from "./design-sketch";
 import { motionReferenceSchema, targetStartFrame } from "./motion-reference";
 import { musicReferenceSchema, musicReferenceInput } from "./music-timing";
@@ -72,6 +73,7 @@ export type DesignRule = z.infer<typeof rule>;
 
 const id = { segment_id: designId };
 export const designOperationSchema = z.discriminatedUnion("kind", [
+  sketchDrawingOperation,
   z.object({ kind: z.literal("sketch"), sketch_id: designId, sketch: sketchDocumentSchema }),
   z.object({ kind: z.literal("music_reference"), ...id, reference:musicReferenceInput.nullable() }),
   z.object({ kind: z.literal("effect_tuning"), ...id, tuning:effectTuningSchema }),

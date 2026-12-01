@@ -314,6 +314,15 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
   const linkedReview = timelineOpen?.frozen;
   const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID(), timelineOpen?.detachedDraftId ?? (linkedReview || drafts.some(item => item.id === timelineOpen?.sketchId) ? timelineOpen?.sketchId : undefined));
   const current = drafts.find(draft => draft.id === sketchId);
+  const following=useRef<string|null>(null);
+  const active=drafts.find(x=>x.live?.status==="drawing");
+  const activeSession=active?.live?.session;
+  useEffect(()=>{
+    if(!linkedReview&&active&&activeSession&&following.current!==activeSession){
+      following.current=activeSession;
+      if(active.id!==sketchId)setSketchId(active.id);
+    }
+  },[linkedReview,active,activeSession,sketchId,setSketchId]);
   const [mode, setMode] = useState<"choose" | "frozen" | "draft">(
     () => linkedReview && current?.revision !== linkedReview.revision ? "choose" : "draft");
   const canEdit = mode === "draft" && (!linkedReview || !!current);
@@ -341,7 +350,10 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
     </div>}
     {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
     {linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
-    {canEdit ? <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}
+    {canEdit ? <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} live={current?.live} liveRevision={current?.revision}
+      stopDrawing={current?.live?.status==="drawing"?async()=>{
+        await save({kind:"sketch_draw",sketch_id:sketchId,session_id:current.live!.session,step:{phase:"stop",label:"已停止，保留当前改动"}});
+      }:undefined} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}
       save={async (doc,base)=>{
         if (JSON.stringify(base)!==JSON.stringify(current?.sketch)) throw new Error("草图有新版本，请核对已保存的版本");
         const parsed=sketchDocumentSchema.parse(doc);
@@ -379,7 +391,8 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
   const [notice, setNotice] = useState("");
   const [appendDraft,setAppendDraft] = useDraft(`director.cds.append.${projectId}`,{title:"",text:"",scene:""});
   const shell = useRef<HTMLDivElement>(null);
-  const query = useQuery({ queryKey:["design-space",projectId], queryFn:()=>api.getDesignSpace({ project_id:projectId }) });
+  const query = useQuery({ queryKey:["design-space",projectId], queryFn:()=>api.getDesignSpace({ project_id:projectId }),
+    refetchInterval: query=>mode==="sketch"&&query.state.data?.state.sketches?.some(x=>x.live?.status==="drawing")?2500:false });
   const history = useQuery({ queryKey:["design-revisions",projectId], queryFn:()=>api.listDesignRevisions({ project_id:projectId }), enabled:historyOpen });
   const view = query.data;
   const ready = !!view;
@@ -396,7 +409,7 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
   },[projectId,ready,mode]);
   const run = useMutation({ mutationFn:(operation:DesignOperation)=>api.applyDesignSpace({ project_id:projectId,expected_revision:view!.revision,operation }),
     onSuccess:data=>{
-      client.setQueryData(["design-space",projectId],data);
+      client.setQueryData<DesignView>(["design-space",projectId], previous=>previous && previous.revision>data.revision?previous:data);
       setNotice(`已保存修订 ${data.revision}`);
       void client.invalidateQueries({queryKey:["design-revisions",projectId]});
       void client.invalidateQueries({queryKey:["text-review",projectId]});

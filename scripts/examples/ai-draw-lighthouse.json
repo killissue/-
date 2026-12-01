@@ -1,0 +1,433 @@
+{
+  "title": "潮汐灯塔｜AI 作画样例",
+  "background": "#192735",
+  "aspect": "wide",
+  "strokes": [
+    {
+      "label": "铺底：远山与海面",
+      "shapes": [
+        {
+          "id": "far",
+          "kind": "rect",
+          "name": "暗海",
+          "x": 0,
+          "y": 53,
+          "w": 100,
+          "h": 47,
+          "fill": "#243b47",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "haze",
+          "kind": "ellipse",
+          "name": "远山轮廓",
+          "x": 5,
+          "y": 39,
+          "w": 81,
+          "h": 23,
+          "fill": "#283a49",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "sea",
+          "kind": "rect",
+          "name": "近海",
+          "x": 0,
+          "y": 60,
+          "w": 100,
+          "h": 40,
+          "fill": "#304e54",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "label": "定位光源：落日",
+      "shapes": [
+        {
+          "id": "sun-a",
+          "kind": "ellipse",
+          "name": "暮色外圈",
+          "x": 54,
+          "y": 12,
+          "w": 26,
+          "h": 46,
+          "fill": "#573c38",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 48,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "sun",
+          "kind": "ellipse",
+          "name": "落日",
+          "x": 57,
+          "y": 17,
+          "w": 20,
+          "h": 35,
+          "fill": "#f0ac76",
+          "stroke": "#000000",
+          "shadow": true,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "label": "用前后遮挡拉开海岸",
+      "shapes": [
+        {
+          "id": "ridge",
+          "kind": "line",
+          "name": "远岸线",
+          "x": 0,
+          "y": 53,
+          "w": 75,
+          "h": 2,
+          "fill": "#7b8681",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 61,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "dock",
+          "kind": "rect",
+          "name": "前景栈桥",
+          "x": 0,
+          "y": 76,
+          "w": 35,
+          "h": 24,
+          "fill": "#152531",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "pier",
+          "kind": "rect",
+          "name": "栈桥上沿",
+          "x": 0,
+          "y": 74,
+          "w": 38,
+          "h": 4,
+          "fill": "#426165",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "label": "画主体：灯塔与光窗",
+      "shapes": [
+        {
+          "id": "base",
+          "kind": "rect",
+          "name": "灯塔基座",
+          "x": 15,
+          "y": 67,
+          "w": 21,
+          "h": 7,
+          "fill": "#182e38",
+          "stroke": "#000000",
+          "shadow": true,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "tower",
+          "kind": "rect",
+          "name": "灯塔",
+          "x": 22,
+          "y": 36,
+          "w": 7,
+          "h": 32,
+          "fill": "#e8c59f",
+          "stroke": "#000000",
+          "shadow": true,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "top",
+          "kind": "rect",
+          "name": "塔顶",
+          "x": 21,
+          "y": 31,
+          "w": 9,
+          "h": 6,
+          "fill": "#1c3441",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "window",
+          "kind": "rect",
+          "name": "暖光窗",
+          "x": 23,
+          "y": 35,
+          "w": 5,
+          "h": 6,
+          "fill": "#fce3b8",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "label": "加海面倒影与近水纹",
+      "shapes": [
+        {
+          "id": "reflect-1",
+          "kind": "line",
+          "name": "金色倒影",
+          "x": 58,
+          "y": 66,
+          "w": 20,
+          "h": 2,
+          "fill": "#d39d70",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 90,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "reflect-2",
+          "kind": "line",
+          "name": "拉开的倒影",
+          "x": 54,
+          "y": 72,
+          "w": 27,
+          "h": 2,
+          "fill": "#ad8564",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 80,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "water-1",
+          "kind": "line",
+          "name": "冷水纹",
+          "x": 47,
+          "y": 83,
+          "w": 49,
+          "h": 2,
+          "fill": "#73979a",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 70,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "water-2",
+          "kind": "line",
+          "name": "近水纹",
+          "x": 36,
+          "y": 93,
+          "w": 33,
+          "h": 2,
+          "fill": "#4d747d",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "label": "定稿：沿左轴加标题",
+      "shapes": [
+        {
+          "id": "title",
+          "kind": "text",
+          "name": "片名",
+          "x": 6,
+          "y": 13,
+          "w": 41,
+          "h": 14,
+          "fill": "#fdf2dc",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "潮汐灯塔",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "index",
+          "kind": "text",
+          "name": "副题",
+          "x": 7,
+          "y": 29,
+          "w": 39,
+          "h": 5,
+          "fill": "#acc2c6",
+          "stroke": "#000000",
+          "shadow": false,
+          "opacity": 100,
+          "text": "TIDELINE   /   01",
+          "rotation": 0,
+          "border": false,
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    }
+  ]
+}

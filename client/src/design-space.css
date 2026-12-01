@@ -101,3 +101,11 @@
 .sketch-review-versions p,.sketch-review-readonly p { margin:0; }
 .sketch-review-readonly { display:grid; gap:.55rem; }
 .sketch-review-readonly .sketch-stage { width:min(100%,56rem); }
+
+ .cds-inline-draw { gap: 8px; margin: 0 0 8px; min-height: 32px; }
+.sketch-inline-controls { display: contents; border:0; padding:0; margin:0; min-width:0; }
+.cds-live-mark { stroke: #a1f1db; stroke-width: 2; fill: none; stroke-dasharray: 6 4; animation: cds-live-outline .55s ease-out both; }
+@keyframes cds-live-outline { from { opacity:.1; } to { opacity:.9; } }
+@media (prefers-reduced-motion: reduce) { .cds-live-mark { animation:none; } }
+.sketch[data-drawing] :is(.sketch-editor-toolbar,.sketch-settings-panel,.sketch-inspector,.sketch-keyframes,.sketch-footer) { display:none; }
+.sketch[data-drawing] .sketch-body { grid-template-columns:minmax(0,1fr); }

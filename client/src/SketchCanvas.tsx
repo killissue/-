@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
-import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchFrameAt, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
 import { SketchPicture } from "./SketchPicture";
@@ -73,17 +73,22 @@ type Props = {
   sketchId:string;
   segments:{ id:string; title:string }[];
   saved?:SketchDocument;
+  live?:SketchLive;
+  liveRevision?:number;
+  stopDrawing?:()=>Promise<void>;
   save:(doc:SketchDocument,base:SketchDocument|undefined)=>Promise<{revision:number;doc:SketchDocument}>;
   queue:(revision:number)=>Promise<{run_id:number;reused:boolean}>;
   initialFrame?:number;
   timelineOpen?:SketchTimelineOpen;
 };
 
-export default function SketchCanvas({ projectId,sketchId,segments,saved,save,queue,initialFrame,timelineOpen }:Props) {
+export default function SketchCanvas({ projectId,sketchId,segments,saved,live,liveRevision,stopDrawing,save,queue,initialFrame,timelineOpen }:Props) {
   const cache = `director.sketch.${projectId}.${sketchId}`;
   const [base,setBase] = useState(saved);
+  const [initialBase] = useState(()=>saved??blank());
+  const [stopping,setStopping]=useState(false);
   const [initial] = useState(() => {
-    let seeded = saved ?? blank();
+    let seeded = initialBase;
     try {
       const stored = JSON.parse(sessionStorage.getItem(cache) || "null");
       if (stored && stored.base === JSON.stringify(saved ?? null)) {
@@ -149,8 +154,17 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
   const selectedIds=frame.shapes.filter(item=>selection.includes(item.id)).map(item=>item.id);
   const shape = selectedIds.length===1 ? frame.shapes.find(item=>item.id===selectedIds[0]) : undefined;
   const selectedShape = shape && preview?.id===shape.id ? preview : shape;
-  const dirty = JSON.stringify(doc) !== JSON.stringify(base) && (doc !== initial || initial !== saved);
-  const conflict = JSON.stringify(saved) !== JSON.stringify(base);
+  const dirty = JSON.stringify(doc) !== JSON.stringify(base??initialBase);
+  const stale = JSON.stringify(saved) !== JSON.stringify(base);
+  const drawing=live?.status==="drawing";
+  const conflict=stale||drawing;
+  const liveFrame=drawing?saved?.keyframes.find(x=>x.frame===live.frame):undefined;
+  const drawingAspect=drawing?saved?.aspect??doc.aspect:doc.aspect;
+  useEffect(()=>{
+    if(!saved||!live||!stale||dirty||busy.current)return;
+    setBase(saved);setHistory({doc:saved,undo:[],redo:[]});
+    setCursor(live.frame);setPlayingPreview(false);setSelection([]);setPreview(null);
+  },[saved,live,stale,dirty]);
   const pictured = preview ? {...frame,shapes:frame.shapes.map(item=>item.id===preview.id ? preview : item)} : frame;
 
   useEffect(()=>{
@@ -413,7 +427,20 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     target.scrollIntoView({ block: "nearest" });
   }
   const showPalette = !selectedIds.length || focusPalette;
-  return <section className="sketch" aria-label="关键帧草图" data-selection-tools={selectedIds.length ? selectedIds.length === 1 ? "single" : "group" : "empty"}>
+  async function halt() {
+    if(!stopDrawing||stopping)return;
+    try{setStopping(true);setError("");await stopDrawing();}
+    catch(error){setError(error instanceof Error?error.message:String(error));}
+    finally{setStopping(false);}
+  }
+  return <section className="sketch" aria-label="关键帧草图" data-drawing={drawing||undefined} data-selection-tools={selectedIds.length ? selectedIds.length === 1 ? "single" : "group" : "empty"}>
+    {live?<div className="cds-inline-draw cds-actions" aria-label="作画进度">
+      <p className="cds-muted" role="status">{drawing?"AI 正在作画":live.status==="stopped"?"已停止作画":"作画完成"}
+        {" · 第 "+live.count+" 步 · "+live.label+" · 第 "+live.frame+" 帧"}</p>
+      {drawing?<button type="button" className="app-button" disabled={stopping} onClick={()=>void halt()}>停止作画</button>:null}
+    </div>:null}
+    {error?<p role="alert">{error}</p>:null}
+    <fieldset className="sketch-inline-controls" disabled={drawing}>
     <div className="sketch-toolbar sketch-editor-toolbar">
       <div className="sketch-tools sketch-palette" hidden={!showPalette} role="group" aria-label="添加元素">
         {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button sketch-icon-button"
@@ -497,13 +524,13 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
     </div>
     </div>
     <div className="sketch-body">
-      <div className="sketch-stage" data-aspect={doc.aspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
+      <div className="sketch-stage" data-aspect={drawingAspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
         if(!canEditFrame||playingPreview||work||conflict)return;
         if(event.dataTransfer.types.includes(sketchShapeDrag)||event.dataTransfer.types.includes(sketchCollectionDrag)){
           event.preventDefault();event.dataTransfer.dropEffect="copy";
         }
       }} onDrop={drop}>
-        {playingPreview ? <Suspense fallback={<p role="status">正在加载动画预览…</p>}>
+        {liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} />:playingPreview&&!drawing ? <Suspense fallback={<p role="status">正在加载动画预览…</p>}>
           <SketchPlayback key={doc.aspect} doc={doc} startFrame={frame.frame} />
         </Suspense> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} canvasRef={svg}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
@@ -615,12 +642,12 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,save,qu
       </div>
       </div>
     </details>
-    {conflict ? <div className="sketch-tools"><p role="alert">这张草图已有新版本。</p><button className="app-button" type="button" onClick={reset}>载入已保存的版本</button></div> : null}
-    {error ? <p role="alert">{error}</p>:null}
+    {stale&&!drawing ? <div className="sketch-tools"><p role="alert">这张草图已有新版本。</p><button className="app-button" type="button" onClick={reset}>载入已保存的版本</button></div> : null}
     <footer className="sketch-footer">
       <span role="status">{work ? "正在保存草图…" : message}</span>
       <button type="button" className="app-button is-primary" disabled={(!dirty && !!saved)||!!work||conflict}
         onClick={()=>void persist(false)}>保存草图</button>
     </footer>
+    </fieldset>
   </section>;
 }
