@@ -1,3 +1,4 @@
+import { installBundledLessons } from "./bundled-lessons";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Actions } from "../server/src/actions";
@@ -145,6 +146,10 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     writeFileSync(restoredMarker, JSON.stringify({ initialized_at: new Date().toISOString(), imported_from: "presets" }, null, 2));
   }
   if (restore && !reconciledAlready()) await reconcileLocalCapabilities();
+  if (restore) {
+    try { await installBundledLessons(root, dataDirectory, call); }
+    catch (error) { console.warn("内置经验包尚未导入，下次启动会重试：", error); }
+  }
 
   function backup() {
     const backupDirectory = resolve(dataDirectory, "backups");

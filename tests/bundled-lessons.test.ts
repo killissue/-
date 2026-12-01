@@ -1,0 +1,58 @@
+import { expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createApplication } from "../runtime/application";
+
+const root = resolve(import.meta.dir, "..");
+type App = Awaited<ReturnType<typeof createApplication>>;
+type Lesson = { id: number; rule: string; status: string; source_project: string; check_text: string };
+const close = (app: App) => { app.reader.raw.close(); app.raw.close(); };
+async function list(app: App) {
+  return ((await app.call("listLessons", {})).data as { lessons: Lesson[] }).lessons;
+}
+
+test("bundled experience appends to an existing workbench, is searchable, and does not revert user edits or resurrect deletions", async () => {
+  const data = mkdtempSync(resolve(root, "work/lesson-pack-"));
+  const marker = resolve(data, "lesson-pack-paper-archive-20261201.json");
+  let app = await createApplication(root, data, false);
+  try {
+    const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
+    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "人口普查与纵深", script: "" })).data as { id: number };
+    expect(await list(app)).toHaveLength(1);
+    close(app);
+    writeFileSync(resolve(data, "initialized.json"), "{}");
+    app = await createApplication(root, data);
+    const lessons = await list(app);
+    expect(lessons).toHaveLength(7);
+    expect(existsSync(marker)).toBe(true);
+    expect(lessons.find(x => x.id === own)?.rule).toBe("旧条目");
+    for (const query of ["统计时点", "定向光", "批次证据", "字幕缓存", "中文方框", "配音许可"]) {
+      const hits = (await app.call("searchLessons", { query })).data as { lessons: Lesson[] };
+      expect(hits.lessons.some(x => x.source_project.includes("paper-archive-20261201/"))).toBe(true);
+    }
+    const style = lessons.find(x => x.source_project.endsWith("/readable-depth"))!;
+    const factual = lessons.find(x => x.source_project.endsWith("/stat-scope"))!;
+    expect(style.status).toBe("candidate");
+    expect(factual.status).toBe("verified");
+    const pack = JSON.parse(((await app.call("buildTaskPack", { project_id })).data as { json: string }).json);
+    expect(pack.lessons.some((item: { id: number }) => item.id === factual.id)).toBe(true);
+    expect(pack.lessons.some((item: { id: number }) => item.id === style.id)).toBe(false);
+
+    // Simulate retry after the rows were persisted but the completion marker was not.
+    close(app);
+    rmSync(marker);
+    app = await createApplication(root, data);
+    expect(await list(app)).toHaveLength(7);
+    await app.call("deleteLesson", { id: style.id });
+    await app.call("setLessonStatus", { id: factual.id, status: "candidate" });
+    close(app);
+    app = await createApplication(root, data);
+    const reopened = await list(app);
+    expect(reopened).toHaveLength(6);
+    expect(reopened.find(x => x.id === factual.id)?.status).toBe("candidate");
+    expect(reopened.find(x => x.id === style.id)).toBeUndefined();
+  } finally {
+    close(app);
+    rmSync(data, { recursive: true, force: true });
+  }
+});
