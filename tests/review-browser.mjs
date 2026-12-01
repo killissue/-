@@ -115,13 +115,14 @@ try {
   await page.mouse.move(bounds.x+bounds.width*.15,bounds.y+20);await page.mouse.down();await page.mouse.move(bounds.x+bounds.width*.75,bounds.y+20,{steps:8});await page.mouse.up();
   assert.ok(Math.abs(Number(await frameInput.inputValue())-180)<=2);
   await review.getByText("这个时刻没有对应画面",{exact:true}).waitFor();
-  assert.equal(await review.getByRole("button",{name:"当前帧批注",exact:true}).isDisabled(),true);
+  assert.equal(await review.getByRole("button",{name:"标注工具",exact:true}).isDisabled(),true);
   await frameInput.fill("15");
   await waitFor(async()=>Math.abs(await review.locator("video").evaluate((element)=>element.currentTime)-.5)<.05,"video seek");
   await ruler.focus(); await page.keyboard.press("ArrowRight"); assert.equal(Number(await frameInput.inputValue()),16);
   await review.getByRole("combobox",{name:"执行单2预览产物"}).selectOption("batch-4:deliverables/preview.png");
   await waitFor(()=>review.locator(".review-viewers img").first().evaluate((element)=>element.complete&&element.naturalWidth>0),"still preview");
   assert.equal(Number(await frameInput.inputValue()),30);
+  await review.getByRole("button",{name:"标注工具",exact:true}).click();
   await review.getByRole("button",{name:"点画面批注",exact:true}).click();
   const hit=review.getByRole("button",{name:"在画面标记位置，方向键移动，回车确认"});
   const mediaBounds=await hit.boundingBox();
@@ -220,13 +221,29 @@ try {
   for(const corner of await touchReview.locator(".review-corner").all()) { const box=await corner.boundingBox();assert.ok(box.width>=44&&box.height>=44); }
   await touchReview.getByRole("combobox",{name:"执行单2预览产物"}).selectOption("batch-4:deliverables/preview.png");
   await waitFor(()=>touchReview.locator(".review-viewers img").evaluate((element)=>element.complete&&element.naturalWidth>0),"touch media");
+  await touchReview.getByRole("button",{name:"标注工具",exact:true}).tap();
   await touchReview.getByRole("button",{name:"点画面批注",exact:true}).tap();
   const touchHit=touchReview.getByRole("button",{name:"在画面标记位置，方向键移动，回车确认"});const touchBox=await touchHit.boundingBox();
   await touchHit.tap({position:{x:touchBox.width*.4,y:touchBox.height*.5}});
   await touchReview.getByRole("textbox",{name:"执行单2画面批注内容"}).waitFor();
   const touchPin=await touchReview.locator(".review-pin.is-draft").boundingBox();assert.ok(touchPin.width>=44);
   assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
-  await touchReview.screenshot({path:resolve(fixture,"review-touch.png")});await touchContext.close();
+  await touchReview.screenshot({path:resolve(fixture,"review-touch.png")});
+  await touchReview.getByRole("button",{name:"取消批注",exact:true}).tap();
+  await touchReview.getByRole("button",{name:"标注工具",exact:true}).tap();
+  await touchReview.getByRole("button",{name:"选区标注",exact:true}).tap();
+  const touchRegion=touchReview.getByRole("button",{name:"在画面框选",exact:true});
+  await touchRegion.scrollIntoViewIfNeeded();
+  const touchArea=await touchRegion.boundingBox();
+  const cdp=await touchContext.newCDPSession(touch);
+  const touchAt=(x,y)=>({x:touchArea.x+x*touchArea.width,y:touchArea.y+y*touchArea.height});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[touchAt(.7,.7)]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[touchAt(.29,.24)]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await touchReview.locator('.review-mark-outline[data-geometry="rectangle"][data-state="draft"]').waitFor();
+  await touchReview.getByRole("button",{name:"取消批注",exact:true}).tap();
+  await cdp.detach();
+  await touchContext.close();
   await page.goto(base+"/?module=runs&run=2",{waitUntil:"domcontentloaded"});
   await review.waitFor();
   const preservedFrame=await review.getByRole("spinbutton",{name:"执行单2当前帧"}).inputValue();
@@ -392,7 +409,75 @@ try {
       assert.ok(await poolPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     }
   } finally { await poolPage.close(); }
+  await call("updatePreferences",{patch:{show_markers:true,studio_inspector:true}});
+  await page.goto(base+"/?module=runs&run=2");
+  await review.getByRole("combobox",{name:"执行单2预览产物"}).selectOption("batch-4:deliverables/sample.webm");
+  await frameInput.fill("21");
+  const toolsButton=review.getByRole("button",{name:"标注工具",exact:true});
+  const toolsPanel=review.getByRole("group",{name:"标注方式",exact:true});
+  const chooseTool=async name=>{
+    await toolsButton.click();
+    await toolsPanel.getByRole("button",{name,exact:true}).click();
+    await toolsPanel.waitFor({state:"hidden"});
+  };
+  const draw=async (label,points)=>{
+    const surface=review.getByRole("button",{name:label,exact:true});
+    await surface.scrollIntoViewIfNeeded();
+    const {x,y,width,height}=await surface.boundingBox();
+    const [first,...rest]=points;
+    await page.mouse.move(x+first[0]*width,y+first[1]*height);
+    await page.mouse.down();
+    for (const [px,py] of rest) await page.mouse.move(x+px*width,y+py*height,{steps:8});
+    await page.mouse.up();
+  };
+  const saveMark=async text=>{
+    await review.getByRole("textbox",{name:"执行单2画面批注内容"}).fill(text);
+    await review.getByRole("button",{name:"保存批注",exact:true}).click();
+    return waitFor(async()=>(await call("listAnnotations",{run_id:2})).annotations.find(note=>note.text===text),"saved mark");
+  };
+  const checkArrow=async outline=>{
+    const path=(await outline.locator("polyline").getAttribute("points")).split(" ");
+    const head=(await outline.locator("polygon.review-mark-arrow").getAttribute("points")).split(" ");
+    assert.equal(head[0],path.at(-1));
+    const [[tipX,tipY],[leftX,leftY],[rightX,rightY]]=head.map(point=>point.split(",").map(Number));
+    assert.ok(tipX>(leftX+rightX)/2 && tipY<(leftY+rightY)/2,
+      "arrow follows the upward-right final segment even though the whole stroke ends below its start");
+  };
+  await chooseTool("划线标注");
+  await draw("在画面划线",[[.21,.31],[.37,.52],[.62,.41]]);
+  await checkArrow(review.locator('.review-mark-outline[data-geometry="stroke"][data-state="draft"]'));
+  const stroke=await saveMark("沿这个轮廓修改");
+  assert.equal(stroke.anchor.frame,21);
+  assert.equal(stroke.anchor.geometry.kind,"stroke");
+  assert.ok(stroke.anchor.geometry.points.length>2);
+  assert.ok(Math.abs(stroke.anchor.geometry.points[0].x-.21)<.02);
+  await frameInput.fill("33");
+  await chooseTool("选区标注");
+  const region=review.getByRole("button",{name:"在画面框选",exact:true});
+  await region.press("Enter");
+  await region.press("Shift+ArrowRight");
+  await region.press("Shift+ArrowUp");
+  await region.press("Enter");
+  const rectangle=await saveMark("选区裁掉边缘光");
+  assert.deepEqual(rectangle.anchor.geometry,{kind:"rectangle",left:.5,top:.4,right:.6,bottom:.5});
+  assert.equal(rectangle.anchor.frame,33);
+  const focus=await call("getRunFocus",{run_id:2,annotation_id:rectangle.id});
+  assert.deepEqual(focus.annotation.anchor.geometry,rectangle.anchor.geometry);
+  await page.reload();
+  for (const [note,frame] of [[stroke,21],[rectangle,33]]) {
+    await review.locator(".review-annotation-list button").filter({hasText:note.text}).click();
+    assert.equal(await frameInput.inputValue(),String(frame));
+    const outline=review.locator(`.review-mark-outline[data-geometry="${note.anchor.geometry.kind}"][data-state="selected"]`);
+    await outline.waitFor();
+    await page.setViewportSize({width:390,height:900});
+    await outline.waitFor();
+    if (note.anchor.geometry.kind==="stroke") await checkArrow(outline);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.setViewportSize({width:1560,height:1100});
+  }
+  assert.deepEqual(errors,[]);
   const report={passed:true,fixture,checks:["video playhead sync","frame stepping","pointer scrubbing","uncovered video time","video byte ranges","point annotation","discussion persistence","requirement history","stale version rejection","batch comparison","resolve and reopen","reload persistence","390/320px layout","pin alignment after resize","persistent theme and density","review preference behavior","backup from settings","mobile navigation","tool windows retain batch and frame","persistent panel layout","current batch timeline","corner panel keyboard entry","corner fullscreen and settings return","touch corner targets at least 44px","shared run route across review and progress","run selection refresh back and forward","current project in planning evaluation and comparison","terminal status overrides historical running goal","current old and unknown response versions","omitted goal history disclosure","human confirmation after completed delivery"],errors};
   report.checks.push("batch check disclosure at 1440/390/320px without layout shift","right-aligned human batch acceptance","legacy API workflow compatibility","execution link after run creation and live persisted pool results","dashboard pool status, keyboard jump to nested details, and responsive layout");
+  report.checks.push("touch region drawing", "freehand and keyboard region persistence across frames, reload, resize and agent handoff", "arrowhead follows the last freehand segment");
   writeFileSync(resolve(fixture,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 } finally { if(browser)await browser.close();service.kill();writeFileSync(resolve(fixture,"server.log"),logs); }

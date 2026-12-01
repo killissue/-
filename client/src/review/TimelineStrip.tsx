@@ -13,7 +13,8 @@ export function TimelineStrip({
   annotationJump,
   activeBatchId,
   showAllBatches = true,
-  editableThrough = timeline.total,
+  renderedThrough = timeline.total,
+  editableThrough = renderedThrough,
   onExtend,
 }: {
   timeline: Timeline;
@@ -27,6 +28,7 @@ export function TimelineStrip({
   annotationJump: number;
   activeBatchId?: string;
   showAllBatches?: boolean;
+  renderedThrough?: number;
   editableThrough?: number;
   onExtend?: () => void;
 }) {
@@ -78,8 +80,8 @@ export function TimelineStrip({
       <div className="review-timeline-heading">
         <h4>时间轴</h4>
         <span>
-          {timeline.fps} fps · 成片 {+(timeline.total / timeline.fps).toFixed(2)} 秒
-          {editableThrough > timeline.total ? ` · 可编辑到 ${+(editableThrough / timeline.fps).toFixed(2)} 秒` : ""}
+          {timeline.fps} fps · 成片 {+(renderedThrough / timeline.fps).toFixed(2)} 秒
+          {editableThrough > renderedThrough ? ` · 可编辑到 ${+(editableThrough / timeline.fps).toFixed(2)} 秒` : ""}
         </span>
         <div className="review-zoom">
           <button
@@ -154,8 +156,8 @@ export function TimelineStrip({
                 }
               }}
             >
-              {editableThrough > timeline.total ? <div className="review-edit-reserve"
-                style={{ left: `${(timeline.total / total) * 100}%` }} aria-hidden="true" /> : null}
+              {editableThrough > renderedThrough ? <div className="review-edit-reserve"
+                style={{ left: `${(renderedThrough / total) * 100}%` }} aria-hidden="true" /> : null}
               {Array.from({ length: 9 }, (_, index) => (
                 <span
                   key={index}

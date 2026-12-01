@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import type { RunIntent } from "../../../../shared/run-mode";
 import { annotationDesignResourcesSchema } from "../../../../shared/annotation-resources";
+import { reviewGeometrySchema } from "../../../../shared/review-geometry";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
 import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
 import * as schema from "../../schema";
@@ -130,6 +131,7 @@ export const visualAnchorSchema = z.object({
   y: z.number().min(0).max(1),
   output_ref: z.string().min(1),
   media_time: z.number().nonnegative().nullable().default(null),
+  geometry: reviewGeometrySchema.optional(),
 });
 
 export const annotationCommentSchema = z.object({

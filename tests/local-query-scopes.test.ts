@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { HumanTask } from "../shared/human-tasks";
+import type { DerivedQueryScope } from "../shared/local-query-scopes";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -16,10 +17,11 @@ test("derived notifications follow real changes, not broad refreshes or running 
     app.backup();
     const events: { derived: string[]; id: string }[] = [];
     app.listeners.add((_keys, derived, id) => events.push({ derived, id }));
-    const change = async (name: string, args: unknown, scopes: string[]) => {
+    const change = async (name: string, args: unknown, scopes: DerivedQueryScope[]) => {
       const count = events.length;
       const result = await app.call(name, args);
       expect(result.invalidated).toBe(true);
+      if (!("derived_invalidation_keys" in result)) throw new Error(`${name} 未返回刷新事件`);
       expect(result.derived_invalidation_keys).toEqual(scopes);
       expect(events.length).toBe(count + 1);
       expect(events.at(-1)).toEqual({ derived: scopes, id: result.invalidation_event_id });

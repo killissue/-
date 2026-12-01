@@ -212,7 +212,8 @@ try {
     assert.equal(await review.getByRole("button", { name: "保存批注", exact: true }).isDisabled(), true);
   }
   await check("annotation entrances are enabled; frame draft opens and cancels locally", async () => {
-    for (const name of ["当前帧批注", "点画面批注"]) {
+    await review.getByRole("button", { name: "标注工具", exact: true }).click();
+    for (const name of ["当前帧批注", "点画面批注", "划线标注", "选区标注"]) {
       const button = review.getByRole("button", { name, exact: true });
       assert.equal(await button.isVisible(), true);
       assert.equal(await button.isEnabled(), true);
@@ -229,6 +230,7 @@ try {
     assert.equal(await textbox.count(), 0);
   });
   await check("point annotation opens a local focused draft without saving", async () => {
+    await review.getByRole("button", { name: "标注工具", exact: true }).click();
     const button = review.getByRole("button", { name: "点画面批注", exact: true });
     await button.click();
     assert.equal(await button.getAttribute("aria-pressed"), "true");
@@ -247,7 +249,7 @@ try {
   await page.screenshot({ path: report.screenshots.desktop, fullPage: true });
   await check("390px mobile view has usable annotation controls and no horizontal overflow", async () => {
     await page.setViewportSize({ width: 390, height: 900 });
-    await review.getByRole("button", { name: "当前帧批注", exact: true }).scrollIntoViewIfNeeded();
+    await review.getByRole("button", { name: "标注工具", exact: true }).click();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(overflow <= 1, `Mobile horizontal overflow: ${overflow}px`);
     assert.equal(await review.getByRole("button", { name: "当前帧批注", exact: true }).isEnabled(), true);

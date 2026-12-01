@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,8 @@ import { ANNOTATION_STATUS_LABEL } from "../app/shared";
 import { CAPABILITIES_LABEL } from "../SectionNavigation";
 import { usePreferences, usePreferenceMutation } from "../preferences";
 import { MediaStage } from "./MediaStage";
+import type { AnnotationMark, AnnotationMode } from "./AnnotationSurface";
+import { ReviewAnnotationTools, type AnnotationTool } from "./ReviewAnnotationTools";
 import { TimelineStrip } from "./TimelineStrip";
 import { ReviewLibrary } from "./ReviewLibrary";
 import { MediaFilmstrip } from "./MediaFilmstrip";
@@ -86,6 +89,12 @@ type Draft = {
   anchor: Anchor | null;
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
+const markInstructions: Record<AnnotationMode, string> = {
+  point: "点击画面标记位置，或用方向键移动十字，再按回车。",
+  stroke: "在画面上拖动划线，箭头指向终点。也可点选两点，或用方向键和回车确定起点和终点。",
+  rectangle: "从选区的一角拖到对角。也可点选两个角，或用方向键移动十字、回车确认两角。",
+};
+const shapeLabels = { stroke: "划线", rectangle: "选区" };
 const dateText = (value: string) =>
   new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
@@ -123,8 +132,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     try { return Math.min(maxSketchFrames, Math.max(0, parseInt(sessionStorage.getItem(reserveKey) ?? "", 10) || 0)); }
     catch { return 0; }
   });
-  const editableThrough = Math.max(timeline.total, timeline.editable ?? 0, addedThrough);
-  const canExtendEdit = editableThrough + sketchExtensionSeconds * timeline.fps <= maxSketchFrames;
   const lastAsset = assets.at(-1);
   const latestAsset = assets.find(item => item.batchId === lastAsset?.batchId && item.type === "video") ?? lastAsset;
   const [assetKey, setAssetKey] = useState(() => {
@@ -148,13 +155,12 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [frame, setFrame] = useState(
     () => asset?.stillFrame ?? asset?.start ?? 0,
   );
-  const inReserve = frame >= timeline.total && editableThrough > timeline.total;
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(preferences.review_muted);
   const [rate, setRate] = useState<number>(preferences.review_rate);
   const [showMarkers, setShowMarkers] = useState(preferences.show_markers);
   const [durations, setDurations] = useState<Record<string, number>>({});
-  const [annotate, setAnnotate] = useState(false);
+  const [markMode, setMarkMode] = useState<AnnotationMode | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [annotationJump, setAnnotationJump] = useState(0);
   const [filter, setFilter] = useState(
@@ -179,6 +185,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [notice, setNotice] = useState("");
   const textArea = useRef<HTMLTextAreaElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
+  const annotationTrigger = useRef<HTMLButtonElement>(null);
+  const annotationDescriptionId = useId();
   const [expanded, setExpanded] = useState(false);
   const [referencesOpen, setReferencesOpen] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -210,6 +218,14 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     (run.status === "done" || run.steps.every(step => step.status === "completed" || run.steps.some(child => child.parent_key === step.key))) &&
     (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
   const duration = asset ? durations[asset.key] : undefined;
+  const mediaEnd = asset && duration !== undefined ? asset.start + Math.ceil(duration * timeline.fps) : undefined;
+  const sketchVideo = !!sketchRequest && asset?.type === "video" && asset.start === 0 &&
+    (!selectedBatch || selectedBatch.full_timeline || !selectedBatch.covers.length);
+  const renderedThrough = sketchVideo && mediaEnd !== undefined ? mediaEnd : timeline.total;
+  const playbackThrough = Math.min(renderedThrough, mediaEnd ?? renderedThrough);
+  const editableThrough = Math.max(renderedThrough, timeline.total, timeline.editable ?? 0, addedThrough);
+  const canExtendEdit = editableThrough + sketchExtensionSeconds * timeline.fps <= maxSketchFrames;
+  const inReserve = frame >= renderedThrough && frame < editableThrough && (!sketchVideo || duration !== undefined);
   const workbenchActions = <>
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
@@ -219,14 +235,18 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const hasFrame =
     !!asset && !inReserve &&
     (asset.type === "image" ||
-      (duration !== undefined &&
+      (mediaEnd !== undefined &&
         frame >= asset.start &&
-        frame < asset.start + Math.ceil(duration * timeline.fps)));
+        frame < playbackThrough));
+  const canAnnotate = canWrite && hasFrame && renderedThrough > 0 && asset?.batchId !== "final";
+  const activeMarkMode = canAnnotate ? markMode : null;
   const mediaMetadata = useCallback(
-    (key: string, seconds: number) =>
+    (key: string, seconds: number) => {
+      if (!Number.isFinite(seconds) || seconds <= 0) return;
       setDurations((values) =>
         values[key] === seconds ? values : { ...values, [key]: seconds },
-      ),
+      );
+    },
     [],
   );
   const annotationsQuery = useQuery({
@@ -294,11 +314,15 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     latest.current = key;
   }, [assets]);
   useEffect(() => {
-    if (frame >= timeline.total - 1 && playing) setPlaying(false);
-  }, [frame, timeline.total, playing]);
+    if (playing && mediaEnd !== undefined && mediaEnd > playbackThrough && frame >= playbackThrough - 1)
+      setPlaying(false);
+  }, [frame, mediaEnd, playbackThrough, playing]);
   useEffect(() => {
     if (draft && selectedId === null) textArea.current?.focus();
   }, [draft?.assetKey, draft?.frame, selectedId]);
+  useEffect(() => {
+    if (markMode) workspace.current?.querySelector<HTMLButtonElement>(".review-hit-surface")?.focus({ preventScroll: true });
+  }, [markMode]);
   useEffect(() => {
     const update = () =>
       setExpanded(document.fullscreenElement === workspace.current);
@@ -429,15 +453,19 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     if (!canExtendEdit) return;
     const next = editableThrough + sketchExtensionSeconds * timeline.fps;
     setPlaying(false);
-    setAnnotate(false);
+    setMarkMode(null);
     setAddedThrough(next);
     try { sessionStorage.setItem(reserveKey, String(next)); } catch { /* 本次会话仍可使用 */ }
   };
-  const chooseAsset = (next: Asset) => {
+  const chooseAsset = (next: Asset, position = frame) => {
     setPlaying(false);
     setAssetKey(next.key);
+    const seconds = durations[next.key];
     if (next.stillFrame !== null) setFrame(next.stillFrame);
-    setAnnotate(false);
+    else if (position >= timeline.total && (seconds === undefined || position >= next.start + Math.ceil(seconds * timeline.fps)))
+      setFrame(next.start);
+    else setFrame(position);
+    setMarkMode(null);
   };
   const originalAsset = (annotation: Annotation) => {
     const matches = assets.filter((item) => item.batchId === annotation.batch_id &&
@@ -447,18 +475,19 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const jump = (annotation: Annotation) => {
     setShowInspector(true);
     setSelectedId(annotation.id);
-    setAnnotate(false);
+    setMarkMode(null);
     setPlaying(false);
     setError("");
     const original = originalAsset(annotation);
     if (original) setAssetKey(original.key);
     else if (annotation.batch_id || annotation.anchor) setNotice("找不到批注原件，未切换到其他产物。");
-    seek(
-      annotation.anchor?.frame ??
+    const target = annotation.anchor?.frame ??
         addressFrame(annotation.address, timeline) ??
         original?.stillFrame ??
-        frame,
-    );
+        frame;
+    if (original?.type === "video" && sketchRequest && target >= renderedThrough)
+      setFrame(target);
+    else seek(target);
     setAnnotationJump(value => value + 1);
   };
   const appliedHumanFocus = useRef<number | null>(null);
@@ -485,24 +514,29 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setPlaying(false);
     setSelectedId(null);
     setError("");
-    setAnnotate(false);
+    setMarkMode(null);
     setDraft(next);
   };
   const beginDraft = (
-    point: { x: number; y: number } | null = null,
+    mark: AnnotationMark | null = null,
     mediaTime: number | null = null,
   ) => {
-    if (!asset || !canWrite || !hasFrame || asset.batchId === "final") return;
+    if (!asset || !canAnnotate) return;
     openDraft({
       assetKey: asset.key,
       batchId: asset.batchId,
       label: asset.label,
       address: frameAddress(frame, timeline),
       frame,
-      anchor: point
-        ? { ...point, frame, output_ref: asset.ref, media_time: mediaTime }
+      anchor: mark
+        ? { ...mark, frame, output_ref: asset.ref, media_time: mediaTime }
         : null,
     });
+  };
+  const selectAnnotationTool = (tool: AnnotationTool) => {
+    setPlaying(false);
+    if (tool === "frame") beginDraft();
+    else setMarkMode(mode => mode === tool ? null : tool);
   };
   const compareResponse = (annotation: Annotation, batchId: string) => {
     const original = originalAsset(annotation);
@@ -523,9 +557,15 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setCompareKey(revised.key);
     setCompare(original.key !== revised.key);
   };
+  const togglePlayback = () => {
+    setMarkMode(null);
+    if (!playing && (!hasFrame || frame >= playbackThrough - 1)) setFrame(asset?.start ?? 0);
+    setPlaying(value => !value);
+  };
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      setAnnotate(false);
+    if (event.key === "Escape" && markMode) {
+      setMarkMode(null);
+      annotationTrigger.current?.focus({ preventScroll: true });
       return;
     }
     const target = event.target as HTMLElement;
@@ -538,9 +578,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 10 : 1),
       );
     }
-    if (event.key === " " && asset?.type === "video") {
+    if (event.key === " " && asset?.type === "video" && !inReserve) {
       event.preventDefault();
-      setPlaying((value) => !value);
+      togglePlayback();
     }
   };
   const markers = annotations.flatMap((annotation) => {
@@ -550,7 +590,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       ? [
           {
             id: annotation.id,
-            frame: clampFrame(location, timeline.total),
+            frame: clampFrame(location, editableThrough),
             status: annotation.status,
           },
         ]
@@ -558,13 +598,15 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   });
   const pins = annotations.flatMap((annotation) =>
     annotation.anchor &&
+    annotation.batch_id === asset?.batchId &&
     annotation.anchor.output_ref === asset?.ref &&
-    (asset?.type === "image" || Math.abs(annotation.anchor.frame - frame) <= 1)
+    (asset?.type === "image" || Math.abs(annotation.anchor.frame - frame) <= (annotation.anchor.geometry ? 0 : 1))
       ? [
           {
             id: annotation.id,
             x: annotation.anchor.x,
             y: annotation.anchor.y,
+            geometry: annotation.anchor.geometry,
             text: annotation.text,
             selected: selectedId === annotation.id,
             status: annotation.status,
@@ -695,20 +737,21 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 reserved={inReserve}
                 frame={frame}
                 fps={timeline.fps}
-                total={timeline.total}
+                total={playbackThrough}
                 playing={playing}
                 muted={muted}
                 rate={rate}
                 primary
-                annotate={annotate}
+                annotationMode={activeMarkMode}
+                annotationDescriptionId={annotationDescriptionId}
                 pins={showMarkers ? pins : []}
                 pending={
-                  draft && draft.assetKey === asset?.key ? draft.anchor : null
+                  draft && draft.assetKey === asset?.key && (asset?.type === "image" || draft.frame === frame) ? draft.anchor : null
                 }
                 onFrame={setFrame}
                 onPlaying={setPlaying}
                 onMetadata={mediaMetadata}
-                onPoint={(point, time) => beginDraft(point, time)}
+                onMark={beginDraft}
                 onPin={(id) => {
                   const annotation = annotations.find((item) => item.id === id);
                   if (annotation) jump(annotation);
@@ -741,7 +784,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   reserved={inReserve}
                   frame={frame}
                   fps={timeline.fps}
-                  total={timeline.total}
+                  total={playbackThrough}
                   playing={playing && comparison.type === "video"}
                   muted
                   rate={rate}
@@ -764,11 +807,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               type="button"
               aria-label={playing ? "暂停预览" : "播放预览"}
               disabled={inReserve || asset?.type !== "video"}
-              onClick={() => {
-                if (!hasFrame || frame >= timeline.total - 1)
-                  setFrame(asset?.start ?? 0);
-                setPlaying((value) => !value);
-              }}
+              onClick={togglePlayback}
             >
               {playing ? "Ⅱ 暂停" : "▶ 播放"}
             </button>
@@ -822,28 +861,23 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               </span>
             )}
             <div className="review-annotation-actions" role="group" aria-label="批注操作">
-              <button type="button" className="review-primary" disabled={!canWrite || !hasFrame || !timeline.total} aria-pressed={annotate}
-                onClick={() => { setAnnotate(value => !value); setPlaying(false); }}>点画面批注</button>
+              <ReviewAnnotationTools disabled={!canAnnotate} active={activeMarkMode} trigger={annotationTrigger} onSelect={selectAnnotationTool} />
               {onTool ? <button type="button" aria-haspopup="dialog"
                 onClick={() => void openViewerTool("sketch", sketchId || inReserve ? frame : Math.max(0, frame - (asset?.start ?? 0)),
                   { fps: timeline.fps, through: sketchId || inReserve ? editableThrough : 0, ...(sketchId ? {sketchId, frozen:frozenSketch} : inReserve ? {detachedDraftId:`review-${run.id}-extra`} : {}) })}>设计画布</button> : null}
-              <button type="button" disabled={!canWrite || !hasFrame || !timeline.total} onClick={() => beginDraft()}>当前帧批注</button>
             </div>
           </div>
           {inReserve ? <p className="review-instruction">当前是编辑预留区，原批次没有这帧。打开设计画布继续制作。
             {!sketchId ? " 已交付视频不能拆成可编辑元素；原视频仍保留在本批次。" : ""}
           </p> : null}
-          {preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={timeline.total} frame={frame} onSeek={seek} /> : null}
-          {annotate ? (
-            <p className="review-instruction">
-              点击画面要修改的位置。键盘可聚焦画面，用方向键移动十字，回车确认。
-            </p>
-          ) : null}
+          {preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
+          {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           <TimelineStrip
             timeline={timeline}
             batches={run.batches}
             frame={frame}
             onSeek={seek}
+            renderedThrough={renderedThrough}
             editableThrough={editableThrough}
             onExtend={onTool && canExtendEdit ? extendEdit : undefined}
             markers={showMarkers ? markers : []}
@@ -861,10 +895,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   (candidate) =>
                     candidate.batchId === id && candidate.type === asset?.type,
                 ) ?? assets.find((candidate) => candidate.batchId === id);
-              if (item) {
-                chooseAsset(item);
-                if (item.type === "video") seek(position);
-              }
+              if (item) chooseAsset(item, position);
             }}
           />
           <p className="review-current-address">
@@ -926,6 +957,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     {annotation.text}
                   </span>
                   <small>
+                    {annotation.anchor?.geometry ? `${shapeLabels[annotation.anchor.geometry.kind]} · ` : ""}
                     {annotation.anchor
                       ? timecode(annotation.anchor.frame, timeline.fps)
                       : annotation.address || "整单批注"}
@@ -1098,9 +1130,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   <p className="review-thread-body">{selected.prompt}</p>
                 </details>
               ) : null}
-              {!selected.anchor ? (
+              {!selected.anchor && selected.batch_id ? (
                 <p className="review-muted">
-                  这条历史批注没有画面位置标记，已按批次与地址定位。
+                  这条批注按批次和时刻定位。
                 </p>
               ) : null}
               <div className="review-response-links">
@@ -1345,9 +1377,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       {visible && asset?.type === "video" ? <section id={`review-references-${run.id}`} className="review-references" aria-label="参考对照" hidden={!referencesOpen}>
         {referencesOpen ? <>
           <MotionCompare key={`motion-${run.id}`} projectId={run.project_id} runId={run.id} asset={asset}
-            fps={timeline.fps} endFrame={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))} seek={seek}/>
+            fps={timeline.fps} endFrame={Math.min(sketchVideo ? renderedThrough : asset.end, mediaEnd ?? asset.end)} seek={seek}/>
           <MusicTimingReview key={`music-${run.id}`} runId={run.id} projectId={run.project_id}
-            fps={timeline.fps} start={asset.start} end={Math.min(asset.end,duration===undefined?asset.end:asset.start+Math.ceil(duration*timeline.fps))}
+            fps={timeline.fps} start={asset.start} end={Math.min(sketchVideo ? renderedThrough : asset.end, mediaEnd ?? asset.end)}
             seek={seek} playing={playing} pause={()=>setPlaying(false)}/>
           {audioSync?.asset_ref===asset.ref&&audioSync.fps===timeline.fps&&
             audioSync.media_start_frame===asset.start&&asset.start+audioSync.media_frames<=asset.end?

@@ -6,6 +6,8 @@ import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
 import { parseRunSteps, runWorkflow } from "../../../shared/execution";
+import { mediaFormat } from "../../../shared/media";
+import { probeMotionVideo } from "../motion-analysis";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
 import { asRecord, okResponse } from "./lib/parse";
@@ -21,21 +23,29 @@ export const revisionSourceSchema = z.object({
   message: z.string(),
 });
 
-async function originalFileStatus(ctx: Ctx, ref: string): Promise<"ready" | "missing_file" | "not_local"> {
+async function originalFile(ctx: Ctx, ref: string): Promise<{ status: "ready"; path: string } | { status: "missing_file" | "not_local" }> {
   const mounts = { deliverables: ctx.paths.deliverables, "viz3d-run": resolve(ctx.paths.library, "试跑证据"),
     guides: resolve(ctx.paths.library, "guides"), "design-systems": resolve(ctx.paths.library, "design-systems"),
     architecture: resolve(ctx.paths.root, "handover/architecture"), handover: resolve(ctx.paths.root, "handover"),
     research: resolve(ctx.paths.library, "研读笔记") };
   const [mount, ...parts] = ref.replace(/^\//, "").split("/");
-  if (!mount || !Object.hasOwn(mounts, mount) || !parts.length || parts.some(part => !part || part === "." || part === ".." || /[\\?#:%]/.test(part))) return "not_local";
+  if (!mount || !Object.hasOwn(mounts, mount) || !parts.length || parts.some(part => !part || part === "." || part === ".." || /[\\?#:%]/.test(part))) return { status: "not_local" };
   try {
     const root = await realpath(mounts[mount as keyof typeof mounts]);
     const path = await realpath(resolve(root, ...parts));
     const rel = relative(root, path);
-    if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return "not_local";
+    if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return { status: "not_local" };
     const file = await stat(path);
-    return file.isFile() && file.size > 0 ? "ready" : "missing_file";
-  } catch { return "missing_file"; }
+    return file.isFile() && file.size > 0 ? { status: "ready", path } : { status: "missing_file" };
+  } catch { return { status: "missing_file" }; }
+}
+
+export async function sketchVideoFrames(ctx: Ctx, batch: RunBatch, ref: string, fps: number) {
+  if ((!batch.full_timeline && batch.covers.length) || mediaFormat(ref)?.kind !== "video") return 0;
+  const file = await originalFile(ctx, ref);
+  if (file.status !== "ready") return 0;
+  const video = await probeMotionVideo(ctx.paths.root, file.path).catch(() => null);
+  return video ? Math.ceil(video.duration * fps) : 0;
 }
 
 export async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: z.infer<typeof annotationOutSchema>): Promise<z.infer<typeof revisionSourceSchema>> {
@@ -47,7 +57,7 @@ export async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: 
     : !!annotation.output_label && o.label === annotation.output_label);
   const output = outputs.length === 1 ? outputs[0] : null;
   if (!output) return { ...base, output: null, status: "missing_output", message: "原批次未提供唯一的批注产物，请明确指定" };
-  const status = await originalFileStatus(ctx, output.ref);
+  const { status } = await originalFile(ctx, output.ref);
   return { ...base, output, status, message: status === "ready" ? "" :
     status === "missing_file" ? "批注原件不在本机或为空，请恢复后再返工" : "批注原件不在可核验的本地交付路径，请提供原件" };
 }
@@ -313,7 +323,7 @@ export const batchActions = {
     async handler(ctx, args) {
       const run = await getRunRow(ctx, args.run_id);
       if (run.status !== "running" && run.status !== "claimed") throw new Error("可写执行单才可准备返工");
-      const snapshot = JSON.parse(run.taskPackJson) as { fps?: number; scenes?: { id: string; title?: string; dur: number }[] };
+      const snapshot = JSON.parse(run.taskPackJson) as { purpose?: string; fps?: number; scenes?: { id: string; title?: string; dur: number }[] };
       let end = 0;
       const scenes = (snapshot.scenes ?? []).map(scene => {
         const start = end;
@@ -326,21 +336,42 @@ export const batchActions = {
         .where(and(eq(schema.annotations.runId, args.run_id), inArray(schema.annotations.id, ids))).orderBy(asc(schema.annotations.id));
       if (rows.length !== ids.length || rows.some(row => row.status !== "open" && !annotationStaleHandled(row))) throw new Error("请选择本执行单仍待处理的批注");
       const annotations = rows.map(row => annotationOut(row));
+      const batches = parseRunBatches(run.batchesJson);
+      const source_outputs = await Promise.all(annotations.map(annotation => revisionSource(ctx, batches, annotation)));
+      const fps = snapshot.fps ?? 30;
+      const frozenEnd = end;
+      const measured = new Map<string, Promise<number>>();
+      const originalFrameCount = (index: number) => {
+        const source = source_outputs[index];
+        const batch = batches.find(item => item.id === source?.batch_id);
+        if (snapshot.purpose !== "sketch" || !batch || source?.status !== "ready" || !source.output)
+          return Promise.resolve(0);
+        const ref = source.output.ref;
+        const key = JSON.stringify([batch.id, ref]);
+        const frames = measured.get(key) ?? sketchVideoFrames(ctx, batch, ref, fps);
+        measured.set(key, frames);
+        return frames;
+      };
       const unmapped = [];
-      for (const annotation of annotations) {
+      for (const [index, annotation] of annotations.entries()) {
         const frame = annotation.anchor?.frame;
-        const scene = frame !== undefined ? scenes.find(item => frame >= item.start_frame && frame < item.end_frame)
+        let scene = frame !== undefined ? scenes.find(item => frame >= item.start_frame && frame < Math.min(item.end_frame, frozenEnd))
           : scenes.filter(item => annotation.address === item.id || annotation.address.startsWith(`${item.id}.`)).sort((a, b) => b.id.length - a.id.length)[0];
+        if (scenes.length === 1 && frame !== undefined && frame >= frozenEnd) {
+          const count = await originalFrameCount(index);
+          if (frame < count) {
+            scene = scenes[0]!;
+            scene.end_frame = end = Math.max(end, count);
+          }
+        }
         if (scene && scene.end_frame > scene.start_frame) scene.annotation_ids.push(annotation.id);
         else unmapped.push(annotation.id);
       }
-      const batches = parseRunBatches(run.batchesJson);
-      const source_outputs = await Promise.all(annotations.map(annotation => revisionSource(ctx, batches, annotation)));
       const first = source_outputs[0];
       const source = first?.status === "ready" && source_outputs.every(item =>
         item.status === "ready" && item.batch_id === first.batch_id && item.output?.ref === first.output?.ref)
         ? batches.find(batch => batch.id === first.batch_id) : null;
-      return { run_id: run.id, project_id: run.projectId, fps: snapshot.fps ?? 30, total_frames: end,
+      return { run_id: run.id, project_id: run.projectId, fps, total_frames: end,
         source_batch: source ? { ...source, outputs: [first!.output!] } : null, source_outputs, annotations,
         response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),
         scenes: scenes.filter(scene => scene.annotation_ids.length), unmapped_annotation_ids: unmapped };

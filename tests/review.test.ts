@@ -43,6 +43,7 @@ test("visual annotations keep coordinates, design references and version history
     y: 0.75,
     output_ref: "viz3d-run/trial/render-hero4.png",
     media_time: null,
+    geometry: { kind: "stroke", points: [{ x: 0.25, y: 0.75 }, { x: 0.48, y: 0.73 }] },
   };
   const { data } = await app.call("createAnnotation", {
     project_id: 2,

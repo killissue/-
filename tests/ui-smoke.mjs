@@ -526,7 +526,7 @@ try {
 
     const frameActions = review.getByRole("group", { name: "批注操作" });
     const openDesign = frameActions.getByRole("button", { name: "设计画布", exact: true });
-    assert.deepEqual(await frameActions.getByRole("button").allTextContents(), ["点画面批注", "设计画布", "当前帧批注"]);
+    assert.deepEqual(await frameActions.getByRole("button").allTextContents(), ["标注工具", "设计画布"]);
     assert.equal(await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).count(), 0);
     const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     const options = dialog.getByRole("button", { name: "方案与规则", exact: true });
@@ -560,6 +560,7 @@ try {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     const review = page.getByTestId(`review-workspace-${runId}`);
     const thread = review.getByTestId("review-thread");
+    await review.getByRole("button", { name: "标注工具", exact: true }).click();
     await review.getByRole("button", { name: "当前帧批注", exact: true }).click();
     const draft = review.locator(".review-draft");
     await draft.getByRole("textbox", { name: "批注内容" }).fill("对照资料的轮廓做修改");

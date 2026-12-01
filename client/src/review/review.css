@@ -340,6 +340,7 @@
 .review-workspace .review-hit-surface {
   position: absolute;
   inset: 0;
+  z-index: 4;
   inline-size: 100%;
   block-size: 100%;
   min-block-size: 0;
@@ -349,6 +350,12 @@
   background: transparent;
   cursor: crosshair;
   touch-action: manipulation;
+}
+.review-hit-surface[data-mode="stroke"],
+.review-hit-surface[data-mode="rectangle"] {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .review-workspace .review-hit-surface:hover:not(:disabled) {
   background: #c4e2d41c;
@@ -362,6 +369,61 @@
   color: #fbedd4;
   text-shadow: 0 0 5px #000;
   pointer-events: none;
+}
+.review-hit-surface:not([data-mode="point"]):not(:focus-visible) .review-crosshair { display: none; }
+.review-mark-outline {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  color: #a4f0d4;
+  filter: drop-shadow(0 1px 2px #0b1821);
+}
+.review-mark-outline :is(polyline, rect) {
+  stroke: currentColor;
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.review-mark-outline rect { fill: #74e2c32b; }
+.review-mark-arrow { fill: currentColor; }
+.review-mark-outline[data-state="resolved"] { opacity: .56; }
+.review-mark-outline[data-state="draft"] { color: #ffe4a7; }
+.review-mark-outline[data-state="draft"] rect { fill: #e9bb532b; }
+.review-mark-outline[data-state="selected"] :is(polyline, rect) { stroke-width: 3.5px; }
+
+.review-mark-menu {
+  position: fixed;
+  inline-size: min(18rem, calc(100vw - 20px));
+  box-sizing: border-box;
+  padding: 7px;
+  border: 1px solid var(--review-line);
+  border-radius: 9px;
+  background: var(--review-panel);
+  color: var(--review-text);
+  box-shadow: 0 12px 34px #0007;
+}
+.review-mark-menu:is(:popover-open, .is-fallback:not([hidden])) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.review-mark-menu button { text-align: start; }
+.review-mark-menu button[aria-pressed="true"] { color: var(--review-accent); border-color: var(--review-accent); }
+.review-mark-tools > button[data-active] { outline: 1px solid var(--review-accent); }
+.review-mark-menu.is-fallback { z-index: 30; inset: 0; block-size: fit-content; margin: auto; }
+@supports (position-area: block-start) {
+  .review-mark-menu[popover] {
+    inset: auto;
+    margin: 6px 0;
+    position-area: block-start span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+@media (pointer: coarse) {
+  .review-workspace .review-mark-menu button { min-block-size: 44px; }
 }
 .review-workspace .review-pin {
   position: absolute;

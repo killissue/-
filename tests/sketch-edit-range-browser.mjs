@@ -59,7 +59,7 @@ try {
   await review.getByRole("spinbutton",{name:`执行单${first.run_id}当前帧`}).fill("240");
   await review.getByText("编辑预留帧",{exact:true}).waitFor();
   await review.getByText("编辑预留空白帧",{exact:true}).waitFor();
-  assert.ok(await review.getByRole("button",{name:"当前帧批注",exact:true}).isDisabled());
+  assert.ok(await review.getByRole("button",{name:"标注工具",exact:true}).isDisabled());
   await screenshot("review-extended");
   await review.getByRole("button",{name:"设计画布",exact:true}).click();
 

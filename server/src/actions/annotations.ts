@@ -4,6 +4,7 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourceIdsSchema } from "../../../shared/annotation-resources";
 import * as schema from "../schema";
 import { resolveAnnotationResources } from "./design-library";
+import { sketchVideoFrames } from "./batches";
 import { audited, truncVal } from "./lib/audit";
 import { capabilityNameBySlug } from "./lib/capability";
 import { okResponse } from "./lib/parse";
@@ -37,7 +38,7 @@ export const annotationActions = {
 
   createAnnotation: defineAction({
     description:
-      "对执行单已交付的部分新建协同批注，可定位到批次、产物、时刻地址和画面位置。kind 为 problem 问题 / change 修改 / keep 保留，text 必填。可传 prompt、能力中心 skill_id 和设计资料库 design_resource_ids；保存前校验技能与资源。仅当执行单 claimed/running 时可新建，open 批注会拦住执行单完成。",
+      "对执行单已交付的部分新建协同批注，可定位到批次、产物、时刻地址和画面位置。画面锚点支持点、划线和矩形选区，坐标相对画面归一化为 0–1。kind 为 problem 问题 / change 修改 / keep 保留，text 必填。可传 prompt、能力中心 skill_id 和设计资料库 design_resource_ids；保存前校验技能与资源。仅当执行单 claimed/running 时可新建，open 批注会拦住执行单完成。",
     request: z.object({
       project_id: z.number().int().positive(),
       run_id: z.number().int().positive(),
@@ -92,9 +93,14 @@ export const annotationActions = {
             if (!batch || !batch.outputs.some((o) => o.ref === args.anchor?.output_ref && o.label === args.output_label.trim())) {
               throw new Error("画面批注必须指向所选批次中的真实产物（output_ref / output_label）");
             }
-            const snapshot = JSON.parse(row.taskPackJson) as { scenes?: { dur?: number }[] };
+            const snapshot = JSON.parse(row.taskPackJson) as { purpose?: string; fps?: number; scenes?: { dur?: number }[] };
             const total = (snapshot.scenes ?? []).reduce((sum, scene) => sum + Math.max(0, scene.dur ?? 0), 0);
-            if (args.anchor.frame >= total) throw new Error(`批注帧 ${args.anchor.frame} 超出任务包时间轴（${total} 帧）`);
+            if (args.anchor.frame >= total) {
+              const videoEnd = snapshot.purpose === "sketch"
+                ? await sketchVideoFrames(ctx, batch, args.anchor.output_ref, snapshot.fps ?? 30) : 0;
+              const end = Math.max(total, videoEnd);
+              if (args.anchor.frame >= end) throw new Error(`批注帧 ${args.anchor.frame} 超出审片范围（${end} 帧）`);
+            }
           }
           const db = ctx.db<typeof schema>();
           // 着重技能校验：skill_id 非空时必须是能力中心真实存在的 slug

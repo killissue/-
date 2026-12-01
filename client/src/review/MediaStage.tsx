@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { containedRect, mediaHref, type Asset } from "./model";
+import { AnnotationOutline, AnnotationSurface, type AnnotationMark, type AnnotationMode } from "./AnnotationSurface";
 
-export type Pin = {
+export type Pin = AnnotationMark & {
   id: number;
-  x: number;
-  y: number;
   text: string;
   selected: boolean;
   status: string;
@@ -20,12 +19,13 @@ export function MediaStage({
   muted,
   rate = 1,
   primary = false,
-  annotate = false,
+  annotationMode,
+  annotationDescriptionId,
   pins = [],
   pending,
   onFrame,
   onPlaying,
-  onPoint,
+  onMark,
   onPin,
   onMetadata,
 }: {
@@ -37,12 +37,13 @@ export function MediaStage({
   playing: boolean;
   muted: boolean;
   primary?: boolean;
-  annotate?: boolean;
+  annotationMode?: AnnotationMode | null;
+  annotationDescriptionId?: string;
   pins?: Pin[];
-  pending?: { x: number; y: number } | null;
+  pending?: AnnotationMark | null;
   onFrame: (frame: number) => void;
   onPlaying: (playing: boolean) => void;
-  onPoint?: (point: { x: number; y: number }, mediaTime: number | null) => void;
+  onMark?: (mark: AnnotationMark, mediaTime: number | null) => void;
   onPin?: (id: number) => void;
   onMetadata?: (key: string, duration: number) => void;
   rate?: number;
@@ -53,7 +54,6 @@ export function MediaStage({
   const [intrinsic, setIntrinsic] = useState({ width: 16, height: 9 });
   const [error, setError] = useState("");
   const [duration, setDuration] = useState(0);
-  const [crosshair, setCrosshair] = useState({ x: 0.5, y: 0.5 });
   const frameRef = useRef(frame);
   frameRef.current = frame;
   const playingRef = useRef(playing);
@@ -155,14 +155,14 @@ export function MediaStage({
     };
   }, [asset, fps, total, primary, onFrame]);
 
-  const commit = (point: { x: number; y: number }) => {
+  const commit = (mark: AnnotationMark) => {
     onPlaying(false);
-    onPoint?.(point, video.current ? video.current.currentTime : null);
+    onMark?.(mark, video.current ? video.current.currentTime : null);
   };
 
   return (
     <div
-      className={`review-stage ${annotate ? "is-annotating" : ""}`}
+      className={`review-stage ${annotationMode ? "is-annotating" : ""}`}
       ref={host}
       data-testid={primary ? "review-stage" : "comparison-stage"}
     >
@@ -247,59 +247,13 @@ export function MediaStage({
                 }
               />
             )}
-            {annotate ? (
-              <button
-                type="button"
-                className="review-hit-surface"
-                aria-label="在画面标记位置，方向键移动，回车确认"
-                onClick={(event) => {
-                  if (event.detail === 0) {
-                    commit(crosshair);
-                    return;
-                  }
-                  // Opening the inspector can scroll to the draft. Commit after
-                  // the click so the same tap cannot also select an existing note.
-                  const bounds = event.currentTarget.getBoundingClientRect();
-                  commit({
-                    x: Math.max(
-                      0,
-                      Math.min(1, (event.clientX - bounds.left) / bounds.width),
-                    ),
-                    y: Math.max(
-                      0,
-                      Math.min(1, (event.clientY - bounds.top) / bounds.height),
-                    ),
-                  });
-                }}
-                onKeyDown={(event) => {
-                  const directions: Record<string, [number, number]> = {
-                    ArrowLeft: [-1, 0],
-                    ArrowRight: [1, 0],
-                    ArrowUp: [0, -1],
-                    ArrowDown: [0, 1],
-                  };
-                  const direction = directions[event.key];
-                  if (!direction) return;
-                  event.preventDefault();
-                  const step = event.shiftKey ? 0.1 : 0.01;
-                  setCrosshair((point) => ({
-                    x: Math.max(0, Math.min(1, point.x + direction[0] * step)),
-                    y: Math.max(0, Math.min(1, point.y + direction[1] * step)),
-                  }));
-                }}
-              >
-                <span
-                  className="review-crosshair"
-                  aria-hidden="true"
-                  style={{
-                    left: `${crosshair.x * 100}%`,
-                    top: `${crosshair.y * 100}%`,
-                  }}
-                >
-                  ＋
-                </span>
-              </button>
+            {annotationMode ? (
+              <AnnotationSurface key={`${asset.key}:${frame}:${annotationMode}`} mode={annotationMode}
+                size={rect} descriptionId={annotationDescriptionId} onMark={commit} />
             ) : null}
+            {pins.map(pin => pin.geometry ? <AnnotationOutline key={pin.id} geometry={pin.geometry} size={rect}
+              state={pin.selected ? "selected" : pin.status === "resolved" ? "resolved" : "saved"} /> : null)}
+            {pending?.geometry ? <AnnotationOutline geometry={pending.geometry} size={rect} state="draft" /> : null}
             {pins.map((pin) => (
               <button
                 key={pin.id}
