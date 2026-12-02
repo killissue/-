@@ -27,6 +27,13 @@ export function useScriptTransitions({projectId,versionId,enabled,resources,plac
       if (!enabled || versionId === null) throw new Error("请先保存当前文案，再调整转场");
       return api.changeScriptTransition({project_id:projectId,version_id:versionId,operation});
     },
+    onError: error => {
+      if (error.message.includes("请刷新")) {
+        setTarget(null);
+        setArmed(null);
+        void refresh();
+      }
+    },
     onSuccess:async (_r, op) => {
       await refresh(); setArmed(null); setTarget(null); setNotice(op.kind==="place" ? "已保存到段间" : "已移除转场");
     },
@@ -45,7 +52,9 @@ export function useScriptTransitions({projectId,versionId,enabled,resources,plac
   });
   const update = (boundary:Boundary, resource_id:string) => {
     if (enabled && !place.isPending && resources.some(resource=>resource.id===resource_id)) {
-      setNotice(""); place.mutate({kind:"place",...boundary,resource_id});
+      const current = placements.find(item => item.boundary?.left_start === boundary.left_start && item.boundary.right_start === boundary.right_start);
+      setNotice("");
+      place.mutate({kind:"place",...boundary,resource_id,expected:current ? {id:current.id,revision:current.revision} : null});
     }
   };
   const remove = (placed:Placement) => place.mutate({kind:"remove",id:placed.id,expected_revision:placed.revision});

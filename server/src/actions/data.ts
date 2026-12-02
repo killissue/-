@@ -1,7 +1,7 @@
 import { customTransitionsSchema, transitionRegistryKey, transitionStatsKey, transitionStatsSchema } from "../../../shared/script-transitions";
 import { audioAnchorSchema } from "../../../shared/review-audio";
 // 由 server/src/actions.ts 原样迁出（拆分第 8 组，2026-11-22），逻辑未改。
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
@@ -21,10 +21,11 @@ import * as schema from "../schema";
 import { BACKUP_RECORD_KEYS, BACKUP_RECORD_TABLES, exportRecordTables } from "./lib/backup-tables";
 import { audited, getLogCap, LOG_CAP_MAX, LOG_CAP_MIN, logOp, pruneLogs } from "./lib/audit";
 import { parseInterfaces } from "./lib/capability";
+import { libraryFavoritesBackupSchema, libraryFavoritesKey, readLibraryFavorites } from "./library-favorites";
 import { colorSchemeOut } from "./lib/color";
 import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
 import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
-import { deletePickerStats, pickerStatsSchema, readPickerStats, restorePickerStats } from "./lib/picker-stats";
+import { deletePickerStats, pickerStatsSchema, restorePickerStats } from "./lib/picker-stats";
 import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
 import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
@@ -88,10 +89,14 @@ export const dataActions = {
       ]);
       // 以记录 JSON 存放的表按 lib/backup-tables.ts 的登记统一导出
       const recordTables = await exportRecordTables(db);
+      const favorites = await readLibraryFavorites(ctx);
+      const favoriteCapabilityIds = new Set(favorites.capability_ids);
       const data = {
         format: "creative-harness/export@1",
         exported_at: new Date().toISOString(),
-        pickerStats: readPickerStats(db),
+        pickerStats: favorites.picker_stats,
+        libraryFavorites: { resource_ids: favorites.resource_ids,
+          capability_slugs: caps.filter(cap => favoriteCapabilityIds.has(cap.id)).map(cap => cap.slug) },
         appPreferences: parsePreferences(preferenceRows[0]?.value),
         lciEvents: lciRows.map(row => JSON.parse(row.payloadJson)),
         designRevisions: designRows.map(row => ({ project_id: row.projectId, revision: row.revision, at: row.at, event: JSON.parse(row.eventJson), state: JSON.parse(row.stateJson) })),
@@ -859,16 +864,20 @@ export const dataActions = {
       const designRows = z.array(designBackupSchema).parse(data["designRevisions"] ?? []);
       for (let offset = 0; offset < designRows.length; offset += 20) stmts.push(db.insert(schema.designRevisions).values(designRows.slice(offset, offset + 20)
         .map(row => ({ projectId: row.project_id, revision: row.revision, at: row.at, eventJson: JSON.stringify(row.event), stateJson: JSON.stringify(row.state) }))));
-      if ("scriptTransitionResources" in data) {
-        const value = JSON.stringify(customTransitionsSchema.parse(data["scriptTransitionResources"]));
-        stmts.push(db.insert(schema.settings).values({key:transitionRegistryKey, value})
-          .onConflictDoUpdate({target:schema.settings.key,set:{value}}));
-      }
-      if ("scriptTransitionStats" in data) {
-        const value = JSON.stringify(transitionStatsSchema.parse(data["scriptTransitionStats"]));
-        stmts.push(db.insert(schema.settings).values({key:transitionStatsKey,value})
-          .onConflictDoUpdate({target:schema.settings.key,set:{value}}));
-      }
+      // 全量恢复不能携带目标库遗留的收藏或转场；旧备份缺字段表示没有可恢复的记录。
+      const favorites = libraryFavoritesBackupSchema.parse(data["libraryFavorites"] ?? { resource_ids: [], capability_slugs: [] });
+      const slugs = JSON.stringify([...new Set(favorites.capability_slugs)].filter(slug => importedCapSlugs.has(slug)));
+      const favoriteValue = sql`json_object(
+        'resource_ids', json(${JSON.stringify([...new Set(favorites.resource_ids)])}),
+        'capability_ids', json((select json_group_array(id) from capabilities where slug in (select value from json_each(${slugs}))))
+      )`;
+      const restoreSettings = [
+        { key: libraryFavoritesKey, value: favoriteValue },
+        { key: transitionRegistryKey, value: JSON.stringify(customTransitionsSchema.parse(data["scriptTransitionResources"] ?? [])) },
+        { key: transitionStatsKey, value: JSON.stringify(transitionStatsSchema.parse(data["scriptTransitionStats"] ?? [])) },
+      ];
+      for (const { key, value } of restoreSettings) stmts.push(db.insert(schema.settings).values({ key, value })
+        .onConflictDoUpdate({ target: schema.settings.key, set: { value } }));
       const pickerStats = pickerStatsSchema.parse(data["pickerStats"] ?? { guide: {}, palette: {} });
       const paletteIds = new Set(arr("colorSchemes").map(row => String(num(row, "id"))));
       for (const id of Object.keys(pickerStats.palette)) if (!paletteIds.has(id)) delete pickerStats.palette[id];

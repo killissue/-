@@ -20,7 +20,8 @@ test("selected guides and transitions freeze into packs; duplicate placements do
   const review=()=>app.call("getProjectTextReview",{project_id}).then(r=>r.data as State);
   const pack=()=>app.call("buildTaskPack",{project_id}).then(r=>JSON.parse((r.data as {json:string}).json));
   const v=(await review()).version.id;
-  const place=(resource_id:string,left_start=0,right_start=right)=>app.call("changeScriptTransition",{project_id,version_id:v,operation:{kind:"place",resource_id,left_start,right_start}});
+  const place=(resource_id:string,left_start=0,right_start=right,expected: {id:number;revision:number} | null = null) =>
+    app.call("changeScriptTransition",{project_id,version_id:v,operation:{kind:"place",resource_id,left_start,right_start,expected}});
   await expect(app.call("importScriptTransition",{resource:{...resource,category:"mask"}})).rejects.toThrow();
   await app.call("importScriptTransition",{resource});
   await expect(app.call("importScriptTransition",{resource})).rejects.toThrow("重复");
@@ -31,7 +32,9 @@ test("selected guides and transitions freeze into packs; duplicate placements do
   const frozen=()=>app.raw.query("SELECT task_pack_json FROM runs WHERE id=?").get(run);
   const before=frozen();
   await app.call("createTextReviewNote",{project_id,range:{version_id:v,start:0,end:3},references:{guide_ids:["characters/public-sign-figure"]}});
-  await place(resource.id); await place(resource.id);
+  await place(resource.id);
+  const savedPlacement=(await review()).transitions[0]!;
+  await place(resource.id,0,right,{id:savedPlacement.id,revision:savedPlacement.revision});
   let info=await review();
   expect(info.transitions).toHaveLength(1);
   expect(info.notes).toHaveLength(1);
@@ -56,4 +59,34 @@ test("selected guides and transitions freeze into packs; duplicate placements do
   await app.call("changeScriptTransition",{project_id,version_id:info.version.id,operation:{kind:"remove",id:info.transitions[0]!.id,expected_revision:info.transitions[0]!.revision}});
   expect((await review()).transitions).toHaveLength(0);
  } finally {close(app);close(copy);}
+});
+
+test("long paragraphs allow transitions, while stale edits cannot replace or recreate a changed slot", async () => {
+ const app=await fixture(), restored=await fixture();
+ try {
+  const left="甲".repeat(4501), right="乙".repeat(4502);
+  const project_id=((await app.call("createProject",{name:"长段落测试",goal:"",script:left+"\n\n"+right})).data as {id:number}).id;
+  const review=async()=>((await app.call("getProjectTextReview",{project_id})).data as State);
+  const version_id=(await review()).version.id;
+  const place=(resource_id:string,expected:{id:number;revision:number}|null)=>
+    app.call("changeScriptTransition",{project_id,version_id,operation:{kind:"place",left_start:0,right_start:left.length+2,resource_id,expected}});
+  await expect(app.call("createTextReviewNote",{project_id,range:{version_id,start:0,end:left.length},text:"长选段"})).rejects.toThrow("4000");
+  await place("dissolve",null);
+  const tag=({id,revision}:{id:number;revision:number})=>({id,revision});
+  const old=tag((await review()).transitions[0]!);
+  await expect(place("wipe",null)).rejects.toThrow("请刷新");
+  await place("wipe",old);
+  const current=tag((await review()).transitions[0]!);
+  await expect(place("fade-black",old)).rejects.toThrow("请刷新");
+  await app.call("changeScriptTransition",{project_id,version_id,operation:{kind:"remove",id:current.id,expected_revision:current.revision}});
+  await place("fade-black",null);
+  await expect(place("wipe",old)).rejects.toThrow("请刷新");
+  const info=await review();
+  expect(info.transitions[0]?.boundary).toEqual({left_start:0,right_start:left.length+2});
+  expect(info.transition_resources.find(r=>r.id==="wipe")?.uses).toBe(1);
+  const {json}=(await app.call("exportAll",{include_logs:false})).data as {json:string};
+  await restored.call("importAll",{json});
+  expect(((await restored.call("getProjectTextReview",{project_id})).data as State).transitions[0]?.boundary)
+    .toEqual(info.transitions[0]?.boundary);
+ } finally {close(app);close(restored);}
 });

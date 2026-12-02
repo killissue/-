@@ -72,18 +72,21 @@ function readCatalog(library: string, name: CatalogName): Catalog {
   return { data, compact: !raw.startsWith("{\n"), file };
 }
 
+export function availableDesignResources(library: string): Map<string, AnnotationDesignResource> {
+  const items = new Map<string, AnnotationDesignResource>();
+  if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return items;
+  for (const entry of readCatalog(library, "design-assets").data.resources) {
+    const title = entry["title"];
+    if (typeof title === "string" && title.trim()) items.set(entry.id, { id: entry.id, title: title.trim() });
+  }
+  return items;
+}
+
 export function resolveAnnotationResources(library: string, ids: string[], previous: AnnotationDesignResource[] = []): AnnotationDesignResource[] {
   const known = new Map(previous.map(item => [item.id, item]));
   const unique = [...new Set(ids)];
   if (unique.some(id => !known.has(id))) {
-    if (existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) {
-      for (const entry of readCatalog(library, "design-assets").data.resources) {
-        const title = entry["title"];
-        if (!known.has(entry.id) && typeof title === "string" && title.trim()) {
-          known.set(entry.id, { id: entry.id, title: title.trim() });
-        }
-      }
-    }
+    for (const [id, entry] of availableDesignResources(library)) if (!known.has(id)) known.set(id, entry);
   }
   return unique.map(id => {
     const entry = known.get(id);

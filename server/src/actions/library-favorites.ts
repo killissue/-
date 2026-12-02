@@ -7,7 +7,12 @@ import * as schema from "../schema";
 import { resolveAnnotationResources } from "./design-library";
 import { audited, BusinessError } from "./lib/audit";
 
-const key = "library_favorites";
+export const libraryFavoritesKey = "library_favorites";
+const key = libraryFavoritesKey;
+export const libraryFavoritesBackupSchema = z.object({
+  resource_ids: z.array(designResourceIdSchema),
+  capability_slugs: z.array(z.string().min(1)),
+});
 const capabilityId = z.number().int().positive();
 const favoritesSchema = z.object({
   resource_ids: z.array(designResourceIdSchema),

@@ -3,10 +3,10 @@ import { paragraphBoundary, transitionPickerResourceSchema, transitionResourceSc
 import { annotationDesignResourceIdsSchema, annotationDesignResourcesSchema } from "./annotation-resources";
 
 const id = z.number().int().positive();
-const textSelectionSchema = z.object({
-  start: z.number().int().nonnegative(),
-  end: z.number().int().positive(),
-}).refine(({start, end}) => end > start && end - start <= 4000, "请选择 1 至 4000 个字符");
+const offsets = { start: z.number().int().nonnegative(), end: z.number().int().positive() };
+const validOrder = ({ start, end }: { start: number; end: number }) => end > start;
+const textSelectionSchema = z.object(offsets)
+  .refine(range => validOrder(range) && range.end - range.start <= 4000, "请选择 1 至 4000 个字符");
 export const textRangeSchema = textSelectionSchema.safeExtend({ version_id: id });
 
 const skillSlug = z.string().trim().min(1).max(256);
@@ -29,12 +29,14 @@ export function hasTextReferences(references?: TextReferences) {
   return Boolean(references?.skills.length || references?.design_resources.length || references?.guides?.length);
 }
 
-const anchorSchema = textRangeSchema.safeExtend({
+const anchorSchema = z.object({
+  ...offsets,
+  version_id: id,
   version_no: id,
-  quote: z.string().min(1).max(4000),
+  quote: z.string().min(1),
   before: z.string().max(32),
   after: z.string().max(32),
-});
+}).refine(validOrder, "锚点结束位置须在开始位置之后");
 const body = z.string().trim().min(1).max(4000);
 const author = z.string().trim().min(1).max(80).default("用户");
 export const textNoteStateSchema = z.object({

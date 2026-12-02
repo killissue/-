@@ -114,10 +114,10 @@ export const textReviewActions = {
     },
   }),
   changeScriptTransition: defineAction({
-    description: "在已保存文案的相邻段落之间放置或替换转场；用双段锚点定位，不修改正文。也可以按 id 和修订移除转场。",
+    description: "在已保存文案的相邻段落之间放置或替换转场；expected 为 null 表示空位，否则须传读取时的转场 id 和 revision。用双段锚点定位，不修改正文。也可以按 id 和修订移除转场。",
     request: projectArg.extend({ version_id: id, operation: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("place"), left_start: z.number().int().nonnegative(),
-        right_start: id, resource_id: transitionIdSchema }),
+        right_start: id, resource_id: transitionIdSchema, expected: z.object({ id, revision: id }).nullable() }),
       z.object({ kind: z.literal("remove"), id, expected_revision: id }),
     ]) }),
     response: z.object({ id }),
@@ -141,9 +141,10 @@ export const textReviewActions = {
       if (!resource) throw new Error("该转场资源不存在");
       const seam = paragraphBoundary(script, op.left_start, op.right_start);
       if (!seam) throw new Error("请把转场放到两个相邻段落之间");
-      const makeAnchor = (part: typeof seam.left) => anchorFor(textRangeSchema.parse({
+      // 相邻性由段落边界验证；转场锚点不受人工文案选区的长度上限限制。
+      const makeAnchor = (part: typeof seam.left) => anchorFor({
         start: part.start, end: part.end, version_id: version.id,
-      }), version);
+      }, version);
       const left = makeAnchor(seam.left);
       const right = makeAnchor(seam.right);
       const existing = records.filter(record => {
@@ -151,6 +152,10 @@ export const textReviewActions = {
         return spot?.left_start === op.left_start && spot.right_start === op.right_start;
       });
       const previous = existing[0];
+      if (op.expected === null ? previous !== undefined : previous?.id !== op.expected.id || previous.state.revision !== op.expected.revision) {
+        throw new Error("转场已在另一个页面变更，请刷新后再操作");
+      }
+      if (previous?.state.transition?.resource.id === resource.id && existing.length === 1) return { id: previous.id };
       const next = textNoteStateSchema.parse({
         revision: (previous?.state.revision ?? 0) + 1, text: "", author: "用户", at: new Date().toISOString(),
         original: previous?.state.original ?? left, anchor: left, resolved: false, replies: [],

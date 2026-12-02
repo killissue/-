@@ -7,6 +7,7 @@ import { readDesignContracts } from "../../design-space";
 import { findDesignSystem } from "../../design-systems";
 import { findGuide } from "../../guides";
 import * as schema from "../../schema";
+import { availableDesignResources } from "../design-library";
 import { colorSchemeOut } from "./color";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { recipeRowHash } from "./hash";
@@ -168,6 +169,7 @@ export async function buildPackObject(
     const rows = await db.select().from(schema.textReviewNotes).where(eq(schema.textReviewNotes.projectId, projectId))
       .orderBy(desc(schema.textReviewNotes.id));
     const seen = new Set<number>();
+    let catalog: ReturnType<typeof availableDesignResources> | undefined;
     for (const row of rows) {
       const note = textNoteStateSchema.parse(JSON.parse(row.stateJson));
       if (note.transition) {
@@ -178,9 +180,16 @@ export async function buildPackObject(
         }
       } else if (note.references) {
         const target = locateTextAnchor(note.anchor, script, latest.id);
-        if (target.start !== null && target.end !== null) scriptLayout.references.push({
-          start: target.start, end: target.end, ...note.references,
-        });
+        if (target.start !== null && target.end !== null) {
+          const refs = note.references;
+          if (refs.design_resources.length) catalog ??= availableDesignResources(ctx.paths.library);
+          const design_resources = refs.design_resources.filter(resource => catalog?.has(resource.id));
+          const unavailable_design_resources = refs.design_resources.filter(resource => !catalog?.has(resource.id));
+          scriptLayout.references.push({
+            start: target.start, end: target.end, ...refs, design_resources,
+            ...(unavailable_design_resources.length ? { unavailable_design_resources } : {}),
+          });
+        }
       }
     }
   }

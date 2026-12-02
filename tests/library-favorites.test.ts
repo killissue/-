@@ -27,7 +27,7 @@ test("library favorites persist, follow capability edits and do not count as usa
     const call = async (name: string, args: unknown = {}) => (await app.call(name, args)).data;
     const favorites = () => call("getLibraryFavorites");
     const set = (kind: string, id: string | number, favorite = true) => call("setLibraryFavorite", { kind, id, favorite });
-    expect(await favorites()).toEqual({ resource_ids: [], capability_ids: [] });
+    expect(await favorites()).toEqual({ resource_ids: [], capability_ids: [], picker_stats: {guide:{},palette:{}} });
     const base = { status: "registered-manual", description: "", version: "1", repo_url: "", license: "", attribution: "", interfaces: [], inputs: "", outputs: "", checks: [], triggers: [], notes: "" };
     const common = await call("upsertCapability", { ...base, slug: "common", name: "常用", kind: "skill", triggers: ["匹配"] }) as { id: number };
     const skill = await call("upsertCapability", { ...base, slug: "preferred", name: "收藏 Skill", kind: "skill-pack" }) as { id: number };
@@ -37,7 +37,7 @@ test("library favorites persist, follow capability edits and do not count as usa
     await expect(set("resource", "not-in-catalog")).rejects.toThrow("不存在");
     await expect(set("capability", 999999)).rejects.toThrow("已移除");
     await Promise.all([set("resource", "cap-look"), set("capability", skill.id), set("resource", "cap-look")]);
-    expect(await favorites()).toEqual({ resource_ids: ["cap-look"], capability_ids: [skill.id] });
+    expect(await favorites()).toEqual({ resource_ids: ["cap-look"], capability_ids: [skill.id], picker_stats: {guide:{},palette:{}} });
 
     await call("upsertCapability", { ...base, id: skill.id, slug: "preferred-renamed", name: "收藏 Skill", kind: "skill-pack" });
     const catalogue = async (query = "") => (await call("listCapabilities", { query }) as { capabilities: { id: number }[] }).capabilities.map(row => row.id);
@@ -54,9 +54,9 @@ test("library favorites persist, follow capability edits and do not count as usa
     app.reader.raw.close();
     app.raw.close();
     app = await start();
-    expect(await favorites()).toEqual({ resource_ids: ["cap-look"], capability_ids: [skill.id] });
-    expect(await set("resource", "cap-look", false)).toEqual({ resource_ids: [], capability_ids: [skill.id] });
-    expect(await set("capability", skill.id, false)).toEqual({ resource_ids: [], capability_ids: [] });
+    expect(await favorites()).toEqual({ resource_ids: ["cap-look"], capability_ids: [skill.id], picker_stats: {guide:{},palette:{}} });
+    expect(await set("resource", "cap-look", false)).toEqual({ resource_ids: [], capability_ids: [skill.id], picker_stats: {guide:{},palette:{}} });
+    expect(await set("capability", skill.id, false)).toEqual({ resource_ids: [], capability_ids: [], picker_stats: {guide:{},palette:{}} });
     expect((await catalogue()).slice(0, 2)).toEqual([common.id, skill.id]);
   } finally {
     app.reader.raw.close();
