@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "梅火微光",
+  "colors": {
+    "background": "#2A0E16",
+    "shade": "#8F302B",
+    "subject": "#BB866C",
+    "accent": "#8CBBC4",
+    "text": "#D8D3DC"
+  },
+  "order": ["background", "shade", "subject", "accent", "text"],
+  "stops": [
+    { "at": 0, "role": "background" },
+    { "at": 25, "role": "shade" },
+    { "at": 50, "role": "subject" },
+    { "at": 75, "role": "accent" },
+    { "at": 100, "role": "text" }
+  ],
+  "preview": "pixel-dither"
+}

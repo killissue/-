@@ -59,3 +59,63 @@ test("retiring the old capability on startup or restore keeps existing palettes 
     expect(frozen(copy, run)).toBe(oldPack);
   } finally { close(app); close(copy); }
 });
+
+test("version 1 roles and gradient stops survive import, selection, task freezing, and backup", async () => {
+  const app = await createApplication(root, makeDir(), false);
+  const copy = await createApplication(root, makeDir(), false);
+  try {
+    const project = async (name: string) => ((await app.call("createProject", { name, goal: "", script: "" })).data as { id: number }).id;
+    const pid = await project("Palette layout");
+    const pid2 = await project("Other project");
+    const put = async (project_id: number, scheme: unknown) =>
+      ((await app.call("importColorScheme", { project_id, scheme })).data as { id: number }).id;
+    const palette = {
+      version: 1, name: "梅火微光",
+      colors: { background: "#2A0E16", accent: "#8CBBC4" },
+      order: ["accent", "background"],
+      stops: [{at: 0, role: "background"}, {at: 100, role: "accent"}],
+      preview: "pixel-dither",
+    };
+    const oldId = await put(pid, legacy);
+    const { id: run } = (await app.call("createRun", { project_id: pid })).data as { id: number };
+    const oldPack = frozen(app, run);
+    const nativeId = await put(pid, palette);
+    const foreignId = await put(pid2, palette);
+    expect((await pack(app, pid)).colorSchemes).toHaveLength(2);
+    await app.call("selectColorScheme", { project_id: pid, id: oldId });
+    expect((await pack(app, pid)).colorSchemes.map((x: { id: number }) => x.id)).toEqual([oldId]);
+    await expect(app.call("selectColorScheme", { project_id: pid, id: foreignId })).rejects.toThrow("不属于该项目");
+    expect((await pack(app, pid)).colorSchemes[0].id).toBe(oldId);
+    await app.call("selectColorScheme", { project_id: pid, id: nativeId });
+    const active = (await pack(app, pid)).colorSchemes;
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({ id: nativeId, selected: true, palette, seed: "#8CBBC4" });
+    expect(frozen(app, run)).toBe(oldPack);
+    const backup = (await app.call("exportAll", { include_logs: false })).data as { json: string };
+    await copy.call("importAll", { json: backup.json });
+    expect((await pack(copy, pid)).colorSchemes).toEqual(active);
+    expect(frozen(copy, run)).toBe(oldPack);
+    await app.call("selectColorScheme", { project_id: pid, id: null });
+    expect((await pack(app, pid)).colorSchemes).toHaveLength(2);
+    await app.call("selectColorScheme", { project_id: pid, id: nativeId });
+    await app.call("deleteColorScheme", { id: nativeId });
+    expect((await pack(app, pid)).colorSchemes[0].id).toBe(oldId);
+  } finally { close(app); close(copy); }
+});
+
+test("malformed version 1 palettes are rejected without creating a card", async () => {
+  const app = await createApplication(root, makeDir(), false);
+  try {
+    const { id } = (await app.call("createProject", { name: "Bad palettes", goal: "", script: "" })).data as { id: number };
+    const input = { version: 1, name: "test", colors: { bg: "#ABCDEF", fg: "#17151C" } };
+    const put = (override: object) => app.call("importColorScheme", { project_id:id, scheme_json: JSON.stringify({ ...input, ...override }) });
+    await expect(put({ version: 2 })).rejects.toThrow("version");
+    await expect(put({ order: ["bg", "bg"] })).rejects.toThrow("order");
+    await expect(put({ stops: [{at: 0, role: "fg"}, {at: 70, role: "bg"}, {at: 40, role: "fg"}, {at: 100, role: "bg"}] })).rejects.toThrow("严格递增");
+    await expect(put({ stops: [{at: 0, role: "bad"}, {at: 100, role: "bg"}] })).rejects.toThrow("未在 colors 中定义");
+    await expect(put({ stops: [{at: 20, role: "fg"}, {at: 100, role: "bg"}] })).rejects.toThrow("以 100 结束");
+    await expect(put({ preview: "pixel-dither" })).rejects.toThrow("需要 stops");
+    await expect(put({ colors: { fg: "#888" } })).rejects.toThrow("#RRGGBB");
+    expect((await list(app, id)).schemes).toHaveLength(0);
+  } finally { close(app); }
+});

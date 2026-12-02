@@ -1,7 +1,8 @@
 // 导演台 Creative Harness — 数据模型
 // projects / project_versions（只增不改）/ scenes / capabilities / reviews / lessons
 
-import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const ts = () =>
   integer("created_at", { mode: "timestamp_ms" })
@@ -412,10 +413,7 @@ export const annotationComments = sqliteTable("annotation_comments", {
   createdAt: ts(),
 });
 
-// 配色方案（项目自定义角色色板）：项目级记录，
-// seed 为 #RRGGBB 种子色，variant 为变体名（如 tonal-spot，可空），
-// light_json / dark_json 各为 {role: hex} 角色色值表（必须含 8 个核心角色，额外角色保留）。
-// 任务包有方案时以 design.colorSchemes [{id, seed, variant, light, dark}] 全部带入。
+// 新色板存为版本化角色表；老色板的 seed / variant / light / dark 原样保留。
 export const colorSchemes = sqliteTable("color_schemes", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   projectId: integer("project_id")
@@ -425,8 +423,10 @@ export const colorSchemes = sqliteTable("color_schemes", {
   variant: text("variant").notNull().default(""),
   lightJson: text("light_json").notNull().default("{}"),
   darkJson: text("dark_json").notNull().default("{}"),
+  paletteJson: text("palette_json").notNull().default(""),
+  isSelected: integer("is_selected", { mode: "boolean" }).notNull().default(false),
   createdAt: ts(),
-});
+}, table => [uniqueIndex("color_schemes_one_selected_per_project").on(table.projectId).where(sql`${table.isSelected} = 1`)]);
 
 export const lessons = sqliteTable("lessons", {
   id: integer("id").primaryKey({ autoIncrement: true }),

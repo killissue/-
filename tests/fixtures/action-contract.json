@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 173,
+  "count": 174,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -150,6 +150,7 @@
     "scaffoldScenesFromStructure",
     "searchLessons",
     "seedPresets",
+    "selectColorScheme",
     "setAnnotationStatus",
     "setAnnotationTags",
     "setLessonStatus",
@@ -223,7 +224,7 @@
       "response": "f6f43f124a18a7ea"
     },
     "buildTaskPack": {
-      "description": "6c18d3516381abdd",
+      "description": "0d3542bf5cd8d957",
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
     },
@@ -378,7 +379,7 @@
       "response": "c24163d1569a3b1e"
     },
     "exportAll": {
-      "description": "8b1b7b0ff462f8e3",
+      "description": "8fee2d97dba9dd91",
       "request": "26ee05403615d0f4",
       "response": "fa00fd8fbcbe488a"
     },
@@ -578,7 +579,7 @@
       "response": "8b28b9832db90dc6"
     },
     "importColorScheme": {
-      "description": "469d4ce3b331903b",
+      "description": "18a554dc93c65d03",
       "request": "25576d06d21b1af2",
       "response": "379048b431e7213c"
     },
@@ -623,9 +624,9 @@
       "response": "ea8e4a1c27958808"
     },
     "listColorSchemes": {
-      "description": "68e57aa3e3f56f28",
+      "description": "df9deb01a2bafaaa",
       "request": "2f136986a4647305",
-      "response": "70973841b1693c2a"
+      "response": "3ef7406edaaa58e6"
     },
     "listComparisons": {
       "description": "fc4c8711266131f9",
@@ -916,6 +917,11 @@
       "description": "6ef50d531dd31271",
       "request": "b5ceb7c3c697ea95",
       "response": "d860d7f6102bc793"
+    },
+    "selectColorScheme": {
+      "description": "d9d7ea8ddabc1484",
+      "request": "339dbd9fad7ce74f",
+      "response": "8b28b9832db90dc6"
     },
     "setAnnotationStatus": {
       "description": "d2cc8897bf50f8b7",

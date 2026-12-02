@@ -174,12 +174,14 @@ export async function buildPackObject(
     .from(schema.recipes3d)
     .where(eq(schema.recipes3d.projectId, projectId))
     .orderBy(asc(schema.recipes3d.id));
-  // 配色方案：项目有方案时全部带入任务包 design.colorSchemes（体积小，带全文角色表）；无则 design 不出现该段
-  const colorRows = await db
+  // 指定时只带选中项；未指定的旧项目沿用全部带入。
+  const allColorRows = await db
     .select()
     .from(schema.colorSchemes)
     .where(eq(schema.colorSchemes.projectId, projectId))
     .orderBy(asc(schema.colorSchemes.id));
+  const activeColor = allColorRows.find(row => row.isSelected);
+  const colorRows = activeColor ? [activeColor] : allColorRows;
   // 每条配方关联的时刻验证收据数（receiptCount）：按 recipeId 计数本项目的收据
   const allReceiptRows = await db
     .select()
@@ -229,6 +231,8 @@ export async function buildPackObject(
                 variant: o.variant,
                 light: o.light,
                 dark: o.dark,
+                ...(o.palette ? { palette: o.palette } : {}),
+                ...(o.selected ? { selected: true } : {}),
               };
             }),
           }

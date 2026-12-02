@@ -1,0 +1,39 @@
+.palette-toolbar,.palette-heading,.palette-bottom{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.palette-copy{color:var(--dim);margin:.24rem 0 0;font-size:.875rem;line-height:1.5}
+.palette-dialog{box-sizing:border-box;margin:auto;width:min(1000px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(16px,3vw,34px);overflow:auto;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:22px;box-shadow:0 18px 64px #0005}
+.palette-dialog::backdrop{background:#17121c60}
+.palette-heading{align-items:flex-start;padding-bottom:1.15rem;margin-bottom:.9rem;border-bottom:1px solid var(--border)}
+.palette-heading h2{font:700 clamp(24px,4vw,36px)/1.25 var(--font-display);margin:.25rem 0 .45rem}
+.palette-kicker{margin:0;color:var(--accent);font-size:.875rem;font-weight:700}
+.palette-close{border-radius:9px;background:var(--surface2);width:36px;font-size:22px;cursor:pointer}
+.palette-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:.8rem 0}
+.palette-card{position:relative;display:block;min-width:0;padding:7px;text-align:start;border:1px solid var(--border);border-radius:14px;cursor:pointer}
+.palette-card:hover{border-color:var(--accent)}
+.palette-card[data-selected=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.palette-card:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.palette-radio{position:absolute;inline-size:1px;block-size:1px;opacity:0}
+.palette-band{height:clamp(184px,33vh,320px);display:grid;grid-template-columns:clamp(61px,24%,85px) 1fr;border-radius:9px;overflow:hidden}
+.palette-band-left,.palette-band-preview{min-width:0;display:flex;flex-direction:column}
+.palette-band-preview{position:relative}
+.palette-plain,.palette-swatch,.palette-gradient{flex:1 1 0;min-height:0}
+.palette-swatch{padding:2px 5px;line-height:1.15;display:flex;align-items:center;overflow:hidden}
+.palette-swatch small{font:500 10px/1.25 var(--font-mono)}
+.palette-gradient[data-pixel=true]::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-conic-gradient(#f8e7cc45 0 25%,#0e0a204a 0 50%) 0 0/8px 8px,linear-gradient(to right,#0003 1px,transparent 1px) 0 0/4px 4px,linear-gradient(to bottom,#0003 1px,transparent 1px) 0 0/4px 4px;mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent)}
+.palette-vertical-name{position:absolute;inset:12px auto 12px 12px;max-width:calc(100% - 13px);padding:7px 5px;color:#fff8f1;background:#211722b0;border-radius:6px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:clamp(14px,2vw,22px);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.palette-card-footer{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:60px;padding:9px 5px 3px}
+.palette-card-footer>span:first-child{min-width:0}
+.palette-card-footer strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.palette-card-footer small{display:block;color:var(--dim);font-size:.75rem}
+.palette-picked{width:24px;height:24px;display:grid;place-items:center;flex:none;background:var(--accent);color:var(--surface);border-radius:50%}
+.palette-bottom,.palette-details,.palette-import{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border)}
+.palette-details summary{cursor:pointer}
+.palette-buttons,.palette-roles{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+.palette-roles{margin:.5rem 0 1rem}
+.palette-roles li{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .4rem;border:1px solid var(--border);border-radius:6px}
+.palette-import textarea{width:100%;font-family:var(--font-mono)}
+.palette-file{position:relative;padding:.45rem .7rem;border:1px solid var(--border);border-radius:8px;cursor:pointer}
+.palette-file:focus-within{outline:2px solid var(--accent)}
+.palette-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.palette-empty{margin:.75rem 0;padding:1.2rem;background:var(--surface2);border-radius:10px;color:var(--dim)}
+.palette-error{color:var(--danger);margin-top:.7rem;overflow-wrap:anywhere}
+@media(max-width:650px){.palette-grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(76%,240px);overflow-x:auto;scroll-snap-type:x mandatory;padding:3px 3px 9px}.palette-card{scroll-snap-align:start}.palette-dialog{border-radius:16px}.palette-band{height:230px}}

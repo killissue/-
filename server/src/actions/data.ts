@@ -4,6 +4,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
+import { normalizeProjectPalette } from "../../../shared/project-palette";
 import { parseBackup } from "../../../shared/backup-format";
 import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
@@ -30,7 +31,7 @@ import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLay
 export const dataActions = {
   exportAll: defineAction({
     description:
-      "导出全部数据（项目、版本、场景、能力、评价、经验、执行单 runs、协同批注 annotations、时刻验证收据、三维配方、配色方案 colorSchemes、对比）为一份 JSON；执行单带 id、任务包快照与分批交付 batches，批注带 id（批次 respondsTo 按 id 引用），评价带 run_id 与时刻解析快照，对比带 scene_ids 场景关联（导入保留场景 id），配色方案带 id 与明暗角色表，导入后状态与关联不丢。可选 include_logs（默认开）：备份同时带操作日志，导入时按时间合并追加、不覆盖既有日志。",
+      "导出全部数据（项目、版本、场景、能力、评价、经验、执行单 runs、协同批注 annotations、时刻验证收据、三维配方、配色方案 colorSchemes、对比）为一份 JSON；执行单带 id、任务包快照与分批交付 batches，批注带 id（批次 respondsTo 按 id 引用），评价带 run_id 与时刻解析快照，对比带 scene_ids 场景关联（导入保留场景 id），配色方案带 id、色板内容和指定状态，导入后状态与关联不丢。可选 include_logs（默认开）：备份同时带操作日志，导入时按时间合并追加、不覆盖既有日志。",
     request: z.object({ include_logs: z.boolean().default(true) }),
     response: z.object({ json: z.string() }),
     async handler(ctx, args) {
@@ -224,6 +225,8 @@ export const dataActions = {
             variant: o.variant,
             light: o.light,
             dark: o.dark,
+            ...(o.palette ? { palette: o.palette } : {}),
+            ...(o.selected ? { selected: true } : {}),
             created_at: o.created_at,
           };
         }),
@@ -531,7 +534,7 @@ export const dataActions = {
           }),
         );
       }
-      // 配色方案：保留原 id 与明暗角色表（light/dark 为对象时直接存，旧备份无此段时为空数组、跳过）
+      // 兼容旧备份，原样保留旧明暗角色表，恢复新版色板及其选取状态。
       for (const cs of arr("colorSchemes")) {
         const csId = num(cs, "id");
         const roleJson = (k: string): string => {
@@ -548,8 +551,10 @@ export const dataActions = {
             projectId: num(cs, "project_id"),
             seed: str(cs, "seed"),
             variant: str(cs, "variant"),
-            lightJson: roleJson("light"),
-            darkJson: roleJson("dark"),
+            lightJson: cs.palette === undefined ? roleJson("light") : "{}",
+            darkJson: cs.palette === undefined ? roleJson("dark") : "{}",
+            paletteJson: cs.palette === undefined ? "" : JSON.stringify(normalizeProjectPalette(cs.palette)),
+            isSelected: cs.selected === true,
           }),
         );
       }

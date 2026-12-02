@@ -1,5 +1,5 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 2 组，2026-11-22），逻辑未改。
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import * as schema from "../schema";
 import { audited } from "./lib/audit";
@@ -180,7 +180,7 @@ export const recipeActions = {
 
   listColorSchemes: defineAction({
     description:
-      "列出某项目的全部配色方案记录：每条含 id、seed（种子色 #RRGGBB）、variant（变体名，可空）、light / dark 两套角色色值表（{role: hex}，可以有一套为空）与创建时间，按 id 正序。",
+      "列出项目色板及选中状态，按 id 正序。新版色板含 palette，旧色板继续返回原有明暗角色表。",
     request: z.object({ project_id: z.number().int().positive() }),
     response: z.object({ schemes: z.array(colorSchemeOutSchema) }),
     async handler(ctx, args) {
@@ -195,7 +195,7 @@ export const recipeActions = {
   }),
 
   importColorScheme: defineAction({
-    description: "导入项目色板：{seed?, variant?, light?, dark?}，可经 scheme、scheme_json 或顶层字段传入。light 或 dark 至少有一个自定义颜色角色，所有色值为 #RRGGBB。可省略 seed，由色板自动选取预览色。",
+    description: "导入新版色板 {version:1,name,colors,order?,stops?,preview?}（scheme 或 scheme_json）。兼容旧版 seed/variant/light/dark，也可像以前一样使用旧版顶层字段。只保存，不自动选中。",
     request: colorSchemeImportRequest,
     response: z.object({
       id: z.number(),
@@ -215,7 +215,7 @@ export const recipeActions = {
         async () => {
           const input = resolveColorSchemeInput(args);
           const r = await insertColorScheme(ctx, args.project_id, input);
-          logDetail = `种子色 ${r.seed}${r.variant ? `、变体 ${r.variant}` : ""}，明 / 暗两套角色表已存入项目 #${args.project_id}`;
+          logDetail = `色板 #${r.id} 已存入项目 #${args.project_id}`;
           return r;
         },
         (r) => ({ targetId: r.id, targetLabel: r.seed, detail: logDetail }),
@@ -244,11 +244,37 @@ export const recipeActions = {
         async () => {
           const input = resolveColorSchemeInput(args);
           const r = await insertColorScheme(ctx, args.project_id, input);
-          logDetail = `种子色 ${r.seed}${r.variant ? `、变体 ${r.variant}` : ""}，明 / 暗两套角色表已存入项目 #${args.project_id}`;
+          logDetail = `色板 #${r.id} 已存入项目 #${args.project_id}`;
           return r;
         },
         (r) => ({ targetId: r.id, targetLabel: r.seed, detail: logDetail }),
       );
+    },
+  }),
+
+  selectColorScheme: defineAction({
+    description: "为项目指定一套色板；id 为 null 恢复未指定。只影响此后生成的任务包，不改历史执行单或工作台主题。",
+    request: z.object({ project_id: z.number().int().positive(), id: z.number().int().positive().nullable() }),
+    response: okResponse,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const table = schema.colorSchemes;
+      return audited(ctx, { module: "colorscheme", action: "选取项目色板", targetType: "project", targetId: args.project_id }, async () => {
+        const [project] = await db.select({ id: schema.projects.id }).from(schema.projects)
+          .where(eq(schema.projects.id, args.project_id)).limit(1);
+        if (!project) throw new Error("项目不存在");
+        const inProject = eq(table.projectId, args.project_id);
+        const id = args.id;
+        const target = id === null ? undefined : and(inProject, eq(table.id, id));
+        if (target) {
+          const [row] = await db.select({ id: table.id }).from(table).where(target).limit(1);
+          if (!row) throw new Error("色板不存在或不属于该项目");
+        }
+        const clear = db.update(table).set({ isSelected: false }).where(and(inProject, eq(table.isSelected, true)));
+        await db.batch(target ? [clear, db.update(table).set({ isSelected: true }).where(target)] : [clear]);
+        ctx.invalidateQueries();
+        return { ok: true as const };
+      }, () => ({ detail: args.id === null ? "已取消指定" : `项目色板 #${args.id}` }));
     },
   }),
 

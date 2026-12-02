@@ -1,6 +1,7 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 2 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
+import { normalizeProjectPalette, projectPaletteSchema } from "../../../../shared/project-palette";
 import * as schema from "../../schema";
 import { asRecord } from "./parse";
 
@@ -79,6 +80,8 @@ export const colorSchemeOutSchema = z.object({
   light: z.record(z.string(), z.string()),
   dark: z.record(z.string(), z.string()),
   created_at: z.string(),
+  palette: projectPaletteSchema.optional(),
+  selected: z.boolean(),
 });
 
 // 导入一份配色方案（校验 + 落库）：input 为已解析的对象（{seed?, variant?, light?, dark?}）。
@@ -88,7 +91,14 @@ export async function insertColorScheme(
   projectId: number,
   input: unknown,
 ): Promise<{ id: number; seed: string; variant: string }> {
-  const v = validateColorScheme(input);
+  const object = asRecord(input);
+  const native = object && ("version" in object || "colors" in object)
+    ? normalizeProjectPalette(object)
+    : undefined;
+  const first = native?.order?.[0];
+  const v = native && first !== undefined
+    ? { errors: [], seed: native.colors[first]!, variant: "", light: {}, dark: {} }
+    : validateColorScheme(input);
   if (v.errors.length > 0) {
     throw new Error(
       `配色方案校验未通过（${v.errors.length} 项）：${v.errors.join("；")}`,
@@ -109,6 +119,7 @@ export async function insertColorScheme(
       variant: v.variant,
       lightJson: JSON.stringify(v.light),
       darkJson: JSON.stringify(v.dark),
+      paletteJson: native ? JSON.stringify(native) : "",
     })
     .returning({ id: schema.colorSchemes.id });
   if (!row) throw new Error("importColorScheme: insert returned no rows");
@@ -163,13 +174,16 @@ export const colorSchemeImportRequest = z.object({
 });
 
 export function colorSchemeOut(row: typeof schema.colorSchemes.$inferSelect) {
+  const palette = row.paletteJson ? normalizeProjectPalette(JSON.parse(row.paletteJson)) : undefined;
   return {
     id: row.id,
     project_id: row.projectId,
     seed: row.seed,
     variant: row.variant,
-    light: parseRoleMap(row.lightJson),
+    light: palette?.colors ?? parseRoleMap(row.lightJson),
     dark: parseRoleMap(row.darkJson),
     created_at: row.createdAt.toISOString(),
+    selected: row.isSelected,
+    ...(palette ? { palette } : {}),
   };
 }

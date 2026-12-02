@@ -163,6 +163,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   listColorSchemes: { module: "colorscheme", action: "查询配色方案" },
   importColorScheme: { module: "colorscheme", action: "导入配色方案" },
   createColorScheme: { module: "colorscheme", action: "导入配色方案" },
+  selectColorScheme: { module: "colorscheme", action: "选取项目色板" },
   deleteColorScheme: { module: "colorscheme", action: "删除配色方案" },
   buildTaskPack: { module: "taskpack", action: "生成任务包" },
   createRun: { module: "run", action: "生成执行单" },

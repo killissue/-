@@ -40,6 +40,7 @@ node scripts/director.mjs resources --query "素材或工具"
 
 | 需要查找 | 文档 |
 | --- | --- |
+| 项目色板、选取与 JSON 导入 | [色板导入规范](docs/project-palette.md) · [完整示例](docs/examples/project-palette.json) |
 | 系统架构、数据流和源码位置 | [当前系统架构](docs/架构评估与优化.md) |
 | 接手续做、读取摘要和批注 | [执行单上下文接手](docs/context-handoff.md) |
 | 设计画布、候选和设计契约 | [连续设计空间](docs/连续设计空间.md) |

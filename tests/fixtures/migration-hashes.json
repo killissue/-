@@ -35,6 +35,7 @@
     "0032_scene_carry.sql": "c32fd62029353daa47a26996bbf22f494462f9fbdaa77a82272841001ee430de",
     "0033_project_film_type.sql": "357ac74d582e36273e31a96a808d8630c4cb83a9a1b1bd625a611252c145bf39",
     "0034_project_script_style.sql": "0e9b2836311cdcc57593a248aea74816140d6abd0408ce51242ddca2ce5b05cf",
-    "0035_annotation_design_resources.sql": "9281702bd39cb5e778706bd749a540298489a55ac14a499162718de6ed9164a5"
+    "0035_annotation_design_resources.sql": "9281702bd39cb5e778706bd749a540298489a55ac14a499162718de6ed9164a5",
+    "0036_project_palettes.sql": "77592c81a3df1157f59d2b1a7f07de3a0fca910ed77a60b72195a2d61043d437"
   }
 }
