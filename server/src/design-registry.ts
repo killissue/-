@@ -1,6 +1,7 @@
 // 设计系统注册表：扫描 library/design-systems/，合成上游索引（registry.json）与
 // core / 自建 / 派生设计系统（<id>/system.json）及其单元（unit.json）。
 // 第 1 期只读：不写文件、不改任何业务数据。单元内容哈希取 unit.json 原文，供任务包冻结与漂移比较使用。
+import { isRetiredDesignSystem } from "./retired-design-systems";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -54,7 +55,7 @@ function describeError(error: unknown): string {
 }
 
 export function loadVendoredIndex(libraryDir = DESIGN_LIBRARY_DIR): VendoredSystem[] {
-  return vendoredIndexSchema.parse(JSON.parse(readFileSync(resolve(libraryDir, "registry.json"), "utf8"))).systems;
+  return vendoredIndexSchema.parse(JSON.parse(readFileSync(resolve(libraryDir, "registry.json"), "utf8"))).systems.filter(entry => !isRetiredDesignSystem(entry.id));
 }
 
 // 内容哈希 = unit.json 原文 + 所引用文件的 SHA-256。io、样片和本地证据相对单元目录。
@@ -140,6 +141,7 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
   const projectRoot = resolve(libraryDir, "../..");
 
   for (const name of readdirSync(libraryDir).sort()) {
+    if (isRetiredDesignSystem(name)) continue;
     const dir = resolve(libraryDir, name);
     const file = resolve(dir, "system.json");
     if (!statSync(dir).isDirectory() || !existsSync(file)) continue;
@@ -177,7 +179,7 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
     }
     systems.push({
       id: manifest.id, name: manifest.name, origin: manifest.origin, version: manifest.version,
-      extends: manifest.extends, exclude: manifest.exclude, dir: name, manifest_hash: sha256(text),
+      extends: manifest.extends.filter(id => !isRetiredDesignSystem(id)), exclude: manifest.exclude, dir: name, manifest_hash: sha256(text),
       unit_ids: unitIds, display: manifest.display,
     });
   }

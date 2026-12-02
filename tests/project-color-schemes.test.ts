@@ -119,3 +119,21 @@ test("malformed version 1 palettes are rejected without creating a card", async 
     expect((await list(app, id)).schemes).toHaveLength(0);
   } finally { close(app); }
 });
+
+test("retired bundled OpenDesign placeholders stay gone after import without deleting user-wired tools", async () => {
+  const source = await createApplication(root, makeDir(), false);
+  const fresh = await createApplication(root, makeDir(), false);
+  try {
+    const entry = { name: "旧登记", description: "本地索引曾镜像 152 套", version: "59e4f2a", repo_url: "", license: "", attribution: "",
+      kind: "library", interfaces: [], inputs: "", outputs: "", checks: [], triggers: [], status: "wired", notes: "" };
+    await source.call("upsertCapability", { ...entry, slug: "open-design-design-systems" });
+    await source.call("upsertCapability", { ...entry, slug: "open-design", status: "registered-manual", notes: "V0.1 仅登记，执行由 Muse 在任务中手动完成。" });
+    let exported = (await source.call("exportAll", { include_logs: false })).data as { json: string };
+    await fresh.call("importAll", { json: exported.json });
+    expect((await capabilities(fresh)).filter(c => c.slug.startsWith("open-design"))).toEqual([]);
+    await source.call("upsertCapability", { ...entry, slug: "open-design", notes: "用户自行接通" });
+    exported = (await source.call("exportAll", { include_logs: false })).data as { json: string };
+    await fresh.call("importAll", { json: exported.json });
+    expect((await capabilities(fresh)).filter(c => c.slug.startsWith("open-design")).map(c => c.slug)).toEqual(["open-design"]);
+  } finally { close(source); close(fresh); }
+});

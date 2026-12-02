@@ -17,7 +17,7 @@ const GROUPS: { key: string; label: string; match: (system: Catalog) => boolean 
   { key: "core", label: "核心", match: system => system.origin === "core" },
   { key: "official", label: "官方", match: system => system.origin === "vendored" && system.badge === "official" },
   { key: "base", label: "底座", match: system => system.origin === "vendored" && system.badge === "base" },
-  { key: "vendored", label: "上游（OpenDesign）", match: system => system.origin === "vendored" && system.badge !== "official" && system.badge !== "base" },
+  { key: "vendored", label: "其他上游", match: system => system.origin === "vendored" && system.badge !== "official" && system.badge !== "base" },
 ];
 const PAGE = 100;
 

@@ -19,10 +19,12 @@
     "listAnnotations",
     "listCollections",
     "listColorSchemes",
+    "listDesignSystems",
     "listDesignUnits",
     "listGuides",
     "listRuns",
     "recommendGuides",
+    "seedPresets",
     "setLibraryFavorite"
   ]
 }

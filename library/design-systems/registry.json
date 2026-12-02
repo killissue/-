@@ -1,21 +1,10 @@
 {
   "schema": "director-design-system-index/v1",
   "note": [
-    "内置外部只读索引：官方 4 套与底座 2 套。核心、自建和派生系统由 system.json 载入。",
+    "内置外部只读索引：官方 3 套与底座 2 套。核心、自建和派生系统由 system.json 载入。",
     "已移除 OpenDesign 原样镜像；保留项的来源、许可和字段均未改动。"
   ],
   "systems": [
-    {
-      "id": "material-3",
-      "name": "Material Design 3 · Google 官方版",
-      "category": "Google 官方",
-      "color": "#6750A4",
-      "font": "Roboto",
-      "tokensFile": "design-tokens.json",
-      "source": "Material Design 3 官方（Google，Apache-2.0）",
-      "official": true,
-      "badge": "official"
-    },
     {
       "id": "carbon",
       "name": "IBM Carbon · 官方版",

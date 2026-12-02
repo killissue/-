@@ -57,20 +57,6 @@ const isProjectModule = (module: ModuleKey) => projectModules.some(key => key ==
 // 注册表行统一口径：名称 + 一句话 + 状态徽标 + 计数 + 进入入口；只给地图不给全文，
 // 细节按每组的 pointer 去对应模块取（渐进式披露）。
 //
-// 【单页试点 · Material Design 3（material-3）】
-// 本模块是全站唯一试用 M3 的页面：令牌取自工作区库内
-// design-systems/material-3/DESIGN.md 与 design-tokens.json 的基线浅色方案
-// （primary #6750A4 / primaryContainer #EADDFF / secondary #625B71 /
-// secondaryContainer #E8DEF8 / tertiary #7D5260 / tertiaryContainer #FFD8E4 /
-// error #B3261E / surface #FEF7FF / onSurface #1D1B20 /
-// onSurfaceVariant #49454F / surfaceVariant #E7E0EC / outline #79747E /
-// outlineVariant #CAC4D0；圆角 shape large 16 / extraLarge 28，本页卡片取 20；
-// 字阶 Headline 32/40 · Title Large 22/28 · Title Medium 16/24 ·
-// Body 16/24·14/20 · Label 12/16；间距 4dp 倍数，本页走 8/16/24 节奏）。
-// 字体 Roboto 优先、无则回退系统无衬线，不引外部字体文件。
-// 样式全部作用域在本组件内（M3_ 前缀令牌 + 内联样式），不改共享组件、
-// 不改 theme.css，其他模块保持现有深色工作台外观。数据/结构/跳转/计数仍来自 getIndex。
-
 export function App() {
   const [module, setModule] = useState<ModuleKey>(() => workspaceLocation(window.location.search, cachedPreferences().start_page).module);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(() => workspaceLocation(window.location.search).settings);

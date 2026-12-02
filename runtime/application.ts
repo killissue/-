@@ -78,7 +78,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   // 能力对账（把原执行环境的能力记录改成本机口径）只在导入数据后，或本机还没对账过时运行一次；
   // 对账过的数据目录留下 capabilities-reconciled.json，之后启动不再查询能力表。
   const reconciledMarker = resolve(dataDirectory, "capabilities-reconciled.json");
-  const RECONCILE_VERSION = 2;
+  const RECONCILE_VERSION = 3;
   function reconciledAlready(): boolean {
     try { return (JSON.parse(readFileSync(reconciledMarker, "utf8")) as { version?: number }).version === RECONCILE_VERSION; }
     catch { return false; }
@@ -92,16 +92,19 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   async function reconcileCapabilityRecords() {
     const current = (await execute("listCapabilities", {})).data as z.output<typeof Actions.listCapabilities.response>;
     const mark = "【Codex 本地部署】";
-    const retiredColorCapability = "material-color-utilities";
-    const pending = current.capabilities.filter(c => c.slug === retiredColorCapability
+    const retired = (c: typeof current.capabilities[number]) => c.slug === "material-color-utilities"
+      || (c.slug === "open-design-design-systems" && c.version === "59e4f2a" && c.description.includes("152 套"))
+      || (c.slug === "open-design" && c.version === "59e4f2a" && c.status === "registered-manual"
+        && c.notes.includes("V0.1 仅登记，执行由 Muse 在任务中手动完成"));
+    const pending = current.capabilities.filter(c => retired(c)
       || (["viz3d", "muse-file-distribution"].includes(c.slug) && !c.notes.includes(mark)));
     if (!pending.length) return;
     backup();
     const deliveryPath = resolve(root, "deliverables");
     if (!existsSync(deliveryPath)) mkdirSync(deliveryPath, { recursive: true });
     for (const capability of pending) {
-      if (capability.slug === retiredColorCapability) {
-        // Only the old tool registration is removed. Saved palettes and frozen packs are independent.
+      if (retired(capability)) {
+        // 只回收已退役的预置登记；不动用户自行接通的工具、项目色板或冻结任务包。
         await execute("deleteCapability", { id: capability.id });
       } else if (capability.slug === "muse-file-distribution") {
         await execute("upsertCapability", {

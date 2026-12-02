@@ -10,6 +10,7 @@ import {
 } from "../../../../shared/design-stack";
 import { systemManifestSchema } from "../../../../shared/design-unit";
 import { extendsChain, loadArchivedUnits, type RegistryUnit } from "../../design-registry";
+import { isRetiredDesignSystem, liveDesignSystemId } from "../../retired-design-systems";
 import * as schema from "../../schema";
 import { BusinessError } from "./audit";
 import { designSystemsDir, fromRegistry, loadDesignUnits, type UnitDetail } from "./design-unit-lookup";
@@ -27,11 +28,17 @@ const unitRef = (unit: UnitDetail) => ({
 
 export async function readProjectStack(ctx: Ctx, projectId: number): Promise<DesignStackRecord | null> {
   const [row] = await ctx.db<typeof schema>().select().from(schema.projectDesignStacks).where(eq(schema.projectDesignStacks.projectId, projectId)).limit(1);
-  return row ? designStackRecordSchema.parse(JSON.parse(row.recordJson)) : null;
+  if (!row) return null;
+  const record = designStackRecordSchema.parse(JSON.parse(row.recordJson));
+  const { stack } = record;
+  const keepPins = (pins: Record<string, string>) => Object.fromEntries(Object.entries(pins).filter(([, id]) => !isRetiredDesignSystem(id)));
+  return { ...record, stack: { ...stack, entries: stack.entries.filter(entry => !isRetiredDesignSystem(entry.system_id)),
+    pins: { ...stack.pins, units: keepPins(stack.pins.units), tokens: keepPins(stack.pins.tokens) } } };
 }
 
 // 没有保存过栈的项目：按旧的单选设计系统推出等价的栈（core + 该系统）。
 export function legacyStack(designSystemId: string): DesignStackInput {
+  designSystemId = liveDesignSystemId(designSystemId);
   return { ...EMPTY_STACK, entries: designSystemId ? [{ system_id: designSystemId, role: "full" }] : [] };
 }
 

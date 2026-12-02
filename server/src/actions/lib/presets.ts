@@ -77,30 +77,6 @@ export const VIZ3D_CAPABILITY: z.infer<typeof capabilityInput> = {
 };
 
 export const PRESET_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
-  {
-    slug: "open-design",
-    name: "OpenDesign",
-    description:
-      "本地优先的设计工作台：把技能、设计模板与设计系统（DESIGN.md）拼装成提示词，驱动本地已装的编程智能体 CLI 产出真实文件。",
-    version: "59e4f2a",
-    repo_url: "https://github.com/nexu-io/open-design",
-    license: "Apache-2.0",
-    attribution: "OpenDesign — nexu-io/open-design，Apache License 2.0",
-    kind: "skill-pack",
-    interfaces: [
-      { face: "skill", note: "SKILL.md 技能目录，宿主智能体按 description 触发" },
-      { face: "file", note: "DESIGN.md 设计系统契约（九节结构）+ tokens.css" },
-    ],
-    inputs: "创作简报、技能名、DESIGN.md 设计系统",
-    outputs: "项目目录中的真实 HTML/CSS 文件与预览",
-    checks: [
-      "DESIGN.md 九节契约由 TypeScript schema 机器校验",
-      "产物为项目目录里的规范文件，预览跟着文件走",
-    ],
-    triggers: ["设计", "原型", "DESIGN.md", "视觉设计", "deck"],
-    status: "registered-manual",
-    notes: "V0.1 仅登记，执行由 Muse 在任务中手动完成。",
-  },
   VIZ3D_CAPABILITY,
   {
     slug: "motion-harness",
@@ -129,38 +105,6 @@ export const PRESET_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
   },
   MWG_CAPABILITY,
 ];
-
-// 设计系统库能力记录：按 slug 幂等补入（能力表非空时 seedPresets 的批量预置不跑，故单独一条）
-export const DESIGN_SYSTEM_CAPABILITY: z.infer<typeof capabilityInput> = {
-  slug: "open-design-design-systems",
-  name: "OpenDesign 设计系统库",
-  description:
-    "OpenDesign 仓库内置的 152 套设计系统契约（DESIGN.md + token 文件），已搬入工作区 design-systems/ 目录。导演台内置只读索引（名称 / 类别 / 主色 / 主字体，可搜索），项目点选一套后，任务包按路径真实引用本地契约文件。",
-  version: "59e4f2a",
-  repo_url: "https://github.com/nexu-io/open-design",
-  license: "Apache-2.0",
-  attribution:
-    "OpenDesign 设计系统库 — nexu-io/open-design，Apache License 2.0；各包品牌名（如 Apple、Stripe）仅为风格来源标识，不代表品牌授权或背书，产出不得冒充该品牌本身。",
-  kind: "library",
-  interfaces: [
-    {
-      face: "file",
-      note: "工作区 design-systems/<id>/DESIGN.md + design-tokens.json 本地契约文件（2 套只有 tokens.css，按实存文件引用）；导演台内置 152 套只读索引供点选",
-    },
-  ],
-  inputs: "项目在选择器中的选择（designSystemId）",
-  outputs:
-    "任务包顶层 designSystem 引用 { id, name, source, designMd, tokens }，执行侧按路径读取 DESIGN.md 契约产出",
-  checks: [
-    "给项目选一套设计系统后导出任务包，检查 designSystem.id 与 designMd / tokens 路径正确",
-    "清空项目选择后导出任务包，designSystem 引用消失、恢复未选现状",
-    "索引搜索「AI」能筛出 AI & LLM 类的包（如 claude、openai）",
-  ],
-  triggers: ["设计系统", "DESIGN.md", "风格契约", "设计库"],
-  status: "wired",
-  notes:
-    "已接通：项目可选、任务包真实引用本地契约文件、执行侧按路径读取 DESIGN.md。索引为外部库快照（版本锚定 59e4f2a），在导演台内只读不可编辑；索引另含 Google 官方 Material Design 3 一套（独立来源口径，不属 OpenDesign）。",
-};
 
 // 创作链缺环补登记（声音 / 剪辑合成 / 发布分发）：三维体检「能力丰富」欠账补齐。
 // 三条均为已在本机任务中实证过的真实流程，如实标「仅登记」，不标已接通；与上同批按 slug 幂等补入。
@@ -243,7 +187,6 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
 ];
 
 export const EXTRA_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
-  DESIGN_SYSTEM_CAPABILITY,
   ...CHAIN_CAPABILITIES,
 ];
 

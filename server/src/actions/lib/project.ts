@@ -2,6 +2,7 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import type { TextReferences } from "../../../../shared/text-review";
+import { liveDesignSystemId } from "../../retired-design-systems";
 import { guideScope, GUIDES } from "../../guides";
 import * as schema from "../../schema";
 import { pruneLogs, truncVal } from "./audit";
@@ -20,7 +21,7 @@ export function projectOut(
     goal: row.goal,
     fps: row.fps,
     formats: parseFormats(row.formatsJson),
-    design_system_id: row.designSystemId,
+    design_system_id: liveDesignSystemId(row.designSystemId),
     film_type: row.filmType,
     ...(row.scriptStyle ? { script_style: row.scriptStyle } : {}),
     version_count: versionCount,

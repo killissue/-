@@ -8,10 +8,11 @@ import { unitManifestSchema } from "../shared/design-unit";
 
 const root = resolve(import.meta.dir, "..");
 
-test("the design system index read from registry.json keeps only the six official and foundation entries", () => {
+test("the design system index read from registry.json keeps only the five official and foundation entries", () => {
   const legacy = JSON.parse(readFileSync(resolve(import.meta.dir, "fixtures/design-systems-legacy.json"), "utf8"));
-  expect(DESIGN_SYSTEMS).toEqual(legacy.filter((system: { badge: string }) => system.badge === "official" || system.badge === "base"));
-  expect(DESIGN_SYSTEMS).toHaveLength(6);
+  expect(DESIGN_SYSTEMS).toEqual(legacy.filter((system: { id: string; badge: string }) => system.id !== "material-3" && (system.badge === "official" || system.badge === "base")));
+  expect(DESIGN_SYSTEMS).toHaveLength(5);
+  expect(findDesignSystem("material-3")).toBeUndefined();
   expect(findDesignSystem("stripe")).toBeUndefined();
   expect(findDesignSystem("core")).toBeUndefined();
 });
@@ -28,7 +29,7 @@ test("the bundled library scans cleanly, core holds the sample unit and every up
   }
   expect(registry.units.find(unit => unit.manifest.id === "algorithms/music-beats")).toMatchObject({ origin: "manifest", ref: "library/design-systems/core/units/algorithms/music-beats/unit.json" });
   for (const system of registry.systems.filter(item => item.origin === "vendored")) expect(system.extends).toEqual(["core"]);
-  expect(extendsChain(registry, "material-3")).toEqual(["core", "material-3"]);
+  expect(extendsChain(registry, "carbon")).toEqual(["core", "carbon"]);
   for (const unit of registry.units) expect(unit.content_hash).toMatch(/^[0-9a-f]{64}$/);
 });
 

@@ -4,6 +4,7 @@ import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/
 import {
   designStackInputSchema, designStackRecordSchema, reviewPendingSchema, selectedUnitSchema, stackResolutionSchema, type DesignStackInput,
 } from "../../../shared/design-stack";
+import { liveDesignSystemId } from "../retired-design-systems";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { legacyStack, readProjectStack, resolveDesignStack, stackCorpus } from "./lib/design-stack";
@@ -68,7 +69,7 @@ export const designStackActions = {
         if (args.stack === null) {
           if (record) await db.delete(schema.projectDesignStacks).where(eq(schema.projectDesignStacks.projectId, args.project_id));
           ctx.invalidateQueries();
-          return { version: 0, design_system_id: project.designSystemId, warnings: [], conflict_count: 0 };
+          return { version: 0, design_system_id: liveDesignSystemId(project.designSystemId), warnings: [], conflict_count: 0 };
         }
         const { resolution } = await resolveDesignStack(ctx, args.stack, corpus);
         const version = (record?.version ?? 0) + 1;
