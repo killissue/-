@@ -12,6 +12,7 @@ import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import "./plan/scene-cards.css";
 
 const startSkillNote = "本场景的 Skill 参考";
 function isStartSkill(mark: MarkForm) {
@@ -370,31 +371,37 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         <>
           <div id="plan-scenes" className="space-y-3">
             <h2 className="font-display text-lg font-bold">场景规划</h2>
-            {sceneList.map((s) => (
-              <div
-                key={s.id}
-                className="rounded-lg border p-4"
-                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-display text-lg font-bold">
-                    <span className="font-mono2 mr-2 text-sm" style={{ color: "var(--accent)" }}>
-                      {s.slug}
+            {sceneList.length > 0 && (
+              <p className="scene-card-hint">点场景卡查看规划，再从卡片里进入编辑。</p>
+            )}
+            <div className="scene-card-grid">
+            {sceneList.map((s, index) => (
+              <details key={s.id} className="plan-scene-card" name={`plan-scene-${activeId}`}>
+                <summary className="scene-card-summary">
+                  <span className="scene-card-meta">
+                    <span>场景 {String(index + 1).padStart(2, "0")}</span>
+                    <span>{s.dur_seconds !== null && s.dur_frames > 0 ? `${s.dur_seconds} 秒` : s.dur_frames > 0 ? `${s.dur_frames} 帧` : "时长待定"}</span>
+                  </span>
+                  <span className="scene-card-title">{s.title}</span>
+                  <span className="scene-card-intent">{s.intent.trim() || "还没有填写画面意图"}</span>
+                  <span className="scene-card-footer">
+                    <span>{s.layers.length} 层 · {s.marks.length} 个标记</span>
+                    <span className="scene-card-toggle" aria-hidden="true">
+                      <span className="scene-card-collapsed">展开</span><span className="scene-card-expanded">收起</span>
+                      <span className="scene-card-chevron" />
                     </span>
-                    {s.title}
-                    <span className="font-mono2 ml-3 text-xs font-normal" style={{ color: "var(--dim)" }}>
-                      {s.dur_frames > 0
-                        ? `dur ${s.dur_frames}f${s.dur_seconds !== null ? ` · ${s.dur_seconds}s` : ""}`
-                        : "dur 未设定"}
+                  </span>
+                </summary>
+                <div className="scene-card-body">
+                  <div className="scene-card-actions">
+                    <span className="scene-card-address">
+                      <code>{s.slug}</code>{s.dur_frames > 0 && ` · ${s.dur_frames} 帧`}
                     </span>
-                  </p>
-                  <div className="flex gap-2">
-                    <GhostButton onClick={event => startEdit(s, event.currentTarget)}>编辑</GhostButton>
-                    <GhostButton danger onClick={() => del.mutate(s.id)}>
-                      删除
-                    </GhostButton>
+                    <div className="flex flex-wrap gap-2">
+                      <GhostButton onClick={event => startEdit(s, event.currentTarget)}>编辑场景</GhostButton>
+                      <GhostButton danger onClick={() => del.mutate(s.id)}>删除</GhostButton>
+                    </div>
                   </div>
-                </div>
                 <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                   {SCENE_FIELDS.map((f) => (
                     <div key={f.key} className="flex gap-2">
@@ -550,8 +557,10 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     </ul>
                   </div>
                 ) : null}
-              </div>
+                </div>
+              </details>
             ))}
+            </div>
             {sceneList.length === 0 ? (
               <EmptyNote>这个项目还没有场景卡。点下方「＋ 新增场景」添加第一张。</EmptyNote>
             ) : null}
