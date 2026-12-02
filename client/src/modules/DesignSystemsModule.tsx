@@ -1,5 +1,7 @@
 // 设计系统管理界面（综合体第 5 期）：左边系统列表，中间系统信息与分层单元，右边单元详情、证据、版本。
 // 上游设计系统只读，可派生；core、自建、派生系统可编辑、吸纳单元；自建和派生可删除。
+import { resourceKinds } from "../../../shared/design-resources.mjs";
+import { designResourceKindSchema } from "../../../shared/design-resource-kind";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
@@ -56,11 +58,12 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
   const [name, setName] = useState("");
   const [version, setVersion] = useState("");
   const [parents, setParents] = useState("");
+  const resourceKind = kind.startsWith("resource:") ? designResourceKindSchema.parse(kind.slice(9)) : undefined;
   const units = useQuery({
     queryKey: ["design-units", system.id, kind, status, query, offset],
     queryFn: () => api.listDesignUnits({
       system_id: system.id, query, limit: PAGE, offset,
-      ...(kind ? { kind: kind as Parameters<typeof api.listDesignUnits>[0]["kind"] } : {}),
+      ...(resourceKind ? { resource_kind: resourceKind } : kind ? { kind: kind as Parameters<typeof api.listDesignUnits>[0]["kind"], resource_kind: null } : {}),
       ...(status ? { status: status as Parameters<typeof api.listDesignUnits>[0]["status"] } : {}),
     }),
   });
@@ -78,7 +81,12 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
   });
   const data = info.data;
   const grouped = new Map<string, NonNullable<typeof units.data>["units"]>();
-  for (const unit of units.data?.units ?? []) grouped.set(unit.kind, [...(grouped.get(unit.kind) ?? []), unit]);
+  for (const unit of units.data?.units ?? []) {
+    const group = unit.resource_kind ? `resource:${unit.resource_kind}` : unit.kind;
+    const items = grouped.get(group);
+    if (items) items.push(unit);
+    else grouped.set(group, [unit]);
+  }
   const total = units.data?.total ?? 0;
   return (
     <div className="grid gap-3">
@@ -120,7 +128,12 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
         <TextInput aria-label="搜索单元" placeholder="搜索单元（id、名称、标签、触发词）" value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} />
         <Select aria-label="单元类型" value={kind} onChange={event => { setKind(event.target.value); setOffset(0); }}>
           <option value="">全部类型</option>
-          {Object.entries(KIND_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <optgroup label="设计单元">
+            {Object.entries(KIND_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </optgroup>
+          <optgroup label="设计资源库">
+            {Object.entries(resourceKinds).map(([key, label]) => <option key={key} value={`resource:${key}`}>{label}</option>)}
+          </optgroup>
         </Select>
         <Select aria-label="单元状态" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}>
           <option value="">全部状态</option><option value="candidate">未验证</option><option value="verified">已验证</option><option value="deprecated">已废弃</option>
@@ -130,7 +143,7 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
       {units.isError ? <p role="alert" className="text-xs">{units.error.message}</p> : null}
       {units.isSuccess && !total ? <EmptyNote>{system.origin === "vendored" ? "上游设计系统只提供 Token 和 DESIGN.md，单元从继承的 core 获得。" : "还没有单元。"}</EmptyNote> : null}
       {[...grouped.entries()].map(([group, items]) => <section key={group} className="design-admin-section">
-        <h4>{KIND_LABEL[group] ?? group}（{items.length}）</h4>
+        <h4>{items[0]?.resource_kind ? resourceKinds[items[0].resource_kind] : (KIND_LABEL[group] ?? group)}（{items.length}）</h4>
         <ul className="design-admin-units">
           {items.map(unit => <li key={unit.id}>
             <button type="button" aria-current={unit.id === selectedUnit || undefined} onClick={() => onSelectUnit(unit.id)}>

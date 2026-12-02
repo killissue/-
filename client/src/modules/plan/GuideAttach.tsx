@@ -1,21 +1,28 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../../api";
-import { Badge, GhostButton, type Guide, type GuideRec, TextInput } from "../../app/shared";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { Badge, GhostButton, type Guide, type GuideRec, Select, TextInput } from "../../app/shared";
+import { FavoriteButton, useLibraryFavorites } from "../../library-favorites";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-const useGuideIndex = () => useQuery({
+export const useGuideIndex = () => useQuery({
   queryKey: ["guides"],
   queryFn: () => api.listGuides({ query: "" }),
 });
 
-function matchesGuide(guide: Guide, query: string) {
+export function matchesGuide(guide: Guide, query: string) {
   return [guide.id, guide.category, guide.title, guide.summary].join(" ").toLowerCase().includes(query);
+}
+
+export function GuideFavorite({ guide, stats }: { guide: Pick<Guide, "id" | "title">; stats: ReturnType<typeof useLibraryFavorites> }) {
+  return <FavoriteButton item={{ kind: "guide", id: guide.id }} title={guide.title}
+    active={stats.guides[guide.id]?.favorite === true} disabled={!stats.isSuccess} />;
 }
 
 function GuideDirectoryResults() {
   const [query, setQuery] = useState("");
   const list = useGuideIndex();
+  const favorites = useLibraryFavorites();
   const keyword = query.trim().toLowerCase();
   const matches = (list.data?.guides ?? []).filter(guide => matchesGuide(guide, keyword));
 
@@ -28,7 +35,7 @@ function GuideDirectoryResults() {
     {matches.length ? <ul className="mt-2 max-h-72 space-y-2 overflow-auto">
       {matches.slice(0, 12).map(guide => <li key={guide.id} className="text-sm">
         <a className="font-semibold underline" href={`/guides/${guide.id.split("/").map(encodeURIComponent).join("/")}.md`}
-          target="_blank" rel="noreferrer">{guide.title}</a> <Badge>{guide.category}</Badge>
+          target="_blank" rel="noreferrer">{guide.title}</a> <Badge>{guide.category}</Badge> <GuideFavorite guide={guide} stats={favorites} />
         <p style={{ color: "var(--dim)" }}>{guide.summary}</p>
       </li>)}
     </ul> : null}
@@ -72,37 +79,26 @@ export function GuideAttach({
   const total = list.data?.total ?? 0;
   const byId = new Map(all.map((g) => [g.id, g]));
   const [query, setQuery] = useState("");
-  const [recs, setRecs] = useState<GuideRec[]>([]);
-  const [recMsg, setRecMsg] = useState("");
-
-  const rec = useMutation({
-    mutationFn: async () =>
-      await api.recommendGuides({ text: sceneText, exclude_ids: guideIds }),
-    onSuccess: (r) => {
-      setRecs(r.recommendations);
-      setRecMsg(
-        r.recommendations.length === 0
-          ? "没有与本场景文本关键词重叠的指南，可用上方搜索手动挂载。"
-          : "",
-      );
-    },
-    onError: (e) => setRecMsg(`推荐失败：${String(e)}`),
+  const [recText, setRecText] = useState<string>();
+  const [scope, setScope] = useState<"project" | "web">("project");
+  const favorites = useLibraryFavorites();
+  const rec = useQuery({
+    queryKey: ["guide-recommendations", scope, recText, guideIds],
+    queryFn: () => api.recommendGuides({ text: recText ?? "", exclude_ids: guideIds, scope }),
+    enabled: recText !== undefined,
   });
+  const recs: GuideRec[] = rec.data?.recommendations ?? [];
+  const recMsg = rec.isError ? `推荐失败：${rec.error.message}` : rec.isSuccess && !recs.length
+    ? `没有匹配的${scope === "web" ? "网页实现指南" : "项目参考"}。可到上方搜索全部指南。` : "";
 
   const attach = (id: string) => {
     if (!guideIds.includes(id)) onChange([...guideIds, id]);
-    setRecs((rs) => rs.filter((r) => r.id !== id));
   };
   const detach = (id: string) => onChange(guideIds.filter((g) => g !== id));
 
   const q = query.trim().toLowerCase();
-  const results = q
-    ? all
-        .filter(
-          g => !guideIds.includes(g.id) && matchesGuide(g, q),
-        )
-        .slice(0, 12)
-    : [];
+  const results = all.filter(g => !guideIds.includes(g.id) &&
+    (q ? matchesGuide(g, q) : favorites.guides[g.id]?.favorite)).slice(0, 12);
 
   const guideRow = (g: Guide, extra?: ReactNode) => (
     <div
@@ -119,6 +115,7 @@ export function GuideAttach({
       >
         guides/{g.id}.md
       </span>
+      <GuideFavorite guide={g} stats={favorites} />
       {extra}
     </div>
   );
@@ -131,7 +128,7 @@ export function GuideAttach({
           className="ml-2 text-xs font-normal"
           style={{ color: "var(--dim)" }}
         >
-          指南和本地设计资料{total ? `（共 ${total} 条）` : ""}。挂载后随本场进入任务包。
+          可挂载的参考指南{total ? `（共 ${total} 条）` : ""}。挂载后随本场进入任务包。
         </span>
       </p>
 
@@ -172,7 +169,7 @@ export function GuideAttach({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {q ? (
+        {q || results.length ? (
           <div
             className="mt-1 max-h-64 overflow-auto rounded-md border"
             style={{ borderColor: "var(--border)" }}
@@ -201,17 +198,21 @@ export function GuideAttach({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Select aria-label="指南推荐范围" value={scope} onChange={event => { setScope(event.target.value === "web" ? "web" : "project"); setRecText(undefined); }}>
+          <option value="project">项目参考</option>
+          <option value="web">网页实现</option>
+        </Select>
         <GhostButton
           ariaLabel="按本场景推荐指南"
           onClick={() => {
-            if (!rec.isPending) rec.mutate();
+            if (recText !== sceneText) setRecText(sceneText);
+            else void rec.refetch();
           }}
         >
-          {rec.isPending ? "匹配中…" : "按本场景推荐"}
+          {rec.isFetching ? "匹配中…" : "按本场景推荐"}
         </GhostButton>
         <span className="text-xs" style={{ color: "var(--dim)" }}>
-          按关键词匹配推荐：拿本场景的意图、约束与图层内容，与指南标题 /
-          摘要做词重叠计分，取前 8 篇 — 是关键词匹配，不是语义理解
+          先按用途和关键词筛选，再按收藏、使用次数、匹配分排序，最多 8 篇。手动搜索仍查全部指南。
         </span>
       </div>
       {recMsg ? (

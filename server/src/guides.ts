@@ -11,6 +11,9 @@ export interface GuideEntry {
   summary: string;
 }
 
+// 本索引的本地条目与 Web 上游分开推荐；目录与手动搜索仍全量可读。
+export const guideScope = (id: string): "project" | "web" => id.startsWith("characters/") ? "project" : "web";
+
 export const GUIDES: GuideEntry[] = [
   {
     id: "characters/public-sign-figure",

@@ -8,12 +8,19 @@
     "createAnnotation",
     "getCollection",
     "getDesignSpace",
+    "getDesignUnit",
+    "getLibraryFavorites",
     "getReviewInbox",
     "getRunFocus",
     "getRunRevisionPlan",
     "getSketchRenderRequest",
     "listAnnotations",
     "listCollections",
-    "listRuns"
+    "listColorSchemes",
+    "listDesignUnits",
+    "listGuides",
+    "listRuns",
+    "recommendGuides",
+    "setLibraryFavorite"
   ]
 }

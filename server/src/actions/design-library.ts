@@ -1,3 +1,4 @@
+import { designResourceKindSchema } from "../../../shared/design-resource-kind";
 import { ne } from "drizzle-orm";
 // 设计资料库管理：新增、编辑、删除资料目录里的条目。
 // - 本地设计资料（library/guides/design-assets/catalog.json）：可新增、编辑、删除，可上传海报、源码包和附件；
@@ -26,11 +27,11 @@ type Role = "poster" | "archive" | "file";
 
 const catalogSchema = z.literal("design-assets");
 const idSchema = z.string().trim().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/, "标识只能使用小写字母、数字、点、下划线和连字符，以字母或数字开头，最长 80 个字符");
-const kindSchema = z.enum(["local", "editable", "reference", "recipe", "design", "character", "sound"]);
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const entryInputSchema = z.object({
-  kind: kindSchema,
+  kind: designResourceKindSchema,
   title: text(160),
   summary: text(2000),
   keywords: z.array(text(60)).max(40).default([]),

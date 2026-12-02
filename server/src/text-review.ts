@@ -5,6 +5,7 @@ import { hasTextReferences, locateTextAnchor, locateTransition, normalizeScript,
 import { customTransitionsSchema, paragraphBoundary, transitionIdSchema, transitionRegistryKey, transitionResources, transitionResourceSchema, transitionStatsKey, transitionStatsSchema } from "../../shared/script-transitions";
 import { scriptParagraphs } from "../../shared/script-paragraphs";
 import { diffScriptParagraphs } from "../../shared/script-paragraph-changes";
+import { recordPickerUse } from "./actions/lib/picker-stats";
 import { anchorFor, insertTextNote, resolveTextReferences } from "./actions/lib/text-notes";
 import { appliedScriptParagraphs, readDesignLatest } from "./design-space";
 import * as schema from "./schema";
@@ -205,6 +206,7 @@ export const textReviewActions = {
       const op = args.operation;
       let detail: string;
       let remove = false;
+      let newGuides: string[] = [];
       switch (op.kind) {
         case "reattach": {
           const version = latest(ctx, args.project_id);
@@ -223,6 +225,8 @@ export const textReviewActions = {
           break;
         case "set_references": {
           const refs = resolveTextReferences(ctx, op.references, state.references);
+          const old = new Set(state.references?.guides?.map(guide => guide.id));
+          newGuides = (refs.guides ?? []).map(guide => guide.id).filter(id => !old.has(id));
           if (hasTextReferences(refs)) {
             state.references = refs;
             detail = "更新选段关联";
@@ -238,6 +242,7 @@ export const textReviewActions = {
       db.transaction(tx => {
         if (remove) tx.delete(schema.textReviewNotes).where(filter).run();
         else tx.update(schema.textReviewNotes).set({ stateJson: JSON.stringify(state) }).where(filter).run();
+        recordPickerUse(tx, "guide", newGuides);
         tx.insert(schema.opLogs).values({ module: "annotation", action: "更新文字批注", targetType: "text_note", targetId: row.id,
           detail: `${detail} · 修订 ${state.revision}` }).run();
       });

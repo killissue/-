@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { paletteImportExample } from "../../../shared/project-palette";
+import { FavoriteButton, useLibraryFavorites } from "../library-favorites";
 import { api } from "../api";
 import { type ColorScheme, ColorSwatch, Field, GhostButton, PrimaryButton, TextArea, useInvalidate } from "../app/shared";
 import "./palette-picker.css";
@@ -67,6 +68,7 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useQuery({ queryKey: ["colorSchemes", projectId], queryFn: () => api.listColorSchemes({ project_id: projectId }) });
   const schemes = list.data?.schemes ?? [];
+  const favorites = useLibraryFavorites();
   const active = schemes.find(s => s.selected);
   const [draft, setDraft] = useState<number | null>(null);
   const current = schemes.find(s => s.id === draft);
@@ -122,8 +124,12 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
       </div>
       {list.isError && <p className="palette-error" role="alert">色板读取失败。<GhostButton onClick={() => void list.refetch()}>重试</GhostButton></p>}
       {list.isPending && <p className="palette-copy">正在读取色板…</p>}
-      {schemes.length > 0 && <div className="palette-grid" role="radiogroup" aria-label="项目色板列表">
-        {schemes.map(s => <PaletteCard key={s.id} scheme={s} checked={s.id === draft} pick={() => { setDraft(s.id); setConfirmDelete(false); setErr(""); }} />)}
+      {schemes.length > 0 && <div className="palette-grid" role="group" aria-label="项目色板列表">
+        {schemes.map(s => <div key={s.id} className="palette-card-entry">
+          <PaletteCard scheme={s} checked={s.id === draft} pick={() => { setDraft(s.id); setConfirmDelete(false); setErr(""); }} />
+          <FavoriteButton item={{ kind: "palette", id: s.id, project_id: projectId }} title={label(s)}
+            active={favorites.palettes[s.id]?.favorite === true} disabled={busy || !favorites.isSuccess} />
+        </div>)}
       </div>}
       {!schemes.length && list.isSuccess && !importOpen && <p className="palette-empty">还没有色板。可以导入 JSON，或从示例开始。</p>}
       {importOpen && <div className="palette-import">

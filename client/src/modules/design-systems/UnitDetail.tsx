@@ -1,5 +1,6 @@
 // 单元详情：说明、来源、检查项、关系、状态记录、来源追溯、证据与采用统计、历史版本；
 // 可编辑的 unit.json 单元还能改状态、标记生产就绪、修改、回退版本、删除。
+import { resourceKinds } from "../../../../shared/design-resources.mjs";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api";
@@ -206,7 +207,7 @@ export function UnitDetail({ systemId, id, systemEditable, onRemoved }: { system
     <div className="grid gap-3">
       <header>
         <h3 className="font-display text-lg font-bold">{unit.name}</h3>
-        <p className="text-xs" style={{ color: "var(--dim)" }}>{unit.id} · {KIND_LABEL[unit.kind] ?? unit.kind} · {unit.version} · {UNIT_ORIGIN_LABEL[unit.origin] ?? unit.origin} · {unit.system_id}</p>
+        <p className="text-xs" style={{ color: "var(--dim)" }}>{unit.id} · {unit.resource_kind ? resourceKinds[unit.resource_kind] : (KIND_LABEL[unit.kind] ?? unit.kind)} · {unit.version} · {UNIT_ORIGIN_LABEL[unit.origin] ?? unit.origin} · {unit.system_id}</p>
         <div className="mt-1 flex flex-wrap gap-1"><StatusBadge status={unit.status} ready={Boolean(ready)} />{unit.open_case_ids.length ? <Badge tone="danger">待复核 {unit.open_case_ids.length}</Badge> : null}</div>
       </header>
       {unit.description ? <p className="text-sm">{unit.description}</p> : null}

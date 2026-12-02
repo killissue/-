@@ -4,6 +4,7 @@ import { registeredSkillKind } from "../../../../shared/skill-kind";
 import { hasTextReferences, normalizeScript, textNoteStateSchema, type TextRange, type TextReferenceInput, type TextReferences } from "../../../../shared/text-review";
 import * as schema from "../../schema";
 import { findGuide } from "../../guides";
+import { recordPickerUse } from "./picker-stats";
 import { resolveAnnotationResources } from "../design-library";
 
 type ReviewVersion = Pick<typeof schema.projectVersions.$inferSelect, "id" | "versionNo" | "script">;
@@ -58,6 +59,7 @@ export function insertTextNote(db: Pick<LocalDatabase<typeof schema>, "insert">,
   const row = db.insert(schema.textReviewNotes).values({ projectId, stateJson: JSON.stringify(state) })
     .returning({ id: schema.textReviewNotes.id }).get();
   if (!row) throw new Error("文字批注写入失败");
+  recordPickerUse(db, "guide", references?.guides?.map(guide => guide.id) ?? []);
   db.insert(schema.opLogs).values({ module: "annotation", action: text.trim() ? "新建文字批注" : "关联文案选段",
     targetType: "text_note", targetId: row.id, detail: `项目 #${projectId} · 文案 v${version.versionNo}` }).run();
   return row;

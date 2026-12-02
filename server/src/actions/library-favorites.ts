@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { defineAction, type ActionsModule, type Ctx, z } from "../../../runtime/actions";
 import { designResourceIdSchema } from "../../../shared/annotation-resources";
+import { findGuide } from "../guides";
+import { pickerStatsSchema, readPickerStats, setPickerFavorite } from "./lib/picker-stats";
 import * as schema from "../schema";
 import { resolveAnnotationResources } from "./design-library";
 import { audited, BusinessError } from "./lib/audit";
@@ -10,34 +12,50 @@ const capabilityId = z.number().int().positive();
 const favoritesSchema = z.object({
   resource_ids: z.array(designResourceIdSchema),
   capability_ids: z.array(capabilityId),
+  picker_stats: pickerStatsSchema,
 });
 
 export async function readLibraryFavorites(ctx: Ctx) {
   const [row] = await ctx.db<typeof schema>().select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, key));
   try {
-    const result = favoritesSchema.safeParse(JSON.parse(row?.value ?? "null"));
-    if (result.success) return result.data;
+    const result = favoritesSchema.omit({ picker_stats: true }).safeParse(JSON.parse(row?.value ?? "null"));
+    if (result.success) return { ...result.data, picker_stats: readPickerStats(ctx.db<typeof schema>()) };
   } catch { /* 兼容缺失或无效的历史设置。 */ }
-  return { resource_ids: [] as string[], capability_ids: [] as number[] };
+  return { resource_ids: [] as string[], capability_ids: [] as number[], picker_stats: readPickerStats(ctx.db<typeof schema>()) };
 }
 
 export const libraryFavoriteActions = {
   getLibraryFavorites: defineAction({
-    description: "读取本机收藏的设计资料 ID 和能力登记 ID（含 Skill），与审片媒体收藏独立。只读。",
+    description: "读取设计资料和能力收藏，以及参考指南、项目色板的收藏与已确认使用次数。与审片媒体收藏独立，只读。",
     request: z.object({}), response: favoritesSchema,
     handler: readLibraryFavorites,
   }),
   setLibraryFavorite: defineAction({
-    description: "设置或取消一项设计资料或能力（含 Skill）的收藏。不调用资源，不改变使用记录。",
+    description: "设置或取消设计资料、能力（含 Skill）、参考指南或项目色板的收藏。不调用资源，不改变使用记录。",
     request: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("resource"), id: designResourceIdSchema, favorite: z.boolean() }),
       z.object({ kind: z.literal("capability"), id: capabilityId, favorite: z.boolean() }),
+      z.object({ kind: z.literal("guide"), id: z.string().min(1).max(240), favorite: z.boolean() }),
+      z.object({ kind: z.literal("palette"), id: capabilityId, project_id: capabilityId, favorite: z.boolean() }),
     ]),
     response: favoritesSchema,
     async handler(ctx, args) {
       return audited(ctx, { module: "library", action: args.favorite ? "收藏库条目" : "取消收藏库条目", targetType: args.kind, targetLabel: String(args.id) }, async () => {
         const db = ctx.db<typeof schema>();
-        const current = await readLibraryFavorites(ctx);
+        if (args.kind === "guide" || args.kind === "palette") {
+          db.transaction(tx => {
+            if (args.kind === "guide") {
+              if (!findGuide(args.id)) throw new BusinessError("参考指南不存在，请刷新列表。");
+            } else {
+              const row = tx.select().from(schema.colorSchemes).where(eq(schema.colorSchemes.id, args.id)).get();
+              if (row?.projectId !== args.project_id) throw new BusinessError("色板不存在或不属于该项目。");
+            }
+            setPickerFavorite(tx, args.kind, args.id, args.favorite);
+          });
+          ctx.invalidateQueries(["library-favorites", "guides", "guide-recommendations", "colorSchemes", "logs"]);
+          return readLibraryFavorites(ctx);
+        }
+        const { picker_stats: _, ...current } = await readLibraryFavorites(ctx);
         if (args.kind === "resource") {
           const ids = new Set(current.resource_ids);
           if (args.favorite) {
@@ -57,7 +75,7 @@ export const libraryFavoriteActions = {
         const value = JSON.stringify(current);
         await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
         ctx.invalidateQueries(["library-favorites", "capabilities", "step-capabilities", "logs"]);
-        return current;
+        return { ...current, picker_stats: readPickerStats(db) };
       });
     },
   }),

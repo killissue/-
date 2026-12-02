@@ -1,15 +1,17 @@
 // 设计系统综合体第 2 期：单元只读查询。来源与"待复核"警告的计算见 ./lib/design-unit-lookup。
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { designResourceKindSchema } from "../../../shared/design-resource-kind";
 import { unitKindSchema, unitStatusSchema } from "../../../shared/design-unit";
 import { filmTypeSchema } from "../../../shared/film-types";
 import { findDesignUnit, loadDesignUnits, unitDetailSchema, unitSummarySchema } from "./lib/design-unit-lookup";
 
 export const designUnitActions = {
   listDesignUnits: defineAction({
-    description: "检索设计系统里的单元（技能、工具、模板、算法、数据、指南、配方、经验、判断标准）。可按设计系统、类型、状态、关键词和是否待复核筛选，关键词须全部出现在 id、名称、描述、标签或触发词中。来源包括 unit.json、由指南和本地设计资料目录投影的单元，以及能力表（作为 core 的工具单元）。open_case_ids 列出引用该单元且未结案的审查池案件（待复核）。附带扫描发现的问题。只读。",
+    description: "检索设计系统里的单元（技能、工具、模板、算法、数据、指南、配方、经验、判断标准）。可按设计系统、单元类型、资源库原类型、状态、关键词和是否待复核筛选；resource_kind 为 null 时只查非设计资料单元，关键词须全部出现在 id、名称、描述、标签或触发词中。来源包括 unit.json、由指南和本地设计资料目录投影的单元，以及能力表（作为 core 的工具单元）。open_case_ids 列出引用该单元且未结案的审查池案件（待复核）。附带扫描发现的问题。只读。",
     request: z.object({
       system_id: z.string().trim().min(1).max(80).optional(),
       kind: unitKindSchema.optional(),
+      resource_kind: designResourceKindSchema.nullable().optional(),
       status: unitStatusSchema.optional(),
       query: z.string().trim().max(200).default(""),
       under_review: z.boolean().optional(),
@@ -25,6 +27,7 @@ export const designUnitActions = {
       const words = args.query.normalize("NFKC").toLowerCase().split(/\s+/u).filter(Boolean);
       const matched = units.filter(unit => {
         if (args.kind && unit.kind !== args.kind) return false;
+        if (args.resource_kind !== undefined && (unit.resource_kind ?? null) !== args.resource_kind) return false;
         if (args.status && unit.status !== args.status) return false;
         if (args.under_review !== undefined && (unit.open_case_ids.length > 0) !== args.under_review) return false;
         if (args.film_type && unit.film_types.length && !unit.film_types.includes(args.film_type)) return false;

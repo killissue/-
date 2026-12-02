@@ -24,6 +24,7 @@ import { parseInterfaces } from "./lib/capability";
 import { colorSchemeOut } from "./lib/color";
 import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
 import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
+import { deletePickerStats, pickerStatsSchema, readPickerStats, restorePickerStats } from "./lib/picker-stats";
 import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
 import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
@@ -90,6 +91,7 @@ export const dataActions = {
       const data = {
         format: "creative-harness/export@1",
         exported_at: new Date().toISOString(),
+        pickerStats: readPickerStats(db),
         appPreferences: parsePreferences(preferenceRows[0]?.value),
         lciEvents: lciRows.map(row => JSON.parse(row.payloadJson)),
         designRevisions: designRows.map(row => ({ project_id: row.projectId, revision: row.revision, at: row.at, event: JSON.parse(row.eventJson), state: JSON.parse(row.stateJson) })),
@@ -867,6 +869,10 @@ export const dataActions = {
         stmts.push(db.insert(schema.settings).values({key:transitionStatsKey,value})
           .onConflictDoUpdate({target:schema.settings.key,set:{value}}));
       }
+      const pickerStats = pickerStatsSchema.parse(data["pickerStats"] ?? { guide: {}, palette: {} });
+      const paletteIds = new Set(arr("colorSchemes").map(row => String(num(row, "id"))));
+      for (const id of Object.keys(pickerStats.palette)) if (!paletteIds.has(id)) delete pickerStats.palette[id];
+      stmts.push(deletePickerStats(db), ...restorePickerStats(db, pickerStats));
       const textNotes = z.array(textNoteBackupSchema).parse(data["textNotes"] ?? []);
       for (let offset = 0; offset < textNotes.length; offset += 50) stmts.push(db.insert(schema.textReviewNotes).values(textNotes.slice(offset, offset + 50)
         .map(note => ({id:note.id, projectId:note.project_id, stateJson:JSON.stringify(note.state)}))));

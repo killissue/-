@@ -5,6 +5,7 @@ import * as schema from "../schema";
 import { audited } from "./lib/audit";
 import { colorSchemeImportRequest, colorSchemeOut, colorSchemeOutSchema, insertColorScheme, resolveColorSchemeInput } from "./lib/color";
 import { recipeContentHash, recipeDiffSummary, recipeTableDiff } from "./lib/hash";
+import { deletePaletteStats, rankPickerItems, readPickerStats, recordPickerUse } from "./lib/picker-stats";
 import { okResponse } from "./lib/parse";
 import { parseRecipeJson, recipe3dCountsSchema, recipe3dOut, recipe3dOutSchema, validateRecipe3d } from "./lib/recipe3d";
 
@@ -180,7 +181,7 @@ export const recipeActions = {
 
   listColorSchemes: defineAction({
     description:
-      "列出项目色板及选中状态，按 id 正序。新版色板含 palette，旧色板继续返回原有明暗角色表。",
+      "列出本项目色板及选中状态，收藏优先、同组按使用次数降序，同分按 id 正序。新版色板含 palette，旧色板继续返回原有明暗角色表。",
     request: z.object({ project_id: z.number().int().positive() }),
     response: z.object({ schemes: z.array(colorSchemeOutSchema) }),
     async handler(ctx, args) {
@@ -190,7 +191,7 @@ export const recipeActions = {
         .from(schema.colorSchemes)
         .where(eq(schema.colorSchemes.projectId, args.project_id))
         .orderBy(asc(schema.colorSchemes.id));
-      return { schemes: rows.map(colorSchemeOut) };
+      return { schemes: rankPickerItems(rows.map(colorSchemeOut), readPickerStats(db).palette) };
     },
   }),
 
@@ -266,12 +267,18 @@ export const recipeActions = {
         const inProject = eq(table.projectId, args.project_id);
         const id = args.id;
         const target = id === null ? undefined : and(inProject, eq(table.id, id));
-        if (target) {
-          const [row] = await db.select({ id: table.id }).from(table).where(target).limit(1);
-          if (!row) throw new Error("色板不存在或不属于该项目");
-        }
-        const clear = db.update(table).set({ isSelected: false }).where(and(inProject, eq(table.isSelected, true)));
-        await db.batch(target ? [clear, db.update(table).set({ isSelected: true }).where(target)] : [clear]);
+        db.transaction(tx => {
+          if (target) {
+            const row = tx.select({ selected: table.isSelected }).from(table).where(target).get();
+            if (!row) throw new Error("色板不存在或不属于该项目");
+            if (row.selected) return;
+          }
+          tx.update(table).set({ isSelected: false }).where(and(inProject, eq(table.isSelected, true))).run();
+          if (target && id !== null) {
+            tx.update(table).set({ isSelected: true }).where(target).run();
+            recordPickerUse(tx, "palette", [id]);
+          }
+        });
         ctx.invalidateQueries();
         return { ok: true as const };
       }, () => ({ detail: args.id === null ? "已取消指定" : `项目色板 #${args.id}` }));
@@ -300,9 +307,8 @@ export const recipeActions = {
             .where(eq(schema.colorSchemes.id, args.id))
             .limit(1);
           label = old?.seed ?? "";
-          await db
-            .delete(schema.colorSchemes)
-            .where(eq(schema.colorSchemes.id, args.id));
+          await db.batch([deletePaletteStats(db, [args.id]),
+            db.delete(schema.colorSchemes).where(eq(schema.colorSchemes.id, args.id))]);
           ctx.invalidateQueries();
           return { ok: true };
         },

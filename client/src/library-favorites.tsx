@@ -11,6 +11,8 @@ export function useLibraryFavorites(enabled = true) {
     ...query,
     resources: new Set(query.data?.resource_ids),
     capabilities: new Set(query.data?.capability_ids),
+    guides: query.data?.picker_stats?.guide ?? {},
+    palettes: query.data?.picker_stats?.palette ?? {},
   };
 }
 
@@ -30,7 +32,10 @@ export function useRankedCapabilities<T extends { id: number; slug: string }>(it
 }
 
 type Request = ApiRequest<typeof api, "setLibraryFavorite">;
-type FavoriteItem = { kind: "resource"; id: string } | { kind: "capability"; id: number };
+type FavoriteItem = Omit<Extract<Request, { kind: "resource" }>, "favorite">
+  | Omit<Extract<Request, { kind: "capability" }>, "favorite">
+  | Omit<Extract<Request, { kind: "guide" }>, "favorite">
+  | Omit<Extract<Request, { kind: "palette" }>, "favorite">;
 
 export function FavoriteButton({ item, title, active, disabled }: { item: FavoriteItem; title: string; active: boolean; disabled: boolean }) {
   const mutation = useMutation({

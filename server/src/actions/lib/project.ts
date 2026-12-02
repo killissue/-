@@ -2,10 +2,11 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import type { TextReferences } from "../../../../shared/text-review";
-import { GUIDES } from "../../guides";
+import { guideScope, GUIDES } from "../../guides";
 import * as schema from "../../schema";
 import { pruneLogs, truncVal } from "./audit";
 import { parseFormats } from "./parse";
+import { rankPickerItems, type PickerStats } from "./picker-stats";
 import { insertTextNote } from "./text-notes";
 
 export function projectOut(
@@ -93,11 +94,13 @@ export function tokenizeForMatch(text: string): string[] {
 export function recommendGuideList(
   sceneText: string,
   excludeIds: string[],
+  stats: PickerStats["guide"] = {},
+  scope: ReturnType<typeof guideScope> = "project",
 ): { id: string; category: string; title: string; summary: string; score: number; matched: string[] }[] {
   const tokens = tokenizeForMatch(sceneText);
   if (tokens.length === 0) return [];
   const exclude = new Set(excludeIds);
-  const scored = GUIDES.filter((g) => !exclude.has(g.id)).map((g) => {
+  const scored = GUIDES.filter((g) => guideScope(g.id) === scope && !exclude.has(g.id)).map((g) => {
     const titleToks = new Set(tokenizeForMatch(g.title));
     const catToks = new Set(tokenizeForMatch(g.category));
     const idToks = new Set(tokenizeForMatch(g.id.replace(/[/-]/g, " ")));
@@ -117,9 +120,8 @@ export function recommendGuideList(
     }
     return { ...g, score, matched };
   });
-  return scored
-    .filter((g) => g.score > 0)
-    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+  return rankPickerItems(scored.filter((g) => g.score > 0)
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)), stats)
     .slice(0, 8)
     .map((g) => ({
       id: g.id,

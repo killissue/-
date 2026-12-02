@@ -37,3 +37,8 @@
 .palette-empty{margin:.75rem 0;padding:1.2rem;background:var(--surface2);border-radius:10px;color:var(--dim)}
 .palette-error{color:var(--danger);margin-top:.7rem;overflow-wrap:anywhere}
 @media(max-width:650px){.palette-grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(76%,240px);overflow-x:auto;scroll-snap-type:x mandatory;padding:3px 3px 9px}.palette-card{scroll-snap-align:start}.palette-dialog{border-radius:16px}.palette-band{height:230px}}
+
+.palette-card-entry { position: relative; min-width: 0; }
+.palette-card-entry > .palette-card { height: 100%; }
+.palette-card-entry .palette-card-footer { padding-right: 3rem; }
+.palette-card-entry > .library-favorite-control { position: absolute; right: .5rem; bottom: .5rem; z-index: 1; }

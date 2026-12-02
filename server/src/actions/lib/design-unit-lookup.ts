@@ -9,6 +9,7 @@ import {
   unitParameterDetailFields, unitParameterSchema, unitReferenceSchema, unitRelationsSchema, unitSemanticSchema, unitStatusSchema,
   type UnitManifest,
 } from "../../../../shared/design-unit";
+import { designResourceKindSchema } from "../../../../shared/design-resource-kind";
 import { reviewCaseRecordSchema } from "../../../../shared/review-case";
 import { getDesignRegistry, loadArchivedUnits, type DesignRegistry, type RegistryUnit } from "../../design-registry";
 import { resolve } from "node:path";
@@ -31,6 +32,7 @@ const parameterViewSchema = unitParameterSchema.extend({
 export const unitSummarySchema = z.object({
   id: z.string(), kind: unitKindSchema, name: z.string(), version: z.string(), system_id: z.string(),
   origin: z.enum(["manifest", "catalog", "capability"]), status: unitStatusSchema,
+  resource_kind: designResourceKindSchema.optional(),
   tags: z.array(z.string()), triggers: z.array(z.string()), film_types: z.array(z.string()), content_hash: z.string(), ref: z.string(),
   open_case_ids: z.array(z.number().int().positive()), level: unitLevelSchema.nullable(), protocol_warnings: z.array(z.string()),
 });
@@ -84,8 +86,11 @@ function projectProtocol(manifest: Partial<Pick<UnitManifest, typeof protocolFie
 
 export function fromRegistry(unit: RegistryUnit): UnitBase {
   const m = unit.manifest;
+  const resourceKind = unit.origin === "catalog" && m.body?.catalog === "design-assets"
+    ? designResourceKindSchema.safeParse(m.body.resource_kind).data : undefined;
   return {
     id: m.id, kind: m.kind, name: m.name, version: m.version, system_id: unit.system_id, origin: unit.origin,
+    ...(resourceKind ? { resource_kind: resourceKind } : {}),
     status: m.status, tags: m.tags, triggers: m.triggers, film_types: m.film_types, content_hash: unit.content_hash, ref: unit.ref,
     description: m.description, source: m.source, checks: m.checks, relations: m.relations,
     ...projectProtocol(m),

@@ -4,6 +4,7 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { findGuide } from "../guides";
 import * as schema from "../schema";
 import { audited, diffSummary, logOp } from "./lib/audit";
+import { recordPickerUse } from "./lib/picker-stats";
 import { okResponse } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
 import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseFormats, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
@@ -308,18 +309,23 @@ export const sceneActions = {
         }
       }
       if (args.id) {
-        await db
-          .update(schema.scenes)
-          .set({ ...values, updatedAt: new Date() })
-          .where(eq(schema.scenes.id, args.id));
+        const id = args.id;
+        db.transaction(tx => {
+          const previous = tx.select().from(schema.scenes).where(eq(schema.scenes.id, id)).get();
+          if (previous?.projectId !== args.project_id) throw new Error("场景不存在或不属于该项目");
+          const old = new Set(parseGuideIds(previous.guidesJson));
+          tx.update(schema.scenes).set({ ...values, updatedAt: new Date() }).where(eq(schema.scenes.id, id)).run();
+          recordPickerUse(tx, "guide", guideIds.filter(guide => !old.has(guide)));
+        });
         ctx.invalidateQueries();
         return { id: args.id };
       }
-      const [row] = await db
-        .insert(schema.scenes)
-        .values({ ...values, sortOrder: siblings.length })
-        .returning({ id: schema.scenes.id });
-      if (!row) throw new Error("upsertScene: insert returned no rows");
+      const row = db.transaction(tx => {
+        const inserted = tx.insert(schema.scenes).values({ ...values, sortOrder: siblings.length }).returning({ id: schema.scenes.id }).get();
+        if (!inserted) throw new Error("upsertScene: insert returned no rows");
+        recordPickerUse(tx, "guide", guideIds);
+        return inserted;
+      });
       ctx.invalidateQueries();
       return { id: row.id };
         },

@@ -11,6 +11,7 @@ import { audited, BusinessError, diffSummary, truncVal } from "./lib/audit";
 import { okResponse } from "./lib/parse";
 import { appendProjectVersion, BADGE_LABEL, designSystemOut, guideOut, projectOut, projectOutSchema, projectSummary, recommendGuideList, versionOutSchema } from "./lib/project";
 import { annotationBlocking, runPurpose } from "./lib/run";
+import { deletePaletteStats, rankPickerItems, readPickerStats } from "./lib/picker-stats";
 import { resolveTextReferences } from "./lib/text-notes";
 
 export const projectActions = {
@@ -130,10 +131,10 @@ export const projectActions = {
 
   listGuides: defineAction({
     description:
-      "列出指南库内置只读索引（Modern Web Guidance，209 篇：id 即相对路径 / 分类 / 标题 / 摘要），可按 id、分类、标题、摘要关键词搜索。索引为外部库快照，不可编辑；返回 total 为全库条数。",
+      "列出指南库内置只读索引（Modern Web Guidance，209 篇：id 即相对路径 / 分类 / 标题 / 摘要），可按 id、分类、标题、摘要关键词搜索；筛选后按收藏、使用次数排序。同分保留目录顺序；total 为全库条数。",
     request: z.object({ query: z.string().default("") }),
     response: z.object({ total: z.number(), guides: z.array(guideOut) }),
-    async handler(_ctx, args) {
+    async handler(ctx, args) {
       const q = args.query.trim().toLowerCase();
       // 子串命中，或词干前缀命中（animation → anim*，连同 animate / animated 一并找出）
       const stem = q.replace(/(ation|tion|ing|ed|es|s)$/, "");
@@ -153,7 +154,7 @@ export const projectActions = {
         : GUIDES;
       return {
         total: GUIDES.length,
-        guides: filtered.map((g) => ({
+        guides: rankPickerItems(filtered, readPickerStats(ctx.db<typeof schema>()).guide).map((g) => ({
           id: g.id,
           category: g.category,
           title: g.title,
@@ -165,10 +166,11 @@ export const projectActions = {
 
   recommendGuides: defineAction({
     description:
-      "按关键词重叠为场景推荐参考指南：拿场景文本（意图 why / 风格 / 运镜 / 运动 / 材质 / 声音 / 约束 / 图层内容）与指南库的标题、分类、id、摘要做词重叠计分，返回最相关的前 8 篇（排除已挂载的）。这是关键词匹配，不是语义理解。",
+      "按关键词重叠为场景推荐参考指南：拿场景文本（意图 why / 风格 / 运镜 / 运动 / 材质 / 声音 / 约束 / 图层内容）与指南库的标题、分类、id、摘要做词重叠计分，默认仅推荐项目参考（scope=project），明确选择网页实现（scope=web）才匹配 Web 指南。排除已挂载及无匹配的指南，按收藏、使用次数、匹配分选前 8 篇。这是关键词匹配，不是语义理解。",
     request: z.object({
       text: z.string(),
       exclude_ids: z.array(z.string()).default([]),
+      scope: z.enum(["project", "web"]).default("project"),
     }),
     response: z.object({
       recommendations: z.array(
@@ -178,9 +180,9 @@ export const projectActions = {
         }),
       ),
     }),
-    async handler(_ctx, args) {
+    async handler(ctx, args) {
       return {
-        recommendations: recommendGuideList(args.text, args.exclude_ids),
+        recommendations: recommendGuideList(args.text, args.exclude_ids, readPickerStats(ctx.db<typeof schema>()).guide, args.scope),
       };
     },
   }),
@@ -312,6 +314,8 @@ export const projectActions = {
               .where(eq(schema.executionReceipts.projectId, args.id)),
             db.delete(schema.runs).where(eq(schema.runs.projectId, args.id)),
             db.delete(schema.recipes3d).where(eq(schema.recipes3d.projectId, args.id)),
+            deletePaletteStats(db, (db.select({ id: schema.colorSchemes.id }).from(schema.colorSchemes)
+              .where(eq(schema.colorSchemes.projectId, args.id))).all().map(row => row.id)),
             db.delete(schema.colorSchemes).where(eq(schema.colorSchemes.projectId, args.id)),
             db.delete(schema.scenes).where(eq(schema.scenes.projectId, args.id)),
             db

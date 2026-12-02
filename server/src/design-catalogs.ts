@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { UNIT_SCHEMA, unitManifestSchema, type CatalogSource, type UnitManifest } from "../../shared/design-unit";
-import { GUIDES } from "./guides";
+import { GUIDES, guideScope } from "./guides";
 
 export interface CatalogUnit {
   manifest: UnitManifest;
@@ -77,7 +77,7 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
       const file = resolve(libraryRoot, rel);
       const present = existsSync(file);
       if (!present) issues.push(`guides：${guide.id} 缺少 library/${rel}`);
-      const local = guide.id.startsWith("characters/");
+      const local = guideScope(guide.id) === "project";
       add({
         schema: UNIT_SCHEMA, id: `guides/${slug(guide.id.replaceAll("/", "."))}`, kind: "guide",
         name: clip(guide.title, 120), version: "0.0.0+guides", description: clip(guide.summary, 2000),
