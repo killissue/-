@@ -110,6 +110,12 @@ def load_voice():
 
 def speak(args):
     from piper import SynthesisConfig
+    import importlib.util
+
+    # The launcher uses Python -I, so load our sibling via its exact path.
+    spec = importlib.util.spec_from_file_location("director_piper_pauses", ROOT / "pauses.py")
+    pauses = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pauses)
 
     content = args.input.read_text(encoding="utf-8-sig").strip()
     if args.batch:
@@ -135,7 +141,7 @@ def speak(args):
     for text, path in jobs:
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as output:
-            voice.synthesize_wav(text, output, syn_config=config)
+            pauses.synthesize_with_pauses(voice, text, config, output)
         buffer.seek(0)
         with wave.open(buffer, "rb") as output:
             if output.getnframes() == 0:
