@@ -6,13 +6,13 @@ import { GUIDES } from "../guides";
 import * as schema from "../schema";
 import { logOp } from "./lib/audit";
 import { parseStringArray } from "./lib/parse";
-import { EXTRA_CAPABILITIES, MATERIAL_COLOR_CAPABILITY, MWG_CAPABILITY, PRESET_CAPABILITIES, PRESET_LESSONS, VIZ3D_CAPABILITY, VIZ3D_E2E_EVIDENCE } from "./lib/presets";
+import { EXTRA_CAPABILITIES, MWG_CAPABILITY, PRESET_CAPABILITIES, PRESET_LESSONS, VIZ3D_CAPABILITY, VIZ3D_E2E_EVIDENCE } from "./lib/presets";
 import { briefText, indexResponseSchema } from "./lib/run";
 
 export const presetsIndexActions = {
   seedPresets: defineAction({
     description:
-      "首次使用时写入预置数据：示例项目、4 条能力记录、3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入「OpenDesign 设计系统库」（已接通）、「Material Color Utilities 配色算法」（外部执行，支持导入）与创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径、既有的 viz3d 记录定向更新为 MCP 面「已接通」口径、既有的 Material Color Utilities 记录定向更新为本机配色导入口径（验收法含 tonal-spot 与 2021 基线差异说明、备注含 0.3.0 本机实测证据，均不新增重复记录），且给 viz3d 记录幂等追加 V0.3 第二刀的端到端复验证据段（备注与 checks，不改其余字段）。",
+      "首次使用时写入预置数据：示例项目、4 条能力记录、3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入「OpenDesign 设计系统库」（已接通）与创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径、既有的 viz3d 记录定向更新为 MCP 面「已接通」口径，且给 viz3d 记录幂等追加 V0.3 第二刀的端到端复验证据段（备注与 checks，不改其余字段）。",
     request: z.object({}),
     response: z.object({ seeded: z.boolean() }),
     async handler(ctx) {
@@ -144,37 +144,6 @@ export const presetsIndexActions = {
             })
             .where(eq(schema.capabilities.id, viz.id));
           seeded = true;
-        }
-      }
-
-      // 补足历史 Material Color Utilities 证据，状态沿用本机能力口径。
-      {
-        const [mc] = await db
-          .select()
-          .from(schema.capabilities)
-          .where(eq(schema.capabilities.slug, MATERIAL_COLOR_CAPABILITY.slug))
-          .limit(1);
-        if (mc) {
-          const checks = parseStringArray(mc.checksJson);
-          const hasNewCheck = checks.some((c) => c.includes("不宣称逐值复现"));
-          const hasEvidence = mc.notes.includes("scheme-evidence.json");
-          if (mc.status !== MATERIAL_COLOR_CAPABILITY.status || !hasNewCheck || !hasEvidence) {
-            await db
-              .update(schema.capabilities)
-              .set({
-                description: MATERIAL_COLOR_CAPABILITY.description,
-                version: MATERIAL_COLOR_CAPABILITY.version,
-                interfacesJson: JSON.stringify(MATERIAL_COLOR_CAPABILITY.interfaces),
-                inputs: MATERIAL_COLOR_CAPABILITY.inputs,
-                outputs: MATERIAL_COLOR_CAPABILITY.outputs,
-                checksJson: JSON.stringify(MATERIAL_COLOR_CAPABILITY.checks),
-                status: MATERIAL_COLOR_CAPABILITY.status,
-                notes: MATERIAL_COLOR_CAPABILITY.notes,
-                updatedAt: new Date(),
-              })
-              .where(eq(schema.capabilities.id, mc.id));
-            seeded = true;
-          }
         }
       }
 

@@ -10,7 +10,6 @@ import * as schema from "../server/src/schema";
 import type { z } from "zod";
 import { changedDerivedScopes } from "./local-query-scopes";
 import type { DerivedQueryScope } from "../shared/local-query-scopes";
-import { materialColorIntegration } from "../shared/local-capabilities";
 
 // 只读动作：不写库、不写文件、不调用外部进程。参数合法时绕开写入队列，用只读连接直接执行；
 // 执行中若尝试写库（只读连接报错）则自动改走写入队列。参数不合法时也走队列，以保留参数拒绝日志。
@@ -79,7 +78,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   // 能力对账（把原执行环境的能力记录改成本机口径）只在导入数据后，或本机还没对账过时运行一次；
   // 对账过的数据目录留下 capabilities-reconciled.json，之后启动不再查询能力表。
   const reconciledMarker = resolve(dataDirectory, "capabilities-reconciled.json");
-  const RECONCILE_VERSION = 1;
+  const RECONCILE_VERSION = 2;
   function reconciledAlready(): boolean {
     try { return (JSON.parse(readFileSync(reconciledMarker, "utf8")) as { version?: number }).version === RECONCILE_VERSION; }
     catch { return false; }
@@ -93,15 +92,18 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   async function reconcileCapabilityRecords() {
     const current = (await execute("listCapabilities", {})).data as z.output<typeof Actions.listCapabilities.response>;
     const mark = "【Codex 本地部署】";
-    const pending = current.capabilities.filter(c => c.slug === materialColorIntegration.slug
-      ? c.status !== materialColorIntegration.status || c.description.includes("已接通") || !c.notes.includes(mark)
-      : ["viz3d", "muse-file-distribution"].includes(c.slug) && !c.notes.includes(mark));
+    const retiredColorCapability = "material-color-utilities";
+    const pending = current.capabilities.filter(c => c.slug === retiredColorCapability
+      || (["viz3d", "muse-file-distribution"].includes(c.slug) && !c.notes.includes(mark)));
     if (!pending.length) return;
     backup();
     const deliveryPath = resolve(root, "deliverables");
     if (!existsSync(deliveryPath)) mkdirSync(deliveryPath, { recursive: true });
     for (const capability of pending) {
-      if (capability.slug === "muse-file-distribution") {
+      if (capability.slug === retiredColorCapability) {
+        // Only the old tool registration is removed. Saved palettes and frozen packs are independent.
+        await execute("deleteCapability", { id: capability.id });
+      } else if (capability.slug === "muse-file-distribution") {
         await execute("upsertCapability", {
           ...capability, name: "本地文件交付", description: "Codex 将产物保存到本地 deliverables/ 目录，通过本地工作台打开或下载，文件长期保存在这台电脑。",
           version: "local-1", repo_url: "", kind: "file-contract", license: "产物按项目自身许可", attribution: "用户本地工作区",
@@ -109,11 +111,6 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
           inputs: "项目产物文件", outputs: "本地文件路径与本机预览链接", checks: ["文件实际存在于 deliverables/", "本地 HTTP 链接可读取且内容一致"],
           triggers: ["交付", "文件", "成片", "下载"], status: "wired", notes: `${mark} 已接通本地文件交付。保留历史 slug 以兼容旧引用；原记录保存在 handover/ 导出快照。`,
         });
-      } else if (capability.slug === materialColorIntegration.slug) {
-        const notes = capability.notes.replace(/^已接通（执行侧生成 \+ 导演台导入 \+ 任务包带入）。/u, "原执行环境的验证记录。");
-        await execute("upsertCapability", { ...capability, status:materialColorIntegration.status,
-          description:capability.description.includes("已接通") ? materialColorIntegration.description : capability.description,
-          notes:notes.includes(mark) ? notes : `${notes}\n\n${mark} 本机支持配色 JSON 导入，算法按外部执行能力登记。` });
       } else {
         await execute("upsertCapability", { ...capability, status: "registered-manual", notes: `${capability.notes}\n\n${mark} 上述验证属于原执行环境。当前电脑尚未接通该引擎，按仅登记处理；由 Codex 依据实际工具执行并回写证据后再升级状态。` });
       }

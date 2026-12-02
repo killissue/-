@@ -4,20 +4,7 @@ import { type Ctx, z } from "../../../../runtime/actions";
 import * as schema from "../../schema";
 import { asRecord } from "./parse";
 
-// ---------- 配色方案（Material Color Utilities 导入） ----------
-// 导入形态 {seed, variant?, light, dark}：seed 须为 #RRGGBB；light 与 dark 必须各含
-// 8 个核心角色且均为合法 hex（#RRGGBB），额外角色保留；缺失 / 非法逐项点名。
-export const COLOR_CORE_ROLES = [
-  "primary",
-  "onPrimary",
-  "primaryContainer",
-  "secondary",
-  "tertiary",
-  "error",
-  "surface",
-  "outline",
-] as const;
-
+// 项目色板由命名角色和 #RRGGBB 色值组成，不依赖任何外部生成器。
 export const HEX_RRGGBB_RE = /^#[0-9A-Fa-f]{6}$/;
 
 export function parseRoleMap(raw: string): Record<string, string> {
@@ -25,11 +12,7 @@ export function parseRoleMap(raw: string): Record<string, string> {
     const v: unknown = JSON.parse(raw);
     const o = asRecord(v);
     if (!o) return {};
-    const out: Record<string, string> = {};
-    for (const [k, val] of Object.entries(o)) {
-      if (typeof val === "string") out[k] = val;
-    }
-    return out;
+    return Object.fromEntries(Object.entries(o).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   } catch {
     return {};
   }
@@ -48,50 +31,43 @@ export function validateColorScheme(input: unknown): ColorSchemeValidation {
   const root = asRecord(input);
   if (!root) {
     return {
-      errors: ["配色方案必须是 JSON 对象（形如 {seed, variant?, light, dark}）"],
+      errors: ["配色方案必须是 JSON 对象（形如 {seed?, variant?, light?, dark?}）"],
       seed: "",
       variant: "",
       light: {},
       dark: {},
     };
   }
-  const seed = typeof root.seed === "string" ? root.seed.trim() : "";
-  if (!seed) {
-    errors.push("seed 缺失：种子色必须为 #RRGGBB 格式");
-  } else if (!HEX_RRGGBB_RE.test(seed)) {
-    errors.push(`seed 必须为 #RRGGBB 格式（当前为 ${JSON.stringify(root.seed)}）`);
+  let seed = typeof root.seed === "string" ? root.seed.trim() : "";
+  if (root.seed !== undefined && (typeof root.seed !== "string" || !HEX_RRGGBB_RE.test(seed))) {
+    errors.push("seed 必须为 #RRGGBB 格式（也可以省略）");
   }
   const variant = typeof root.variant === "string" ? root.variant.trim() : "";
-  const validateSide = (
-    side: "light" | "dark",
-  ): Record<string, string> => {
-    const raw = root[side];
-    const obj = asRecord(raw);
+  const validateSide = (side: "light" | "dark"): Record<string, string> => {
+    if (root[side] === undefined) return {};
+    const obj = asRecord(root[side]);
     if (!obj) {
-      errors.push(
-        `${side} 缺失或不是对象：必须为 {角色: hex} 的角色色值表，且含 8 个核心角色（${COLOR_CORE_ROLES.join("、")}）`,
-      );
+      errors.push(`${side} 必须为 {角色: 色值} 的对象`);
       return {};
     }
-    const out: Record<string, string> = {};
-    for (const role of COLOR_CORE_ROLES) {
-      if (!(role in obj)) {
-        errors.push(`${side} 缺少核心角色 ${role}`);
-      }
-    }
-    for (const [role, val] of Object.entries(obj)) {
-      if (typeof val !== "string" || !HEX_RRGGBB_RE.test(val.trim())) {
-        errors.push(
-          `${side}.${role} 不是合法 hex（须为 #RRGGBB，当前为 ${JSON.stringify(val)}）`,
-        );
+    const roles: [string, string][] = [];
+    for (const [role, value] of Object.entries(obj)) {
+      if (!role.trim()) {
+        errors.push(`${side} 的颜色角色名不能为空`);
+      } else if (typeof value !== "string" || !HEX_RRGGBB_RE.test(value.trim())) {
+        errors.push(`${side}.${role} 不是合法色值（须为 #RRGGBB）`);
       } else {
-        out[role] = val.trim();
+        roles.push([role, value.trim()]);
       }
     }
-    return out;
+    return Object.fromEntries(roles);
   };
   const light = validateSide("light");
   const dark = validateSide("dark");
+  const first = Object.values(light)[0] ?? Object.values(dark)[0];
+  if (!first && !errors.length) errors.push("light 或 dark 至少需要一个颜色角色");
+  // Derive the card swatch when omitted, preserving the stored/frozen pack schema.
+  if (!seed && first) seed = light.primary ?? dark.primary ?? first;
   return { errors, seed, variant, light, dark };
 }
 
@@ -105,7 +81,7 @@ export const colorSchemeOutSchema = z.object({
   created_at: z.string(),
 });
 
-// 导入一份配色方案（校验 + 落库）：input 为已解析的对象（{seed, variant?, light, dark}）。
+// 导入一份配色方案（校验 + 落库）：input 为已解析的对象（{seed?, variant?, light?, dark?}）。
 // 校验不过抛中文错误并逐项点名（经各动作的 audited 入操作日志）；项目不存在同样拒绝。
 export async function insertColorScheme(
   ctx: Ctx,
@@ -165,7 +141,7 @@ export function resolveColorSchemeInput(args: {
     args.dark !== undefined
   ) {
     return {
-      seed: args.seed ?? "",
+      seed: args.seed,
       variant: args.variant ?? "",
       light: args.light ?? {},
       dark: args.dark ?? {},

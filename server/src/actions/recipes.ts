@@ -176,11 +176,11 @@ export const recipeActions = {
     },
   }),
 
-  // ----- 配色方案（Material Color Utilities，项目级） -----
+  // ----- 配色方案（项目级） -----
 
   listColorSchemes: defineAction({
     description:
-      "列出某项目的全部配色方案记录：每条含 id、seed（种子色 #RRGGBB）、variant（变体名，可空）、light / dark 两套角色色值表（{role: hex}，含 8 个核心角色与保留的额外角色）与创建时间，按 id 正序。",
+      "列出某项目的全部配色方案记录：每条含 id、seed（种子色 #RRGGBB）、variant（变体名，可空）、light / dark 两套角色色值表（{role: hex}，可以有一套为空）与创建时间，按 id 正序。",
     request: z.object({ project_id: z.number().int().positive() }),
     response: z.object({ schemes: z.array(colorSchemeOutSchema) }),
     async handler(ctx, args) {
@@ -195,8 +195,7 @@ export const recipeActions = {
   }),
 
   importColorScheme: defineAction({
-    description:
-      "导入一份执行侧生成的配色方案到项目：入参为 {seed, variant?, light, dark}，可经 scheme（JSON 对象）、scheme_json（JSON 文本）或顶层 seed/variant/light/dark 字段传入。服务端校验：seed 须为 #RRGGBB；light 与 dark 必须各含 8 个核心角色（primary、onPrimary、primaryContainer、secondary、tertiary、error、surface、outline）且均为合法 hex（#RRGGBB），额外角色保留；缺失 / 非法逐项点名拒绝并入操作日志。",
+    description: "导入项目色板：{seed?, variant?, light?, dark?}，可经 scheme、scheme_json 或顶层字段传入。light 或 dark 至少有一个自定义颜色角色，所有色值为 #RRGGBB。可省略 seed，由色板自动选取预览色。",
     request: colorSchemeImportRequest,
     response: z.object({
       id: z.number(),
@@ -225,8 +224,7 @@ export const recipeActions = {
   }),
 
   createColorScheme: defineAction({
-    description:
-      "导入配色方案的同义入口（与 importColorScheme 同一实现）：入参 {seed, variant?, light, dark}，可经 scheme / scheme_json 或顶层字段传入，校验口径相同（seed 为 #RRGGBB、明暗各含 8 个核心角色且均为合法 hex，逐项点名拒绝并入日志）。",
+    description: "导入项目色板的同义入口，与 importColorScheme 使用同一校验和存储规则。",
     request: colorSchemeImportRequest,
     response: z.object({
       id: z.number(),

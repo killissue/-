@@ -278,7 +278,7 @@
       "response": "d8c2e2c0470e622a"
     },
     "createColorScheme": {
-      "description": "5ecf28a2e546e8f8",
+      "description": "8f1226adb0642394",
       "request": "25576d06d21b1af2",
       "response": "379048b431e7213c"
     },
@@ -578,7 +578,7 @@
       "response": "8b28b9832db90dc6"
     },
     "importColorScheme": {
-      "description": "cd340e5a967830df",
+      "description": "469d4ce3b331903b",
       "request": "25576d06d21b1af2",
       "response": "379048b431e7213c"
     },
@@ -623,7 +623,7 @@
       "response": "ea8e4a1c27958808"
     },
     "listColorSchemes": {
-      "description": "c666c180a192cd5a",
+      "description": "68e57aa3e3f56f28",
       "request": "2f136986a4647305",
       "response": "70973841b1693c2a"
     },
@@ -913,7 +913,7 @@
       "response": "5d14bb23944d3ff7"
     },
     "seedPresets": {
-      "description": "f069981e04f12366",
+      "description": "6ef50d531dd31271",
       "request": "b5ceb7c3c697ea95",
       "response": "d860d7f6102bc793"
     },

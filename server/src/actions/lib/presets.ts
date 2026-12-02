@@ -1,6 +1,5 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { z } from "../../../../runtime/actions";
-import { materialColorIntegration } from "../../../../shared/local-capabilities";
 import { capabilityInput } from "./capability";
 
 // Modern Web Guidance：知识面已接通（V0.2）。新装按此预置；已存在的旧记录由 seedPresets 定向更新到此口径（按 slug，不新增重复）
@@ -163,41 +162,6 @@ export const DESIGN_SYSTEM_CAPABILITY: z.infer<typeof capabilityInput> = {
     "已接通：项目可选、任务包真实引用本地契约文件、执行侧按路径读取 DESIGN.md。索引为外部库快照（版本锚定 59e4f2a），在导演台内只读不可编辑；索引另含 Google 官方 Material Design 3 一套（独立来源口径，不属 OpenDesign）。",
 };
 
-// 原执行环境曾验证外部生成配色。本机应用提供配色 JSON 导入。
-export const MATERIAL_COLOR_EVIDENCE =
-  "2026-11-14 本机实测：@material/material-color-utilities@0.3.0（Apache-2.0，目录 ~/workspace/creative-harness/color-run），种子 #6750A4 生成 light primary #65558F / primaryContainer #E9DDFF / surface #FDF7FF、dark primary #CFBDFE / surface #141218，证据 scheme-evidence.json；注意最新版 ESM 构建在 Node 下有内部导入缺陷，固定用 0.3.0 CJS。";
-
-export const MATERIAL_COLOR_CHECK =
-  "以任意种子色在执行侧生成明暗两套完整方案，导入项目后进入任务包 design.colorSchemes；以种子 #6750A4 实测可生成（tonal-spot 变体），其中 secondary #625B71、dark surface #141218 与官方基线一致，primary 为 #65558F（2021 基线为 #6750A4）——tonal-spot 与 2021 基线存在系统性小差异，基线对照以 material-3 令牌为准，不宣称逐值复现";
-
-export const MATERIAL_COLOR_CAPABILITY: z.infer<typeof capabilityInput> = {
-  slug: materialColorIntegration.slug,
-  name: "Material Color Utilities 配色算法",
-  description: materialColorIntegration.description,
-  version: "0.3.0",
-  repo_url: "https://github.com/material-foundation/material-color-utilities",
-  license: "Apache-2.0",
-  attribution:
-    "Material Color Utilities — material-foundation（Google），Apache License 2.0",
-  kind: "library",
-  interfaces: [
-    {
-      face: "skill",
-      note: "技能/库（TypeScript）：@material/material-color-utilities@0.3.0 包（固定 CJS，最新版 ESM 构建在 Node 下有内部导入缺陷），Hct / TonalPalette / SchemeTonalSpot / DynamicScheme 等 API，执行侧本地调用",
-    },
-    {
-      face: "file",
-      note: "导入面：执行侧生成的 JSON {seed, variant?, light, dark} 粘贴导入导演台，服务端校验 seed 为 #RRGGBB 且明 / 暗各含 8 个核心角色（primary / onPrimary / primaryContainer / secondary / tertiary / error / surface / outline）且均为合法 hex 后，存为项目级配色方案记录，任务包以 design.colorSchemes [{id, seed, variant, light, dark}] 带入",
-    },
-  ],
-  inputs: "一个种子色 hex（如 #6750A4）；执行侧生成后以 JSON {seed, variant?, light, dark} 导入项目",
-  outputs: "项目级配色方案记录（明 / 暗两套角色色值，额外角色保留）；任务包 design.colorSchemes [{id, seed, variant, light, dark}]",
-  checks: [MATERIAL_COLOR_CHECK],
-  triggers: ["配色", "种子色", "色板", "Material", "tonal", "HCT"],
-  status: materialColorIntegration.status,
-  notes: `原执行环境的验证记录。${MATERIAL_COLOR_EVIDENCE}`,
-};
-
 // 创作链缺环补登记（声音 / 剪辑合成 / 发布分发）：三维体检「能力丰富」欠账补齐。
 // 三条均为已在本机任务中实证过的真实流程，如实标「仅登记」，不标已接通；与上同批按 slug 幂等补入。
 export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
@@ -280,7 +244,6 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
 
 export const EXTRA_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
   DESIGN_SYSTEM_CAPABILITY,
-  MATERIAL_COLOR_CAPABILITY,
   ...CHAIN_CAPABILITIES,
 ];
 

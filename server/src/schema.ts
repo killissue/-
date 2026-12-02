@@ -412,7 +412,7 @@ export const annotationComments = sqliteTable("annotation_comments", {
   createdAt: ts(),
 });
 
-// 配色方案（Material Color Utilities 执行侧生成、导演台导入）：项目级记录，
+// 配色方案（项目自定义角色色板）：项目级记录，
 // seed 为 #RRGGBB 种子色，variant 为变体名（如 tonal-spot，可空），
 // light_json / dark_json 各为 {role: hex} 角色色值表（必须含 8 个核心角色，额外角色保留）。
 // 任务包有方案时以 design.colorSchemes [{id, seed, variant, light, dark}] 全部带入。

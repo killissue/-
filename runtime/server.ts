@@ -8,7 +8,6 @@ import { isSameOrigin } from "./security";
 import { byteRange } from "./file-response";
 import { describeActions } from "./action-catalog";
 import { get67jsIntegration } from "./67js-status";
-import { materialColorIntegration } from "../shared/local-capabilities";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
@@ -152,7 +151,7 @@ const server = Bun.serve({
       if (url.pathname === "/api/health") {
         const viz3d = get67jsIntegration(root);
         return json({ appId: "director-desk-local", status: "ready", pid: process.pid, port, database: app.databasePath, migrations: (app.raw.query("SELECT count(*) AS count FROM __local_migrations").get() as {count: number}).count,
-          integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready", viz3d: viz3d.status, materialColors: materialColorIntegration.status }, viz3d });
+          integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready", viz3d: viz3d.status }, viz3d });
       }
       if (url.pathname === "/api/actions") {
         return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });

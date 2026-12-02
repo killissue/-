@@ -4,19 +4,6 @@ import { Badge, type ColorScheme, ColorSwatch, Field, fmtDate, GhostButton, Prim
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-// 配色方案区（与设计系统选择同区）：执行侧以 Material Color Utilities 生成明暗两套方案后粘贴 JSON 导入；
-// 服务端校验 seed 为 #RRGGBB、明暗各含 8 个核心角色且均为合法 hex，缺失/非法逐项点名。卡片显示种子色块与明暗角色色块清单，可删除。
-export const COLOR_CORE_ROLES = [
-  "primary",
-  "onPrimary",
-  "primaryContainer",
-  "secondary",
-  "tertiary",
-  "error",
-  "surface",
-  "outline",
-] as const;
-
 export function RoleSwatchList({ title, roles }: { title: string; roles: Record<string, string> }) {
   const entries = Object.entries(roles);
   return (
@@ -131,7 +118,7 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
         <span className="block text-sm" style={{ color: "var(--dim)" }}>
           配色方案
           <span className="ml-2 text-xs">
-            导入外部生成的明暗配色 JSON。保存的方案会带入新任务包。
+            导入自定义角色色板 JSON，不要求指定配色工具。保存后带入新任务包。
           </span>
         </span>
         <GhostButton
@@ -161,13 +148,13 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
         >
           <Field
             label="配色方案 JSON"
-            hint={`格式 {seed, variant?, light, dark}；seed 须为 #RRGGBB，light 与 dark 必须各含 8 个核心角色（${COLOR_CORE_ROLES.join("、")}）且均为合法 hex，额外角色保留；缺失 / 非法会被逐项点名拒绝`}
+            hint="light 与 dark 任选一套或两套；可自定义背景、主体、强调等角色，色值为 #RRGGBB。可省略 seed。"
           >
             <TextArea
               aria-label="配色方案 JSON"
               rows={9}
               className="font-mono2 w-full rounded-md border px-3 py-2 text-sm"
-              placeholder={'{\n  "seed": "#6750A4",\n  "variant": "tonal-spot",\n  "light": { "primary": "#65558F", "onPrimary": "#FFFFFF", "primaryContainer": "#E9DDFF", "secondary": "#625B71", "tertiary": "#7E5260", "error": "#BA1A1A", "surface": "#FDF7FF", "outline": "#7A757F" },\n  "dark": { "primary": "#CFBDFE", "onPrimary": "#36275D", "primaryContainer": "#4D3D75", "secondary": "#CBC2DB", "tertiary": "#EFB8C8", "error": "#FFB4AB", "surface": "#141218", "outline": "#948F99" }\n}'}
+              placeholder={'{\n  "dark": { "background": "#17151C", "foreground": "#F2EDE4", "accent": "#E9FF62" }\n}'}
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
             />
