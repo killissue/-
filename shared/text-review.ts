@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paragraphBoundary, transitionPickerResourceSchema, transitionResourceSchema } from "./script-transitions";
 import { annotationDesignResourceIdsSchema, annotationDesignResourcesSchema } from "./annotation-resources";
 
 const id = z.number().int().positive();
@@ -10,11 +11,13 @@ export const textRangeSchema = textSelectionSchema.safeExtend({ version_id: id }
 
 const skillSlug = z.string().trim().min(1).max(256);
 export const textReferenceInputSchema = z.object({
+  guide_ids: z.array(z.string().trim().min(1).max(160)).max(16).optional(),
   skill_slugs: z.array(skillSlug).default([]),
   design_resource_ids: annotationDesignResourceIdsSchema.default([]),
 });
 export const textSelectionReferencesSchema = textSelectionSchema.safeExtend({ references: textReferenceInputSchema });
 const textReferencesSchema = z.object({
+  guides: z.array(z.object({ id:z.string(), title:z.string(), path:z.string() })).max(16).optional(),
   skills: z.array(z.object({ slug: skillSlug, name: z.string().trim().min(1) })),
   design_resources: annotationDesignResourcesSchema,
 });
@@ -23,7 +26,7 @@ export type TextReferences = z.infer<typeof textReferencesSchema>;
 export type TextReferenceInput = z.output<typeof textReferenceInputSchema>;
 
 export function hasTextReferences(references?: TextReferences) {
-  return Boolean(references?.skills.length || references?.design_resources.length);
+  return Boolean(references?.skills.length || references?.design_resources.length || references?.guides?.length);
 }
 
 const anchorSchema = textRangeSchema.safeExtend({
@@ -44,6 +47,7 @@ export const textNoteStateSchema = z.object({
   resolved: z.boolean(),
   replies: z.array(z.object({ body, author, at: z.iso.datetime() })),
   references: textReferencesSchema.optional(),
+  transition: z.object({ resource: transitionResourceSchema, right: anchorSchema }).optional(),
 });
 export const textNoteBackupSchema = z.object({ id, project_id: id, state: textNoteStateSchema });
 export const textNoteSchema = textNoteStateSchema.extend({
@@ -70,6 +74,11 @@ export const textReviewSchema = z.object({
   version: z.object({ id, number: id }).nullable(),
   notes: z.array(textNoteSchema),
   paragraph_marks: z.array(paragraphMarkSchema),
+  transition_resources: z.array(transitionPickerResourceSchema).optional(),
+  transitions: z.array(z.object({
+    id, revision: id, resource: transitionResourceSchema,
+    boundary: z.object({ left_start: z.number().int().nonnegative(), right_start: z.number().int().positive() }).nullable(),
+  })).optional(),
 });
 export type TextAnchor = z.infer<typeof anchorSchema>;
 export type TextRange = z.infer<typeof textRangeSchema>;
@@ -100,4 +109,14 @@ export function locateTextAnchor(anchor: TextAnchor, script: string, versionId: 
   }
   if (best >= 0 && (matches === 1 || (!tied && score >= 2))) return at("relocated", best);
   return { status: "orphaned" as const, start: null, end: null };
+}
+
+export function locateTransition(state: Pick<z.infer<typeof textNoteStateSchema>, "anchor" | "transition">, script: string, versionId: number) {
+  if (!state.transition) return null;
+  const left = locateTextAnchor(state.anchor, script, versionId);
+  const right = locateTextAnchor(state.transition.right, script, versionId);
+  if (left.start === null || right.start === null) return null;
+  const adjacent = paragraphBoundary(script, left.start, right.start);
+  if (!adjacent || left.end !== adjacent.left.end || right.end !== adjacent.right.end) return null;
+  return { left_start: left.start, right_start: right.start };
 }

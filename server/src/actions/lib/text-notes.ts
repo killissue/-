@@ -3,6 +3,7 @@ import { type Ctx, type LocalDatabase } from "../../../../runtime/actions";
 import { registeredSkillKind } from "../../../../shared/skill-kind";
 import { hasTextReferences, normalizeScript, textNoteStateSchema, type TextRange, type TextReferenceInput, type TextReferences } from "../../../../shared/text-review";
 import * as schema from "../../schema";
+import { findGuide } from "../../guides";
 import { resolveAnnotationResources } from "../design-library";
 
 type ReviewVersion = Pick<typeof schema.projectVersions.$inferSelect, "id" | "versionNo" | "script">;
@@ -28,7 +29,13 @@ export function resolveTextReferences(ctx: Ctx, input: TextReferenceInput, previ
       if (registeredSkillKind(kind)) known.set(slug, { slug, name: name.trim() || slug });
     }
   }
+  const guideIds = [...new Set(input.guide_ids ?? previous?.guides?.map(guide => guide.id) ?? [])];
   return {
+    ...(guideIds.length ? { guides: guideIds.map(id => {
+      const guide = findGuide(id);
+      if (!guide) throw new Error(`参考指南「${id}」不存在，请重新选择`);
+      return { id, title: guide.title, path: `guides/${id}.md` };
+    }) } : {}),
     skills: slugs.map(slug => {
       const skill = known.get(slug);
       if (!skill) throw new Error(`Skill「${slug}」不存在或分类有变，请重新选择`);
@@ -42,7 +49,7 @@ export function insertTextNote(db: Pick<LocalDatabase<typeof schema>, "insert">,
   projectId: number, version: ReviewVersion, range: TextRange, text: string, author: string, references?: TextReferences) {
   const anchor = anchorFor(range, version);
   const linked = hasTextReferences(references);
-  if (!text.trim() && !linked) throw new Error("请填写批注或选择 Skill、设计资源");
+  if (!text.trim() && !linked) throw new Error("请填写批注或选择参考指南、Skill、设计资源");
   const state = textNoteStateSchema.parse({
     revision: 1, text, author, at: new Date().toISOString(),
     original: anchor, anchor, resolved: false, replies: [],

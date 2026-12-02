@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 174,
+  "count": 177,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -12,6 +12,7 @@
     "analyzeCollectionMotion",
     "applyDesignSpace",
     "buildTaskPack",
+    "changeScriptTransition",
     "checkProjectContinuity",
     "checkRunDesignStack",
     "claimRun",
@@ -84,6 +85,7 @@
     "importAll",
     "importColorScheme",
     "importRecipeEvidence",
+    "importScriptTransition",
     "intakeUnit",
     "listAnnotationTags",
     "listAnnotations",
@@ -161,6 +163,7 @@
     "setProjectFilmType",
     "setProjectFormats",
     "setProjectFps",
+    "setScriptTransitionFavorite",
     "setUnitStatus",
     "startRun",
     "switchRunMode",
@@ -227,6 +230,11 @@
       "description": "0d3542bf5cd8d957",
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
+    },
+    "changeScriptTransition": {
+      "description": "9677c480f3f0c42e",
+      "request": "96030ed392c047eb",
+      "response": "e8869092460ee888"
     },
     "checkProjectContinuity": {
       "description": "c994c5c0d546f30c",
@@ -310,7 +318,7 @@
     },
     "createTextReviewNote": {
       "description": "eac320e5cca83a7b",
-      "request": "d4c7240d6e9c6f20",
+      "request": "94e73fa12973702f",
       "response": "e8869092460ee888"
     },
     "deleteCapability": {
@@ -516,7 +524,7 @@
     "getProjectTextReview": {
       "description": "b99266ced046d883",
       "request": "2f136986a4647305",
-      "response": "9ae591a6e96b77a8"
+      "response": "185a12a6a4200005"
     },
     "getProjectVersion": {
       "description": "d86c2cb3f169a17e",
@@ -587,6 +595,11 @@
       "description": "614b76abf472fa03",
       "request": "864c97a83c5bbdb1",
       "response": "a373395b81117ea1"
+    },
+    "importScriptTransition": {
+      "description": "3e7dffd195dce7c3",
+      "request": "1bfe675e00cb626d",
+      "response": "42bd684ad8f05428"
     },
     "intakeUnit": {
       "description": "5dd3608e97025695",
@@ -900,7 +913,7 @@
     },
     "saveVersion": {
       "description": "72a64d2ce653d8b1",
-      "request": "a791b282e3eda62d",
+      "request": "894e3f987232da23",
       "response": "2b58e6140f60e8f3"
     },
     "scaffoldScenesFromStructure": {
@@ -973,6 +986,11 @@
       "request": "f09c20bd100b918e",
       "response": "8b28b9832db90dc6"
     },
+    "setScriptTransitionFavorite": {
+      "description": "7ee0bd0c184fb4d2",
+      "request": "f21b4dd40598927a",
+      "response": "42bd684ad8f05428"
+    },
     "setUnitStatus": {
       "description": "1ec8304ecb7be05d",
       "request": "9b16c1e85a1edbd3",
@@ -1020,7 +1038,7 @@
     },
     "updateTextReviewNote": {
       "description": "2443d218cfcec1b6",
-      "request": "e36321d533156b78",
+      "request": "59bc0ca51b038496",
       "response": "78e275c80b9ea623"
     },
     "updateUnit": {

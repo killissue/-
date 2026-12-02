@@ -1,5 +1,5 @@
 import { FocusExtras } from "./FocusLayout";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
 import { api, requestTextAssist, runProductionTool, type ApiResponse } from "./api";
@@ -12,6 +12,8 @@ import { CreativeSuggestions } from "./CreativeSuggestions";
 import { SkillPicker } from "./SkillPicker";
 import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
   type ReferenceChoices } from "./TextSelectionReferences";
+import { useScriptTransitions } from "./ScriptTransitionPicker";
+import "./script-transitions.css";
 import "./text-editor.css";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
@@ -344,10 +346,15 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   }
 
   const canAttach = versionId !== null && selection.version === versionId && !changed && !conflict && !busy && !!selectedText.trim() && selectedText.length <= 4000;
-  const canAssociate = mode === "edit" && !busy && !conflict && selection.version === versionId && !!selectedText.trim() && selectedText.length <= 4000;
+  const canAssociate = (mode === "edit" || mode === "read" && !changed) && !busy && !conflict && selection.version === versionId && !!selectedText.trim() && selectedText.length <= 4000;
   const currentRange = () => ({version_id:versionId!, start:selection.start, end:selection.end});
   const noteError = addNote.error ?? updateNote.error ?? panel.error;
   const notes = panel.data?.notes ?? [];
+  const transitions = useScriptTransitions({projectId, versionId,
+    enabled:mode==="read" && !!versionId && !changed && !conflict && panel.data?.version?.id===versionId,
+    resources:panel.data?.transition_resources ?? [],
+    placements:!changed && panel.data?.version?.id===versionId ? panel.data?.transitions ?? [] : [], refresh});
+
   const marks = useMemo(() => {
     const byParagraph = new Map<number,number>();
     if (changed || panel.data?.version?.id !== versionId) return byParagraph;
@@ -467,7 +474,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     </div>
   </div>;
 
-  return <section className="text-editor" data-text-focus={contextual || undefined} aria-label="文案编辑">
+  return <section className="text-editor" data-text-focus={contextual || undefined} aria-label="文案编辑" data-editor-project={projectId}>
     <header className="text-editor-header">
       <div><h3>文案</h3><p className="text-editor-muted">{latest ? "当前 v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p></div>
       <span className="text-editor-muted" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
@@ -487,14 +494,16 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {mode === "read" ? <FocusExtras active={contextual} label="更多文案工具">
           <button type="button" className="app-button" disabled={versionId === null || !saved.trim() || changed || voice.isPending}
             onClick={() => voice.mutate(voiceRange)}>{voiceRange ? "配音选段" : "全文配音"}</button>
-        </FocusExtras> : <button type="button" className="app-button" disabled={!canAssociate}
-          aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onClick={startAssociation}>关联所选文字</button>}
+        </FocusExtras> : null}
+        {canAssociate || referenceDraft ? <button type="button" className="app-button" disabled={!canAssociate}
+          aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onMouseDown={event=>event.preventDefault()} onClick={startAssociation}>挂参考</button> : null}
         {mode === "edit" && changed ? <button type="button" className="app-button"
           onClick={() => openCompare(true)}>对照编辑稿</button> : null}
         {paragraphs.length && (mode === "read" || localEdit) ? <button type="button" className="app-button"
           aria-expanded={showOutline} aria-controls={group+"-outline"} onClick={() => setShowOutline(open => !open)}>段落目录</button> : null}
       </div> : null}
     </div>
+    {mode === "read" ? transitions.list : null}
     {mode === "read" && (voice.isPending || voice.error || voiceUrl) ? <div className="text-editor-row" role="group" aria-label="Piper 配音">
       {voice.isPending ? <p role="status">正在用默认音色生成配音…</p> : null}
       {voice.error ? <p role="alert">{voice.error.message}</p> : null}
@@ -581,16 +590,17 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
             </li>)}</ol></nav>
           </details> : null}
           <article className="text-editor-manuscript" ref={manuscript} aria-label="读稿正文">
-            {visible.map((part) => {
+            {visible.map((part,index) => {
               const count = marks.get(part.start) ?? 0;
               const scriptMark = scriptMarks.get(part.start);
               const change = scriptMark && (scriptMark[0] === "+" ? "new" : "rewrite");
               const application = scriptMark && (scriptMark[1] === "!" ? "pending" : "applied");
               const editing = localEdit && part.start===localEdit.start;
-              return <section className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
+              const next = visible[index+1];
+              return <Fragment key={part.start}><section className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
                 data-change={change} data-apply={application}
                 aria-description={scriptMark ? `${change === "new" ? "新增" : "改写"}，${application === "pending" ? "待应用" : "已应用"}` : undefined}
-                key={part.start} tabIndex={-1}>
+                tabIndex={-1}>
                 {editing ? <div className="text-editor-part-edit">
                   {editBody}<div className="text-editor-row">
                     <button type="button" className="app-button" onClick={() => {showMode("read");goToPart(part.start);}}>返回读稿</button>
@@ -605,7 +615,9 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
                         }}>{count}</button> : null}
                       <button type="button" className="text-editor-edit-part" title="编辑本段" onClick={() => editPart(part)}>编辑本段</button>
                     </div></>}
-              </section>;
+              </section>
+              {mode==="read" && next ? transitions.gap({left_start:part.start,right_start:next.start},index+1) : null}
+              </Fragment>;
             })}
             {!visible.length ? <p className="text-editor-muted">还没有正文。切换到「改稿」开始写作。</p> : null}
           </article>
@@ -619,12 +631,12 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {noteScope && !changed ? <button type="button" className="app-button" onClick={() => showReview(true)}>查看全部批注</button> : null}
         <button type="button" className="app-button" onClick={() => showReview(false)}>收起批注</button>
       </div>
-      {referenceDraft && mode === "edit" ? <form className="text-editor-form text-editor-association"
+      {referenceDraft && mode !== "compare" ? <form className="text-editor-form text-editor-association"
         aria-labelledby={group+"-associate-title"} onSubmit={event=>{
           event.preventDefault();
           if (!busy && !referenceStale) saveReferences.mutate();
         }}>
-        <h4 id={group+"-associate-title"} tabIndex={-1}>关联选段</h4>
+        <h4 id={group+"-associate-title"} tabIndex={-1}>给选段挂参考</h4>
         <blockquote>{referenceDraft.quote}</blockquote>
         <TextSelectionReferenceFields key={`${referenceDraft.version}-${referenceDraft.start}-${referenceDraft.end}`}
           value={referenceDraft.choices} onChange={choices=>setReferenceDraft({...referenceDraft,choices})} />
@@ -632,7 +644,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {saveReferences.error ? <p role="alert">{saveReferences.error.message}</p> : null}
         <div className="text-editor-row">
           <button type="submit" className="app-button is-primary" disabled={busy || referenceStale ||
-            !(referenceDraft.existing || referenceDraft.choices.skills.length || referenceDraft.choices.resources.length)}>
+            !(referenceDraft.existing || referenceDraft.choices.skills.length || referenceDraft.choices.resources.length || referenceDraft.choices.guides.length)}>
             {changed ? "保存新版本并关联" : "保存选段关联"}
           </button>
           <button type="button" className="app-button" disabled={saveReferences.isPending} onClick={()=>{

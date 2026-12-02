@@ -1,3 +1,4 @@
+import { customTransitionsSchema, transitionRegistryKey, transitionStatsKey, transitionStatsSchema } from "../../../shared/script-transitions";
 import { audioAnchorSchema } from "../../../shared/review-audio";
 // 由 server/src/actions.ts 原样迁出（拆分第 8 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
@@ -60,6 +61,8 @@ export const dataActions = {
         lciRows,
         designRows,
         textNoteRows,
+        transitionRegistryRows,
+        transitionStatsRows,
       ] = await Promise.all([
         db.select().from(schema.projects),
         db.select().from(schema.projectVersions),
@@ -79,6 +82,8 @@ export const dataActions = {
         db.select().from(schema.lciEvents).orderBy(asc(schema.lciEvents.at), asc(schema.lciEvents.id)),
         db.select().from(schema.designRevisions).orderBy(asc(schema.designRevisions.projectId), asc(schema.designRevisions.revision)),
         db.select().from(schema.textReviewNotes).orderBy(asc(schema.textReviewNotes.id)),
+        db.select().from(schema.settings).where(eq(schema.settings.key, transitionRegistryKey)),
+        db.select().from(schema.settings).where(eq(schema.settings.key, transitionStatsKey)),
       ]);
       // 以记录 JSON 存放的表按 lib/backup-tables.ts 的登记统一导出
       const recordTables = await exportRecordTables(db);
@@ -88,6 +93,8 @@ export const dataActions = {
         appPreferences: parsePreferences(preferenceRows[0]?.value),
         lciEvents: lciRows.map(row => JSON.parse(row.payloadJson)),
         designRevisions: designRows.map(row => ({ project_id: row.projectId, revision: row.revision, at: row.at, event: JSON.parse(row.eventJson), state: JSON.parse(row.stateJson) })),
+        ...(transitionRegistryRows[0] ? { scriptTransitionResources: customTransitionsSchema.parse(JSON.parse(transitionRegistryRows[0].value)) } : {}),
+        ...(transitionStatsRows[0] ? { scriptTransitionStats: transitionStatsSchema.parse(JSON.parse(transitionStatsRows[0].value)) } : {}),
         textNotes: textNoteRows.map(row => ({ id: row.id, project_id: row.projectId, state: JSON.parse(row.stateJson) })),
         ...recordTables,
         projects: projects.map((p) => ({
@@ -850,6 +857,16 @@ export const dataActions = {
       const designRows = z.array(designBackupSchema).parse(data["designRevisions"] ?? []);
       for (let offset = 0; offset < designRows.length; offset += 20) stmts.push(db.insert(schema.designRevisions).values(designRows.slice(offset, offset + 20)
         .map(row => ({ projectId: row.project_id, revision: row.revision, at: row.at, eventJson: JSON.stringify(row.event), stateJson: JSON.stringify(row.state) }))));
+      if ("scriptTransitionResources" in data) {
+        const value = JSON.stringify(customTransitionsSchema.parse(data["scriptTransitionResources"]));
+        stmts.push(db.insert(schema.settings).values({key:transitionRegistryKey, value})
+          .onConflictDoUpdate({target:schema.settings.key,set:{value}}));
+      }
+      if ("scriptTransitionStats" in data) {
+        const value = JSON.stringify(transitionStatsSchema.parse(data["scriptTransitionStats"]));
+        stmts.push(db.insert(schema.settings).values({key:transitionStatsKey,value})
+          .onConflictDoUpdate({target:schema.settings.key,set:{value}}));
+      }
       const textNotes = z.array(textNoteBackupSchema).parse(data["textNotes"] ?? []);
       for (let offset = 0; offset < textNotes.length; offset += 50) stmts.push(db.insert(schema.textReviewNotes).values(textNotes.slice(offset, offset + 50)
         .map(note => ({id:note.id, projectId:note.project_id, stateJson:JSON.stringify(note.state)}))));

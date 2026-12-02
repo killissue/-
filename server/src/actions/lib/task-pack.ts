@@ -1,3 +1,4 @@
+import { locateTextAnchor, locateTransition, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
 import { type Ctx } from "../../../../runtime/actions";
@@ -161,6 +162,28 @@ export async function buildPackObject(
     .where(eq(schema.projectVersions.projectId, projectId))
     .orderBy(desc(schema.projectVersions.versionNo));
   const latest = versions[0];
+  const script = normalizeScript(latest?.script ?? "");
+  const scriptLayout = { references: [] as unknown[], transitions: [] as unknown[] };
+  if (latest) {
+    const rows = await db.select().from(schema.textReviewNotes).where(eq(schema.textReviewNotes.projectId, projectId))
+      .orderBy(desc(schema.textReviewNotes.id));
+    const seen = new Set<number>();
+    for (const row of rows) {
+      const note = textNoteStateSchema.parse(JSON.parse(row.stateJson));
+      if (note.transition) {
+        const spot = locateTransition(note, script, latest.id);
+        if (spot && !seen.has(spot.right_start)) {
+          seen.add(spot.right_start);
+          scriptLayout.transitions.push({ ...spot, resource: note.transition.resource });
+        }
+      } else if (note.references) {
+        const target = locateTextAnchor(note.anchor, script, latest.id);
+        if (target.start !== null && target.end !== null) scriptLayout.references.push({
+          start: target.start, end: target.end, ...note.references,
+        });
+      }
+    }
+  }
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
   const caps = await db.select().from(schema.capabilities);
   const ds = p.designSystemId ? findDesignSystem(p.designSystemId) : undefined;
@@ -261,6 +284,7 @@ export async function buildPackObject(
           },
         }
       : {}),
+    ...(scriptLayout.references.length || scriptLayout.transitions.length ? { script_layout: { offsets: "utf16-normalized-lf", ...scriptLayout } } : {}),
     project: {
       id: p.id,
       goal: p.goal,
