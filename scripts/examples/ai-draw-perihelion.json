@@ -1,0 +1,857 @@
+{
+  "title": "近日点 · 轨道观测记录",
+  "aspect": "wide",
+  "fps": 24,
+  "frames": 145,
+  "background": "#101923",
+  "strokes": [
+    {
+      "step_id": "orbit-scaffold",
+      "label": "铺设轨道与基准线",
+      "frame": 0,
+      "shapes": [
+        {
+          "id": "top-rule",
+          "kind": "rect",
+          "name": "上方标尺",
+          "x": 6,
+          "y": 11,
+          "w": 88,
+          "h": 2,
+          "fill": "#263541",
+          "rotation": 0,
+          "stroke": "#263541",
+          "border": false,
+          "shadow": false,
+          "opacity": 75,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": true,
+            "color": true,
+            "order": true
+          }
+        },
+        {
+          "id": "bottom-rule",
+          "kind": "rect",
+          "name": "下方标尺",
+          "x": 6,
+          "y": 87,
+          "w": 88,
+          "h": 2,
+          "fill": "#263541",
+          "rotation": 0,
+          "stroke": "#263541",
+          "border": false,
+          "shadow": false,
+          "opacity": 75,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": true,
+            "color": true,
+            "order": true
+          }
+        },
+        {
+          "id": "orbit-main",
+          "kind": "ellipse",
+          "name": "主轨道",
+          "x": 42.8,
+          "y": 17.2,
+          "w": 50.4,
+          "h": 65.6,
+          "fill": "#101923",
+          "rotation": 0,
+          "stroke": "#66858d",
+          "border": true,
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "orbit-second",
+          "kind": "ellipse",
+          "name": "内轨道",
+          "x": 45.2,
+          "y": 22.3,
+          "w": 45.6,
+          "h": 55.4,
+          "fill": "#101923",
+          "rotation": 0,
+          "stroke": "#3d5c66",
+          "border": true,
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "orbit-third",
+          "kind": "ellipse",
+          "name": "观测刻度圈",
+          "x": 49,
+          "y": 20,
+          "w": 38,
+          "h": 60,
+          "fill": "#101923",
+          "rotation": -21,
+          "stroke": "#304a54",
+          "border": true,
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "legend-tick",
+          "kind": "rect",
+          "name": "信息栏刻度",
+          "x": 6.2,
+          "y": 60,
+          "w": 7,
+          "h": 2,
+          "fill": "#90adb1",
+          "rotation": 0,
+          "stroke": "#90adb1",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": true,
+            "color": true,
+            "order": true
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "planet-shade",
+      "label": "叠加行星光影与星点",
+      "frame": 0,
+      "shapes": [
+        {
+          "id": "star-a",
+          "kind": "ellipse",
+          "name": "远星 A",
+          "x": 43.4,
+          "y": 26.2,
+          "w": 2,
+          "h": 2,
+          "fill": "#8faeb2",
+          "rotation": 0,
+          "stroke": "#8faeb2",
+          "border": false,
+          "shadow": false,
+          "opacity": 70,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "star-b",
+          "kind": "ellipse",
+          "name": "远星 B",
+          "x": 88.6,
+          "y": 17.9,
+          "w": 2,
+          "h": 2,
+          "fill": "#cfbb9f",
+          "rotation": 0,
+          "stroke": "#cfbb9f",
+          "border": false,
+          "shadow": false,
+          "opacity": 85,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "star-c",
+          "kind": "ellipse",
+          "name": "远星 C",
+          "x": 90.1,
+          "y": 76.4,
+          "w": 2,
+          "h": 2,
+          "fill": "#839e9e",
+          "rotation": 0,
+          "stroke": "#839e9e",
+          "border": false,
+          "shadow": false,
+          "opacity": 60,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "planet-edge",
+          "kind": "ellipse",
+          "name": "行星轮廓",
+          "x": 55.5,
+          "y": 27.8,
+          "w": 25,
+          "h": 44.4,
+          "fill": "#573f42",
+          "rotation": 0,
+          "stroke": "#aa7769",
+          "border": true,
+          "shadow": true,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "planet-penumbra",
+          "kind": "ellipse",
+          "name": "半影",
+          "x": 57.3,
+          "y": 28.7,
+          "w": 22.4,
+          "h": 39.8,
+          "fill": "#984c44",
+          "rotation": 0,
+          "stroke": "#984c44",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "planet-light",
+          "kind": "ellipse",
+          "name": "受光面",
+          "x": 60.5,
+          "y": 28.5,
+          "w": 19.15,
+          "h": 34.05,
+          "fill": "#cc7654",
+          "rotation": 0,
+          "stroke": "#cc7654",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "planet-glow",
+          "kind": "ellipse",
+          "name": "高光",
+          "x": 65.5,
+          "y": 30.3,
+          "w": 12.3,
+          "h": 21.87,
+          "fill": "#e4a675",
+          "rotation": 0,
+          "stroke": "#e4a675",
+          "border": false,
+          "shadow": false,
+          "opacity": 85,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "planet-core",
+          "kind": "ellipse",
+          "name": "亮斑",
+          "x": 69.2,
+          "y": 31.5,
+          "w": 7.1,
+          "h": 12.62,
+          "fill": "#efc194",
+          "rotation": 0,
+          "stroke": "#efc194",
+          "border": false,
+          "shadow": false,
+          "opacity": 72,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "type-grid",
+      "label": "排版标题与观测数据",
+      "frame": 0,
+      "shapes": [
+        {
+          "id": "heading",
+          "kind": "text",
+          "name": "近日点",
+          "x": 6.1,
+          "y": 29.1,
+          "w": 33,
+          "h": 20,
+          "fill": "#ebdbc2",
+          "rotation": 0,
+          "stroke": "#ebdbc2",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "近日点",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "heading-en",
+          "kind": "text",
+          "name": "PERIHELION",
+          "x": 6.3,
+          "y": 47.2,
+          "w": 29,
+          "h": 9,
+          "fill": "#e4a675",
+          "rotation": 0,
+          "stroke": "#e4a675",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "PERIHELION",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "caption",
+          "kind": "text",
+          "name": "一次近掠飞行的轨道记录",
+          "x": 6.35,
+          "y": 62.5,
+          "w": 33.5,
+          "h": 6,
+          "fill": "#9cc9cb",
+          "rotation": 0,
+          "stroke": "#9cc9cb",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "一次近掠飞行的轨道记录",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "scale",
+          "kind": "text",
+          "name": "Δv  /  07.42 km·s⁻¹",
+          "x": 6.35,
+          "y": 72.8,
+          "w": 35,
+          "h": 6.7,
+          "fill": "#ebdbc2",
+          "rotation": 0,
+          "stroke": "#ebdbc2",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "Δv  /  07.42 km·s⁻¹",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "mission",
+          "kind": "text",
+          "name": "OBSERVATION   /   P—07",
+          "x": 6.4,
+          "y": 14.5,
+          "w": 22.4,
+          "h": 5.2,
+          "fill": "#9cc9cb",
+          "rotation": 0,
+          "stroke": "#9cc9cb",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "OBSERVATION   /   P—07",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "axis",
+          "kind": "text",
+          "name": "ORBITAL TELEMETRY",
+          "x": 71,
+          "y": 14.5,
+          "w": 23,
+          "h": 5.2,
+          "fill": "#9cc9cb",
+          "rotation": 0,
+          "stroke": "#9cc9cb",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "ORBITAL TELEMETRY",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "credit",
+          "kind": "text",
+          "name": "航迹演算 · 24 FPS",
+          "x": 6.4,
+          "y": 90,
+          "w": 29,
+          "h": 5,
+          "fill": "#809da2",
+          "rotation": 0,
+          "stroke": "#809da2",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "航迹演算 · 24 FPS",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "live-label",
+          "kind": "text",
+          "name": "01   APPROACH",
+          "x": 75.5,
+          "y": 90,
+          "w": 19,
+          "h": 5,
+          "fill": "#e4a675",
+          "rotation": 0,
+          "stroke": "#e4a675",
+          "border": false,
+          "shadow": false,
+          "opacity": 100,
+          "text": "01   APPROACH",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "launch-pose",
+      "label": "放置探测器与信号标记",
+      "frame": 0,
+      "shapes": [
+        {
+          "id": "tail",
+          "kind": "line",
+          "name": "近掠航迹",
+          "x": 39.9,
+          "y": 37,
+          "w": 6.8,
+          "h": 2.6,
+          "fill": "#f8c58e",
+          "rotation": -32,
+          "stroke": "#f8c58e",
+          "border": false,
+          "shadow": false,
+          "opacity": 56,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "pulse",
+          "kind": "ellipse",
+          "name": "遥测信号环",
+          "x": 44.5,
+          "y": 33.8,
+          "w": 5.6,
+          "h": 9.7,
+          "fill": "#28414a",
+          "rotation": 0,
+          "stroke": "#add3ce",
+          "border": true,
+          "shadow": false,
+          "opacity": 80,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        },
+        {
+          "id": "beacon",
+          "kind": "ellipse",
+          "name": "探测器",
+          "x": 46.2,
+          "y": 36.6,
+          "w": 2.2,
+          "h": 4,
+          "fill": "#fff0c4",
+          "rotation": 0,
+          "stroke": "#fff0c4",
+          "border": false,
+          "shadow": true,
+          "opacity": 100,
+          "text": "",
+          "note": "人工可调整航迹位置和光色。",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": true
+          }
+        },
+        {
+          "id": "pupil",
+          "kind": "ellipse",
+          "name": "遥测读数",
+          "x": 46.3,
+          "y": 37.6,
+          "w": 2,
+          "h": 2,
+          "fill": "#f8ead1",
+          "rotation": 0,
+          "stroke": "#f8ead1",
+          "border": false,
+          "shadow": false,
+          "opacity": 24,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "exit-pose",
+      "label": "设定航迹终点",
+      "frame": 144,
+      "background": "#131c29",
+      "updates": [
+        {
+          "id": "tail",
+          "changes": {
+            "x": 82.42499175391872,
+            "y": 58.42395797012102,
+            "rotation": 96,
+            "opacity": 54.7
+          }
+        },
+        {
+          "id": "pulse",
+          "changes": {
+            "x": 86.62499175391872,
+            "y": 54.62395797012102,
+            "opacity": 42
+          }
+        },
+        {
+          "id": "beacon",
+          "changes": {
+            "x": 88.32499175391872,
+            "y": 57.47395797012102,
+            "fill": "#db7e5a"
+          }
+        },
+        {
+          "id": "pupil",
+          "changes": {
+            "x": 88.42499175391872,
+            "y": 58.47395797012102
+          }
+        },
+        {
+          "id": "live-label",
+          "changes": {
+            "text": "04   DEPARTURE"
+          }
+        },
+        {
+          "id": "planet-core",
+          "changes": {
+            "opacity": 32
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "turn-pose",
+      "label": "在中间帧调整掠过姿态",
+      "frame": 72,
+      "updates": [
+        {
+          "id": "tail",
+          "changes": {
+            "x": 72.05365934161648,
+            "y": 24.72303411223874,
+            "rotation": 15,
+            "opacity": 71.5
+          }
+        },
+        {
+          "id": "pulse",
+          "changes": {
+            "x": 76.25365934161648,
+            "y": 20.92303411223874,
+            "opacity": 90
+          }
+        },
+        {
+          "id": "beacon",
+          "changes": {
+            "x": 77.95365934161649,
+            "y": 23.77303411223874,
+            "fill": "#fff0c4"
+          }
+        },
+        {
+          "id": "pupil",
+          "changes": {
+            "x": 78.05365934161648,
+            "y": 24.77303411223874
+          }
+        },
+        {
+          "id": "live-label",
+          "changes": {
+            "text": "03   PERIAPSIS"
+          }
+        },
+        {
+          "id": "planet-core",
+          "changes": {
+            "opacity": 100
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "pre-turn",
+      "label": "细化接近段，压低信号亮度",
+      "frame": 36,
+      "updates": [
+        {
+          "id": "tail",
+          "changes": {
+            "x": 48.58223000165738,
+            "y": 25.718825267911754,
+            "rotation": -47,
+            "opacity": 52.95
+          }
+        },
+        {
+          "id": "pulse",
+          "changes": {
+            "x": 52.78223000165738,
+            "y": 21.918825267911757,
+            "opacity": 37
+          }
+        },
+        {
+          "id": "beacon",
+          "changes": {
+            "x": 54.48223000165738,
+            "y": 24.768825267911755,
+            "fill": "#db7e5a"
+          }
+        },
+        {
+          "id": "pupil",
+          "changes": {
+            "x": 54.58223000165738,
+            "y": 25.768825267911755
+          }
+        },
+        {
+          "id": "live-label",
+          "changes": {
+            "text": "02   CAPTURE"
+          }
+        },
+        {
+          "id": "planet-glow",
+          "changes": {
+            "opacity": 70
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "settle-flight",
+      "label": "细化离开段，收束航迹",
+      "frame": 108,
+      "updates": [
+        {
+          "id": "tail",
+          "changes": {
+            "x": 82.8037484359572,
+            "y": 40.85130377918019,
+            "rotation": 59,
+            "opacity": 59.25
+          }
+        },
+        {
+          "id": "pulse",
+          "changes": {
+            "x": 87.0037484359572,
+            "y": 37.05130377918019,
+            "opacity": 55
+          }
+        },
+        {
+          "id": "beacon",
+          "changes": {
+            "x": 88.70374843595721,
+            "y": 39.90130377918019,
+            "fill": "#db7e5a"
+          }
+        },
+        {
+          "id": "pupil",
+          "changes": {
+            "x": 88.8037484359572,
+            "y": 40.90130377918019
+          }
+        },
+        {
+          "id": "live-label",
+          "changes": {
+            "text": "03   PERIAPSIS"
+          }
+        },
+        {
+          "id": "planet-glow",
+          "changes": {
+            "opacity": 92
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "blink-signal",
+      "label": "补一帧信号闪烁",
+      "frame": 86,
+      "shapes": [
+        {
+          "id": "signal-bar",
+          "kind": "line",
+          "name": "遥测确认短划",
+          "x": 76,
+          "y": 69.5,
+          "w": 9,
+          "h": 2,
+          "fill": "#f0b987",
+          "rotation": 0,
+          "stroke": "#f0b987",
+          "border": false,
+          "shadow": false,
+          "opacity": 70,
+          "text": "",
+          "note": "",
+          "locks": {
+            "position": false,
+            "color": false,
+            "order": false
+          }
+        }
+      ],
+      "updates": [
+        {
+          "id": "pulse",
+          "changes": {
+            "opacity": 100
+          }
+        },
+        {
+          "id": "caption",
+          "changes": {
+            "text": "遥测已捕获 · 呼号 P—07"
+          }
+        }
+      ]
+    }
+  ]
+}

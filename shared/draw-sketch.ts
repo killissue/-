@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {sketchAspectSchema, sketchShapeSchema, sketchDocumentSchema, type SketchDocument} from "./design-sketch";
+import {sketchFrameAt, sketchSectionAt} from "./sketch-playback";
 import type {DesignState} from "./design-space";
 
 const key=z.string().regex(/^[a-z0-9_-]{1,80}$/i);
@@ -44,10 +45,14 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
    const draft=current.sketch;
    if(step.frame>=draft.frames)throw Error("目标帧超出草图时长");
    const keyframe=draft.keyframes.find(x=>x.frame===step.frame);
-   const existing=keyframe?.shapes??[];
+   // A stored end frame remains editable even when playback has left its section.
+   const section=keyframe?.section_id??sketchSectionAt(draft,step.frame)?.id;
+   if(draft.sections&&!section)throw Error("目标帧在独立片段外，请先在画布上建立片段");
+   const picture=keyframe??sketchFrameAt(draft,step.frame);
+   const existing=picture.shapes;
    if(step.shapes.some(x=>existing.some(y=>y.id===x.id)))throw Error("已有元素须通过 updates 修改，不能替换整个元素");
    if(step.updates.some(x=>!existing.some(y=>y.id===x.id)))throw Error("要修改的元素不在当前帧");
-   if(step.background&&keyframe?.lockBackground&&step.background!==keyframe.background)throw Error("不修改锁定的背景");
+   if(step.background&&picture.lockBackground&&step.background!==picture.background)throw Error("不修改锁定的背景");
    const changes=new Map(step.updates.map(x=>[x.id,x.changes]));
    const shapes=existing.map(x=>{
      const patch=changes.get(x.id);
@@ -56,10 +61,11 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
         (x.locks.color&&["fill","stroke","border","shadow","opacity"].some(k=>Object.hasOwn(patch,k))))throw Error("不修改锁定的属性");
      return {...x,...patch};
    }).concat(step.shapes);
-   const section=keyframe?.section_id??draft.sections?.find(x=>x.start<=step.frame&&step.frame<x.end)?.id;
-   const frame={id:keyframe?.id??"frame-"+step.frame,frame:step.frame,...(section?{section_id:section}:{}),
-     background:step.background??keyframe?.background??draft.keyframes[0]!.background,
-     lockBackground:keyframe?.lockBackground??false,note:keyframe?.note??"",shapes};
+   const generatedId="frame-"+step.frame;
+   const id=keyframe?.id??(draft.keyframes.some(x=>x.id===generatedId)?crypto.randomUUID():generatedId);
+   const frame={id,frame:step.frame,...(section?{section_id:section}:{}),
+     background:step.background??picture.background,
+     lockBackground:picture.lockBackground,note:keyframe?.note??"",shapes};
    current.sketch=sketchDocumentSchema.parse({...draft,keyframes:[...draft.keyframes.filter(x=>x.frame!==step.frame),frame].sort((a,b)=>a.frame-b.frame)});
    current.live={status:"drawing",session:op.session_id,count:prior.count+1,frame:step.frame,label:step.label,changed:[...step.shapes,...step.updates].map(x=>x.id),steps:[...prior.steps,{id:step.step_id,label:step.label,frame:step.frame}]};
  }
