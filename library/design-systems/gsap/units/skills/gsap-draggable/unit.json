@@ -1,0 +1,70 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-draggable",
+  "kind": "skill",
+  "name": "GSAP 拖拽（Draggable）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "任意元素的拖拽：边界、轴向锁定、网格吸附、点击/按下回调；与 Inertia 组合可甩动。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "交互",
+    "拖拽"
+  ],
+  "triggers": [
+    "拖拽",
+    "draggable",
+    "拖动"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-draggable/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "拖拽边界不越界（bounds 口径）",
+    "触摸与鼠标行为一致（接入前真机验）"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:49.032Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/Draggable.min.js"
+    ],
+    "demo": {
+      "segment": "s7",
+      "note": "在小舞台里拖动芯片，可甩（配合 Inertia）",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

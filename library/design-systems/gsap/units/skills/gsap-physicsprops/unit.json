@@ -1,0 +1,70 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-physicsprops",
+  "kind": "skill",
+  "name": "GSAP 物理属性（PhysicsProps）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "对单个属性施加速度/加速度/摩擦的物理补间，适合滑出、刹车感运动。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "物理"
+  ],
+  "triggers": [
+    "物理属性",
+    "加速度",
+    "physicsprops"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-physicsprops/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "终点位置与速度/加速度积分一致（抽点比对）",
+    "摩擦衰减后完全静止"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:50.658Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/PhysicsPropsPlugin.min.js"
+    ],
+    "demo": {
+      "segment": "s12",
+      "note": "圆点加速滑出再摩擦停住，循环",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

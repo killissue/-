@@ -67,7 +67,7 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
                 onChange={event => update.mutate({ slug: item.slug, change: { kind: "choose", selected: event.currentTarget.checked } })} />
               <span>{isFavorite(item) ? "★ " : ""}{item.name}</span>
             </label>
-            <small>{item.status === "wired" ? "已接通" : item.status === "removed" ? "已移除" : "手动调用"}{item.used ? " · 已有使用记录" : ""}
+            <small>{item.status === "wired" ? "工具已接通" : item.status === "removed" ? "已移除" : "手动调用"}{item.used ? " · 已有使用记录" : ""}
               {item.matched.length ? " · 命中 " + item.matched.join("、") : ""}</small>
           </li>;
         })}</ul>

@@ -1,0 +1,72 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-drawsvg",
+  "kind": "skill",
+  "name": "GSAP 描边绘制（DrawSVG）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "SVG 路径描边逐段画出/擦除（按百分比或长度），原 Club 插件，现免费。与小人类线条资产相关度高。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "SVG",
+    "描边"
+  ],
+  "triggers": [
+    "描边",
+    "drawsvg",
+    "画线",
+    "线条动画"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-drawsvg/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "绘制百分比与 path 长度严格对应（getLength 口径）",
+    "多段路径逐段顺序与规格一致"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:49.153Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/DrawSVGPlugin.min.js"
+    ],
+    "demo": {
+      "segment": "s5",
+      "note": "星形轮廓描边循环画出",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

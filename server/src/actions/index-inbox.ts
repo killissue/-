@@ -6,7 +6,8 @@ import { humanTaskSchema, type HumanTask } from "../../../shared/human-tasks";
 import * as schema from "../schema";
 import { capabilityNameBySlug } from "./lib/capability";
 import { sha256Hex, stableStringify } from "./lib/hash";
-import { annotationOut, annotationOutSchema, commentOut, parseRunBatches } from "./lib/run";
+import { annotationBlocking, annotationOut, annotationOutSchema, commentOut, parseRunBatches } from "./lib/run";
+import { compareProcessingPriority } from "../../../shared/processing-priority";
 
 export const humanTaskActions = {
   listHumanTasks: defineAction({
@@ -117,6 +118,10 @@ export const inboxActions = {
         if (row.status === "resolved" && !args.include_resolved && !Object.hasOwn(known, String(row.id))) return [];
         return [{ row, token }];
       });
+      changes.sort((left, right) => compareProcessingPriority(
+        { stage: "annotation", blocking: annotationBlocking(left.row) },
+        { stage: "annotation", blocking: annotationBlocking(right.row) },
+      ));
       const selected = changes.slice(0, args.limit);
       const selectedIds = selected.map(item => item.row.id);
       const comments = selectedIds.length ? await db.select().from(schema.annotationComments).where(inArray(schema.annotationComments.annotationId, selectedIds)).orderBy(asc(schema.annotationComments.id)) : [];

@@ -1,0 +1,73 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-motionpath",
+  "kind": "skill",
+  "name": "GSAP 路径运动（MotionPath）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "MotionPathPlugin：让元素沿任意 SVG 路径运动，支持 align 对齐、alignOrigin 锚点与 autoRotate 朝向跟随切线；路径进度与描边绘制可在同一时间线内同步。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "路径",
+    "轨迹"
+  ],
+  "triggers": [
+    "路径运动",
+    "沿路径",
+    "motionPath",
+    "轨迹",
+    "飞行路径"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-motionpath/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "align 后元素锚点与路径偏差 ≤1 px（演示口径，生产接入前按目标分辨率复测）",
+    "autoRotate 朝向与路径切线方向一致，无翻转跳变"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:50.106Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist 文件内联于 assets/，零依赖；插件单元运行前需先加载核心（gsap-timeline-ease）。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/MotionPathPlugin.min.js"
+    ],
+    "demo": {
+      "segment": "s2",
+      "note": "纸飞机沿贝塞尔路径飞行，轨迹同步描出，机头自动转向",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

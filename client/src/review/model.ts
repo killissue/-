@@ -1,5 +1,5 @@
 import { mediaFormat } from "../../../shared/media";
-import { clampFrame, coverSpan, type Timeline } from "../../../shared/review-timeline";
+import { clampFrame, coverSpan, finalOnlyReviewOutputs, finalReviewBatchId, type Timeline } from "../../../shared/review-timeline";
 export { addressFrame, clampFrame, coverSpan, frameAddress, parseTimeline, type Scene, type Timeline } from "../../../shared/review-timeline";
 export type Batch = {
   id: string;
@@ -26,14 +26,15 @@ export function assetsFor(
   finalOutputs: { label: string; ref: string }[],
   timeline: Timeline,
 ): Asset[] {
+  const finalOnly = finalOnlyReviewOutputs(batches, finalOutputs);
   const all = [
     ...batches,
-    ...(finalOutputs.length
+    ...(finalOnly.length
       ? [
           {
-            id: "final",
+            id: finalReviewBatchId,
             note: "最终交付",
-            outputs: finalOutputs,
+            outputs: finalOnly,
             covers: [] as string[],
             responds_to: [] as number[],
             full_timeline: undefined,

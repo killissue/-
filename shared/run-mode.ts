@@ -127,7 +127,7 @@ export const runModeRecordSchema = z.object({
 });
 export type RunModeRecord = z.infer<typeof runModeRecordSchema>;
 
-export const runModeLabels = { debug: "预训练", production: "工作模式" } as const;
+export const runModeLabels = { debug: "试制与复测", production: "正式制作" } as const;
 export const runIntentLabels = { work: runModeLabels.production, pretrain: runModeLabels.debug } as const;
 export const checkpointStageLabels = {
   plan: "规划", generate: "生成", build: "构建", render: "渲染", review: "审查", submit: "提交前", manual: "手动",

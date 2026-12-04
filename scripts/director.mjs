@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput } from "./director-args.mjs";
-import { findDesignResources, localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
+import { localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
 
@@ -25,6 +25,22 @@ try {
   const { command } = options;
   let result;
   if (command === "index") result = (await post("/actions", { action: "getIndex", args: {} })).data;
+  else if (command === "search") {
+    const action = async (name, args = {}) => (await post("/actions", { action: name, args })).data;
+    if (options.id !== undefined) {
+      const { capabilities } = await action("listCapabilities");
+      const capability = capabilities.find(item => item.id === options.id);
+      if (!capability) throw new Error(`能力不存在：${options.id}`);
+      result = { capability };
+    } else {
+      const { searchDirector } = await import("./ai-search.mjs");
+      result = await searchDirector(options, {
+        lessons: (query, limit) => action("searchLessons", { query, limit }),
+        resources: async () => (await (await get(localDesignCatalogPath)).json()).resources,
+        capabilities: async () => (await action("listCapabilities")).capabilities,
+      });
+    }
+  }
   else if (command === "lessons") result = (await post("/actions", options.lessonId !== undefined
     ? { action: "getLesson", args: { id: options.lessonId } }
     : { action: "searchLessons", args: options.lessonSearch })).data;
@@ -57,6 +73,10 @@ try {
       result = { ...buildRunContext(run, review.data.annotations, base), read_ms: Math.round(performance.now() - began) };
     }
   }
+  else if (command === "inbox" && options.projects) {
+    const mailbox = await (await get("/api/review-mailbox")).json();
+    result = mailbox.data;
+  }
   else if (command === "inbox") {
     const runId = options.runId;
     const work = resolve(fileURLToPath(new URL("..", import.meta.url)), "work/inbox-cursors");
@@ -82,13 +102,21 @@ try {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
       result = { catalog: localDesignCatalogPath, resource };
+    } else if (options.query) {
+      const [{ searchResources }, { data: favorites }] = await Promise.all([
+        import("./ai-search.mjs"), post("/actions", { action: "getLibraryFavorites", args: {} }),
+      ]);
+      const saved = new Set(favorites.resource_ids);
+      const matches = searchResources(resources, options.query, 12);
+      result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(saved.has(item.id) ? { favorite: true } : {}) })),
+        more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
     } else {
       const [{ data: favorites }, { data: usage }] = await Promise.all([
         post("/actions", { action: "getLibraryFavorites", args: {} }),
         post("/actions", { action: "getDesignResourceUsage", args: {} }),
       ]);
       const saved = new Set(favorites.resource_ids);
-      const matches = favoriteFirst(findDesignResources(resources, options.query), item => saved.has(item.id),
+      const matches = favoriteFirst(resources, item => saved.has(item.id),
         (a, b) => (usage.counts[b.id] ?? 0) - (usage.counts[a.id] ?? 0));
       result = {
         total: matches.length,

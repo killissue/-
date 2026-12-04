@@ -1,0 +1,72 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-scrolltrigger",
+  "kind": "skill",
+  "name": "GSAP 滚动触发（ScrollTrigger）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "滚动位置驱动动画：进入视口触发、滚动进度擦洗（scrub）、钉住（pin）与视差。页面与看板动效的标准方案。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "滚动",
+    "页面"
+  ],
+  "triggers": [
+    "滚动动画",
+    "scrolltrigger",
+    "视差",
+    "进场动画"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-scrolltrigger/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "scrub 进度与滚动位置线性对应（演示盒内口径）",
+    "触发点 start/end 与规格一致，刷新后需 ScrollTrigger.refresh() 复核"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:51.236Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/ScrollTrigger.min.js"
+    ],
+    "demo": {
+      "segment": "s6",
+      "note": "小滚动盒内：方块随滚动进度横移＋变色，scrub 擦洗",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

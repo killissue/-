@@ -110,13 +110,21 @@ export const workflowSchema = z.object({
   label: z.string(),
 });
 
+export function canCreateReviewAnnotation(runStatus: string) {
+  return runStatus === "claimed" || runStatus === "running" || runStatus === "done";
+}
+
+export function canEditReviewAnnotation(runStatus: string, annotationStatus: string) {
+  return canCreateReviewAnnotation(runStatus) && (runStatus !== "done" || annotationStatus === "open");
+}
+
 export function runWorkflow(status: string, steps: RunStep[], blocking: number, awaiting: number,
   delivery: { reviewed_at?: string | null } | undefined, failure = ""): z.infer<typeof workflowSchema> {
   const result = (phase: z.infer<typeof workflowSchema>["phase"], actor: z.infer<typeof workflowSchema>["actor"], label: string) => ({ phase, actor, label });
   const goals = goalSummary(steps);
   if (status === "failed") return result("blocked", "none", failure ? `执行单已失败：${failure}` : "执行单已失败");
   if (status === "done" && !awaiting) return delivery?.reviewed_at
-    ? result("accepted", "none", "用户已验收") : result("completed", "none", "执行单已完成");
+    ? result("accepted", "none", "本批交付已验收") : result("completed", "none", "制作已完成");
   if (goals.current && status !== "done") return result("working", "ai", `正在执行：${goals.current.title}`);
   if (goals.failed && status !== "done") return result("blocked", "ai", `执行遇阻：${goals.failed.title}`);
   if (status !== "done" && goals.leaves.some(step => step.status === "pending" && step.sketch_request)) {
@@ -126,7 +134,7 @@ export function runWorkflow(status: string, steps: RunStep[], blocking: number, 
   if (blocking && status !== "done") return result("revision", "ai", `有 ${blocking} 条批注，等 AI 修改`);
   if (awaiting) return result("review", "user", `有 ${awaiting} 条批注回应，等你确认`);
   if (status !== "pending" && goals.total > goals.complete) return result("queued", "ai", "等待 AI 开始下一目标");
-  if (delivery?.reviewed_at) return result("accepted", "none", "用户已验收");
+  if (delivery?.reviewed_at) return result("accepted", "none", "本批交付已验收");
   if (delivery) return result("review", "user", "已交付，等你审片");
   return result("queued", "ai", goals.total ? "等待 AI 开始执行" : "等待 AI 拆分小目标");
 }

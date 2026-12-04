@@ -1,11 +1,11 @@
-import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { defineAction, z, type Ctx } from "../../runtime/actions";
 import { hasTextReferences, locateTextAnchor, locateTransition, normalizeScript, textNoteOperationSchema, textNoteStateSchema, textRangeSchema, textReferenceInputSchema, textReviewSchema, type ParagraphMark } from "../../shared/text-review";
-import { customTransitionsSchema, paragraphBoundary, transitionIdSchema, transitionRegistryKey, transitionResources, transitionResourceSchema, transitionStatsKey, transitionStatsSchema } from "../../shared/script-transitions";
+import { customTransitionsSchema, paragraphBoundary, transitionIdSchema, transitionRegistryKey, transitionResources, transitionResourceSchema } from "../../shared/script-transitions";
 import { scriptParagraphs } from "../../shared/script-paragraphs";
-import { diffScriptParagraphs } from "../../shared/script-paragraph-changes";
+import { diffServerScriptParagraphs } from "./script-paragraph-diff";
 import { recordPickerUse } from "./actions/lib/picker-stats";
+import { customTransitions, readTransitionStats, saveTransitionStats, transitionPickerResources } from "./actions/lib/transition-catalog";
 import { anchorFor, insertTextNote, resolveTextReferences } from "./actions/lib/text-notes";
 import { appliedScriptParagraphs, readDesignLatest } from "./design-space";
 import * as schema from "./schema";
@@ -23,39 +23,20 @@ function olderVersion(ctx: Ctx, projectId: number, before: number) {
     .orderBy(desc(schema.projectVersions.versionNo), desc(schema.projectVersions.id)).limit(1).get();
 }
 
-function customTransitions(ctx: Ctx) {
-  const table = schema.settings;
-  const row = ctx.db<typeof schema>().select().from(table).where(eq(table.key, transitionRegistryKey)).get();
-  return customTransitionsSchema.parse(JSON.parse(row?.value ?? "[]"));
-}
-
-function readTransitionStats(ctx: Ctx) {
-  const table = schema.settings;
-  const row = ctx.db<typeof schema>().select().from(table).where(eq(table.key, transitionStatsKey)).get();
-  return new Map(transitionStatsSchema.parse(JSON.parse(row?.value ?? "[]")).map(item=>[item.id,item]));
-}
-function saveTransitionStats(db: Pick<ReturnType<Ctx["db"]>, "insert">, values: Iterable<z.infer<typeof transitionStatsSchema>[number]>) {
-  const value = JSON.stringify(transitionStatsSchema.parse([...values]));
-  const table=schema.settings;
-  db.insert(table).values({key:transitionStatsKey,value}).onConflictDoUpdate({target:table.key,set:{value}}).run();
-}
 export const textReviewActions = {
   getProjectTextReview: defineAction({
     description: "读取项目当前文案版本的文字批注、原始引用、确定性重定位结果，以及段落级的变更与应用状态标记（本地规则比对，不调用模型）。",
     request: projectArg, response: textReviewSchema,
     async handler(ctx, args) {
       const version = latest(ctx, args.project_id);
-      const stats = readTransitionStats(ctx);
-      const transition_resources = favoriteFirst([...transitionResources,...customTransitions(ctx)].map(resource=>({
-        ...resource, favorite:stats.get(resource.id)?.favorite ?? false, uses:stats.get(resource.id)?.uses ?? 0,
-      })), row=>row.favorite, (a,b)=>b.uses-a.uses);
+      const transition_resources = transitionPickerResources(ctx);
       if (!version) return { version: null, notes: [], paragraph_marks: [], transition_resources };
       const script = normalizeScript(version.script);
       const rows = ctx.db<typeof schema>().select().from(schema.textReviewNotes).where(eq(schema.textReviewNotes.projectId, args.project_id))
         .orderBy(desc(schema.textReviewNotes.id)).all();
       const previous = olderVersion(ctx, args.project_id, version.versionNo);
       const currentParagraphs = scriptParagraphs(script);
-      const diffs = diffScriptParagraphs(previous ? scriptParagraphs(normalizeScript(previous.script)) : [], currentParagraphs);
+      const diffs = diffServerScriptParagraphs(previous ? scriptParagraphs(normalizeScript(previous.script)) : [], currentParagraphs);
       const paragraph_marks: ParagraphMark[] = [];
       if (diffs.some(item => item.change)) {
         // Read view offsets use normalized LF. The saved design sources use offsets in the original script.

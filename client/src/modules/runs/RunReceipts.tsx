@@ -7,7 +7,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
   const invalidate = useInvalidate();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.listProjects({}) });
   const projectList: Project[] = projects.data?.projects ?? [];
-  // ----- 时刻验证收据 -----
+  // ----- 画面时刻验证记录 -----
   const [rcProjectId, setRcProjectId] = useState<number>(projectId ?? 0);
   useEffect(() => {
     if (rcProjectId === 0 && projectList.length > 0) {
@@ -64,10 +64,10 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
   });
 
   return (
-    <section aria-label="时刻验证收据">
-      <h3 className="mb-2 text-base font-semibold">时刻验证收据</h3>
+    <section aria-label="画面时刻验证记录">
+      <h3 className="mb-2 text-base font-semibold">画面时刻验证记录</h3>
       <p className="mb-4 max-w-3xl text-sm" style={{ color: "var(--dim)" }}>
-        记录场景时刻的执行者、依据和验证结果。后续生成任务包时会带上该项目的收据。
+        记录具体画面时刻的执行者、依据和验证结果。后续制作任务会附上本项目的验证记录。
       </p>
 
       <div
@@ -77,7 +77,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="所属项目">
             <Select
-              aria-label="收据所属项目"
+              aria-label="验证记录所属项目"
               value={rcProjectId}
               onChange={(e) => {
                 setRcProjectId(Number(e.target.value));
@@ -93,7 +93,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
           </Field>
           <Field label="关联三维配方（可选）" hint="该项目的三维配方，可不关联">
             <Select
-              aria-label="收据关联三维配方"
+              aria-label="验证记录关联三维配方"
               value={rcRecipeId}
               onChange={(e) =>
                 setRcRecipeId(
@@ -111,7 +111,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
           </Field>
           <Field label="场景时刻（必填）" hint="可下拉选取该项目的时刻标记，也可手填">
             <TextInput
-              aria-label="收据场景时刻"
+              aria-label="验证记录场景时刻"
               placeholder="如 hook.lineSettled"
               value={rcMoment}
               onChange={(e) => setRcMoment(e.target.value)}
@@ -135,7 +135,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
           </Field>
           <Field label="执行方">
             <Select
-              aria-label="收据执行方"
+              aria-label="验证记录执行方"
               value={rcBy}
               onChange={(e) => setRcBy(e.target.value as Receipt["executed_by"])}
             >
@@ -146,7 +146,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
           </Field>
           <Field label="验证状态">
             <Select
-              aria-label="收据验证状态"
+              aria-label="验证记录状态"
               value={rcVerified}
               onChange={(e) =>
                 setRcVerified(e.target.value as Receipt["verified"])
@@ -161,7 +161,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
         <div className="mt-3">
           <Field label="说明">
             <TextArea
-              aria-label="收据说明"
+              aria-label="验证记录说明"
               rows={2}
               placeholder="如：按任务包渲染了该时刻的检查帧，与规划一致"
               value={rcNote}
@@ -179,7 +179,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
             disabled={rcProjectId === 0 || !rcMoment.trim() || addReceipt.isPending}
             onClick={() => addReceipt.mutate()}
           >
-            登记收据
+            保存验证记录
           </PrimaryButton>
         </div>
       </div>
@@ -187,7 +187,7 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
       {receipts.isPending ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
       ) : receiptList.length === 0 ? (
-        <EmptyNote>这个项目还没有时刻验证收据。</EmptyNote>
+        <EmptyNote>这个项目还没有画面时刻验证记录。</EmptyNote>
       ) : (
         <div className="space-y-2">
           {receiptList.map((r) => (

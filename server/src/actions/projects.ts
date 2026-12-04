@@ -21,16 +21,18 @@ export const projectActions = {
     response: z.object({ projects: z.array(projectOutSchema) }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
+      const versions = schema.projectVersions;
+      const summaries = db.select({
+        projectId: versions.projectId,
+        count: sql<number>`count(*)`.as("version_count"),
+        latest: sql<number>`max(${versions.versionNo})`.as("latest_version_no"),
+      }).from(versions).groupBy(versions.projectId).as("version_summaries");
       const rows = await db
-        .select()
+        .select({ project: schema.projects, count: summaries.count, latest: summaries.latest })
         .from(schema.projects)
+        .leftJoin(summaries, eq(summaries.projectId, schema.projects.id))
         .orderBy(desc(schema.projects.updatedAt));
-      const out = [];
-      for (const row of rows) {
-        const s = await projectSummary(ctx, row.id);
-        out.push(projectOut(row, s.count, s.latest));
-      }
-      return { projects: out };
+      return { projects: rows.map(({ project, count, latest }) => projectOut(project, count ?? 0, latest ?? null)) };
     },
   }),
 
@@ -140,7 +142,7 @@ export const projectActions = {
       const stem = q.replace(/(ation|tion|ing|ed|es|s)$/, "");
       const filtered = q
         ? GUIDES.filter((g) => {
-            const text = [g.id, g.category, g.title, g.summary]
+            const text = [g.id, g.category, g.title, g.originalTitle, g.summary]
               .join(" ")
               .toLowerCase();
             if (text.includes(q)) return true;

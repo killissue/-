@@ -10,6 +10,7 @@ import { DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceE
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
+import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
 import "./design-resource-library.css";
 
 const pageSize = 12;
@@ -43,11 +44,14 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
     <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined}>
       <summary>
         <span className="motion-resource-summary">
-          <span className="motion-resource-title">{entry.title}</span>
+          <span className="resource-purpose-heading">
+            <ResourcePurpose kind={designPurpose(entry)} />
+            <span className="motion-resource-title">{entry.title}</span>
+          </span>
           <span className="motion-resource-meta motion-resource-attributes">
             <span className="motion-resource-layer-tag">{resourceKinds[entry.kind]}</span>
             {entry.author ? <span>{entry.author}</span> : null}
-            {usageCount > 0 ? <span>审片引用 {usageCount} 次</span> : null}
+            {usageCount > 0 ? <span>审片批注引用 {usageCount} 次</span> : null}
             {entry.duration ? <span>{durationFormat.format(entry.duration)} 秒</span> : null}
           </span>
         </span>
@@ -82,16 +86,16 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
           <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
           <div className="motion-resource-management" role="group" aria-label="管理资料">
             <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
-            {deleting || remove.isSuccess ? null : <button type="button" className="app-button" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
+            {deleting || remove.isSuccess ? null : <button type="button" className="app-button is-danger" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
           </div>
         </div>
         {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{deletedFileCount ? "，同时删除了 " + deletedFileCount + " 个本地文件" : ""}，列表正在刷新。</p>
           : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
           <p className="motion-resource-meta">删除资料「{entry.title}」？共享文件和未登记文件会保留。</p>
           {remove.isPending ? <span className="motion-resource-meta" role="status">正在删除…</span> : null}
-          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button>
-          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => remove.mutate(false)}>只从目录移除，保留文件</button>
-          <button type="button" className="app-button" disabled={remove.isPending} onClick={() => setDeleting(false)}>取消</button>
+          <button type="button" className="app-button is-danger" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button>
+          <button type="button" className="app-button is-danger" disabled={remove.isPending} onClick={() => remove.mutate(false)}>只从目录移除，保留文件</button>
+          <button type="button" className="app-button is-quiet" disabled={remove.isPending} onClick={() => setDeleting(false)}>取消</button>
         </div> : null}
         {remove.error ? <p role="alert">{remove.error.message}</p> : null}
         {editing ? <DesignResourceEditor entry={entry} onClose={() => setEditing(false)} /> : null}
@@ -137,13 +141,13 @@ export default function DesignResourceLibrary() {
     <header className="motion-resource-heading">
       <div>
         <h2 id={heading}>设计资料库</h2>
-        <p>查找基础人物、音效包、动效参考和可复用源码。</p>
+        <p>查找可引用的素材或配方，包括基础人物、音效和动效源码。</p>
       </div>
     </header>
     <div className="motion-resource-toolbar">
       <div className="motion-resource-links" role="group" aria-label="资料库视图">
         <button type="button" className="app-button" aria-pressed={!mine} onClick={() => setMine(false)}>资源目录</button>
-        <button type="button" className="app-button" aria-pressed={mine} onClick={() => setMine(true)}>我的收藏</button>
+        <button type="button" className="app-button" aria-pressed={mine} onClick={() => setMine(true)}>媒体与草图收藏</button>
       </div>
       {!mine ? <button type="button" className="app-button is-primary" aria-expanded={adding}
         onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
@@ -177,7 +181,7 @@ export default function DesignResourceLibrary() {
         <label htmlFor={sortId}>排序</label>
         <select id={sortId} value={sortBy} onChange={event => { setSortBy(event.target.value as "default" | "usage"); setPage(0); }}>
           <option value="default">目录顺序</option>
-          <option value="usage">按审片引用次数</option>
+          <option value="usage">按审片批注引用次数</option>
         </select>
       </div>
     </search>

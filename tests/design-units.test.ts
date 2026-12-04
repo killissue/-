@@ -36,7 +36,9 @@ test("capabilities appear as core tool units with wired mapped to verified", asy
 });
 
 test("units can be filtered by system and kind, and unknown ids are rejected", async () => {
-  expect((await list({ system_id: "material-3" })).total).toBe(0);
+  const skills = await list({ system_id: "video-vfx", kind: "skill" });
+  expect(skills.units).toContainEqual(expect.objectContaining({ id: "skills/video-vfx-builder", system_id: "video-vfx", kind: "skill" }));
+  await expect(app.call("listDesignUnits", { system_id: "material-3" })).rejects.toThrow("不存在");
   await expect(app.call("listDesignUnits", { system_id: "no-such-system" })).rejects.toThrow("不存在");
   await expect(app.call("getDesignUnit", { id: "guides/no-such-guide" })).rejects.toThrow("不存在");
   const algorithms = await list({ kind: "algorithm", system_id: "core", limit: 200 });

@@ -1,0 +1,100 @@
+import { resourceKinds } from "../shared/design-resources.mjs";
+import { keywordPosition, normalizeKeywordText as normalize, retrievalTerms } from "../shared/retrieval-keywords.mjs";
+
+const compact = (text = "", max = 160) => {
+  const chars = Array.from(text.replace(/\s+/gu, " ").trim());
+  return chars.length <= max ? chars.join("") : `${chars.slice(0, max - 1).join("")}…`;
+};
+const compareId = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+function excerpt(value, index) {
+  const text = value.replace(/\s+/gu, " ").trim();
+  const points = Array.from(text);
+  const location = Array.from(normalize(text).slice(0, index)).length;
+  const start = Math.max(0, Math.min(points.length - 1, location) - 42);
+  return `${start ? "…" : ""}${compact(points.slice(start).join(""), start ? 149 : 150)}`;
+}
+
+function rank(records, query, limit, describe) {
+  const terms = retrievalTerms(query);
+  const phrase = normalize(query).trim().replace(/\s+/gu, " ");
+  const ranked = [];
+  for (const record of records) {
+    const { fields, ...item } = describe(record);
+    const exact = phrase === normalize(item.id) ? 2 : phrase === normalize(item.label) ? 1 : 0;
+    const byTerm = new Map();
+    let phraseMatch;
+    for (const [field, value, weight] of fields) {
+      if (!value) continue;
+      const text = normalize(value).trim().replace(/\s+/gu, " ");
+      if (!phraseMatch) {
+        const index = keywordPosition(text, phrase);
+        if (index >= 0) phraseMatch = { field, value, index };
+      }
+      for (const term of terms) {
+        const index = keywordPosition(text, term);
+        if (index >= 0 && weight > (byTerm.get(term)?.weight ?? 0)) byTerm.set(term, { field, value, index, weight });
+      }
+    }
+    if (!exact && !phraseMatch && !byTerm.size) continue;
+    let best;
+    let weight = 0;
+    for (const match of byTerm.values()) {
+      if (!best || match.weight > best.weight) best = match;
+      weight += match.weight;
+    }
+    best ??= phraseMatch;
+    ranked.push({ exact, fullPhrase: Boolean(phraseMatch), coverage: byTerm.size, weight,
+      item, best, matchedTerms: terms.filter(term => byTerm.has(term)) });
+  }
+  ranked.sort((a, b) => b.exact - a.exact || b.coverage - a.coverage || Number(b.fullPhrase) - Number(a.fullPhrase)
+    || b.weight - a.weight || compareId(a.item.id, b.item.id));
+  const results = ranked.slice(0, limit).map(({ exact, item, best, matchedTerms }) => {
+    const evidence = exact === 2 ? { field: "id", quote: item.id } : exact === 1 ? { field: "title", quote: compact(item.label, 150) }
+      : { field: best.field, quote: excerpt(best.value, best.index) };
+    return { ...item, label: compact(item.label, 100), summary: compact(item.summary), source: compact(item.source, 120), matched_terms: matchedTerms, evidence };
+  });
+  return { total: ranked.length, has_more: ranked.length > limit, results };
+}
+
+export function searchResources(records, query, limit) {
+  return rank(records, query, limit, entry => ({
+    id: entry.id, label: entry.title, kind: resourceKinds[entry.kind], summary: entry.summary, source: entry.source,
+    author: entry.author ? compact(entry.author, 80) : undefined,
+    read_more: { argv: ["resources", "--id", entry.id] },
+    fields: [["id", entry.id, 9], ["title", entry.title, 8], ["keywords", entry.keywords.join("、"), 7], ["summary", entry.summary, 4],
+      ["keep", entry.keep, 3], ["replace", entry.replace, 3], ["note", entry.note, 2], ["source", entry.source, 1], ["author", entry.author, 1]],
+  }));
+}
+
+export function searchCapabilities(records, query, limit) {
+  return rank(records, query, limit, entry => ({
+    id: entry.slug, label: entry.name, kind: entry.kind, status: entry.status, summary: entry.description, source: entry.repo_url,
+    read_more: { argv: ["search", "--scope", "capabilities", "--id", String(entry.id)] },
+    fields: [["id", entry.slug, 9], ["title", entry.name, 8], ["triggers", entry.triggers.join("、"), 7], ["description", entry.description, 4],
+      ["inputs", entry.inputs, 3], ["outputs", entry.outputs, 3], ["checks", entry.checks.join("、"), 2]],
+  }));
+}
+
+export async function searchDirector({ query, scope, limit }, load) {
+  const sources = scope === "all" ? ["lessons", "resources", "capabilities"] : [scope];
+  const operations = {
+    lessons: async () => {
+      const page = await load.lessons(query, limit);
+      return { total: page.total, has_more: page.has_more, results: page.lessons.map(lesson => ({
+        id: lesson.id, label: compact(lesson.rule, 100), status: lesson.status, source: lesson.source_project,
+        matched_terms: lesson.matched_terms, matched_fields: lesson.matched_fields, excerpt: lesson.excerpt,
+        read_more: { argv: ["lessons", "--id", String(lesson.id)] },
+      })) };
+    },
+    resources: async () => searchResources(await load.resources(), query, limit),
+    capabilities: async () => searchCapabilities(await load.capabilities(), query, limit),
+  };
+  const pages = await Promise.allSettled(sources.map(source => operations[source]()));
+  if (pages.every(page => page.status === "rejected")) throw new Error(`检索来源不可用：${sources.join("、")}。${compact(pages[0].reason?.message || String(pages[0].reason))}`);
+  return { query, query_terms: retrievalTerms(query), limit_per_source: limit,
+    sections: Object.fromEntries(sources.map((source, i) => {
+      const page = pages[i];
+      return [source, page.status === "fulfilled" ? page.value : { error: compact(page.reason?.message || String(page.reason)) }];
+    })) };
+}

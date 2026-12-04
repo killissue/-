@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { resourceKinds } from "../shared/design-resources.mjs";
@@ -38,7 +39,7 @@ test("design systems filter projected records by their original catalog kind wit
     }
     expect((await get("listDesignUnits", { system_id: "core", kind: "template", resource_kind: null })).units.map((unit: any) => unit.id)).toEqual([template]);
     expect((await get("listDesignUnits", { system_id: "core", kind: "template" })).total).toBe(15);
-  } finally { app.reader.raw.close(); app.raw.close(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { app.reader.raw.close(); app.raw.close(); await removeTestDirectory(dir); }
 });
 
 test("guide recommendations keep the default project scope isolated from searchable web references", async () => {
@@ -46,15 +47,19 @@ test("guide recommendations keep the default project scope isolated from searcha
   const app = await createApplication(root, dir, false);
   try {
     const recommend = async (args: Record<string, unknown>) => ((await app.call("recommendGuides", args)).data as { recommendations: { id: string }[] }).recommendations;
-    const catalog = (await app.call("listGuides", { query: "" })).data as { guides: { id: string }[] };
+    const catalog = (await app.call("listGuides", { query: "" })).data as { guides: { id: string; title: string }[] };
+    expect(catalog.guides.every(guide => /\p{Script=Han}/u.test(guide.title))).toBe(true);
+    const original = (await app.call("listGuides", { query: "CSS: Modern Architecture" })).data as typeof catalog;
+    expect(original.guides[0]).toMatchObject({ id: "css/css", title: "现代 CSS 架构" });
     const web = await recommend({ text: "animation css", scope: "web" });
     expect(web.length).toBeGreaterThan(0);
     expect(catalog.guides.some(item => item.id === web[0]?.id)).toBe(true);
     await app.call("setLibraryFavorite", { kind: "guide", id: web[0]!.id, favorite: true });
     expect(await recommend({ text: "animation css" })).toEqual([]);
+    expect((await recommend({ text: "动作节奏：小手下拉后回弹" })).some(item => item.id === "scene/action-timing")).toBe(true);
     const local = await recommend({ text: "公共标志小人 SVG animation CSS" });
     expect(local.map(item => item.id)).toEqual(["characters/public-sign-figure"]);
     expect(await recommend({ text: "公共标志小人 SVG animation CSS", exclude_ids: local.map(item => item.id) })).toEqual([]);
     expect((await recommend({ text: "公共标志小人 SVG animation CSS", scope: "web" })).some(item => item.id.startsWith("characters/"))).toBe(false);
-  } finally { app.reader.raw.close(); app.raw.close(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { app.reader.raw.close(); app.raw.close(); await removeTestDirectory(dir); }
 });

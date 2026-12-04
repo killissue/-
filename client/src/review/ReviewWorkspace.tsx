@@ -1,6 +1,8 @@
 import { maxSketchFrames, sketchExtensionSeconds, type SketchTimelineOpen } from "../../../shared/design-sketch";
 import { useRankedCapabilities } from "../library-favorites";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
+import { compareProcessingPriority } from "../../../shared/processing-priority";
+import { revisionOriginFrame, type RevisionOrigin } from "../../../shared/revision-origin";
 import {
   lazy,
   Suspense,
@@ -27,7 +29,8 @@ import { ReviewLibrary } from "./ReviewLibrary";
 import { MediaFilmstrip } from "./MediaFilmstrip";
 import { ExportSettings } from "./ExportSettings";
 import { DeliveryChecks } from "./DeliveryChecks";
-import { runWorkflow } from "../../../shared/execution";
+import { canCreateReviewAnnotation, canEditReviewAnnotation, runWorkflow } from "../../../shared/execution";
+import { finalReviewBatchId } from "../../../shared/review-timeline";
 import { mediaCollectionFormat } from "../../../shared/collection";
 import { CollectionForm } from "../CollectionForm";
 import { MotionCompare } from "./MotionCompare";
@@ -73,7 +76,7 @@ function CollectReviewAsset({runId,asset,offset,pause}: {runId:number;asset:Asse
         save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
         <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
       </CollectionForm>
-      <a className="app-button" href="?module=capabilities&resource=design&collection=mine" target="_blank" rel="noreferrer">打开我的收藏 ↗</a>
+      <a className="app-button" href="?module=capabilities&resource=design&collection=mine" target="_blank" rel="noreferrer">打开媒体与草图收藏 ↗</a>
     </div>:null}
   </details>;
 }
@@ -150,17 +153,38 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const exportHref = exportVideo ? mediaHref(exportVideo.ref, location.origin) : null;
   const canExport = exportHref && new URL(exportHref).origin === location.origin && /^\/(?:deliverables|viz3d-run)\//.test(new URL(exportHref).pathname);
   const [compareKey, setCompareKey] = useState("");
-  const [compare, setCompare] = useState(false);
+  const [compare, setCompare] = useState(() => new URLSearchParams(location.search).get("compareSource") === "1");
+  const originQuery = useQuery({
+    queryKey: ["review-origin", run.id, asset?.batchId, asset?.ref],
+    enabled: visible && asset?.type === "video" && /^deliverables\//.test(asset.ref),
+    queryFn: async ({ signal }) => {
+      if (!asset) return null;
+      const params = new URLSearchParams({ run_id: String(run.id), batch_id: asset.batchId, ref: asset.ref });
+      const response = await fetch("/api/review-origin?" + params, { signal });
+      const body = await response.json() as { ok: true; data: RevisionOrigin | null } | { ok: false; error: string };
+      if (!body.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error("无法读取原片记录");
+      return body.data;
+    },
+  });
+  const origin = originQuery.data;
+  const originAsset: Asset | null = origin ? {
+    key: "revision-origin:" + origin.source_ref, label: origin.source_label, ref: origin.source_ref,
+    batchId: origin.source_batch_id, batchIndex: -1, type: "video", start: 0, end: origin.source_frames, stillFrame: null,
+  } : null;
+  const compareAssets = originAsset ? [originAsset, ...assets] : assets;
   const [showLibrary, setShowLibrary] = useState(() => preferences.studio_library === "auto" ? window.matchMedia("(min-width:1100px)").matches : preferences.studio_library === "show");
   const [libraryQuery, setLibraryQuery] = useState("");
   const [showInspector, setShowInspector] = useState(preferences.studio_inspector);
   const comparison =
-    assets.find((item) => item.key === compareKey) ??
+    compareAssets.find((item) => item.key === compareKey && item.key !== asset?.key) ??
+    originAsset ??
     assets.find((item) => item.batchId !== asset?.batchId) ??
     null;
   const [frame, setFrame] = useState(
     () => asset?.stillFrame ?? asset?.start ?? 0,
   );
+  const mappedOrigin = origin && comparison?.key === originAsset?.key ? revisionOriginFrame(frame, origin) : null;
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(preferences.review_muted);
   const [rate, setRate] = useState<number>(preferences.review_rate);
@@ -210,7 +234,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   });
   const latest = useRef(assets.at(-1)?.key);
   const canWrite = run.status === "claimed" || run.status === "running";
+  const canCreateNote = canCreateReviewAnnotation(run.status);
   const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
+  const hasReviewSource = !!selectedBatch || (run.status === "done" && asset?.batchId === finalReviewBatchId);
   const audioSync = selectedBatch?.audio_sync;
   const [timelineMode,setTimelineMode] = useState<"picture"|"audio">("picture");
   const [focusLibraryOpen, setFocusLibraryOpen] = useState(false);
@@ -298,7 +324,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       (mediaEnd !== undefined &&
         frame >= asset.start &&
         frame < playbackThrough));
-  const canAnnotate = canWrite && hasFrame && renderedThrough > 0 && asset?.batchId !== "final";
+  const canAnnotate = canCreateNote && hasFrame && renderedThrough > 0 && hasReviewSource;
   const activeMarkMode = canAnnotate ? markMode : null;
   const mediaMetadata = useCallback(
     (key: string, seconds: number) => {
@@ -331,19 +357,23 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const addressedCount = annotations.filter(annotation => annotation.status === "addressed").length;
   const selected =
     annotations.find((annotation) => annotation.id === selectedId) ?? null;
+  const canEditNote = selected !== null && canEditReviewAnnotation(run.status, selected.status);
   const capabilities = useQuery({
     queryKey: ["capabilities"],
     queryFn: () => api.listCapabilities({}),
-    enabled: canWrite && visible,
+    enabled: canCreateNote && visible,
   });
-  const rankedCapabilities = useRankedCapabilities(capabilities.data?.capabilities, canWrite && visible);
+  const rankedCapabilities = useRankedCapabilities(capabilities.data?.capabilities, canCreateNote && visible);
   const visibleAnnotations = annotations.filter(
     (annotation) =>
       filter === "all" ||
       (filter === "unresolved"
         ? annotation.status !== "resolved"
         : annotation.status === filter),
-  );
+  ).sort((left, right) => compareProcessingPriority(
+    { stage: "annotation", blocking: left.blocking },
+    { stage: "annotation", blocking: right.blocking },
+  ));
 
   useEffect(
     () => setMuted(preferences.review_muted),
@@ -405,7 +435,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   }
   const accept = useMutation({
     mutationFn: (id: string) => api.acceptRunBatch({ run_id: run.id, batch_id: id }),
-    onSuccess: async () => { setNotice("当前批次已验收。"); setError(""); await refresh(); },
+    onSuccess: async () => { setNotice(exportVideo ? "本批视频已验收。" : "本批交付已验收。"); setError(""); await refresh(); },
     onError,
   });
   const create = useMutation({
@@ -589,7 +619,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   };
   const canMarkAudioTime = canAnnotate && audioModel.status==="tracks" && frame>=asset!.start && frame<audioEnd &&
     (!deliveredTracks || (trackReport && frame<trackReport.media_start_frame+trackReport.media_frames));
-  const canMarkAudioClip = canWrite && !!asset && asset.batchId!=="final" && !!deliveredTracks;
+  const canMarkAudioClip = canCreateNote && !!selectedBatch && !!deliveredTracks;
   const beginAudioDraft = (picked?:PickedAudio) => {
     if (!asset || (picked ? !canMarkAudioClip || !picked.track_id || !picked.clip_id : !canMarkAudioTime)) return;
     const target = picked?.frame ?? frame;
@@ -733,7 +763,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     selected?.audio_anchor?.frame ?? selected?.anchor?.frame ??
     (selected ? addressFrame(selected.address, timeline) : null);
 
-  const compareButton = assets.length > 1 ? <button type="button" aria-pressed={compare}
+  const compareButton = compareAssets.length > 1 ? <button type="button" aria-pressed={compare}
     onClick={() => { setCompare(value => !value); setPlaying(false); }}>双画面对照</button> : null;
   const sketchButton = onTool ? <button type="button" aria-haspopup="dialog"
     onClick={() => void openViewerTool("sketch", sketchId || inReserve ? frame : Math.max(0, frame - (asset?.start ?? 0)), {
@@ -805,7 +835,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <button type="button" className="review-primary review-accept" disabled={accept.isPending || !hasFrame} onClick={() => accept.mutate(selectedBatch.id)}>
               {accept.isPending ? "验收中…" : "验收此版"}
             </button>
-          ) : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">用户已验收</span> : null}
+          ) : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">{exportVideo ? "本批视频已验收" : "本批交付已验收"}</span> : null}
         </div>
       ) : null}
       </div>
@@ -869,7 +899,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             {compare && comparison ? (
               <figure>
                 <figcaption>
-                  B · 对照画面
+                  {mappedOrigin ? "B · 批注原片" : "B · 对照画面"}
                   <select
                     aria-label={`执行单${run.id}对照产物`}
                     value={comparison.key}
@@ -878,22 +908,25 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       setPlaying(false);
                     }}
                   >
-                    {assets
+                    {compareAssets
                       .filter((item) => item.key !== asset?.key)
                       .map((item) => (
                         <option key={item.key} value={item.key}>
-                          第 {item.batchIndex + 1} 批 · {item.label}
+                          {item.key === originAsset?.key && origin
+                            ? "原片 · 任务 #" + origin.source_run_id + " · " + origin.source_batch_id + " · " + item.label
+                            : "第 " + (item.batchIndex + 1) + " 批 · " + item.label}
                         </option>
                       ))}
                   </select>
+                  {mappedOrigin?.held ? <span>插入段 · 原片停在切入前</span> : null}
                 </figcaption>
                 <MediaStage
                   asset={inReserve ? null : comparison}
                   reserved={inReserve}
-                  frame={frame}
+                  frame={mappedOrigin?.frame ?? frame}
                   fps={timeline.fps}
-                  total={playbackThrough}
-                  playing={playing && comparison.type === "video"}
+                  total={mappedOrigin && origin ? origin.source_frames : playbackThrough}
+                  playing={playing && comparison.type === "video" && !mappedOrigin?.held}
                   muted
                   rate={rate}
                   onFrame={setFrame}
@@ -1042,7 +1075,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               <option value="resolved">{ANNOTATION_STATUS_LABEL.resolved}</option>
             </select>
           </div>
-          {canWrite ? <div className="review-action-row">
+          {canCreateNote ? <div className="review-action-row">
             <button type="button" disabled={busy} onClick={() => openDraft({
               assetKey: null, batchId: null, label: "", address: "", frame, anchor: null,
             })}>新增执行单批注</button>
@@ -1101,13 +1134,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             >
               <h4>新增批注</h4>
               {draft.assetKey ? <p className="review-muted">
-                第{" "}
-                {Math.max(
-                  1,
-                  (assets.find((item) => item.key === draft.assetKey)
-                    ?.batchIndex ?? 0) + 1,
-                )}{" "}
-                批 · {timecode(draft.frame, timeline.fps)} ·{" "}
+                {draft.batchId === finalReviewBatchId ? "最终交付" :
+                  `第 ${(assets.find(item => item.key === draft.assetKey)?.batchIndex ?? 0) + 1} 批`} ·{" "}
+                {timecode(draft.frame, timeline.fps)} ·{" "}
                 {draft.audioAnchor ? audioLabel(draft.audioAnchor,draft.batchId) : draft.anchor ? "已标记画面位置" : "时间定位"}
               </p> : <details open>
                 <summary>批注范围</summary>
@@ -1195,6 +1224,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 </button>
                 <button
                   type="button"
+                  className="app-quiet"
                   onClick={() => {
                     setDraft(null);
                     setDraftText("");
@@ -1310,10 +1340,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       </button>
                 </div>
               ) : null}
-              {canWrite ? (
+              {canEditNote ? (
                 <>
                   <div className="review-action-row">
-                    {selected.status === "resolved" ? (
+                    {canWrite && selected.status === "resolved" ? (
                       <button
                         type="button"
                         disabled={busy}
@@ -1399,7 +1429,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                         >
                           保存新要求
                         </button>
-                        <button type="button" onClick={() => setEdit(null)}>
+                        <button type="button" className="app-quiet" onClick={() => setEdit(null)}>
                           取消修改
                         </button>
                       </div>
@@ -1429,6 +1459,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     </label>
                     <button
                       type="submit"
+                      className="review-primary"
                       disabled={
                         busy || !(replyDrafts[selected.id] ?? "").trim()
                       }
@@ -1455,6 +1486,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               {error}
             </p>
           ) : null}
+          {originQuery.error ? <p className="review-error" role="alert">原片对照无法打开。{originQuery.error.message}</p> : null}
           <p className="review-notice" role="status">
             {notice}
           </p>

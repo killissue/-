@@ -1,4 +1,4 @@
-const usage = "命令：context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] | inbox [--run 编号] [--all] | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -35,9 +35,28 @@ export function parseDirectorArgs(argv) {
     if (!args.length) return { command, query: "" };
     const [option, value, ...extra] = args;
     if (extra.length || !value?.trim() || value.startsWith("--") || value.length > 150) fail("resources 需要一个资源 ID 或搜索词");
-    if (option === "--id" && /^[a-z0-9][a-z0-9.-]*$/.test(value)) return { command, id: value };
+    if (option === "--id" && /^[a-z0-9][a-z0-9_.-]*$/.test(value)) return { command, id: value };
     if (option === "--query") return { command, query: value.trim() };
     fail("resources 只接受 --query 关键词或 --id 资源ID");
+  }
+  if (command === "search") {
+    const values = new Map();
+    for (let i = 0; i < args.length; i += 2) {
+      const [flag, value] = [args[i], args[i + 1]];
+      if (!["--query", "--scope", "--limit", "--id"].includes(flag) || values.has(flag)) fail(`未知或重复参数：${flag}`);
+      if (!value?.trim() || value.startsWith("--")) fail(`${flag} 缺少参数值`);
+      values.set(flag, value);
+    }
+    const scope = values.get("--scope") ?? "all";
+    if (!["all", "lessons", "resources", "capabilities"].includes(scope)) fail("--scope 需要 all、lessons、resources 或 capabilities");
+    if (values.has("--id")) {
+      if (scope !== "capabilities" || values.size !== 2) fail("search --id 只用于按能力编号读详情");
+      return { command, scope, id: integerOption(values.get("--id"), "--id", 1) };
+    }
+    const query = values.get("--query")?.trim();
+    if (!query || query.length > 500) fail("search 需要 1..500 字符的 --query 查询");
+    const limit = values.has("--limit") ? integerOption(values.get("--limit"), "--limit", 1, 8) : 4;
+    return { command, query, scope, limit };
   }
   if (command === "lessons") {
     const seen = new Set();
@@ -67,6 +86,13 @@ export function parseDirectorArgs(argv) {
       return { command, lessonId };
     }
     return { command, lessonSearch: { query, ...(status ? { status } : {}), limit, offset } };
+  }
+  if (command === "inbox" && args.includes("--projects")) {
+    const flags = args.filter(arg => arg !== "--projects");
+    if (args.length > 2 || new Set(args).size !== args.length || flags.some(arg => arg !== "--all")) {
+      fail("请用 inbox --projects 查看工作台信箱");
+    }
+    return { command, projects: true };
   }
   if (command === "context" || command === "inbox") {
     let runId;

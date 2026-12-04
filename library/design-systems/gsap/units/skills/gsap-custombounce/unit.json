@@ -1,0 +1,73 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-custombounce",
+  "kind": "skill",
+  "name": "GSAP 自定义弹跳（CustomBounce）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "生成落地弹跳型缓动，可控弹跳强度与挤压（squash），依赖 CustomEase。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "缓动",
+    "弹跳"
+  ],
+  "triggers": [
+    "弹跳",
+    "bounce",
+    "落地"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-custombounce/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease",
+      "skills/gsap-customease"
+    ]
+  },
+  "checks": [
+    "弹跳次数与高度衰减符合参数",
+    "开启 squash 时落地帧有压扁（抽帧看）"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease",
+      "skills/gsap-customease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:51.690Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/CustomBounce.min.js"
+    ],
+    "demo": {
+      "segment": "s16",
+      "note": "小球落地弹跳（CustomBounce 缓动）",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

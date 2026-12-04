@@ -30,6 +30,7 @@ import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
 import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
 import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
+import { carryWithSceneTransitions, parseSceneTransitions, sceneTransitionsFromBackup } from "./lib/scene-transitions";
 
 export const dataActions = {
   exportAll: defineAction({
@@ -125,7 +126,9 @@ export const dataActions = {
           source_version_no: v.sourceVersionNo,
           created_at: v.createdAt.toISOString(),
         })),
-        scenes: sceneRows.map((s) => ({
+        scenes: sceneRows.map((s) => {
+          const transitions = parseSceneTransitions(s.carryJson);
+          return {
           id: s.id,
           project_id: s.projectId,
           title: s.title,
@@ -144,8 +147,10 @@ export const dataActions = {
           cues: parseCues(s.cuesJson),
           guide_ids: parseGuideIds(s.guidesJson),
           carry: parseCarry(s.carryJson),
+          ...(transitions.length ? { scene_transitions: transitions } : {}),
           sort_order: s.sortOrder,
-        })),
+          };
+        }),
         capabilities: caps.map((c) => ({
           slug: c.slug,
           name: c.name,
@@ -486,7 +491,8 @@ export const dataActions = {
               ),
             ),
             // 衔接：旧导出没有此字段时为空
-            carryJson: JSON.stringify(carrySchema.safeParse(s["carry"] ?? {}).data ?? EMPTY_CARRY),
+            carryJson: carryWithSceneTransitions(carrySchema.safeParse(s["carry"] ?? {}).data ?? EMPTY_CARRY,
+              sceneTransitionsFromBackup(s["scene_transitions"])),
             sortOrder: num(s, "sort_order"),
           }),
         );

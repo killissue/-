@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>流光提问输入框</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; background: #090b10; }
+    .stage {
+      width: 1920px;
+      height: 1080px;
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%) scale(var(--scale, 1));
+      isolation: isolate;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 54% 41%, #242c44 0%, #171d2d 28%, transparent 64%),
+        radial-gradient(ellipse at 22% 75%, #191523 0%, transparent 39%),
+        #090b10;
+    }
+    .stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 54% 38%, transparent 24%, #03040786 100%);
+      pointer-events: none;
+    }
+    .field {
+      width: 1136px;
+      height: 138px;
+      position: absolute;
+      top: 448px;
+      left: 392px;
+      border: 1px solid #696b7b;
+      border-radius: 69px;
+      background:
+        linear-gradient(180deg, #777f9c26 0%, transparent 38%, #05060850 63%, #1d213b45 100%),
+        linear-gradient(111deg, #202431, #131722 50%, #1c2130);
+      box-shadow:
+        0 48px 95px #06060bc4, 0 13px 21px #040509bf,
+        inset 0 2px 1px #e0e5ff2e, inset 0 -3px 6px #03040ab8,
+        inset 0 0 0 5px #c0c5f711;
+    }
+    .field:focus-within {
+      border-color: #b0b5cb;
+      box-shadow:
+        0 48px 95px #06060bc4, 0 13px 21px #040509bf,
+        inset 0 2px 1px #e0e5ff48, inset 0 -3px 6px #03040ab8,
+        inset 0 0 0 5px #c0c5f71b;
+    }
+    .field::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border-radius: inherit;
+      border: 1px solid #e0e7ff16;
+      pointer-events: none;
+    }
+    input, .measure {
+      font: 500 58px/1.2 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      letter-spacing: 1.5px;
+    }
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      padding: 0 69px 3px;
+      border: 0;
+      border-radius: inherit;
+      color: #f3f6ff;
+      background: transparent;
+      outline: none;
+      text-shadow: 0 2px 4px #020307ad;
+      z-index: 1;
+    }
+    input:focus-visible { outline: 2px solid #c3d1fa; outline-offset: 5px; }
+    input::placeholder { color: #a9aec0; opacity: .85; }
+    .playing input { caret-color: transparent; }
+    .playing input:focus-visible { outline: none; }
+    .playing input:focus::placeholder { opacity: 0; }
+    .measure { position: absolute; visibility: hidden; white-space: pre; }
+    .caret {
+      position: absolute;
+      top: 39px;
+      left: 69px;
+      width: 3px;
+      height: 57px;
+      border-radius: 2px;
+      background: #e1efff;
+      box-shadow: 0 0 12px #9ccfff9c;
+      pointer-events: none;
+      opacity: 0;
+    }
+    .prism {
+      position: absolute;
+      top: -41px;
+      left: -41px;
+      pointer-events: none;
+    }
+    .mouse, .ripple {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+    }
+    .mouse { z-index: 4; opacity: 0; filter: drop-shadow(0 4px 6px #05080abb); }
+    .ripple {
+      z-index: 3;
+      width: 66px;
+      height: 66px;
+      border: 2px solid #eff7ff;
+      border-radius: 50%;
+      opacity: 0;
+    }
+    .controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      border: 1px solid #636a7c;
+      border-radius: 8px;
+      padding: 7px 16px;
+      color: #ecf2ff;
+      background: #141925;
+      font: 14px system-ui;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" aria-label="流光提问动效">
+    <div class="field">
+      <canvas class="prism" width="1216" height="218" aria-hidden="true"></canvas>
+      <input type="text" aria-label="输入问题" placeholder="输入问题…" autocomplete="off" spellcheck="false">
+      <span class="measure" aria-hidden="true"></span>
+      <span class="caret" aria-hidden="true"></span>
+    </div>
+    <span class="ripple" aria-hidden="true"></span>
+    <canvas class="mouse" width="50" height="57" aria-hidden="true"></canvas>
+  </main>
+  <button class="controls" type="button">播放动效</button>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const capture = params.has("render");
+    const question = params.get("prompt") || "2026年都发生了什么？";
+    const fps = 30;
+    const frames = 180;
+    const clickFrame = 35;
+    const keyFrames = [48, 52, 56, 61, 68, 75, 82, 89, 95, 101, 108, 114];
+    const characters = Array.from(question);
+    const characterFrames = characters.length === keyFrames.length
+      ? keyFrames
+      : characters.map((_, i) => 48 + i * 66 / Math.max(1, characters.length - 1));
+    const stage = document.querySelector(".stage");
+    const field = document.querySelector(".field");
+    const input = document.querySelector("input");
+    const measure = document.querySelector(".measure");
+    const caret = document.querySelector(".caret");
+    const ripple = document.querySelector(".ripple");
+    const button = document.querySelector(".controls");
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const prism = document.querySelector(".prism");
+    const paint = prism.getContext("2d");
+    const mouse = document.querySelector(".mouse");
+    const mouseInk = mouse.getContext("2d");
+    const tau = 2 * Math.PI;
+    const clamp = value => Math.max(0, Math.min(1, value));
+    const smooth = value => {
+      const t = clamp(value);
+      return t * t * (3 - 2 * t);
+    };
+    let stageScale = 1;
+    function sizeStage() {
+      stageScale = Math.min(innerWidth / 1920, innerHeight / 1080);
+      stage.style.setProperty("--scale", stageScale);
+    }
+    addEventListener("resize", sizeStage);
+    sizeStage();
+
+    // Prismatic Glass 的圆环按等弧长改成胶囊外沿。亮度和分色仍分别在每段边缘计算。
+    const radius = 68;
+    const straight = 998;
+    const arc = Math.PI * radius;
+    const perimeter = 2 * (straight + arc);
+    const leftCenter = 40 + radius;
+    const rightCenter = leftCenter + straight;
+    const middleY = 40 + radius;
+    function alongRim(distance) {
+      let s = (distance + perimeter) % perimeter;
+      if (s < straight) return [leftCenter + s, 40, 0, -1];
+      s -= straight;
+      if (s < arc) {
+        const angle = s / radius - Math.PI / 2;
+        return [rightCenter + radius * Math.cos(angle), middleY + radius * Math.sin(angle), Math.cos(angle), Math.sin(angle)];
+      }
+      s -= arc;
+      if (s < straight) return [rightCenter - s, 40 + radius * 2, 0, 1];
+      const angle = (s - straight) / radius + Math.PI / 2;
+      return [leftCenter + radius * Math.cos(angle), middleY + radius * Math.sin(angle), Math.cos(angle), Math.sin(angle)];
+    }
+    const segments = 340;
+    const edges = Array.from({ length: segments }, (_, i) => [
+      alongRim(i * perimeter / segments),
+      alongRim((i + 1) * perimeter / segments)
+    ]);
+    function gaussian(angle, peak, width) {
+      const d = Math.atan2(Math.sin(angle - peak), Math.cos(angle - peak));
+      return Math.exp(-0.5 * (d / width) ** 2);
+    }
+    function look(time, hover, boost) {
+      const phase = (time / 5.4 + 0.28) * tau;
+      const pulse = 0.28 + 0.72 * ((1 - Math.cos(phase)) / 2) ** 2;
+      const peaks = [
+        0.55 + 0.43 * Math.sin(phase - 0.8),
+        3.7 + 0.45 * Math.sin(phase + 0.8),
+        5.45 + 0.40 * Math.sin(phase - 1)
+      ];
+      paint.clearRect(0, 0, prism.width, prism.height);
+      paint.globalCompositeOperation = "lighter";
+      paint.lineCap = "butt";
+      for (let i = 0; i < segments; i++) {
+        const angle = i / segments * tau;
+        const width = 0.13 + 0.31 * pulse;
+        const strength = (gaussian(angle, peaks[0], width) +
+          0.83 * gaussian(angle, peaks[1], width * 0.88) +
+          0.42 * gaussian(angle, peaks[2], width * 0.72) +
+          0.2 * pulse * gaussian(angle, 1.35, 0.8) +
+          0.88 * boost * gaussian(angle, 0.12, 0.48)) *
+          (0.49 + 0.52 * pulse + 0.26 * hover + 0.12 * boost);
+        if (strength < 0.014) continue;
+        const hue = (angle / tau * 1120 + phase * 22 + 177) % 360;
+        const [a, b] = edges[i];
+        const stroke = (offset, thickness, color) => {
+          paint.beginPath();
+          paint.moveTo(a[0] + a[2] * offset, a[1] + a[3] * offset);
+          paint.lineTo(b[0] + b[2] * offset, b[1] + b[3] * offset);
+          paint.lineWidth = thickness;
+          paint.strokeStyle = color;
+          paint.stroke();
+        };
+        paint.shadowBlur = 17;
+        paint.shadowColor = "hsl(" + hue + " 100% 64% / " + clamp(strength * 0.85) + ")";
+        stroke(0, 4.2, "hsl(" + hue + " 94% 61% / " + clamp(strength * 0.58) + ")");
+        paint.shadowBlur = 0;
+        stroke(-1.65, 1.4, "hsl(" + (hue + 65) + " 95% 76% / " + clamp(strength * 0.85) + ")");
+        stroke(1.55, 1.1, "hsl(" + (hue - 55) + " 93% 71% / " + clamp(strength * 0.79) + ")");
+        stroke(0, 1.0, "rgb(253 248 235 / " + clamp(strength ** 2 * 0.88) + ")");
+      }
+      paint.globalCompositeOperation = "source-over";
+    }
+
+    mouseInk.beginPath();
+    mouseInk.moveTo(6, 5);
+    mouseInk.lineTo(6, 43);
+    mouseInk.lineTo(17, 34);
+    mouseInk.lineTo(24, 50);
+    mouseInk.lineTo(31, 47);
+    mouseInk.lineTo(24, 31);
+    mouseInk.lineTo(38, 29);
+    mouseInk.closePath();
+    mouseInk.lineJoin = "round";
+    mouseInk.lineWidth = 2.8;
+    mouseInk.fillStyle = "#fbfcff";
+    mouseInk.strokeStyle = "#161927";
+    mouseInk.fill();
+    mouseInk.stroke();
+
+    function draw(frame) {
+      const time = frame / fps;
+      const sinceClick = (frame - clickFrame) / fps;
+      const typing = characterFrames.filter(keyFrame => keyFrame <= frame).length;
+      const pressed = clamp(sinceClick / 0.07 + 1) * (1 - smooth(sinceClick / 0.18));
+      const hovered = smooth((time - 0.76) / 0.31) * (1 - smooth((time - 1.65) / 0.37));
+      const glow = sinceClick < 0 ? 0 : Math.exp(-sinceClick * 3.3);
+      const focused = frame >= clickFrame;
+      const text = characters.slice(0, typing).join("");
+      if (input.value !== text) {
+        input.value = text;
+        measure.textContent = text;
+        caret.style.transform = "translateX(" + measure.getBoundingClientRect().width / stageScale + "px)";
+      }
+      if (focused && document.activeElement !== input) input.focus({ preventScroll: true });
+      if (!focused && document.activeElement === input) input.blur();
+      caret.style.opacity = focused && (frame <= characterFrames.at(-1) + 17 || frame % 31 < 19) ? 1 : 0;
+      field.style.transform = "translateY(" + pressed * 3 + "px) scale(" + (1 - pressed * 0.006) + ")";
+      const approach = smooth((time - 0.06) / 1.01);
+      const exit = smooth((time - 1.35) / 0.64);
+      const x = 1195 - 681 * approach + 104 * exit;
+      const y = 825 - 308 * approach - 104 * Math.sin(Math.PI * approach) + 170 * exit;
+      mouse.style.transform = "translate(" + (x - 6) + "px, " + (y - 5) + "px) scale(" + (1 - pressed * 0.14) + ")";
+      mouse.style.opacity = smooth(time / 0.14) * (1 - smooth((time - 1.71) / 0.29));
+      const rippleProgress = clamp(sinceClick / 0.39);
+      ripple.style.transform = "translate(481px, 484px) scale(" + (0.28 + rippleProgress * 1.22) + ")";
+      ripple.style.opacity = sinceClick < 0 ? 0 : 0.55 * (1 - rippleProgress) ** 1.55;
+      look(time, hovered, glow);
+      return { text, focused, mouseOpacity: Number(mouse.style.opacity), edgeBoost: glow };
+    }
+
+    let startedAt = 0;
+    let elapsed = 0;
+    let loop = 0;
+    let settled = true;
+    function settle() {
+      cancelAnimationFrame(loop);
+      loop = 0;
+      settled = true;
+      elapsed = 0;
+      input.value = question;
+      stage.classList.remove("playing");
+      field.style.transform = "";
+      mouse.style.opacity = 0;
+      ripple.style.opacity = 0;
+      caret.style.opacity = 0;
+      look(3.8, 0, 0);
+      button.textContent = "播放动效";
+    }
+    function tick(now) {
+      elapsed = now - startedAt;
+      const frame = Math.floor(elapsed * fps / 1000);
+      if (frame >= frames) {
+        settle();
+        button.focus({ preventScroll: true });
+        return;
+      }
+      draw(frame);
+      loop = requestAnimationFrame(tick);
+    }
+    if (capture) {
+      button.hidden = true;
+      stage.classList.add("playing");
+      window.scene = { draw, fps, frames, clickFrame, keyFrames: characterFrames, question };
+      draw(0);
+    } else {
+      settle();
+      preference.addEventListener("change", () => { if (preference.matches) settle(); });
+      input.addEventListener("keydown", () => { if (!settled) settle(); });
+      button.addEventListener("click", () => {
+        if (loop) {
+          cancelAnimationFrame(loop);
+          loop = 0;
+          button.textContent = "继续动效";
+          return;
+        }
+        if (preference.matches) {
+          settle();
+          return;
+        }
+        settled = false;
+        stage.classList.add("playing");
+        startedAt = performance.now() - elapsed;
+        button.textContent = "暂停动效";
+        loop = requestAnimationFrame(tick);
+      });
+    }
+  </script>
+</body>
+</html>

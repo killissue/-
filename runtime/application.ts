@@ -19,6 +19,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "getLciDiagnostics", "getProjectTextReview", "getReviewInbox", "listHumanTasks", "getPreferences", "getLibraryFavorites", "getDesignResourceUsage", "getIndex", "getRunStepCapabilities", "getCapabilityUsage",
   "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
   "listScenes", "listRecipes3d", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
+  "listSceneTransitions",
   "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
   "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
   "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",
@@ -142,8 +143,8 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     return enqueue(name, args);
   }
 
-  const projectCount = (database.raw.query("SELECT count(*) AS n FROM projects").get() as { n: number }).n;
-  if (restore && projectCount === 0 && !existsSync(restoredMarker)) {
+  // 初始化在服务启动时完成，旧数据目录也只需补一次预置记录。
+  if (restore && !existsSync(restoredMarker)) {
     await call("seedPresets", {});
     writeFileSync(restoredMarker, JSON.stringify({ initialized_at: new Date().toISOString(), imported_from: "presets" }, null, 2));
   }

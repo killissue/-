@@ -16,7 +16,7 @@ const controlSections = [
   { key: "mode", label: "执行模式" },
   { key: "intent", label: "意图控制" },
   { key: "delivery", label: "交付与管理" },
-  { key: "receipts", label: "验证收据" },
+  { key: "receipts", label: "画面时刻验证记录" },
 ] as const;
 
 export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }: {

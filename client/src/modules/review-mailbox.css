@@ -1,0 +1,90 @@
+.review-mailbox {
+  max-inline-size: 1050px;
+  margin-inline: auto;
+}
+
+.review-mailbox-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.review-mailbox-project {
+  margin-block: 24px;
+}
+
+.review-mailbox-project h2 {
+  margin-block-end: 10px;
+  font-size: 16px;
+}
+
+.review-mailbox-items {
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--ceramic-inset);
+}
+
+.review-mailbox-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 20px;
+  padding: 13px 16px;
+}
+
+.review-mailbox-item + .review-mailbox-item {
+  border-block-start: 1px solid var(--border);
+}
+
+.review-mailbox-copy {
+  flex: 1 1 270px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-mailbox-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.review-mailbox-meta strong {
+  color: var(--accent);
+}
+
+.review-mailbox-item[data-source="text"] .review-mailbox-meta strong {
+  color: var(--info);
+}
+
+.review-mailbox-body,
+.review-mailbox-reply {
+  margin-block-start: 4px;
+  white-space: pre-wrap;
+}
+
+.review-mailbox-reply {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.review-mailbox-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.review-mailbox-empty {
+  color: var(--dim);
+}
+
+@media (pointer: coarse) {
+  .review-mailbox-link { min-block-size: 44px; }
+}

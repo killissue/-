@@ -4,15 +4,20 @@ import { api } from "../api";
 import { useInlineEditor } from "../app/useInlineEditor";
 import { ContinuityPanel } from "./plan/ContinuityPanel";
 import { Badge, type Capability, Chip, copyText, downloadText, EmptyNote, Field, GhostButton, intOr, PrimaryButton, type Project, type Scene, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
-import { ColorSchemesSection } from "./ColorSchemes";
+import { ProjectSpecs } from "./plan/ProjectSpecs";
 import { AdvancedFold } from "./plan/AdvancedFold";
-import { GuideAttach, SceneGuideDirectory } from "./plan/GuideAttach";
+import { GuideAttach, GuideRemoveButton, SceneGuideDirectory } from "./plan/GuideAttach";
+import { GuideIndexCards } from "./plan/GuideIndexCards";
 import { SkillPicker } from "../SkillPicker";
+import { useSceneTransitions } from "../SceneTransitionPicker";
+import { useSceneGapLayout } from "./plan/useSceneGapLayout";
+import { useSceneGuideDrop } from "./plan/useSceneGuideDrop";
 import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import "./plan/scene-cards.css";
+import "./plan/plan-settings.css";
 
 const startSkillNote = "本场景的 Skill 参考";
 function isStartSkill(mark: MarkForm) {
@@ -37,7 +42,7 @@ export function PlanModule({ projectId, setProjectId, focus }: {
     if (projectId === null && project) setProjectId(project.id, true);
   }, [projectId, project, setProjectId]);
 
-  return <div data-workspace-actions>
+  return <div>
     {/* 视觉上不再重复显示“视觉规划”（顶栏子选项本身已经是这个文字），但页面语义
        标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
     <h2 className="sr-only">视觉规划</h2>
@@ -75,6 +80,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     return () => cancelAnimationFrame(frame);
   }, [focus, scenes.isPending]);
   const sceneList: Scene[] = scenes.data?.scenes ?? [];
+  const sceneGrid = useSceneGapLayout(sceneList.map(scene => scene.id).join(","));
+  const transitions = useSceneTransitions(activeId, sceneList);
   const fps = scenes.data?.fps ?? 30;
   // 能力列表（标记载荷的着重技能下拉用，与批注表单同口径：按 slug 引用）
   const planCaps = useQuery({
@@ -83,47 +90,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   });
   const planCapList: Capability[] = useRankedCapabilities(planCaps.data?.capabilities);
 
-  const [fpsDraft, setFpsDraft] = useState("");
-  const [fpsDirty, setFpsDirty] = useState(false);
-  useEffect(() => {
-    if (!fpsDirty) setFpsDraft(String(fps));
-  }, [fps, fpsDirty, activeId]);
-  const saveFps = useMutation({
-    mutationFn: async (reinterpret: boolean) =>
-      await api.setProjectFps({
-        project_id: activeId,
-        fps: Math.min(120, Math.max(1, intOr(fpsDraft, 30))),
-        ...(reinterpret ? { reinterpret_existing: true as const } : {}),
-      }),
-    onSuccess: () => {
-      setFpsDirty(false);
-      invalidate();
-    },
-  });
-
-  // 项目级格式列表（事件按格式逐个计算再保守合并：In 取最早、Settled 取最晚、Out 取最早）
+  const [fpsDraft, setFpsDraft] = useState<string | null>(null);
+  const fpsText = fpsDraft ?? String(fps);
   const formats = scenes.data?.formats ?? defaultFormats;
-  const [formatsDraft, setFormatsDraft] = useState<string[]>([]);
-  const [formatsDirty, setFormatsDirty] = useState(false);
-  useEffect(() => {
-    if (!formatsDirty) setFormatsDraft(formats);
-  }, [formats, formatsDirty, activeId]);
-  const saveFormats = useMutation({
-    mutationFn: async () =>
-      await api.setProjectFormats({
-        project_id: activeId,
-        formats: formatsDraft.map((s) => s.trim()).filter(Boolean),
-      }),
-    onSuccess: () => {
-      setFormatsDirty(false);
-      invalidate();
-    },
-  });
-  const formatsTrimmed = formatsDraft.map((s) => s.trim()).filter(Boolean);
-  const formatsInvalid =
-    formatsTrimmed.length === 0 ||
-    new Set(formatsTrimmed).size !== formatsTrimmed.length ||
-    formatsTrimmed.some((f) => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(f));
 
   const [fmtOpen, setFmtOpen] = useState<number | null>(null);
 
@@ -221,6 +190,26 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   const del = useMutation({
     mutationFn: async (id: number) => await api.deleteScene({ id }),
     onSuccess: () => invalidate(),
+  });
+  const guideChange = useMutation({
+    mutationFn: ({ kind, sceneId, guideId }: { kind: "attach" | "detach"; sceneId: number; guideId: string }) => {
+      const args = { project_id: activeId, scene_id: sceneId, guide_id: guideId };
+      return kind === "attach" ? api.attachSceneGuide(args) : api.detachSceneGuide(args);
+    },
+    onSuccess: async (_, { kind, sceneId, guideId }) => {
+      if (editing === sceneId) {
+        setForm(current => {
+          if (kind === "detach") return { ...current, guideIds: current.guideIds.filter(id => id !== guideId) };
+          return current.guideIds.includes(guideId) ? current : { ...current, guideIds: [...current.guideIds, guideId] };
+        });
+      }
+      await scenes.refetch();
+    },
+    onError: () => { void scenes.refetch(); },
+  });
+  const guideBusy = guideChange.isPending || upsert.isPending;
+  const guideDrop = useSceneGuideDrop(transitions.area, sceneList, (sceneId, guideId) => {
+    if (!guideBusy) guideChange.mutate({ kind: "attach", sceneId, guideId });
   });
   const gen = useMutation({
     mutationFn: async () => await api.buildTaskPack({ project_id: activeId }),
@@ -358,7 +347,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       cues: f.cues.map((c, j) => (j === i ? { ...c, ...patch } : c)),
     }));
 
-  const formFps = Math.max(1, intOr(fpsDraft, fps));
+  const formFps = Math.max(1, intOr(fpsText, fps));
   const formDurSec =
     intOr(form.durFrames, 0) > 0
       ? (intOr(form.durFrames, 0) / formFps).toFixed(1)
@@ -369,15 +358,36 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       {scenes.isPending ? <p role="status">正在读取场景…</p>
         : scenes.isError ? <p role="alert">无法读取当前项目的场景。</p> : (
         <>
-          <div id="plan-scenes" className="space-y-3">
-            <h2 className="font-display text-lg font-bold">场景规划</h2>
-            {sceneList.length > 0 && (
-              <p className="scene-card-hint">点场景卡查看规划，再从卡片里进入编辑。</p>
-            )}
-            <div className="scene-card-grid">
-            {sceneList.map((s, index) => (
-              <details key={s.id} className="plan-scene-card" name={`plan-scene-${activeId}`}>
-                <summary className="scene-card-summary">
+          <div id="plan-scenes" className="space-y-3" ref={transitions.area} onKeyDown={event => {
+            if (event.key === "Escape") {
+              if (guideDrop.activeGuide) {
+                event.preventDefault();
+                guideDrop.cancel(true);
+              } else transitions.cancelSelection();
+            }
+          }}>
+            <div className="scene-plan-heading">
+              <h2 className="font-display text-lg font-bold">场景规划</h2>
+              {transitions.control}
+            </div>
+            {transitions.feedback}
+            <SceneGuideDirectory mount={{
+              drop: guideDrop,
+              hasScenes: sceneList.length > 0,
+              busy: guideBusy,
+              message: guideChange.isSuccess && guideChange.variables.kind === "attach"
+                ? `已保存到场景「${sceneList.find(s => s.id === guideChange.variables.sceneId)?.title ?? ""}」` : "",
+              error: guideChange.variables?.kind === "attach" ? guideChange.error?.message : undefined,
+            }} />
+            <span ref={guideDrop.ghost} className="scene-transition-ghost scene-guide-ghost"
+              aria-hidden="true" hidden={!guideDrop.dragged}>{guideDrop.dragged?.title}</span>
+            <div className="scene-card-grid" ref={sceneGrid}>
+            {sceneList.map((s, index) => {
+              const next = sceneList[index + 1];
+              const detachingHere = guideChange.variables?.kind === "detach" && guideChange.variables.sceneId === s.id;
+              return <Fragment key={s.id}>
+              <details className="plan-scene-card" name={`plan-scene-${activeId}`} data-guide-scene={s.id} data-guide-drop={guideDrop.cardState(s)}>
+                <summary className="scene-card-summary" onClick={event => guideDrop.chooseScene(s, event)}>
                   <span className="scene-card-meta">
                     <span>场景 {String(index + 1).padStart(2, "0")}</span>
                     <span>{s.dur_seconds !== null && s.dur_frames > 0 ? `${s.dur_seconds} 秒` : s.dur_frames > 0 ? `${s.dur_frames} 帧` : "时长待定"}</span>
@@ -385,7 +395,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   <span className="scene-card-title">{s.title}</span>
                   <span className="scene-card-intent">{s.intent.trim() || "还没有填写画面意图"}</span>
                   <span className="scene-card-footer">
-                    <span>{s.layers.length} 层 · {s.marks.length} 个标记</span>
+                    <span>{s.layers.length} 层 · {s.marks.length} 个标记{s.guides.length ? ` · ${s.guides.length} 篇指南` : ""}</span>
                     <span className="scene-card-toggle" aria-hidden="true">
                       <span className="scene-card-collapsed">展开</span><span className="scene-card-expanded">收起</span>
                       <span className="scene-card-chevron" />
@@ -399,7 +409,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     </span>
                     <div className="flex flex-wrap gap-2">
                       <GhostButton onClick={event => startEdit(s, event.currentTarget)}>编辑场景</GhostButton>
-                      <GhostButton danger onClick={() => del.mutate(s.id)}>删除</GhostButton>
+                      <GhostButton danger onClick={() => del.mutate(s.id)}>删除场景</GhostButton>
                     </div>
                   </div>
                 <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -541,31 +551,29 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   </div>
                 ) : null}
 
-                {s.guides.length > 0 ? (
-                  <div className="mt-3">
-                    <p className="mb-2 text-sm font-semibold">场景参考指南</p>
-                    <ul className="space-y-1 text-sm">
-                      {s.guides.map((g) => (
-                        <li key={g.id} className="flex flex-wrap items-baseline gap-x-2">
-                          <span>{g.title}</span>
-                          <Badge>{g.category}</Badge>
-                          <span className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
-                            guides/{g.id}.md
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
+                <div className="mt-3">
+                  <p className="mb-2 text-sm font-semibold">场景参考指南</p>
+                  <GuideIndexCards guides={s.guides} label="已挂载指南" actions={guide =>
+                    <GuideRemoveButton label={`取消挂载 ${guide.title}`} disabled={guideBusy} onClick={event => {
+                      if (event.detail === 0) event.currentTarget.closest(".plan-scene-card")?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+                      guideChange.mutate({ kind: "detach", sceneId: s.id, guideId: guide.id });
+                    }} />
+                  } />
+                </div>
+                <p className="scene-card-hint" role="status">{detachingHere && guideChange.isSuccess ? "已取消挂载指南" : ""}</p>
+                {detachingHere && guideChange.error && <p role="alert">{guideChange.error.message}</p>}
                 </div>
               </details>
-            ))}
+              {next ? transitions.gap(s, next) : null}
+              </Fragment>;
+            })}
             </div>
             {sceneList.length === 0 ? (
               <EmptyNote>这个项目还没有场景卡。点下方「＋ 新增场景」添加第一张。</EmptyNote>
             ) : null}
           </div>
 
+          {transitions.typeDialog}
           {editing === null ? (
             <div className="mt-4">
               <PrimaryButton
@@ -1166,7 +1174,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
                         <Field
                           label="提示词 prompt（可选）"
-                          hint="带 prompt 的标记会在生成执行单时转成预置指令批注（阻断完成）"
+                          hint="带 prompt 的标记会在创建制作任务时转成预置指令批注（阻断完成）"
                         >
                           <TextArea
                             aria-label={`标记${i + 1}提示词`}
@@ -1335,7 +1343,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               ) : null}
               <div className="mt-4 flex gap-2">
                 <PrimaryButton
-                  disabled={formInvalid || upsert.isPending}
+                  disabled={formInvalid || guideBusy}
                   onClick={() => upsert.mutate()}
                 >
                   保存场景
@@ -1347,100 +1355,10 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         </>
       )}
       <ContinuityPanel projectId={activeId} />
-      <SceneGuideDirectory />
-      <details className="mt-5 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
-        <summary className="cursor-pointer text-sm font-semibold">项目规格</summary>
-        <div className="mt-4 flex flex-wrap items-end gap-4">
-          <div className="flex items-end gap-2">
-            <div className="w-28">
-              <Field label="编辑帧率 fps" hint="不是出片帧率">
-                <TextInput
-                  aria-label="编辑帧率 fps"
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={fpsDraft}
-                  onChange={(e) => {
-                    setFpsDraft(e.target.value);
-                    setFpsDirty(true);
-                  }}
-                />
-              </Field>
-            </div>
-            <GhostButton
-              onClick={() => {
-                const reinterpret = sceneList.length > 0 && intOr(fpsDraft, fps) !== fps;
-                if (reinterpret && !window.confirm("这会改变新执行单中已有场景的时长。调整成片帧率请用审片页的「重渲染规格」。仍要修改编辑帧率？")) return;
-                saveFps.mutate(reinterpret);
-              }}
-              ariaLabel="保存帧率"
-            >
-              保存帧率
-            </GhostButton>
-            {saveFps.error ? <span role="alert">{saveFps.error.message}</span> : null}
-          </div>
-          <div className="w-full max-w-xl">
-            <Field
-              label="画幅方案"
-              hint="例如横屏 wide、竖屏 vertical。各方案可分别设置图层时序。"
-            >
-              <div className="space-y-2">
-                {formatsDraft.map((f, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <TextInput
-                      aria-label={`画幅方案 ${i + 1} 的名称`}
-                      placeholder="横屏 wide／竖屏 vertical"
-                      value={f}
-                      onChange={(e) => {
-                        setFormatsDraft((d) =>
-                          d.map((x, j) => (j === i ? e.target.value : x)),
-                        );
-                        setFormatsDirty(true);
-                      }}
-                    />
-                    <GhostButton
-                      danger
-                      ariaLabel={`删除画幅方案 ${i + 1}`}
-                      onClick={() => {
-                        setFormatsDraft((d) => d.filter((_, j) => j !== i));
-                        setFormatsDirty(true);
-                      }}
-                    >
-                      删除
-                    </GhostButton>
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  <GhostButton
-                    onClick={() => {
-                      setFormatsDraft((d) => [...d, ""]);
-                      setFormatsDirty(true);
-                    }}
-                  >
-                    ＋ 添加画幅方案
-                  </GhostButton>
-                  <GhostButton
-                    onClick={() => {
-                      if (!formatsInvalid) saveFormats.mutate();
-                    }}
-                    ariaLabel="保存画幅方案"
-                  >
-                    保存画幅方案
-                  </GhostButton>
-                </div>
-                {formatsInvalid ? (
-                  <p className="text-sm" style={{ color: "var(--danger)" }}>
-                    至少保留一项画幅方案。名称须以英文字母开头，可使用字母、数字、下划线或连字符，且不能重复。
-                  </p>
-                ) : null}
-              </div>
-            </Field>
-          </div>
-        </div>
-        <div className="mt-4">
-          <ColorSchemesSection projectId={activeId} />
-        </div>
-      </details>
+      {scenes.isError && <SceneGuideDirectory mount={{ drop: guideDrop, hasScenes: false, busy: false,
+        message: "", unavailable: "场景读取失败，请刷新后重试。" }} />}
+      {scenes.isSuccess && <ProjectSpecs projectId={activeId} fps={fps} fpsText={fpsText}
+        setFpsDraft={setFpsDraft} formats={formats} hasScenes={sceneList.length > 0} />}
 
       <Recipes3dSection projectId={activeId} />
 
@@ -1451,7 +1369,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       >
         <h2 className="text-base font-semibold">验收与执行</h2>
         <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
-          执行单会记录已保存的场景规划和本次验收项。
+          创建任务时会冻结已保存的场景规划和本次验收项。
         </p>
         <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
           <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length ? " · 已填写" : ""}</summary>
@@ -1483,13 +1401,14 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             disabled={createRun.isPending || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
-            生成执行单
+            创建制作任务
           </PrimaryButton>
+          <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>等待 AI 领取，不会立即渲染。</p>
         </div>
-        {createRun.isError ? <p role="alert" className="settings-error">生成执行单失败。{String(createRun.error)}</p> : null}
+        {createRun.isError ? <p role="alert" className="settings-error">创建制作任务失败。{String(createRun.error)}</p> : null}
         {newRun?.projectId === activeId ? (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-            <p role="status">已生成「{newRun.title}」</p>
+            <p role="status">已创建「{newRun.title}」，等待 AI 领取。</p>
             <a className="app-button" href={`?module=overview&run=${newRun.id}`}>查看 AI 执行进度 →</a>
           </div>
         ) : null}
@@ -1497,14 +1416,14 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       <details className="mt-4 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
         <summary className="cursor-pointer text-sm font-semibold">高级操作</summary>
         <div className="mt-3">
-          <p className="mb-2 text-sm" style={{ color:"var(--dim)" }}>完整任务包用于导出与排查，含能力库参考检查；建单只冻结上方填写的本次验收项，不需要先生成此预览。</p>
-          <GhostButton onClick={() => gen.mutate()} disabled={gen.isPending}>{pack ? "刷新任务包 JSON" : "查看任务包 JSON"}</GhostButton>
+          <p className="mb-2 text-sm" style={{ color:"var(--dim)" }}>快照预览供查看、导出和排查，包含能力库的参考检查。制作任务通过上方按钮单独创建。</p>
+          <GhostButton onClick={() => gen.mutate()} disabled={gen.isPending}>{pack ? "刷新制作任务快照" : "查看制作任务快照"}</GhostButton>
           {gen.isError ? <p role="alert">{gen.error.message}</p> : null}
         </div>
         {pack ? (
           <div className="mt-8">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-xl font-bold">任务包预览</h3>
+              <h3 className="font-display text-xl font-bold">制作任务快照预览</h3>
               <div className="flex gap-2">
                 <GhostButton
                   onClick={async () => setCopied(await copyText(pack))}

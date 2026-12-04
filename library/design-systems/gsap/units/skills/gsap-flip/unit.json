@@ -1,0 +1,71 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-flip",
+  "kind": "skill",
+  "name": "GSAP 布局翻转（Flip）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "记录元素布局状态，DOM 结构/类名变化后自动补间到新布局（FLIP 技术），做列表重排、展开收起的平滑过渡。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "布局",
+    "界面"
+  ],
+  "triggers": [
+    "布局过渡",
+    "flip",
+    "重排动画"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-flip/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "状态切换前后元素无跳变（首帧即补间起点）",
+    "嵌套 Flip 需按官方口径分组（接入前验）"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:49.554Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/Flip.min.js"
+    ],
+    "demo": {
+      "segment": "s8",
+      "note": "点按钮：卡片在大小两种布局间平滑翻转",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

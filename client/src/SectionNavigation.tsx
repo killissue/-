@@ -6,6 +6,7 @@ export const PRIMARY_MODULES = [
   { key: "plan", label: "视觉规划", sub: "地址 · 图层 · 标记 → 任务包" },
   { key: "design", label: "设计空间", sub: "段落 · 候选 · 确认" },
   { key: "runs", label: "执行与审片", sub: "审片 · 复盘 · 方案对比" },
+  { key: "mailbox", label: "批注信箱", sub: "各项目的审片和文案批注" },
   { key: "capabilities", label: CAPABILITIES_LABEL, sub: "工具、Skill 与设计资料" },
   { key: "systems", label: "设计系统", sub: "系统 · 单元 · 版本 · 证据" },
   { key: "lessons", label: "经验沉淀", sub: "候选 / 已验证 / 失败" },
@@ -14,7 +15,7 @@ export const PRIMARY_MODULES = [
 export type ModuleKey = (typeof PRIMARY_MODULES)[number]["key"];
 export const PRIMARY_NAVIGATION = [
   { key: "projects", label: "项目", modules: ["projects", "plan", "design", "capabilities", "systems", "lessons"], sub: "创作与资料" },
-  { key: "runs", label: "工作台", modules: ["runs"], sub: "预览与标注" },
+  { key: "runs", label: "工作台", modules: ["runs", "mailbox"], sub: "预览与标注" },
   { key: "settings", label: "设置", modules: ["settings"], sub: "偏好与维护" },
 ] as const;
 
@@ -100,6 +101,7 @@ function objectIdFromSearch(search: string, key: string): number | null {
 }
 
 export const runIdFromSearch = (search: string) => objectIdFromSearch(search, "run");
+export const annotationIdFromSearch = (search: string) => objectIdFromSearch(search, "annotation");
 export const projectIdFromSearch = (search: string) => objectIdFromSearch(search, "project");
 
 export function sectionUrl(module: "settings" | "runs", section: string, runId?: number | null) {

@@ -21,7 +21,7 @@
 .palette-gradient[data-pixel=true]::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-conic-gradient(#f8e7cc45 0 25%,#0e0a204a 0 50%) 0 0/8px 8px,linear-gradient(to right,#0003 1px,transparent 1px) 0 0/4px 4px,linear-gradient(to bottom,#0003 1px,transparent 1px) 0 0/4px 4px;mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent)}
 .palette-vertical-name{position:absolute;inset:12px auto 12px 12px;max-width:calc(100% - 13px);padding:7px 5px;color:#fff8f1;background:#211722b0;border-radius:6px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:clamp(14px,2vw,22px);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .palette-card-footer{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:60px;padding:9px 5px 3px}
-.palette-card-footer>span:first-child{min-width:0}
+.palette-card-name{min-width:0;flex:1}
 .palette-card-footer strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .palette-card-footer small{display:block;color:var(--dim);font-size:.75rem}
 .palette-picked{width:24px;height:24px;display:grid;place-items:center;flex:none;background:var(--accent);color:var(--surface);border-radius:50%}

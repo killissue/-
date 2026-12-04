@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
+import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
 import { parseDirectorArgs } from "../scripts/director-args.mjs";
 
 const root = resolve(import.meta.dir, "..");
@@ -10,7 +11,8 @@ const frontmatter = "---\nname: scoped-skill\ndescription: Test the paced disclo
 const focusSecret = "只用于另一个镜头的设计细节";
 type AnyRecord = Record<string, any>;
 async function demo() {
-  const working = mkdtempSync(resolve(root, "work/focus-release-"));
+  const workspace = mkdtempSync(resolve(root, "work/focus-release-"));
+  const working = resolve(workspace, "library");
   const put = (name: string, body: unknown) => {
     const file = resolve(working, name);
     mkdirSync(dirname(file), { recursive: true });
@@ -45,7 +47,7 @@ async function demo() {
     if (approve) await call("acceptRunBatch", { run_id: run, batch_id: batch });
     return { run_id: run, batch_id: batch };
   }
-  return { app, call, project, makeRun, put };
+  return { app, call, project, makeRun, put, workspace };
 }
 
 test("focused handoff reads one anchored annotation and only its explicit Skill, source and scene", async () => {
@@ -73,11 +75,11 @@ test("focused handoff reads one anchored annotation and only its explicit Skill,
 });
 
 test("candidate Skill is not distributable until accepted on a different source and scene using the exact tested version", async () => {
-  const { app, call, project, makeRun, put } = await demo();
+  const { app, call, project, makeRun, put, workspace } = await demo();
   try {
     const original = await makeRun("intro", "original.webm");
     const proposed = await call("proposeCapability", { run_id: original.run_id, system_id: "core",
-      unit: { id: "skills/scoped-skill", kind: "skill", name: "交接测试", version: "1.0.0",
+      unit: { id: "skills/scoped-skill", kind: "skill", name: "交接测试", version: "1.0.0", description: "复用镜头超前披露的节奏",
         source: { origin: "测试", license: "自制" }, triggers: ["保留画幅"], io: { input: "SKILL.md" } },
       files: [{ path: "SKILL.md", data_base64: Buffer.from(frontmatter).toString("base64") }],
       purpose: "逐步披露", applies_when: ["镜头交接"], evidence: { batch_ids: [original.batch_id] } });
@@ -85,6 +87,8 @@ test("candidate Skill is not distributable until accepted on a different source 
     await expect(call("resolveCapabilityProposal", { ...resolveProposal, promote_verified: true })).rejects.toThrow("先入库为候选");
     const candidate = (await call("resolveCapabilityProposal", resolveProposal)).unit;
     const ref = { system_id: "core", id: candidate.id, expected_hash: candidate.content_hash };
+    const benefits = [{ dimension: "quality", comparison: "换一个镜头复测后仍能保留画幅和交接的节奏。" }];
+    await expect(call("promoteReusableUnit", { ...ref, benefits })).rejects.toThrow("生产就绪");
     await expect(call("exportVerifiedSkill", ref)).rejects.toThrow("不可分发");
     await expect(call("setUnitStatus", { ...ref, status: "verified", reason: "复测", evidence: [original] })).rejects.toThrow("独立复测");
     const withoutPin = await call("previewDesignStack", { project_id: project, stack: { include_core: true } });
@@ -100,13 +104,22 @@ test("candidate Skill is not distributable until accepted on a different source 
       await expect(call("setUnitStatus", { ...ref, status: "verified", reason: "复测", evidence: [original, attempt] })).rejects.toThrow("另一");
     }
     const retest = await makeRun("other", "second.webm", true);
-    const verified = await call("setUnitStatus", { ...ref, status: "verified", reason: "两个镜头经核对", evidence: [original, retest] });
+    const ready = { applies_when: ["镜头交接"], dependencies: [], reproduce: "在新镜头套用手稿的要求", acceptance: ["只调整节奏"], rollback: "取消挂载" };
+    const verified = await call("setUnitStatus", { ...ref, status: "verified", reason: "两个镜头经核对", evidence: [original, retest], production_ready: ready });
+    const promote = { ...ref, expected_hash: verified.content_hash, benefits };
+    const added = await call("promoteReusableUnit", promote);
+    expect(await call("promoteReusableUnit", promote)).toEqual(added);
+    const catalog = (await call("listCapabilities", {})).capabilities;
+    expect(catalog.filter((item: AnyRecord) => item.slug === added.slug)).toEqual([expect.objectContaining({ kind: "builtin-skill", notes: expect.stringContaining("质量提升") })]);
+    expect(await resolveTextAssistSkills([added.slug], catalog, resolve(workspace, "installed"), workspace))
+      .toMatchObject([{ source: "builtin", guidance: expect.stringContaining("Only change timing.") }]);
     const archive = await call("exportVerifiedSkill", { ...ref, expected_hash: verified.content_hash });
     expect(archive.filename).toBe("scoped-skill-1.0.0.tar.gz");
     const files = await new Bun.Archive(Buffer.from(archive.archive_base64, "base64")).files();
     expect([...files.keys()]).toEqual(["scoped-skill/SKILL.md"]);
     expect(await files.get("scoped-skill/SKILL.md")?.text()).toBe(frontmatter);
     put("design-systems/core/units/skills/scoped-skill/SKILL.md", frontmatter + "Unchecked changes.\n");
+    expect(await resolveTextAssistSkills([added.slug], catalog, resolve(workspace, "installed"), workspace)).toBeNull();
     await expect(call("exportVerifiedSkill", { ...ref, expected_hash: verified.content_hash })).rejects.toThrow("已变更");
     const latest = await call("getUnitManifest", { system_id: "core", id: candidate.id });
     await expect(call("exportVerifiedSkill", { ...ref, expected_hash: latest.content_hash })).rejects.toThrow("内容已改变");

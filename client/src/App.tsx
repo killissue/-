@@ -5,21 +5,23 @@ import { type StudioTool } from "./review/ReviewWorkspace";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { SettingsModule } from "./SettingsModule";
 import { cachedPreferences, useApplyPreferences } from "./preferences";
-import { CAPABILITIES_LABEL, EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, PRIMARY_NAVIGATION, projectIdFromSearch, projectModuleUrl, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, workspaceLocation } from "./SectionNavigation";
+import { annotationIdFromSearch, CAPABILITIES_LABEL, EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, PRIMARY_NAVIGATION, projectIdFromSearch, projectModuleUrl, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, workspaceLocation } from "./SectionNavigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { MODULES, type Suggestion } from "./app/shared";
-import { LogsModule } from "./modules/LogsModule";
-import { DataModule } from "./modules/DataModule";
-import { LessonsModule } from "./modules/LessonsModule";
-import { CapabilitiesModule } from "./modules/CapabilitiesModule";
-import { ReviewsModule } from "./modules/ReviewsModule";
-import { ComparisonsModule } from "./modules/ComparisonsModule";
 import { ProjectsModule } from "./modules/ProjectsModule";
 import { RunsModule } from "./modules/RunsModule";
 import { RunReceipts } from "./modules/runs/RunReceipts";
 import { PlanModule } from "./modules/PlanModule";
 
+const LogsModule = lazy(() => import("./modules/LogsModule").then(module => ({ default: module.LogsModule })));
+const DataModule = lazy(() => import("./modules/DataModule").then(module => ({ default: module.DataModule })));
+const LessonsModule = lazy(() => import("./modules/LessonsModule").then(module => ({ default: module.LessonsModule })));
+const CapabilitiesModule = lazy(() => import("./modules/CapabilitiesModule").then(module => ({ default: module.CapabilitiesModule })));
+const ReviewsModule = lazy(() => import("./modules/ReviewsModule").then(module => ({ default: module.ReviewsModule })));
+const ComparisonsModule = lazy(() => import("./modules/ComparisonsModule").then(module => ({ default: module.ComparisonsModule })));
+const ReviewMailboxModule = lazy(() => import("./modules/ReviewMailboxModule").then(module => ({ default: module.ReviewMailboxModule })));
 const DesignSpace = lazy(() => import("./DesignSpace"));
 const DesignSystemsModule = lazy(() => import("./modules/DesignSystemsModule"));
 const projectModules = PRIMARY_NAVIGATION[0].modules;
@@ -29,12 +31,34 @@ const projectTabsByCategory = {
 };
 const projectTabs = Object.values(projectTabsByCategory).flat();
 const isProjectModule = (module: ModuleKey) => projectModules.some(key => key === module);
+const currentProjectKey = "director.current-project";
+
+function initialCurrentProject() {
+  const projectId = projectIdFromSearch(window.location.search);
+  if (projectId) return projectId;
+  try {
+    const stored = Number(localStorage.getItem(currentProjectKey));
+    return Number.isSafeInteger(stored) && stored > 0 ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function annotationFocusFromSearch(search: string): HumanTaskFocus | null {
+  const annotationId = annotationIdFromSearch(search);
+  const runId = runIdFromSearch(search);
+  if (!annotationId || !runId || workspaceLocation(search).module !== "runs") return null;
+  return { nonce: Date.now(), task: {
+    id: "annotation:" + annotationId, kind: "annotation", annotation_id: annotationId,
+    run_id: runId, run_title: "", title: "定位批注", at: new Date().toISOString(),
+  } };
+}
 
 // ---------- 模块 1：创作项目与版本 ----------
 
 // ---------- 模块 2：视觉规划与任务包（MotionHarness mograph 模型） ----------
 
-// ---------- 模块 3：执行收据（执行单状态机 + 时刻验证收据） ----------
+// ---------- 模块 3：执行收据（执行单状态机 + 画面时刻验证记录） ----------
 
 // ---------- Advanced batch and annotation controls ----------
 
@@ -48,7 +72,7 @@ const isProjectModule = (module: ModuleKey) => projectModules.some(key => key ==
 
 // ---------- 模块 5：经验沉淀 ----------
 
-// ---------- 模块 6：数据管理（全量导出 / 导入） ----------
+// ---------- 模块 6：数据管理（导出项目数据备份 / 从备份覆盖项目数据） ----------
 
 // ---------- 模块 7：操作日志 ----------
 
@@ -70,13 +94,14 @@ export function App() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const initialPage = useRef(new URLSearchParams(window.location.search).has("module"));
   const [openProjectId, setOpenProjectId] = useState<number | null>(() => projectIdFromSearch(window.location.search));
+  const [currentProjectId, setCurrentProjectId] = useState(initialCurrentProject);
   // 顶栏子选项（ModuleNavigation）右侧操作区的挂载容器：创作项目/能力与资料/经验沉淀
   // 这些子模块各自把自己的“新建/登记”按钮通过 createPortal 挂进这个 DOM 节点，和
   // 下方分栏文字同一行、横向对齐，不需要把每个子模块的内部表单状态提升到这里。
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null);
   const [planFocus, setPlanFocus] = useState<{ anchor: string; nonce: number } | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(() => runIdFromSearch(window.location.search));
-  const [humanFocus, setHumanFocus] = useState<HumanTaskFocus | null>(null);
+  const [humanFocus, setHumanFocus] = useState<HumanTaskFocus | null>(() => annotationFocusFromSearch(window.location.search));
   const [runsFocus, setRunsFocus] = useState<{ runId: number; nonce: number } | null>(() => { const id = runIdFromSearch(window.location.search); return id ? { runId: id, nonce: Date.now() } : null; });
   const [reviewPrefill, setReviewPrefill] = useState<{
     project_id: number;
@@ -88,13 +113,51 @@ export function App() {
   // 记录“点导演台进总览”之前停留的模块：已经在总览页面时再点一次导演台，
   // 回到这个模块，而不是清空画面或显示空白；不是从logo进来的普通导航不会动它。
   const [lastModuleBeforeOverview, setLastModuleBeforeOverview] = useState<ModuleKey | null>(null);
-  const seededRef = useRef(false);
+  const isRunView = module === "runs" || module === "overview";
+  const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.listProjects({}), enabled: isRunView });
+  const linkedRunId = runsFocus?.runId === selectedRunId ? selectedRunId : null;
+  const linkedRun = useQuery({
+    queryKey: ["runs", "by-id", linkedRunId],
+    queryFn: linkedRunId === null ? skipToken : () => api.listRuns({ run_id: linkedRunId }),
+    enabled: isRunView,
+  });
+  const linkedProjectId = linkedRun.data?.runs[0]?.project_id;
+  const projectList = projects.data?.projects;
+  const resolvingRunProject = linkedRunId !== null && linkedRun.isPending;
+  const resolvingProject = resolvingRunProject || (!linkedProjectId && projects.isPending);
+  const executionProjectId = resolvingRunProject ? null : linkedProjectId ?? (
+    projectList?.some(project => project.id === currentProjectId) ? currentProjectId : projectList?.[0]?.id ?? null
+  );
+
+  useEffect(() => {
+    if (!isRunView || !executionProjectId) return;
+    setCurrentProjectId(executionProjectId);
+    if (linkedProjectId) setOpenProjectId(linkedProjectId);
+  }, [isRunView, executionProjectId, linkedProjectId]);
+
+  useEffect(() => {
+    if (!currentProjectId) return;
+    try { localStorage.setItem(currentProjectKey, String(currentProjectId)); } catch { /* URL and session state still work. */ }
+  }, [currentProjectId]);
+
+  const openProject = useCallback((id: number | null) => {
+    setOpenProjectId(id);
+    if (!id || id === currentProjectId) return;
+    setCurrentProjectId(id);
+    setSelectedRunId(null);
+    setRunsFocus(null);
+  }, [currentProjectId]);
+
   const selectRun = useCallback((id: number | null, replace = false) => {
     if (id !== selectedRunId) setHumanFocus(null);
     setSelectedRunId(id);
     const url = new URL(window.location.href);
     if (module !== "runs" && module !== "overview") return;
     if (id) url.searchParams.set("run", String(id)); else url.searchParams.delete("run");
+    if (id !== selectedRunId) {
+      url.searchParams.delete("annotation");
+      url.searchParams.delete("compareSource");
+    }
     if (url.search !== window.location.search) window.history[replace ? "replaceState" : "pushState"](null, "", url);
   }, [module, selectedRunId]);
 
@@ -108,6 +171,8 @@ export function App() {
     if (isProjectModule(module)) {
       if (openProjectId) url.searchParams.set("project", String(openProjectId));
       else url.searchParams.delete("project");
+    } else if (isRunView && executionProjectId) {
+      url.searchParams.set("project", String(executionProjectId));
     } else {
       url.searchParams.delete("project");
     }
@@ -115,12 +180,12 @@ export function App() {
     const title = module === "settings" && settingsSection !== "general" ? SETTINGS_SECTIONS.find((item) => item.key === settingsSection)?.label
       : module === "runs" && executionSection !== "review" ? EXECUTION_SECTIONS.find((item) => item.key === executionSection)?.label : MODULES.find((item) => item.key === module)?.label;
     document.title = `${title ?? "总览"} · 导演台`;
-  }, [module, settingsSection, executionSection, selectedRunId, openProjectId]);
+  }, [module, settingsSection, executionSection, selectedRunId, openProjectId, isRunView, executionProjectId]);
 
   useEffect(() => {
     const onPopState = () => {
-      setHumanFocus(null);
       const search = window.location.search;
+      setHumanFocus(annotationFocusFromSearch(search));
       const location = workspaceLocation(search, cachedPreferences().start_page);
       const runId = runIdFromSearch(search);
       setModule(location.module);
@@ -128,7 +193,9 @@ export function App() {
       setExecutionSection(location.execution);
       setSelectedRunId(runId);
       setRunsFocus(runId ? { runId, nonce: Date.now() } : null);
-      if (isProjectModule(location.module)) setOpenProjectId(projectIdFromSearch(search));
+      const projectId = projectIdFromSearch(search);
+      if (isProjectModule(location.module)) setOpenProjectId(projectId);
+      if (projectId) setCurrentProjectId(projectId);
       setPlanFocus(null);
       setStudioProjectId(null);
       setReviewPrefill(null);
@@ -142,18 +209,22 @@ export function App() {
 
   const openSettings = (section: SettingsSection) => { setHumanFocus(null); const next = sectionUrl("settings", section); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setSettingsSection(section); setModule("settings"); };
   const openExecution = (section: ExecutionSection, runId = selectedRunId) => { setHumanFocus(null); const next = sectionUrl("runs", section, runId); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setExecutionSection(section); setSelectedRunId(runId); setModule("runs"); };
-
-  useEffect(() => {
-    if (seededRef.current) return;
-    seededRef.current = true;
-    void api.seedPresets({}).catch(() => undefined);
-  }, []);
+  const selectExecutionProject = (id: number) => {
+    if (id === executionProjectId) return;
+    const next = new URLSearchParams({ module: "runs", project: String(id) });
+    window.history.pushState(null, "", `?${next}`);
+    setHumanFocus(null);
+    setRunsFocus(null);
+    setSelectedRunId(null);
+    setOpenProjectId(id);
+    setCurrentProjectId(id);
+  };
 
   const openProjectModule = (key: ModuleKey, id: number | null) => {
     setHumanFocus(null);
     const next = projectModuleUrl(key, id);
     if (`${window.location.search}${window.location.hash}` !== next) window.history.pushState(null, "", next);
-    setOpenProjectId(id);
+    openProject(id);
     setModule(key);
   };
   const openPlan = (id: number, anchor?: string) => {
@@ -178,7 +249,7 @@ export function App() {
     }
   };
 
-  const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "验证收据" };
+  const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "画面时刻验证记录" };
   const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => {
     setStudioProjectId(projectId ?? null);
     setStudioRunId(runId);
@@ -216,6 +287,7 @@ export function App() {
       const next = `?module=overview&run=${task.run_id}`;
       if (location.search !== next) history.pushState(null, "", next);
       setSelectedRunId(task.run_id);
+      setRunsFocus({ runId: task.run_id, nonce: Date.now() });
       setModule("overview");
     } else {
       setRunsFocus({ runId: task.run_id, nonce: Date.now() });
@@ -286,17 +358,17 @@ export function App() {
           </div>
         </nav>
 
-        <main ref={main} id="app-main" tabIndex={-1} className="app-content" data-workspace-actions={module === "projects" ? "" : undefined}>
+        <main ref={main} id="app-main" tabIndex={-1} className="app-content">
           {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule}
             actionsRef={setHeaderActionsEl}
           /> : null}
           {module === "overview" ? (
-            <OverviewDashboard humanFocus={humanFocus} runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
+            <OverviewDashboard humanFocus={humanFocus} projectId={executionProjectId} resolvingProject={resolvingProject} runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
           {module === "projects" ? (
             <ProjectsModule
               openId={openProjectId}
-              setOpenId={setOpenProjectId}
+              setOpenId={openProject}
               headerActions={headerActionsEl}
               onOpenDesign={id => openStudioTool("sketch", id)}
               onOpenPlan={openPlan}
@@ -306,22 +378,29 @@ export function App() {
           {module === "plan" ? (
             <PlanModule
               projectId={openProjectId}
-              setProjectId={(id, replace) => { if (replace) setOpenProjectId(id); else openPlan(id); }}
+              setProjectId={(id, replace) => { if (replace) openProject(id); else openPlan(id); }}
               focus={planFocus}
             />
           ) : null}
           {module === "runs" || module === "overview" ? <div className="execution-page workbench-review-view" data-active={module === "runs"} inert={module !== "runs"} aria-hidden={module !== "runs"}>
             <h1 className="sr-only">执行与审片工作台</h1>
-            <RunsModule humanFocus={humanFocus} focus={runsFocus} embedded runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
+            <RunsModule humanFocus={humanFocus} focus={runsFocus} embedded projectId={executionProjectId} projects={projectList ?? []} loadingProject={resolvingProject} projectError={projects.isError || (linkedRunId !== null && linkedRun.isError)} onSelectProject={selectExecutionProject} runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
           </div> : null}
-          {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
+          <Suspense fallback={<p role="status">正在打开…</p>}>
+            {module === "mailbox" ? <ReviewMailboxModule /> : null}
+            {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
+            {module === "lessons" ? <LessonsModule headerActions={headerActionsEl} /> : null}
+          </Suspense>
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}
           {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
-        {module === "lessons" ? <LessonsModule headerActions={headerActionsEl} /> : null}
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
             <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={openSettings} />
-            {settingsSection === "general" ? <SettingsModule embedded onData={() => openSettings("data")} onLogs={() => openSettings("logs")} /> : settingsSection === "data" ? <DataModule /> : <LogsModule />}
+            {settingsSection === "general" ? <SettingsModule embedded onData={() => openSettings("data")} onLogs={() => openSettings("logs")} /> : (
+              <Suspense fallback={<p role="status">正在打开…</p>}>
+                {settingsSection === "data" ? <DataModule /> : <LogsModule />}
+              </Suspense>
+            )}
           </div> : null}
         </main>
         <dialog className="studio-tool-dialog" ref={toolDialog} aria-labelledby="studio-tool-title" onClose={closeStudioTool}>
@@ -331,9 +410,11 @@ export function App() {
             {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<p role="status">正在打开{toolTitles[studioTool]}…</p>}>
               <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} timelineOpen={studioTimelineOpen} />
             </Suspense> : null}
-            {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
-            {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
-            {studioTool === "capabilities" ? <CapabilitiesModule /> : null}
+            <Suspense fallback={<p role="status">正在打开工具…</p>}>
+              {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
+              {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
+              {studioTool === "capabilities" ? <CapabilitiesModule /> : null}
+            </Suspense>
             {studioTool === "settings" ? <SettingsModule embedded reviewOnly /> : null}
             {studioTool === "receipts" && studioProjectId ? <RunReceipts projectId={studioProjectId} /> : null}
           </div>

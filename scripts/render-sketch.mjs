@@ -39,7 +39,7 @@ const {bundle}=require("@remotion/bundler");
 const {openBrowser,selectComposition,renderMedia,renderStill}=require("@remotion/renderer");
 const {version:remotionVersion}=JSON.parse(readFileSync(resolve(fixture,"node_modules/@remotion/renderer/package.json"),"utf8"));
 const pixiManifest=resolve(root,"node_modules/pixi.js/package.json");
-assert(existsSync(pixiManifest),"缺少 PixiJS，请运行 依赖管理.cmd -Install -Scope Core");
+assert(existsSync(pixiManifest),"缺少 PixiJS，请在 PowerShell 运行 ./scripts/dependencies.ps1 -Install -Scope Core");
 const {version:pixiVersion}=JSON.parse(readFileSync(pixiManifest,"utf8"));
 const {browser:browserExecutable}=JSON.parse(readFileSync(resolve(root,"integrations/67js/config.json"),"utf8"));
 const {ffmpeg,ffprobe}=JSON.parse(readFileSync(resolve(root,"integrations/67js/verified.json"),"utf8"));

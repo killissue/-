@@ -77,7 +77,7 @@ try {
   await playback.press("ArrowRight");
   assert.equal(await playback.inputValue(),"1");
   assert.equal(await page.getByRole("button",{name:"保存草图",exact:true}).count(),0);
-  assert.equal(await page.getByRole("button",{name:"交给 AI 渲染",exact:true}).count(),0);
+  assert.equal(await page.getByRole("button",{name:"提交草图预演任务",exact:true}).count(),0);
   const afterView = await call("getDesignSpace",{project_id});
   assert.equal(afterView.revision,latest.revision);
   await screenshot("review-frozen");

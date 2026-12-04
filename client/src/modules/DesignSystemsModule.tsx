@@ -106,8 +106,8 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
       <div className="flex flex-wrap gap-2">
         {system.editable ? <>
           <GhostButton onClick={() => { setName(system.name); setVersion(system.version); setParents((data?.extends ?? system.extends).join(", ")); setMode(mode === "edit" ? "" : "edit"); }}>编辑</GhostButton>
-          <GhostButton onClick={() => setMode(mode === "intake" ? "" : "intake")}>吸纳单元</GhostButton>
-        </> : <span className="text-xs" style={{ color: "var(--dim)" }}>上游设计系统只读，可以派生一套再修改。</span>}
+          <GhostButton onClick={() => setMode(mode === "intake" ? "" : "intake")}>添加到此系统</GhostButton>
+        </> : <span className="text-xs" style={{ color: "var(--dim)" }}>可基于此上游系统新建一套，再编辑新系统。</span>}
         {system.origin === "user" || system.origin === "fork" ? <GhostButton danger onClick={() => setMode(mode === "delete" ? "" : "delete")}>删除</GhostButton> : null}
       </div>
       {mode === "edit" ? <div className="design-admin-form">
@@ -131,12 +131,12 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
           <optgroup label="设计单元">
             {Object.entries(KIND_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </optgroup>
-          <optgroup label="设计资源库">
+          <optgroup label="设计资料库">
             {Object.entries(resourceKinds).map(([key, label]) => <option key={key} value={`resource:${key}`}>{label}</option>)}
           </optgroup>
         </Select>
         <Select aria-label="单元状态" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}>
-          <option value="">全部状态</option><option value="candidate">未验证</option><option value="verified">已验证</option><option value="deprecated">已废弃</option>
+          <option value="">全部状态</option><option value="candidate">未验证</option><option value="verified">有验收证据</option><option value="deprecated">已废弃</option>
         </Select>
         <span style={{ color: "var(--dim)" }}>{units.isPending ? "读取中…" : `${total} 个自有单元`}</span>
       </div>
@@ -147,7 +147,7 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
         <ul className="design-admin-units">
           {items.map(unit => <li key={unit.id}>
             <button type="button" aria-current={unit.id === selectedUnit || undefined} onClick={() => onSelectUnit(unit.id)}>
-              <span>{unit.name}</span>
+              <span>{unit.name}{unit.resource_kind ? ` · ${resourceKinds[unit.resource_kind]}` : ""}</span>
               <span className="text-xs" style={{ color: "var(--dim)" }}> {unit.version} </span>
               <StatusBadge status={unit.status} />
               {unit.open_case_ids.length ? <Badge tone="danger">待复核</Badge> : null}
@@ -180,12 +180,13 @@ export default function DesignSystemsModule() {
       {/* 视觉上不再重复显示“设计系统”（顶栏子选项本身已经是这个文字），但页面语义
          标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
       <h2 className="sr-only">设计系统</h2>
+      <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>管理整套创作规范，包括风格、规则和可复用单元。</p>
       <div className="design-admin-layout">
         <nav className="design-admin-list" aria-label="设计系统列表">
           <TextInput aria-label="搜索设计系统" placeholder="搜索设计系统" value={search} onChange={event => setSearch(event.target.value)} />
           <div className="mt-2 flex flex-wrap gap-2">
             <GhostButton onClick={() => setCreating(creating === "new" ? "" : "new")}>新建</GhostButton>
-            {current ? <GhostButton onClick={() => setCreating(creating === "fork" ? "" : "fork")}>派生当前</GhostButton> : null}
+            {current ? <GhostButton onClick={() => setCreating(creating === "fork" ? "" : "fork")}>基于此系统新建（原系统不变）</GhostButton> : null}
           </div>
           {creating ? <CreateSystemForm sourceId={creating === "fork" ? selected : null} onDone={id => { setCreating(""); if (id) pick(id); }} /> : null}
           {catalog.isPending ? <p className="text-xs" role="status">正在读取…</p> : null}

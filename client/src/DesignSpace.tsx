@@ -138,7 +138,7 @@ function Rules({ view, segment, save }: { view: DesignView; segment?: Segment; s
         <label>属性<select value={ruleKey} onChange={e => setRuleKey(e.target.value as PropertyKey)}>{keys.map(key => <option key={key} value={key}>{propertyLabels[key]}</option>)}</select></label>
         <label>规则类型<select value={kind} onChange={e => setDraft({ value, kind:e.target.value as typeof kind, target })}>{Object.entries(ruleLabels).map(([key,name]) => <option key={key} value={key}>{name}</option>)}</select></label>
         <label>规则值<input required maxLength={160} value={value} onChange={e => setDraft({ value:e.target.value, kind, target })} placeholder={ruleKey === "duration" ? "例如 4（表示不超过 4 秒）" : ruleKey === "tone" ? "例如 #aa5566 或暖纸色" : "填入规则取值"} /></label>
-        <div className="cds-actions"><button type="submit" className="app-button">保存规则</button>
+        <div className="cds-actions"><button type="submit" className="app-button is-primary">保存规则</button>
           {saved ? <button type="button" className="app-button" onClick={() => save({ kind:"remove_rule",scene_id:scope ? Number(scope) : null,key:ruleKey }, () => setDraft({value:"",kind:"soft",target:""}))}>取消此规则</button> : null}</div>
       </form>
     </details>
@@ -168,7 +168,7 @@ function ScriptSourceComparison({projectId,part,save,pending}: {projectId:number
       </div> : <blockquote>{comparison.paragraph?.text ?? (comparison.choices.length ? "请选择一个文案段落。" : "最新文案没有可加入的段落。")}</blockquote>}
       {comparison.paragraph?.can_adopt ? <button type="button" className="app-button" disabled={pending||query.isFetching} onClick={()=>{
         save({kind:"adopt_script_paragraph",segment_id:part?.id,version:comparison.version,start:comparison.paragraph!.start},()=>setSelected(undefined));
-      }}>{part ? "采用这一段作为设计正文" : "采用这一段为新段落"}</button> : comparison.version===comparison.old_version ? <p className="cds-muted">此段已引用最新文案版本。</p> : null}
+      }}>{part ? "采用这一段作为设计正文" : "采用这一段为新段落"}</button> : comparison.version===comparison.old_version ? <p className="cds-muted">已在设计空间采用。</p> : null}
     </div> : null}
   </details>;
 }
@@ -185,7 +185,7 @@ function SegmentEditor({ view, part, position, save }: { view:DesignView; part:S
       <label>段落标题<input required value={values.title} onChange={e => update({ ...values, title:e.target.value })} /></label>
       <label>段落原文<textarea aria-label="段落原文" required rows={4} value={values.body} onChange={e => update({ ...values, body:e.target.value })} /></label>
       <label>关联场景<select value={values.scene} onChange={e => update({ ...values, scene:e.target.value })}><option value="">文案</option>{view.scenes.map(scene => <option value={scene.id} key={scene.id}>{scene.title}</option>)}</select></label>
-      <div className="cds-actions"><button type="submit" className="app-button">保存原文</button>{draft ? <button type="button" className="app-button" onClick={() => update(null)}>放弃草稿</button> : null}</div>
+      <div className="cds-actions"><button type="submit" className="app-button is-primary">保存原文</button>{draft ? <button type="button" className="app-button is-danger" onClick={() => update(null)}>放弃草稿</button> : null}</div>
     </form>
     <div className="cds-actions">
       <button type="button" className="app-button" disabled={position === 0} onClick={() => save({ kind:"move",segment_id:part.id,offset:-1 })}>上移段落</button>
@@ -338,7 +338,7 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
       <div className="cds-actions" role="group" aria-label="选择草图版本">
         <button type="button" className="app-button" aria-pressed={mode === "frozen"}
           onClick={() => setMode("frozen")}>查看 v{linkedReview.revision}（只读）</button>
-        <button type="button" className="app-button is-primary" aria-pressed={mode === "draft" && !!current} disabled={!current}
+        <button type="button" className="app-button" aria-pressed={mode === "draft" && !!current} disabled={!current}
           onClick={() => setMode("draft")}>{current ? `继续编辑 v${current.revision}` : "没有可编辑草稿"}</button>
       </div>
     </section> : <div className="sketch-switcher">
@@ -443,9 +443,9 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
   return <div ref={shell} className="cds-shell">
     <div className="cds-header cds-actions"><div><h2>连续设计空间</h2>{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
-        <button type="button" className={mode==="sketch"?"app-button is-primary":"app-button"} aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>设计画布</button>
-        <button type="button" className={mode==="options"?"app-button is-primary":"app-button"} aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
-        <button type="button" className={mode==="studio"?"app-button is-primary":"app-button"} aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D 影棚</button>
+        <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>设计画布</button>
+        <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
+        <button type="button" className="app-button" aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D 影棚</button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
@@ -482,7 +482,7 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
         <ScriptSourceComparison projectId={projectId} save={save} pending={run.isPending}/>
         <details className="cds-fold"><summary>新增段落</summary><form className="cds-form" onSubmit={event=>{event.preventDefault();save({kind:"append",title:appendDraft.title,text:appendDraft.text,scene_id:Number(appendDraft.scene)||null},()=>setAppendDraft({title:"",text:"",scene:""}));}}>
           <label>新段名称<input required maxLength={120} value={appendDraft.title} onChange={e=>setAppendDraft({...appendDraft,title:e.target.value})} /></label><label>新段原文<textarea required rows={3} value={appendDraft.text} onChange={e=>setAppendDraft({...appendDraft,text:e.target.value})} /></label>
-          <label>分组场景<select value={appendDraft.scene} onChange={e=>setAppendDraft({...appendDraft,scene:e.target.value})}><option value="">文案</option>{view.scenes.map(scene=><option key={scene.id} value={scene.id}>{scene.title}</option>)}</select></label><button type="submit" className="app-button">保存新段</button>
+          <label>分组场景<select value={appendDraft.scene} onChange={e=>setAppendDraft({...appendDraft,scene:e.target.value})}><option value="">文案</option>{view.scenes.map(scene=><option key={scene.id} value={scene.id}>{scene.title}</option>)}</select></label><button type="submit" className="app-button is-primary">保存新段</button>
         </form></details>
         {view.revision>0?<details className="cds-fold" onToggle={event=>setHistoryOpen(event.currentTarget.open)}><summary>修订与回退 · 归档 {view.state.archived.length} 段</summary>
           {history.isError?<p role="alert">{String(history.error)}</p>:null}

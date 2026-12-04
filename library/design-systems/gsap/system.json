@@ -1,0 +1,53 @@
+{
+  "schema": "director-design-system/v1",
+  "id": "gsap",
+  "name": "GSAP 动画库",
+  "origin": "user",
+  "version": "0.2.0",
+  "description": "GreenSock GSAP 3.15.0 的工作台兼容设计系统：核心时间线＋缓动与全部 24 个官方插件，共 25 个单元（director-unit/v1），每单元含官方 dist、SKILL.md 与检查项；整包附单文件动态展示 demos.html 作视觉参考（21 段演示，4 个开发期/外部环境单元登记备用、演示从略并注明原因）。全单元状态 candidate。 动态示例随原始导入包下载。",
+  "extends": [
+    "core"
+  ],
+  "exclude": [],
+  "foundation": {},
+  "units": [
+    "units/skills/gsap-timeline-ease",
+    "units/skills/gsap-cssrule",
+    "units/skills/gsap-customease",
+    "units/skills/gsap-customwiggle",
+    "units/skills/gsap-draggable",
+    "units/skills/gsap-drawsvg",
+    "units/skills/gsap-easel",
+    "units/skills/gsap-easepack",
+    "units/skills/gsap-flip",
+    "units/skills/gsap-gsdevtools",
+    "units/skills/gsap-inertia",
+    "units/skills/gsap-morphsvg",
+    "units/skills/gsap-motionpath",
+    "units/skills/gsap-motionpathhelper",
+    "units/skills/gsap-observer",
+    "units/skills/gsap-physics2d",
+    "units/skills/gsap-physicsprops",
+    "units/skills/gsap-pixi",
+    "units/skills/gsap-scrambletext",
+    "units/skills/gsap-scrollto",
+    "units/skills/gsap-scrolltrigger",
+    "units/skills/gsap-splittext",
+    "units/skills/gsap-text",
+    "units/skills/gsap-custombounce",
+    "units/skills/gsap-scrollsmoother"
+  ],
+  "catalogs": [],
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "",
+    "attribution": "导演台本地"
+  },
+  "display": {
+    "category": "技能",
+    "color": "",
+    "font": "",
+    "badge": ""
+  }
+}

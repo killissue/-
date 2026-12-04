@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { installBundledLessons } from "../runtime/bundled-lessons";
 import { createApplication } from "../runtime/application";
@@ -21,21 +22,19 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
-    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "人口普查、纵深、文案初稿、早期文案改写", script: "" })).data as { id: number };
+    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写", script: "" })).data as { id: number };
     expect(await list(app)).toHaveLength(1);
     close(app);
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(10);
+    expect(lessons).toHaveLength(5);
     expect(existsSync(marker)).toBe(true);
     expect(existsSync(colorMarker)).toBe(true);
     expect(existsSync(draftMarker)).toBe(true);
     expect(lessons.find(x => x.id === own)?.rule).toBe("旧条目");
-    for (const query of ["统计时点", "定向光", "批次证据", "字幕缓存", "中文方框", "配音许可"]) {
-      const hits = (await app.call("searchLessons", { query })).data as { lessons: Lesson[] };
-      expect(hits.lessons.some(x => x.source_project.includes("paper-archive-20261201/"))).toBe(true);
-    }
+    const depthHits = (await app.call("searchLessons", { query: "纵深" })).data as { lessons: Lesson[] };
+    expect(depthHits.lessons.some(x => x.source_project.endsWith("paper-archive-20261201/readable-depth"))).toBe(true);
     const colorHits = (await app.call("searchLessons", { query: "明度" })).data as { lessons: Lesson[] };
     expect(colorHits.lessons.some(x => x.source_project.includes("color-separation-20261201/"))).toBe(true);
     const draft = lessons.filter(x => x.source_project.includes("draft-rewrite-tide-engine/"));
@@ -45,12 +44,12 @@ test("bundled experience appends to an existing workbench, is searchable, and do
       expect(hits.lessons.some(x => draft.some(item => item.id === x.id))).toBe(true);
     }
     const style = lessons.find(x => x.source_project.endsWith("/readable-depth"))!;
-    const factual = lessons.find(x => x.source_project.endsWith("/stat-scope"))!;
+    const color = lessons.find(x => x.source_project.endsWith("/value-first-color"))!;
     expect(style.status).toBe("candidate");
     expect(style.rule).toContain("近侧挡边");
-    expect(factual.status).toBe("verified");
+    expect(color.status).toBe("verified");
     const pack = JSON.parse(((await app.call("buildTaskPack", { project_id })).data as { json: string }).json);
-    expect(pack.lessons.some((item: { id: number }) => item.id === factual.id)).toBe(true);
+    expect(pack.lessons.some((item: { id: number }) => item.id === color.id)).toBe(true);
     expect(pack.lessons.some((item: { id: number }) => item.id === style.id)).toBe(false);
 
     expect(pack.lessons.some((item: { id: number }) => draft.some(x => x.id === item.id))).toBe(false);
@@ -58,20 +57,21 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     // Simulate retry after the rows were persisted but the completion marker was not.
     close(app);
     rmSync(marker);
+    rmSync(colorMarker);
     rmSync(draftMarker);
     app = await createApplication(root, data);
-    expect(await list(app)).toHaveLength(10);
+    expect(await list(app)).toHaveLength(lessons.length);
     await app.call("deleteLesson", { id: style.id });
-    await app.call("setLessonStatus", { id: factual.id, status: "candidate" });
+    await app.call("setLessonStatus", { id: color.id, status: "candidate" });
     close(app);
     app = await createApplication(root, data);
     const reopened = await list(app);
-    expect(reopened).toHaveLength(9);
-    expect(reopened.find(x => x.id === factual.id)?.status).toBe("candidate");
+    expect(reopened).toHaveLength(lessons.length - 1);
+    expect(reopened.find(x => x.id === color.id)?.status).toBe("candidate");
     expect(reopened.find(x => x.id === style.id)).toBeUndefined();
   } finally {
     close(app);
-    rmSync(data, { recursive: true, force: true });
+    await removeTestDirectory(data);
   }
 });
 
@@ -103,6 +103,6 @@ test("lesson-pack revisions update only unedited prior content, without insertin
     expect(await list(app)).toEqual(lessons);
   } finally {
     close(app);
-    rmSync(fixture, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+    await removeTestDirectory(fixture);
   }
 });

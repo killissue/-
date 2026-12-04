@@ -1,6 +1,8 @@
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { registeredSkillKind } from "../shared/skill-kind";
+import { builtInSkillKind, builtInUnitRef, registeredSkillKind } from "../shared/skill-kind";
+import { getDesignRegistry } from "../server/src/design-registry";
+import { readBuiltInSkillGuidance } from "../server/src/actions/reusable-units";
 import type { TextAssistSkillReference } from "../shared/text-assist";
 
 export type TextAssistCatalogEntry = {
@@ -25,15 +27,26 @@ export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssi
   const registered = new Map(catalog.filter(item => registeredSkillKind(item.kind)).map(item => [item.slug, item]));
   const entries = slugs.map(slug => registered.get(slug));
   if (entries.some(item => !item)) return null;
-  return Promise.all(entries.map(async item => {
+  const systemsDir = projectRoot && entries.some(item => item?.kind === builtInSkillKind) ? resolve(projectRoot, "library/design-systems") : null;
+  const builtIns = systemsDir ? getDesignRegistry(true, systemsDir).units : [];
+  const resolved = await Promise.all(entries.map(async (item): Promise<TextAssistSkill | null> => {
     const entry = item!;
+    const shared = { slug: entry.slug, name: entry.name.slice(0, 160), description: entry.description.slice(0, 600),
+      checks: entry.checks.slice(0, 5).map(check => check.slice(0, 200)) };
+    if (entry.kind === builtInSkillKind) {
+      const ref = builtInUnitRef(entry);
+      const unit = ref && builtIns.find(unit => unit.origin === "manifest" && unit.manifest.kind === "skill" &&
+        unit.manifest.status === "verified" && unit.manifest.production_ready && unit.ref === ref.path && unit.content_hash === ref.content_hash);
+      const guidance = unit && systemsDir ? await readBuiltInSkillGuidance(systemsDir, unit) : "";
+      return guidance ? { ...shared, source: "builtin", guidance } : null;
+    }
     const bundled = projectRoot && entry.slug === "rewrite-video-draft"
       ? await installedGuidance(resolve(projectRoot, ".agents", "skills"), entry.slug) : "";
     const installed = bundled || await installedGuidance(skillRoot, entry.slug);
     return {
-      slug: entry.slug, name: entry.name.slice(0, 160), source: installed ? "installed" : "registry",
+      ...shared, source: installed ? "installed" : "registry",
       guidance: installed || (entry.interfaces.find(face => face.face === "skill")?.note ?? "").slice(0, 350),
-      description: entry.description.slice(0, 600), checks: entry.checks.slice(0, 5).map(check => check.slice(0, 200)),
-    } satisfies TextAssistSkill;
+    };
   }));
+  return resolved.some(item => item === null) ? null : resolved.filter((item): item is TextAssistSkill => item !== null);
 }

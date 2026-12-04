@@ -1,6 +1,6 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
-import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { findGuide } from "../guides";
 import * as schema from "../schema";
 import { audited, diffSummary, logOp } from "./lib/audit";
@@ -8,6 +8,7 @@ import { recordPickerUse } from "./lib/picker-stats";
 import { okResponse } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
 import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseFormats, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
+import { carryWithSceneTransitions, parseSceneTransitions } from "./lib/scene-transitions";
 
 export const sceneActions = {
   listScenes: defineAction({
@@ -314,7 +315,8 @@ export const sceneActions = {
           const previous = tx.select().from(schema.scenes).where(eq(schema.scenes.id, id)).get();
           if (previous?.projectId !== args.project_id) throw new Error("场景不存在或不属于该项目");
           const old = new Set(parseGuideIds(previous.guidesJson));
-          tx.update(schema.scenes).set({ ...values, updatedAt: new Date() }).where(eq(schema.scenes.id, id)).run();
+          tx.update(schema.scenes).set({ ...values, carryJson: carryWithSceneTransitions(args.carry, parseSceneTransitions(previous.carryJson)),
+            updatedAt: new Date() }).where(eq(schema.scenes.id, id)).run();
           recordPickerUse(tx, "guide", guideIds.filter(guide => !old.has(guide)));
         });
         ctx.invalidateQueries();
@@ -380,7 +382,15 @@ export const sceneActions = {
             .where(eq(schema.scenes.id, args.id))
             .limit(1);
           label = old ? `${old.title}（${old.slug}）` : "";
+          const siblings = old ? await db.select().from(schema.scenes).where(eq(schema.scenes.projectId, old.projectId)) : [];
+          const clearTransitions = siblings.flatMap(scene => {
+            const transitions = parseSceneTransitions(scene.carryJson);
+            if (!transitions.some(item => item.to_scene_id === args.id)) return [];
+            return [db.update(schema.scenes).set({ carryJson: carryWithSceneTransitions(parseCarry(scene.carryJson),
+              transitions.filter(item => item.to_scene_id !== args.id)) }).where(eq(schema.scenes.id, scene.id))];
+          });
           await db.batch([
+            ...clearTransitions,
             db
               .delete(schema.comparisonScenes)
               .where(eq(schema.comparisonScenes.sceneId, args.id)),
@@ -391,6 +401,48 @@ export const sceneActions = {
         },
         () => ({ targetLabel: label }),
       );
+    },
+  }),
+} satisfies ActionsModule;
+
+const sceneGuideRequest = z.object({ project_id: z.number().int().positive(), scene_id: z.number().int().positive(), guide_id: z.string().min(1) });
+
+function changeSceneGuide(ctx: Ctx, { project_id, scene_id, guide_id }: z.infer<typeof sceneGuideRequest>, attach: boolean) {
+  const action = attach ? "挂载场景指南" : "取消挂载场景指南";
+  return audited(ctx, { module: "guide", action, targetType: "scene", targetId: scene_id, detail: guide_id }, async () => {
+    if (attach && !findGuide(guide_id)) throw new Error("该指南已不在目录中，请刷新后重试");
+    const changed = ctx.db<typeof schema>().transaction(tx => {
+      const scene = tx.select({ projectId: schema.scenes.projectId, guides: schema.scenes.guidesJson })
+        .from(schema.scenes).where(eq(schema.scenes.id, scene_id)).get();
+      if (!scene || scene.projectId !== project_id) throw new Error("场景不存在或不属于当前项目");
+      const ids = parseGuideIds(scene.guides);
+      if (ids.includes(guide_id) === attach) return false;
+      const next = attach ? [...ids, guide_id] : ids.filter(id => id !== guide_id);
+      tx.update(schema.scenes).set({ guidesJson: JSON.stringify(next), updatedAt: new Date() })
+        .where(eq(schema.scenes.id, scene_id)).run();
+      if (attach) recordPickerUse(tx, "guide", [guide_id]);
+      return true;
+    });
+    if (changed) ctx.invalidateQueries();
+    return { ok: true as const };
+  });
+}
+
+export const sceneGuideActions = {
+  attachSceneGuide: defineAction({
+    description: "将目录中的一篇指南挂载到当前项目的指定场景，重复挂载不重复计数。",
+    request: sceneGuideRequest,
+    response: okResponse,
+    handler(ctx, args) {
+      return changeSceneGuide(ctx, args, true);
+    },
+  }),
+  detachSceneGuide: defineAction({
+    description: "取消当前项目指定场景的一篇指南挂载。",
+    request: sceneGuideRequest,
+    response: okResponse,
+    handler(ctx, args) {
+      return changeSceneGuide(ctx, args, false);
     },
   }),
 } satisfies ActionsModule;

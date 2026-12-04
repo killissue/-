@@ -102,7 +102,7 @@ export function recommendGuideList(
   if (tokens.length === 0) return [];
   const exclude = new Set(excludeIds);
   const scored = GUIDES.filter((g) => guideScope(g.id) === scope && !exclude.has(g.id)).map((g) => {
-    const titleToks = new Set(tokenizeForMatch(g.title));
+    const titleToks = new Set(tokenizeForMatch([g.title, g.originalTitle].filter(Boolean).join(" ")));
     const catToks = new Set(tokenizeForMatch(g.category));
     const idToks = new Set(tokenizeForMatch(g.id.replace(/[/-]/g, " ")));
     const sumToks = new Set(tokenizeForMatch(g.summary));

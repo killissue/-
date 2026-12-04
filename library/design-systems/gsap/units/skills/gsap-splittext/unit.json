@@ -1,0 +1,73 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-splittext",
+  "kind": "skill",
+  "name": "GSAP 文字拆分（SplitText）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "SplitText：把文本拆成字符/单词/行并逐个入场动画，支持中文逐字拆分。原 Club GSAP 付费插件，现全免费。适合标题入场与字幕动效；逐帧管线接入前需验拆分后排版基线。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "文字",
+    "入场"
+  ],
+  "triggers": [
+    "拆字",
+    "文字入场",
+    "splitText",
+    "逐字",
+    "标题动画"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-splittext/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "拆分后字符数与原文一致（中文逐字口径）",
+    "拆分不改变原文排版基线与行高（接入前截图比对）"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:51.380Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist 文件内联于 assets/，零依赖；插件单元运行前需先加载核心（gsap-timeline-ease）。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/SplitText.min.js"
+    ],
+    "demo": {
+      "segment": "s4",
+      "note": "「动画是时间的形状」拆成单字逐个升起，末尾波浪",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

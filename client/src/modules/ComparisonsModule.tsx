@@ -326,12 +326,12 @@ export function ComparisonsModule({
                     <span className="text-sm" style={{ color: "var(--danger)" }}>
                       确认删除这个对比？（场景本身不删）
                     </span>
-                    <PrimaryButton
+                    <GhostButton danger
                       disabled={delComparison.isPending}
                       onClick={() => delComparison.mutate()}
                     >
                       确认删除
-                    </PrimaryButton>
+                    </GhostButton>
                     <GhostButton onClick={() => setConfirmDelete(false)}>
                       取消
                     </GhostButton>

@@ -22,7 +22,7 @@ export function CollectionForm({initial,save,children,disabled=false,editing=fal
     <label>用途或喜欢的细节<textarea value={note} maxLength={2000} rows={2} readOnly={mutation.isPending} onChange={event=>{setNote(event.target.value);mutation.reset();}}/></label>
     <div className="collection-actions">
       <button type="submit" className="app-button is-primary" disabled={disabled||mutation.isPending||!title.trim()}>{editing?"保存收藏信息":"确认收录"}</button>
-      {mutation.isPending?<span role="status">正在保存…</span>:mutation.isSuccess?<span role="status">{editing?"已更新收藏":"已收录到我的收藏"}</span>:null}
+      {mutation.isPending?<span role="status">正在保存…</span>:mutation.isSuccess?<span role="status">{editing?"已更新收藏":"已收录到媒体与草图收藏"}</span>:null}
     </div>
     {mutation.isError?<p role="alert">{mutation.error.message}</p>:null}
   </form>;

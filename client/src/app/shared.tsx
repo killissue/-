@@ -38,7 +38,7 @@ export const FACES = ["skill", "mcp", "cli", "file"] as const;
 
 export const CAP_STATUS_LABEL: Record<CapStatus, string> = {
   "registered-manual": "仅登记·手动调用",
-  wired: "已接通",
+  wired: "工具已接通",
 };
 
 export const LESSON_STATUS_LABEL: Record<LessonStatus, string> = {
@@ -51,7 +51,7 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   pending: "待领取",
   claimed: "已领取",
   running: "执行中",
-  done: "已完成",
+  done: "制作已完成",
   failed: "失败",
 };
 
@@ -204,7 +204,7 @@ export function PrimaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="app-primary-solid rounded-md px-4 py-2 text-sm font-semibold disabled:opacity-40"
+      className="app-primary-solid rounded-md px-4 py-2 text-sm"
     >
       {children}
     </button>
@@ -230,12 +230,7 @@ export function GhostButton({
       aria-label={ariaLabel}
       onClick={onClick}
       disabled={disabled}
-      className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-40"
-      style={{
-        borderColor: "var(--border)",
-        color: danger ? "var(--danger)" : "var(--text)",
-        background: "transparent",
-      }}
+      className={`app-quiet rounded-md px-3 py-1.5 text-sm${danger ? " is-danger" : ""}`}
     >
       {children}
     </button>

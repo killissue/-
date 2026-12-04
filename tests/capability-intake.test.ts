@@ -23,6 +23,40 @@ const draft = {
   id: "templates/ceramic-press", kind: "template", name: "陶瓷按压反馈", version: "1.0.0", description: "颜色滞后于位移的按压反馈",
   source: { origin: "导演台调试", license: "自制" }, triggers: ["陶瓷按钮"], io: { input: "params.json" },
 };
+
+test("a production-ready resource can be promoted after acceptance and appears with its pinned source", async () => {
+  const get = async (action: string, args: unknown) => (await app.call(action, args)).data as any;
+  const system_id = "reuse-lab";
+  const project = (await get("createProject", { name: "资源升格验证", goal: "提高按钮交互可读性", script: "" })).id;
+  const run = (await get("createRun", { project_id: project })).id;
+  await get("claimRun", { id: run, claimed_by: "Codex" });
+  await get("startRun", { id: run });
+  const { batch_id } = await get("addRunBatch", { run_id: run, outputs: [{ label: "对照", ref: "deliverables/button-reuse.mp4" }] });
+  await get("acceptRunBatch", { run_id: run, batch_id });
+  const id = "templates/ceramic-reuse";
+  const created = await get("intakeUnit", { system_id, reason: "保留按钮输入与参数", unit: { ...draft, id },
+    files: [{ path: "params.json", data_base64: b64('{"colorDelay":180}') }] });
+  const request = { system_id, id, expected_hash: created.content_hash,
+    benefits: [{ dimension: "interaction", comparison: "相对瞬间变色，按下和释放状态在复测里都更容易分辨。" }] };
+  await expect(get("promoteReusableUnit", request)).rejects.toThrow("生产就绪");
+  const marked = await get("setUnitStatus", { system_id, id, expected_hash: created.content_hash, status: "verified",
+    reason: "按键对照已验收", evidence: [{ run_id: run, batch_id }], production_ready: {
+      applies_when: ["需要明确的按下反馈"], dependencies: [], reproduce: "套用参数后播放按下和释放",
+      acceptance: ["每次按压只给一次明确反馈"], rollback: "恢复旧的按压参数",
+    } });
+  await expect(get("promoteReusableUnit", request)).rejects.toThrow("版本已变化");
+  const added = await get("promoteReusableUnit", { ...request, expected_hash: marked.content_hash });
+  expect((await get("listCapabilities", { query: added.slug })).capabilities[0]).toMatchObject({ kind: "builtin-resource", notes: expect.stringContaining("交互体验提升") });
+  const pack = JSON.parse((await get("buildTaskPack", { project_id: project })).json);
+  expect(pack.capabilities.find((item: { id: string }) => item.id === added.slug)).toMatchObject({
+    use: "manual", reusable_unit: { path: "library/design-systems/reuse-lab/units/templates/ceramic-reuse/unit.json",
+      content_hash: marked.content_hash, version: "1.0.0" },
+  });
+  expect(pack.checks).not.toContain("陶瓷按压反馈: 每次按压只给一次明确反馈");
+  await get("setUnitStatus", { system_id, id, expected_hash: marked.content_hash, status: "candidate", reason: "重新检查反馈" });
+  const refreshed = JSON.parse((await get("buildTaskPack", { project_id: project })).json);
+  expect(refreshed.capabilities.some((item: { id: string }) => item.id === added.slug)).toBe(false);
+});
 const proposal = (run_id: number, extra: Record<string, unknown> = {}) => ({
   run_id, system_id: "brand", unit: draft, files: [{ path: "params.json", data_base64: b64('{"colorDelay":180}') }],
   purpose: "复用阻尼感的按压反馈", applies_when: ["交互按钮", "需要颜色滞后反馈"], dependencies: ["React 19"], example: "陶瓷按钮演示",
@@ -36,6 +70,7 @@ beforeAll(async () => {
   ] });
   put("design-systems/core/system.json", { schema: "director-design-system/v1", id: "core", name: "核心", origin: "core", version: "0.1.0", source: {} });
   put("design-systems/brand/system.json", { schema: "director-design-system/v1", id: "brand", name: "品牌动效", origin: "user", version: "0.1.0", extends: ["core"], source: {} });
+  put("design-systems/reuse-lab/system.json", { schema: "director-design-system/v1", id: "reuse-lab", name: "资源复用验证", origin: "user", version: "0.1.0", source: {} });
   app = await createApplication(root, mkdtempSync(resolve(root, "work/capability-intake-data-")), false, { libraryDir: lib });
 });
 afterAll(() => {

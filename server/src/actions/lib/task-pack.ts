@@ -1,4 +1,6 @@
-import { locateTextAnchor, locateTransition, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
+import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
+import { processingOrder } from "../../../../shared/processing-priority";
+import { builtInUnitRef, isBuiltInUnitKind } from "../../../../shared/skill-kind";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
 import { type Ctx } from "../../../../runtime/actions";
@@ -9,6 +11,7 @@ import { findGuide } from "../../guides";
 import * as schema from "../../schema";
 import { availableDesignResources } from "../design-library";
 import { colorSchemeOut } from "./color";
+import { parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { recipeRowHash } from "./hash";
 import { normalizeTriggers, parseStringArray } from "./parse";
@@ -18,6 +21,7 @@ import { checkContinuity } from "./continuity";
 import { buildCreativeBrief } from "./creative-brief";
 import { loadDesignUnits } from "./design-unit-lookup";
 import { carryIsEmpty, computeSceneEvents, ensureSceneSlugs, normAnim, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
+import { parseSceneTransitions } from "./scene-transitions";
 
 /** 本项目时刻验证收据汇总：总数、按场景（时刻地址首段）计数、最近一次执行时间与验证状态 */
 export async function receiptsSummary(ctx: Ctx, projectId: number) {
@@ -168,17 +172,10 @@ export async function buildPackObject(
   if (latest) {
     const rows = await db.select().from(schema.textReviewNotes).where(eq(schema.textReviewNotes.projectId, projectId))
       .orderBy(desc(schema.textReviewNotes.id));
-    const seen = new Set<number>();
     let catalog: ReturnType<typeof availableDesignResources> | undefined;
     for (const row of rows) {
       const note = textNoteStateSchema.parse(JSON.parse(row.stateJson));
-      if (note.transition) {
-        const spot = locateTransition(note, script, latest.id);
-        if (spot && !seen.has(spot.right_start)) {
-          seen.add(spot.right_start);
-          scriptLayout.transitions.push({ ...spot, resource: note.transition.resource });
-        }
-      } else if (note.references) {
+      if (!note.transition && note.references) {
         const target = locateTextAnchor(note.anchor, script, latest.id);
         if (target.start !== null && target.end !== null) {
           const refs = note.references;
@@ -194,7 +191,17 @@ export async function buildPackObject(
     }
   }
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
-  const caps = await db.select().from(schema.capabilities);
+  const capabilityRows = await db.select().from(schema.capabilities);
+  const availableUnits = capabilityRows.some(c => isBuiltInUnitKind(c.kind))
+    ? new Map((await loadDesignUnits(ctx)).units.filter(unit => unit.origin === "manifest" && unit.status === "verified" &&
+      unit.body["production_ready"] && !unit.open_case_ids.length).map(unit => [unit.ref, unit.content_hash]))
+    : new Map<string, string>();
+  type AvailableCapability = (typeof capabilityRows)[number] & { reusableUnit?: NonNullable<ReturnType<typeof builtInUnitRef>> };
+  const caps = capabilityRows.flatMap<AvailableCapability>(c => {
+    if (!isBuiltInUnitKind(c.kind)) return [c];
+    const ref = builtInUnitRef({ kind: c.kind, interfaces: parseInterfaces(c.interfacesJson) });
+    return ref && availableUnits.get(ref.path) === ref.content_hash ? [{ ...c, reusableUnit: ref }] : [];
+  });
   const ds = p.designSystemId ? findDesignSystem(p.designSystemId) : undefined;
   const scriptStyle = findScriptStyle(p.scriptStyle);
   const receipts = await receiptsSummary(ctx, projectId);
@@ -228,7 +235,8 @@ export async function buildPackObject(
       );
     }
   }
-  const checksArr = caps.flatMap((c) =>
+  const regularCaps = caps.filter(c => !c.reusableUnit);
+  const checksArr = regularCaps.flatMap((c) =>
     parseStringArray(c.checksJson).map((t) => `${c.name}: ${t}`),
   );
   const designContracts = await readDesignContracts(ctx, projectId);
@@ -248,6 +256,7 @@ export async function buildPackObject(
     model:
       "MotionHarness film.mograph.json：地址 <scene>.<layer>.<路径>，图层派生 <layer>In/Settled/Out 时刻，时间与声音皆为数据",
     generated_at: new Date().toISOString(),
+    processing_order: processingOrder,
     ...(designContracts.length ? { designContracts } : {}),
     title: p.name,
     fps: p.fps,
@@ -293,7 +302,7 @@ export async function buildPackObject(
           },
         }
       : {}),
-    ...(scriptLayout.references.length || scriptLayout.transitions.length ? { script_layout: { offsets: "utf16-normalized-lf", ...scriptLayout } } : {}),
+    ...(scriptLayout.references.length ? { script_layout: { offsets: "utf16-normalized-lf", ...scriptLayout } } : {}),
     project: {
       id: p.id,
       goal: p.goal,
@@ -326,7 +335,7 @@ export async function buildPackObject(
         };
       }),
       checks_total: checksArr.length,
-      checks_by_capability: caps.flatMap((c) => {
+      checks_by_capability: regularCaps.flatMap((c) => {
         const n = parseStringArray(c.checksJson).length;
         return n > 0 ? [{ capability: c.slug, name: c.name, count: n }] : [];
       }),
@@ -341,7 +350,9 @@ export async function buildPackObject(
       continuity,
       note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
     },
-    scenes: sceneRows.map((s) => {
+    scenes: sceneRows.map((s, index) => {
+      const next = sceneRows[index + 1];
+      const transition = next && parseSceneTransitions(s.carryJson).find(item => item.to_scene_id === next.id);
       const layers = parseLayers(s.layersJson);
       const marks = parseMarks(s.marksJson);
       const cues = parseCues(s.cuesJson);
@@ -404,12 +415,11 @@ export async function buildPackObject(
         },
         // 衔接：只在填写过时出现，没写衔接的旧场景任务包与以前一致
         ...(carryIsEmpty(parseCarry(s.carryJson)) ? {} : { carry: parseCarry(s.carryJson) }),
+        ...(transition && next ? { transition_to_next: { scene_id: next.slug, resource: transition.resource } } : {}),
       };
     }),
-    capabilities: caps.map((c) => ({
-      id: c.slug,
-      use: c.status === "wired" ? "wired" : "manual",
-    })),
+    capabilities: caps.map(c => ({ id: c.slug, use: c.status === "wired" ? "wired" : "manual",
+      ...(c.reusableUnit ? { reusable_unit: { ...c.reusableUnit, version: c.version } } : {}) })),
     checks: checksArr,
     // 已执行证据：本项目登记过的时刻验证收据汇总（按场景计数、最近执行时间与验证状态）
     receipts,

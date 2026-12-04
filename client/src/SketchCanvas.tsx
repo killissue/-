@@ -395,7 +395,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
       setHistory(previous=>({...previous,doc:result.doc}));
       if (submit) {
         const request=await queue(result.revision);
-        setMessage(request.reused ? "此版本已有草图输出任务" : "草图已提交，等待 Codex 渲染");
+        setMessage(request.reused ? "此版本已有草图预演任务" : "草图预演任务已提交，等待 Codex 领取。");
       } else setMessage("草图已保存");
     } catch(cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally {busy.current=false;setWork(null);}
@@ -478,7 +478,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
             <button type="button" className="app-button" disabled={!history.undo.length||!!work} onClick={()=>{historyStep("undo");closeMore();}}>撤销</button>
             <button type="button" className="app-button" disabled={!history.redo.length||!!work} onClick={()=>{historyStep("redo");closeMore();}}>重做</button>
             <button type="button" className="app-button" disabled={!doc.keyframes.some(item=>item.shapes.length)||!!work||conflict}
-              onClick={()=>{closeMore();void persist(true);}}>交给 AI 渲染</button>
+              onClick={()=>{closeMore();void persist(true);}}>提交草图预演任务</button>
           </div>
         </details>
       </div>
@@ -585,7 +585,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
           <div className="sketch-tools">
             <button type="button" className="app-button" disabled={frame.shapes.at(-1)?.id===shape.id} onClick={()=>shiftLayer(1)}>前移</button>
             <button type="button" className="app-button" disabled={frame.shapes[0]?.id===shape.id} onClick={()=>shiftLayer(-1)}>后移</button>
-            <button type="button" className="app-button" onClick={()=>{changeFrame({shapes:frame.shapes.filter(item=>item.id!==shape.id)});setSelection([]);}}>删除元素</button>
+            <button type="button" className="app-button is-danger" onClick={()=>{changeFrame({shapes:frame.shapes.filter(item=>item.id!==shape.id)});setSelection([]);}}>删除元素</button>
           </div>
         </div>:null}
       </aside>
@@ -604,7 +604,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
       <div className="sketch-toolbar">
         <div className="sketch-tools">
           <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={duplicate}>{section&&nextFrame>section.end?"复制并延长片段":"复制为下一帧"}</button>
-          <button type="button" className="app-button" disabled={!storedFrame||frame.frame===0||!!work}
+          <button type="button" className="app-button is-danger" disabled={!storedFrame||frame.frame===0||!!work}
             onClick={removeFrame}>删除本帧</button>
         </div>
       </div>

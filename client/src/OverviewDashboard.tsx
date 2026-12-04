@@ -3,7 +3,7 @@ import { mediaFormat } from "../../shared/media";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { CAPABILITIES_LABEL } from "./SectionNavigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, type ApiResponse } from "./api";
 import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
 import { findingLabels, poolLabels, type RunPool } from "../../shared/design-pools";
 import { mediaHref } from "./review/model";
@@ -11,6 +11,7 @@ import { runIntentLabels, type RunIntent } from "../../shared/run-mode";
 import { usePreferenceMutation, usePreferences } from "./preferences";
 import { DeliveryChecks } from "./review/DeliveryChecks";
 import { StepCapabilities } from "./StepCapabilities";
+import { compareProcessingPriority, processingOrder, type ProcessingStage } from "../../shared/processing-priority";
 
 const statusLabels: Record<StepStatus, string> = {
   pending: "待开始", running: "正在执行", completed: "已完成", waiting: "等待确认", failed: "执行遇阻",
@@ -18,6 +19,49 @@ const statusLabels: Record<StepStatus, string> = {
 const clock = (value: string | null) => value ? new Date(value).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
 
 const poolDetailId = (runId: number, key: string) => `goal-pool-${runId}-${key}`;
+
+type ProcessingRun = ApiResponse<typeof api, "listRuns">["runs"][number];
+type ProjectIndex = ApiResponse<typeof api, "getIndex">["groups"][number]["entities"][number];
+type ProcessingItem = { stage: ProcessingStage; title: string; detail: string; href: string; blocking?: boolean };
+
+function ProcessingPriority({ projects, runs }: { projects: ProjectIndex[]; runs: ProcessingRun[] }) {
+  const latest = new Map<number, ProcessingRun>();
+  const queue: ProcessingItem[] = [];
+  for (const run of runs) {
+    if (!latest.has(run.project_id) && run.purpose === "production") latest.set(run.project_id, run);
+    const href = `?module=runs&run=${run.id}`;
+    const active = run.status === "claimed" || run.status === "running";
+    if (active && run.blocking_annotation_count > 0) {
+      queue.push({ stage: "annotation", blocking: true, title: run.title, detail: `${run.blocking_annotation_count} 条批注阻断结单`, href });
+    } else if (run.addressed_annotation_count > 0) {
+      queue.push({ stage: "annotation", title: run.title, detail: `${run.addressed_annotation_count} 条批注回应待确认`, href });
+    }
+    if (active || run.status === "pending") {
+      const workflow = run.workflow ?? runWorkflow(run.status, run.steps, run.blocking_annotation_count,
+        run.addressed_annotation_count, run.batches.at(-1), run.failure_reason);
+      queue.push({ stage: "run", title: run.title, detail: run.status === "pending" ? "待领取" : workflow.label, href });
+    }
+  }
+  for (const project of projects) {
+    const run = latest.get(Number(project.ref));
+    if (!run) queue.push({ stage: "manuscript", title: project.name, detail: "核对文稿，准备视觉规划", href: `?module=projects&project=${project.ref}` });
+    else if (run.drift === "drifted") queue.push({ stage: "scene", title: project.name, detail: "规划有更新，核对场景和转场", href: `?module=plan&project=${project.ref}` });
+  }
+  queue.sort(compareProcessingPriority);
+  return <details className="dashboard-card processing-priority">
+    <summary>全局处理优先级</summary>
+    <ol className="processing-stages">
+      {processingOrder.map(item => <li key={item.id}><strong>{item.label}</strong><span>{item.instruction}</span></li>)}
+    </ol>
+    <h3>当前待处理</h3>
+    {queue.length ? <ol className="processing-queue">
+      {queue.map(item => <li key={`${item.stage}:${item.href}`}>
+        <span>{processingOrder.find(stage => stage.id === item.stage)?.label}{item.blocking ? " · 阻断" : ""}</span>
+        <a href={item.href}>{item.title}</a><small>{item.detail}</small>
+      </li>)}
+    </ol> : <p className="settings-note">当前没有待处理项。</p>}
+  </details>;
+}
 
 function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
   runId?: number;
@@ -55,14 +99,19 @@ function RunIntentToggle() {
   const { preferences } = usePreferences();
   const mutation = usePreferenceMutation();
   const current = preferences.default_run_intent;
-  return <div className="run-intent-toggle" role="group" aria-label="新建执行单的默认用途">
-    {(["work", "pretrain"] as RunIntent[]).map(intent => (
-      <button key={intent} type="button" data-intent={intent} data-active={current === intent}
-        aria-pressed={current === intent} disabled={mutation.isPending || current === intent}
-        onClick={() => mutation.mutate({ default_run_intent: intent })}>
-        {runIntentLabels[intent]}
-      </button>
-    ))}
+  return <div>
+    <div className="run-intent-toggle" role="group" aria-label="新建执行单的默认用途" aria-describedby="run-intent-hint">
+      {(["work", "pretrain"] as RunIntent[]).map(intent => (
+        <button key={intent} type="button" className="app-button"
+          aria-pressed={current === intent} disabled={mutation.isPending || current === intent}
+          onClick={() => mutation.mutate({ default_run_intent: intent })}>
+          {runIntentLabels[intent]}
+        </button>
+      ))}
+    </div>
+    <p id="run-intent-hint" className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
+      {current === "pretrain" ? "新任务将试制并复测资源，积累证据。" : "新任务将按正式制作流程交付。"}两种模式都要通过底线检查。
+    </p>
   </div>;
 }
 
@@ -105,7 +154,7 @@ function DecisionForm({ runId, stepKey }: { runId: number; stepKey: string }) {
       <label>已确认的决定<input name="choice" required maxLength={600} /></label>
       <label>理由<input name="reason" required maxLength={600} /></label>
       <label>接手时要做的事<input name="next" maxLength={600} /></label>
-      <button type="submit" className="app-button" disabled={save.isPending}>保存决定</button>
+      <button type="submit" className="app-button is-primary" disabled={save.isPending}>保存决定</button>
       {save.isError ? <p role="alert">{String(save.error)}</p> : null}
     </form>
   </details>;
@@ -184,11 +233,13 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   </div>;
 }
 
-export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelectRun, humanFocus }: {
+export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, resolvingProject, runId, onSelectRun, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
   onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
   onProject: (id: number) => void;
   onRun: (id: number) => void;
+  projectId: number | null;
+  resolvingProject: boolean;
   runId: number | null;
   onSelectRun: (id: number | null, replace?: boolean) => void;
 }) {
@@ -205,12 +256,13 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
   const projects = groups.find(group => group.key === "projects");
   const count = (key: string) => groups.find(group => group.key === key)?.count ?? 0;
   const allRuns = runs.data?.runs ?? [];
-  const productionRuns = allRuns.filter(run=>run.purpose==="production");
-  const defaultRuns = productionRuns.length ? productionRuns : allRuns;
+  const projectRuns = allRuns.filter(run => run.project_id === projectId);
+  const productionRuns = projectRuns.filter(run => run.purpose === "production");
+  const defaultRuns = productionRuns.length ? productionRuns : projectRuns;
   const goalRuns = defaultRuns.filter(run => run.steps.length);
   const activeRuns = goalRuns.filter(run => run.status === "running" || run.status === "claimed");
   const preferred = activeRuns.find(run => run.steps.some(step => step.status === "running")) ?? activeRuns[0] ?? goalRuns[0] ?? defaultRuns[0];
-  const selected = runId ? allRuns.find(run => run.id === runId) : preferred;
+  const selected = runId ? projectRuns.find(run => run.id === runId) : preferred;
   useEffect(() => { if (!runId && selected) onSelectRun(selected.id, true); }, [runId, selected?.id, onSelectRun]);
   const summary = goalSummary(selected?.steps ?? []);
   const terminal = selected?.status === "failed" || selected?.status === "done";
@@ -266,18 +318,21 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
       <div><span className="page-eyebrow">DIRECTOR DESK</span><h1>创作总览</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={key => selectNode(key, true)}
-        emptyText={selected ? "尚未调用" : runs.isPending ? "读取中" : runs.isError ? "读取失败" : "暂无执行单"} />
+        emptyText={selected ? "尚未调用" : runs.isPending || resolvingProject ? "读取中" : runs.isError ? "读取失败" : "暂无执行单"} />
     </header>
-    <RunIntentToggle />
+    <div className="dashboard-top-actions">
+      <RunIntentToggle />
+    </div>
     {index.isError || runs.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
       <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>
       <button type="button" onClick={() => onNavigate("runs")}><strong>{pending}</strong> 条待处理批注</button>
       <button type="button" onClick={() => onNavigate("runs")}><strong>{awaiting}</strong> 条待确认批注</button>
     </div>
+    <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
     <section className="execution-panel" aria-labelledby="execution-title">
       <div className="execution-heading"><div><span className="page-eyebrow">AI WORKFLOW</span><h2 id="execution-title">AI 工作流程</h2></div>
-        {allRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="">选择执行单</option> : null}{allRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
+        {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{projectRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
       </div>
       {selected ? <>
         <div className="execution-project"><button type="button" onClick={() => onProject(selected.project_id)}>{selected.project_name} ↗</button><span>{selected.claimed_by || "AI"} · 执行单 #{selected.id}</span></div>
@@ -308,13 +363,13 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, runId, onSelec
         </div>
         <footer className="execution-footer"><span>{latestUpdate ? `最近更新 ${clock(latestUpdate)}` : "AI 尚未开始执行"} · 状态随执行记录更新</span><button type="button" onClick={() => onRun(selected.id)}>查看执行单 ↗</button></footer>
       </> : <div className="execution-empty">
-        {runs.isPending ? <strong>正在读取任务…</strong> : runs.isError ? <>
+        {runs.isPending || resolvingProject ? <strong>正在读取任务…</strong> : runs.isError ? <>
           <strong>执行进度读取失败</strong><button type="button" className="app-button" onClick={() => void runs.refetch()}>重新读取</button>
         </> : <>
-          <strong>{runId ? `执行单 #${runId} 不存在` : "还没有执行单"}</strong>
-          <p>从项目的视觉规划生成执行单后，这里会显示 AI 正在做的事和实际使用的工具。</p>
+          <strong>{runId ? `当前项目中找不到执行单 #${runId}` : "当前项目还没有执行单"}</strong>
+          <p>从项目的视觉规划创建制作任务后，这里会显示 AI 领取后的进度和实际使用的工具。</p>
           <button type="button" className="app-button" onClick={() => onNavigate("plan")}>去视觉规划</button>
-          {allRuns.length ? <button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看已有执行单</button> : null}
+          {projectRuns.length ? <button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看已有执行单</button> : null}
         </>}
       </div>}
     </section>

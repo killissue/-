@@ -82,8 +82,8 @@ try {
   await page.getByRole("button", { name: "已收藏资料", exact: true }).click();
   assert.deepEqual(await titles.allTextContents(), [preferredResource.title]);
   await proof("resources");
-  await view().getByRole("button", { name: "我的收藏", exact: true }).click();
-  await page.getByRole("region", { name: "我的收藏", exact: true }).waitFor();
+  await view().getByRole("button", { name: "媒体与草图收藏", exact: true }).click();
+  await page.getByRole("region", { name: "媒体与草图收藏", exact: true }).waitFor();
   assert.equal(await star(preferredResource.title).count(), 0);
 
   await page.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "Skill", exact: true }).click();
@@ -114,8 +114,8 @@ try {
   await area.fill(original + "镜头推进。");
   await area.press("End");
   for (let i = 0; i < 5; ++i) await area.press("Shift+ArrowLeft");
-  await editor.getByRole("button", { name: "关联所选文字", exact: true }).click();
-  const form = editor.getByRole("form", { name: "关联选段", exact: true });
+  await editor.getByRole("button", { name: "挂参考", exact: true }).click();
+  const form = editor.getByRole("form", { name: "给选段挂参考", exact: true });
   await form.getByText("关联 Skill", { exact: true }).click();
   const capPicker = form.getByRole("combobox", { name: "已登记 Skill" });
   const capOptions = () => capPicker.locator('option[value^="favorite-fixture-"]').evaluateAll(items => items.map(item => item.value));
@@ -153,7 +153,9 @@ try {
   await manager.getByRole("region", { name: "Skill 记录" }).getByRole("button", { name: "收藏 验证技能 C", exact: true, pressed: true }).click();
   for (let i = 0; i < 24 && (await capOptions())[0] !== "favorite-fixture-a"; i++) await delay(150);
   assert.deepEqual(await capOptions(), ["favorite-fixture-a", "favorite-fixture-b", "favorite-fixture-c"]);
-  assert.deepEqual(await call("getLibraryFavorites"), { resource_ids: [], capability_ids: [] });
+  assert.deepEqual(await call("getLibraryFavorites"), {
+    resource_ids: [], capability_ids: [], picker_stats: { guide: {}, palette: {} },
+  });
   assert.deepEqual(await call("getDesignResourceUsage"), resourcesBefore);
   assert.deepEqual(await call("getCapabilityUsage"), skillsBefore);
   assert.deepEqual(retiredReads, []);

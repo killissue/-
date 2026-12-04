@@ -6,11 +6,12 @@ import { makeCollectionActions } from "../collections";
 import { textReviewActions } from "../text-review";
 import { audited, withParamRejectLog } from "./lib/audit";
 import { libraryFavoriteActions } from "./library-favorites";
+import { sceneTransitionActions } from "./scene-transitions";
 import { preferenceActions } from "./preferences";
 import { parseRunBatches, parseRunOutputs } from "./lib/run";
 import { projectActions } from "./projects";
-import { sceneActions } from "./scenes";
-import { recipeActions } from "./recipes";
+import { sceneActions, sceneGuideActions } from "./scenes";
+import { palettePresetActions, recipeActions } from "./recipes";
 import { runActions } from "./runs";
 import { batchActions } from "./batches";
 import { annotationActions } from "./annotations";
@@ -38,6 +39,7 @@ import { runFocusActions } from "./run-focus";
 import { skillReleaseActions } from "./skill-release";
 import { designAdminActions } from "./design-admin";
 import { workflowCapabilityActions } from "./workflow-capabilities";
+import { reusableUnitActions } from "./reusable-units";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -84,6 +86,10 @@ export const actionGroups: Record<string, ActionsModule> = {
   workflowCapabilities: workflowCapabilityActions,
   humanTasks: humanTaskActions,
   libraryFavorites: libraryFavoriteActions,
+  sceneTransitions: sceneTransitionActions,
+  sceneGuides: sceneGuideActions,
+  reusableUnits: reusableUnitActions,
+  palettePresets: palettePresetActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -183,6 +189,10 @@ const actionsImpl = {
   ...workflowCapabilityActions,
   ...humanTaskActions,
   ...libraryFavoriteActions,
+  ...sceneTransitionActions,
+  ...sceneGuideActions,
+  ...reusableUnitActions,
+  ...palettePresetActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

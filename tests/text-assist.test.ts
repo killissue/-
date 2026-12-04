@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { reviewTextLocally } from "../server/src/text-assist";
+import { reviewText, reviewTextLocally } from "../server/src/text-assist";
 import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
-import { textAssistLimits, textAssistRequestSchema, type TextAssistRequest } from "../shared/text-assist";
+import { textAssistLimits, textAssistRequestSchema, textAssistSkillOrder, type TextAssistRequest } from "../shared/text-assist";
+import type { TextNote } from "../shared/text-review";
 import { appendCreativeNote, creativeContext, creativeContextSchema, localCreativeOptions } from "../shared/creative-suggestions";
 
 const request: TextAssistRequest = {
@@ -34,6 +35,43 @@ test("文稿处理拒绝空选段和过长的选段或上下文", () => {
   expect(textAssistRequestSchema.safeParse({ ...request, after: "稿".repeat(textAssistLimits.context + 1) }).success).toBe(false);
   expect(textAssistRequestSchema.safeParse({ ...request, skill_slugs: ["one", "one"] }).success).toBe(false);
   expect(textAssistRequestSchema.safeParse({ ...request, skill_slugs: Array.from({ length: textAssistLimits.skills + 1 }, (_, n) => `${n}`) }).success).toBe(false);
+});
+
+test("整稿、段落和更窄选段依次取用，其他段落与重复技能不混入", () => {
+  const script = "第一段。\n\n第二段先看现在，最后看过去。";
+  const paragraph = script.indexOf("第二段");
+  const start = script.indexOf("现在");
+  const note = (id: number, slug: string, left: number, right: number): TextNote => {
+    const anchor = { version_id: 7, version_no: 1, start: left, end: right, quote: script.slice(left, right), before: "", after: "" };
+    return { id, revision: 1, text: "", author: "测试", at: new Date(0).toISOString(), resolved: false, replies: [],
+      original: anchor, anchor, location: { status: "anchored", start: left, end: right },
+      references: { skills: [{ slug, name: slug }], design_resources: [] } };
+  };
+  const scope = textAssistSkillOrder(script, 7, { start, end: start + 2 }, ["default"], [
+    note(1, "local", start, start + 2), note(2, "wrong", 0, paragraph - 2), note(3, "paragraph", paragraph, script.length),
+    note(4, "whole", 0, script.length), note(5, "default", start, start + 2),
+  ]);
+  expect(scope).toEqual({ manuscript: ["default", "whole"], excerpt: ["paragraph", "local"] });
+});
+
+test("先完成整稿约束，再请求选段改写，整稿失败时跳过在线局部处理", async () => {
+  const input = { ...request, manuscript: request.before + request.selected + request.after, skill_slugs: ["whole"], selection_skill_slugs: ["local"] };
+  const skills = ["whole", "local"].map(slug => ({ slug, name: slug, source: "registry" as const, guidance: slug, description: "", checks: [] }));
+  const prompts: string[] = [];
+  const result = await reviewText(input, new AbortController().signal, skills, async (prompt, schema) => {
+    prompts.push(prompt);
+    return { result: schema.parse(prompts.length === 1 ? { constraints: ["保留叙事先后"] } : { findings: [], rewrite: "铁门横在她面前。", changes: [] }) };
+  });
+  expect(prompts).toHaveLength(2);
+  expect(prompts[0]).toContain("整稿处理阶段");
+  expect(prompts[0]).not.toContain('"slug":"local"');
+  expect(prompts[1]).toContain("保留叙事先后");
+  expect(prompts[1]).toContain('"local_skills":[{"slug":"local"');
+  expect(result.rewrite).toBe("铁门横在她面前。");
+  let attempts = 0;
+  const fallback = await reviewText(input, new AbortController().signal, skills, async () => { attempts++; return {}; });
+  expect(attempts).toBe(1);
+  expect(fallback.source).toBe("local");
 });
 
 test("文稿 Skill 只从已登记类型引用，本机指南与登记说明来源可区分", async () => {

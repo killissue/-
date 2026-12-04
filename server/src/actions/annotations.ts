@@ -1,6 +1,7 @@
 import { audioAnchorSchema, findAudioClip } from "../../../shared/review-audio";
 import { contiguousReviewSpan, frameAddress, parseTimeline } from "../../../shared/review-timeline";
 import { reviewVideoAudioInfo } from "../review-audio-probe";
+import { canCreateReviewAnnotation, canEditReviewAnnotation } from "../../../shared/execution";
 // 由 server/src/actions.ts 原样迁出（拆分第 6 组，2026-11-22），逻辑未改。
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
@@ -11,7 +12,7 @@ import { sketchVideoFrames } from "./batches";
 import { audited, truncVal } from "./lib/audit";
 import { capabilityNameBySlug } from "./lib/capability";
 import { okResponse } from "./lib/parse";
-import { annotationOut, annotationOutSchema, commentOut, getRunRow, parsedAnnotationResources, parseRunBatches, visualAnchorSchema } from "./lib/run";
+import { annotationOut, annotationOutSchema, commentOut, getRunRow, parsedAnnotationResources, reviewSourceBatches, visualAnchorSchema } from "./lib/run";
 
 export const annotationActions = {
   listAnnotations: defineAction({
@@ -41,7 +42,7 @@ export const annotationActions = {
 
   createAnnotation: defineAction({
     description:
-      "对执行单已交付的部分新建协同批注，可定位到批次、产物、时刻地址和画面位置。画面锚点支持点、划线和矩形选区，坐标相对画面归一化为 0–1。kind 为 problem 问题 / change 修改 / keep 保留，text 必填。可传 prompt、能力中心 skill_id 和设计资料库 design_resource_ids；保存前校验技能与资源。仅当执行单 claimed/running 时可新建，open 批注会拦住执行单完成。",
+      "对已领取、执行中或制作已完成的执行单新建协同批注。可按批次、最终交付、时刻和画面位置定位。画面锚点支持点、划线和矩形，坐标相对画面归一化为 0–1。kind 为 problem 问题 / change 修改 / keep 保留，text 必填。保存前校验着重技能和设计资料。执行中的待处理批注会拦住结单。",
     request: z.object({
       project_id: z.number().int().positive(),
       run_id: z.number().int().positive(),
@@ -78,24 +79,22 @@ export const annotationActions = {
               `执行单「${row.title}」不属于项目 #${args.project_id}，不能在其下建批注`,
             );
           }
-          if (row.status !== "claimed" && row.status !== "running") {
+          if (!canCreateReviewAnnotation(row.status)) {
             throw new Error(
-              `执行单当前状态是「${row.status}」，只有已领取/执行中的执行单可以新建批注（终态执行单的批注只读为历史，新一轮请开新执行单）`,
+              `执行单当前状态是「${row.status}」，已领取、执行中或制作已完成的执行单可以新建批注`,
             );
           }
           if (args.anchor && args.audio_anchor) throw new Error("音频批注与画面位置批注必须独立");
           let address=args.address.trim();
           const batchId = args.batch_id?.trim() ? args.batch_id.trim() : null;
-          if (batchId !== null) {
-            const batches = parseRunBatches(row.batchesJson);
-            if (!batches.some((b) => b.id === batchId)) {
-              throw new Error(
-                `批次 ${batchId} 不存在于执行单「${row.title}」的批次中（已有批次：${batches.map((b) => b.id).join("、") || "无"}）`,
-              );
-            }
+          const batches = batchId === null ? [] : reviewSourceBatches(row);
+          const batch = batches.find(item => item.id === batchId);
+          if (batchId !== null && !batch) {
+            throw new Error(
+              `批次 ${batchId} 不存在于执行单「${row.title}」的批次中（已有批次：${batches.map((b) => b.id).join("、") || "无"}）`,
+            );
           }
           if (args.anchor) {
-            const batch = parseRunBatches(row.batchesJson).find((b) => b.id === batchId);
             if (!batch || !batch.outputs.some((o) => o.ref === args.anchor?.output_ref && o.label === args.output_label.trim())) {
               throw new Error("画面批注必须指向所选批次中的真实产物（output_ref / output_label）");
             }
@@ -110,7 +109,6 @@ export const annotationActions = {
           }
           if (args.audio_anchor) {
             const sound=args.audio_anchor;
-            const batch=parseRunBatches(row.batchesJson).find(batch=>batch.id===batchId);
             if (!batch || !/\.(mp4|webm|mov|m4v|ogv)$/i.test(sound.output_ref) ||
                 !batch.outputs.some(output=>output.ref===sound.output_ref && output.label===args.output_label.trim()))
               throw new Error("音频批注必须对应所选批次的真实成片");
@@ -195,7 +193,7 @@ export const annotationActions = {
         const [annotation] = await db.select().from(schema.annotations).where(eq(schema.annotations.id, args.annotation_id));
         if (!annotation) throw new Error("批注不存在");
         const run = await getRunRow(ctx, annotation.runId);
-        if (run.status !== "claimed" && run.status !== "running") throw new Error("终态执行单的讨论只读，新一轮请开新执行单");
+        if (!canEditReviewAnnotation(run.status, annotation.status)) throw new Error("该批注的讨论只读。制作已完成的执行单可以继续跟进待处理批注。");
         if (args.req_version !== annotation.reqVersion) throw new Error(`批注要求已变为 v${annotation.reqVersion}，请刷新后跟进`);
         const [comment] = await db.insert(schema.annotationComments).values({ annotationId: annotation.id, author: args.author, body: args.body, reqVersion: annotation.reqVersion, kind: "note" }).returning({ id: schema.annotationComments.id });
         if (!comment) throw new Error("保存跟进失败");
@@ -207,7 +205,7 @@ export const annotationActions = {
 
   updateAnnotationRequirement: defineAction({
     description:
-      "修改一条协同批注的要求（text、prompt、skill_id 或 design_resource_ids 实际变化才算）。省略设计资源字段时保留已有引用，传空数组时移除全部引用。保存新值、req_version 递增 1、状态回到 open 并清 addressedAt/resolvedAt，旧要求和引用保留在历史中。仅当所属执行单 claimed/running 时可用；非空技能与新引用须存在。版本和状态变化写入操作日志。",
+      "修改协同批注要求。已领取或执行中的执行单可以修改要求，制作已完成的执行单可以修改待处理批注。text、prompt、skill_id 或 design_resource_ids 须有实际变化。省略设计资源字段保留原引用，传空数组移除全部引用。保存后递增 req_version、设为 open 并保留历史。非空技能与新引用须存在。",
     request: z.object({
       id: z.number().int().positive(),
       text: z.string().optional(),
@@ -242,9 +240,9 @@ export const annotationActions = {
           annText = ann.text;
           oldVersion = ann.reqVersion;
           const run = await getRunRow(ctx, ann.runId);
-          if (run.status !== "claimed" && run.status !== "running") {
+          if (!canEditReviewAnnotation(run.status, ann.status)) {
             throw new Error(
-              `执行单当前状态是「${run.status}」，只有已领取/执行中的执行单可以修改批注要求（终态执行单的批注只读为历史，新一轮请开新执行单）`,
+              "该批注的要求只读。制作已完成的执行单可以修改待处理批注。",
             );
           }
           const newText =

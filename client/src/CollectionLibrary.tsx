@@ -6,9 +6,11 @@ import {SketchPicture} from "./SketchPicture";
 import {CollectionMotion} from "./MotionReference";
 import type { CollectionView } from "../../shared/collection";
 import { sketchCollectionDrag } from "../../shared/sketch-selection";
+import { ResourcePurpose } from "./ResourcePurpose";
 
 export type ShapeCollection=Extract<CollectionView,{kind:"shapes"}>;
 const labels={video:"视频",image:"静帧",shapes:"画布元素"};
+const purposes={video:"video",image:"still",shapes:"sketch"} as const;
 
 function CollectionCard({item,insert,drag,space}: {item:CollectionView;insert?:(item:ShapeCollection)=>void;drag?:(item:ShapeCollection|null)=>void;space:number}) {
   const [expanded,setExpanded]=useState(false);
@@ -18,7 +20,7 @@ function CollectionCard({item,insert,drag,space}: {item:CollectionView;insert?:(
   const src=item.kind==="shapes" ? "" : `/collection-media/${item.media.file}`;
   return <li className="collection-card">
     <details onToggle={event=>{setExpanded(event.currentTarget.open);if(!event.currentTarget.open){setArmed(false);setEditing(false);}}}>
-      <summary><span className="collection-kind">{labels[item.kind]}</span><strong>{item.title}</strong>
+      <summary><ResourcePurpose kind={purposes[item.kind]} /><strong>{item.title}</strong>
         {item.tags.length&&!expanded?<span className="collection-summary-tags">{item.tags.slice(0,3).join(" · ")}</span>:null}</summary>
       {expanded?<div className="collection-content">
         <div className="collection-preview">{item.kind==="shapes" ? <SketchPicture aspect={item.design.aspect}
@@ -45,8 +47,8 @@ function CollectionCard({item,insert,drag,space}: {item:CollectionView;insert?:(
           <div className="collection-actions">
             {src&&item.available?<a href={src} className="app-button" download={`${item.title}.${item.kind!=="shapes" ? item.media.file.split(".").at(-1) : ""}`}>下载</a>:null}
             <button type="button" className="app-button" aria-expanded={editing} onClick={()=>{setEditing(value=>!value);setArmed(false);}}>编辑收藏</button>
-            <button type="button" className="app-button" disabled={removal.isPending} onClick={()=>armed ? removal.mutate() : setArmed(true)}>{armed?"确认移除收藏":"移除收藏"}</button>
-            {armed?<button type="button" className="app-button" disabled={removal.isPending} onClick={()=>setArmed(false)}>取消移除</button>:null}
+            <button type="button" className="app-button is-danger" disabled={removal.isPending} onClick={()=>armed ? removal.mutate() : setArmed(true)}>{armed?"确认移除收藏副本":"移除收藏副本"}</button>
+            {armed?<button type="button" className="app-button is-quiet" disabled={removal.isPending} onClick={()=>setArmed(false)}>取消移除</button>:null}
           </div>
           {armed&&item.kind!=="shapes"?<p className="collection-source">最后一条对应收藏移除时，其收藏文件也会移除。</p>:null}
           {removal.isError?<p role="alert">{removal.error.message}</p>:null}
@@ -68,7 +70,7 @@ export default function CollectionLibrary({insert,drag,space=36}: {insert?:(item
   const size=12;
   const response=useQuery({queryKey:["collections",search,selected,page],queryFn:()=>api.listCollections({query:search,kind:selected,offset:page*size,limit:size})});
   const total=response.data?.total??0;
-  return <section className="collection-library" aria-label={insert?"从收藏中插入":"我的收藏"}>
+  return <section className="collection-library" aria-label={insert?"从收藏中插入":"媒体与草图收藏"}>
     <search className="collection-actions" aria-label="搜索收藏">
       <label>关键词<input type="search" value={query} maxLength={200} placeholder="名称、标签、笔记或元素名称" onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
       {!insert?<label>类型<select value={kind} onChange={event=>{setKind(event.target.value as typeof kind);setPage(0);}}>
@@ -83,7 +85,7 @@ export default function CollectionLibrary({insert,drag,space=36}: {insert?:(item
         <button type="button" className="app-button" disabled={(page+1)*size>=total} onClick={()=>setPage(page+1)}>下一页</button>
       </nav>:null}
     </div>
-    {!insert?<p className="collection-source">这里是收录的作品：视频、静帧和画布元素。设计资料或 Skill 的星标在各自的列表查看。</p>:null}
+    {!insert?<p className="collection-source">管理收录的视频、静帧和草图组合。资料星标可在「已收藏资料」查看。</p>:null}
     <ul className="collection-list">{response.data?.items.map(item=><CollectionCard key={item.id} item={item} insert={insert} drag={drag} space={space}/>)}</ul>
   </section>;
 }

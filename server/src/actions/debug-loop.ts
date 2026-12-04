@@ -11,6 +11,7 @@ import { stableStringify } from "./lib/hash";
 import { asRecord } from "./lib/parse";
 import { getRunRow, runPurpose } from "./lib/run";
 import { buildPackObject } from "./lib/task-pack";
+import { processingOrder } from "../../../shared/processing-priority";
 import { parseRunSteps } from "../../../shared/execution";
 import { assertFresh, nextTimestamp, readChange, readIntent, writeChange } from "./intent";
 import { loadRecord, saveRecord } from "./run-mode";
@@ -114,7 +115,10 @@ export const debugLoopActions = {
     async handler(ctx, args) {
       const run = await getRunRow(ctx, args.run_id);
       const { record } = await loadRecord(ctx, run);
-      const notes: string[] = [];
+      const notes = [
+        `全局处理优先级：${processingOrder.map(item => item.label).join(" → ")}。`,
+        processingOrder[5].instruction,
+      ];
       let pack: Record<string, unknown> | null = null;
       try { pack = asRecord(JSON.parse(run.taskPackJson)); } catch { pack = null; }
       const stack = asRecord(pack?.["designStack"]);

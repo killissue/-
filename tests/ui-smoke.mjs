@@ -1,7 +1,8 @@
 // 界面冒烟测试：在隔离的数据目录和端口上启动导演台，用真实浏览器打开新面板，
 // 确认页面能渲染、没有未捕获的脚本错误、组件调用动作时没有参数校验错误。
-// 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。开发验证.cmd 会在构建后自动运行。
+// 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
 import { chromium } from "playwright";
+import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -67,6 +68,99 @@ try {
     } catch { /* 不是 JSON */ }
   });
   const step = async (name, run) => { await run(); checked.push(name); };
+
+  await step("资源包导入范围、整包原样保存及按文件筛选", async () => {
+    const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
+    await writer.add("layers/手部.webp", new TextReader("hand layer"));
+    await writer.add("layers/cloth.webp", new TextReader("cloth layer"));
+    await writer.add("demo/menu.json", new TextReader("unrelated demo"));
+    const original = Buffer.from(await (await writer.close()).arrayBuffer());
+    const payload = { name: "motion.zip", mimeType: "application/zip", buffer: original };
+    const saved = [];
+    const interceptSave = async route => {
+      const request = route.request().postDataJSON();
+      if (request.action !== "saveDesignResource") return route.fallback();
+      saved.push(request.args.files);
+      return route.fulfill({ json: { ok: true, data: { id: request.args.id, entry: request.args.entry, removed_files: [] } } });
+    };
+    await page.route("**/actions", interceptSave);
+    try {
+      for (const mode of ["selected", "whole"]) {
+        await page.setViewportSize({ width: mode === "selected" ? 390 : 1560, height: 1100 });
+        await page.goto(`${base}/?module=capabilities&resource=design`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("button", { name: "新增本地资料", exact: true }).click();
+        const form = page.getByRole("form", { name: "新增本地设计资料" });
+        await form.getByLabel(/^标识/).fill(`archive-${mode}`);
+        await form.getByLabel("名称", { exact: true }).fill("手拉幕布");
+        await form.getByLabel("简介", { exact: true }).fill("两层动画");
+        await form.getByLabel("选择资源包（ZIP）").setInputFiles(payload);
+        const whole = form.getByRole("radio", { name: "整包导入" });
+        const partial = form.getByRole("radio", { name: "只导入所选内容" });
+        const save = form.getByRole("button", { name: "保存", exact: true });
+        await save.click();
+        assert.ok(await whole.evaluate(input => input.validity.valueMissing), "上传 ZIP 后须明确选择导入范围");
+        if (mode === "selected") {
+          await partial.check();
+          const hand = form.getByRole("checkbox", { name: "layers/手部.webp" });
+          await hand.waitFor();
+          await save.click();
+          await form.getByRole("alert").filter({ hasText: "请先勾选至少一个" }).waitFor();
+          assert.equal(saved.length, 0);
+          await hand.check();
+          await form.getByRole("checkbox", { name: "layers/cloth.webp" }).check();
+          await form.getByText("已选 2 个文件", { exact: true }).waitFor();
+        } else {
+          await whole.check();
+          await form.getByRole("button", { name: "移除资源包" }).click();
+          await whole.waitFor({ state: "hidden" });
+          await form.getByLabel("选择资源包（ZIP）").setInputFiles(payload);
+          assert.ok(await whole.evaluate(input => input.validity.valueMissing));
+          await whole.check();
+        }
+        await save.click();
+        await form.waitFor({ state: "hidden" });
+      }
+    } finally {
+      await page.unroute("**/actions", interceptSave);
+      await page.setViewportSize({ width: 1560, height: 1100 });
+    }
+    assert.equal(saved.length, 2);
+    assert.equal(saved[0].length, 1);
+    assert.equal(saved[0][0].name, "motion-selected.zip");
+    const selected = Buffer.from(saved[0][0].data_base64, "base64");
+    const reader = new ZipReader(new BlobReader(new Blob([selected])), { useWebWorkers: false, checkCrc32: true });
+    try {
+      const entries = await reader.getEntries();
+      assert.deepEqual(entries.filter(item => !item.directory).map(item => item.filename).sort(), ["layers/cloth.webp", "layers/手部.webp"]);
+      const hand = entries.find(item => item.filename === "layers/手部.webp");
+      assert.equal(await hand.getData(new TextWriter()), "hand layer");
+    } finally {
+      await reader.close();
+    }
+    assert.equal(saved[1].length, 1);
+    assert.equal(saved[1][0].name, "motion.zip");
+    assert.deepEqual(Buffer.from(saved[1][0].data_base64, "base64"), original);
+  });
+
+  await step("备份导出和覆盖确认", async () => {
+    await page.goto(`${base}/?module=settings&section=data`, { waitUntil: "domcontentloaded" });
+    await page.getByText(/成片和外部附件仅保存文件引用/).waitFor();
+    await page.getByText(/备份中缺少的项目会被移除/).waitFor();
+    await page.getByRole("button", { name: "导出项目数据备份", exact: true }).click();
+    const preview = page.locator("pre").filter({ hasText: "creative-harness/export@1" });
+    await preview.waitFor();
+    const backup = await preview.textContent();
+    const { id: temporaryProject } = await call("createProject", { name: "备份之外的测试项目", goal: "", script: "" });
+    await page.getByRole("textbox", { name: "粘贴备份 JSON" }).fill(backup);
+    await page.getByRole("button", { name: "从备份覆盖项目数据…", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "覆盖当前所有项目的数据" }).waitFor();
+    assert.ok((await call("listProjects")).projects.some(project => project.id === temporaryProject));
+    await page.getByRole("button", { name: "确认覆盖项目数据", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "项目数据已按备份重建" }).waitFor();
+    const { projects } = await call("listProjects");
+    assert.ok(projects.some(project => project.id === projectId));
+    assert.ok(!projects.some(project => project.id === temporaryProject));
+  });
 
   await step("默认项目入口、文稿风格与新建项目打开设计画布", async () => {
     const navigation = page.getByRole("navigation", { name: "导演台模块" });
@@ -188,9 +282,9 @@ try {
     await designDialog.waitFor({ state: "hidden" });
 
     await page.goto(`${base}/?module=runs`, { waitUntil: "domcontentloaded" });
-    await page.locator(".runs-filter summary").click();
-    await page.getByRole("combobox", { name: "执行单按项目筛选" }).selectOption(String(plainId));
-    await page.getByText("还没有执行单。", { exact: false }).waitFor();
+    await page.getByText("当前项目还没有制作任务。", { exact: false }).waitFor();
+    assert.equal(await page.getByRole("combobox", { name: "当前项目", exact: true }).inputValue(), String(plainId));
+    assert.equal(await page.getByRole("combobox", { name: "当前审片执行单" }).isDisabled(), true);
     await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).click();
     await canvas.locator(".sketch-layer-list").getByRole("button", { name: "矩形" }).waitFor();
     await page.keyboard.press("Escape");
@@ -240,6 +334,40 @@ try {
     await waitFor(async () => await page.getByRole("textbox", { name: "项目名称", exact: true }).inputValue() === other.name, "返回正确的项目详情");
   });
 
+  await step("执行单按当前项目显示，项目切换、刷新和直达链接保持正确归属", async () => {
+    const { id: otherId } = await call("createProject", { name: "执行单项目隔离", goal: "", script: "" });
+    const { id: first } = await call("createRun", { project_id: otherId, title: "另一个项目第一单" });
+    const { id: second } = await call("createRun", { project_id: otherId, title: "另一个项目第二单" });
+    const workbench = page.getByRole("button", { name: /^工作台/ });
+    const picker = page.getByRole("combobox", { name: "当前项目", exact: true });
+    const runs = page.getByRole("combobox", { name: "当前审片执行单" });
+    const ids = async (select) => select.locator("option").evaluateAll(options => options.map(option => option.value));
+    const expected = (await call("listRuns", { project_id: projectId })).runs.map(run => String(run.id));
+    await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
+    await workbench.click();
+    await page.locator(`#run-card-${runId}`).waitFor();
+    assert.equal(await picker.inputValue(), String(projectId));
+    assert.deepEqual(await ids(runs), expected);
+    await picker.selectOption(String(otherId));
+    await page.locator(`#run-card-${second}`).waitFor();
+    assert.deepEqual(await ids(runs), [String(second), String(first)]);
+    await page.reload();
+    await page.locator(`#run-card-${second}`).waitFor();
+    assert.equal(await picker.inputValue(), String(otherId));
+    await page.goBack();
+    await page.locator(`#run-card-${runId}`).waitFor();
+    assert.deepEqual(await ids(runs), expected);
+    await page.goto(`${base}/?module=runs&run=${first}`, { waitUntil: "domcontentloaded" });
+    await page.locator(`#run-card-${first}`).waitFor();
+    assert.equal(await picker.inputValue(), String(otherId));
+    assert.deepEqual(await ids(runs), [String(second), String(first)]);
+    await page.getByRole("link", { name: "导演台 · AI 执行进度", exact: true }).click();
+    const progress = page.getByRole("combobox", { name: "当前AI进度执行单" });
+    await progress.waitFor();
+    assert.deepEqual(await ids(progress), [String(second), String(first)]);
+    await call("deleteProject", { id: otherId });
+  });
+
   await step("导演台图标打开进度，工作台直达预览", async () => {
     const navigation = page.getByRole("navigation", { name: "导演台模块" });
     const progress = navigation.getByRole("link", { name: "导演台 · AI 执行进度", exact: true });
@@ -270,7 +398,7 @@ try {
     await page.setViewportSize({ width: 1560, height: 1100 });
   });
 
-  await step("总览直达设计系统和场景参考指南", async () => {
+  await step("总览直达设计系统和指南，横排索引卡可以放大和恢复", async () => {
     await page.goto(`${base}/?module=overview`, { waitUntil: "domcontentloaded" });
     const tools = page.locator(".compact-shortcuts");
     await tools.getByRole("link", { name: "设计系统", exact: true }).press("Enter");
@@ -282,15 +410,290 @@ try {
     const guides = page.locator("#plan-guides");
     const search = guides.getByRole("textbox", { name: "搜索场景参考指南" });
     await search.waitFor();
-    await waitFor(() => guides.locator("summary").evaluate(node => node === document.activeElement), "指南面板获得焦点");
+    await waitFor(() => guides.locator(":scope > summary").evaluate(node => node === document.activeElement), "指南面板获得焦点");
+    const directory = guides.getByRole("list", { name: "指南目录" });
+    await directory.waitFor();
+    assert.ok(await directory.getByRole("listitem").count() >= 5);
+    assert.ok(await directory.locator("[data-guide-index]").evaluateAll(cards =>
+      cards.every(card => /^(scene|characters)\//.test(card.getAttribute("data-guide-index")))));
+    const [first, second] = await Promise.all([guides.getByRole("listitem").nth(0).boundingBox(), guides.getByRole("listitem").nth(1).boundingBox()]);
+    assert.ok(first.y === second.y && first.x + first.width < second.x);
+    await search.fill("no-such-guide-4271");
+    await guides.getByRole("status").filter({ hasText: "没有符合关键词的指南" }).waitFor();
     await search.fill("css/css");
-    const guide = guides.locator('a[href="/guides/css/css.md"]');
+    await guides.getByRole("status").filter({ hasText: "没有符合关键词的指南" }).waitFor();
+    await search.fill("动作节奏");
+    const row = guides.locator('[data-guide-index="scene/action-timing"]');
+    const index = row.locator("summary");
+    await row.getByText(/小手先抓住幕布/).waitFor();
+    assert.equal(await row.locator("code").count(), 0);
+    const compact = await row.boundingBox();
+    await index.press("Enter");
+    const guide = row.getByRole("link", { name: /查看指南原文/ });
     await guide.waitFor();
     assert.equal((await context.request.get(`${base}${await guide.getAttribute("href")}`)).status(), 200);
+    const large = await row.boundingBox();
+    assert.ok(large.width > compact.width && large.height > compact.height);
+    assert.match(await row.locator(".guide-index-prose").innerText(), /布面轻轻回弹/);
+    await index.click();
+    await guide.waitFor({ state: "hidden" });
+    assert.equal((await row.boundingBox()).width, compact.width);
+    await search.fill("公共标志小人");
+    const image = guides.locator('[data-guide-index="characters/public-sign-figure"] img');
+    await image.waitFor();
+    await waitFor(() => image.evaluate(node => node.naturalWidth > 0), "指南引用本地示例图");
+    await search.fill("动作节奏");
+    const favorite = row.getByRole("button", { name: /^收藏 / });
+    const wasFavorite = (await favorite.getAttribute("aria-pressed")) === "true";
+    await favorite.click();
+    await row.getByRole("button", { name: /^收藏 /, pressed: !wasFavorite }).waitFor();
     await page.reload();
     await search.waitFor();
-    await page.getByText("项目规格", { exact: true }).click();
-    await page.getByRole("textbox", { name: "画幅方案 1 的名称" }).waitFor();
+    await search.fill("动作节奏");
+    await row.getByRole("button", { name: /^收藏 /, pressed: !wasFavorite }).click();
+    await row.getByRole("button", { name: /^收藏 /, pressed: wasFavorite }).waitFor();
+    await guides.locator(":scope > summary").click();
+    assert.equal(await search.isVisible(), false);
+  });
+
+  await step("项目规格显示保存值，指南从场景编辑器按需挂载", async () => {
+    const { id } = await call("createProject", { name: "画幅与指南验证", goal: "", script: "" });
+    const readScenes = () => call("listScenes", { project_id: id });
+    try {
+      await call("setProjectFormats", { project_id: id, formats: ["wide", "square", "panel-alt"] });
+      await call("upsertScene", { ...blank, project_id: id, slug: "guide", title: "网页动画", intent: "css animation", dur_frames: 60 });
+      await page.goto(`${base}/?module=plan&project=${id}`, { waitUntil: "domcontentloaded" });
+      const specs = page.locator("details#plan-specs");
+      const summary = specs.locator(":scope > summary");
+      const fps = specs.getByRole("spinbutton", { name: "场景计时帧率" });
+      const saveFps = specs.getByRole("button", { name: "保存帧率", exact: true });
+      const wide = specs.getByRole("checkbox", { name: "横屏", exact: true });
+      const vertical = specs.getByRole("checkbox", { name: "竖屏", exact: true });
+      const custom = specs.locator("summary").filter({ hasText: /^自定义画幅/ });
+      await summary.filter({ hasText: "panel-alt" }).waitFor();
+      assert.match(await summary.innerText(), /30\s*fps/i);
+      assert.match(await summary.innerText(), /横屏.*square.*panel-alt/);
+      assert.equal(await fps.isVisible(), false);
+      await summary.click();
+      assert.ok(await wide.isChecked());
+      assert.equal(await vertical.isChecked(), false);
+      await fps.fill("24");
+      const [confirmation] = await Promise.all([
+        page.waitForEvent("dialog").then(async dialog => { await dialog.dismiss(); return dialog.type(); }),
+        saveFps.click(),
+      ]);
+      assert.equal(confirmation, "confirm");
+      assert.equal((await readScenes()).fps, 30);
+      await page.reload();
+      await summary.filter({ hasText: "square" }).click();
+      assert.equal(await fps.inputValue(), "30");
+      await fps.fill("24");
+      await Promise.all([page.waitForEvent("dialog").then(dialog => dialog.accept()), saveFps.click()]);
+      await summary.filter({ hasText: /24\s*fps/i }).waitFor();
+      await vertical.check();
+      await custom.click();
+      const customName = index => specs.getByRole("textbox", { name: `自定义画幅 ${index}`, exact: true });
+      assert.equal(await customName(1).inputValue(), "square");
+      assert.equal(await customName(2).inputValue(), "panel-alt");
+      await customName(2).fill("panel-edited");
+      await specs.getByRole("button", { name: "添加自定义画幅" }).click();
+      await customName(3).fill("poster");
+      await specs.getByRole("button", { name: "保存画幅", exact: true }).click();
+      await summary.filter({ hasText: "poster" }).waitFor();
+      await page.reload();
+      await summary.filter({ hasText: "poster" }).waitFor();
+      assert.equal(await fps.isVisible(), false);
+      for (const item of [/24\s*fps/i, /横屏/, /竖屏/, /square/, /panel-edited/]) assert.match(await summary.innerText(), item);
+      const saved = await readScenes();
+      assert.deepEqual([...saved.formats].sort(), ["panel-edited", "poster", "square", "vertical", "wide"]);
+      assert.equal(saved.fps, 24);
+      assert.equal(saved.scenes[0].dur_frames, 60);
+      assert.equal(saved.scenes[0].dur_seconds, 2.5);
+      await summary.click();
+      await specs.getByRole("button", { name: "选取色板", exact: true }).click();
+      const palettes = page.getByRole("dialog", { name: "选取色板" });
+      const presets = palettes.getByRole("group", { name: "预置色板", exact: true });
+      assert.equal(await presets.getByRole("radio").count(), 4);
+      await presets.getByRole("radio", { name: "深海青光" }).check();
+      assert.equal((await call("listColorSchemes", { project_id: id })).schemes.length, 0);
+      await palettes.getByRole("button", { name: "使用色板", exact: true }).click();
+      await palettes.waitFor({ state: "hidden" });
+      await specs.getByText("已指定 · 深海青光", { exact: true }).waitFor();
+
+      const card = page.locator(".plan-scene-card").filter({ hasText: "网页动画" });
+      await card.locator(":scope > summary").click();
+      await card.getByRole("button", { name: "编辑场景", exact: true }).click();
+      const addGuide = page.locator("summary").filter({ hasText: /^添加指南$/ });
+      const guideSearch = page.getByRole("textbox", { name: "搜索要添加到场景的指南" });
+      const recommend = page.getByRole("button", { name: "按场景关键词查找" });
+      await addGuide.waitFor();
+      assert.equal(await guideSearch.isVisible(), false);
+      assert.equal(await recommend.isVisible(), false);
+      await addGuide.press("Enter");
+      const guideScope = page.getByRole("combobox", { name: "指南推荐范围" });
+      assert.equal(await guideScope.inputValue(), "project");
+      await guideSearch.fill("css/css");
+      await page.getByText("没有未挂载的匹配指南。", { exact: true }).waitFor();
+      await guideScope.selectOption("web");
+      await recommend.click();
+      const recommendations = page.getByRole("list", { name: "按场景关键词查找的指南" });
+      await recommendations.locator('summary[title*="css" i], summary[title*="animation" i]').first().waitFor();
+      await guideSearch.fill("css/css");
+      const manual = page.getByRole("list", { name: "搜索或收藏的指南" }).locator('[data-guide-index="css/css"]');
+      const guideName = await manual.locator(".guide-index-name").innerText();
+      assert.equal(guideName, "现代 CSS 架构");
+      assert.equal(await manual.locator("code").count(), 0);
+      await manual.getByRole("button", { name: `挂载指南 ${guideName}`, exact: true }).click();
+      await addGuide.click();
+      await page.getByRole("button", { name: `移除指南 ${guideName}`, exact: true }).waitFor();
+      assert.equal(await guideSearch.isVisible(), false);
+      await page.getByRole("button", { name: "保存场景", exact: true }).click();
+      await waitFor(async () => (await readScenes()).scenes[0].guides.some(guide => guide.id === "css/css"), "挂载的指南随场景保存");
+    } finally {
+      await call("deleteProject", { id });
+    }
+  });
+
+  await step("指南拖到场景卡即保存，支持触屏和键盘，制作任务冻结当时的指南", async () => {
+    const { id } = await call("createProject", { name: "目录挂载指南验证", goal: "", script: "" });
+    const url = `${base}/?module=plan&project=${id}#plan-guides`;
+    const directory = page.locator("#plan-guides");
+    const search = directory.getByRole("textbox", { name: "搜索场景参考指南" });
+    const guideId = "scene/action-timing";
+    const row = directory.locator(`[data-guide-index="${guideId}"]`);
+    const readScenes = async () => (await call("listScenes", { project_id: id })).scenes;
+    const frozen = async runId => JSON.parse((await call("listRuns", { run_id: runId })).runs[0].task_pack_json);
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await directory.getByText(/先创建并保存一个场景/).waitFor();
+      assert.equal(await directory.getByRole("button", { name: /^挂载指南 / }).count(), 0);
+      const scene = { ...blank, project_id: id, intent: "目录挂载练习", dur_frames: 60 };
+      const opening = await call("upsertScene", { ...scene, slug: "opening", title: "片头" });
+      const ending = await call("upsertScene", { ...scene, slug: "ending", title: "片尾" });
+      const before = await call("createRun", { project_id: id });
+      await page.reload();
+      await search.fill(guideId);
+      const title = await row.locator(".guide-index-name").innerText();
+      const attach = row.getByRole("button", { name: `挂载指南 ${title}`, exact: true });
+      const card = page.locator(`[data-guide-scene="${ending.id}"]`);
+      const cardSummary = card.locator(":scope > summary");
+      await cardSummary.click();
+      await card.getByText("暂无参考", { exact: true }).waitFor();
+      await card.getByRole("button", { name: "编辑场景", exact: true }).click();
+      const titleField = page.getByRole("textbox", { name: "场景标题", exact: true });
+      await titleField.fill("片尾修订");
+      async function dragGuide(destination, expectedCard) {
+        await attach.scrollIntoViewIfNeeded();
+        const start = await attach.boundingBox();
+        const x = start.x + start.width / 2, y = start.y + start.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 12, y, { steps: 3 });
+        await destination.scrollIntoViewIfNeeded();
+        const rect = await destination.boundingBox();
+        await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, { steps: 8 });
+        if (expectedCard) assert.equal(await expectedCard.getAttribute("data-guide-drop"), "hover");
+        await page.mouse.up();
+      }
+      await dragGuide(search);
+      assert.deepEqual((await readScenes()).map(s => s.guides), [[], []]);
+      await dragGuide(cardSummary, card);
+      await cardSummary.getByText(/1 篇指南/).waitFor();
+      assert.equal(await titleField.inputValue(), "片尾修订");
+      const scenes = await readScenes();
+      assert.deepEqual(scenes.map(s => [s.title, s.guides.map(g => g.id)]), [["片头", []], ["片尾", [guideId]]]);
+      await page.getByRole("list", { name: "已挂载指南" }).last().locator(`[data-guide-index="${guideId}"]`).waitFor();
+      await page.getByRole("button", { name: "保存场景", exact: true }).click();
+      await waitFor(async () => (await readScenes()).some(s => s.id === ending.id && s.title === "片尾修订"), "另行保存场景编辑");
+
+      await page.reload();
+      await search.fill(guideId);
+      await cardSummary.getByText(/1 篇指南/).waitFor();
+      await attach.press("Enter");
+      const firstCard = page.locator(`[data-guide-scene="${opening.id}"]`);
+      assert.equal(await firstCard.getAttribute("data-guide-drop"), "ready");
+      assert.equal(await card.getAttribute("data-guide-drop"), "attached");
+      await firstCard.locator(":scope > summary").press("Escape");
+      assert.equal(await firstCard.getAttribute("data-guide-drop"), null);
+      const pack = JSON.parse((await call("buildTaskPack", { project_id: id })).json);
+      const guide = { id: guideId, title, path: `guides/${guideId}.md` };
+      assert.deepEqual(pack.scenes.map(s => [s.id, s.guides]), [["opening", []], ["ending", [guide]]]);
+      const after = await call("createRun", { project_id: id });
+      assert.deepEqual((await frozen(before.id)).scenes.map(s => s.guides), [[], []]);
+      assert.deepEqual((await frozen(after.id)).scenes.map(s => s.guides), [[], [guide]]);
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        const mobile = await phone.newPage();
+        await mobile.goto(url);
+        await mobile.getByRole("textbox", { name: "搜索场景参考指南" }).fill(guideId);
+        const handle = mobile.locator("#plan-guides").getByRole("button", { name: `挂载指南 ${title}`, exact: true });
+        const target = mobile.locator(`[data-guide-scene="${opening.id}"]`);
+        const summary = target.locator(":scope > summary");
+        await handle.scrollIntoViewIfNeeded();
+        const start = await handle.boundingBox();
+        const x = start.x + start.width / 2, y = start.y + start.height / 2;
+        const touch = await phone.newCDPSession(mobile);
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + 12 }] });
+        const drop = await summary.boundingBox();
+        if (drop.y + drop.height / 2 > 768) {
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: 827 }] });
+          await mobile.waitForFunction(sceneId => {
+            const rect = document.querySelector(`[data-guide-scene="${sceneId}"] > summary`).getBoundingClientRect();
+            return rect.y + rect.height / 2 < 755;
+          }, opening.id);
+        }
+        const box = await summary.boundingBox();
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+        await target.and(mobile.locator("[data-guide-drop=hover]")).waitFor();
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await summary.getByText(/1 篇指南/).waitFor();
+        if (!(await target.evaluate(card => card.open))) await summary.tap();
+        const removeOnPhone = target.getByRole("button", { name: `取消挂载 ${title}`, exact: true });
+        await removeOnPhone.waitFor();
+        const touchTarget = await removeOnPhone.boundingBox();
+        assert.ok(touchTarget.width >= 44 && touchTarget.height >= 44);
+      } finally {
+        await phone.close();
+      }
+      const otherGuide = (await call("listGuides", { query: "" })).guides.find(item => item.id === "scene/shot-continuity");
+      assert.ok(otherGuide);
+      await page.reload();
+      await search.fill(otherGuide.id);
+      await directory.getByRole("button", { name: `挂载指南 ${otherGuide.title}`, exact: true }).press("Enter");
+      await firstCard.locator(":scope > summary").press("Enter");
+      await firstCard.locator(":scope > summary").getByText(/2 篇指南/).waitFor();
+      assert.deepEqual((await readScenes()).map(item => item.guides.length), [2, 1]);
+
+      await firstCard.locator(":scope > summary").click();
+      const attachedCards = firstCard.locator("[data-guide-index]");
+      assert.equal(await attachedCards.count(), 2);
+      const layout = await attachedCards.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().top));
+      assert.equal(layout[0], layout[1]);
+      await firstCard.getByRole("button", { name: "编辑场景", exact: true }).click();
+      await titleField.fill("片头草稿");
+      const remove = firstCard.getByRole("button", { name: `取消挂载 ${title}`, exact: true });
+      assert.equal(await remove.innerText(), "×");
+      await remove.press("Enter");
+      await firstCard.getByRole("status").filter({ hasText: "已取消挂载指南" }).waitFor();
+      assert.equal(await remove.count(), 0);
+      assert.equal(await titleField.inputValue(), "片头草稿");
+      const afterRemoval = await readScenes();
+      assert.deepEqual(afterRemoval.map(s => [s.title, s.guides.map(g => g.id)]),
+        [["片头", [otherGuide.id]], ["片尾修订", [guideId]]]);
+      assert.equal(await page.getByRole("list", { name: "已挂载指南" }).locator(`[data-guide-index="${guideId}"]`).count(), 0);
+      await page.getByRole("button", { name: "保存场景", exact: true }).click();
+      await waitFor(async () => (await readScenes())[0].title === "片头草稿", "保存场景草稿");
+      await page.reload();
+      await firstCard.locator(":scope > summary").getByText(/1 篇指南/).waitFor();
+      await firstCard.locator(":scope > summary").click();
+      assert.equal(await remove.count(), 0);
+      await firstCard.getByText(otherGuide.title, { exact: true }).waitFor();
+      assert.deepEqual(JSON.parse((await call("buildTaskPack", { project_id: id })).json).scenes.map(s => s.guides.map(g => g.id)),
+        [[otherGuide.id], [guideId]]);
+    } finally {
+      await call("deleteProject", { id });
+    }
   });
 
   await step("资源目录紧凑工具栏", async () => {
@@ -301,6 +704,9 @@ try {
       const directory = library.getByRole("button", { name: "资源目录", exact: true });
       const add = library.getByRole("button", { name: "新增本地资料", exact: true });
       await add.waitFor();
+      await library.locator(".motion-resource-result").first().waitFor();
+      assert.ok(await library.locator(".motion-resource-result").evaluateAll(rows =>
+        rows.every(row => row.querySelector(".resource-purpose[data-purpose] .resource-purpose-label")?.textContent?.trim())));
       const [directoryBox, addBox] = await Promise.all([directory.boundingBox(), add.boundingBox()]);
       if (!directoryBox || !addBox || Math.abs(directoryBox.y - addBox.y) > 4) throw new Error("新增资料按钮未与目录同排");
       await add.click();
@@ -319,10 +725,177 @@ try {
     await page.setViewportSize({ width: 1560, height: 1100 });
   });
 
+  await step("保留场景卡网格，在同行或换行的相邻卡之间拖入转场并修改类型", async () => {
+    const { id } = await call("createProject", { name: "场景转场练习", goal: "测试视觉规划入口", script: "一段文稿。" });
+    try {
+      const scene = { project_id: id, dur_frames: 60, intent: "验证场景转场", style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] };
+      const { id: intro } = await call("upsertScene", { ...scene, title: "片头", slug: "intro" });
+      const { id: middle } = await call("upsertScene", { ...scene, title: "正片", slug: "middle" });
+      const { id: end } = await call("upsertScene", { ...scene, title: "收尾", slug: "end" });
+      await page.goto(`${base}/?module=projects&project=${id}`, { waitUntil: "domcontentloaded" });
+      const editor = page.getByRole("region", { name: "文案编辑", exact: true });
+      await editor.waitFor();
+      assert.equal(await editor.getByText("添加转场", { exact: true }).count(), 0);
+      await page.getByRole("link", { name: "视觉规划", exact: true }).click();
+      const control = page.getByRole("button", { name: "转场", exact: true });
+      const slots = page.locator("[data-scene-transition-slot]");
+      const first = slots.first(), second = slots.nth(1);
+      const placements = async () => (await call("listSceneTransitions", { project_id: id })).placements;
+      const firstPill = first.getByRole("button", { name: /片头 → 正片.*交叉溶解/ });
+      const editedPill = first.getByRole("button", { name: /片头 → 正片.*渐隐入黑/ });
+      const secondPill = second.getByRole("button", { name: /正片 → 收尾.*交叉溶解/ });
+      const settings = page.getByRole("dialog", { name: "转场类型" });
+      await control.waitFor();
+      await page.waitForFunction(() => document.querySelector("#plan-transitions:enabled"));
+      assert.equal(await slots.count(), 2);
+      assert.equal(await page.getByRole("button", { name: /^交叉溶解/ }).isVisible(), false);
+      assert.deepEqual(await slots.evaluateAll(elements => elements.map(el => [Number(el.dataset.from), Number(el.dataset.to)])), [[intro, middle], [middle, end]]);
+
+      async function cardLayout(view) {
+        return view.locator(".scene-card-grid").evaluate(async grid => {
+          await document.fonts.ready;
+          const cards = [...grid.querySelectorAll(".plan-scene-card")];
+          await Promise.allSettled(cards.flatMap(card => card.getAnimations().map(animation => animation.finished)));
+          const origin = grid.getBoundingClientRect();
+          return cards.map(card => {
+            const { x, y, width, height } = card.getBoundingClientRect();
+            return { x: x - origin.x, y: y - origin.y, width, height };
+          });
+        });
+      }
+      await page.mouse.move(0, 0);
+      const desktopCards = await cardLayout(page);
+      assert.equal(desktopCards.length, 3);
+      assert.ok(desktopCards.every(card => card.height >= 226 && card.y === desktopCards[0].y), "桌面三张竖卡应同行且高度至少 226px");
+      assert.ok(desktopCards.every(card => card.height > card.width), "桌面折叠的场景卡应高于其宽度");
+      assert.ok(desktopCards.slice(1).every((card, i) => card.x > desktopCards[i].x + desktopCards[i].width), "同一行的场景卡之间应留有间隙");
+
+      async function dragTo(destination, expectHighlight = false) {
+        await control.scrollIntoViewIfNeeded();
+        const start = await control.boundingBox();
+        const x = start.x + start.width / 2, y = start.y + start.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 12, y, { steps: 3 });
+        await destination.scrollIntoViewIfNeeded();
+        const target = await destination.boundingBox();
+        await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+        if (expectHighlight) {
+          const cards = page.locator(".plan-scene-card");
+          const left = await cards.nth(0).boundingBox(), right = await cards.nth(1).boundingBox();
+          const dropX = target.x + target.width / 2;
+          assert.ok(dropX > left.x + left.width && dropX < right.x, "同一行的转场落点应在两张竖卡之间");
+          assert.equal(await destination.getAttribute("data-target"), "true");
+        }
+        await page.mouse.up();
+      }
+      await dragTo(page.locator(".plan-scene-card").first().locator("summary").first());
+      assert.equal((await placements()).length, 0);
+      await dragTo(first, true);
+      await firstPill.waitFor();
+      await page.mouse.move(0, 0);
+      assert.deepEqual(await cardLayout(page), desktopCards, "桌面放置转场后竖卡的位置及大小应保持一致");
+      assert.deepEqual((await placements()).map(item => [item.from_scene_id, item.to_scene_id]), [[intro, middle]]);
+      const { id: run } = await call("createRun", { project_id: id });
+      await page.goto(`${base}/?module=overview&run=${run}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "创作总览", exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "场景转场", exact: true }).count(), 0);
+      await page.goto(`${base}/?module=plan&project=${id}#plan-transitions`, { waitUntil: "domcontentloaded" });
+      await firstPill.waitFor();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await firstPill.press("Enter");
+      await settings.getByRole("button", { name: /^交叉溶解/, pressed: true }).waitFor();
+      await settings.getByRole("button", { name: /^渐隐入黑/ }).press("Enter");
+      await settings.waitFor({ state: "hidden" });
+      await editedPill.waitFor();
+      await dragTo(first);
+      assert.equal((await placements())[0].resource.name, "渐隐入黑");
+
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        const mobile = await phone.newPage();
+        await mobile.goto(`${base}/?module=plan&project=${id}#plan-transitions`, { waitUntil: "domcontentloaded" });
+        const source = mobile.getByRole("button", { name: "转场", exact: true });
+        const drop = mobile.locator("[data-scene-transition-slot]").nth(1);
+        await mobile.waitForFunction(() => document.querySelector("#plan-transitions:enabled"));
+        await source.scrollIntoViewIfNeeded();
+        const mobileCards = await cardLayout(mobile);
+        const [firstCard, secondCard, thirdCard] = mobileCards;
+        assert.equal(mobileCards.length, 3);
+        assert.ok(mobileCards.every(card => card.height >= 203), "手机竖卡应至少高 203px");
+        assert.ok(mobileCards.every(card => card.height > card.width), "手机折叠的场景卡应高于其宽度");
+        assert.equal(secondCard.y, firstCard.y);
+        assert.ok(secondCard.x > firstCard.x + firstCard.width);
+        assert.equal(thirdCard.x, firstCard.x);
+        assert.ok(thirdCard.y > secondCard.y + secondCard.height, "手机第三张场景卡应另起一行");
+        const start = await source.boundingBox();
+        const touch = await phone.newCDPSession(mobile);
+        const x = start.x + start.width / 2, y = start.y + start.height / 2;
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + 12 }] });
+        const target = await drop.boundingBox();
+        if (target.y + target.height > 800) {
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: target.x + target.width / 2, y: 825 }] });
+          await mobile.waitForFunction(() => document.querySelectorAll("[data-scene-transition-slot]")[1].getBoundingClientRect().bottom < 800);
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: 420 }] });
+        }
+        const center = await drop.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          const y = box.y + box.height / 2;
+          return { x: box.x + box.width / 2, y, gridY: y - document.querySelector(".scene-card-grid").getBoundingClientRect().y };
+        });
+        assert.ok(center.gridY > secondCard.y + secondCard.height && center.gridY < thirdCard.y, "换行处的转场落点应在两行卡片之间");
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: center.x, y: center.y }] });
+        await mobile.locator(`[data-scene-transition-slot][data-from="${middle}"][data-target=true]`).waitFor();
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await drop.getByRole("button", { name: /正片 → 收尾.*交叉溶解/ }).waitFor();
+        assert.deepEqual(await cardLayout(mobile), mobileCards, "手机跨行放置转场后竖卡的位置及大小应保持一致");
+      } finally {
+        await phone.close();
+      }
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await editedPill.waitFor();
+      await secondPill.waitFor();
+      await editedPill.click();
+      await settings.getByRole("button", { name: /^渐隐入黑/, pressed: true }).waitFor();
+      await settings.getByRole("button", { name: /关闭/ }).click();
+      await secondPill.click();
+      await settings.getByRole("button", { name: /移除.*转场/ }).click();
+      await secondPill.waitFor({ state: "detached" });
+      await control.press("Enter");
+      await second.getByRole("button", { name: /正片 → 收尾.*放置转场/ }).press("Enter");
+      await secondPill.waitFor();
+      assert.deepEqual((await placements()).map(item => item.resource.name), ["渐隐入黑", "交叉溶解"]);
+    } finally {
+      await call("deleteProject", { id });
+    }
+  });
+
+  await step("全局处理顺序把阻断批注排在执行单之前", async () => {
+    const { id } = await call("createProject", { name: "全局优先级验证", goal: "测试待办顺序", script: "一段稿。" });
+    const { id: run } = await call("createRun", { project_id: id });
+    await call("claimRun", { id: run, claimed_by: "顺序验证" });
+    await call("createAnnotation", { project_id: id, run_id: run, kind: "change", text: "结单前确认稿件" });
+    try {
+      await page.goto(`${base}/?module=overview&run=${run}`, { waitUntil: "domcontentloaded" });
+      const order = page.locator(".processing-priority");
+      await order.locator("summary").click();
+      assert.deepEqual(await order.locator(".processing-stages strong").allTextContents(), ["整稿", "段落", "选段", "场景", "执行单", "批注"]);
+      await order.locator(".processing-queue li").first().getByText("批注 · 阻断", { exact: true }).waitFor();
+      const plan = await call("getRunExecutionPlan", { run_id: run });
+      assert.ok(plan.notes[0].includes("整稿 → 段落 → 选段 → 场景 → 执行单 → 批注"));
+    } finally {
+      await call("deleteProject", { id });
+    }
+  });
+
   await step("设计系统管理", async () => {
     await page.goto(`${base}/?module=systems`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "设计系统", exact: true }).first().waitFor();
-    await page.getByRole("button", { name: /Recent\.design 设计技能/ }).first().waitFor();
+    const systems = page.getByRole("navigation", { name: "设计系统列表" });
+    await systems.getByRole("button", { name: /视频特效技能/ }).click();
+    await page.getByRole("button", { name: /视频特效构建/ }).first().waitFor();
+    await systems.getByRole("button", { name: /核心设计系统/ }).click();
     await page.getByLabel("单元类型").selectOption("style");
     await page.getByRole("button", { name: /剪纸分层/ }).first().click();
     await page.getByText(/影片风格 · 传统工艺/).first().waitFor();
@@ -346,33 +919,36 @@ try {
     assert.equal(await execution.getByRole("textbox", { name: "本次验收项" }).isVisible(),false);
     await execution.getByText("自定义执行单",{exact:true}).click();
     await execution.getByRole("textbox", { name: "本次验收项" }).waitFor();
-    await execution.getByRole("button", { name: "生成执行单", exact: true }).waitFor();
-    const json = page.getByRole("button", { name: "查看任务包 JSON", exact: true });
+    await execution.getByRole("button", { name: "创建制作任务", exact: true }).waitFor();
+    await execution.getByText("等待 AI 领取，不会立即渲染。", { exact: true }).waitFor();
+    const runsBeforePreview = (await call("listRuns", { project_id: projectId })).runs.map(run => run.id);
+    const json = page.getByRole("button", { name: "查看制作任务快照", exact: true });
     assert.equal(await json.isVisible(), false);
     await page.getByText("高级操作", { exact: true }).click();
     await json.click();
-    await page.getByRole("heading", { name: "任务包预览", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "制作任务快照预览", exact: true }).waitFor();
+    assert.deepEqual((await call("listRuns", { project_id: projectId })).runs.map(run => run.id), runsBeforePreview);
   });
-  await step("工作模式与预训练切换、建单及验收", async () => {
+  await step("正式制作与试制与复测切换、建单及验收", async () => {
     await page.goto(`${base}/?module=overview`, { waitUntil: "domcontentloaded" });
     const modes = page.getByRole("group", { name: "新建执行单的默认用途" });
-    const work = modes.getByRole("button", { name: "工作模式", exact: true });
-    const pretrain = modes.getByRole("button", { name: "预训练", exact: true });
-    await waitFor(async () => (await work.getAttribute("aria-pressed")) === "true", "默认选中工作模式");
+    const work = modes.getByRole("button", { name: "正式制作", exact: true });
+    const pretrain = modes.getByRole("button", { name: "试制与复测", exact: true });
+    await waitFor(async () => (await work.getAttribute("aria-pressed")) === "true", "默认选中正式制作");
     await pretrain.click();
-    await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "pretrain", "保存预训练设置");
-    const pretrainRun = (await call("createRun", { project_id: projectId, title: "预训练验证" })).id;
+    await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "pretrain", "保存试制与复测设置");
+    const pretrainRun = (await call("createRun", { project_id: projectId, title: "试制与复测验证" })).id;
     await page.reload({ waitUntil: "domcontentloaded" });
-    await waitFor(async () => (await pretrain.getAttribute("aria-pressed")) === "true", "刷新后保留预训练设置");
+    await waitFor(async () => (await pretrain.getAttribute("aria-pressed")) === "true", "刷新后保留试制与复测设置");
     await work.click();
-    await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "work", "保存工作模式设置");
-    const workRun = (await call("createRun", { project_id: projectId, title: "工作模式验收验证" })).id;
+    await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "work", "保存正式制作设置");
+    const workRun = (await call("createRun", { project_id: projectId, title: "正式制作验收验证" })).id;
     assert.equal((await call("getRunMode", { run_id: workRun })).record.mode, "production");
     assert.equal((await call("getRunMode", { run_id: pretrainRun })).record.mode, "debug");
 
     await call("claimRun", { id: workRun, claimed_by: "冒烟测试" });
     await call("startRun", { id: workRun });
-    writeFileSync(resolve(fixture, "deliverables", "work-mode-check.md"), "工作模式验收验证\n", "utf8");
+    writeFileSync(resolve(fixture, "deliverables", "work-mode-check.md"), "正式制作验收验证\n", "utf8");
     const { batch_id } = await call("addRunBatch", { run_id: workRun, outputs: [{ label: "验证交付", ref: "deliverables/work-mode-check.md" }] });
     await call("acceptRunBatch", { run_id: workRun, batch_id });
     const { runs: [accepted] } = await call("listRuns", { run_id: workRun });
@@ -387,17 +963,17 @@ try {
     const control = page.getByRole("button", { name: "执行控制", exact: true });
     const dialog = page.getByRole("dialog", { name: "执行控制" });
     await control.click();
-    await dialog.getByText("工作模式", { exact: true }).waitFor();
+    await dialog.getByText("正式制作", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "意图控制", exact: true }).click();
     await dialog.getByText(/意图与受控修改/).first().waitFor();
     await dialog.getByRole("button", { name: "交付与管理", exact: true }).click();
     await dialog.getByRole("button", { name: "领取", exact: true }).waitFor();
-    await dialog.getByRole("button", { name: "验证收据", exact: true }).click();
-    const receiptProject = dialog.getByLabel("收据所属项目");
+    await dialog.getByRole("button", { name: "画面时刻验证记录", exact: true }).click();
+    const receiptProject = dialog.getByLabel("验证记录所属项目");
     await receiptProject.locator("option:checked").filter({ hasText: "界面冒烟" }).waitFor({ state: "attached" });
-    await dialog.getByLabel("收据场景时刻").fill("image.start");
-    await dialog.getByLabel("收据说明").fill("界面收据验证");
-    await dialog.getByRole("button", { name: "登记收据", exact: true }).click();
+    await dialog.getByLabel("验证记录场景时刻").fill("image.start");
+    await dialog.getByLabel("验证记录说明").fill("界面收据验证");
+    await dialog.getByRole("button", { name: "保存验证记录", exact: true }).click();
     await dialog.getByText("界面收据验证", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
@@ -471,28 +1047,28 @@ try {
     await panel.locator("details[open]").getByText("参考动作对照", { exact: true }).waitFor();
   });
 
-  await step("重渲染规格独立于冻结时间轴与当前批次的下载", async () => {
+  await step("复制重渲染参数独立于冻结时间轴与当前批次的下载", async () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     const profile = page.locator(".review-export-profile");
     assert.equal(await profile.isVisible(),false);
     await page.locator(".review-more-tools > summary").click();
-    await profile.getByText("重渲染规格", { exact: true }).click();
+    await profile.locator(":scope > summary").filter({ hasText: "复制重渲染参数" }).click();
     await profile.getByText(/30 fps · 90 帧 · 3 秒/).waitFor();
     assert.ok(await profile.locator(":scope > div").evaluate(element => {
       const bounds = element.getBoundingClientRect();
       const menu=element.closest(".review-more-tools").querySelector(":scope > div").getBoundingClientRect();
       return menu.top >= 0 && menu.bottom <= innerHeight && bounds.width <= menu.width && document.documentElement.scrollHeight === innerHeight;
     }));
-    await profile.getByRole("combobox", { name: "重渲染帧率", exact: true }).selectOption("60");
+    await profile.getByRole("combobox", { name: "成片输出帧率", exact: true }).selectOption("60");
     await profile.getByRole("combobox", { name: "重渲染画幅", exact: true }).selectOption("vertical");
     await profile.getByText(/1080 × 1920 · 60 fps · 180 帧 · 3 秒/).waitFor();
     const scene = (await call("getRunBrief", { run_id: runId, scene_id: "image" })).scene;
     assert.equal(scene.fps, 30);
     assert.equal(scene.plan.dur, 60);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
-    await profile.getByRole("button", { name: "复制渲染参数" }).click();
-    await profile.getByText("已复制渲染参数", { exact: true }).waitFor();
+    await profile.getByRole("button", { name: "复制重渲染参数" }).click();
+    await profile.getByText("已复制重渲染参数", { exact: true }).waitFor();
     assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { run_id: runId, fps: 60, orientation: "vertical" });
     await page.setViewportSize({ width: 1560, height: 1100 });
   });
@@ -645,6 +1221,74 @@ try {
     assert.deepEqual(note.comments[0].design_resources.map(item => item.id), ["public-sign-figure", referenceResource.id]);
   });
 
+  await step("工作台信箱跨项目更新并打开原批注", async () => {
+    const textProject = await call("createProject", { name: "信箱测试文稿", goal: "", script: "核对标题和开场。" });
+    const { version } = await call("getProjectTextReview", { project_id: textProject.id });
+    const { annotations } = await call("listAnnotations", { run_id: runId });
+    const note = annotations.find(item => item.text === "对照资料的轮廓做修改");
+    await page.goto(base + "/?module=runs&project=" + textProject.id, { waitUntil: "domcontentloaded" });
+    await page.getByText("当前项目还没有制作任务。", { exact: false }).waitFor();
+    await page.getByRole("link", { name: "批注信箱", exact: true }).press("Enter");
+    await page.getByRole("heading", { name: "批注信箱", exact: true }).waitFor();
+    const videoItem = page.getByRole("listitem").filter({ hasText: note.text });
+    await videoItem.waitFor();
+    await call("createTextReviewNote", { project_id: textProject.id, range: { version_id: version.id, start: 0, end: 2 }, text: "信箱中的文案要求" });
+    await page.getByRole("heading", { name: "信箱测试文稿", exact: true }).waitFor();
+    await page.getByText("信箱中的文案要求", { exact: true }).waitFor();
+    await videoItem.getByRole("link", { name: /打开审片批注/ }).press("Enter");
+    const requirement = page.getByTestId("review-thread").locator(".review-thread-requirement");
+    assert.equal(await requirement.innerText(), note.text);
+    assert.equal(new URL(page.url()).searchParams.get("annotation"), String(note.id));
+    assert.equal(await page.getByRole("combobox", { name: "当前项目", exact: true }).inputValue(), String(projectId));
+  });
+
+  await step("已完工批次和历史最终视频可以标注", async () => {
+    const videoRef = "deliverables/finished-review.webm";
+    copyFileSync(resolve(root, "tests/fixtures/review-sample.webm"), resolve(fixture, videoRef));
+    for (const batched of [true, false]) {
+      const { id } = await call("createRun", { project_id: projectId });
+      await call("claimRun", { id, claimed_by: "冒烟测试" });
+      await call("startRun", { id });
+      if (batched) await call("addRunBatch", { run_id: id, outputs: [{ label: "实际批次", ref: videoRef }], full_timeline: true });
+      const running = (await call("listRuns", { run_id: id })).runs[0];
+      await call("completeRun", {
+        id, summary: "已交付用于完工后批注的测试视频", outputs: [{ label: "最终视频", ref: videoRef }],
+        check_results: running.checks.map(check => ({ check, result: "pass", note: "隔离测试" })),
+      });
+      await page.goto(`${base}/?module=runs&run=${id}`, { waitUntil: "domcontentloaded" });
+      const review = page.getByTestId(`review-workspace-${id}`);
+      const tools = review.getByRole("button", { name: "标注工具", exact: true });
+      const expectedBatch = batched ? "batch-1" : "final";
+      assert.equal(await review.getByRole("combobox", { name: `执行单${id}预览产物` }).inputValue(), `${expectedBatch}:${videoRef}`);
+      await tools.click();
+      await review.getByRole("button", { name: "点画面批注", exact: true }).click();
+      const surface = review.getByRole("button", { name: "在画面标记位置，方向键移动，回车确认" });
+      await surface.press("Enter");
+      const text = "完工后保存画面位置";
+      await review.getByRole("textbox", { name: `执行单${id}画面批注内容` }).fill(text);
+      await review.getByRole("button", { name: "保存批注", exact: true }).click();
+      await review.getByTestId("review-thread").getByText(text, { exact: true }).waitFor();
+      const { annotations } = await call("listAnnotations", { run_id: id });
+      const note = annotations.find(item => item.text === text);
+      assert.equal(note?.batch_id, expectedBatch);
+      assert.equal(note?.anchor?.frame, 0);
+      assert.equal(note?.anchor?.output_ref, videoRef);
+      const focus = await call("getRunFocus", { run_id: id, annotation_id: note.id });
+      assert.equal(focus.source.status, "ready");
+      assert.equal(focus.target.kind, "geometry");
+      await review.getByRole("button", { name: "修改要求", exact: true }).click();
+      await review.getByRole("textbox", { name: "新批注要求" }).fill("完工后补充画面调整要求");
+      await review.getByRole("button", { name: "保存新要求", exact: true }).click();
+      await review.getByText("完工后补充画面调整要求", { exact: true }).first().waitFor();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await review.locator(".review-annotation-list button").filter({ hasText: "完工后补充画面调整要求" }).click();
+      assert.equal(await review.getByRole("spinbutton", { name: `执行单${id}当前帧` }).inputValue(), "0");
+      const finished = (await call("listRuns", { run_id: id })).runs[0];
+      assert.equal(finished.status, "done");
+      assert.deepEqual(finished.outputs, [{ label: "最终视频", ref: videoRef }]);
+    }
+  });
+
   await page.waitForTimeout(500);
   await step("任务思维导图、节点详情和决定保存", async () => {
     const { id: mapRunId } = await call("createRun", { project_id: projectId });
@@ -771,6 +1415,7 @@ try {
     assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
     await skills.click();
     assert.equal(await skills.getAttribute("aria-pressed"), "true");
+    await skillRecords.getByRole("region", { name: "设计系统 Skill" }).getByText(/可由 AI 升格为内置 Skill/).waitFor();
     for (const name of ["独立 Skill 验证", "Skill 包验证", "文案初稿改写 · 情绪提取"]) {
       await skillRecords.getByText(name, { exact: true }).waitFor();
     }
@@ -808,7 +1453,11 @@ try {
 
   await step("文案预览追加 Skill 并带入选段请求", async () => {
     const original = "铁门挡住了去路。";
-    const { id } = await call("createProject", { name: "文案追加 Skill 验证", goal: "测试选段", script: original });
+    const manuscript = `先交代环境。\n\n${original}`;
+    const { id } = await call("createProject", { name: "文案追加 Skill 验证", goal: "测试选段", script: manuscript });
+    const detail = await call("getProject", { id });
+    await call("createTextReviewNote", { project_id: id, range: { version_id: detail.versions[0].id,
+      start: manuscript.indexOf(original), end: manuscript.length }, references: { skill_slugs: ["verify-cap-skill"] } });
     await page.goto(`${base}/?module=projects&project=${id}`, { waitUntil: "domcontentloaded" });
     const picker = page.locator(".skill-picker");
     const choose = picker.getByRole("combobox", { name: "已登记 Skill" });
@@ -846,6 +1495,7 @@ try {
       await result.getByText(/Skill 包验证（登记说明）/).waitFor();
       assert.equal(calls[0].selected, original);
       assert.deepEqual(calls[0].skill_slugs, ["verify-cap-skill", "verify-cap-pack", "rewrite-video-draft"]);
+      assert.equal(calls[0].manuscript, manuscript);
       assert.equal(calls[0].mode, "diagnose");
       await picker.getByRole("button", { name: "移除 文案初稿改写 · 情绪提取", exact: true }).click();
       await picker.getByRole("button", { name: "移除 独立 Skill 验证", exact: true }).click();
@@ -853,6 +1503,7 @@ try {
       const apply = result.getByRole("button", { name: "应用到草稿", exact: true });
       await apply.waitFor();
       assert.deepEqual(calls[1].skill_slugs, ["verify-cap-pack"]);
+      assert.deepEqual(calls[1].selection_skill_slugs, ["verify-cap-skill"]);
       await picker.getByRole("button", { name: "移除 Skill 包验证", exact: true }).click();
       assert.equal(await apply.isDisabled(), true);
       await choose.selectOption("verify-cap-pack");
@@ -872,14 +1523,14 @@ try {
     const editor = page.getByRole("region", { name: "文案编辑", exact: true });
     await editor.getByText("改稿", { exact: true }).click();
     const area = editor.getByRole("textbox", { name: "文案正文", exact: true });
-    const associate = editor.getByRole("button", { name: "关联所选文字", exact: true });
-    assert.equal(await associate.isDisabled(), true);
+    const associate = editor.getByRole("button", { name: "挂参考", exact: true });
+    assert.equal(await associate.isVisible(), false);
     const draft = "风吹过海面。接下来开始地图转场";
     await area.fill(draft);
     await area.press("End");
     for (let i = 0; i < "地图转场".length; i++) await area.press("Shift+ArrowLeft");
     await associate.click();
-    const form = editor.getByRole("form", { name: "关联选段", exact: true });
+    const form = editor.getByRole("form", { name: "给选段挂参考", exact: true });
     await form.locator("blockquote").getByText("地图转场", { exact: true }).waitFor();
     await form.getByText("关联 Skill", { exact: true }).click();
     await form.getByRole("combobox", { name: "已登记 Skill" }).selectOption("verify-cap-skill");
@@ -950,7 +1601,9 @@ try {
     const notes = (await call("listAnnotations", { run_id: run })).annotations;
     assert.equal(notes[0].skill_id, "verify-cap-skill");
     assert.equal(notes[0].origin, "preset");
-    const edit = page.getByRole("button", { name: "编辑", exact: true }).first();
+    const scene = page.locator(".plan-scene-card").filter({ has: page.locator("summary").filter({ hasText: "开场测试 Skill" }) });
+    await scene.locator("summary").click();
+    const edit = scene.getByRole("button", { name: "编辑场景", exact: true });
     const editHeading = page.getByRole("heading", { name: "编辑场景卡", exact: true });
     for (const viewport of [{ width: 1560, height: 1100 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
@@ -1026,7 +1679,7 @@ try {
     const originalAddedColor = await colors(addedRow);
     assert.notEqual(before[0], originalAddedColor[0]);
     assert.equal(before[1], originalAddedColor[1]);
-    assert.doesNotMatch(await reader.innerText(), /待应用|已应用|\+!|~!/);
+    assert.doesNotMatch(await reader.innerText(), /待设计空间采用|已在设计空间采用|\+!|~!/);
 
     await page.getByRole("button", { name: "设计画布", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
@@ -1042,6 +1695,8 @@ try {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await waitFor(async () => await rewrittenRow.getAttribute("data-apply") === "applied" && await addedRow.getAttribute("data-apply") === "applied", "颜色刷新");
+    assert.equal(await rewrittenRow.getAttribute("aria-description"), "改写，已在设计空间采用");
+    assert.equal(await addedRow.getAttribute("title"), "新增，已在设计空间采用");
     const after = await colors(rewrittenRow);
     assert.equal(after[0], before[0]);
     assert.notEqual(after[1], before[1]);

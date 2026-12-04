@@ -1,6 +1,6 @@
 # 执行单上下文接手
 
-已有执行单时先用 `context` 读取现场。编号未知时查 `index`。用户说有新批注时直接用 `inbox`。
+已有执行单时先用 `context` 读取现场。编号未知时查 `index`。信箱的查看规则见 [AGENTS.md](../AGENTS.md)。
 
 ```text
 node scripts/director.mjs index
@@ -8,6 +8,7 @@ node scripts/director.mjs context --run <执行单编号>
 node scripts/director.mjs context --run <执行单编号> --scene <场景ID>
 node scripts/director.mjs context --run <执行单编号> --full
 node scripts/director.mjs inbox --run <执行单编号>
+node scripts/director.mjs inbox --projects
 ```
 
 | 调用 | 返回 |
@@ -18,6 +19,7 @@ node scripts/director.mjs inbox --run <执行单编号>
 | `context --full` | 展开冻结计划、目标树、近期操作、验收依据和未解决批注。按 `read_more` 补读项目、完整批注或经验 |
 | `inbox` | 返回新增、改版、追加讨论或状态变化的批注。按执行单推进本地游标 |
 | `inbox --all` | 从头读取当前未解决的要求。若 `has_more=true`，下一页去掉 `--all` |
+| `inbox --projects` | 读取工作台当前的批注信箱，返回各项目待处理的审片和文案批注及定位 |
 
 两种 `context` 输出均不推进批注游标。默认摘要中的 `truncated` 或 `omitted_annotations` 表示有额外内容。对草图输出任务，用 `sketch_requests` 找小目标 key，再用 `getSketchRenderRequest` 取提交时的版本。详见 [连续设计空间](连续设计空间.md)。
 

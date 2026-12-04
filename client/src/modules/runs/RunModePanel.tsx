@@ -111,15 +111,17 @@ export function RunModePanel({ run }: { run: Run }) {
         执行模式：<Badge tone={state.mode === "debug" ? "accent" : "ok"}>{runModeLabels[state.mode]}</Badge>
         {latest ? <span className="ml-2 text-xs" style={{ color: "var(--dim)" }}>最新检查点 {latest.id} · {fmtDate(latest.at)}</span> : null}
       </summary>
+      <p className="mt-2 text-xs" style={{ color: "var(--dim)" }}>
+        {state.mode === "debug" ? "试制、复测资源并积累证据。" : "按制作流程完成交付，默认使用有验收证据的资源。"}两种模式都要通过底线检查。
+      </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {Object.entries(policyText).map(([key, labels]) => <Chip key={key}>{labels[String(state.policy[key as keyof typeof state.policy])]}</Chip>)}
         <Chip>失败自动重试 {state.policy.max_auto_retries} 次</Chip>
-        <Chip>底线检查始终执行</Chip>
       </div>
       {blockers.length ? <ul className="mt-2 text-xs" style={{ color: "var(--dim)" }}>{blockers.map(item => <li key={item}>暂不能切换：{item}</li>)}</ul> : null}
       {drift.length ? <ul className="mt-2 text-xs" style={{ color: "var(--danger, #c0392b)" }}>{drift.map(item => <li key={item}>检查点之后：{item}</li>)}</ul> : null}
       {!finished ? <div className="mt-3 grid gap-2">
-        <p className="text-xs" style={{ color: "var(--dim)" }}>验收后是否归档预训练证据，按创建执行单时的用途决定。</p>
+        <p className="text-xs" style={{ color: "var(--dim)" }}>验收后是否归档试制与复测证据，按制作任务创建时的用途决定。</p>
         <div className="flex flex-wrap items-center gap-2">
           <Select aria-label="检查点阶段" value={stage} onChange={event => setStage(event.target.value as Stage)}>
             {(Object.keys(checkpointStageLabels) as Stage[]).map(key => <option key={key} value={key}>{checkpointStageLabels[key]}</option>)}

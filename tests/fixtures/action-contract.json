@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 177,
+  "count": 181,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -11,7 +11,9 @@
     "adjustIntentContract",
     "analyzeCollectionMotion",
     "applyDesignSpace",
+    "attachSceneGuide",
     "buildTaskPack",
+    "changeSceneTransition",
     "changeScriptTransition",
     "checkProjectContinuity",
     "checkRunDesignStack",
@@ -42,6 +44,7 @@
     "deleteReview",
     "deleteRun",
     "deleteScene",
+    "detachSceneGuide",
     "draftIntentContract",
     "exportAll",
     "exportLogs",
@@ -113,6 +116,7 @@
     "listReviewCases",
     "listReviews",
     "listRuns",
+    "listSceneTransitions",
     "listScenes",
     "listSketchRenders",
     "listUnitVersions",
@@ -208,7 +212,7 @@
     },
     "addRunBatch": {
       "description": "4a0ba4a5e63c2b81",
-      "request": "b7bf27b2d264e5d3",
+      "request": "60c5e2fc7d622486",
       "response": "43899abc238344f1"
     },
     "adjustIntentContract": {
@@ -222,18 +226,28 @@
       "response": "572145af46288586"
     },
     "applyDesignSpace": {
-      "description": "5113d262ab18252a",
-      "request": "0584d6bd91abc7ad",
-      "response": "f6f43f124a18a7ea"
+      "description": "0a7029f243cddc0a",
+      "request": "090e78fb4b6b6202",
+      "response": "891ba01e82a9f2a6"
+    },
+    "attachSceneGuide": {
+      "description": "26f6a5c9ccc94222",
+      "request": "8b24e7a04cec9f6c",
+      "response": "8b28b9832db90dc6"
     },
     "buildTaskPack": {
       "description": "0d3542bf5cd8d957",
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
     },
+    "changeSceneTransition": {
+      "description": "8df0a2cbc16eb7d6",
+      "request": "f92306f3dfd899bd",
+      "response": "8b28b9832db90dc6"
+    },
     "changeScriptTransition": {
-      "description": "9677c480f3f0c42e",
-      "request": "96030ed392c047eb",
+      "description": "b54ba2cb7100d29a",
+      "request": "c7ba10dab4577923",
       "response": "e8869092460ee888"
     },
     "checkProjectContinuity": {
@@ -263,7 +277,7 @@
     },
     "collectSketchShapes": {
       "description": "df60de2a9e2fd693",
-      "request": "46f57e185c59b60e",
+      "request": "7b42d15e9e1d2841",
       "response": "604dbe3369dfb301"
     },
     "compareChange": {
@@ -283,7 +297,7 @@
     },
     "createAnnotation": {
       "description": "06f48b692b29f449",
-      "request": "f74bbe48ce067357",
+      "request": "7ea7a0e2e1ed4cc2",
       "response": "d8c2e2c0470e622a"
     },
     "createColorScheme": {
@@ -381,6 +395,11 @@
       "request": "ae6b0578397900d4",
       "response": "8b28b9832db90dc6"
     },
+    "detachSceneGuide": {
+      "description": "04c414f9bae586c4",
+      "request": "8b24e7a04cec9f6c",
+      "response": "8b28b9832db90dc6"
+    },
     "draftIntentContract": {
       "description": "928fb259cc00395c",
       "request": "08202efe6c04c8fc",
@@ -419,7 +438,7 @@
     "getCollection": {
       "description": "0e9b5185d471ef09",
       "request": "58e750e168096864",
-      "response": "fc2534fc5c54fca7"
+      "response": "81cf28bdd4495fe7"
     },
     "getCollectionMotion": {
       "description": "c006e800c866c90e",
@@ -459,7 +478,7 @@
     "getDesignSpace": {
       "description": "2054ce9178ed7a2a",
       "request": "2f136986a4647305",
-      "response": "f6f43f124a18a7ea"
+      "response": "891ba01e82a9f2a6"
     },
     "getDesignSystem": {
       "description": "3f89cd16a47148be",
@@ -469,7 +488,7 @@
     "getDesignUnit": {
       "description": "1fe7bf54e3a0148c",
       "request": "d816a4992dda4369",
-      "response": "53a2c043211db9a9"
+      "response": "9d605c20d4e1020c"
     },
     "getDesignUnitUsage": {
       "description": "7eecf89c7a60b3b8",
@@ -497,9 +516,9 @@
       "response": "9865640e37a328b0"
     },
     "getLibraryFavorites": {
-      "description": "2d8b147c2575fcfd",
+      "description": "5b8231066fe6a0fd",
       "request": "b5ceb7c3c697ea95",
-      "response": "662677c5c41a4af8"
+      "response": "a53608d00acf2b83"
     },
     "getMusicAnalysis": {
       "description": "daccfe0bcc875eb2",
@@ -524,7 +543,7 @@
     "getProjectTextReview": {
       "description": "b99266ced046d883",
       "request": "2f136986a4647305",
-      "response": "185a12a6a4200005"
+      "response": "130c2acea002e758"
     },
     "getProjectVersion": {
       "description": "d86c2cb3f169a17e",
@@ -539,7 +558,7 @@
     "getReviewInbox": {
       "description": "83ee8cd2c9329e39",
       "request": "4dd9d02404e83f49",
-      "response": "20ebf4f80c4b8180"
+      "response": "85941b38ade38d1c"
     },
     "getRunBrief": {
       "description": "85144a5fb886194f",
@@ -553,8 +572,8 @@
     },
     "getRunFocus": {
       "description": "31b0d0d0b8cea27a",
-      "request": "e87cf2dedd3d7557",
-      "response": "88cb1340e7e918ec"
+      "request": "d9ebe2611009495b",
+      "response": "bf68ad74a6558e72"
     },
     "getRunMode": {
       "description": "3a4eed5cd6ce3942",
@@ -563,8 +582,8 @@
     },
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
-      "request": "38c078f1e183c33b",
-      "response": "ec3111cc6b66a2d9"
+      "request": "812620b8b2293c07",
+      "response": "d40ba7f387f96ba3"
     },
     "getRunStepCapabilities": {
       "description": "6fc0fa854f39a893",
@@ -574,7 +593,7 @@
     "getSketchRenderRequest": {
       "description": "5137b3bed63295d1",
       "request": "567b192d6f2e4233",
-      "response": "ef437f18959368d3"
+      "response": "5682826c2fbe5ceb"
     },
     "getUnitManifest": {
       "description": "461383fba0f13928",
@@ -614,7 +633,7 @@
     "listAnnotations": {
       "description": "b471a4598b94caa0",
       "request": "932013654c50ab57",
-      "response": "20d096e35f6db792"
+      "response": "6c6c295ffbc77f1b"
     },
     "listCapabilities": {
       "description": "4dccf9ff31b17ed6",
@@ -634,10 +653,10 @@
     "listCollections": {
       "description": "3feb75e42410728f",
       "request": "b9b570808fff629a",
-      "response": "ea8e4a1c27958808"
+      "response": "cdf37461095e63c5"
     },
     "listColorSchemes": {
-      "description": "df9deb01a2bafaaa",
+      "description": "abb71fdeabb3a214",
       "request": "2f136986a4647305",
       "response": "3ef7406edaaa58e6"
     },
@@ -662,14 +681,14 @@
       "response": "40886bc04e4caecf"
     },
     "listDesignSystems": {
-      "description": "9f20248a84963d97",
+      "description": "f36c4d1cb278ef45",
       "request": "e245edc35e710616",
       "response": "c8718940cd2a8696"
     },
     "listDesignUnits": {
-      "description": "8e8d57fd4ef500cc",
-      "request": "2c9d2265faa6df0a",
-      "response": "c7d0ef13aca09455"
+      "description": "2a29b24821d9dabc",
+      "request": "d061e39cbf94099a",
+      "response": "2c5f38d783f200ca"
     },
     "listFilmTypes": {
       "description": "4530aec908d1f466",
@@ -677,7 +696,7 @@
       "response": "462866c0fbcade72"
     },
     "listGuides": {
-      "description": "de43c1a21c1bb7cd",
+      "description": "aea77a3e55da560a",
       "request": "e245edc35e710616",
       "response": "61f3ab08152cfa9b"
     },
@@ -734,7 +753,12 @@
     "listRuns": {
       "description": "7db438b8b3b578bf",
       "request": "7a08a215876852bd",
-      "response": "7ab92300d24b3493"
+      "response": "1ce3b0d3dfc9722c"
+    },
+    "listSceneTransitions": {
+      "description": "4cf2f840b520b905",
+      "request": "2f136986a4647305",
+      "response": "9504a5fc3efb6805"
     },
     "listScenes": {
       "description": "114ed8fc1debce6a",
@@ -797,8 +821,8 @@
       "response": "6a60d3eaeaa47597"
     },
     "recommendGuides": {
-      "description": "09515e856accde8c",
-      "request": "61b2eb1cbcc0524c",
+      "description": "3071becb7c6e9121",
+      "request": "5c76b229e1113112",
       "response": "4020e6860fddd645"
     },
     "recordBatchChecks": {
@@ -927,7 +951,7 @@
       "response": "5d14bb23944d3ff7"
     },
     "seedPresets": {
-      "description": "6ef50d531dd31271",
+      "description": "4af96d820b4036f4",
       "request": "b5ceb7c3c697ea95",
       "response": "d860d7f6102bc793"
     },
@@ -952,9 +976,9 @@
       "response": "8b28b9832db90dc6"
     },
     "setLibraryFavorite": {
-      "description": "219241be99d61a27",
-      "request": "ad64316ddf6291f4",
-      "response": "662677c5c41a4af8"
+      "description": "4ded3efbf0015aeb",
+      "request": "1336bde366d087a6",
+      "response": "a53608d00acf2b83"
     },
     "setLogCap": {
       "description": "6ae373a7f88ac9ed",
@@ -1067,5 +1091,5 @@
       "response": "d8c2e2c0470e622a"
     }
   },
-  "recorded_at": "2026-12-01T04:04:17.191Z"
+  "recorded_at": "2026-12-03T06:54:27.114Z"
 }

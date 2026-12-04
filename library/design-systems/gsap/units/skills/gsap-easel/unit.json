@@ -1,0 +1,69 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-easel",
+  "kind": "skill",
+  "name": "GSAP Easel 桥（EaselPlugin）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "把 GSAP 补间接到 EaselJS（CreateJS）对象上。需外部 EaselJS 环境，本工作台暂无此管线，登记备用。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "桥接",
+    "EaselJS"
+  ],
+  "triggers": [
+    "easel",
+    "createjs"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-easel/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "需 EaselJS 环境，未接入前不标可用",
+    "与 EaselJS 版本兼容性接入时验"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:49.284Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/EaselPlugin.min.js"
+    ],
+    "demo": {
+      "segment": null,
+      "note": "需 EaselJS 环境：未做独立演示，登记备用",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { registeredSkillKind } from "../shared/skill-kind";
+import { removeTestDirectory } from "./fixtures/remove-test-directory";
 
 const root = resolve(import.meta.dir, "..");
 test("Aura is available to existing installations as a tool, without duplication or resurrection", async () => {
@@ -28,5 +29,5 @@ test("Aura is available to existing installations as a tool, without duplication
     close();
     app = await createApplication(root, dir);
     expect(await find()).toEqual([]);
-  } finally { close(); rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }); }
+  } finally { close(); await removeTestDirectory(dir); }
 });

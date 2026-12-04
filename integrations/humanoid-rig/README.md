@@ -4,7 +4,7 @@
 
 ## 使用
 
-导演台运行后，可双击 `登记骨骼能力.cmd`，或在项目根目录执行：
+导演台运行后，在项目根目录执行登记命令。
 
 ```sh
 node scripts/register-capabilities.mjs humanoid-rig-local
@@ -19,7 +19,7 @@ node scripts/humanoid-rig.mjs verify
 node scripts/humanoid-rig.mjs bake --out pickup-pose.json
 ```
 
-Windows 也可以双击 `启动骨骼预览.cmd`。预览命令输出只监听 127.0.0.1 的地址。打开后可播放、拖动时间轴或按“检查接触”。自动检查和输出需要 Playwright 可用的 Chromium（Windows 默认本机 Edge，其他系统默认现有 Playwright Chromium；可用环境变量 `DIRECTOR_RIG_BROWSER` 指定已有的浏览器可执行文件）。退出预览用 Ctrl+C。
+预览命令输出只监听 127.0.0.1 的地址。打开后可播放、拖动时间轴或按“检查接触”。自动检查和输出需要 Playwright 可用的 Chromium（Windows 默认本机 Edge，其他系统默认现有 Playwright Chromium；可用环境变量 `DIRECTOR_RIG_BROWSER` 指定已有的浏览器可执行文件）。退出预览用 Ctrl+C。
 
 - `--model 文件.vrm`：可用已有的、资源全部嵌入的 VRM 1.0 替换默认方块人；先 inspect 看骨骼清单。首次使用新的体型建议先校对位置再 verify。默认配方不能保证适配任意比例。
 - `--action 文件.json`：复制本目录 `action.json`，可改取、放、抬杯位置和握杯偏移，以及胸部局部坐标下的肘部弯曲方向。默认角色 +Y 向上、+Z 向前，左肘提示方向偏下微向外。省略上胸或胸骨时用近一级的躯干骨作为方向参考，不把缺失节点当成一根空骨。

@@ -10,6 +10,7 @@ import {
   type UnitManifest,
 } from "../../../../shared/design-unit";
 import { designResourceKindSchema } from "../../../../shared/design-resource-kind";
+import { isBuiltInUnitKind } from "../../../../shared/skill-kind";
 import { reviewCaseRecordSchema } from "../../../../shared/review-case";
 import { getDesignRegistry, loadArchivedUnits, type DesignRegistry, type RegistryUnit } from "../../design-registry";
 import { resolve } from "node:path";
@@ -103,7 +104,7 @@ export function fromRegistry(unit: RegistryUnit): UnitBase {
 
 async function capabilityUnits(ctx: Ctx): Promise<UnitBase[]> {
   const rows = await ctx.db<typeof schema>().select().from(schema.capabilities).orderBy(asc(schema.capabilities.id));
-  return rows.map(row => {
+  return rows.filter(row => !isBuiltInUnitKind(row.kind)).map(row => {
     const body = {
       catalog: "capabilities", slug: row.slug, capability_kind: row.kind, capability_status: row.status,
       interfaces: parseInterfaces(row.interfacesJson), inputs: row.inputs, outputs: row.outputs, notes: row.notes,

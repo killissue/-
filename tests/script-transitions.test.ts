@@ -11,7 +11,7 @@ type State = { version:{id:number}; transition_resources: {id:string;uses:number
   transitions:{id:number;revision:number;boundary:unknown}[] };
 const close=(app:Awaited<ReturnType<typeof fixture>>)=>{app.reader.raw.close();app.raw.close();};
 
-test("selected guides and transitions freeze into packs; duplicate placements do not inflate usage and favorites come first",async()=>{
+test("selected guides freeze into new packs and old paragraph transitions remain readable in backups",async()=>{
  const app=await fixture(), copy=await fixture();
  try {
   const script="第一段：光进入画面。\n\n第二段：色板出现。\n\n第三段：解释机制。";
@@ -44,7 +44,7 @@ test("selected guides and transitions freeze into packs; duplicate placements do
   const withLayout=await pack();
   expect(withLayout.project.script).toBe(script);
   expect(withLayout.script_layout.references[0].guides[0].path).toBe("guides/characters/public-sign-figure.md");
-  expect(withLayout.script_layout.transitions[0]).toEqual({left_start:0,right_start:right,resource});
+  expect(withLayout.script_layout.transitions).toEqual([]);
   expect(packFingerprint(withLayout)).not.toBe(packFingerprint(initial));
   expect(frozen()).toEqual(before);
   const backup=(await app.call("exportAll",{include_logs:false})).data as {json:string};
@@ -59,6 +59,50 @@ test("selected guides and transitions freeze into packs; duplicate placements do
   await app.call("changeScriptTransition",{project_id,version_id:info.version.id,operation:{kind:"remove",id:info.transitions[0]!.id,expected_revision:info.transitions[0]!.revision}});
   expect((await review()).transitions).toHaveLength(0);
  } finally {close(app);close(copy);}
+});
+
+test("scene transitions stay with the same adjacent pair and freeze into the scene plan", async () => {
+ const app = await fixture(), restored = await fixture();
+ const blank = { dur_frames: 60, intent: "测试", style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] };
+ try {
+  const { id: project_id } = (await app.call("createProject", { name: "场景转场", goal: "", script: "单段文稿" })).data as {id:number};
+  const add = async (slug: string) => (await app.call("upsertScene", { ...blank, project_id, title: slug, slug })).data as {id:number};
+  const first = await add("opening"), second = await add("demo"), last = await add("ending");
+  const list = async () => (await app.call("listSceneTransitions", { project_id })).data as {
+    resources: { id: string; uses: number }[]; placements: { from_scene_id: number; to_scene_id: number; revision: string; resource: { id: string } }[];
+  };
+  const place = (to_scene_id: number, resource_id: string, expected_revision: string | null = null) =>
+    app.call("changeSceneTransition", { project_id, operation: { kind: "place", from_scene_id: first.id, to_scene_id, resource_id, expected_revision } });
+  const pack = async () => JSON.parse(((await app.call("buildTaskPack", { project_id })).data as {json:string}).json);
+  const initial = await pack();
+  await expect(place(last.id, "dissolve")).rejects.toThrow("相邻场景");
+  await place(second.id, "dissolve");
+  const previous = (await list()).placements[0]!;
+  await place(second.id, "dissolve", previous.revision);
+  expect((await list()).resources.find(item => item.id === "dissolve")?.uses).toBe(1);
+  await app.call("upsertScene", { ...blank, project_id, id: first.id, title: "修改标题", slug: "opening", carry: { out: "保持方向" } });
+  expect((await list()).placements).toEqual([previous]);
+  const planned = await pack();
+  expect(planned.scenes[0].transition_to_next).toMatchObject({ scene_id: "demo", resource: { id: "dissolve" } });
+  expect(packFingerprint(planned)).not.toBe(packFingerprint(initial));
+  const { id: run_id } = (await app.call("createRun", { project_id })).data as {id:number};
+  await place(second.id, "wipe", previous.revision);
+  await expect(place(second.id, "fade-black", previous.revision)).rejects.toThrow("请刷新");
+  const recorded = (await app.call("getRunBrief", { run_id, scene_id: "opening" })).data as { scene: { plan: Record<string,unknown> } };
+  expect(recorded.scene.plan.transition_to_next).toMatchObject({ resource: { id: "dissolve" } });
+  app.raw.query("UPDATE scenes SET sort_order = 3 WHERE id = ?").run(second.id);
+  expect((await list()).placements).toEqual([]);
+  expect((await pack()).scenes[0].transition_to_next).toBeUndefined();
+  app.raw.query("UPDATE scenes SET sort_order = 1 WHERE id = ?").run(second.id);
+  const active = (await list()).placements;
+  expect(active[0]!.resource.id).toBe("wipe");
+  const { json } = (await app.call("exportAll", { include_logs: false })).data as {json:string};
+  await restored.call("importAll", { json });
+  expect((await restored.call("listSceneTransitions", { project_id })).data).toMatchObject({ placements: active });
+  await app.call("deleteScene", { id: second.id });
+  expect((await list()).placements).toEqual([]);
+  expect((await pack()).scenes[0].transition_to_next).toBeUndefined();
+ } finally { close(app); close(restored); }
 });
 
 test("long paragraphs allow transitions, while stale edits cannot replace or recreate a changed slot", async () => {

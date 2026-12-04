@@ -60,7 +60,7 @@ try {
     await page.locator(`#run-card-${runs[0].id}`).waitFor();
     assert.equal(await page.locator('[id^="run-card-"]').count(), 1);
   } else {
-    await page.getByText(/还没有执行单。去「视觉规划」/).waitFor();
+    await page.getByText(/还没有制作任务。可在「视觉规划」/).waitFor();
   }
   // 真实数据允许为空；产物与批注行为由独立数据库的 review-browser 验证。
   const runCards = await page.locator('[id^="run-card-"]').count();

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -14,7 +15,7 @@ const fixture=async()=>{
  writeFileSync(file,"test");
  writeFileSync(resolve(assets,"catalog.json"),JSON.stringify({resources:[resource]}));
  const app=await createApplication(root,resolve(dir,"data"),false,{libraryDir:library});
- return {app,resource,file,close:()=>{app.reader.raw.close();app.raw.close();rmSync(dir,{recursive:true,force:true});}};
+ return {app,resource,file,close:async()=>{app.reader.raw.close();app.raw.close();await removeTestDirectory(dir);}};
 };
 type App = Awaited<ReturnType<typeof fixture>>["app"];
 const call=async(app:App,name:string,args:Record<string,unknown>={})=>(await app.call(name,args)).data as any;
@@ -56,7 +57,7 @@ test("backup matches favorites by skill slug and clears stale favorites and tran
   const backup=JSON.parse((await call(b.app,"exportAll",{include_logs:false})).json);
   expect(backup.scriptTransitionResources).toEqual([]);
   expect(backup.scriptTransitionStats).toEqual([]);
- } finally {a.close();b.close();}
+ } finally {await Promise.all([a.close(), b.close()]);}
 });
 
 test("new task packs flag deleted attachments and keep previously frozen packs unchanged",async()=>{
@@ -75,5 +76,5 @@ test("new task packs flag deleted attachments and keep previously frozen packs u
   const pack=JSON.parse((await call(a,"buildTaskPack",{project_id})).json);
   expect(pack.script_layout.references[0]).toMatchObject({design_resources:[],unavailable_design_resources:[meta]});
   expect(frozen()).toEqual(previous);
- } finally {f.close();}
+ } finally {await f.close();}
 });

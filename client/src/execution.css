@@ -5,12 +5,8 @@
 .run-intent-toggle { display:flex; gap:8px; margin-block-end:16px; }
 .run-intent-toggle button {
   display:inline-flex; align-items:center; gap:7px; padding:8px 16px; border-radius:999px;
-  border:1px solid var(--border); background:var(--surface); color:var(--dim); font-size:13px; font-weight:600; cursor:pointer;
+  font-size:13px; font-weight:600;
 }
-.run-intent-toggle button[data-active="true"] { color:var(--text); }
-.run-intent-toggle button[data-active="true"][data-intent="work"] { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 16%, var(--surface)); }
-.run-intent-toggle button[data-active="true"][data-intent="pretrain"] { border-color:var(--ok); background:color-mix(in srgb, var(--ok) 16%, var(--surface)); }
-.run-intent-toggle button[disabled] { opacity:.65; cursor:default; }
 @media(pointer:coarse) { .run-intent-toggle button { min-block-size:44px; } }
 .dashboard-pools { display:grid; grid-template-columns:repeat(2,minmax(126px,1fr)); gap:8px; }
 .dashboard-pool {

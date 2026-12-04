@@ -208,8 +208,28 @@
 
 .design-resource-editor { display: grid; gap: 0.75rem; margin-top: 1rem; padding: 1rem; border: 1px solid currentColor; border-radius: 8px; }
 .design-resource-editor label { display: grid; gap: 0.25rem; }
-.design-resource-editor input:not([type="file"]), .design-resource-editor textarea, .design-resource-editor select { width: 100%; }
-.design-resource-editor fieldset { display: grid; gap: 0.5rem; }
+.design-resource-editor input:not([type="file"], [type="radio"], [type="checkbox"]), .design-resource-editor textarea, .design-resource-editor select { width: 100%; }
+.design-resource-editor fieldset { display: grid; gap: 0.5rem; min-inline-size: 0; }
+.design-resource-editor input[type="file"] { max-inline-size: 100%; }
+.design-resource-archive > label, .design-resource-archive-files label {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  min-block-size: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.design-resource-archive input { flex: 0 0 auto; }
+.design-resource-archive p { margin: 0; }
+.design-resource-archive-files {
+  max-block-size: 15rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0 .5rem;
+  list-style: none;
+}
+@media (pointer: coarse) {
+  .design-resource-archive > label, .design-resource-archive-files label { min-block-size: 3rem; }
+}
 
 .motion-resource-result {
   position: relative;

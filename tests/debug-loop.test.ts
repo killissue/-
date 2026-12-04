@@ -112,10 +112,10 @@ test("the production loop blocks unverified units, keeps baseline checks, shows 
   expect(await attempt("fail")).toMatchObject({ consecutive_failures: 2, retries_left: 1, escalate: false });
   const third = await attempt("fail");
   expect(third).toMatchObject({ consecutive_failures: 3, retries_left: 0, escalate: true });
-  expect(third.suggestion).toContain("切换到预训练");
+  expect(third.suggestion).toContain("切换到试制与复测");
   current = await plan();
   expect(current.steps).toEqual([expect.objectContaining({ step_key: "render", consecutive_failures: 3, escalate: true })]);
-  expect(current.notes.some(note => note.includes("预训练"))).toBe(true);
+  expect(current.notes.some(note => note.includes("试制与复测"))).toBe(true);
   expect(await attempt("success")).toMatchObject({ consecutive_failures: 0, escalate: false });
   await expect(app.call("recordRunAttempt", { run_id: runId, step_key: "nope", result: "fail", note: "x" })).rejects.toThrow("没有小目标");
   const mode = (await app.call("getRunMode", { run_id: runId })).data as { record: { attempts: { result: string }[] } };

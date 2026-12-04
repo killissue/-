@@ -101,7 +101,7 @@ try {
   assert.equal(await collectedElements.count(),2);
   assert.equal(await canvas.getByRole("textbox",{name:"收藏名称"}).inputValue(),"逐元素收藏验证");
   await button("确认收录").click();
-  await canvas.getByText("已收录到我的收藏",{exact:true}).waitFor();
+  await canvas.getByText("已收录到媒体与草图收藏",{exact:true}).waitFor();
   await button("保存草图").click();
   await canvas.getByText("草图已保存",{exact:true}).waitFor();
   const original=(await current(from)).keyframes[0].shapes;
@@ -121,8 +121,8 @@ try {
   await dropAt(button("插入本帧"),.76,.62);
   await canvas.getByText(/已选 2 个元素/).waitFor();
   await canvas.locator(".sketch-more > summary").click();
-  await button("交给 AI 渲染").click();
-  await canvas.getByText(/草图已提交/).waitFor();
+  await button("提交草图预演任务").click();
+  await canvas.getByText(/草图预演任务已提交/).waitFor();
   const state=(await call("getDesignSpace",{project_id:to})).state;
   const copied=state.sketches[0].sketch.keyframes[0].shapes;
   assert.deepEqual(copied.map(shape=>shape.references),original.map(shape=>shape.references));

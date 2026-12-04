@@ -1,26 +1,24 @@
 import { FocusExtras } from "./FocusLayout";
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
 import { api, requestTextAssist, runProductionTool, type ApiResponse } from "./api";
 import { mediaHref } from "./review/model";
 import { scriptChanges } from "./script-layout";
 import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
-import { textAssistLimits, textAssistSkillSlugsSchema, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
+import { textAssistLimits, textAssistSkillOrder, textAssistSkillSlugsSchema, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
 import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
 import { CreativeSuggestions } from "./CreativeSuggestions";
 import { SkillPicker } from "./SkillPicker";
 import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
   type ReferenceChoices } from "./TextSelectionReferences";
-import { useScriptTransitions } from "./ScriptTransitionPicker";
-import "./script-transitions.css";
 import "./text-editor.css";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
 type Position = { start: number; end: number; scroll: number };
 type ReferenceDraft = ScriptSpan & { quote: string; script: string; version: number | null; choices: ReferenceChoices; existing?: TextNote };
-type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"]; skills: string[] };
+type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"]; skills: ReturnType<typeof textAssistSkillOrder> };
 type Assistance = { target: AssistTarget } & (
   { status: "pending" } | { status: "ready"; result: TextAssistResult } | { status: "error"; message: string }
 );
@@ -135,7 +133,7 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
       {note.replies.map((entry, i) => <p key={i}><strong>{entry.author}</strong> · {entry.body}</p>)}
       <form onSubmit={event => {event.preventDefault();onUpdate({kind:"reply", body:reply}, () => editReply(""));}}>
         <label>回复内容<textarea rows={2} maxLength={4000} value={reply} onChange={event => editReply(event.target.value)} /></label>
-        <button type="submit" className="app-button" disabled={pending || !reply.trim()}>发送回复</button>
+        <button type="submit" className="app-button is-primary" disabled={pending || !reply.trim()}>发送回复</button>
       </form>
     </details>
   </article>;
@@ -295,24 +293,33 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const busy = save.isPending || restore.isPending || saveReferences.isPending;
   const selectedText = text.slice(selection.start,selection.end);
   const selectionSize = selectedText.trim().length;
+  const selectionStart = selection.start + selectedText.length - selectedText.trimStart().length;
+  const selectionEnd = selectionStart + selectionSize;
+  const assistSkills = useMemo(() => textAssistSkillOrder(text, versionId,
+    { start: selectionStart, end: selectionEnd }, skillSlugs, selectionSize ? panel.data?.notes ?? [] : []),
+  [text, versionId, selectionStart, selectionEnd, selectionSize, skillSlugs, panel.data?.notes]);
+  const tooManySkills = assistSkills.manuscript.length > textAssistLimits.skills || assistSkills.excerpt.length > textAssistLimits.skills;
   const contextual = mode !== "compare" && (selectionSize > 0 && selection.version === versionId || Boolean(assistance || noteDraft || referenceDraft));
-  const canAssist = mode !== "compare" && !busy && !conflict && selection.version === versionId &&
+  const canAssist = mode !== "compare" && !busy && !conflict && panel.isSuccess && !tooManySkills && selection.version === versionId &&
     selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
   const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle ||
-    assistance.target.skills.length !== skillSlugs.length || assistance.target.skills.some((slug, index) => slug !== skillSlugs[index]));
+    JSON.stringify(assistance.target.skills) !== JSON.stringify(assistSkills));
 
   async function assistSelection(mode: TextAssistRequest["mode"]) {
     if (!canAssist || assistRequest.current) return;
-    const start = selection.start + selectedText.length - selectedText.trimStart().length;
-    const end = start + selectionSize;
-    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode, skills: skillSlugs };
+    const start = selectionStart;
+    const end = selectionEnd;
+    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode, skills: assistSkills };
     const controller = new AbortController();
     assistRequest.current = controller;
     setAssistance({ target, status: "pending" });
     try {
       const result = await requestTextAssist({ mode, selected: text.slice(start, end),
         before: text.slice(Math.max(0, start - textAssistLimits.context), start),
-        after: text.slice(end, end + textAssistLimits.context), style: scriptStyle, skill_slugs: target.skills.length ? target.skills : undefined }, controller.signal);
+        after: text.slice(end, end + textAssistLimits.context), style: scriptStyle,
+        ...(target.skills.manuscript.length ? { skill_slugs: target.skills.manuscript, manuscript: text } : {}),
+        ...(target.skills.excerpt.length ? { selection_skill_slugs: target.skills.excerpt } : {}),
+      }, controller.signal);
       if (!controller.signal.aborted) setAssistance({ target, status: "ready", result });
     } catch (error) {
       const message = error instanceof Error && error.name === "Error" ? error.message : "选段处理失败，请重试。";
@@ -350,10 +357,6 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const currentRange = () => ({version_id:versionId!, start:selection.start, end:selection.end});
   const noteError = addNote.error ?? updateNote.error ?? panel.error;
   const notes = panel.data?.notes ?? [];
-  const transitions = useScriptTransitions({projectId, versionId,
-    enabled:mode==="read" && !!versionId && !changed && !conflict && panel.data?.version?.id===versionId,
-    resources:panel.data?.transition_resources ?? [],
-    placements:!changed && panel.data?.version?.id===versionId ? panel.data?.transitions ?? [] : [], refresh});
 
   const marks = useMemo(() => {
     const byParagraph = new Map<number,number>();
@@ -467,14 +470,14 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     <label>修改原因<input aria-label="修改原因" value={reason} readOnly={busy} onChange={event => edit(text,event.target.value)} /></label>
     <div className="text-editor-row">
       <button type="submit" className="app-button is-primary" disabled={!canSave}>保存为新版本</button>
-      {draft ? <button type="button" className="app-button" disabled={busy} onClick={() => {
+      {draft ? <button type="button" className="app-button is-danger" disabled={busy} onClick={() => {
         if (!discardArmed) {setDiscardArmed(true);return;}
         storeDraft(null);showMode("edit");setDiscardArmed(false);setNotice("已返回当前保存版本");
       }}>{discardArmed ? "确认丢弃草稿" : "放弃草稿"}</button> : null}
     </div>
   </div>;
 
-  return <section className="text-editor" data-text-focus={contextual || undefined} aria-label="文案编辑" data-editor-project={projectId}>
+  return <section className="text-editor" data-text-focus={contextual || undefined} aria-label="文案编辑">
     <header className="text-editor-header">
       <div><h3>文案</h3><p className="text-editor-muted">{latest ? "当前 v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p></div>
       <span className="text-editor-muted" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
@@ -503,7 +506,6 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
           aria-expanded={showOutline} aria-controls={group+"-outline"} onClick={() => setShowOutline(open => !open)}>段落目录</button> : null}
       </div> : null}
     </div>
-    {mode === "read" ? transitions.list : null}
     {mode === "read" && (voice.isPending || voice.error || voiceUrl) ? <div className="text-editor-row" role="group" aria-label="Piper 配音">
       {voice.isPending ? <p role="status">正在用默认音色生成配音…</p> : null}
       {voice.error ? <p role="alert">{voice.error.message}</p> : null}
@@ -520,10 +522,14 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         <button type="button" className="app-button text-focus-action" disabled={!canAssist} onClick={() => void assistSelection("rewrite")}>生成改写草稿</button>
       </div>
       <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
-        `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
-      <SkillPicker selected={skillSlugs} maximum={textAssistLimits.skills}
-        description="在线诊断和改写会将所选 Skill 的指南节选或登记说明发给 Codex。选择随当前标签页暂存。"
+        `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : tooManySkills ?
+        `整稿和局部各支持 ${textAssistLimits.skills} 个 Skill，请减少关联项。` : panel.isError ?
+        "暂时无法读取已挂接的 Skill，请刷新后重试。" : assistSkills.manuscript.length ?
+        "在线处理会把整稿发给 Codex，先按整稿 Skill 提取要求，再处理选段。" : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
+      <SkillPicker label="整稿 Skill" selected={skillSlugs} maximum={textAssistLimits.skills}
+        description="先确立整稿要求，再按已挂接的段落或选段 Skill 细化。选择随当前标签页暂存。"
         onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
+      {assistSkills.excerpt.length ? <p className="text-editor-muted">当前选段关联 {assistSkills.excerpt.length} 个局部 Skill。</p> : null}
       {assistance ? <section className="text-editor-assist-result" aria-label="选段处理结果">
         <div className="text-editor-row">
           {assistance.status === "pending" ? <><progress aria-label="正在处理选段" /> <span>正在处理选段</span></> : <h4>选段处理结果</h4>}
@@ -535,8 +541,8 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
             "正文、版本、风格或追加 Skill 已有更新，请重新处理选段。" : "选段处理完成。"}</p>
           <p className="text-editor-muted">{assistance.result.source === "model" ? "Codex · 叙事语义网络" : "本地文稿规则"}</p>
           {assistance.result.skill_references?.length ? <p className="text-editor-muted">
-            追加参考 · {assistance.result.skill_references.map(skill => `${skill.name}（${skill.source === "installed" ? "本机指南节选" : "登记说明"}）`).join("、")}
-          </p> : assistance.target.skills.length && assistance.result.source === "local" ? <p className="text-editor-muted">追加 Skill 供在线处理参考。</p> : null}
+            追加参考 · {assistance.result.skill_references.map(skill => `${skill.name}（${skill.source === "builtin" ? "内置 Skill 节选" : skill.source === "installed" ? "本机指南节选" : "登记说明"}）`).join("、")}
+          </p> : (assistance.target.skills.manuscript.length || assistance.target.skills.excerpt.length) && assistance.result.source === "local" ? <p className="text-editor-muted">本地规则未使用已选 Skill。</p> : null}
           {assistance.result.notice ? <p>{assistance.result.notice}</p> : null}
           <h4>原选段</h4>
           <blockquote>{assistance.target.script.slice(assistance.target.start, assistance.target.end)}</blockquote>
@@ -590,16 +596,18 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
             </li>)}</ol></nav>
           </details> : null}
           <article className="text-editor-manuscript" ref={manuscript} aria-label="读稿正文">
-            {visible.map((part,index) => {
+            {visible.map(part => {
               const count = marks.get(part.start) ?? 0;
               const scriptMark = scriptMarks.get(part.start);
               const change = scriptMark && (scriptMark[0] === "+" ? "new" : "rewrite");
               const application = scriptMark && (scriptMark[1] === "!" ? "pending" : "applied");
+              const markDescription = scriptMark
+                ? `${change === "new" ? "新增" : "改写"}，${application === "pending" ? "待设计空间采用" : "已在设计空间采用"}`
+                : undefined;
               const editing = localEdit && part.start===localEdit.start;
-              const next = visible[index+1];
-              return <Fragment key={part.start}><section className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
+              return <section key={part.start} className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
                 data-change={change} data-apply={application}
-                aria-description={scriptMark ? `${change === "new" ? "新增" : "改写"}，${application === "pending" ? "待应用" : "已应用"}` : undefined}
+                aria-description={markDescription} title={markDescription}
                 tabIndex={-1}>
                 {editing ? <div className="text-editor-part-edit">
                   {editBody}<div className="text-editor-row">
@@ -615,9 +623,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
                         }}>{count}</button> : null}
                       <button type="button" className="text-editor-edit-part" title="编辑本段" onClick={() => editPart(part)}>编辑本段</button>
                     </div></>}
-              </section>
-              {mode==="read" && next ? transitions.gap({left_start:part.start,right_start:next.start},index+1) : null}
-              </Fragment>;
+              </section>;
             })}
             {!visible.length ? <p className="text-editor-muted">还没有正文。切换到「改稿」开始写作。</p> : null}
           </article>

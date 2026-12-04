@@ -10,7 +10,7 @@ import { discussionSchema, readRevisionDiscussions } from "./lib/revision-discus
 import { BusinessError } from "./lib/audit";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord } from "./lib/parse";
-import { annotationOut, getRunRow, parseRunBatches, visualAnchorSchema } from "./lib/run";
+import { annotationOut, getRunRow, reviewSourceBatches, visualAnchorSchema } from "./lib/run";
 
 const id = z.number().int().positive();
 const shorten = (value: unknown, limit: number) => typeof value === "string" ? value.slice(0, limit) : "";
@@ -51,7 +51,7 @@ export const runFocusActions = {
         return [{ id: plan.id, start, end: first, plan }];
       });
       const timeline = parseTimeline(run.taskPackJson);
-      const batches = parseRunBatches(run.batchesJson);
+      const batches = reviewSourceBatches(run);
       const source = note ? await revisionSource(ctx, batches, note) : null;
       const batch = batches.find(item => item.id === source?.batch_id);
       const located = note?.audio_anchor?.frame ?? note?.anchor?.frame ?? (note ? addressFrame(note.address,timeline) : null);

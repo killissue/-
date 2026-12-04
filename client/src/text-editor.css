@@ -115,6 +115,9 @@
 }
 .text-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
 .text-editor-row label { display: inline-flex; flex-wrap: wrap; align-items: center; }
+.script-reference-guides>summary { cursor:pointer; font-weight:650; }
+.script-reference-guides>p { color:var(--dim); }
+.script-reference-guides label { display:grid; gap:4px; margin-block:7px; }
 .text-editor-review, .text-editor-history { min-inline-size: 0; display: grid; gap: 9px; }
 .text-editor-review[hidden] { display:none; }
 .text-editor-review { margin-block-start:12px; }

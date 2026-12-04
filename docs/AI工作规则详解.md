@@ -6,7 +6,7 @@
 ## 接手与检索（含素材与参考）
 
 - 在本目录执行 `node scripts/director.mjs index` 确定项目或执行单。续做、切换工程和压缩上下文后先读 `context --run <执行单编号>`。按需用 `--scene <场景ID>` 查冻结场景，用 `--full` 查目标树、操作和待办。
-- 用户说有新批注时先用 `node scripts/director.mjs inbox --run <执行单编号>`，回报新要求再执行。按 `has_more` 读取后续页，需要重读当前未解决项时用 `--all`。上下文读取不推进批注游标。
+- 查全项目批注信箱时按 [AGENTS.md](../AGENTS.md) 的查看规则操作。追踪已定位的单个执行单时，可用 `node scripts/director.mjs inbox --run <执行单编号>` 增量读取，按 `has_more` 继续翻页。需要重新查看该单的待处理项时用 `--all`。
 - `context` 恢复已写入的工作状态。继续前核对真实进程、文件与依赖；未记录的用户决定以会话为准。同一执行单优先接手现有目标和批注。详见 [接手说明](context-handoff.md)。
 - 接手、规划、工具选型、方案变化与排错时用 `node scripts/director.mjs lessons --query "具体问题"` 查全部经验。按状态、来源和匹配依据判断，必要时用 `lessons --id <编号>` 补读。采用时在小目标写经验编号和理由。已验证和失败经验按场景触发词进入新任务包，候选供主动检索。详见 [经验检索](经验资源库检索.md)。
 - 工具选择由任务和用户要求驱动，适用的专用插件或 API 优先。实际运行后再回写证据和能力状态。设计资料用 `resources --query` 搜索，基础人物为 `public-sign-figure`。分别见 [资料库](../library/00-资料包说明.md) 和 [架构参考库](../handover/architecture/INDEX.md)。
@@ -61,7 +61,7 @@
 
 - 想象池、审查池的要素是 core 设计系统的判断标准单元（`library/design-systems/core/units/standards/*/unit.json`，kind `standard`），不要再在代码里写死要素。
 - 新增或修改标准：写全 `body` 的类别、适用条件、证据、失败说明、例外政策；工程硬约束不允许例外。改动召回内容时提高单元版本，并同步 `tests/fixtures/design-pools-legacy.json`。
-- 接口有意变化（已有动作的描述或请求/响应结构变了）时，把动作名写进 `tests/fixtures/action-contract-additions.json` 的 `changed`，经用户同意后再运行 `更新接口快照.cmd` 重建快照。
+- 接口有意变化（已有动作的描述或请求/响应结构变了）时，把动作名写进 `tests/fixtures/action-contract-additions.json` 的 `changed`，经用户同意后再用 [PowerShell 脚本](../scripts/refresh-contract.ps1) 重建快照。
 
 ## 执行模式（调试 / 极速）
 
@@ -93,6 +93,7 @@
 ## 能力沉淀与单元版本
 
 - 调试中做出值得复用的组件、模板、特征规则、Skill 或参考案例时，用 `proposeCapability` 提建议：写清用途、适用边界、依赖、示例、已知缺陷，附本执行单的交付批次或已通过的受控修改作证据。只提建议，不要自己入库；入库和是否同时升为已验证由用户在界面上决定。
+- 项目复盘、独立复测或明显改进提供新证据时，AI 可主动调用 `promoteReusableUnit` 升格当前版本已验收且生产就绪的单元。记录相对现有做法新增的能力，或效率、质量、交互体验的显著改善。日常任务直接选用合适的资源。内置 Skill 可在审稿时显式追加，其他内置资源随能力登记提供原始单元引用。
 - 单元的每次修改都会把旧版本存为历史版本（`listUnitVersions`）。项目要固定用某个已验收的旧版本时，在设计系统栈的 `pins.versions` 里指定；回退单元用 `rollbackUnit`，需用户同意。
 - 复用单元时以任务包 `designStack.selected_units` 冻结的版本为准；单元 `body.provenance` 记着它来自哪条建议、哪张执行单和哪些批次。
 - 升级单元前可用 `getDesignUnitUsage` 查看哪些执行单冻结了它、哪些批次已验收，作为 `setUnitStatus` 的证据；修改单元前用 `getUnitManifest` 取原始清单和 `expected_hash`。

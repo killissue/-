@@ -131,14 +131,14 @@ function VersionsPanel({ systemId, id, hash, editable }: { systemId: string; id:
         {data.archived.map(item => <li key={item.version} style={{ color: "var(--dim)" }}>
           {item.version} <StatusBadge status={item.status} ready={item.production_ready} />
           {item.archived_at ? ` · 存于 ${fmtDate(item.archived_at)}` : ""}{item.reason ? ` · ${item.reason}` : ""}
-          {editable ? <> {" "}<button type="button" className="underline" onClick={() => setTarget(item.version)}>回退到此版本</button></> : null}
+          {editable ? <> {" "}<GhostButton danger onClick={() => setTarget(item.version)}>回退到此版本</GhostButton></> : null}
         </li>)}
       </ul>
       {!data.archived.length ? <p className="text-xs" style={{ color: "var(--dim)" }}>还没有历史版本。项目可在设计系统栈的钉选里写「版本 {id} = 版本号」固定使用历史版本。</p> : null}
       {target ? <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
         <span>回退到 {target}（当前版本会存为历史版本）</span>
         <TextInput aria-label="回退原因" placeholder="回退原因（必填）" value={reason} onChange={event => setReason(event.target.value)} />
-        <PrimaryButton disabled={!reason.trim() || rollback.isPending} onClick={() => rollback.mutate()}>确认回退</PrimaryButton>
+        <GhostButton danger disabled={!reason.trim() || rollback.isPending} onClick={() => rollback.mutate()}>确认回退</GhostButton>
         <GhostButton onClick={() => setTarget("")}>取消</GhostButton>
       </div> : null}
       {rollback.error ? <p role="alert" className="text-xs">{rollback.error.message}</p> : null}

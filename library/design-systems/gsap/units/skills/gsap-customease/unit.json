@@ -1,0 +1,70 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-customease",
+  "kind": "skill",
+  "name": "GSAP 自定义缓动（CustomEase）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "用 SVG 路径或坐标定义任意缓动曲线（阶梯、回弹、非对称），可视化编辑后导出曲线数据。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "缓动"
+  ],
+  "triggers": [
+    "自定义缓动",
+    "customease",
+    "曲线"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-customease/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "同一曲线数据在不同时长下归一化一致",
+    "阶梯曲线台阶数与定义一致"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:48.767Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/CustomEase.min.js"
+    ],
+    "demo": {
+      "segment": "s13",
+      "note": "自定义阶梯缓动 vs 线性：两点对照",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

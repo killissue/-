@@ -29,9 +29,14 @@ test("fresh startup seeds presets without importing the historical handover back
 test("restores relational data and all migrations", async () => {
   const migrations = readdirSync(resolve(root, "drizzle")).filter(name => /^\d+.*\.sql$/.test(name)).length;
   expect((app.raw.query("SELECT count(*) AS n FROM __local_migrations").get() as {n: number}).n).toBe(migrations);
-  for (const [table, count] of [["projects", 2], ["runs", 2], ["annotations", 4], ["capabilities", 11], ["lessons", 3], ["recipes3d", 1]] as const) {
+  for (const [table, count] of [["projects", 2], ["runs", 2], ["annotations", 4], ["lessons", 3], ["recipes3d", 1]] as const) {
     expect((app.raw.query(`SELECT count(*) AS n FROM ${table}`).get() as {n: number}).n).toBe(count);
   }
+  const retired = new Set(["material-color-utilities", "open-design", "open-design-design-systems"]);
+  const historicalCapabilities: { slug: string }[] = JSON.parse(historicalBackup()).capabilities;
+  const expectedSlugs = historicalCapabilities.map(capability => capability.slug).filter(slug => !retired.has(slug)).sort();
+  const actualSlugs = (app.raw.query("SELECT slug FROM capabilities").all() as { slug: string }[]).map(capability => capability.slug).sort();
+  expect(actualSlugs).toEqual(expectedSlugs);
   const running = app.raw.query("SELECT status, batches_json FROM runs WHERE id=2").get() as {status: string; batches_json: string};
   expect(running.status).toBe("running");
   expect(JSON.parse(running.batches_json)).toHaveLength(3);

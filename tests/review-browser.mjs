@@ -370,13 +370,13 @@ try {
     return route.fulfill({ response, json: payload });
   });
   await legacy.goto(`${base}/?module=overview&run=${contextRun.id}`);
-  await legacy.getByRole("status").filter({ hasText: "执行单已完成" }).waitFor();
+  await legacy.getByRole("status").filter({ hasText: "制作已完成" }).waitFor();
   await legacy.goto(`${base}/?module=runs&run=${contextRun.id}`);
-  await legacy.getByTestId(`review-workspace-${contextRun.id}`).locator(".review-ai-status").filter({ hasText: "执行单已完成" }).waitFor();
+  await legacy.getByTestId(`review-workspace-${contextRun.id}`).locator(".review-ai-status").filter({ hasText: "制作已完成" }).waitFor();
   assert.deepEqual(legacyErrors, []);
   await legacy.close();
   await accept.click();
-  await doneReview.locator(".review-batch-reviewed").getByText("用户已验收",{exact:true}).waitFor();
+  await doneReview.locator(".review-batch-reviewed").getByText("本批交付已验收",{exact:true}).waitFor();
   assert.ok((await call("listRuns",{run_id:contextRun.id})).runs[0].batches.at(-1).reviewed_at);
   const poolPage = await context.newPage();
   try {
@@ -384,7 +384,7 @@ try {
     await poolPage.goto(base + "/?module=plan");
     await poolPage.getByText("自定义执行单",{exact:true}).click();
     await poolPage.getByRole("textbox",{name:"执行单标题"}).fill("浏览器双池回归");
-    await poolPage.getByRole("button",{name:"生成执行单",exact:true}).click();
+    await poolPage.getByRole("button",{name:"创建制作任务",exact:true}).click();
     await poolPage.getByRole("link",{name:"查看 AI 执行进度 →"}).click();
     await poolPage.getByText("执行单已创建。AI 拆分小目标后，操作和工具记录会在这里显示。").waitFor();
     const poolSummary = poolPage.getByRole("group",{name:"双池状态"});

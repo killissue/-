@@ -9,6 +9,7 @@
   --border-light: #d0d0c3;
   --accent-light: #356454;
   --accent-soft-light: #dce9dd;
+  --primary-fill-light: #a0c6b2;
   --danger-light: #9b362d;
   --ok-light: #37634e;
   --bg-dark: #181f26;
@@ -19,6 +20,7 @@
   --border-dark: #425461;
   --accent-dark: #b4d4ed;
   --accent-soft-dark: #31495a;
+  --primary-fill-dark: #dffaff;
   --danger-dark: #ffb9a8;
   --ok-dark: #aadac5;
   --bg: var(--bg-light);
@@ -26,8 +28,10 @@
   --surface2: var(--surface2-light);
   --text: var(--text-light);
   --dim: var(--dim-light);
+  --nav-divider: color-mix(in oklab, var(--dim-light), var(--bg-light) 13%);
   --border: var(--border-light);
   --accent: var(--accent-light);
+  --primary-fill: var(--primary-fill-light);
   --accent-soft: var(--accent-soft-light);
   --accent-dim: var(--accent-light);
   --danger: var(--danger-light);
@@ -56,6 +60,12 @@
   --ceramic-lip: inset 0 1px 0 var(--ceramic-rim);
   --ceramic-inset: inset 2px 3px 7px var(--ceramic-shadow), inset 0 -1px 0 var(--ceramic-rim);
   --ceramic-button-shadow: var(--ceramic-lip), 0 2px 4px var(--ceramic-shadow);
+  --button-neutral-edge: color-mix(in oklab, var(--text) 57%, var(--surface));
+  --button-selected-fill: var(--accent-soft);
+  --button-selected-edge: var(--accent);
+  --button-danger-ink: color-mix(in oklab, var(--danger) 85%, var(--text));
+  --button-danger-fill: color-mix(in oklab, var(--danger) 12%, var(--surface));
+  --button-danger-hover: color-mix(in oklab, var(--danger) 20%, var(--surface));
   --page-gap: 26px;
   --panel-pad: 22px;
   --card-shadow: var(--ceramic-lip), 0 5px 16px var(--ceramic-shadow);
@@ -68,8 +78,10 @@
     --surface2: var(--surface2-dark);
     --text: var(--text-dark);
     --dim: var(--dim-dark);
+    --nav-divider: #fff;
     --border: var(--border-dark);
     --accent: var(--accent-dark);
+    --primary-fill: var(--primary-fill-dark);
     --accent-soft: var(--accent-soft-dark);
     --accent-dim: var(--accent-dark);
     --danger: var(--danger-dark);
@@ -100,8 +112,10 @@
   --surface2: var(--surface2-dark);
   --text: var(--text-dark);
   --dim: var(--dim-dark);
+  --nav-divider: #fff;
   --border: var(--border-dark);
   --accent: var(--accent-dark);
+  --primary-fill: var(--primary-fill-dark);
   --accent-soft: var(--accent-soft-dark);
   --accent-dim: var(--accent-dark);
   --danger: var(--danger-dark);
@@ -139,6 +153,7 @@
   --border-light: #d9bd84;
   --accent-light: #a8391f;
   --accent-soft-light: #f1dcd0;
+  --primary-fill-light: #f3ad76;
   --danger-light: #7a2142;
   --ok-light: #3f6b3a;
   --bg-dark: #120d08;
@@ -149,6 +164,7 @@
   --border-dark: #4d3418;
   --accent-dark: #e8a33f;
   --accent-soft-dark: #4a3420;
+  --primary-fill-dark: #ffd28d;
   --danger-dark: #ff8d7a;
   --ok-dark: #9fd18f;
   --warning: #7a4a10;
@@ -168,10 +184,6 @@
   --ceramic-recess: #d6b974;
   --ceramic-shadow: #2e1d0530;
   --ceramic-mark: #c17c4a;
-  --inkroom-workspace-fill: var(--ceramic-mark);
-  --inkroom-workspace-ink: #1a1408;
-  --inkroom-workspace-lift: brightness(1.18) saturate(1.1);
-  --inkroom-workspace-sheen: "";
 }
 @media (prefers-color-scheme: dark) {
   :root[data-palette="inkroom"]:not(:has(> head > meta[name="color-scheme"][content="light"])) {
@@ -192,10 +204,6 @@
     --ceramic-recess: #0c0804;
     --ceramic-shadow: #05020040;
     --ceramic-mark: #e0a868;
-    --inkroom-workspace-fill: initial;
-    --inkroom-workspace-ink: initial;
-    --inkroom-workspace-lift: initial;
-    --inkroom-workspace-sheen: initial;
   }
 }
 :root[data-palette="inkroom"]:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -216,10 +224,6 @@
   --ceramic-recess: #0c0804;
   --ceramic-shadow: #05020040;
   --ceramic-mark: #e0a868;
-  --inkroom-workspace-fill: initial;
-  --inkroom-workspace-ink: initial;
-  --inkroom-workspace-lift: initial;
-  --inkroom-workspace-sheen: initial;
 }
 :root[data-density="compact"] {
   --page-gap: 16px;
@@ -264,7 +268,7 @@ body {
   background: var(--ceramic-panel);
   padding: 24px 14px;
 }
-/* 主界面竖栏（左侧导航）内衬点状虚线：只在右边一条，纯白，不随内容滚动；
+/* 左侧导航右边的点状虚线随主题换色，不随内容滚动。
    用重复径向渐变画圆点而不是 border-style:dotted，这样可以单独控制点的大小和间距，
    不会像边框虚线那样又密又小。 */
 .app-navigation::after {
@@ -275,7 +279,7 @@ body {
   inset-inline-end: 2px;
   inline-size: 4px;
   /* 继续降低密度：点更小、间距更大，比上一版更稀疏 */
-  background-image: radial-gradient(circle, #fff 50%, transparent 52%);
+  background-image: radial-gradient(circle, var(--nav-divider) 50%, transparent 52%);
   background-size: 4px 28px;
   background-repeat: repeat-y;
   pointer-events: none;
@@ -330,7 +334,7 @@ body {
    和悬停圆球用同一个分类色，只是深浅两端做渐变过渡（而非纯色实框）。
    用 mask 让 padding 区域只留边框厚度，实现“渐变描边+圆角”都生效。 */
 .app-nav-item[aria-current="page"] {
-  color: var(--accent);
+  color: var(--text);
   box-shadow: var(--ceramic-inset);
   /* 矩形内填充色：同一个分类色，从左到右由浅到深 */
   background: linear-gradient(to right, color-mix(in srgb, var(--nav-accent) 10%, transparent), color-mix(in srgb, var(--nav-accent) 38%, transparent));
@@ -348,9 +352,9 @@ body {
   mask-composite: exclude;
   pointer-events: none;
 }
-.app-nav-item[aria-current="page"][data-nav="projects"] { color: var(--cat-a); --nav-accent: var(--cat-a); }
-.app-nav-item[aria-current="page"][data-nav="runs"] { color: var(--cat-b); --nav-accent: var(--cat-b); }
-.app-nav-item[aria-current="page"][data-nav="settings"] { color: var(--cat-d); --nav-accent: var(--cat-d); }
+.app-nav-item[aria-current="page"][data-nav="projects"] { --nav-accent: var(--cat-a); }
+.app-nav-item[aria-current="page"][data-nav="runs"] { --nav-accent: var(--cat-b); }
+.app-nav-item[aria-current="page"][data-nav="settings"] { --nav-accent: var(--cat-d); }
 .app-nav-label {
   font-size: 14px;
   font-weight: 600;
@@ -407,46 +411,81 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--ceramic-raised);
-  box-shadow: var(--ceramic-button-shadow);
-  color: var(--text);
   padding: 8px 12px;
   min-block-size: 36px;
   font-size: 12px;
+}
+
+/* 按钮按操作含义用色，青瓷与朱墨共用这些规则。 */
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button) {
+  border: 1px solid var(--button-edge, var(--button-neutral-edge));
+  background: var(--button-bg, var(--ceramic-raised));
+  color: var(--button-ink, var(--text));
+  box-shadow: var(--button-shadow, var(--ceramic-button-shadow));
   cursor: pointer;
 }
-.app-button:hover:not(:disabled) {
-  border-color: var(--ceramic-edge);
-  background: var(--workspace-action-hover, var(--ceramic-glaze));
-}
-/* 主按钮（is-primary，全站约25处复用，含“立即备份”）：静止状态不再和下面的悬停规则
-   用同一个 --ceramic-glaze，改用普通按钮静止态的 --ceramic-raised（微凸起陶瓷感），
-   这样才会出现“静止凸起→悬停才发光”的变化，不会让按钮一直看起来像被悬停。悬停时
-   仍由上面 .app-button:hover:not(:disabled) 规则（优先级更高）接管换成 --ceramic-glaze。 */
-.app-button.is-primary {
-  background: var(--workspace-action-fill, var(--ceramic-raised));
-  color: var(--workspace-action-ink, var(--accent));
-  border-color: var(--ceramic-edge);
+:where(.app-primary-solid, .app-button.is-primary, .review-primary) {
+  --button-bg: linear-gradient(180deg, rgb(255 255 255 / .48), transparent 65%) var(--primary-fill);
+  --button-hover: linear-gradient(180deg, rgb(255 255 255 / .55), transparent 70%) color-mix(in oklab, var(--primary-fill), white 12%);
+  --button-edge: color-mix(in oklab, var(--primary-fill), #1a1408 59%);
+  --button-ink: #1a1408;
+  --button-shadow: inset 0 1px 0 rgb(255 255 255 / .48), 0 2px 4px var(--ceramic-shadow);
   font-weight: 600;
 }
-.app-button[aria-pressed="true"],
-.app-button:active:not(:disabled) {
+@supports (color: contrast-color(white)) {
+  :where(.app-primary-solid, .app-button.is-primary, .review-primary) {
+    --button-ink: contrast-color(var(--primary-fill));
+  }
+}
+:where(.app-quiet, .app-button.is-quiet) {
+  --button-bg: transparent;
+  --button-hover: var(--surface2);
+  --button-shadow: none;
+}
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):where([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])) {
+  --button-bg: var(--button-selected-fill);
+  --button-hover: color-mix(in oklab, var(--button-selected-fill), var(--surface) 22%);
+  --button-edge: var(--button-selected-edge);
+  --button-ink: var(--text);
+  --button-shadow: inset 0 -2px 0 var(--button-selected-edge);
+  font-weight: 600;
+}
+:where(.app-button, .app-quiet, .review-workspace button).is-danger {
+  --button-bg: var(--button-danger-fill);
+  --button-hover: var(--button-danger-hover);
+  --button-edge: var(--button-danger-ink);
+  --button-ink: var(--button-danger-ink);
+  --button-shadow: var(--ceramic-lip);
+}
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):where(:hover:not(:disabled, [aria-disabled="true"])) {
+  background: var(--button-hover, var(--ceramic-glaze));
+}
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):where(:active:not(:disabled, [aria-disabled="true"])) {
   box-shadow: var(--ceramic-inset);
 }
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  :where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button) { border-color: ButtonText; }
+  :where(.app-button, .app-quiet, .review-workspace button):is([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])) { border-color: Highlight; }
+  :where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):focus-visible { outline-color: Highlight; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  button.app-button,
-  button.app-nav-item {
+  :where(button.app-button, button.app-primary-solid, button.app-quiet, button.app-nav-item) {
     transition: translate 140ms ease-out;
   }
-  :is(button.app-button, button.app-nav-item):active:not(:disabled) {
+  :where(button.app-button, button.app-primary-solid, button.app-quiet, button.app-nav-item):active:not(:disabled, [aria-disabled="true"]) {
     translate: 0 1px;
   }
 }
-.app-button:disabled {
-  opacity: 0.5;
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):is(:disabled, [aria-disabled="true"]) {
   cursor: default;
+}
+:where(.app-button, .app-primary-solid, .app-quiet, .review-workspace button):is(:disabled, [aria-disabled="true"]):not([aria-pressed="true"], [aria-selected="true"]) {
+  opacity: 0.5;
 }
 .dashboard-metrics {
   display: grid;
@@ -502,6 +541,14 @@ body {
   box-shadow: var(--card-shadow);
   min-inline-size: 0;
 }
+.dashboard-top-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-block-end:16px; }
+.dashboard-top-actions .run-intent-toggle { margin-block-end:0; }
+.processing-priority > summary { cursor:pointer; font-weight:650; }
+.processing-priority h3 { margin-block:14px 5px; font-weight:650; }
+.processing-stages,.processing-queue { display:grid; gap:6px; margin-block:10px; padding-inline-start:1.4rem; list-style:decimal; }
+.processing-stages span,.processing-queue span,.processing-queue small { margin-inline-end:8px; color:var(--dim); font-size:.875rem; }
+.processing-stages strong,.processing-queue a { margin-inline-end:8px; }
+.processing-queue a { color:var(--accent); text-decoration:underline; }
 .dashboard-card-heading {
   display: flex;
   justify-content: space-between;
@@ -959,41 +1006,6 @@ body {
 .workspace-section-nav { display:flex; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:24px; }
 .workspace-section-nav a { display:inline-flex; align-items:center; justify-content:center; min-height:38px; padding:8px 14px; border:1px solid transparent; border-radius:6px; color:var(--dim); font-size:13px; text-decoration:none; }
 .workspace-section-nav a:hover { background:var(--surface2); color:var(--text); }
-.workspace-section-nav a[aria-current="page"] { background:var(--ceramic-glaze); border-color:var(--ceramic-edge); color:var(--accent); font-weight:600; box-shadow:var(--ceramic-inset); }
+.workspace-section-nav a[aria-current="page"] { background:var(--button-selected-fill); border-color:var(--button-selected-edge); color:var(--text); font-weight:600; box-shadow:inset 0 -2px var(--button-selected-edge); }
 @media(pointer:coarse) { .workspace-section-nav a { min-height:44px; } }
-/* 主操作和状态、删除等危险操作使用独立的颜色入口。 */
-.app-primary-solid {
-  background: var(--workspace-action-fill, var(--accent));
-  color: var(--workspace-action-ink, #1a1408);
-}
-
 .new-project-action { display: inline-flex; }
-.new-project-action .app-primary-solid {
-  --workspace-action-lift: brightness(1.18) saturate(1.1);
-  --workspace-action-sheen: "";
-}
-:root[data-palette="inkroom"] .new-project-action .app-primary-solid {
-  --workspace-action-fill: var(--ceramic-mark);
-}
-
-/* 仅浅色朱墨：创作项目、文案和视觉规划共用「新建项目」的铜金主操作。 */
-[data-workspace-actions] :is(.app-primary-solid, button.app-button.is-primary) {
-  --workspace-action-fill: var(--inkroom-workspace-fill);
-  --workspace-action-ink: var(--inkroom-workspace-ink);
-  --workspace-action-hover: var(--inkroom-workspace-fill);
-  --workspace-action-lift: var(--inkroom-workspace-lift);
-  --workspace-action-sheen: var(--inkroom-workspace-sheen);
-}
-:is(.new-project-action .app-primary-solid, [data-workspace-actions] :is(.app-primary-solid, button.app-button.is-primary)) {
-  position: relative;
-  isolation: isolate;
-  filter: var(--workspace-action-lift, none);
-}
-:is(.new-project-action .app-primary-solid, [data-workspace-actions] :is(.app-primary-solid, button.app-button.is-primary))::after {
-  content: var(--workspace-action-sheen, none);
-  position: absolute;
-  inset: 1px 1px 50% 1px;
-  border-radius: 8px 8px 50% 50% / 8px 8px 12px 12px;
-  background: linear-gradient(to bottom, rgba(255,255,255,.55), rgba(255,255,255,0));
-  pointer-events: none;
-}

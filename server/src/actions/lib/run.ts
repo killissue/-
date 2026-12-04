@@ -7,6 +7,7 @@ import { reviewGeometrySchema } from "../../../../shared/review-geometry";
 import { audioAnchorSchema, audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
 import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
+import { finalOnlyReviewOutputs, finalReviewBatchId } from "../../../../shared/review-timeline";
 import * as schema from "../../schema";
 import { asRecord, parseJsonArray } from "./parse";
 
@@ -122,6 +123,16 @@ export function storedRunBatch(batch: RunBatch) {
   return { ...fields, respondsTo: responds_to };
 }
 
+export function reviewSourceBatches(run: RunRow) {
+  const batches = parseRunBatches(run.batchesJson);
+  if (run.status !== "done") return batches;
+  const outputs = finalOnlyReviewOutputs(batches, parseRunOutputs(run.outputsJson));
+  return outputs.length ? [...batches, {
+    id: finalReviewBatchId, at: "", note: "最终交付", outputs, covers: [],
+    responds_to: [], response_versions: {}, full_timeline: true as const,
+  }] : batches;
+}
+
 export function verifyBatchCheckRefs(checks: z.infer<typeof batchChecksSchema>, outputs: RunBatch["outputs"]) {
   for (const check of checks) {
     if (check.result !== "manual" && !check.evidence) throw new Error(`检查「${check.check}」缺少实测依据`);
@@ -198,7 +209,7 @@ export const annotationOutSchema = z.object({
 export type AnnotationRow = typeof schema.annotations.$inferSelect;
 
 /** 过期处理派生：已 addressed/resolved 但处理针对的是旧要求版本（handled < req）——旧版本的确认不算数 */
-export function annotationStaleHandled(row: AnnotationRow): boolean {
+export function annotationStaleHandled(row: Pick<AnnotationRow, "status" | "handledReqVersion" | "reqVersion">): boolean {
   return (
     (row.status === "addressed" || row.status === "resolved") &&
     row.handledReqVersion < row.reqVersion
@@ -206,7 +217,7 @@ export function annotationStaleHandled(row: AnnotationRow): boolean {
 }
 
 /** 阻断派生：open 状态下——实时批注恒阻断；预置批注中带 prompt 的是指令（阻断），仅带 skillId 的是强调（不阻断）；另：过期处理（addressed/resolved 但 handled 版本落后）同样阻断 */
-export function annotationBlocking(row: AnnotationRow): boolean {
+export function annotationBlocking(row: Pick<AnnotationRow, "status" | "handledReqVersion" | "reqVersion" | "origin" | "prompt">): boolean {
   if (annotationStaleHandled(row)) return true;
   if (row.status !== "open") return false;
   if (row.origin === "live") return true;

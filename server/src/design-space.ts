@@ -8,7 +8,7 @@ import { blankDesign, designOperationSchema, designStateSchema, designViewSchema
 import { activeRules, applyDesignOperation, designBasis, designHash, designIndex, designProjection, newSegment, optionFor } from "./design-rules";
 import * as schema from "./schema";
 import { scriptParagraphs, scriptParagraphSource, type ScriptParagraph } from "../../shared/script-paragraphs";
-import { diffScriptParagraphs } from "../../shared/script-paragraph-changes";
+import { diffServerScriptParagraphs } from "./script-paragraph-diff";
 import { normalizeScript } from "../../shared/text-review";
 import type { MotionReference } from "../../shared/motion-reference";
 import { motionFps } from "../../shared/motion-reference";
@@ -157,7 +157,7 @@ export const designActions = {
           const oldCopies=earlier.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim()).length;
           if (exact.length===1 && oldCopies===1) inferred=exact[0];
           else {
-            const rewrite=diffScriptParagraphs(earlier,paragraphs).find(mark=>mark.source?.start===oldPart.start);
+            const rewrite=diffServerScriptParagraphs(earlier,paragraphs).find(mark=>mark.source?.start===oldPart.start);
             if (rewrite) inferred=paragraphs.find(part=>part.start===rewrite.start);
           }
         }

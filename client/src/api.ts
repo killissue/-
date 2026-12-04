@@ -26,7 +26,7 @@ export async function requestTextAssist(input: TextAssistRequest, signal: AbortS
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(input.manuscript ? 85_000 : 50_000)]),
   });
   const payload = await response.json() as { ok: boolean; data?: TextAssistResult; error?: string };
   if (!response.ok || !payload.ok || !payload.data) throw new Error(payload.error || `选段处理失败（${response.status}）`);

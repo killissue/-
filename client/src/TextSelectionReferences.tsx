@@ -43,7 +43,7 @@ export function TextSelectionReferenceFields({ value, onChange }: {
         <GuideFavorite guide={guide} stats={favorites} />
       </span>)}
     </details>
-    <SkillPicker selected={value.skills} label="关联 Skill" description="从「能力与资料」选择本段要参考的 Skill。"
+    <SkillPicker selected={value.skills} label="关联 Skill" description="在整稿要求确定后，应用本段关联的 Skill。"
       onAdd={slug => onChange({ ...value, skills: [...value.skills, slug] })}
       onRemove={slug => onChange({ ...value, skills: value.skills.filter(item => item !== slug) })} />
     <DesignResourcePicker resources={value.resources} label="关联设计资源"

@@ -161,40 +161,39 @@ export const runActions = {
     response: z.object({ runs: z.array(runOutSchema) }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      const projectRows = await db.select().from(schema.projects);
-      const nameById = new Map(projectRows.map((p) => [p.id, p.name]));
+      const runFilter = and(
+        args.run_id !== undefined ? eq(schema.runs.id, args.run_id) : undefined,
+        args.project_id !== undefined ? eq(schema.runs.projectId, args.project_id) : undefined,
+        args.status !== undefined ? eq(schema.runs.status, args.status) : undefined,
+      );
       const foundRuns = await db
-        .select()
+        .select({ run: schema.runs, projectName: schema.projects.name })
         .from(schema.runs)
-        .where(and(
-          args.run_id !== undefined ? eq(schema.runs.id, args.run_id) : undefined,
-          args.project_id !== undefined ? eq(schema.runs.projectId, args.project_id) : undefined,
-          args.status !== undefined ? eq(schema.runs.status, args.status) : undefined,
-        ))
+        .leftJoin(schema.projects, eq(schema.runs.projectId, schema.projects.id))
+        .where(runFilter)
         .orderBy(desc(schema.runs.id));
-      const rows = args.purpose ? foundRuns.filter(row => args.purpose === runPurpose(row.taskPackJson)) : foundRuns;
-      const annRows = await db.select().from(schema.annotations);
-      const countsByRun = new Map<
-        number,
-        { open: number; addressed: number; total: number; blocking: number }
-      >();
+      const rows = args.purpose ? foundRuns.filter(({ run }) => args.purpose === runPurpose(run.taskPackJson)) : foundRuns;
+      if (!rows.length) return { runs: [] };
+
+      const annotations = schema.annotations;
+      const matchingRunIds = db.select({ id: schema.runs.id }).from(schema.runs).where(runFilter);
+      const annRows = await db.select({
+        runId: annotations.runId, status: annotations.status, origin: annotations.origin, prompt: annotations.prompt,
+        reqVersion: annotations.reqVersion, handledReqVersion: annotations.handledReqVersion,
+      }).from(annotations).where(runFilter ? inArray(annotations.runId, matchingRunIds) : undefined);
+      const countsByRun = new Map(rows.map(({ run }) => [run.id, { open: 0, addressed: 0, total: 0, blocking: 0 }]));
       for (const a of annRows) {
-        const c = countsByRun.get(a.runId) ?? {
-          open: 0,
-          addressed: 0,
-          total: 0,
-          blocking: 0,
-        };
+        const c = countsByRun.get(a.runId);
+        if (!c) continue;
         c.total += 1;
         if (a.status === "open") c.open += 1;
         if (a.status === "addressed") c.addressed += 1;
         if (annotationBlocking(a)) c.blocking += 1;
-        countsByRun.set(a.runId, c);
       }
       // 漂移检测（纯派生）：每个涉及项目即时组包算当前规划指纹（同项目只组一次），
       // 与各执行单快照指纹比对；项目已删除/组包失败则该项目执行单记 unknown，不拦截任何操作。
       const currentFpByProject = new Map<number, { library: string | null; scoped: string | null }>();
-      for (const pid of new Set(rows.filter(row=>runPurpose(row.taskPackJson)==="production").map(row=>row.projectId))) {
+      for (const pid of new Set(rows.filter(({ run }) => runPurpose(run.taskPackJson) === "production").map(({ run }) => run.projectId))) {
         try {
           const pack = await buildPackObject(ctx, pid);
           currentFpByProject.set(pid, { library: packFingerprint(pack), scoped: packFingerprint(pack, []) });
@@ -215,12 +214,12 @@ export const runActions = {
         return current === snapFp ? "same" : "drifted";
       };
       return {
-        runs: rows.map((r) =>
+        runs: rows.map(({ run, projectName }) =>
           runOut(
-            r,
-            nameById.get(r.projectId) ?? "(已删除项目)",
-            countsByRun.get(r.id) ?? { open: 0, addressed: 0, total: 0, blocking: 0 },
-            driftOf(r),
+            run,
+            projectName ?? "(已删除项目)",
+            countsByRun.get(run.id)!,
+            driftOf(run),
           ),
         ),
       };

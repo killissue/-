@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { scriptStyleSchema } from "./script-styles";
+import { compareProcessingPriority, type ProcessingStage } from "./processing-priority";
+import { scriptParagraphs, type ScriptSpan } from "./script-paragraphs";
+import { locateTextAnchor, type TextNote } from "./text-review";
 
 export const textAssistLimits = { selection: 2400, context: 600, skills: 5 } as const;
 export const textAssistSkillSlugsSchema = z.array(z.string().min(1).max(256)).max(textAssistLimits.skills)
@@ -12,7 +15,34 @@ export const textAssistRequestSchema = z.object({
   after: z.string().max(textAssistLimits.context),
   style: scriptStyleSchema,
   skill_slugs: textAssistSkillSlugsSchema.optional(),
+  selection_skill_slugs: textAssistSkillSlugsSchema.optional(),
+  manuscript: z.string().optional(),
 });
+
+export function textAssistSkillOrder(script: string, version: number | null, range: ScriptSpan,
+  defaults: readonly string[], notes: readonly TextNote[]) {
+  const manuscript = new Set(defaults);
+  const excerpt = new Set<string>();
+  const first = script.length - script.trimStart().length;
+  const last = script.trimEnd().length;
+  const paragraph = scriptParagraphs(script).find(part => part.start <= range.start && part.end >= range.end);
+  const scopes: { stage: ProcessingStage; width: number; slugs: string[] }[] = [];
+  for (const note of notes) {
+    if (!note.references?.skills.length) continue;
+    const { start, end } = locateTextAnchor(note.anchor, script, version ?? 0);
+    if (start === null || end === null || start > range.start || end < range.end) continue;
+    const stage = start <= first && end >= last ? "manuscript" :
+      paragraph && start <= paragraph.end - paragraph.text.trimStart().length
+        && end >= paragraph.start + paragraph.text.trimEnd().length ? "paragraph" : "selection";
+    scopes.push({ stage, width: end - start, slugs: note.references.skills.map(skill => skill.slug) });
+  }
+  scopes.sort((left, right) => compareProcessingPriority(left, right) || right.width - left.width);
+  for (const scope of scopes) for (const slug of scope.slugs) {
+    if (scope.stage === "manuscript") manuscript.add(slug);
+    else if (!manuscript.has(slug)) excerpt.add(slug);
+  }
+  return { manuscript: [...manuscript], excerpt: [...excerpt] };
+}
 
 export const textAssistContentSchema = z.strictObject({
   findings: z.array(z.strictObject({ dimension: z.string(), quote: z.string(), suggestion: z.string() })),
@@ -21,7 +51,7 @@ export const textAssistContentSchema = z.strictObject({
 });
 
 export type TextAssistRequest = z.infer<typeof textAssistRequestSchema>;
-export type TextAssistSkillReference = { slug: string; name: string; source: "installed" | "registry" };
+export type TextAssistSkillReference = { slug: string; name: string; source: "installed" | "registry" | "builtin" };
 export type TextAssistResult = z.infer<typeof textAssistContentSchema> & {
   source: "model" | "local";
   notice?: string;

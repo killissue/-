@@ -1,0 +1,26 @@
+{
+  "slug": "vork",
+  "name": "Vork · 三维镜头与视觉特效",
+  "description": "在本机用固定版本的 Vork 渲染三维场景、镜头动画及特效。可以复用 Forma 的 GLB，把道具和场景资产制作为可审片的影片。",
+  "version": "0.7.0",
+  "repo_url": "https://github.com/voyager-so/vork",
+  "license": "vork Preview License（预览版源码公开，允许商用；分发修改版或提供代渲染服务需授权）",
+  "attribution": "Voyager / Nullframe, Inc.",
+  "kind": "3d-rendering",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "从导演台目录调用 work/tools/vork/0.7.0/node_modules/.bin/vork.cmd。视频输出把 work/tools/media 加入当前进程 PATH。VORK_CACHE_DIR 可指向 work/tools/vork/cache-0.7.0。用 vork check scene.json --profile std/previs 检查，用 vork render scene.json --profile std/previs --out shot.mp4 渲染。"
+    }
+  ],
+  "inputs": "Vork v2 场景 JSON、同目录或相对路径下的 GLB、时间轨道、灯光和镜头。",
+  "outputs": "PNG 静帧和序列、MP4 视频、保留透明通道的 MOV，及渲染参数和实际运行记录。",
+  "checks": [
+    "核对导入 GLB 的轴向、单位、尺度及贴图。",
+    "先渲染代表帧和短片，再核对目标画幅、时间轴与完整解码。",
+    "按本机驱动实际试渲选配置。当前已通过 std/previs 的 GPU 渲染和 libx264 编码。"
+  ],
+  "triggers": ["Vork", "三维镜头渲染", "三维特效", "运镜", "瀑布", "GLB 入镜", "帧序列"],
+  "status": "wired",
+  "notes": "由官方 npm 包 @voyager-so/vork@0.7.0 安装在导演台项目内。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。"
+}

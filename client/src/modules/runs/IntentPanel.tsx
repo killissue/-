@@ -96,7 +96,7 @@ function ChangeRow({ change }: { change: { id: number; target: string; status: s
         {canRevert && !reverting ? <GhostButton danger onClick={() => setReverting(true)}>回退到修改前</GhostButton> : null}
         {reverting ? <>
           <span>回退会把允许修改的文件恢复成登记时的样子，新建的文件会删除。</span>
-          <PrimaryButton disabled={!note.trim() || revert.isPending} onClick={() => revert.mutate()}>{revert.isPending ? "正在回退…" : "确认回退"}</PrimaryButton>
+          <GhostButton danger disabled={!note.trim() || revert.isPending} onClick={() => revert.mutate()}>{revert.isPending ? "正在回退…" : "确认回退"}</GhostButton>
           <GhostButton onClick={() => setReverting(false)}>取消</GhostButton>
         </> : null}
       </div>

@@ -24,31 +24,9 @@
   min-inline-size: 28px;
 }
 .review-workspace button {
-  border: 1px solid var(--review-line);
   border-radius: 5px;
-  background: var(--review-raised);
-  color: var(--review-text);
   padding: 6px 10px;
-  cursor: pointer;
   font-size: 12px;
-}
-.review-workspace button:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--ceramic-edge);
-}
-.review-workspace button:disabled {
-  opacity: 0.42;
-  cursor: default;
-}
-.review-workspace .review-primary {
-  color: var(--review-bg);
-  background: var(--review-accent);
-  border-color: var(--review-accent);
-  font-weight: 650;
-}
-.review-workspace .review-primary:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--review-accent);
 }
 .review-delivery-checks {
   display: flex;

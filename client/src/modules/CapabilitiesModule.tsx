@@ -6,7 +6,8 @@ import { useInlineEditor } from "../app/useInlineEditor";
 import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
-import { registeredSkillKind } from "../../../shared/skill-kind";
+import { builtInResourceKind, builtInSkillKind, builtInUnitRef, registeredSkillKind } from "../../../shared/skill-kind";
+import { purposeFromTopics, ResourcePurpose } from "../ResourcePurpose";
 import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { FavoriteButton, useCapabilityUsage, useLibraryFavorites } from "../library-favorites";
 
@@ -54,7 +55,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
   return <div className="min-w-0">
     <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="能力与资料视图">
       {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "diagnostics", label: "贡献诊断" }, { key: "design", label: "设计资料库" }] as const).map(item => (
-        <button key={item.key} type="button" className={view === item.key ? "app-button is-primary" : "app-button"}
+        <button key={item.key} type="button" className="app-button"
           aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
       ))}
     </div>
@@ -225,7 +226,7 @@ export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = fals
             <Field label="状态">
               <Select aria-label="能力状态" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as CapStatus })}>
                 <option value="registered-manual">仅登记·手动调用</option>
-                <option value="wired">已接通</option>
+                <option value="wired">{CAP_STATUS_LABEL.wired}</option>
               </Select>
             </Field>
           </div>
@@ -321,6 +322,11 @@ export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = fals
         <div className="space-y-3">
           {caps.map((c) => {
             const stat = usageBySlug.get(c.slug);
+            const registered = registeredSkillKind(c.kind);
+            const builtInUnit = builtInUnitRef(c);
+            const defaultPurpose = registered === "skill-pack" ? "skillPack" : registered ? "skill"
+              : c.kind === "knowledge-base" ? "guide" : /^(cli|mcp-server|file-contract)$/.test(c.kind) ? "tool" : "ability";
+            const purpose = purposeFromTopics(c.name, [c.slug], defaultPurpose);
             return (
             <div
               key={c.id}
@@ -328,15 +334,17 @@ export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = fals
               style={{ background: "var(--surface)", borderColor: "var(--border)" }}
             >
               <div className="flex flex-wrap items-center gap-2">
+                <ResourcePurpose kind={purpose} />
                 <p className="font-display text-lg font-bold">{c.name}</p>
                 <span className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>
                   {c.slug}
                   {c.version ? ` · ${c.version}` : ""}
                 </span>
                 <Badge tone={c.status === "wired" ? "ok" : "accent"}>
-                  {CAP_STATUS_LABEL[c.status]}
+                  {c.kind === builtInSkillKind ? "内置 Skill" : c.kind === builtInResourceKind ? "内置资源" : CAP_STATUS_LABEL[c.status]}
                 </Badge>
-                {registeredSkillKind(c.kind) ? <Badge tone="accent">{registeredSkillKind(c.kind) === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
+                {registered && defaultPurpose !== purpose
+                  ? <Badge tone="accent">{registered === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
                 {c.license ? <Badge>{c.license}</Badge> : null}
                 <div className="ml-auto"><FavoriteButton item={{ kind: "capability", id: c.id }} title={c.name}
                   active={isFavorite(c)} disabled={!favorites.isSuccess} /></div>
@@ -352,12 +360,12 @@ export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = fals
                     key={i.face}
                     className="rounded-md border px-2 py-1 text-xs"
                     style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
-                    title={i.note}
+                    title={builtInUnit?.path ?? i.note}
                   >
                     <strong style={{ color: "var(--accent)" }}>
                       {FACE_LABEL[i.face] ?? i.face}
                     </strong>
-                    {i.note ? <span style={{ color: "var(--dim)" }}> · {i.note}</span> : null}
+                    {i.note ? <span style={{ color: "var(--dim)" }}> · {builtInUnit?.path ?? i.note}</span> : null}
                   </span>
                 ))}
               </div>
@@ -403,7 +411,7 @@ export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = fals
               </p>
 
               <div className="mt-3 flex gap-2">
-                <GhostButton onClick={(event) => startEdit(c, event.currentTarget)}>编辑</GhostButton>
+                {!builtInUnit ? <GhostButton onClick={(event) => startEdit(c, event.currentTarget)}>编辑</GhostButton> : null}
                 {confirmDelete === c.id ? (
                   <>
                     <GhostButton danger onClick={() => del.mutate(c.id)}>

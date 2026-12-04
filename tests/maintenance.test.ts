@@ -42,10 +42,12 @@ test("capability reconciliation runs once per data directory and is skipped on l
   first.reader.raw.close(); first.raw.close();
   const marker = resolve(directory, "capabilities-reconciled.json");
   expect(existsSync(marker)).toBe(true);
-  writeFileSync(marker, JSON.stringify({ version: 1, reconciled_at: "2026-01-01T00:00:00.000Z" }));
+  const current = JSON.parse(readFileSync(marker, "utf8"));
+  const fixtureTime = "2026-01-01T00:00:00.000Z";
+  writeFileSync(marker, JSON.stringify({ ...current, reconciled_at: fixtureTime }));
   const second = await createApplication(root, directory);
   try {
-    expect(JSON.parse(readFileSync(marker, "utf8")).reconciled_at).toBe("2026-01-01T00:00:00.000Z");
+    expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual({ ...current, reconciled_at: fixtureTime });
     const notes = (second.raw.query("SELECT notes FROM capabilities WHERE slug = 'muse-file-distribution'").get() as { notes: string } | null)?.notes ?? "";
     expect(notes === "" || notes.includes("【Codex 本地部署】")).toBe(true);
   } finally { second.reader.raw.close(); second.raw.close(); }

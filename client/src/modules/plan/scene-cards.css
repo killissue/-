@@ -1,9 +1,10 @@
 .scene-card-hint { color: var(--dim); font-size: .875rem; }
-.scene-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); gap: 16px; align-items: start; }
+.scene-card-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); gap: 16px; align-items: start; }
 .plan-scene-card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
 .plan-scene-card[open] { grid-column: 1 / -1; border-color: var(--accent-dim, var(--accent)); }
 .scene-card-summary { display: flex; flex-direction: column; cursor: pointer; list-style: none; min-height: 226px; padding: 17px; gap: 12px; text-align: left; border-radius: 13px; }
 .scene-card-summary::-webkit-details-marker { display: none; }
+.plan-scene-card:not([open]) > .scene-card-summary { aspect-ratio: 205 / 226; }
 .scene-card-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .scene-card-meta,.scene-card-footer,.scene-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .scene-card-meta { color: var(--dim); font-size: .82rem; }

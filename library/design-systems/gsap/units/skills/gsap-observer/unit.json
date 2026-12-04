@@ -1,0 +1,71 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-observer",
+  "kind": "skill",
+  "name": "GSAP 事件观察（Observer）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "统一归一化滚轮/触摸/指针事件：方向、速度、容差与节流，给手势与滚动交互打底。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "交互",
+    "事件"
+  ],
+  "triggers": [
+    "手势",
+    "observer",
+    "滑动事件",
+    "滚轮"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-observer/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "四个方向回调触发与手势一致（演示面板口径）",
+    "容差内小位移不误触"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:50.371Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist，运行前先加载核心并 registerPlugin。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/Observer.min.js"
+    ],
+    "demo": {
+      "segment": "s17",
+      "note": "在面板里滑动/拖动，显示识别到的方向",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

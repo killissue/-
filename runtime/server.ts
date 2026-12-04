@@ -20,6 +20,9 @@ import { traceLciTool } from "../scripts/lci-trace.mjs";
 import { prepareVideoRevision, publishVerifiedVideo, synthesizeProjectVoice } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
 import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
+import { readReviewMailbox } from "../server/src/review-mailbox";
+import { readRevisionOrigin } from "../server/src/revision-origin";
+import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -124,10 +127,10 @@ const server = Bun.serve({
         if (url.pathname === "/api/text-assist") {
           const input = textAssistRequestSchema.safeParse(await request.json().catch(() => null));
           if (!input.success) return json({ ok: false, error: "选段为空、超过长度限制，或请求格式有误。" }, 400);
-          const slugs = input.data.skill_slugs ?? [];
+          const slugs = [...new Set([...(input.data.skill_slugs ?? []), ...(input.data.selection_skill_slugs ?? [])])];
           const catalog = slugs.length ? (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] } : undefined;
           const skills = catalog ? await resolveTextAssistSkills(slugs, catalog.capabilities, resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills"), root) : [];
-          if (!skills) return json({ ok: false, error: "所选 Skill 已移除或分类有变，请调整追加项再试。" }, 400);
+          if (!skills) return json({ ok: false, error: "所选 Skill 已移除、版本已变化或正文无法读取，请检查追加项。" }, 400);
           return json({ ok: true, data: await reviewText(input.data, request.signal, skills) });
         }
         if (url.pathname === "/api/creative-suggestions") {
@@ -155,6 +158,13 @@ const server = Bun.serve({
       }
       if (url.pathname === "/api/actions") {
         return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });
+      }
+      if (url.pathname === "/api/review-mailbox") {
+        return json({ ok: true, data: readReviewMailbox(app.reader.db) });
+      }
+      if (url.pathname === "/api/review-origin") {
+        const origin = revisionOriginRequest.parse(Object.fromEntries(url.searchParams));
+        return json({ ok: true, data: await readRevisionOrigin(origin, app.call) });
       }
       if (url.pathname === "/api/review-audio") {
         const runId=Number(url.searchParams.get("run"));

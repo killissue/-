@@ -25,17 +25,17 @@ export function DataModule() {
     mutationFn: async () => await api.importAll({ json: importJson }),
     onSuccess: () => {
       setConfirmImport(false);
-      setMsg("导入完成：现有数据已按备份重建。");
+      setMsg("项目数据已按备份重建。备份包含的操作日志已合并。");
       invalidate();
     },
-    onError: (e) => setMsg(`导入失败：${String(e)}`),
+    onError: (e) => setMsg(`覆盖项目数据失败。${String(e)}`),
   });
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setImportJson(await file.text());
     setConfirmImport(false);
-    setMsg(`已载入文件 ${file.name}，检查无误后点「导入」。`);
+    setMsg(`已载入文件 ${file.name}。检查后可继续确认覆盖项目数据。`);
   };
 
   return (
@@ -46,9 +46,9 @@ export function DataModule() {
         className="rounded-lg border p-4"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
       >
-        <h3 className="font-display text-lg font-bold">全量导出</h3>
+        <h3 className="font-display text-lg font-bold">导出项目数据备份</h3>
         <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
-          把项目、版本、场景、能力、评价、经验、执行单（含任务包快照、状态与分批交付批次）与协同批注、时刻验证收据导出为一份 JSON 备份文件；导入后执行单状态、批次与批注关联不丢。含日志时，导入会把备份日志与既有日志按时间合并追加、不覆盖。
+          将项目、场景、制作任务、交付批次、批注和其他工作台数据导出为 JSON。成片和外部附件仅保存文件引用，迁移时请另行复制这些文件。
         </p>
         <label className="mt-3 flex min-h-9 items-center gap-2 text-sm">
           <input
@@ -57,11 +57,11 @@ export function DataModule() {
             checked={includeLogs}
             onChange={(e) => setIncludeLogs(e.target.checked)}
           />
-          含日志（默认开）：备份同时带上操作日志
+          导出时包含操作日志
         </label>
         <div className="mt-3 flex flex-wrap gap-2">
           <PrimaryButton onClick={() => exp.mutate()} disabled={exp.isPending}>
-            生成备份 JSON
+            导出项目数据备份
           </PrimaryButton>
           {exportJson ? (
             <>
@@ -88,9 +88,9 @@ export function DataModule() {
         className="mt-4 rounded-lg border p-4"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
       >
-        <h3 className="font-display text-lg font-bold">导入备份</h3>
+        <h3 className="font-display text-lg font-bold">从备份覆盖项目数据</h3>
         <p className="mt-1 text-sm" style={{ color: "var(--danger)" }}>
-          导入会按备份重建业务数据，请先导出一份现状备份。本机修改快照不随 JSON 恢复。操作日志不在清空之列：备份中的日志会按时间合并追加到既有日志。
+          备份会替换当前工作台的全部项目数据。备份中缺少的项目会被移除。请先导出当前数据。本机修改快照无法从 JSON 恢复。操作日志单独处理，备份日志会按时间合并到现有日志。
         </p>
         <div className="mt-3">
           <Field label="选择备份文件（.json）">
@@ -119,26 +119,26 @@ export function DataModule() {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {!confirmImport ? (
-            <PrimaryButton
+            <GhostButton danger
               disabled={!importJson.trim()}
               onClick={() => setConfirmImport(true)}
             >
-              导入…
-            </PrimaryButton>
+              从备份覆盖项目数据…
+            </GhostButton>
           ) : (
             <>
-              <span className="text-sm" style={{ color: "var(--danger)" }}>
-                确认覆盖当前全部数据？
+              <span role="alert" className="text-sm" style={{ color: "var(--danger)" }}>
+                确认用此备份覆盖当前所有项目的数据？
               </span>
-              <PrimaryButton disabled={imp.isPending} onClick={() => imp.mutate()}>
-                确认导入
-              </PrimaryButton>
+              <GhostButton danger disabled={imp.isPending} onClick={() => imp.mutate()}>
+                确认覆盖项目数据
+              </GhostButton>
               <GhostButton onClick={() => setConfirmImport(false)}>取消</GhostButton>
             </>
           )}
         </div>
         {msg ? (
-          <p className="mt-3 text-sm" style={{ color: "var(--accent)" }}>{msg}</p>
+          <p role={imp.isError ? "alert" : "status"} className="mt-3 text-sm" style={{ color: "var(--accent)" }}>{msg}</p>
         ) : null}
       </div>
     </div>

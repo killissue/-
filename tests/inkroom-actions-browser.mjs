@@ -76,7 +76,7 @@ try {
   }
   await button(/去视觉规划/).click();
   await page.waitForURL(url => url.searchParams.get("module") === "plan");
-  for (const [name, image] of [[/新增场景/, "add-scene"], ["生成执行单", "create-run"]]) {
+  for (const [name, image] of [[/新增场景/, "add-scene"], ["创建制作任务", "create-run"]]) {
     const item = button(name);
     await item.waitFor();
     assert.deepEqual(await style(item), reference, String(name));

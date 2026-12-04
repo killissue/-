@@ -1,0 +1,33 @@
+{
+  "slug": "forma-3d",
+  "name": "Forma · 参数化三维建模",
+  "description": "用 Forma-Pipe 建模，适合电影机关道具、带孔外壳、装配件与纸板轮廓挤出。可生成可编辑的参数脚本、三维网格和审阅图。",
+  "version": "0.4.4（WASM CLI）",
+  "repo_url": "https://github.com/wrong-nebula/forma",
+  "license": "GPL-3.0-or-later（forma-3d npm 包）",
+  "attribution": "wrong-nebula 与 Forma 项目贡献者",
+  "kind": "3d-modeling",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "Windows 直接运行 npm.cmd exec --yes --package=forma-3d@0.4.4 -- forma eval --strict --out model.glb --render preview.png --draw blueprint.svg model.forma。已有缓存时可在 exec 后加 --offline。先运行 --help 核对当前固定版本的参数。"
+    }
+  ],
+  "inputs": "UTF-8 的 .forma 参数脚本。写明单位、主要尺寸、挤出厚度、孔位和材质。",
+  "outputs": "GLB 网格、PNG 预览、带尺寸的 SVG 工程图。保留 .forma 原脚本用于调整和重做。",
+  "checks": [
+    "严格求值为 WT=ok 且 NM=0。含孔部件核对截面闭环、尺寸和朝向。",
+    "读取 GLB 网格、解码 PNG、解析 SVG。用于影片时在目标舞台里核对比例、轴向和锚点。"
+  ],
+  "triggers": [
+    "Forma",
+    "参数化建模",
+    "三维道具",
+    "外壳",
+    "纸板挤出",
+    "孔位",
+    "GLB"
+  ],
+  "status": "wired",
+  "notes": "本机用 0.4.4 的 WASM CLI 离线完成带倒角和通孔的板件试跑。验证记录 work/forma-smoke/verification.json。适用于几何建模和模型交付。角色绑定和动画合成使用相应的制作工具。"
+}

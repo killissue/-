@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
+import { normalizeProjectPalette, projectPalettePresets } from "../shared/project-palette";
 
 const root = resolve(import.meta.dir, "..");
 const makeDir = () => mkdtempSync(resolve(root, "work/project-palette-"));
@@ -15,6 +16,31 @@ const list = async (app: App, id: number) => (await app.call("listColorSchemes",
 const capabilities = async (app: App) => ((await app.call("listCapabilities")).data as { capabilities: { slug: string }[] }).capabilities;
 const pack = async (app: App, id: number) => JSON.parse(((await app.call("buildTaskPack", { project_id: id })).data as { json: string }).json).design;
 const frozen = (app: App, id: number) => (app.raw.query("SELECT task_pack_json FROM runs WHERE id = ?").get(id) as { task_pack_json: string }).task_pack_json;
+
+test("selecting a preset saves one project copy and does not change another project or a frozen task", async () => {
+  const app = await createApplication(root, makeDir(), false);
+  try {
+    for (const palette of Object.values(projectPalettePresets)) expect(normalizeProjectPalette(palette).order).toHaveLength(5);
+    const makeProject = async (name: string) => ((await app.call("createProject", { name, goal: "", script: "" })).data as { id: number }).id;
+    const project_id = await makeProject("选预置");
+    const other = await makeProject("保留未指定");
+    const run = ((await app.call("createRun", { project_id })).data as { id: number }).id;
+    const initial = frozen(app, run);
+    expect((await list(app, project_id)).schemes).toHaveLength(0);
+    const chosen = { project_id, preset_id: "deep-sea" };
+    const [first, retry] = await Promise.all([app.call("selectPalettePreset", chosen), app.call("selectPalettePreset", chosen)]);
+    expect(first.data).toEqual(retry.data);
+    expect((await list(app, project_id)).schemes).toHaveLength(1);
+    expect((await pack(app, project_id)).colorSchemes).toEqual([expect.objectContaining({ selected: true,
+      palette: normalizeProjectPalette(projectPalettePresets["deep-sea"]) })]);
+    expect((await list(app, other)).schemes).toHaveLength(0);
+    expect(frozen(app, run)).toBe(initial);
+    await app.call("selectPalettePreset", { project_id, preset_id: "warm-paper" });
+    expect((await list(app, project_id)).schemes).toHaveLength(2);
+    expect((await pack(app, project_id)).colorSchemes[0].palette.name).toBe("纸页暖棕");
+    await expect(app.call("selectPalettePreset", { project_id, preset_id: "unknown" })).rejects.toThrow("参数校验");
+  } finally { close(app); }
+});
 
 test("native palette import accepts one palette and user-defined roles; rejects invalid or absent colors", async () => {
   const app = await createApplication(root, makeDir(), false);

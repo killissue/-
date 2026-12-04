@@ -146,12 +146,12 @@ export function Recipe3dCard({
         </pre>
       ) : null}
 
-      {/* 执行记录：关联到本配方的时刻验证收据 */}
+      {/* 执行记录：关联到本配方的画面时刻验证记录 */}
       <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--border)" }}>
         <p className="text-sm font-semibold">执行记录</p>
         {receipts.length === 0 ? (
           <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
-            还没有关联到这条配方的执行记录。用下方「导入执行证据」把一次真实执行的产物回填进来，或在「执行与审片」模块登记收据时关联本配方。
+            还没有关联到这条配方的执行记录。用下方「导入执行证据」把一次真实执行的产物回填进来，或在「执行与审片」模块保存验证记录时关联本配方。
           </p>
         ) : (
           <ul className="mt-2 space-y-2">
@@ -229,7 +229,7 @@ export function Recipe3dCard({
               ) : null}
               {importOk ? (
                 <p className="mt-2 text-sm" style={{ color: "var(--ok)" }}>
-                  已导入：生成了一条关联本配方的时刻验证收据，见上方执行记录。
+                  已导入：生成了一条关联本配方的画面时刻验证记录，见上方执行记录。
                   {importDrift
                     ? "注意：传入的执行时哈希与配方当前哈希不一致，这条收据已带「漂移」标记。"
                     : ""}
@@ -324,7 +324,7 @@ export function Recipes3dSection({ projectId }: { projectId: number }) {
         节点的 parent / geometry / material 引用必须存在，不合格会被拒绝并逐条列出问题；
         顶层未知字段只警告不拦截。任务包只带配方的 id、三表计数与关联收据数（receiptCount），执行者按 id 取全文，
         经已接通的 67js MCP（scene_create → scene_look / scene_review → scene_render_submit）执行。
-        执行完成后把产物证据粘回配方卡的「导入执行证据」，会生成一条关联本配方的时刻验证收据，出现在卡下「执行记录」里。
+        执行完成后把产物证据粘回配方卡的「导入执行证据」，会生成一条关联本配方的画面时刻验证记录，出现在卡下「执行记录」里。
       </p>
 
       {err && editing === null ? (

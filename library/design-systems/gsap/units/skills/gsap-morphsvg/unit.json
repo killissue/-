@@ -1,0 +1,73 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/gsap-morphsvg",
+  "kind": "skill",
+  "name": "GSAP 形状形变（MorphSVG）",
+  "version": "3.15.0+gsap.20261203",
+  "description": "MorphSVGPlugin：任意 SVG 形状之间的平滑形变（自动处理点数不一致与形状转换）。原 Club GSAP 付费插件，Webflow 收购后随全库免费。适用于 SVG 资产；本工作台小人为 Canvas 闭合路径绘制，不直接适用，登记备用。",
+  "source": {
+    "origin": "GreenSock GSAP",
+    "url": "https://github.com/greensock/GSAP",
+    "license": "GreenSock standard no-charge license（免费，含商用；非 MIT 开源许可）",
+    "attribution": "GreenSock（Webflow 旗下）"
+  },
+  "tags": [
+    "动画",
+    "SVG",
+    "形变"
+  ],
+  "triggers": [
+    "形变",
+    "morph",
+    "形状变换",
+    "SVG变形",
+    "MorphSVG"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/gsap/units/skills/gsap-morphsvg/SKILL.md",
+    "requires": [
+      "skills/gsap-timeline-ease"
+    ]
+  },
+  "checks": [
+    "形变起止形状与目标 path 完全一致（抽帧比对）",
+    "形变中途无自交、无闪烁（抽 3 帧看）"
+  ],
+  "relations": {
+    "uses": [
+      "skills/gsap-timeline-ease"
+    ],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-03T07:54:49.955Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户提供的 GSAP 3.15.0 导入包，按原有技能单元登记。",
+      "evidence": [],
+      "version": "3.15.0+gsap.20261203"
+    }
+  ],
+  "body": {
+    "notes": "GSAP 3.15.0 官方 dist 文件内联于 assets/，零依赖；插件单元运行前需先加载核心（gsap-timeline-ease）。",
+    "origin_pack": "GSAP 3.15.0（cdn.jsdelivr.net/npm/gsap@3.15）",
+    "skill_files": [
+      "SKILL.md",
+      "assets/MorphSVGPlugin.min.js"
+    ],
+    "demo": {
+      "segment": "s3",
+      "note": "圆 → 星 → 定位针 → 变回圆，三段形变循环",
+      "archive_url": "/deliverables/capability-packs/gsap-3.15.0-import.zip",
+      "archive_member": "gsap-import-package/library/design-systems/gsap/demos.html"
+    }
+  }
+}

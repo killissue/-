@@ -1,0 +1,60 @@
+import { useQuery } from "@tanstack/react-query";
+import type { ReviewMailbox } from "../../../shared/review-mailbox";
+import "./review-mailbox.css";
+
+export function ReviewMailboxModule() {
+  const mailbox = useQuery({
+    queryKey: ["review-mailbox"],
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/review-mailbox", { signal });
+      const body = await response.json() as { ok: true; data: ReviewMailbox } | { ok: false; error: string };
+      if (!body.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error("批注信箱读取失败");
+      return body.data;
+    },
+  });
+  const projects = mailbox.data?.projects ?? [];
+  const total = projects.reduce((count, project) => count + project.items.length, 0);
+
+  return (
+    <div className="review-mailbox">
+      <header className="page-heading review-mailbox-heading">
+        <div>
+          <h1>批注信箱</h1>
+          {mailbox.data ? <p role="status">{projects.length} 个项目 · {total} 条待处理</p> : null}
+        </div>
+        <a className="app-button review-mailbox-link" href="/?module=runs">返回审片</a>
+      </header>
+      {mailbox.isPending ? <p role="status">正在读取批注…</p> : null}
+      {mailbox.error ? (
+        <p role="alert">读取信箱失败。<button type="button" className="app-button" onClick={() => void mailbox.refetch()}>重试</button></p>
+      ) : null}
+      {mailbox.data && !projects.length ? <p className="review-mailbox-empty">暂无待处理批注</p> : null}
+      {projects.map(project => (
+        <section className="review-mailbox-project" key={project.project_id}>
+          <h2>{project.name}</h2>
+          <ul className="review-mailbox-items" role="list">
+            {project.items.map(item => {
+              const video = item.source === "video";
+              const location = video
+                ? [item.run_title, item.media_time === null ? (item.address || (item.frame === null ? "" : "第 " + item.frame + " 帧")) : item.media_time.toFixed(2) + " 秒"].filter(Boolean).join(" · ")
+                : "「" + item.quote + "」" + (item.location.status === "orphaned" ? " · 原选段待定位" : "");
+              const linkLabel = video ? "打开审片批注" : "打开文稿";
+              return (
+                <li key={item.source + ":" + item.id} className="review-mailbox-item" data-source={item.source}>
+                  <div className="review-mailbox-copy">
+                    <p className="review-mailbox-meta"><strong>{video ? "审片" : "文案"}</strong><span>{location}</span></p>
+                    <p className="review-mailbox-body">{item.text || (video ? item.prompt : "") || "选段参考要求"}</p>
+                    {item.reply ? <p className="review-mailbox-reply"><strong>{item.reply.author}</strong> {item.reply.body}</p> : null}
+                  </div>
+                  <a className="app-button review-mailbox-link" href={item.href}
+                    aria-label={linkLabel + " · " + project.name + " · 批注 " + item.id}>{linkLabel}</a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

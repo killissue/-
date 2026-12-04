@@ -4,15 +4,21 @@
 
 ## 启动和使用
 
-双击 **启动导演台.cmd** 打开工作台。关闭网页后服务仍在运行，双击 **停止导演台.cmd** 可停止服务。浏览器也可以直接打开 [本地导演台](http://127.0.0.1:18735/)。
+服务运行时可直接打开 [本地导演台](http://127.0.0.1:18735/)。需要启动或停止服务时，在工程根目录用 PowerShell 运行相应脚本。
+
+| 操作 | 命令 |
+| --- | --- |
+| 启动服务并打开工作台 | `./Start-Director.ps1` |
+| 停止服务 | `./Stop-Director.ps1` |
 
 | 入口 | 用途 |
 | --- | --- |
 | [预览与标注](http://127.0.0.1:18735/?module=runs) | 播放当前批次，逐帧定位，在当前帧或画面位置写批注，查看回应和对照 |
+| [批注信箱](http://127.0.0.1:18735/?module=mailbox) | 查看各项目待处理的审片和文案批注，打开原批注或文稿 |
 | [AI 执行进度](http://127.0.0.1:18735/?module=overview) | 查看正在使用的软件、小目标、操作明细和双池结果 |
 | [创作项目](http://127.0.0.1:18735/?module=projects) | 管理目标、文案、历史版本和文字批注 |
 | [设计画布](http://127.0.0.1:18735/?module=design&designView=sketch) | 从新建项目、项目详情或工作台打开，画关键帧草图、关联参考帧或段落并提交预演 |
-| [我的收藏](http://127.0.0.1:18735/?module=capabilities&resource=design&collection=mine) | 搜索、播放和管理已收录的成片、静帧与画布图形组 |
+| [媒体与草图收藏](http://127.0.0.1:18735/?module=capabilities&resource=design&collection=mine) | 搜索、播放和管理已收录的成片、静帧与草图组合 |
 | [设置](http://127.0.0.1:18735/?module=settings) | 调整界面和播放偏好，管理数据、备份和日志 |
 
 视觉规划、评价与复盘、方案对比也可从审片的「工具与资料」打开。关闭工具窗会回到当前批次和播放帧。
@@ -60,13 +66,13 @@ node scripts/director.mjs resources --query "素材或工具"
 
 ### 依赖管理
 
-在工程根目录双击 **依赖管理.cmd** 检查所有依赖，也可在 PowerShell 中按范围检查或安装。
+在工程根目录用 PowerShell 运行 `./scripts/dependencies.ps1` 检查依赖，或指定范围。
 
 ```powershell
-.\依赖管理.cmd -Scope Core
-.\依赖管理.cmd -Install
-.\依赖管理.cmd -Install -Scope Voice
-.\依赖管理.cmd -Install -Scope All
+./scripts/dependencies.ps1 -Scope Core
+./scripts/dependencies.ps1 -Install
+./scripts/dependencies.ps1 -Install -Scope Voice
+./scripts/dependencies.ps1 -Install -Scope All
 ```
 
 `-Install` 默认只补齐主应用依赖。`-Scope Music` 同时处理共享媒体工具，`-Scope Experiments` 同时处理主应用和共享媒体工具。检查会列出各组的绝对路径、可见的系统工具以及路径或版本问题，并在选定范围存在缺项时返回退出码 1。
@@ -81,7 +87,7 @@ node scripts/director.mjs resources --query "素材或工具"
 
 npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
 
-默认音色是 Piper 小雅（`zh_CN-xiao_ya-medium`）。安装或更新后运行 `依赖管理.cmd -Install -Scope Voice`，用 Python 3.11 或更新版本安装固定版本的依赖和小雅模型。合成全程在本机完成，输出为 22,050 Hz 单声道 WAV。正文支持中文、数字和逐字母朗读的英文缩写。 [小雅模型卡](https://huggingface.co/rhasspy/piper-voices/blob/a60bfb1358818a92675b3a2d9d48fb8ea47035c1/zh/zh_CN/xiao_ya/medium/MODEL_CARD)（训练数据限非商业使用）
+默认音色是 Piper 小雅（`zh_CN-xiao_ya-medium`）。在 PowerShell 运行 `./scripts/dependencies.ps1 -Install -Scope Voice`，用 Python 3.11 或更新版本安装固定版本的依赖和小雅模型。合成全程在本机完成，输出为 22,050 Hz 单声道 WAV。正文支持中文、数字和逐字母朗读的英文缩写。 [小雅模型卡](https://huggingface.co/rhasspy/piper-voices/blob/a60bfb1358818a92675b3a2d9d48fb8ea47035c1/zh/zh_CN/xiao_ya/medium/MODEL_CARD)（训练数据限非商业使用）
 
 ```powershell
 node scripts/synthesize-voice.mjs work/narration.txt work/narration.wav
@@ -91,7 +97,7 @@ node scripts/synthesize-voice.mjs work/cues.json work/voices --batch --speed 1.0
 批量输入 `cues.json` 是片段名到文稿的对象，例如 `{"intro":"这是一段示例旁白。"}`。财经文案里的价格、日期和百分比可先写成念法，方便核对读音。
 
 ```powershell
-.\依赖管理.cmd -Install -Scope Core
+./scripts/dependencies.ps1 -Install -Scope Core
 npm.cmd run typecheck
 npm.cmd test
 npm.cmd run build

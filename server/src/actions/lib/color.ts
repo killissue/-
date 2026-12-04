@@ -1,9 +1,10 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 2 组，2026-11-22），逻辑未改。
-import { eq } from "drizzle-orm";
-import { type Ctx, z } from "../../../../runtime/actions";
+import { and, eq } from "drizzle-orm";
+import { type Ctx, type LocalDatabase, z } from "../../../../runtime/actions";
 import { normalizeProjectPalette, projectPaletteSchema } from "../../../../shared/project-palette";
 import * as schema from "../../schema";
 import { asRecord } from "./parse";
+import { recordPickerUse } from "./picker-stats";
 
 // 项目色板由命名角色和 #RRGGBB 色值组成，不依赖任何外部生成器。
 export const HEX_RRGGBB_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -83,6 +84,22 @@ export const colorSchemeOutSchema = z.object({
   palette: projectPaletteSchema.optional(),
   selected: z.boolean(),
 });
+
+export function selectPaletteRow(db: Pick<LocalDatabase<typeof schema>, "select" | "update" | "insert">, projectId: number, id: number | null) {
+  const table = schema.colorSchemes;
+  const inProject = eq(table.projectId, projectId);
+  const target = id === null ? undefined : and(inProject, eq(table.id, id));
+  if (target) {
+    const row = db.select({ selected: table.isSelected }).from(table).where(target).get();
+    if (!row) throw new Error("色板不存在或不属于该项目");
+    if (row.selected) return;
+  }
+  db.update(table).set({ isSelected: false }).where(and(inProject, eq(table.isSelected, true))).run();
+  if (target && id !== null) {
+    db.update(table).set({ isSelected: true }).where(target).run();
+    recordPickerUse(db, "palette", [id]);
+  }
+}
 
 // 导入一份配色方案（校验 + 落库）：input 为已解析的对象（{seed?, variant?, light?, dark?}）。
 // 校验不过抛中文错误并逐项点名（经各动作的 audited 入操作日志）；项目不存在同样拒绝。

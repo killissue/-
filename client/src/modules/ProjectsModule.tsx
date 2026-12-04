@@ -173,7 +173,7 @@ export function ProjectDetail({
             </div>
           ) : (
             <p className="text-sm" style={{ color: "var(--dim)" }}>
-              还没有执行单 — 去视觉规划点「生成执行单」。
+              还没有制作任务。可在视觉规划里点「创建制作任务」。
             </p>
           )}
         </div>

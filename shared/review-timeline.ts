@@ -7,6 +7,15 @@ export type Scene = {
 };
 export type Timeline = { fps: number; scenes: Scene[]; total: number; editable?: number };
 
+export const finalReviewBatchId = "final";
+
+type ReviewOutput = { label: string; ref: string };
+
+export function finalOnlyReviewOutputs(batches: readonly { outputs: readonly ReviewOutput[] }[], finalOutputs: readonly ReviewOutput[]) {
+  const references = new Set(batches.flatMap(batch => batch.outputs.map(output => output.ref)));
+  return finalOutputs.filter(output => !references.has(output.ref));
+}
+
 export function parseTimeline(json: string): Timeline {
   try {
     const value = JSON.parse(json) as {

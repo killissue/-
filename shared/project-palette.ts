@@ -30,6 +30,28 @@ export const projectPaletteSchema = z.object({
 
 export type ProjectPalette = z.infer<typeof projectPaletteSchema>;
 
+export const projectPalettePresets = {
+  "warm-paper": {
+    version: 1, name: "纸页暖棕",
+    colors: { background: "#F4EBDD", shade: "#D6BCA6", subject: "#6B4032", accent: "#A12F22", text: "#28221E" },
+  },
+  "deep-sea": {
+    version: 1, name: "深海青光",
+    colors: { background: "#101B2E", shade: "#354D70", subject: "#B9DEE9", accent: "#54D7C2", text: "#F2F8FA" },
+  },
+  "moss-ochre": {
+    version: 1, name: "苔原赭绿",
+    colors: { background: "#E8EBDD", shade: "#A4AD82", subject: "#484F35", accent: "#B14F30", text: "#252B20" },
+  },
+  "violet-amber": {
+    version: 1, name: "紫夜琥珀",
+    colors: { background: "#241536", shade: "#68487F", subject: "#DEC9F2", accent: "#F3AC42", text: "#F9F2FF" },
+  },
+} as const satisfies Record<string, ProjectPalette>;
+export type ProjectPalettePresetId = keyof typeof projectPalettePresets;
+export const projectPalettePresetIds = Object.keys(projectPalettePresets) as ProjectPalettePresetId[];
+export const projectPalettePresetIdSchema = z.enum(projectPalettePresetIds);
+
 export function normalizeProjectPalette(input: unknown): ProjectPalette {
   const result = projectPaletteSchema.safeParse(input);
   if (!result.success) {

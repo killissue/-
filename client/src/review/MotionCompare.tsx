@@ -78,7 +78,7 @@ export function MotionCompare({projectId,runId,...target}: {projectId:number;run
     {open?<div className="motion-compare">
       {view.isError?<p role="alert">{view.error.message}</p>
         : view.isPending?<p role="status">正在读取设计段落…</p>
-          : !active?<p>在「我的收藏」拆解一段视频，再把它挂到此项目的设计段落。</p>
+          : !active?<p>在「媒体与草图收藏」拆解一段视频，再把它挂到此项目的设计段落。</p>
             : <>
               <div className="motion-field"><label htmlFor={segmentId}>设计段落</label><select id={segmentId} value={active.id} onChange={event=>setChosen(event.target.value)}>
                 {options.map(option=><option key={option.id} value={option.id}>{option.title}</option>)}

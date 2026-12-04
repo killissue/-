@@ -41,7 +41,7 @@ test("初稿情绪 Skill 在旧数据上登记一次，只在选用后加载仓�
     expect(await lookup()).toEqual([]);
     expect(await resolveTextAssistSkills([slug], [], oldSkillRoot, root)).toBeNull();
   } finally {
+    // The development runner removes this fixture after Bun exits and releases Windows file handles.
     close();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
   }
 });

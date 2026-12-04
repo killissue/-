@@ -4,7 +4,8 @@
 
 ## 接手
 
-- `node scripts/director.mjs index` 找项目或执行单；续做、换工程、压缩上下文后先读 `context --run <编号>`（`--scene`、`--full` 按需）。有新批注先读 `inbox --run <编号>`。接手后核对真实进程、文件和依赖，详见 [接手说明](docs/context-handoff.md)。
+- `node scripts/director.mjs index` 找项目或执行单。续做、换工程或压缩上下文后，先读 `context --run <编号>`（`--scene`、`--full` 按需）。接手后核对真实进程、文件和依赖，详见 [接手说明](docs/context-handoff.md)。
+- 用户说“看信箱”或“有新批注”时，运行 `node scripts/director.mjs inbox --projects`，只读工作台汇总的各项目待处理批注。按信箱给出的项目、批注编号和要求版本定位原文。根据用户指定的要求开展修改，处理状态由工作台记录。
 - 规划、选工具、排错前用 `lessons --query` 查经验，采用时在小目标写经验编号和理由，见 [经验检索](docs/经验资源库检索.md)。设计资料用 `resources --query`，见 [资料库](library/00-资料包说明.md)。
 - 收藏、动作参考、音乐节拍、特效调参的读法见详解「素材与参考」。
 
@@ -39,12 +40,15 @@
 
 ## 设计系统与单元
 
+- 每次为作品生成的新资源随交付登记到设计资料库。按可独立调用的用途收录原件、预览、来源版本及调用说明。新项目先按剧情或设计要求决定所需资源，合适的资料可从库中调用，有缺口时可新建并回收入库。
 - 上游设计系统只读，要改用 `forkDesignSystem` 派生。调试成果用 `proposeCapability` 提建议，由用户决定入库；直接吸纳用 `intakeUnit`，必须写明许可和来源。新单元一律未验证。
 - 升为已验证要附用户已验收的批次（`setUnitStatus`，证据可从 `getDesignUnitUsage` 找）；改单元用 `updateUnit` 并提高版本，回退用 `rollbackUnit` 需用户同意。
+- 在复盘、复测或明显改进后，AI 可用 `promoteReusableUnit` 升格已验收且生产就绪的单元。写清新增能力、效率、质量或交互体验提升。
 
 ## 审片、草图与文案
 
-- 交付可解码的 MP4 / WebM，核对时长、帧率和帧数，每次交付用新文件和新批次。回应批注时带当前要求版本；结单后的新修改另开执行单。
+- 按批注改视频前，用 `getRunFocus` 锁定该批注绑定的执行单、批次和原视频。结单后从这份原片另开修订单，记录要求版本和对照时刻，保持原片可复核。
+- 成片批次登记通过解码检查的 MP4 / WebM。关键帧快照放在规划或验证记录中。用户明确要求交付静帧时，再登记相应图片。
 - 草图任务用 `getSketchRenderRequest` 读冻结草图，遵守每帧标注和保留项。文案用 `saveVersion` / `restoreVersion` 并带 `expected_version_id`。细则见详解「审片、草图与文案」。
 
 ## 界面与偏好
@@ -54,6 +58,6 @@
 
 ## 运行与验证
 
-- 维护前 `node scripts/director.mjs backup`；改应用后跑 `npm run typecheck`、`npm test`、`npm run build` 和界面冒烟 `node tests/ui-smoke.mjs`，写操作用 `work/` 下的隔离数据库验收。用户本机用 `开发验证.cmd` 验证并提交。
-- 已发布的迁移不再修改，新增迁移要登记到 `tests/fixtures/migration-hashes.json`。新表要进全量备份时，在 `server/src/actions/lib/backup-tables.ts` 登记一处即可。接口有意变化时把动作名写进 `tests/fixtures/action-contract-additions.json`，经用户同意后运行 `更新接口快照.cmd`。
+- 维护前 `node scripts/director.mjs backup`；改应用后跑 `npm run typecheck`、`npm test`、`npm run build` 和界面冒烟 `node tests/ui-smoke.mjs`，写操作用 `work/` 下的隔离数据库验收。用户本机可在 PowerShell 运行 [开发验证脚本](scripts/dev-step.ps1) 验证、提交并推送。
+- 已发布的迁移不再修改，新增迁移要登记到 `tests/fixtures/migration-hashes.json`。新表要进全量备份时，在 `server/src/actions/lib/backup-tables.ts` 登记一处即可。接口有意变化时把动作名写进 `tests/fixtures/action-contract-additions.json`，经用户同意后在 PowerShell 运行 [接口快照更新脚本](scripts/refresh-contract.ps1)。
 - 不替用户安装软件，缺什么先问。本文件和详解里提到的动作、脚本、文件由 `tests/agents-docs.test.ts` 核对必须真实存在。

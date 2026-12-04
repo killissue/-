@@ -12,13 +12,13 @@
 }
 .sketch-icon-button svg { pointer-events:none; }
 .sketch-icon-button[draggable=true] { cursor:grab; }
-.sketch-icon-button[aria-pressed=true],.sketch-icon-button[aria-expanded=true] {
-  color:var(--accent); border-color:var(--accent);
+.sketch-icon-button[aria-expanded=true] {
+  color:var(--text); border-color:var(--button-selected-edge); background:var(--button-selected-fill);
 }
 .sketch .sketch-more { position:relative; }
 .sketch-more summary { list-style:none; }
 .sketch-more summary::-webkit-details-marker { display:none; }
-.sketch-more[open] summary { color:var(--accent); border-color:var(--accent); }
+.sketch-more[open] summary { color:var(--text); border-color:var(--button-selected-edge); background:var(--button-selected-fill); }
 .sketch-more-panel {
   position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 5px); z-index:5;
   display:grid; gap:4px; min-inline-size:9rem; padding:5px;

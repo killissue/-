@@ -3,8 +3,9 @@ import { asc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import * as schema from "../schema";
 import { favoriteFirst } from "../../../shared/library-ranking.mjs";
+import { isBuiltInUnitKind } from "../../../shared/skill-kind";
 import { readLibraryFavorites } from "./library-favorites";
-import { audited, diffSummary } from "./lib/audit";
+import { audited, BusinessError, diffSummary } from "./lib/audit";
 import { capabilityInput, capabilityOut, capOut } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
 
@@ -54,6 +55,10 @@ export const capabilityActions = {
           targetLabel: args.name,
         },
         async () => {
+          const kind = args.kind.trim().toLowerCase();
+          if (isBuiltInUnitKind(kind)) {
+            throw new BusinessError("内置 Skill 和资源请通过设计单元升格。");
+          }
           const db = ctx.db<typeof schema>();
           const values = {
             slug: args.slug,
@@ -78,6 +83,9 @@ export const capabilityActions = {
               .from(schema.capabilities)
               .where(eq(schema.capabilities.id, args.id))
               .limit(1);
+            if (old && isBuiltInUnitKind(old.kind)) {
+              throw new BusinessError("内置登记由原设计单元维护。");
+            }
             await db
               .update(schema.capabilities)
               .set({ ...values, updatedAt: new Date() })

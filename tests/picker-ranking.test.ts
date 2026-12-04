@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync } from "node:fs";
+import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -9,8 +10,37 @@ async function fresh() {
   const dir = mkdtempSync(resolve(root, "work/picker-ranking-"));
   const app = await createApplication(root, dir, false);
   return { call: async <T = any>(name: string, args: Record<string, unknown> = {}) => (await app.call(name, args)).data as T,
-    close: () => { app.reader.raw.close(); app.raw.close(); rmSync(dir, { recursive: true, force: true }); } };
+    close: async () => { app.reader.raw.close(); app.raw.close(); await removeTestDirectory(dir); } };
 }
+test("scene guide changes validate ownership, preserve other guides, and count only new attachments", async () => {
+  const app = await fresh();
+  try {
+    const { id: project_id } = await app.call("createProject", { name: "挂载测试", goal: "", script: "" });
+    const { id: foreign } = await app.call("createProject", { name: "其它项目", goal: "", script: "" });
+    const [first, second] = (await app.call("listGuides", { query: "" })).guides as { id: string }[];
+    if (!first || !second) throw new Error("missing guide fixtures");
+    const { id: scene_id } = await app.call("upsertScene", { project_id, title: "保留的标题", slug: "intro", intent: "已保存的构图",
+      dur_frames: 60, style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] });
+    const attach = (guide_id: string, project = project_id) => app.call("attachSceneGuide", { scene_id, project_id: project, guide_id });
+    await expect(attach(first.id, foreign)).rejects.toThrow("不属于当前项目");
+    await expect(attach("absent/guide")).rejects.toThrow("不在目录");
+    await Promise.all([attach(first.id), attach(second.id), attach(first.id)]);
+    const [scene] = (await app.call("listScenes", { project_id })).scenes;
+    expect(scene.intent).toBe("已保存的构图");
+    expect(scene.guides.map((guide: { id: string }) => guide.id).sort()).toEqual([first.id, second.id].sort());
+    const stats = (await app.call("getLibraryFavorites")).picker_stats.guide;
+    expect(stats[first.id].uses).toBe(1);
+    expect(stats[second.id].uses).toBe(1);
+    const detach = (project = project_id) => app.call("detachSceneGuide", { scene_id, project_id: project, guide_id: first.id });
+    await expect(detach(foreign)).rejects.toThrow("不属于当前项目");
+    await Promise.all([detach(), detach()]);
+    const [updated] = (await app.call("listScenes", { project_id })).scenes;
+    expect(updated.intent).toBe(scene.intent);
+    expect(updated.guides.map((guide: { id: string }) => guide.id)).toEqual([second.id]);
+    expect((await app.call("getLibraryFavorites")).picker_stats.guide).toEqual(stats);
+  } finally { await app.close(); }
+});
+
 test("guide ranking preserves filtering; saved scene and text uses count exactly once; backups retain stars and counts", async () => {
   const a = await fresh(), b = await fresh();
   try {
@@ -59,7 +89,7 @@ test("guide ranking preserves filtering; saved scene and text uses count exactly
     const { json } = await a.call("exportAll", { include_logs: false });
     await b.call("importAll", { json });
     expect((await b.call("getLibraryFavorites")).picker_stats.guide).toEqual(await stats());
-  } finally { a.close(); b.close(); }
+  } finally { await Promise.all([a.close(), b.close()]); }
 });
 
 test("palette selection counts only changes and keeps favorites scoped to the project", async () => {
@@ -92,5 +122,5 @@ test("palette selection counts only changes and keeps favorites scoped to the pr
     expect(Object.hasOwn(await stats(), z)).toBe(false);
     await a.call("deleteProject", { id: p });
     expect(await stats()).toEqual({});
-  } finally { a.close(); copy.close(); }
+  } finally { await Promise.all([a.close(), copy.close()]); }
 });

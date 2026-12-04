@@ -5,6 +5,7 @@ import { createApplication } from "../runtime/application";
 import { normalizeScript, type ParagraphMark, type TextNote } from "../shared/text-review";
 import { scriptParagraphs } from "../shared/script-paragraphs";
 import { diffScriptParagraphs } from "../shared/script-paragraph-changes";
+import { diffServerScriptParagraphs } from "../server/src/script-paragraph-diff";
 import type { DesignOperation, DesignView } from "../shared/design-space";
 
 test("paragraph marks follow saved versions and exact design adoption", async () => {
@@ -56,6 +57,24 @@ test("equally plausible rewrites stay unpaired in either reading order", () => {
     const current = scriptParagraphs(endings.map(ending => lead + ending).join("\n\n"));
     expect(diffScriptParagraphs(previous, current).map(({ change, source }) => [change, source])).toEqual([["+", null], ["+", null]]);
   }
+});
+
+test("Rust paragraph matching preserves rewrites, ambiguities and source ranges in a long script", () => {
+  const story = Array.from({ length: 84 }, (_, index) => {
+    const first = 0x4e00 + index * 40;
+    return String.fromCodePoint(...Array.from({ length: 32 }, (_, offset) => first + offset)) + "🎬";
+  });
+  const ambiguous = "镜头先对准玻璃杯里的透明冰块，然后沿着杯沿缓慢向前移动";
+  const duplicate = "重复出现的标题。";
+  const previous = scriptParagraphs([...story, ambiguous + "。", duplicate, duplicate, "保留原文。", "甲"].join("\n\n"));
+  const rewrites = story.map(text => text + "再补一行。").reverse();
+  const current = scriptParagraphs(["保留原文。", ...rewrites, ambiguous + "到窗边。", ambiguous + "到桌边。",
+    duplicate, "新增旁白。", "乙"].join("\n\n"));
+  const actual = diffServerScriptParagraphs(previous, current);
+  expect(actual).toEqual(diffScriptParagraphs(previous, current));
+  expect(actual.map(({ change }) => change)).toEqual([null, ...story.map(() => "~" as const), "+", "+", null, "+", "+"]);
+  const { start, end } = previous[story.length - 1]!;
+  expect(actual[1]?.source).toEqual({ start, end });
 });
 
 test("text ranges follow immutable project versions, preserve ambiguous citations and survive backup", async () => {

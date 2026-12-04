@@ -1,11 +1,12 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 2 组，2026-11-22），逻辑未改。
 import { and, asc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { normalizeProjectPalette, projectPalettePresetIdSchema, projectPalettePresets } from "../../../shared/project-palette";
 import * as schema from "../schema";
 import { audited } from "./lib/audit";
-import { colorSchemeImportRequest, colorSchemeOut, colorSchemeOutSchema, insertColorScheme, resolveColorSchemeInput } from "./lib/color";
+import { colorSchemeImportRequest, colorSchemeOut, colorSchemeOutSchema, insertColorScheme, resolveColorSchemeInput, selectPaletteRow } from "./lib/color";
 import { recipeContentHash, recipeDiffSummary, recipeTableDiff } from "./lib/hash";
-import { deletePaletteStats, rankPickerItems, readPickerStats, recordPickerUse } from "./lib/picker-stats";
+import { deletePaletteStats, rankPickerItems, readPickerStats } from "./lib/picker-stats";
 import { okResponse } from "./lib/parse";
 import { parseRecipeJson, recipe3dCountsSchema, recipe3dOut, recipe3dOutSchema, validateRecipe3d } from "./lib/recipe3d";
 
@@ -259,26 +260,11 @@ export const recipeActions = {
     response: okResponse,
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      const table = schema.colorSchemes;
       return audited(ctx, { module: "colorscheme", action: "选取项目色板", targetType: "project", targetId: args.project_id }, async () => {
         const [project] = await db.select({ id: schema.projects.id }).from(schema.projects)
           .where(eq(schema.projects.id, args.project_id)).limit(1);
         if (!project) throw new Error("项目不存在");
-        const inProject = eq(table.projectId, args.project_id);
-        const id = args.id;
-        const target = id === null ? undefined : and(inProject, eq(table.id, id));
-        db.transaction(tx => {
-          if (target) {
-            const row = tx.select({ selected: table.isSelected }).from(table).where(target).get();
-            if (!row) throw new Error("色板不存在或不属于该项目");
-            if (row.selected) return;
-          }
-          tx.update(table).set({ isSelected: false }).where(and(inProject, eq(table.isSelected, true))).run();
-          if (target && id !== null) {
-            tx.update(table).set({ isSelected: true }).where(target).run();
-            recordPickerUse(tx, "palette", [id]);
-          }
-        });
+        db.transaction(tx => selectPaletteRow(tx, args.project_id, args.id));
         ctx.invalidateQueries();
         return { ok: true as const };
       }, () => ({ detail: args.id === null ? "已取消指定" : `项目色板 #${args.id}` }));
@@ -314,6 +300,38 @@ export const recipeActions = {
         },
         () => ({ targetLabel: label }),
       );
+    },
+  }),
+} satisfies ActionsModule;
+
+export const palettePresetActions = {
+  selectPalettePreset: defineAction({
+    description: "在当前项目保存并指定一套内置色板。相同预置色板在一个事务内复用现有项目记录，重复确认同一套不会重复保存或增加切换次数。",
+    request: z.object({ project_id: z.number().int().positive(), preset_id: projectPalettePresetIdSchema }),
+    response: z.object({ id: z.number().int().positive() }),
+    async handler(ctx, args) {
+      const palette = normalizeProjectPalette(projectPalettePresets[args.preset_id]);
+      return audited(ctx, { module: "colorscheme", action: "选取预置色板", targetType: "project", targetId: args.project_id, targetLabel: palette.name }, async () => {
+        const db = ctx.db<typeof schema>();
+        const { projects, colorSchemes } = schema;
+        const paletteJson = JSON.stringify(palette);
+        const id = db.transaction(tx => {
+          if (!tx.select({ id: projects.id }).from(projects).where(eq(projects.id, args.project_id)).get()) {
+            throw new Error("项目不存在");
+          }
+          const existing = tx.select({ id: colorSchemes.id }).from(colorSchemes)
+            .where(and(eq(colorSchemes.projectId, args.project_id), eq(colorSchemes.paletteJson, paletteJson)))
+            .orderBy(asc(colorSchemes.id)).get();
+          const selected = existing?.id ?? tx.insert(colorSchemes).values({
+            projectId: args.project_id, seed: palette.colors.background!, variant: "", paletteJson,
+          }).returning({ id: colorSchemes.id }).get()?.id;
+          if (!selected) throw new Error("预置色板无法保存");
+          selectPaletteRow(tx, args.project_id, selected);
+          return selected;
+        });
+        ctx.invalidateQueries();
+        return { id };
+      }, result => ({ detail: `${palette.name} · 项目色板 #${result.id}` }));
     },
   }),
 } satisfies ActionsModule;
