@@ -2,7 +2,7 @@
   "slug": "forma-3d",
   "name": "Forma · 参数化三维建模",
   "description": "用 Forma-Pipe 建模，适合电影机关道具、带孔外壳、装配件与纸板轮廓挤出。可生成可编辑的参数脚本、三维网格和审阅图。",
-  "version": "0.4.4（WASM CLI）",
+  "version": "0.4.5（WASM CLI）",
   "repo_url": "https://github.com/wrong-nebula/forma",
   "license": "GPL-3.0-or-later（forma-3d npm 包）",
   "attribution": "wrong-nebula 与 Forma 项目贡献者",
@@ -10,11 +10,11 @@
   "interfaces": [
     {
       "face": "cli",
-      "note": "Windows 直接运行 npm.cmd exec --yes --package=forma-3d@0.4.4 -- forma eval --strict --out model.glb --render preview.png --draw blueprint.svg model.forma。已有缓存时可在 exec 后加 --offline。先运行 --help 核对当前固定版本的参数。"
+      "note": "在导演台根目录运行 npm.cmd --cache work/tools/forma/npm-cache exec --yes --ignore-scripts --package=forma-3d@0.4.5 -- forma eval --strict --out model.glb --render preview.png --draw blueprint.svg model.forma。首次缓存后，可在 exec 后加 --offline。多部件装配在 eval 后加 --scene，保留独立部件。将 eval 及后续参数改为 --help 可查看当前 CLI 的参数。"
     }
   ],
   "inputs": "UTF-8 的 .forma 参数脚本。写明单位、主要尺寸、挤出厚度、孔位和材质。",
-  "outputs": "GLB 网格、PNG 预览、带尺寸的 SVG 工程图。保留 .forma 原脚本用于调整和重做。",
+  "outputs": "GLB 网格、PNG 预览、带尺寸的 SVG 工程图。GLB 支持多部件装配，以及半透明、透射和自发光材质。保留 .forma 原脚本用于调整和重做。",
   "checks": [
     "严格求值为 WT=ok 且 NM=0。含孔部件核对截面闭环、尺寸和朝向。",
     "读取 GLB 网格、解码 PNG、解析 SVG。用于影片时在目标舞台里核对比例、轴向和锚点。"
@@ -29,5 +29,5 @@
     "GLB"
   ],
   "status": "wired",
-  "notes": "本机用 0.4.4 的 WASM CLI 离线完成带倒角和通孔的板件试跑。验证记录 work/forma-smoke/verification.json。适用于几何建模和模型交付。角色绑定和动画合成使用相应的制作工具。"
+  "notes": "发布标签 v0.4.5 与 npm 包对应上游提交 afa9ca56b33616542f741b6ebda256ad27cc92d1。本机离线复测带倒角和通孔的板件，并核对双部件 GLB 的半透明、折射率与自发光字段。适用于几何建模和模型交付。角色绑定和动画合成使用相应的制作工具。"
 }
