@@ -41,6 +41,12 @@ const {version:remotionVersion}=JSON.parse(readFileSync(resolve(fixture,"node_mo
 const pixiManifest=resolve(root,"node_modules/pixi.js/package.json");
 assert(existsSync(pixiManifest),"缺少 PixiJS，请在 PowerShell 运行 ./scripts/dependencies.ps1 -Install -Scope Core");
 const {version:pixiVersion}=JSON.parse(readFileSync(pixiManifest,"utf8"));
+const availableMotion=JSON.parse(readFileSync(resolve(root,"shared/basic-element-motion-default.json"),"utf8"));
+const basicMotion=JSON.parse(run.task_pack_json).basic_element_motion??availableMotion;
+assert.equal(basicMotion.engine,availableMotion.engine,"冻结草图的基础动效引擎不可用");
+assert.equal(basicMotion.version,availableMotion.version,"冻结草图的 GSAP 版本不可用");
+assert.equal(basicMotion.asset_sha256,createHash("sha256").update(readFileSync(resolve(root,availableMotion.asset))).digest("hex"),
+  "冻结草图的 GSAP 文件已变化");
 const {browser:browserExecutable}=JSON.parse(readFileSync(resolve(root,"integrations/67js/config.json"),"utf8"));
 const {ffmpeg,ffprobe}=JSON.parse(readFileSync(resolve(root,"integrations/67js/verified.json"),"utf8"));
 const tag=`sketch-run-${run_id}-${crypto.randomUUID().slice(0,8)}`;
@@ -62,7 +68,7 @@ import React, {useState} from "react";
 import {AbsoluteFill,Composition,registerRoot,useCurrentFrame,useDelayRender} from "remotion";
 import {PixiSketchPicture} from ${pathForImport("client/src/PixiSketchPicture.tsx")};
 import {sketchPoseSources} from ${pathForImport("client/src/pixi-sketch.ts")};
-import {sketchFrameAt} from ${pathForImport("shared/sketch-playback.ts")};
+import {sketchFrameAt} from ${pathForImport("client/src/gsap-sketch.ts")};
 import data from "./input.json";
 const poses=sketchPoseSources(data.doc,data.poses);
 function Frame() {
@@ -76,7 +82,7 @@ registerRoot(()=><Composition id="Sketch" component={Frame} width={${width}} hei
 `);
 if(run.status==="pending") await call("claimRun",{id:run_id,claimed_by:"Codex"});
 if(run.status==="pending"||run.status==="claimed") await call("startRun",{id:run_id});
-const tool="PixiJS / Remotion / Edge / FFmpeg";
+const tool="GSAP / PixiJS / Remotion / Edge / FFmpeg";
 const progress=(status,note,evidence) => call("updateRunStep",{run_id,key,status,tool,note,...(evidence?{evidence}:{})});
 await progress("running","按冻结的草图制作可播放预演。");
 
@@ -127,7 +133,8 @@ try {
     assert.deepEqual([probe.width,probe.height,probe.r_frame_rate,Number(probe.nb_read_frames)],[width,height,`${input.sketch.fps}/1`,renderFrames]);
     writeFileSync(resolve(delivery,"render.json"),JSON.stringify({run_id,key,sketch_id:input.sketch_id,design_revision:input.design_revision,anchor:input.anchor,
       editable_frames:input.sketch.frames, rendered_frames:renderFrames,
-      engine:{name:"PixiJS",version:pixiVersion},remotion_version:remotionVersion,probe},null,2),{flag:"wx"});
+      engine:{name:"PixiJS",version:pixiVersion},motion_engine:{name:basicMotion.engine,version:basicMotion.version},
+      remotion_version:remotionVersion,probe},null,2),{flag:"wx"});
     return {probe,artifact:await mediaArtifact("render.json",[media[0].id])};
   }, result=>({evidence:proof,artifacts:[result.artifact]}));
   const {batch_id}=await call("addRunBatch",{run_id,note:`「${input.title}」草图预演 · 修订 ${input.design_revision} · ${input.keyframe_count} 张关键帧。`,

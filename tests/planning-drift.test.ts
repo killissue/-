@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
+import defaultMotion from "../shared/basic-element-motion-default.json";
+import { packFingerprint } from "../server/src/actions/lib/hash";
 
 const root = resolve(import.meta.dir, "..");
 test("plan drift notices script, goal, timing, style and recipe content changes while excluding execution receipts", async () => {
@@ -16,6 +18,12 @@ test("plan drift notices script, goal, timing, style and recipe content changes 
     const drift = async (id: number) => ((await app.call("listRuns", { run_id: id })).data as { runs: { drift: string }[] }).runs[0]!.drift;
     let runId = await snapshot();
     expect(await drift(runId)).toBe("same");
+    const { runs: [firstRun] } = (await app.call("listRuns", { run_id: runId })).data as { runs: [{ task_pack_json: string }] };
+    const pack = JSON.parse(firstRun.task_pack_json);
+    const { basic_element_motion: motion, ...oldPack } = pack;
+    expect(motion).toEqual(defaultMotion);
+    expect(pack.designStack).toBeUndefined();
+    expect(packFingerprint(oldPack)).toBe(packFingerprint(pack));
     await app.call("addReceipt", { project_id: project.id, moment: "intro.grab", executed_by: "tool", note: "真实执行结果", verified: "passed", recipe_id: recipe.id });
     expect(await drift(runId)).toBe("same");
     await app.call("updateProject", { id: project.id, name: "语义漂移", goal: "新目标" });

@@ -94,6 +94,9 @@ node scripts/register-capabilities.mjs director-revision-check
 
 ### 审片时间轴音频视图
 
+- 有新增或调过声音的影片，默认随成片交付音效表、可独听的音效和分轨 WAV。原合成器继续负责声音本身，音效表记录动作对齐帧、放置帧、增益、声像和音源。配乐、对白、环境声和音效按实际素材分轨。来自历史成片的已混合音频保留为原片混音轨。
+- 使用 `python scripts/prepare-audio-delivery.py work/声音规格.json` 生成交付目录。规格填写 `output`（新目录，如 `deliverables/story-audio`）、`fps`、`frames`，以及 `tracks: [{id,label,kind,clips:[{id,label,file,start_frame,sync_frame?,gain_db?,pan?}]}]`。`file` 相对于规格文件，起点与对齐点均为项目帧。需要重新混音时，在新目录用原规格改对应音效。实现采用 [ReelCue 的音效表与分轨做法](https://github.com/bmz404/ReelCue/blob/690ad3198c6c2a059c3dfa45849b7e01e70b8198/references/tools.md)，使用已有 Python、NumPy 和本机 FFmpeg。
+- 普通制作批次把该目录的 `full.wav` 装入 `cut.mp4`，将 `audio-package.json` 中的 `audio_timeline` 和输出清单随校验交付传入。若依据已发布的原片另存声音版本，在规格中指定 `source:{run_id,batch_id,ref}`，`output` 使用 `deliverables/review-edit-<UUID>`，生成后用同一命令加 `--publish-only`。工作台核对原片哈希、完整画面流、精确音频长度及试听附件，直接复用原视频流并登记新审片版本。
 - 审片「时间轴」可在「画面 / 音频」间切换，播放头、缩放和当前批次不变。音频视图是已交付音轨的查看与试听，不会改文案、画面或原音频。片段按项目帧范围摆放，同轨重叠片段自动分层；同一时刻的环境、动作等可同时可见。
 - 生产者通过 `addRunBatch` / 校验交付规格中的 `batch.audio_timeline` 登记随成片交付的分轨。格式为 `{version:1,asset_ref,fps,media_start_frame,media_frames,tracks:[{id,label,kind,clips:[{id,label,start_frame,end_frame,preview_ref?,peaks?}]}]}`。结束帧不包含；`preview_ref` 是该批交付的对应音效试听文件，`peaks` 是可选的 0–1 波形峰值序列。不要把计划中的 cue 假报成已交付分轨。
 - 没登记分轨的旧片只显示「成片混音 · 无分轨」；没有音轨的旧片明确显示无音轨。既有声画实测点可在音频视图定位试听，不与音效片段混为一类。AI 自动排布和重新混音不由这个只读视图触发。

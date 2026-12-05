@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { UNIT_SCHEMA, unitManifestSchema, type CatalogSource, type UnitManifest } from "../../shared/design-unit";
 import { GUIDES, guideScope } from "./guides";
+import { designAssetComponent } from "../../shared/scene-resources";
 
 export interface CatalogUnit {
   manifest: UnitManifest;
@@ -32,6 +33,8 @@ interface CatalogEntry {
   duration?: number;
   width?: number;
   height?: number;
+  components?: unknown[];
+  complete_workflow?: boolean;
 }
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -100,7 +103,14 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
         name: clip(entry.title, 120), version: "0.0.0+local", description: clip(entry.summary, 2000),
         source: { origin: "user", url: "", license: "", attribution: clip(entry.author ?? "用户提供", 500) },
         tags: tagsOf(entry.keywords ?? []), status: "candidate",
-        body: { catalog: "design-assets", entry_id: entry.id, resource_kind: entry.kind, ...pick(entry, ["guide", "archive", "poster", "sha256"]) },
+        body: { catalog: "design-assets", entry_id: entry.id, resource_kind: entry.kind,
+          catalog_source: entry.source,
+          ...(entry.complete_workflow === true && { complete_workflow: true }),
+          components: (Array.isArray(entry.components) ? entry.components : []).flatMap(component => {
+            const parsed = designAssetComponent.safeParse(component);
+            return parsed.success ? [parsed.data] : [];
+          }),
+          ...pick(entry, ["guide", "archive", "poster", "sha256", "archiveSha256"]) },
       }, sha256(stable(entry)), localRef(entry.archive ?? entry.guide ?? entry.source));
     }
   }

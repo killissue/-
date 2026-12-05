@@ -22,6 +22,7 @@ import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run"
 import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
 import { readReviewMailbox } from "../server/src/review-mailbox";
 import { readRevisionOrigin } from "../server/src/revision-origin";
+import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
 
@@ -29,6 +30,12 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
 const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"));
+const editContext = {
+  data: dirname(app.databasePath),
+  deliverables: resolve(root, process.env["DIRECTOR_DELIVERABLES_DIR"] || "deliverables"),
+  viz3d: resolve(root, "library/试跑证据"),
+  call: async (name: string, args: unknown) => (await app.call(name, args)).data,
+};
 const studioRenderer = new StudioRenderer(root, dirname(app.databasePath));
 const eventClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 const encoder = new TextEncoder();
@@ -88,7 +95,15 @@ const server = Bun.serve({
           if(!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地音频文件"},415);
           return json({ok:true,data:await analyzeMusicUpload(root,dirname(app.databasePath),request)});
         }
+        if (url.pathname === "/api/review-video-upload") {
+          if (request.headers.get("content-type") !== "application/octet-stream") return json({ ok: false, error: "请选择视频素材" }, 415);
+          return json({ ok: true, data: await uploadReviewVideo(request, url, editContext) });
+        }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/api/review-video-edit") {
+          server.timeout(request, 0);
+          return json({ ok: true, data: await renderReviewEdit(await request.json(), editContext) });
+        }
         if (url.pathname === "/api/project-voice" || url.pathname === "/api/prepare-video-revision" || url.pathname === "/api/publish-verified-video") {
           server.timeout(request, 300);
           const input: unknown = await request.json();

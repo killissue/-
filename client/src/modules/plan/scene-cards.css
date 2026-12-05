@@ -22,6 +22,17 @@
 .plan-scene-card[open] .scene-card-title { min-height: 0; }
 .scene-card-body { border-top: 1px solid var(--border); padding: 16px 18px 20px; overflow-wrap: anywhere; }
 .scene-card-address { color: var(--dim); font-size: .875rem; }
+.scene-resource-controls, .scene-resource-panel { margin-block: 12px; }
+.scene-resource-panel { padding-block: 10px; border-block: 1px solid var(--border); }
+.scene-resource-panel h3 { font-size: .875rem; font-weight: 650; }
+.scene-resource-actions, .scene-resource-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.scene-resource-actions > select { inline-size: auto; max-inline-size: 100%; }
+.scene-resource-list { display: grid; gap: 6px; margin-block: 8px; }
+.scene-resource-line { padding: 8px; border: 1px solid var(--border); border-radius: 7px; justify-content: space-between; }
+.scene-resource-identity { display: flex; align-items: flex-start; gap: 8px; }
+.scene-resource-identity img { width: 48px; height: 36px; object-fit: cover; border-radius: 4px; }
+.scene-resource-identity a { text-decoration: underline; text-underline-offset: .14em; }
+.scene-resource-options > summary, .scene-resource-detail > summary { cursor: pointer; color: var(--accent); font-size: .875rem; }
 @media (hover: hover) and (pointer: fine) {
   .plan-scene-card:not([open]):has(> .scene-card-summary:hover) {
     transform: translateY(-4px); border-color: var(--accent-dim, var(--accent)); box-shadow: 0 10px 23px #211b2420;

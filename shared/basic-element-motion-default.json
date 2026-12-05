@@ -1,0 +1,11 @@
+{
+  "engine": "gsap",
+  "version": "3.15.1",
+  "entry": "shared/basic-element-motion.mjs",
+  "asset": "library/design-systems/gsap/units/skills/gsap-timeline-ease/assets/gsap.min.js",
+  "asset_sha256": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
+  "scope": "文字、图形、图标、按钮等基础元素的位置、尺寸、旋转、透明度和颜色动效",
+  "ease": "none",
+  "clock": "frame / fps",
+  "instruction": "调用 createBasicElementTimeline() 创建暂停的时间线，逐帧用 timeline.seek(frame / fps, true) 取样。镜头有明确的缓动或专用动画实现时遵循镜头要求。"
+}

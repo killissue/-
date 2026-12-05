@@ -34,10 +34,24 @@ try {
       result = { capability };
     } else {
       const { searchDirector } = await import("./ai-search.mjs");
+      let capabilityRequest;
+      const capabilities = () => capabilityRequest ??= action("listCapabilities").then(value => value.capabilities);
       result = await searchDirector(options, {
         lessons: (query, limit) => action("searchLessons", { query, limit }),
         resources: async () => (await (await get(localDesignCatalogPath)).json()).resources,
-        capabilities: async () => (await action("listCapabilities")).capabilities,
+        capabilities,
+        skills: async () => {
+          const skills = [];
+          let total = 0;
+          do {
+            const page = await action("listDesignUnits", { kind: "skill", limit: 200, offset: skills.length });
+            skills.push(...page.units);
+            total = page.total;
+            if (!page.units.length) break;
+          } while (skills.length < total);
+          const registered = (await capabilities().catch(() => [])).filter(item => ["skill", "skill-pack"].includes(item.kind.toLowerCase()));
+          return [...skills, ...registered];
+        },
       });
     }
   }

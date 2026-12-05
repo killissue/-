@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
-import { sketchBlankBackground, sketchEditSpace, sketchFrameAt, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
+import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
+import { sketchFrameAt } from "./gsap-sketch";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
 import { SketchPicture } from "./SketchPicture";
 import { CollectionForm } from "./CollectionForm";

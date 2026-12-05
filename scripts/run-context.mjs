@@ -45,6 +45,7 @@ export function buildRunContext(run, annotations, base) {
       drift_scope: "比较目标、脚本及版本、fps/formats、设计、完整场景规划、配方引用哈希、能力与 checks、命中经验；排除生成时间和执行收据。same 不表示未带哈希的外部文件内容或当前工具、进程现场也一致。",
       goal: pack.project?.goal, script: pack.project?.script,
       fps: pack.fps, formats: pack.formats, design_system: run.design_system_name,
+      ...(pack.basic_element_motion ? { basic_element_motion: pack.basic_element_motion } : {}),
       scenes: (Array.isArray(pack.scenes) ? pack.scenes : []).filter(scene => scene && typeof scene === "object").map(scene => ({ id: scene.id, title: scene.title, dur: scene.dur, why: scene.why,
         style: scene.style, camera: scene.camera, motion: scene.motion, material: scene.material, sound: scene.sound, constraints: scene.constraints,
         ...(scene.transition_to_next ? { transition_to_next: scene.transition_to_next } : {}) })) } : null,

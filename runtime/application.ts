@@ -20,6 +20,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
   "listScenes", "listRecipes3d", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
   "listSceneTransitions",
+  "listSceneResourcePlans",
   "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
   "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
   "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",

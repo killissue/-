@@ -31,10 +31,15 @@ test("cross-source summaries keep read pointers, report source failures, and res
     lessons: async (query: string, limit: number) => { calls.push("lessons"); return searchLessonResources([lessons(3,"瀑布 镜头")], {query,limit}); },
     resources: async () => { calls.push("resources"); throw Error("目录读取失败"); },
     capabilities: async () => { calls.push("capabilities"); return [capability]; },
+    skills: async () => { calls.push("skills"); return [{
+      id: "skills/diorama", name: "瀑布分层 Skill", system_id: "test", status: "verified", version: "1.0.0",
+      ref: "library/design-systems/test/unit.json", triggers: ["瀑布"], tags: [],
+    }]; },
   };
   const data = await searchDirector({ query: "瀑布", scope: "all", limit: 1 }, loaders);
   expect(data).toMatchObject({ sections: { lessons: { total:1,results:[{id:3,status:"verified",read_more:{argv:["lessons","--id","3"]}}] },
-    resources:{error:"目录读取失败"},capabilities:{total:1,results:[{id:"vork"}]} } });
+    resources:{error:"目录读取失败"},capabilities:{total:1,results:[{id:"vork"}]},
+    skills:{total:1,results:[{id:"skills/diorama",status:"verified"}]} } });
   calls.length = 0;
   await searchDirector({query:"Vork",scope:"capabilities",limit:1},loaders);
   expect(calls).toEqual(["capabilities"]);
@@ -55,6 +60,11 @@ test("AI CLI uses the existing read paths and can execute the returned exact loo
     requests.push(input.action);
     if (input.action === "searchLessons") return Response.json({ok:true,data:searchLessonResources([lessons(1,"Vork 瀑布")],{query:input.args.query ?? "",limit:input.args.limit})});
     if (input.action === "listCapabilities") return Response.json({ok:true,data:{capabilities:[capability]}});
+    if (input.action === "listDesignUnits") return Response.json({ok:true,data:{total:1,units:[{
+      id:"skills/diorama", name:"瀑布分层 Skill", system_id:"test", status:"verified", version:"1.0.0",
+      ref:"library/design-systems/test/unit.json", triggers:["瀑布"], tags:[],
+    }]}});
+    if (input.action === "getDesignUnit") return Response.json({ok:true,data:{unit:{id:"skills/diorama",...input.args}}});
     return Response.json({ok:false,error:"unexpected action"},{status:400});
   } });
   async function cli(args: string[]) {
@@ -65,9 +75,10 @@ test("AI CLI uses the existing read paths and can execute the returned exact loo
   }
   try {
     const found = await cli(["search","--query","Vork 瀑布","--limit","1"]);
-    expect([...requests].sort()).toEqual(["/guides/design-assets/catalog.json","listCapabilities","searchLessons"]);
+    expect([...requests].sort()).toEqual(["/guides/design-assets/catalog.json","listCapabilities","listDesignUnits","searchLessons"]);
     const resource = found.sections.resources.results[0];
     expect((await cli(resource.read_more.argv)).resource.id).toBe(resource.id);
     expect((await cli(found.sections.capabilities.results[0].read_more.argv)).capability.slug).toBe("vork");
+    expect((await cli(found.sections.skills.results[0].read_more.argv)).unit.id).toBe("skills/diorama");
   } finally { server.stop(true); }
 });

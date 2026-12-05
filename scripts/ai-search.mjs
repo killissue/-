@@ -76,8 +76,26 @@ export function searchCapabilities(records, query, limit) {
   }));
 }
 
+export function searchSkills(records, query, limit) {
+  return rank(records.filter(entry => entry.status !== "deprecated"), query, limit, entry => {
+    if (entry.slug) return {
+      id: entry.slug, label: entry.name, kind: entry.kind === "skill-pack" ? "完整 Skill 包" : "Skill",
+      status: entry.status, version: entry.version, source: entry.repo_url, summary: entry.description,
+      read_more: { argv: ["search", "--scope", "capabilities", "--id", String(entry.id)] },
+      fields: [["id", entry.slug, 9], ["title", entry.name, 8], ["triggers", entry.triggers.join("、"), 7], ["description", entry.description, 4]],
+    };
+    return {
+    id: entry.id, label: entry.name, kind: "Skill", status: entry.status, version: entry.version,
+    system_id: entry.system_id, summary: entry.tags.join("、"), source: entry.ref,
+    read_more: { argv: ["call", "getDesignUnit", "--json", JSON.stringify({ id: entry.id, system_id: entry.system_id })] },
+    fields: [["id", entry.id, 9], ["title", entry.name, 8], ["triggers", entry.triggers.join("、"), 7],
+      ["tags", entry.tags.join("、"), 6]],
+    };
+  });
+}
+
 export async function searchDirector({ query, scope, limit }, load) {
-  const sources = scope === "all" ? ["lessons", "resources", "capabilities"] : [scope];
+  const sources = scope === "all" ? ["lessons", "resources", "capabilities", "skills"] : [scope];
   const operations = {
     lessons: async () => {
       const page = await load.lessons(query, limit);
@@ -89,6 +107,7 @@ export async function searchDirector({ query, scope, limit }, load) {
     },
     resources: async () => searchResources(await load.resources(), query, limit),
     capabilities: async () => searchCapabilities(await load.capabilities(), query, limit),
+    skills: async () => searchSkills(await load.skills(), query, limit),
   };
   const pages = await Promise.allSettled(sources.map(source => operations[source]()));
   if (pages.every(page => page.status === "rejected")) throw new Error(`检索来源不可用：${sources.join("、")}。${compact(pages[0].reason?.message || String(pages[0].reason))}`);

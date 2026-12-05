@@ -11,6 +11,7 @@ import { designStackRecordSchema } from "../../../../shared/design-stack";
 import { changeRecordSchema, intentRecordSchema } from "../../../../shared/intent";
 import { reviewCaseRecordSchema } from "../../../../shared/review-case";
 import { runModeRecordSchema } from "../../../../shared/run-mode";
+import { projectResourceWorkflow, sceneResourcePlan } from "../../../../shared/scene-resources";
 import * as schema from "../../schema";
 
 type Db = LocalDatabase<typeof schema>;
@@ -68,6 +69,24 @@ function recordTable<T, Row>(def: {
 const parseJson = (raw: string): unknown => JSON.parse(raw);
 
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key: "projectResourceWorkflows", table: schema.projectResourceWorkflows, schema: projectResourceWorkflow,
+    select: async db => await db.select().from(schema.projectResourceWorkflows).orderBy(asc(schema.projectResourceWorkflows.projectId)),
+    fromRow: row => projectResourceWorkflow.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.projectResourceWorkflows),
+    insert: (db, records) => db.insert(schema.projectResourceWorkflows).values(records.map(record => ({
+      projectId: record.project_id, recordJson: JSON.stringify(record) }))),
+    keep: (record, data) => backupIds(data, "projects").has(record.project_id),
+  }),
+  recordTable({
+    key: "sceneResourcePlans", table: schema.sceneResourcePlans, schema: sceneResourcePlan,
+    select: async db => await db.select().from(schema.sceneResourcePlans).orderBy(asc(schema.sceneResourcePlans.sceneId)),
+    fromRow: row => sceneResourcePlan.parse(parseJson(row.recordJson)),
+    remove: db => db.delete(schema.sceneResourcePlans),
+    insert: (db, records) => db.insert(schema.sceneResourcePlans).values(records.map(record => ({
+      sceneId: record.scene_id, recordJson: JSON.stringify(record) }))),
+    keep: (record, data) => backupIds(data, "scenes").has(record.scene_id),
+  }),
   recordTable({
     key: "collections", table: schema.collectionEntries, schema: collectionEntry,
     select: async db => await db.select().from(schema.collectionEntries).orderBy(asc(schema.collectionEntries.createdAt), asc(schema.collectionEntries.id)),

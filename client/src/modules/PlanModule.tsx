@@ -12,6 +12,7 @@ import { SkillPicker } from "../SkillPicker";
 import { useSceneTransitions } from "../SceneTransitionPicker";
 import { useSceneGapLayout } from "./plan/useSceneGapLayout";
 import { useSceneGuideDrop } from "./plan/useSceneGuideDrop";
+import { useSceneResources } from "./plan/SceneResources";
 import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -80,6 +81,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     return () => cancelAnimationFrame(frame);
   }, [focus, scenes.isPending]);
   const sceneList: Scene[] = scenes.data?.scenes ?? [];
+  const sceneResources = useSceneResources(activeId, sceneList.length > 0);
   const sceneGrid = useSceneGapLayout(sceneList.map(scene => scene.id).join(","));
   const transitions = useSceneTransitions(activeId, sceneList);
   const fps = scenes.data?.fps ?? 30;
@@ -371,6 +373,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               {transitions.control}
             </div>
             {transitions.feedback}
+            {sceneResources.controls}
             <SceneGuideDirectory mount={{
               drop: guideDrop,
               hasScenes: sceneList.length > 0,
@@ -551,6 +554,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   </div>
                 ) : null}
 
+                {sceneResources.scenePanel(s.id)}
                 <div className="mt-3">
                   <p className="mb-2 text-sm font-semibold">场景参考指南</p>
                   <GuideIndexCards guides={s.guides} label="已挂载指南" actions={guide =>
@@ -1398,7 +1402,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         </div>
         <div className="mt-3">
           <PrimaryButton
-            disabled={createRun.isPending || scenes.isPending || scenes.isError}
+            disabled={createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
             创建制作任务

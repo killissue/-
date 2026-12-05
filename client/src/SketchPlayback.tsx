@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { sketchHeights, sketchPoseFiles, type SketchDocument } from "../../shared/design-sketch";
-import { sketchFrameAt, sketchRenderFrames } from "../../shared/sketch-playback";
+import { sketchRenderFrames } from "../../shared/sketch-playback";
+import { sketchFrameAt } from "./gsap-sketch";
 import { PixiSketchPicture } from "./PixiSketchPicture";
 import { sketchPoseSources } from "./pixi-sketch";
 import { SketchPicture } from "./SketchPicture";

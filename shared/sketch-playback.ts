@@ -1,15 +1,16 @@
 import type { SketchDocument, SketchKeyframe, SketchShape } from "./design-sketch";
 
 const mix = (a:number,b:number,t:number) => a+(b-a)*t;
-function mixColor(a:string,b:string,t:number) {
-  return "#"+[1,3,5].map(index=>Math.round(mix(Number.parseInt(a.slice(index,index+2),16),
+function mixColor(a:string,b:string,t:number,interpolate:typeof mix) {
+  return "#"+[1,3,5].map(index=>Math.round(interpolate(Number.parseInt(a.slice(index,index+2),16),
     Number.parseInt(b.slice(index,index+2),16),t)).toString(16).padStart(2,"0")).join("");
 }
 
-function blendShape(from: SketchShape, to: SketchShape, progress:number): SketchShape {
-  return {...from,x:mix(from.x,to.x,progress),y:mix(from.y,to.y,progress),
-    w:mix(from.w,to.w,progress),h:mix(from.h,to.h,progress),rotation:mix(from.rotation,to.rotation,progress),
-    fill:mixColor(from.fill,to.fill,progress),stroke:mixColor(from.stroke,to.stroke,progress),opacity:mix(from.opacity,to.opacity,progress)};
+function blendShape(from: SketchShape, to: SketchShape, progress:number, interpolate:typeof mix): SketchShape {
+  return {...from,x:interpolate(from.x,to.x,progress),y:interpolate(from.y,to.y,progress),
+    w:interpolate(from.w,to.w,progress),h:interpolate(from.h,to.h,progress),rotation:interpolate(from.rotation,to.rotation,progress),
+    fill:mixColor(from.fill,to.fill,progress,interpolate),stroke:mixColor(from.stroke,to.stroke,progress,interpolate),
+    opacity:interpolate(from.opacity,to.opacity,progress)};
 }
 
 import { sketchBlankBackground } from "./sketch-duration.mjs";
@@ -30,7 +31,7 @@ export function sketchEditSpace(doc: SketchDocument, frames: number): SketchDocu
 }
 
 /** 片段内保持最后一帧；片段间和尾部预留区不继承任何元素或插值。 */
-export function sketchFrameAt(doc:SketchDocument,time:number):SketchKeyframe {
+export function sketchFrameAt(doc:SketchDocument,time:number,interpolate:typeof mix=mix):SketchKeyframe {
   const section = sketchSectionAt(doc, time);
   if (doc.sections && !section) return {
     id: doc.keyframes[0]!.id, frame: Math.floor(time), background: sketchBlankBackground, lockBackground: false, note: "", shapes: [],
@@ -44,8 +45,8 @@ export function sketchFrameAt(doc:SketchDocument,time:number):SketchKeyframe {
   const previous=new Set(from.shapes.map(shape=>shape.id));
   const shapes=from.shapes.map(shape=>{
     const match=to.shapes.find(item=>item.id===shape.id && item.kind===shape.kind);
-    return match ? blendShape(shape,match,progress) : {...shape,opacity:shape.opacity*(1-progress)};
+    return match ? blendShape(shape,match,progress,interpolate) : {...shape,opacity:interpolate(shape.opacity,0,progress)};
   });
-  for(const shape of to.shapes) if(!previous.has(shape.id)) shapes.push({...shape,opacity:shape.opacity*progress});
-  return {...from,background:mixColor(from.background,to.background,progress),shapes};
+  for(const shape of to.shapes) if(!previous.has(shape.id)) shapes.push({...shape,opacity:interpolate(0,shape.opacity,progress)});
+  return {...from,background:mixColor(from.background,to.background,progress,interpolate),shapes};
 }

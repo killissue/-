@@ -368,6 +368,60 @@ try {
     await call("deleteProject", { id: otherId });
   });
 
+  await step("执行单 × 可取消或确认，仅删除选中执行单并保留项目和交付文件", async () => {
+    const { id: targetProject } = await call("createProject", { name: "删除执行单验收", goal: "", script: "" });
+    const { id: keepUntilLast } = await call("createRun", { project_id: targetProject, title: "保留到最后的执行单" });
+    const { id: target } = await call("createRun", { project_id: targetProject, title: "要删除的执行单" });
+    const videoRef = "deliverables/delete-run-proof.webm";
+    copyFileSync(resolve(root, "tests/fixtures/review-sample.webm"), resolve(fixture, videoRef));
+    await call("claimRun", { id: target, claimed_by: "验收" });
+    await call("startRun", { id: target });
+    await call("addRunBatch", { run_id: target, outputs: [{ label: "保留的交付", ref: videoRef }], full_timeline: true });
+    await call("createAnnotation", { project_id: targetProject, run_id: target, kind: "change", text: "随执行单删除的批注" });
+
+    await page.setViewportSize({ width: 390, height: 760 });
+    await page.goto(`${base}/?module=runs&project=${targetProject}&run=${target}`, { waitUntil: "domcontentloaded" });
+    const trigger = page.getByRole("button", { name: `删除执行单 #${target}`, exact: true });
+    const dialog = page.getByRole("dialog", { name: "删除执行单", exact: true });
+    const cancel = dialog.getByRole("button", { name: "取消", exact: true });
+    const confirm = dialog.getByRole("button", { name: "确认删除执行单", exact: true });
+    await trigger.press("Enter");
+    await dialog.getByText(`#${target} · 要删除的执行单`, { exact: true }).waitFor();
+    assert.equal(await cancel.evaluate(button => button === document.activeElement), true);
+    await cancel.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await trigger.evaluate(button => button === document.activeElement), true);
+    await trigger.click();
+    await cancel.click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal((await call("listRuns", { run_id: target })).runs.length, 1);
+
+    await page.getByRole("button", { name: "执行控制", exact: true }).click();
+    const controls = page.getByRole("dialog", { name: "执行控制", exact: true });
+    await controls.getByRole("button", { name: "交付与管理", exact: true }).click();
+    await controls.getByRole("button", { name: "删除执行单", exact: true }).click();
+    await dialog.getByText(`#${target} · 要删除的执行单`, { exact: true }).waitFor();
+    await cancel.click();
+    await controls.getByRole("button", { name: "返回审片 ×", exact: true }).click();
+
+    await trigger.click();
+    await confirm.click();
+    await page.waitForURL(url => url.searchParams.get("run") === String(keepUntilLast));
+    await page.locator(`#run-card-${keepUntilLast}`).waitFor();
+    assert.deepEqual((await call("listRuns", { project_id: targetProject })).runs.map(run => run.id), [keepUntilLast]);
+    assert.equal((await call("listAnnotations", { project_id: targetProject })).annotations.length, 0);
+    assert.equal((await fetch(`${base}/${videoRef}`)).ok, true);
+
+    await page.setViewportSize({ width: 1560, height: 1100 });
+    await page.getByRole("button", { name: `删除执行单 #${keepUntilLast}`, exact: true }).click();
+    await confirm.click();
+    await page.getByText("当前项目还没有制作任务。", { exact: false }).waitFor();
+    await page.waitForURL(url => !url.searchParams.has("run") && url.searchParams.get("project") === String(targetProject));
+    assert.equal((await call("listRuns", { run_id: runId })).runs.length, 1);
+    assert.ok((await call("listProjects")).projects.some(project => project.id === targetProject));
+    await call("deleteProject", { id: targetProject });
+  });
+
   await step("导演台图标打开进度，工作台直达预览", async () => {
     const navigation = page.getByRole("navigation", { name: "导演台模块" });
     const progress = navigation.getByRole("link", { name: "导演台 · AI 执行进度", exact: true });

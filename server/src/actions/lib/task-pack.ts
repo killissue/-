@@ -1,5 +1,6 @@
 import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
 import { processingOrder } from "../../../../shared/processing-priority";
+import basicElementMotion from "../../../../shared/basic-element-motion-default.json";
 import { builtInUnitRef, isBuiltInUnitKind } from "../../../../shared/skill-kind";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
@@ -13,6 +14,7 @@ import { availableDesignResources } from "../design-library";
 import { colorSchemeOut } from "./color";
 import { parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
+import { currentSceneResourceUnits, frozenSceneResources, isCurrentSceneResource, readResourceWorkflow, readSceneResourcePlans } from "./scene-resources";
 import { recipeRowHash } from "./hash";
 import { normalizeTriggers, parseStringArray } from "./parse";
 import { parseGuideIds } from "./project";
@@ -191,6 +193,10 @@ export async function buildPackObject(
     }
   }
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
+  const resourceWorkflow = await readResourceWorkflow(ctx, projectId);
+  const sceneResourcePlans = resourceWorkflow ? undefined : await readSceneResourcePlans(ctx, sceneRows);
+  const resourceUnits = sceneResourcePlans && [...sceneResourcePlans.values()].some(plan => plan.selected.length)
+    ? await currentSceneResourceUnits(ctx, p) : undefined;
   const capabilityRows = await db.select().from(schema.capabilities);
   const availableUnits = capabilityRows.some(c => isBuiltInUnitKind(c.kind))
     ? new Map((await loadDesignUnits(ctx)).units.filter(unit => unit.origin === "manifest" && unit.status === "verified" &&
@@ -198,6 +204,7 @@ export async function buildPackObject(
     : new Map<string, string>();
   type AvailableCapability = (typeof capabilityRows)[number] & { reusableUnit?: NonNullable<ReturnType<typeof builtInUnitRef>> };
   const caps = capabilityRows.flatMap<AvailableCapability>(c => {
+    if (resourceWorkflow && resourceWorkflow.ref !== `db:capabilities/${c.slug}`) return [];
     if (!isBuiltInUnitKind(c.kind)) return [c];
     const ref = builtInUnitRef({ kind: c.kind, interfaces: parseInterfaces(c.interfacesJson) });
     return ref && availableUnits.get(ref.path) === ref.content_hash ? [{ ...c, reusableUnit: ref }] : [];
@@ -242,7 +249,7 @@ export async function buildPackObject(
   const designContracts = await readDesignContracts(ctx, projectId);
   // 设计系统栈（综合体第 4 期）：项目保存过栈才冻结解析结果；没有栈的项目任务包与以前完全一样。
   const stackRecord = await readProjectStack(ctx, projectId);
-  const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
+  const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, resourceWorkflow ? "" : stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
   const continuity = checkContinuity(sceneRows, p.fps, p.filmType);
   // 创作简报：只在设了项目类型时组装并带入任务包，没设类型的项目任务包与以前一致
   const brief = p.filmType
@@ -257,6 +264,11 @@ export async function buildPackObject(
       "MotionHarness film.mograph.json：地址 <scene>.<layer>.<路径>，图层派生 <layer>In/Settled/Out 时刻，时间与声音皆为数据",
     generated_at: new Date().toISOString(),
     processing_order: processingOrder,
+    basic_element_motion: basicElementMotion,
+    ...(resourceWorkflow && { resource_workflow: {
+      ...resourceWorkflow, selection: "explicit",
+      note: "用户指定整套制作工作流。按该包的入口与内部流程进行，所需资源在具体场景落实时由该工作流决定。场景自动选用暂停。",
+    } }),
     ...(designContracts.length ? { designContracts } : {}),
     title: p.name,
     fps: p.fps,
@@ -296,8 +308,8 @@ export async function buildPackObject(
           designStack: {
             version: stackRecord!.version,
             ...stackResolved.resolution,
-            selected_units: stackResolved.selected_units,
-            review_pending: stackResolved.review_pending,
+            selected_units: resourceWorkflow ? [] : stackResolved.selected_units,
+            review_pending: resourceWorkflow ? [] : stackResolved.review_pending,
             note: "designStack 为组包时冻结的设计系统栈：layers 从低到高，靠后的优先；selected_units 为按项目目标与场景文本命中的单元（版本与内容哈希已冻结）；conflicts 为同 id 覆盖、排除、钉选和互斥停用记录（互斥只警告，保留栈顶或钉选一方）；review_pending 为其中正被审查池复核的单元，使用前先看案件；foundations 按栈顺序列出 DESIGN.md 与 Token 文件，以靠后的为准。",
           },
         }
@@ -356,6 +368,8 @@ export async function buildPackObject(
       const layers = parseLayers(s.layersJson);
       const marks = parseMarks(s.marksJson);
       const cues = parseCues(s.cuesJson);
+      const requestedResources = frozenSceneResources(sceneResourcePlans?.get(s.id), s);
+      const availableResources = requestedResources.filter(item => resourceUnits && isCurrentSceneResource(item, resourceUnits));
       const ev = computeSceneEvents(
         layers,
         s.durFrames,
@@ -372,6 +386,12 @@ export async function buildPackObject(
         motion: s.motion,
         material: s.material,
         sound: s.sound,
+        ...(requestedResources.length ? { resource_selection: {
+          selected: availableResources.filter(item => item.selection !== "reference"),
+          references: availableResources.filter(item => item.selection === "reference"),
+          unavailable: requestedResources.filter(item => !availableResources.includes(item)).map(item => ({ title: item.title, ref: item.ref })),
+          note: "仅在本场景使用。组件项按 component.file 和用途调用；references 只供参考与试制，正式执行不自动使用。",
+        } } : {}),
         layers: layers.map((l, i) => ({
           id: l.id,
           type: l.type,

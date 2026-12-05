@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
 import { registeredSkillKind } from "../../../shared/skill-kind";
+import { frozenResourceWorkflowSummary } from "../../../shared/scene-resources";
 import * as schema from "../schema";
 import { addressFrame, parseTimeline } from "../../../shared/review-timeline";
 import { revisionSource, revisionSourceSchema, revisionTarget, revisionTargetSchema, sketchVideoFrames } from "./batches";
@@ -23,6 +24,7 @@ export const runFocusActions = {
       .refine(value => Boolean(value.scene_id) !== Boolean(value.annotation_id), "必须且只能选择一个场景或批注"),
     response: z.object({
       run_id: id, project_id: id, status: z.string(),
+      resource_workflow: frozenResourceWorkflowSummary.optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
         intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
@@ -42,6 +44,7 @@ export const runFocusActions = {
       if (args.annotation_id && !row) throw new BusinessError("该批注不属于当前执行单");
       const note = row ? annotationOut(row) : null;
       const pack = asRecord(JSON.parse(run.taskPackJson));
+      const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const fps = typeof pack?.fps === "number" ? pack.fps : 30;
       let first = 0;
       const scenes = (Array.isArray(pack?.scenes) ? pack.scenes : []).flatMap(value => {
@@ -92,6 +95,7 @@ export const runFocusActions = {
           ? [{ action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: [note.id] } }] : []),
       ];
       return { run_id: run.id, project_id: run.projectId, status: run.status,
+        ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,
           fps, intent: shorten(selected.plan.why, 240), constraints: constraints.slice(0, 6).map(value => shorten(value, 120)),
           omitted_constraints: Math.max(0, constraints.length - 6), truncated: shorten(selected.plan.why, 241).length > 240 || constraints.some(x => x.length > 120) } : null,

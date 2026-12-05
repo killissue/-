@@ -19,9 +19,10 @@ const controlSections = [
   { key: "receipts", label: "画面时刻验证记录" },
 ] as const;
 
-export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }: {
+export function RunCard({ run, onTool, onDelete, visible = true, actionHost, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
   run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => void; visible?: boolean; actionHost?: HTMLElement | null;
+  onDelete?: () => void;
 }) {
   const invalidate = useInvalidate();
   const controlDialog = useRef<HTMLDialogElement>(null);
@@ -42,7 +43,6 @@ export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }:
       ),
   );
   const [failureReason, setFailureReason] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const onErr = (e: unknown) => setErr(String(e));
   const claim = useMutation({
@@ -91,12 +91,6 @@ export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }:
     },
     onError: onErr,
   });
-  const del = useMutation({
-    mutationFn: async () => await api.deleteRun({ id: run.id }),
-    onSuccess: () => invalidate(),
-    onError: onErr,
-  });
-
   const busy =
     claim.isPending || start.isPending || complete.isPending || fail.isPending;
   const outputsValid =
@@ -438,20 +432,7 @@ export function RunCard({ run, onTool, visible = true, actionHost, humanFocus }:
         <GhostButton onClick={() => setShowJson(!showJson)}>
           {showJson ? "收起任务包快照" : "查看任务包快照 JSON"}
         </GhostButton>
-        {confirmDelete ? (
-          <>
-            <GhostButton danger onClick={() => del.mutate()}>
-              确认删除执行单
-            </GhostButton>
-            <GhostButton onClick={() => setConfirmDelete(false)}>
-              取消
-            </GhostButton>
-          </>
-        ) : (
-          <GhostButton danger onClick={() => setConfirmDelete(true)}>
-            删除
-          </GhostButton>
-        )}
+        {onDelete && <GhostButton danger onClick={onDelete}>删除执行单</GhostButton>}
       </div>
       {showJson ? (
         <pre

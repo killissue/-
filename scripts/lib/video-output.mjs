@@ -10,7 +10,8 @@ function mediaTool(name) {
   const relative = name === "ffmpeg" ? `ffmpeg-static/ffmpeg${suffix}`
     : `ffprobe-static/bin/${process.platform}/${process.arch}/ffprobe${suffix}`;
   const base = fileURLToPath(new URL(`../../integrations/67js/node_modules/${relative}`, import.meta.url));
-  return process.env[`DIRECTOR_${name.toUpperCase()}`] || (existsSync(base) ? base : name);
+  const local = fileURLToPath(new URL(`../../work/tools/media/${name}${suffix}`, import.meta.url));
+  return process.env[`DIRECTOR_${name.toUpperCase()}`] || [base, local].find(path => existsSync(path)) || name;
 }
 
 export function artifactStat(path) {

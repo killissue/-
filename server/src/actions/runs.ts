@@ -1,4 +1,6 @@
 import { sketchRenderFrames } from "../../../shared/sketch-playback";
+import basicElementMotion from "../../../shared/basic-element-motion-default.json";
+import { frozenResourceWorkflowSummary } from "../../../shared/scene-resources";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
@@ -252,6 +254,7 @@ export const runActions = {
         }]);
         const [row] = await db.insert(schema.runs).values({projectId:args.project_id, title:`草图输出 · ${request.title}`,
           taskPackJson:JSON.stringify({purpose:"sketch",check_scope:"run",checks:[],
+            basic_element_motion:basicElementMotion,
             project:{id:args.project_id,goal:"按用户提交的草图版本制作预演"},
             scenes:[{id:"sketch",title:request.title,dur:sketchRenderFrames(sketch)}],fps:sketch.fps,sketch_editable_frames:sketch.frames}),
           stepsJson:JSON.stringify(steps),updatedAt:now}).returning({id:schema.runs.id});
@@ -297,6 +300,7 @@ export const runActions = {
     request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
+      resource_workflow: frozenResourceWorkflowSummary.optional(),
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
         next: z.object({ key: z.string(), title: z.string(), tool: z.string() }).optional() }),
@@ -342,9 +346,10 @@ export const runActions = {
         leaves.find(step => step.status === "pending") : undefined;
       const resultCount = (result: "pass" | "manual" | "fail") => batch?.checks?.filter(check => check.result === result).length ?? 0;
       const goal = asRecord(pack?.project)?.goal;
+      const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
       return { run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
-        workflow,
+        workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,

@@ -34,6 +34,23 @@ export const runCheckResultSchema = z.object({
 
 export type RunRow = typeof schema.runs.$inferSelect;
 
+const reviewEditSuffix = " · 剪辑版";
+const reviewEditSuffixes = /(?: · 剪辑版)+$/u;
+
+export function reviewEditTitle(sourceTitle: string) {
+  return sourceTitle.replace(reviewEditSuffixes, "").slice(0, 150).trimEnd() + reviewEditSuffix;
+}
+
+export function restoredRunTitle(title: string, taskPackJson: string) {
+  if (!title.endsWith(reviewEditSuffix + reviewEditSuffix)) return title;
+  try {
+    const pack = asRecord(JSON.parse(taskPackJson));
+    const edit = asRecord(pack?.review_edit);
+    if (typeof edit?.id === "string") return title.replace(reviewEditSuffixes, reviewEditSuffix);
+  } catch { /* Some older snapshots do not contain valid JSON. */ }
+  return title;
+}
+
 export function parseRunCheckResults(
   raw: string,
 ): z.infer<typeof runCheckResultSchema>[] {

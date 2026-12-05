@@ -11,6 +11,8 @@ import { preferenceActions } from "./preferences";
 import { parseRunBatches, parseRunOutputs } from "./lib/run";
 import { projectActions } from "./projects";
 import { sceneActions, sceneGuideActions } from "./scenes";
+import { sceneResourceActions } from "./scene-resources";
+import { reviewVideoEditActions } from "./review-video-edit";
 import { palettePresetActions, recipeActions } from "./recipes";
 import { runActions } from "./runs";
 import { batchActions } from "./batches";
@@ -55,6 +57,8 @@ export const actionGroups: Record<string, ActionsModule> = {
   presetsIndex: presetsIndexActions,
   projects: projectActions,
   scenes: sceneActions,
+  sceneResources: sceneResourceActions,
+  reviewVideoEdit: reviewVideoEditActions,
   recipes: recipeActions,
   runs: runActions,
   batches: batchActions,
@@ -193,6 +197,8 @@ const actionsImpl = {
   ...sceneGuideActions,
   ...reusableUnitActions,
   ...palettePresetActions,
+  ...sceneResourceActions,
+  ...reviewVideoEditActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

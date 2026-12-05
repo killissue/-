@@ -1,4 +1,4 @@
-const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -48,7 +48,7 @@ export function parseDirectorArgs(argv) {
       values.set(flag, value);
     }
     const scope = values.get("--scope") ?? "all";
-    if (!["all", "lessons", "resources", "capabilities"].includes(scope)) fail("--scope 需要 all、lessons、resources 或 capabilities");
+    if (!["all", "lessons", "resources", "capabilities", "skills"].includes(scope)) fail("--scope 需要 all、lessons、resources、capabilities 或 skills");
     if (values.has("--id")) {
       if (scope !== "capabilities" || values.size !== 2) fail("search --id 只用于按能力编号读详情");
       return { command, scope, id: integerOption(values.get("--id"), "--id", 1) };

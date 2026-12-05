@@ -1,8 +1,20 @@
-import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { defineConfig, normalizePath } from "vite";
 import tailwindcss from "@tailwindcss/vite";
+import basicElementMotion from "./shared/basic-element-motion-default.json";
+
+const gsapAsset = normalizePath(fileURLToPath(new URL(`./${basicElementMotion.asset}`, import.meta.url)));
 
 export default defineConfig({
   root: "client",
-  plugins: [tailwindcss()],
+  plugins: [tailwindcss(), {
+    name: "director-gsap-commonjs",
+    enforce: "pre",
+    transform(code, id) {
+      if (id !== gsapAsset) return;
+      // Preserve the vendor file and select its CommonJS branch in the browser bundle.
+      return `const exports = {}; const module = { exports };\n${code}\nexport default module.exports;`;
+    },
+  }],
   build: { outDir: "dist", emptyOutDir: true, target: "es2022" },
 });

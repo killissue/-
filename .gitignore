@@ -1,14 +1,7 @@
 node_modules/
 client/dist/
-data/*.db*
-data/*.pid
-data/*.log
-data/*.json
-data/backups/
-data/change-snapshots/
-data/collection-media/
-data/music-media/
-data/67js/
+# 本机数据库、剪辑回执、上传文件与运行状态。
+/data/
 work/*
 !work/.gitkeep
 deliverables/

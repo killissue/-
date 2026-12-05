@@ -3,6 +3,7 @@ import { useRankedCapabilities } from "../library-favorites";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 import { compareProcessingPriority } from "../../../shared/processing-priority";
 import { revisionOriginFrame, type RevisionOrigin } from "../../../shared/revision-origin";
+import { reviewEditOrigin, reviewEditReference } from "../../../shared/review-video-edit";
 import {
   lazy,
   Suspense,
@@ -24,7 +25,8 @@ import { usePreferences, usePreferenceMutation } from "../preferences";
 import { MediaStage } from "./MediaStage";
 import type { AnnotationMark, AnnotationMode } from "./AnnotationSurface";
 import { ReviewAnnotationTools, type AnnotationTool } from "./ReviewAnnotationTools";
-import { TimelineStrip } from "./TimelineStrip";
+import { TimelineStrip, type RulerEdit } from "./TimelineStrip";
+import { ReviewVideoEditor, type EditorAsset } from "./ReviewVideoEditor";
 import { ReviewLibrary } from "./ReviewLibrary";
 import { MediaFilmstrip } from "./MediaFilmstrip";
 import { ExportSettings } from "./ExportSettings";
@@ -144,6 +146,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const latestAsset = assets.find(item => item.batchId === lastAsset?.batchId && item.type === "video") ?? lastAsset;
   const [assetKey, setAssetKey] = useState(() => {
     const params=new URLSearchParams(location.search);
+    if (Number(params.get("run"))===run.id && Number(params.get("editSourceRun"))===run.id) {
+      const editBatch=params.get("editSourceBatch"), editRef=params.get("editSourceRef");
+      const original=assets.find(item=>item.type==="video" && item.batchId===editBatch && item.ref===editRef);
+      if (original) return original.key;
+    }
     const requested=Number(params.get("run"))===run.id&&params.get("fx")==="1"?params.get("fxBatch"):null;
     return assets.find(item=>item.batchId===requested&&item.type==="video")?.key??latestAsset?.key??"";
   });
@@ -186,6 +193,24 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   );
   const mappedOrigin = origin && comparison?.key === originAsset?.key ? revisionOriginFrame(frame, origin) : null;
   const [playing, setPlaying] = useState(false);
+  const [editingVideo, setEditingVideo] = useState<EditorAsset | null>(null);
+  const [editTimeline, setEditTimeline] = useState<RulerEdit | null>(null);
+  const [editPreviewHost, setEditPreviewHost] = useState<HTMLDivElement | null>(null);
+  const editorAssets = useMemo(() => assets.flatMap(item => {
+    if (item.type !== "video" || !reviewEditReference.safeParse(item.ref).success) return [];
+    const href=mediaHref(item.ref,location.origin);
+    return href ? [{ key:item.key,batch_id:item.batchId,ref:item.ref,label:item.label,href }] : [];
+  }), [assets]);
+  const editAsset=editorAssets.find(item=>item.key===asset?.key);
+  const editOrigin = useMemo(() => {
+    try { return reviewEditOrigin.safeParse(JSON.parse(run.task_pack_json).review_edit?.origin).data; }
+    catch { return undefined; }
+  }, [run.task_pack_json]);
+  const editOriginHref = editOrigin ? "?" + new URLSearchParams({
+    module:"runs", project:String(run.project_id), run:String(editOrigin.run_id),
+    editSourceRun:String(editOrigin.run_id), editSourceBatch:editOrigin.batch_id, editSourceRef:editOrigin.ref,
+  }) : undefined;
+  const editorFps = Math.min(120,Math.max(1,Math.round(timeline.fps)));
   const [muted, setMuted] = useState(preferences.review_muted);
   const [rate, setRate] = useState<number>(preferences.review_rate);
   const [showMarkers, setShowMarkers] = useState(preferences.show_markers);
@@ -243,9 +268,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [focusInspectorOpen, setFocusInspectorOpen] = useState<boolean | null>(null);
   const audioFocused = timelineMode === "audio";
   const pictureFocused = timelineMode === "picture" && markMode !== null && !compare;
-  const libraryVisible = audioFocused ? focusLibraryOpen : showLibrary;
+  const libraryVisible = !editingVideo && (audioFocused ? focusLibraryOpen : showLibrary);
   const inspectorHasEdits = Boolean(draft || edit || (selectedId !== null && replyDrafts[selectedId]?.trim()));
-  const inspectorVisible = audioFocused ? inspectorHasEdits || (focusInspectorOpen ?? selectedId !== null) : showInspector;
+  const inspectorVisible = !editingVideo && (audioFocused ? inspectorHasEdits || (focusInspectorOpen ?? selectedId !== null) : showInspector);
   const resetFocusPanels = () => {
     setFocusLibraryOpen(false);
     setFocusInspectorOpen(null);
@@ -287,7 +312,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const latestBatch = run.batches.at(-1);
   const workflow = run.workflow ?? runWorkflow(run.status, run.steps, run.blocking_annotation_count,
     run.addressed_annotation_count, latestBatch, run.failure_reason);
-  const canAccept = !!run.workflow && selectedBatch?.id === latestBatch?.id && !selectedBatch?.reviewed_at &&
+  const canAccept = !editingVideo && !!run.workflow && selectedBatch?.id === latestBatch?.id && !selectedBatch?.reviewed_at &&
     ["review", "completed"].includes(workflow.phase) &&
     !selectedBatch?.checks?.some(check => check.result === "fail") &&
     !run.blocking_annotation_count && !run.addressed_annotation_count &&
@@ -683,6 +708,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setPlaying(value => !value);
   };
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (editingVideo) return;
     if (event.key === "Escape" && markMode) {
       setMarkMode(null);
       annotationTrigger.current?.focus({ preventScroll: true });
@@ -718,6 +744,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     ? selectedAudio.track_id+":"+selectedAudio.clip_id : undefined;
   const markers = annotations.flatMap((annotation) => {
     if (timelineMode==="audio" ? !audioForAsset(annotation) : !!annotation.audio_anchor) return [];
+    if (editingVideo && ((annotation.batch_id && annotation.batch_id !== editingVideo.batch_id) ||
+      (annotation.anchor && annotation.anchor.output_ref !== editingVideo.ref))) return [];
     const location =
       annotation.audio_anchor?.frame ?? annotation.anchor?.frame ?? addressFrame(annotation.address, timeline);
     return location !== null
@@ -730,6 +758,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         ]
       : [];
   });
+  function closeVideoEditor() {
+    setEditingVideo(null);
+    setEditTimeline(null);
+    requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(".review-scissors")?.focus({ preventScroll: true }));
+  }
   const pins = annotations.flatMap((annotation) =>
     annotation.anchor &&
     annotation.batch_id === asset?.batchId &&
@@ -809,6 +842,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           <select
             aria-label={`执行单${run.id}预览产物`}
             value={asset?.key ?? ""}
+            disabled={!!editingVideo}
             onChange={(event) => {
               const next = assets.find(
                 (item) => item.key === event.target.value,
@@ -827,7 +861,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             )}
           </select>
         </label>
-        {!audioFocused || compare ? compareButton : null}
+        {!editingVideo && (!audioFocused || compare) ? compareButton : null}
       {selectedBatch && (selectedBatch.checks?.length || (run.check_scope === "run" && run.checks.length) || canAccept || selectedBatch.reviewed_at) ? (
         <div className="review-delivery-checks">
           <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} required={run.check_scope === "run" ? run.checks : []} />
@@ -843,7 +877,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       <div className="review-body" data-library={libraryVisible ? "visible" : "hidden"} data-inspector={inspectorVisible ? "visible" : "hidden"}>
         {showLibrary || focusLibraryOpen ? <ReviewLibrary assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
         <div className="review-viewer-column">
-          <div className="review-corner-actions" role="group" aria-label="预览窗口角标入口">
+          {!editingVideo && <div className="review-corner-actions" role="group" aria-label="预览窗口角标入口">
             <button type="button" className="review-corner review-corner--library" aria-label="批次与素材" aria-expanded={libraryVisible} aria-controls={`review-library-${run.id}`} title={libraryVisible ? "收起批次与素材" : "打开批次与素材"} onClick={toggleLibrary}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" /></svg>
             </button>
@@ -861,16 +895,16 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             {document.fullscreenEnabled ? <button type="button" className="review-corner review-corner--expand" aria-label={expanded ? "退出全屏" : "放大审片"} aria-pressed={expanded} title={expanded ? "退出全屏审片" : "放大审片"} onClick={() => { const operation = expanded ? document.exitFullscreen() : workspace.current?.requestFullscreen(); void operation?.catch(onError); }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={expanded ? "M9 3v6H3m18 6h-6v6M9 9 3 3m12 12 6 6" : "M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6"} /></svg>
             </button> : null}
-          </div>
+          </div>}
           <div
-            className={`review-viewers ${compare && comparison ? "is-compare" : ""}`}
+            className={`review-viewers ${!editingVideo && compare && comparison ? "is-compare" : ""}`}
           >
             <figure>
               <figcaption>
-                {compare ? "A · 原画面" : "预览"}
-                <span>{asset?.label ?? "等待交付"}</span>
+                {editingVideo ? "剪辑预览" : compare ? "A · 原画面" : "预览"}
+                <span>{editingVideo?.label ?? asset?.label ?? "等待交付"}</span>
               </figcaption>
-              <MediaStage
+              {editingVideo ? <div className="review-stage review-edit-preview" ref={setEditPreviewHost} /> : <MediaStage
                 asset={inReserve ? null : asset}
                 reserved={inReserve}
                 frame={frame}
@@ -894,9 +928,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   const annotation = annotations.find((item) => item.id === id);
                   if (annotation) jump(annotation);
                 }}
-              />
+              />}
             </figure>
-            {compare && comparison ? (
+            {!editingVideo && compare && comparison ? (
               <figure>
                 <figcaption>
                   {mappedOrigin ? "B · 批注原片" : "B · 对照画面"}
@@ -935,6 +969,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               </figure>
             ) : null}
           </div>
+          {!editingVideo && <>
           <div className="review-transport">
             <button
               type="button"
@@ -1011,8 +1046,28 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           </p> : null}
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
+          </>}
           <TimelineStrip
             mode={timelineMode} onMode={changeTimelineMode}
+            editOriginHref={editOriginHref}
+            onEditVideo={editAsset ? () => {
+              if (editingVideo) {
+                editTimeline?.pause();
+                closeVideoEditor();
+              } else {
+                setPlaying(false);
+                setEditingVideo(editAsset);
+                requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(".review-ruler")?.focus({ preventScroll: true }));
+              }
+            } : undefined}
+            editing={!!editingVideo}
+            rulerEdit={editTimeline}
+            editSourceStart={asset?.start ?? 0}
+            editControls={editingVideo && <ReviewVideoEditor
+              runId={run.id} base={editingVideo} sources={editorAssets} fps={editorFps} previewHost={editPreviewHost} muted={muted}
+              initialFrame={Math.max(0, Math.round((frame - (asset?.start ?? 0)) * editorFps / timeline.fps))}
+              onTimelineChange={setEditTimeline} onClose={closeVideoEditor}
+            />}
             audio={audioModel} audioKey={asset?.key??""}
             playing={playing} pause={()=>setPlaying(false)}
             onMarkAudioTime={canMarkAudioTime ? ()=>beginAudioDraft() : undefined}
@@ -1043,7 +1098,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               if (item) chooseAsset(item, position);
             }}
           />
-          <p className="review-current-address">
+          {!editingVideo && <p className="review-current-address">
             <span>{inReserve ? "编辑预留帧" : frameAddress(frame, timeline)}</span>
             <span>
               {asset
@@ -1051,7 +1106,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     ?.note || "已交付产物"
                 : "时间轴采用这张执行单的任务包快照。"}
             </span>
-          </p>
+          </p>}
         </div>
         {showInspector || inspectorVisible ? <aside
           id={`review-inspector-${run.id}`}

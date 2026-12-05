@@ -28,7 +28,7 @@ import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./l
 import { deletePickerStats, pickerStatsSchema, restorePickerStats } from "./lib/picker-stats";
 import { parseGuideIds } from "./lib/project";
 import { parseRecipeJson } from "./lib/recipe3d";
-import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, storedRunBatch, visualAnchorSchema } from "./lib/run";
+import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, restoredRunTitle, storedRunBatch, visualAnchorSchema } from "./lib/run";
 import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
 import { carryWithSceneTransitions, parseSceneTransitions, sceneTransitionsFromBackup } from "./lib/scene-transitions";
 
@@ -622,14 +622,15 @@ export const dataActions = {
           return Number.isNaN(d.getTime()) ? null : d;
         };
         const st = r["status"];
+        const taskPackJson = str(r, "task_pack_json") || "{}";
         stmts.push(
           db.insert(schema.runs).values({
             ...(runId > 0 ? { id: runId } : {}),
             createdAt: importedTime(r),
             updatedAt: importedTime(r, str(r, "updated_at") ? "updated_at" : "created_at"),
             projectId: num(r, "project_id"),
-            title: str(r, "title"),
-            taskPackJson: str(r, "task_pack_json") || "{}",
+            title: restoredRunTitle(str(r, "title"), taskPackJson),
+            taskPackJson,
             status:
               st === "claimed" ||
               st === "running" ||

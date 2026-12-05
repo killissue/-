@@ -44,6 +44,7 @@ export function legacyStack(designSystemId: string): DesignStackInput {
 
 export interface ResolvedStack {
   resolution: StackResolution;
+  active_units: UnitDetail[];
   selected_units: (ReturnType<typeof unitRef> & { kind: UnitDetail["kind"]; matched_by: string[] })[];
   review_pending: { unit_id: string; system_id: string; case_ids: number[] }[];
 }
@@ -236,10 +237,10 @@ export async function resolveDesignStack(ctx: Ctx, input: DesignStackInput, corp
     const unit = table.get(item.id)!.unit;
     return unit.open_case_ids.length ? [{ unit_id: unit.id, system_id: unit.system_id, case_ids: unit.open_case_ids }] : [];
   });
-  return { resolution, selected_units: selected, review_pending };
+  return { resolution, active_units: active, selected_units: selected, review_pending };
 }
 
 // 任务包里的匹配语料：项目目标、剧本和场景文本。
 export function stackCorpus(project: { goal: string }, script: string, scenes: { intent: string; style: string; camera: string; motion: string; material: string; sound: string; keep: string; avoid: string }[]): string {
-  return [project.goal, script, ...scenes.flatMap(scene => [scene.intent, scene.style, scene.camera, scene.motion, scene.material, scene.sound, scene.keep, scene.avoid])].join("\n").toLowerCase();
+  return [project.goal, script, ...scenes.flatMap(scene => [scene.intent, scene.style, scene.camera, scene.motion, scene.material, scene.sound, scene.keep])].join("\n").toLowerCase();
 }

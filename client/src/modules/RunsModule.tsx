@@ -2,10 +2,10 @@ import type { SketchTimelineOpen } from "../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
-import { EmptyNote, Field, type Project, type Run, RUN_STATUS_LABEL, type RunStatus, SectionTitle, Select } from "../app/shared";
+import { EmptyNote, Field, type Project, type Run, RUN_STATUS_LABEL, type RunStatus, SectionTitle, Select, useInvalidate } from "../app/shared";
 import { type StudioTool } from "../review/ReviewWorkspace";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RunCard } from "./runs/RunCard";
 import { RunReceipts } from "./runs/RunReceipts";
@@ -33,8 +33,16 @@ export function RunsModule({
 }) {
   const [statusFilter, setStatusFilter] = useState<RunStatus | "all">("all");
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Run | null>(null);
+  const selectorRow = useRef<HTMLDivElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteTitle = useId();
+  const deleteDescription = useId();
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
+  const runsKey = ["runs", projectId, statusFilter] as const;
   const runs = useQuery({
-    queryKey: ["runs", projectId, statusFilter],
+    queryKey: runsKey,
     queryFn: projectId === null ? skipToken : () =>
       api.listRuns({
         project_id: projectId,
@@ -46,8 +54,36 @@ export function RunsModule({
   const activeRun = runId ? runList.find(run => run.id === runId) : runList.find(run=>run.purpose==="production") ?? runList[0];
   const loading = loadingProject || (projectId !== null && runs.isPending);
   const failed = projectError || runs.isError;
+  const deleteRun = useMutation({
+    mutationFn: (target: Run) => api.deleteRun({ id: target.id }),
+    onSuccess: (_, target) => {
+      if (projectId === target.project_id) {
+        const cached = queryClient.getQueryData<typeof runs.data>(runsKey);
+        const remaining = (cached?.runs ?? runList).filter(run => run.id !== target.id);
+        if (cached) queryClient.setQueryData(runsKey, { ...cached, runs: remaining });
+        if (visible && (!runId || runId === target.id)) {
+          const next = remaining.find(run => run.purpose === "production") ?? remaining[0];
+          onSelectRun(next?.id ?? null, true);
+          requestAnimationFrame(() => selectorRow.current?.querySelector<HTMLSelectElement>(
+            next ? ".runs-current-picker select" : ".runs-project-picker select",
+          )?.focus({ preventScroll: true }));
+        }
+      }
+      deleteDialog.current?.close();
+      invalidate();
+    },
+  });
+
+  function requestDelete() {
+    if (!activeRun || deleteRun.isPending) return;
+    deleteRun.reset();
+    setDeleteTarget(activeRun);
+    deleteDialog.current?.showModal();
+  }
+
   useEffect(() => { setStatusFilter("all"); }, [focus]);
   useEffect(() => { if (visible && !runs.isPending && !runId && activeRun) onSelectRun(activeRun.id, true); }, [visible, runs.isPending, runId, activeRun?.id, onSelectRun]);
+  useEffect(() => { if (!visible) deleteDialog.current?.close(); }, [visible]);
 
   return (
     <div className="runs-module">
@@ -61,7 +97,7 @@ export function RunsModule({
         先查看交付画面，在具体帧或画面位置留下批注。新批次回应后可并排对照、继续跟进并确认结果。执行操作与画面时刻验证记录可从右上角打开。
       </p>
 
-      <div className="runs-selector-row">
+      <div className="runs-selector-row" ref={selectorRow}>
         <label className="runs-project-picker"><span>当前项目</span>
           <Select value={projectId ?? ""} disabled={loadingProject || !projects.length}
             onChange={event => { setStatusFilter("all"); onSelectProject(Number(event.target.value)); }}>
@@ -69,13 +105,17 @@ export function RunsModule({
             {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           </Select>
         </label>
-        <label className="runs-current-picker"><span>执行单</span>
-          <Select aria-label="当前审片执行单" value={activeRun?.id ?? ""} disabled={!runList.length}
-            onChange={event => onSelectRun(Number(event.target.value))}>
-            {!activeRun ? <option value="" disabled>{loading ? "读取执行单…" : runList.length ? "选择执行单" : "暂无执行单"}</option> : null}
-            {runList.map(run => <option key={run.id} value={run.id}>{run.title}</option>)}
-          </Select>
-        </label>
+        <div className="runs-current-picker">
+          <label><span>执行单</span>
+            <Select aria-label="当前审片执行单" value={activeRun?.id ?? ""} disabled={!runList.length}
+              onChange={event => onSelectRun(Number(event.target.value))}>
+              {!activeRun ? <option value="" disabled>{loading ? "读取执行单…" : runList.length ? "选择执行单" : "暂无执行单"}</option> : null}
+              {runList.map(run => <option key={run.id} value={run.id}>{run.title}</option>)}
+            </Select>
+          </label>
+          {activeRun && <button type="button" className="app-button is-danger runs-delete"
+            aria-label={`删除执行单 #${activeRun.id}`} aria-haspopup="dialog" title="删除当前执行单" onClick={requestDelete}>×</button>}
+        </div>
         {embedded && visible ? <a className="app-button review-mailbox-link" href="/?module=mailbox">批注信箱</a> : null}
         <details className="runs-filter"><summary>筛选{statusFilter !== "all" ? " · 已应用" : ""}</summary>
           <div className="runs-filter-options">
@@ -98,6 +138,24 @@ export function RunsModule({
         <div className="workbench-topbar workbench-actions" ref={setActionHost} hidden={!visible} />
       </div>
 
+      <dialog ref={deleteDialog} className="studio-tool-dialog run-delete-dialog" aria-labelledby={deleteTitle}
+        aria-describedby={deleteDescription} onClose={event => { if (!event.currentTarget.open) setDeleteTarget(null); }}
+        onCancel={event => { if (deleteRun.isPending) event.preventDefault(); }}>
+        <header><h1 id={deleteTitle}>删除执行单</h1></header>
+        <div className="studio-tool-content">
+          <p><strong>#{deleteTarget?.id} · {deleteTarget?.title}</strong></p>
+          <p id={deleteDescription}>执行单及其批注将被删除。所属项目和视频文件会保留。</p>
+          {deleteRun.isError && <p role="alert">删除失败。{deleteRun.error.message}</p>}
+          <form method="dialog" className="run-delete-actions">
+            <button type="submit" className="app-button" autoFocus disabled={deleteRun.isPending}>取消</button>
+            <button type="button" className="app-button is-danger" disabled={!deleteTarget || deleteRun.isPending}
+              onClick={() => { if (deleteTarget) deleteRun.mutate(deleteTarget); }}>
+              {deleteRun.isPending ? "正在删除…" : "确认删除执行单"}
+            </button>
+          </form>
+        </div>
+      </dialog>
+
       {focus && runList.some((r) => r.id === focus.runId) ? (
         <p className="runs-focus-note mb-3 text-sm" style={{ color: "var(--accent)" }}>
           已定位到建议指向的执行单 #{focus.runId}（见下方卡片的协同批注区）。
@@ -116,7 +174,7 @@ export function RunsModule({
         </EmptyNote>
       ) : (
         <div className="runs-active">
-          {activeRun ? <RunCard key={activeRun.id} humanFocus={humanFocus?.task.run_id === activeRun.id ? humanFocus : null} run={activeRun} visible={visible} onTool={onTool} actionHost={actionHost} /> : <EmptyNote>执行单 #{runId} 不存在或已被筛选隐藏。<button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看当前列表</button></EmptyNote>}
+          {activeRun ? <RunCard key={activeRun.id} humanFocus={humanFocus?.task.run_id === activeRun.id ? humanFocus : null} run={activeRun} visible={visible} onTool={onTool} onDelete={requestDelete} actionHost={actionHost} /> : <EmptyNote>执行单 #{runId} 不存在或已被筛选隐藏。<button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看当前列表</button></EmptyNote>}
         </div>
       )}
 

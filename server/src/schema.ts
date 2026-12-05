@@ -164,6 +164,16 @@ export const scenes = sqliteTable("scenes", {
     .$defaultFn(() => new Date()),
 });
 
+export const sceneResourcePlans = sqliteTable("scene_resource_plans", {
+  sceneId: integer("scene_id").primaryKey().references(() => scenes.id, { onDelete: "cascade" }),
+  recordJson: text("record_json").notNull(),
+});
+
+export const projectResourceWorkflows = sqliteTable("project_resource_workflows", {
+  projectId: integer("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  recordJson: text("record_json").notNull(),
+});
+
 export const capabilities = sqliteTable("capabilities", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   slug: text("slug").notNull(),
