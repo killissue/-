@@ -397,6 +397,7 @@
 .review-more-tools > div > button { min-inline-size:0; font-size:11px; }
 .studio-tool-dialog { inline-size:min(1150px,calc(100vw - 48px)); max-inline-size:none; max-block-size:88dvh; margin:auto; padding:0; border:1px solid var(--ceramic-rim); border-radius:20px; color:var(--text); background:var(--ceramic-panel); box-shadow:var(--ceramic-lip),0 20px 70px #111b2366; }
 .studio-tool-dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
+.studio-tool-dialog[data-stable-content] { block-size: min(80dvh, 820px); }
 .studio-tool-dialog:modal { overscroll-behavior:contain; }
 .studio-tool-dialog::backdrop { background:#1c23216e; overflow:hidden; overscroll-behavior:contain; backdrop-filter:blur(3px); }
 .studio-tool-dialog > header { display:flex; gap:12px; align-items:center; justify-content:space-between; border-block-end:1px solid var(--border); background:var(--surface); padding:14px 20px; }
@@ -408,7 +409,12 @@
 .run-delete-dialog .studio-tool-content { display:grid; gap:10px; overflow-wrap:anywhere; }
 .run-delete-dialog [role="alert"] { color:var(--danger); }
 .run-delete-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
-.studio-tool-content { overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:22px; min-inline-size:0; }
+.studio-tool-content { overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:22px; min-inline-size:0; min-block-size:0; }
+.studio-tool-loading { display:grid; gap:14px; max-inline-size:42rem; color:var(--dim); }
+.studio-tool-loading > div { display:grid; gap:10px; }
+.studio-tool-loading span { display:block; block-size:12px; border-radius:4px; background:var(--surface2); }
+.studio-tool-loading span:nth-child(2) { inline-size:68%; }
+.studio-tool-loading span:nth-child(3) { inline-size:84%; }
 .run-control-dialog { inline-size:min(840px,calc(100vw - 32px)); }
 .run-control-sections { display:flex; flex-wrap:wrap; gap:6px; margin-block-end:12px; }
 @container review (inline-size < 950px) {
@@ -453,6 +459,7 @@
   .review-more-tools { min-inline-size:0; }
   .review-more-tools > div { inline-size:min(240px,calc(100vw - 40px)); }
   .studio-tool-dialog { inline-size:calc(100vw - 20px); max-block-size:94dvh; }
+  .studio-tool-dialog[data-stable-content] { block-size: 90dvh; }
   .studio-tool-dialog > header { padding:12px; }
   .studio-tool-content { padding:14px; }
   .module-view-navigation { gap:5px; --tab-skew: 8px; }

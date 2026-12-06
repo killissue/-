@@ -253,8 +253,16 @@ try {
   const picker=review.locator(".annotation-resource-picker[open]");
   const filter=picker.getByRole("combobox",{name:"引用类型"});
   const soundChoices=picker.locator(".annotation-resource-options input");
+  // The catalog can gain sound packs without changing the audio-only filter contract.
+  const catalog=await (await fetch(endpoint+"/guides/design-assets/catalog.json")).json();
+  const soundIds=new Set(catalog.resources.filter(item=>item.kind==="sound").map(item=>item.id));
+  const verifySoundChoices=async choices=>{
+    const ids=await choices.evaluateAll(items=>items.map(item=>item.value));
+    assert.ok(ids.includes("sfx-cue-starter"));
+    assert.ok(ids.every(id=>soundIds.has(id)),"音频引用列表不应混入非音效资源");
+  };
   assert.equal(await filter.inputValue(),"sound");
-  assert.deepEqual(await soundChoices.evaluateAll(items=>items.map(item=>item.value)),["sfx-cue-starter"]);
+  await verifySoundChoices(soundChoices);
   await filter.selectOption("");
   await page.waitForFunction(()=>document.querySelectorAll(".annotation-resource-picker[open] .annotation-resource-options input").length>1);
   await picker.locator("summary").click();
@@ -298,7 +306,7 @@ try {
   await edit.getByText(/^引用音效包/).click();
   await edit.getByRole("checkbox",{name:/音效基础包 · 四个动作提示/}).waitFor();
   assert.equal(await edit.getByRole("combobox",{name:"引用类型"}).inputValue(),"sound");
-  assert.deepEqual(await edit.locator(".annotation-resource-options input").evaluateAll(items=>items.map(item=>item.value)),["sfx-cue-starter"]);
+  await verifySoundChoices(edit.locator(".annotation-resource-options input"));
   await edit.getByRole("button",{name:"取消修改",exact:true}).click();
   await timeMarker.click();
   assert.equal(await ruler.getAttribute("aria-valuenow"),"28");

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import type { Guide, Scene } from "../../app/shared";
+import { positionSceneDragGhost, scrollSceneDrag } from "./scene-drag";
 
 type GuideChoice = Pick<Guide, "id" | "title">;
 type Point = { x: number; y: number };
@@ -9,9 +10,11 @@ type Gesture = {
   start: Point;
   point: Point;
   moved: boolean;
+  time: number;
+  painted?: boolean;
 };
 
-export function useSceneGuideDrop(area: RefObject<HTMLDivElement | null>, scenes: Scene[], attach: (scene: number, guide: string) => void) {
+export function useSceneGuideDrop(area: RefObject<HTMLDivElement | null>, scenes: Scene[], attach: (scene: number, guide: string, animateDrop?: boolean) => void) {
   const [dragged, setDragged] = useState<GuideChoice | null>(null);
   const [chosen, setChosen] = useState<GuideChoice | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -34,26 +37,19 @@ export function useSceneGuideDrop(area: RefObject<HTMLDivElement | null>, scenes
 
   function updatePosition(drag: Gesture) {
     const { x, y } = drag.point;
-    if (ghost.current) ghost.current.style.transform = `translate(${x + 12}px, ${y + 14}px)`;
+    positionSceneDragGhost(ghost.current, x, y);
     setHover(targetAt(drag.point, drag.guide)?.id ?? null);
   }
 
-  function scrollAtEdge() {
+  function scrollAtEdge(time: number) {
     const drag = gesture.current;
     if (!drag?.moved) return;
-    const panel = area.current?.closest(".studio-tool-content");
-    const scroller = panel ?? document.scrollingElement;
-    const bounds = panel?.getBoundingClientRect();
-    const top = bounds?.top ?? 0;
-    const bottom = bounds?.bottom ?? window.innerHeight;
-    const edge = Math.min(66, (bottom - top) / 4);
-    const y = drag.point.y;
-    const speed = y < top + edge ? (y - top - edge) / edge : Math.max(0, (y - bottom + edge) / edge);
-    if (scroller && speed) {
-      const before = scroller.scrollTop;
-      scroller.scrollTop += Math.max(-1, Math.min(1, speed)) * 15;
-      if (scroller.scrollTop !== before) updatePosition(drag);
+    const scrolled = scrollSceneDrag(area.current, drag.point.y, time - drag.time);
+    if (scrolled || !drag.painted) {
+      updatePosition(drag);
+      drag.painted = Boolean(ghost.current?.offsetWidth);
     }
+    drag.time = time;
     frame.current = requestAnimationFrame(scrollAtEdge);
   }
 
@@ -85,7 +81,7 @@ export function useSceneGuideDrop(area: RefObject<HTMLDivElement | null>, scenes
       ignorePointerClick.current = false;
       source.current = event.currentTarget;
       const point = { x: event.clientX, y: event.clientY };
-      gesture.current = { pointerId: event.pointerId, guide, start: point, point, moved: false };
+      gesture.current = { pointerId: event.pointerId, guide, start: point, point, moved: false, time: 0 };
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     function move(event: PointerEvent<HTMLButtonElement>) {
@@ -95,6 +91,7 @@ export function useSceneGuideDrop(area: RefObject<HTMLDivElement | null>, scenes
       if (!drag.moved) {
         if (Math.hypot(drag.point.x - drag.start.x, drag.point.y - drag.start.y) < 7) return;
         drag.moved = true;
+        drag.time = performance.now();
         setChosen(null);
         setDragged(guide);
         frame.current = requestAnimationFrame(scrollAtEdge);
@@ -108,7 +105,7 @@ export function useSceneGuideDrop(area: RefObject<HTMLDivElement | null>, scenes
       if (!drag.moved && Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) < 7) return;
       ignorePointerClick.current = true;
       const scene = targetAt({ x: event.clientX, y: event.clientY }, guide);
-      if (scene) attach(scene.id, guide.id);
+      if (scene) attach(scene.id, guide.id, true);
     }
     function abandon(event: PointerEvent<HTMLButtonElement>) {
       if (gesture.current?.pointerId === event.pointerId) stopGesture();

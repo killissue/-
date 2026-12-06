@@ -154,3 +154,13 @@
   .scene-guide-remove { min-inline-size: 44px; min-block-size: 44px; }
   .guide-index-card:has(.scene-guide-remove) .guide-index-title { padding-inline-end: 42px; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .plan-scene-card[data-guide-saved] > .scene-card-summary { position: relative; }
+  .plan-scene-card[data-guide-saved] > .scene-card-summary::after {
+    content: ""; position: absolute; inset: 1px; border: 2px solid var(--accent);
+    border-radius: inherit; pointer-events: none;
+    animation: scene-guide-placed var(--ui-motion-enter) var(--ui-ease-out) both;
+  }
+}
+@keyframes scene-guide-placed { from { opacity: .85; } to { opacity: 0; } }

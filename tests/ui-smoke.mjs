@@ -3,6 +3,7 @@
 // 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
 import { chromium } from "playwright";
 import { checkInteractionMotion } from "./ui-interaction-motion.mjs";
+import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
 import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -1759,6 +1760,8 @@ try {
   });
 
   await step("场景卡、手机导航、人工提示与减少动态效果", () => checkInteractionMotion(browser, base, call, projectId));
+
+  await step("声画时间轴连续、触屏拖放和工具窗口冷启动", () => checkWorkspaceTransitions(browser, base, call, fixture));
 
   if (problems.length) throw new Error(problems.join("\n"));
   console.log(`界面冒烟通过：${checked.join("、")}`);

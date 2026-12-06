@@ -194,7 +194,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     onSuccess: () => invalidate(),
   });
   const guideChange = useMutation({
-    mutationFn: ({ kind, sceneId, guideId }: { kind: "attach" | "detach"; sceneId: number; guideId: string }) => {
+    mutationFn: ({ kind, sceneId, guideId }: { kind: "attach" | "detach"; sceneId: number; guideId: string; animateDrop?: boolean }) => {
       const args = { project_id: activeId, scene_id: sceneId, guide_id: guideId };
       return kind === "attach" ? api.attachSceneGuide(args) : api.detachSceneGuide(args);
     },
@@ -210,8 +210,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     onError: () => { void scenes.refetch(); },
   });
   const guideBusy = guideChange.isPending || upsert.isPending;
-  const guideDrop = useSceneGuideDrop(transitions.area, sceneList, (sceneId, guideId) => {
-    if (!guideBusy) guideChange.mutate({ kind: "attach", sceneId, guideId });
+  const guideDrop = useSceneGuideDrop(transitions.area, sceneList, (sceneId, guideId, animateDrop) => {
+    if (!guideBusy) guideChange.mutate({ kind: "attach", sceneId, guideId, animateDrop });
   });
   const gen = useMutation({
     mutationFn: async () => await api.buildTaskPack({ project_id: activeId }),
@@ -388,8 +388,11 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             {sceneList.map((s, index) => {
               const next = sceneList[index + 1];
               const detachingHere = guideChange.variables?.kind === "detach" && guideChange.variables.sceneId === s.id;
+              const guideJustDropped = guideChange.isSuccess && guideChange.variables.kind === "attach" &&
+                guideChange.variables.animateDrop && guideChange.variables.sceneId === s.id &&
+                s.guides.some(guide => guide.id === guideChange.variables?.guideId);
               return <Fragment key={s.id}>
-              <details className="plan-scene-card" name={`plan-scene-${activeId}`} data-guide-scene={s.id} data-guide-drop={guideDrop.cardState(s)}>
+              <details className="plan-scene-card" data-guide-saved={guideJustDropped || undefined} name={`plan-scene-${activeId}`} data-guide-scene={s.id} data-guide-drop={guideDrop.cardState(s)}>
                 <summary className="scene-card-summary" onClick={event => {
                   guideDrop.chooseScene(s, event);
                   // Let native details handle focus, keyboard activation and mutual exclusion.

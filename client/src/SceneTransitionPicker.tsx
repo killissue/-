@@ -3,11 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiRequest } from "./api";
 import type { Scene } from "./app/shared";
 import type { TransitionPickerResource, TransitionResource } from "../../shared/script-transitions";
+import { positionSceneDragGhost, scrollSceneDrag } from "./modules/plan/scene-drag";
 import "./script-transitions.css";
 
 type Operation = ApiRequest<typeof api, "changeSceneTransition">["operation"];
 type Slot = { from_scene_id: number; to_scene_id: number };
-type Drag = { pointer: number; x: number; y: number; startX: number; startY: number; moving: boolean; time: number };
+type Drag = { pointer: number; x: number; y: number; startX: number; startY: number; moving: boolean; time: number; painted?: boolean };
 const defaultResource = "dissolve";
 const duration = (resource: TransitionResource) => resource.duration_ms ? `${resource.duration_ms} 毫秒` : "瞬切";
 const sample = { version: 1, id: "soft-dip", name: "轻柔入黑", duration_ms: 500, instruction: "前场景渐隐至黑，随后淡入后场景。" };
@@ -67,14 +68,15 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
   }, [scenes.length]);
 
   const change = useMutation({
-    mutationFn: (operation: Operation) => api.changeSceneTransition({ project_id: projectId, operation }),
+    mutationFn: ({operation}: { operation: Operation; animateDrop?: boolean }) =>
+      api.changeSceneTransition({ project_id: projectId, operation }),
     onError: error => {
       if (error.message.includes("请刷新")) {
         void refresh();
         void client.invalidateQueries({ queryKey: ["scenes", projectId] });
       }
     },
-    onSuccess: async (_, operation) => {
+    onSuccess: async (_, { operation }) => {
       await refresh();
       setArmed(false);
       setEditing(null);
@@ -95,10 +97,10 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
     onSuccess: refresh,
   });
 
-  function place(slot: Slot, resourceId: string, expectedRevision: string | null) {
+  function place(slot: Slot, resourceId: string, expectedRevision: string | null, animateDrop = false) {
     if (change.isPending || !catalog.isSuccess) return;
     setNotice("");
-    change.mutate({ kind: "place", ...slot, resource_id: resourceId, expected_revision: expectedRevision });
+    change.mutate({ operation: { kind: "place", ...slot, resource_id: resourceId, expected_revision: expectedRevision }, animateDrop });
   }
 
   function slotAt(x: number, y: number): Slot | null {
@@ -108,20 +110,19 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
   }
 
   function showHover(x: number, y: number) {
-    if (ghost.current) ghost.current.style.transform = `translate(${x + 10}px, ${y + 12}px)`;
+    positionSceneDragGhost(ghost.current, x, y);
     const next = slotAt(x, y);
     setHover(current => current && next && sameSlot(current, next) ? current : next);
   }
 
   function scrollWhileDragging(time: number) {
     const drag = held.current;
-    const scroller = document.scrollingElement;
-    if (!drag || !scroller) return;
-    const edge = Math.min(72, window.innerHeight / 4);
-    const pressure = drag.y < edge ? (drag.y - edge) / edge : Math.max(0, (drag.y - window.innerHeight + edge) / edge);
-    const before = scroller.scrollTop;
-    if (pressure) scroller.scrollTop += Math.max(-1, Math.min(1, pressure)) * Math.min(time - drag.time, 32) * 0.85;
-    if (scroller.scrollTop !== before) showHover(drag.x, drag.y);
+    if (!drag?.moving) return;
+    const scrolled = scrollSceneDrag(area.current, drag.y, time - drag.time);
+    if (scrolled || !drag.painted) {
+      showHover(drag.x, drag.y);
+      drag.painted = Boolean(ghost.current?.offsetWidth);
+    }
     drag.time = time;
     scrollFrame.current = requestAnimationFrame(scrollWhileDragging);
   }
@@ -181,7 +182,7 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
         if (!drag.moving && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 7) return;
         skipClick.current = true;
         const slot = slotAt(event.clientX, event.clientY);
-        if (slot) place(slot, defaultResource, null);
+        if (slot) place(slot, defaultResource, null, true);
       }}
       onPointerCancel={event => stopDrag(event.pointerId)}
       onLostPointerCapture={event => stopDrag(event.pointerId)}
@@ -209,9 +210,11 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
     const slot = { from_scene_id: from.id, to_scene_id: to.id };
     const placed = placements.find(item => sameSlot(item, slot));
     const label = `${from.title} → ${to.title}`;
+    const drop = change.variables?.operation;
+    const justDropped = change.isSuccess && change.variables.animateDrop && drop?.kind === "place" && sameSlot(drop, slot);
     return <div className="script-transition-gap" data-scene-transition-slot="" data-from={from.id} data-to={to.id}
       data-empty={!placed} data-active={!placed && (armed || dragging)} data-target={sameSlot(hover, slot)}>
-      {placed ? <button type="button" className="script-transition-pill" data-placed="true" aria-haspopup="dialog"
+      {placed ? <button type="button" className="script-transition-pill" data-placed="true" data-motion-drop={justDropped || undefined} aria-haspopup="dialog"
         aria-expanded={sameSlot(editing, slot)} aria-label={`${label}：${placed.resource.name}`}
         title={`${label} · ${placed.resource.name} · ${duration(placed.resource)}，点击更改转场类型`}
         onClick={() => { setArmed(false); setEditing(slot); }}>
@@ -248,7 +251,7 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
         </div>
       </details>
       <button type="button" className="app-button" disabled={change.isPending}
-        onClick={() => change.mutate({ kind: "remove", ...editing, expected_revision: selected.revision })}>移除转场</button>
+        onClick={() => change.mutate({ operation: { kind: "remove", ...editing, expected_revision: selected.revision } })}>移除转场</button>
       {error && <p role="alert">{error.message}</p>}
     </>}
   </dialog>;

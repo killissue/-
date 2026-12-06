@@ -271,17 +271,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const libraryVisible = !editingVideo && (audioFocused ? focusLibraryOpen : showLibrary);
   const inspectorHasEdits = Boolean(draft || edit || (selectedId !== null && replyDrafts[selectedId]?.trim()));
   const inspectorVisible = !editingVideo && (audioFocused ? inspectorHasEdits || (focusInspectorOpen ?? selectedId !== null) : showInspector);
-  const resetFocusPanels = () => {
-    setFocusLibraryOpen(false);
-    setFocusInspectorOpen(null);
-  };
-  const changeTimelineMode = (mode: "picture" | "audio") => {
-    setTimelineMode(mode);
-    setMarkMode(null);
-    if (mode !== timelineMode) {
-      resetFocusPanels();
-    }
-  };
+  // Each mode keeps its own panel state; a view switch is not a seek or a tool reset.
+  const changeTimelineMode = (mode: "picture" | "audio") => setTimelineMode(mode);
   const toggleLibrary = () => {
     if (audioFocused) {
       setFocusLibraryOpen(open => !open);
@@ -350,7 +341,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         frame >= asset.start &&
         frame < playbackThrough));
   const canAnnotate = canCreateNote && hasFrame && renderedThrough > 0 && hasReviewSource;
-  const activeMarkMode = canAnnotate ? markMode : null;
+  const activeMarkMode = !audioFocused && canAnnotate ? markMode : null;
   const mediaMetadata = useCallback(
     (key: string, seconds: number) => {
       if (!Number.isFinite(seconds) || seconds <= 0) return;
@@ -604,7 +595,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     }
     else if (annotation.anchor || annotation.batch_id && annotation.address) {
       changeTimelineMode("picture");
-      setFocusInspectorOpen(true);
     }
     const target = annotation.audio_anchor?.frame ?? annotation.anchor?.frame ??
         addressFrame(annotation.address, timeline) ??
@@ -709,7 +699,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   };
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (editingVideo) return;
-    if (event.key === "Escape" && markMode) {
+    if (event.key === "Escape" && !audioFocused && markMode) {
       setMarkMode(null);
       annotationTrigger.current?.focus({ preventScroll: true });
       return;

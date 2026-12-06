@@ -133,3 +133,11 @@
 @media (forced-colors: active) {
   .script-transition-gap[data-target=true] { outline-color: Highlight; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .script-transition-pill[data-motion-drop] { animation: scene-transition-placed var(--ui-motion-quick) var(--ui-ease-out); }
+}
+@keyframes scene-transition-placed {
+  from { opacity: .65; transform: scale(.96); }
+  to { opacity: 1; transform: none; }
+}

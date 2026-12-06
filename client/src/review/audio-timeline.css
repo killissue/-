@@ -91,3 +91,13 @@
 .review-quick-marks svg { inline-size:22px; block-size:22px; }
 
 .review-audio-controls:not(:has(.review-audio-selected)) { justify-content:flex-end; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-audio-controls[data-motion-enter] {
+    animation: review-audio-tools-in var(--ui-motion-quick) var(--ui-ease-out);
+  }
+}
+@keyframes review-audio-tools-in { from { opacity: .72; } to { opacity: 1; } }
+
+/* Track rows can arrive after the audio probe. Reserve the gutter before they do. */
+.review-timeline-scroll { scrollbar-gutter: stable; }

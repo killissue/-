@@ -406,14 +406,14 @@ export function App() {
             )}
           </div> : null}
         </main>
-        <dialog className="studio-tool-dialog" ref={toolDialog} aria-labelledby="studio-tool-title" onClose={closeStudioTool}>
+        <dialog className="studio-tool-dialog" data-stable-content={studioTool !== null && ["design", "sketch", "evaluation", "compare", "capabilities"].includes(studioTool) || undefined} ref={toolDialog} aria-labelledby="studio-tool-title" onClose={closeStudioTool}>
           <header><div><span>WORKSPACE TOOL</span><h2 id="studio-tool-title">{studioTool ? toolTitles[studioTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
           <div className="studio-tool-content">
             {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
-            {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<p role="status">正在打开{toolTitles[studioTool]}…</p>}>
+            {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<StudioToolLoading label={toolTitles[studioTool]} />}>
               <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} timelineOpen={studioTimelineOpen} />
             </Suspense> : null}
-            <Suspense fallback={<p role="status">正在打开工具…</p>}>
+            <Suspense fallback={<StudioToolLoading label={studioTool ? toolTitles[studioTool] : "工具"} />}>
               {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
               {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
               {studioTool === "capabilities" ? <CapabilitiesModule /> : null}
@@ -426,4 +426,11 @@ export function App() {
       <HumanTaskToast onOpen={openHumanTask} />
     </div>
   );
+}
+
+function StudioToolLoading({ label }: { label: string }) {
+  return <div className="studio-tool-loading" role="status">
+    <p>正在打开{label}…</p>
+    <div aria-hidden="true"><span /><span /><span /></div>
+  </div>;
 }

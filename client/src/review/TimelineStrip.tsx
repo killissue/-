@@ -87,6 +87,8 @@ export function TimelineStrip({
     onSeek(item.frame);
   };
   const scrollport = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
+  const viewAnchor = useRef<{ mode: typeof mode; fraction: number; inset: number } | null>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const selectedMarker = useRef<HTMLButtonElement>(null);
   const total = Math.max(1, rulerEdit?.total ?? editableThrough);
@@ -113,6 +115,41 @@ export function TimelineStrip({
     }) : [];
     return projected.length ? projected : [{ id: clip.label, title: clip.label, ...clipSpan(clip) }];
   }) : sceneTrack;
+
+  const timelineViewport = () => {
+    const viewport = scrollport.current;
+    const track = ruler.current;
+    if (!viewport || !track || !viewport.clientWidth) return null;
+    const left = viewport.getBoundingClientRect().left + viewport.clientLeft;
+    const label = track.previousElementSibling?.getBoundingClientRect().width ?? 0;
+    const bounds = track.getBoundingClientRect();
+    return { viewport, left: left + label, width: Math.max(1, viewport.clientWidth - label), bounds };
+  };
+  const switchView = (next: typeof mode, animate: boolean) => {
+    if (next === mode) return;
+    const view = timelineViewport();
+    if (view && view.bounds.width > 0) {
+      const fraction = position / total;
+      const head = view.bounds.left + fraction * view.bounds.width;
+      const headVisible = head >= view.left && head <= view.left + view.width;
+      // Preserve the visible head; when it is offscreen, preserve the leftmost visible time instead.
+      viewAnchor.current = { mode: next, inset: headVisible ? (head - view.left) / view.width : 0,
+        fraction: headVisible ? fraction : Math.max(0, Math.min(1, (view.left - view.bounds.left) / view.bounds.width)) };
+    }
+    setAnimateAudio(animate && next === "audio" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (next === "picture") preview.current?.pause();
+    onMode(next);
+  };
+  const [animateAudio, setAnimateAudio] = useState(false);
+  useLayoutEffect(() => {
+    const anchor = viewAnchor.current;
+    viewAnchor.current = null;
+    if (mode !== "audio") setAnimateAudio(false);
+    if (!anchor || anchor.mode !== mode) return;
+    const view = timelineViewport();
+    if (view) view.viewport.scrollLeft += view.bounds.left + anchor.fraction * view.bounds.width
+      - (view.left + anchor.inset * view.width);
+  }, [mode]);
 
   useLayoutEffect(() => {
     if (editing || !annotationJump) return;
@@ -163,8 +200,8 @@ export function TimelineStrip({
           {!editing && editableThrough > renderedThrough ? ` · 可编辑到 ${+(editableThrough / fps).toFixed(2)} 秒` : ""}
         </span>
         <div className="review-time-views" role="group" aria-label="时间轴视图">
-          <button type="button" aria-pressed={mode==="picture"} onClick={()=>{preview.current?.pause();onMode("picture")}}>画面</button>
-          <button type="button" aria-pressed={mode==="audio"} disabled={editing} onClick={()=>onMode("audio")}>音频</button>
+          <button type="button" aria-pressed={mode==="picture"} onClick={event => switchView("picture", event.detail > 0)}>画面</button>
+          <button type="button" aria-pressed={mode==="audio"} disabled={editing} onClick={event => switchView("audio", event.detail > 0)}>音频</button>
         </div>
         {mode==="picture" && onEditVideo && <button type="button" className="app-button review-scissors" onClick={onEditVideo}
           aria-label="剪刀：编辑视频" aria-pressed={!!editing} disabled={rulerEdit?.busy} title="在时间标尺上拖选并编辑片段">
@@ -203,6 +240,7 @@ export function TimelineStrip({
             <span className="review-track-label">时间</span>
             <div
               className={`review-ruler${dragging ? " is-dragging" : ""}${editing ? " is-cutting" : ""}`}
+              ref={ruler}
               role="slider"
               tabIndex={0}
               aria-label="审片播放头"
@@ -378,7 +416,7 @@ export function TimelineStrip({
         </div>
       </div>
       {editControls}
-      {mode === "audio" ? <div className="review-audio-controls" role="group" aria-label="音频操作">
+      {mode === "audio" ? <div className="review-audio-controls" data-motion-enter={animateAudio || undefined} onAnimationEnd={event => { if (event.target === event.currentTarget) setAnimateAudio(false); }} role="group" aria-label="音频操作">
         {picked ? <div className="review-audio-selected" aria-label="所选声音">
           <span>{picked.label} · {timecode(picked.frame,timeline.fps)}{picked.end!==undefined ? ` → ${timecode(picked.end,timeline.fps)}` : ""}</span>
           {picked.preview_ref ? <>
