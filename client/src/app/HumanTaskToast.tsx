@@ -5,7 +5,8 @@ import type { HumanTask } from "../../../shared/human-tasks";
 import "./human-task-toast.css";
 
 const stayMs = 5000;
-const exitMs = 200;
+// Fallback when the toast is hidden, removed or a transition is disabled.
+const exitFallbackMs = 180;
 const labels: Record<HumanTask["kind"], string> = {
   step: "待你操作", batch: "待你审片", annotation: "待你确认", intent: "待你审批", proposal: "待你确认",
 };
@@ -62,7 +63,7 @@ export function HumanTaskToast({ onOpen }: { onOpen: (task: HumanTask) => void }
   useEffect(() => {
     if (!id || exiting !== id) return;
     const timer = window.setTimeout(() => setQueue(items => items.filter(item => item.id !== id)),
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : exitMs);
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : exitFallbackMs);
     return () => window.clearTimeout(timer);
   }, [id, exiting]);
 
@@ -73,6 +74,11 @@ export function HumanTaskToast({ onOpen }: { onOpen: (task: HumanTask) => void }
     </div>
     {visible ? <aside key={id} className="human-toast" aria-label="人工待办提示"
       data-exiting={exiting === id} data-kind={task.kind} aria-hidden={exiting === id || undefined} inert={exiting === id}
+      onTransitionEnd={event => {
+        if (exiting === id && event.target === event.currentTarget && event.propertyName === "opacity") {
+          setQueue(items => items.filter(item => item.id !== id));
+        }
+      }}
       onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(task.id); }}
       onPointerLeave={() => setHovered(null)}
       onFocus={() => setFocused(task.id)}

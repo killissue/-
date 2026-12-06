@@ -390,7 +390,14 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               const detachingHere = guideChange.variables?.kind === "detach" && guideChange.variables.sceneId === s.id;
               return <Fragment key={s.id}>
               <details className="plan-scene-card" name={`plan-scene-${activeId}`} data-guide-scene={s.id} data-guide-drop={guideDrop.cardState(s)}>
-                <summary className="scene-card-summary" onClick={event => guideDrop.chooseScene(s, event)}>
+                <summary className="scene-card-summary" onClick={event => {
+                  guideDrop.chooseScene(s, event);
+                  // Let native details handle focus, keyboard activation and mutual exclusion.
+                  const card = event.currentTarget.parentElement;
+                  if (!event.defaultPrevented && card instanceof HTMLDetailsElement) {
+                    card.toggleAttribute("data-motion-enter", event.detail > 0 && !card.open);
+                  }
+                }}>
                   <span className="scene-card-meta">
                     <span>场景 {String(index + 1).padStart(2, "0")}</span>
                     <span>{s.dur_seconds !== null && s.dur_frames > 0 ? `${s.dur_seconds} 秒` : s.dur_frames > 0 ? `${s.dur_frames} 帧` : "时长待定"}</span>

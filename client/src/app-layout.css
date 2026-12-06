@@ -956,6 +956,11 @@ body {
   .app-nav-links[data-open="false"] {
     display: none;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .app-nav-links[data-open="true"][data-motion="pointer"] {
+      animation: app-nav-reveal var(--ui-motion-quick) var(--ui-ease-out);
+    }
+  }
   .app-nav-item {
     padding: 9px 7px;
   }
@@ -1009,3 +1014,8 @@ body {
 .workspace-section-nav a[aria-current="page"] { background:var(--button-selected-fill); border-color:var(--button-selected-edge); color:var(--text); font-weight:600; box-shadow:inset 0 -2px var(--button-selected-edge); }
 @media(pointer:coarse) { .workspace-section-nav a { min-height:44px; } }
 .new-project-action { display: inline-flex; }
+
+@keyframes app-nav-reveal {
+  from { opacity: .75; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}

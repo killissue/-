@@ -91,7 +91,7 @@ export function App() {
   const [studioTool, setStudioTool] = useState<StudioTool | null>(null);
   const [studioProjectId, setStudioProjectId] = useState<number | null>(null);
   const [studioRunId, setStudioRunId] = useState<number>();
-  const [mobileMenu, setMobileMenu] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState<"pointer" | "instant" | null>(null);
   const initialPage = useRef(new URLSearchParams(window.location.search).has("module"));
   const [openProjectId, setOpenProjectId] = useState<number | null>(() => projectIdFromSearch(window.location.search));
   const [currentProjectId, setCurrentProjectId] = useState(initialCurrentProject);
@@ -277,12 +277,12 @@ export function App() {
       openProjectModule(key, openProjectId);
     }
     else { const next = key === "overview" ? progressHref : `?module=${key}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
-    setMobileMenu(false);
+    setMobileMenu(null);
     requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
   };
 
   const openHumanTask = (task: HumanTask) => {
-    setMobileMenu(false);
+    setMobileMenu(null);
     if (task.kind === "step") {
       const next = `?module=overview&run=${task.run_id}`;
       if (location.search !== next) history.pushState(null, "", next);
@@ -329,9 +329,12 @@ export function App() {
               导演台
             </a>
             <p className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>CODEX · LOCAL</p>
-            <button type="button" className="app-menu-toggle" aria-expanded={mobileMenu} aria-controls="app-module-menu" onClick={() => setMobileMenu((value) => !value)}>{mobileMenu ? "收起导航" : "导航"}</button>
+            <button type="button" className="app-menu-toggle" aria-expanded={mobileMenu !== null} aria-controls="app-module-menu" onClick={event => {
+              const source = event.detail > 0 ? "pointer" : "instant";
+              setMobileMenu(value => value === null ? source : null);
+            }}>{mobileMenu ? "收起导航" : "导航"}</button>
           </div>
-          <div id="app-module-menu" className="app-nav-links" data-open={mobileMenu}>
+          <div id="app-module-menu" className="app-nav-links" data-open={mobileMenu !== null} data-motion={mobileMenu ?? undefined}>
             {PRIMARY_NAVIGATION.map((m) => {
               const active = m.modules.some(key => key === module);
               return (

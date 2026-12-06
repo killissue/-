@@ -21,12 +21,8 @@
   /* The oversized left radii are scaled to half the actual card height. */
   border-radius: 999px 6px 6px 999px;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 12%, transparent), 0 12px 36px #0006, 0 2px 7px #0003;
-  animation: human-toast-in 240ms cubic-bezier(.2,.78,.28,1) both;
 }
-.human-toast[data-exiting="true"] {
-  pointer-events: none;
-  animation: human-toast-out 190ms ease-in both;
-}
+.human-toast[data-exiting="true"] { pointer-events: none; }
 .human-toast-icon {
   place-self: center;
   display: grid;
@@ -62,11 +58,21 @@
 .human-toast button { cursor: pointer; }
 .human-toast-close:hover { color: var(--text); background: var(--surface2); }
 .human-toast button:focus-visible { outline: 2px solid var(--handoff-mark); outline-offset: 2px; }
-@keyframes human-toast-in { from { opacity: 0; transform: translateX(calc(100% + 24px)); } to { opacity: 1; transform: translateX(0); } }
-@keyframes human-toast-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(calc(100% + 24px)); } }
 @media (max-width: 760px) {
   .human-toast { top: max(66px, calc(env(safe-area-inset-top) + 54px)); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .human-toast, .human-toast[data-exiting="true"] { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .human-toast {
+    opacity: 1;
+    transform: none;
+    transition: opacity var(--ui-motion-enter) var(--ui-ease-out), transform var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  @starting-style {
+    .human-toast:not([data-exiting="true"]) { opacity: 0; transform: translateX(14px); }
+  }
+  .human-toast[data-exiting="true"] {
+    opacity: 0;
+    transform: translateX(10px);
+    transition-duration: var(--ui-motion-quick);
+  }
 }

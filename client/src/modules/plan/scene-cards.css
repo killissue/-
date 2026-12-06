@@ -1,6 +1,6 @@
 .scene-card-hint { color: var(--dim); font-size: .875rem; }
 .scene-card-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); gap: 16px; align-items: start; }
-.plan-scene-card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
+.plan-scene-card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
 .plan-scene-card[open] { grid-column: 1 / -1; border-color: var(--accent-dim, var(--accent)); }
 .scene-card-summary { display: flex; flex-direction: column; cursor: pointer; list-style: none; min-height: 226px; padding: 17px; gap: 12px; text-align: left; border-radius: 13px; }
 .scene-card-summary::-webkit-details-marker { display: none; }
@@ -35,7 +35,7 @@
 .scene-resource-options > summary, .scene-resource-detail > summary { cursor: pointer; color: var(--accent); font-size: .875rem; }
 @media (hover: hover) and (pointer: fine) {
   .plan-scene-card:not([open]):has(> .scene-card-summary:hover) {
-    transform: translateY(-4px); border-color: var(--accent-dim, var(--accent)); box-shadow: 0 10px 23px #211b2420;
+    border-color: var(--accent-dim, var(--accent)); box-shadow: 0 10px 23px #211b2420;
   }
 }
 @media (max-width: 520px) {
@@ -43,4 +43,19 @@
   .scene-card-summary { min-height: 203px; padding: 13px; gap: 9px; }
   .scene-card-title { font-size: 1.05rem; }
 }
-@media (prefers-reduced-motion: reduce) { .plan-scene-card { transition: none; } .plan-scene-card:not([open]):has(> .scene-card-summary:hover) { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* Reflow once. Move the revealed content, not the grid or its drag targets. */
+  .plan-scene-card[open][data-motion-enter] > .scene-card-body {
+    animation: scene-card-reveal var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .plan-scene-card:not([open]) {
+      transition: transform var(--ui-motion-quick) var(--ui-ease-out);
+    }
+    .plan-scene-card:not([open]):has(> .scene-card-summary:hover) { transform: translateY(-3px); }
+  }
+}
+@keyframes scene-card-reveal {
+  from { opacity: .72; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}

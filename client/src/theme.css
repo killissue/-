@@ -19,6 +19,9 @@
 
 :root {
   --radius: 10px;
+  --ui-ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ui-motion-enter: 180ms;
+  --ui-motion-quick: 150ms;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface2);
   --space-muted: var(--dim);
