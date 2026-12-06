@@ -22,6 +22,8 @@ export function buildRunContext(run, annotations, base) {
     .sort((a, b) => a.at.localeCompare(b.at));
   const omittedUpdates = steps.reduce((sum, step) => sum + (step.omitted_updates ?? 0), 0);
   const batch = run.batches?.at(-1);
+  const referenceContracts = Array.isArray(pack?.designContracts) ? pack.designContracts.filter(item => item?.reference_measurement) : [];
+  const latestReferenceChecks = (batch?.checks ?? []).filter(item => item.check.startsWith("参考实测 · "));
   const staleHandling = item => (item.status === "addressed" || item.status === "resolved") && item.handled_req_version < item.req_version;
   const pending = annotations.filter(item => item.status !== "resolved" || staleHandling(item));
   const resolved = annotations.filter(item => item.status === "resolved" && !staleHandling(item))
@@ -59,6 +61,9 @@ export function buildRunContext(run, annotations, base) {
     latest_batch: batch ? { ...batch, response_versions: batch.response_versions ?? {},
       unknown_response_version_ids: (batch.responds_to ?? []).filter(id => batch.response_versions?.[String(id)] === undefined) } : null,
     batch_count: run.batches?.length ?? 0, final_outputs: run.outputs,
+    ...(referenceContracts.length ? { reference_measurements: { frozen_contracts: referenceContracts.length,
+      latest_batch: Object.fromEntries(["pass","fail","manual"].map(state => [state, latestReferenceChecks.filter(item => item.result === state).length])),
+      read_more: { action: "listRuns", args: { run_id: run.id } } } } : {}),
     checks: { results: run.check_results, total: run.checks.length, without_result_count: run.checks.filter(check => !checked.has(check)).length,
       latest_batch_results: batch?.checks ?? [], scope: pack?.check_scope === "run" ? "run" : "legacy",
       by_capability: (Array.isArray(pack?.index?.checks_by_capability) ? pack.index.checks_by_capability : []).map(({ capability, name, count }) => ({ capability, name, count })) },

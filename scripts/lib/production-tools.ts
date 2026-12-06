@@ -9,6 +9,7 @@ import { z } from "zod";
 import { batchActions } from "../../server/src/actions/batches";
 import { lciArtifactSchema } from "../../shared/lci-event.mjs";
 import { normalizeScript } from "../../shared/text-review";
+import { compareReferenceMeasurements, measureReferenceSamples, referenceMeasurementSchema, referenceObservationsSchema, validateReferenceSamples } from "../../shared/reference-measurement";
 import { traceLciTool } from "../lci-trace.mjs";
 import { createRevisionMediaInspection, prepareRevision, refPath, sha256, verifyRevision } from "../review-revision.mjs";
 import { artifactStat, ffmpegVersion, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
@@ -25,6 +26,7 @@ const voiceInput = z.object({
 const prepareInput = z.object({ run_id: id, annotation_id: id });
 const publishInput = z.object({
   batch: batchActions.addRunBatch.request,
+  reference_observations: referenceObservationsSchema.default([]),
   revision_plans: z.record(z.string().regex(/^\d+$/), z.string()).default({}),
   revision_policy: z.object({ preserve_video_specs: z.boolean(), preserve_audio: z.boolean() }).optional(),
 });
@@ -32,7 +34,7 @@ const publishInput = z.object({
 type Call = (name: string, args: unknown) => Promise<unknown>;
 type ToolContext = { call: Call; endpoint: string };
 type Check = NonNullable<z.infer<typeof batchActions.addRunBatch.request>["checks"]>[number];
-type Run = { id: number; status: string; batches: { id: string; outputs: { label: string; ref: string }[] }[] };
+type Run = { id: number; status: string; task_pack_json?: string; batches: { id: string; outputs: { label: string; ref: string }[] }[] };
 type Note = { id: number; kind: string; req_version: number; batch_id: string | null; address: string; output_label: string;
   anchor: { output_ref: string } | null; audio_anchor?:{output_ref:string}; comments: { id:number; kind:string; req_version:number }[] };
 
@@ -135,8 +137,25 @@ export async function prepareVideoRevision(input: unknown, context: ToolContext)
   return { ref, annotation_id, req_version: plan.req_version, discussion_head:plan.discussion_head, previous_batch_id: plan.previous_batch_id };
 }
 
+const frozenReferenceSchema = z.object({
+  id: z.string().uuid(), segment_id: z.string(), scope: z.string(),
+  reference_scene_slug: z.string().nullable().optional(), reference_measurement: referenceMeasurementSchema,
+});
+
+function readFrozenReferenceMeasurements(pack?: string) {
+  try {
+    const contracts: unknown = JSON.parse(pack ?? "{}").designContracts;
+    if (!Array.isArray(contracts)) return [];
+    return contracts.filter(item => item && Object.hasOwn(item, "reference_measurement"))
+      .map(item => frozenReferenceSchema.parse(item));
+  } catch (error) {
+    if (!pack || error instanceof SyntaxError) return []; // Old snapshots did not have a contract.
+    throw error;
+  }
+}
+
 export async function publishVerifiedVideo(input: unknown, context: ToolContext) {
-  const { batch, revision_plans, revision_policy } = publishInput.parse(input);
+  const { batch, revision_plans, revision_policy, reference_observations } = publishInput.parse(input);
   const { run_id } = batch;
   const run = await runFor(context.call, run_id);
   if (run.status !== "running" && run.status !== "claimed") throw new Error("只有已领取或执行中的执行单可追加批次");
@@ -148,7 +167,16 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
     if (!output.label || !output.ref) throw new Error("每项产物都需要名称和引用");
   }
   const videos = batch.outputs.filter(item => isVideoOutput(item.ref));
-  if (!videos.length) return context.call("addRunBatch", { ...batch, expected_previous_batch_id: previous });
+  if (!videos.length) {
+    if (reference_observations.length) throw new Error("参考验收必须指向本批实际交付的视频");
+    return context.call("addRunBatch", { ...batch, expected_previous_batch_id: previous });
+  }
+  const frozen = readFrozenReferenceMeasurements(run.task_pack_json);
+  for (const observation of reference_observations) {
+    if (!frozen.some(item => item.id === observation.contract_id)) throw new Error("参考验收不属于该执行单冻结的设计契约");
+    if (videos.filter(video => video.ref === observation.output_ref).length !== 1) throw new Error("参考实测必须指向本批唯一成片");
+  }
+  if (batch.checks?.some(check => check.check.startsWith("参考实测 · "))) throw new Error("参考实测结论由交付工具计算，请提交取样数据");
   const { annotations } = batch.responds_to.length
     ? await context.call("listAnnotations", { run_id }) as { annotations: Note[] }
     : { annotations: [] };
@@ -196,6 +224,28 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const checks: Check[] = [...(batch.checks ?? []), { check: "FFmpeg 完整解码", result: "pass",
     note: "已核验视频实际尺寸、帧率、帧数和时长，并完整解码。", evidence }];
   const outputs = [...batch.outputs, { label: "视频校验证据", ref: evidence }];
+  const eligible = frozen.filter(item => batch.full_timeline || (item.reference_scene_slug && batch.covers.some(cover => cover.trim() === item.reference_scene_slug))
+    || reference_observations.some(observation => observation.contract_id === item.id));
+  if (eligible.length > 12) throw new Error("同一批次最多验收 12 个参考动效契约，请分批交付");
+  for (const [index, item] of eligible.entries()) {
+    const observation = reference_observations.find(result => result.contract_id === item.id);
+    if (observation) {
+      const video = verified.find(result => result.output.ref === observation.output_ref)!;
+      if (video.output.sha256 !== observation.sha256) throw new Error("成片与取样时的文件不一致，请复测");
+      validateReferenceSamples(observation.samples, video.media);
+    }
+    const results = compareReferenceMeasurements(item.reference_measurement, observation?.samples);
+    const verdict = results.some(result => result.result === "fail") ? "fail" : results.some(result => result.result === "manual") ? "manual" : "pass";
+    const report = folder.ref + `/reference-${index + 1}.json`;
+    await writeEvidence(report, { version: 1, contract_id: item.id, segment_id: item.segment_id, scope: item.scope,
+      reference: item.reference_measurement, observed: observation ?? null,
+      reference_values: measureReferenceSamples(item.reference_measurement.samples),
+      actual_values: measureReferenceSamples(observation?.samples ?? {}), checks: results, verdict });
+    outputs.push({ label: `参考实测证据 · ${item.scope}`, ref: report });
+    checks.push({ check: `参考实测 · ${item.scope.slice(0, 90)} · ${item.id}`, result: verdict, evidence: report,
+      note: results.map(result => result.label + "：" + (result.result === "manual" ? "待人工"
+        : `${Number(result.actual!.toFixed(2))}${result.unit}（${result.result === "pass" ? "通过" : "超差或停播"}）`)).join("；") });
+  }
   const sourceRefs = new Set(revisions.map(sourceRef));
   const discussionHeads: Record<string, number> = { ...batch.response_discussion_heads };
   const covers = new Set(batch.covers);

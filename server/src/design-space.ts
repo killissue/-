@@ -1,3 +1,4 @@
+import { verifyReferenceSource } from "./reference-evidence";
 import {updateDrawing} from "../../shared/draw-sketch";
 import { mediaFormat } from "../../shared/media";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -103,13 +104,15 @@ function musicSummary(reference:MusicReference,fps:number) {
 export async function readDesignContracts(ctx: Ctx, project: number) {
   const { state, revision } = await readDesignLatest(ctx, project);
   if (!state.segments.some(part => part.confirmation)) return [];
-  const current = view(project, revision, state, await readSources(ctx, project));
+  const sources = await readSources(ctx, project);
+  const current = view(project, revision, state, sources);
   return current.statuses.flatMap(status => {
     if (!status.contract_active) return [];
     const segment = state.segments.find(part => part.id === status.id)!;
     const approval = segment.confirmation!;
     const option = optionFor(segment)!;
     return [{ ...approval, current_basis: status.fingerprint, current_dependencies: status.dependencies, candidate_title: option.title,
+      ...(approval.reference_measurement ? { reference_scene_slug: sources.scenes.find(scene => scene.id === segment.scene_id)?.slug ?? null } : {}),
       ...(segment.motion_reference ? {motion_reference:motionSummary(segment.motion_reference)} : {}),
       ...(segment.music_reference ? {music_reference:musicSummary(segment.music_reference,current.fps)} : {}),
       ...(segment.effect_tuning ? {effect_tuning:segment.effect_tuning} : {}),
@@ -327,12 +330,16 @@ export const designActions = {
         const sceneId = op.kind === "append" || op.kind === "edit" || op.kind === "remove_rule" ? op.scene_id : op.kind === "rule" ? op.rule.scene_id : null;
         if (sceneId && !sources.scenes.some(scene => scene.id === sceneId)) throw new Error("场景不属于当前项目");
         if (op.kind === "candidate") {
-          const { preview, annotation, visual } = op.candidate;
+          const { preview, annotation, visual, reference_measurement } = op.candidate;
+          if (reference_measurement && preview?.ref !== reference_measurement.ref) {
+            throw new Error("参考实测须绑定本候选选择的项目视频预览");
+          }
           if (visual?.stills.length && !preview) throw new Error("挂接关键帧时需要选择同一批次的预览");
           if (preview) {
             const [run] = await database.select().from(schema.runs).where(and(eq(schema.runs.id, preview.run_id), eq(schema.runs.projectId, args.project_id)));
             const batch = run && readableBatches(run.batchesJson).find(batch => batch.id === preview.batch_id);
             if (!isFilePreview(preview.ref) || !batch || !batch.outputs.some(item => item.ref === preview.ref)) throw new Error("预览必须来自本项目的有效批次");
+            if (reference_measurement) await verifyReferenceSource(ctx.paths.deliverables, reference_measurement);
             if (visual?.stills.some(still => mediaFormat(still.ref)?.kind !== "image" || !isFilePreview(still.ref) || !batch.outputs.some(item => item.ref === still.ref))) {
               throw new Error("关键帧必须是同一预览批次中的静帧");
             }
@@ -340,6 +347,14 @@ export const designActions = {
           if (annotation) {
             const [note] = await database.select().from(schema.annotations).where(and(eq(schema.annotations.id, annotation.annotation_id), eq(schema.annotations.projectId, args.project_id), eq(schema.annotations.runId, annotation.run_id)));
             if (!note || note.reqVersion !== annotation.req_version) throw new Error("批注引用不属于项目或要求版本已变化");
+          }
+        }
+        if (op.kind === "confirm" || op.kind === "review_many") {
+          const selectedIds = op.kind === "confirm" ? [op.segment_id] : op.segment_ids;
+          for (const part of state.segments) {
+            if (!selectedIds.includes(part.id)) continue;
+            const measurement = optionFor(part)?.reference_measurement;
+            if (measurement) await verifyReferenceSource(ctx.paths.deliverables, measurement);
           }
         }
         markMissingSources(state, sources);

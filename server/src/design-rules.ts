@@ -50,6 +50,7 @@ export function designBasis(state: DesignState, segment: Segment, option: Candid
     leaves.push([`link:${edge.kind}:${edge.to}`, JSON.stringify([edge.source, edge.confidence, referenceOf(index.segments.get(edge.to)?.segment)])]);
   }
   if (option?.preview) leaves.push(["media", JSON.stringify(option.preview)]);
+  if (option?.reference_measurement) leaves.push(["reference_measurement", designHash(option.reference_measurement)]);
   if (segment.motion_reference) {
     const {collection_id,analysis,target_start_frame}=segment.motion_reference;
     leaves.push(["motion_reference", JSON.stringify([collection_id,analysis.id,target_start_frame])]);
@@ -221,7 +222,8 @@ export function applyDesignOperation(state: DesignState, op: Exclude<DesignOpera
           segment_id: id, scope: segment.title, approved_at: now, approver: "user",
           invariants: rules.filter(rule => rule.kind === "hard" && !segment.overrides.some(item => item.key === rule.key)).map(rule => `${label(rule.key)} · ${rule.value}`),
           allowed_variations: segment.overrides.map(item => `${label(item.key)} · ${item.value} · ${item.reason}`),
-          acceptance: [option.description], sources: option.preview ? [option.preview] : [], annotations: option.annotation ? [option.annotation] : [] };
+          acceptance: [option.description], sources: option.preview ? [option.preview] : [], annotations: option.annotation ? [option.annotation] : [],
+          ...(option.reference_measurement ? { reference_measurement: option.reference_measurement } : {}) };
         segment.confirmation = contract;
       }
       break;

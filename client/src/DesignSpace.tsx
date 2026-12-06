@@ -1,3 +1,4 @@
+import { measureReferenceSamples, referenceMeasurementSchema } from "../../shared/reference-measurement";
 import type { SketchTimelineOpen } from "../../shared/design-sketch";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -59,7 +60,8 @@ function Preview({ option, videoRef }: { option: Candidate; videoRef?: (video: H
 function CandidateEditor({ project, segment, save }: { project: number; segment: Segment; save: (op: DesignOperation, success?: () => void) => void }) {
   const [open, setOpen] = useState(false);
   const [visualError, setVisualError] = useState("");
-  const empty = { title: "", description: "", asset: "", annotation: "", previous: "", neighbors: true, visual: "", features: {} as Partial<Record<PropertyKey, string>> };
+  const [referenceError, setReferenceError] = useState("");
+  const empty = { title: "", description: "", asset: "", annotation: "", previous: "", neighbors: true, visual: "", reference: "", features: {} as Partial<Record<PropertyKey, string>> };
   const [draft, update] = useDraft(`director.cds.candidate.${segment.id}`, empty);
   const sources = useQuery({ queryKey: ["design-sources", project], queryFn: () => api.listDesignSources({ project_id: project }), enabled: open });
   const assets = sources.data?.assets ?? [];
@@ -77,9 +79,17 @@ function CandidateEditor({ project, segment, save }: { project: number; segment:
       try { if (draft.visual?.trim()) visual = visualPlanSchema.parse(JSON.parse(draft.visual)); }
       catch { setVisualError("无法读取视觉参数。请核对 JSON、色板引用和帧范围。"); return; }
       setVisualError("");
+      let reference_measurement;
+      try {
+        if (draft.reference?.trim()) {
+          reference_measurement = referenceMeasurementSchema.parse(JSON.parse(draft.reference));
+          if (selected?.ref !== reference_measurement.ref) throw new Error("请选择实测所用的本项目视频作为来源预览。");
+        }
+      } catch (error) { setReferenceError(error instanceof Error && error.name !== "ZodError" && error.name !== "SyntaxError" ? error.message : "无法读取参考实测 JSON，请核对字段与取样。"); return; }
+      setReferenceError("");
       save({ kind: "candidate", segment_id: segment.id, previous_id: draft.previous || undefined, candidate: { title: draft.title, description: draft.description,
         neighbors: draft.neighbors, features, keys: Object.keys(features) as PropertyKey[], preview: selected ? { run_id:selected.run_id, batch_id:selected.batch_id, ref:selected.ref } : null,
-        annotation: note ? { run_id:note.run_id, annotation_id:note.id, req_version:note.req_version } : null, visual } }, () => update(empty));
+        annotation: note ? { run_id:note.run_id, annotation_id:note.id, req_version:note.req_version } : null, visual, reference_measurement } }, () => update(empty));
     }}>
       <label>候选名称<input required maxLength={120} value={draft.title} onChange={e => update({ ...draft, title: e.target.value })} /></label>
       <label>设计表达与验收依据<textarea required rows={3} value={draft.description} onChange={e => update({ ...draft, description: e.target.value })} /></label>
@@ -107,6 +117,11 @@ function CandidateEditor({ project, segment, save }: { project: number; segment:
       <details className="cds-fold"><summary>导入视觉方案参数</summary>
         <label>视觉方案 JSON<textarea rows={4} value={draft.visual ?? ""} onChange={e => update({ ...draft, visual:e.target.value })} /></label>
         {visualError ? <p role="alert">{visualError}</p> : null}
+      </details>
+      <details className="cds-fold"><summary>参考实测与验收（可选）</summary>
+        <label>参考实测 JSON<textarea rows={4} value={draft.reference ?? ""} onChange={e => update({ ...draft, reference:e.target.value })} /></label>
+        <small className="cds-muted">选择同一批次的视频预览。只能填已标记的取样，未量到的留空。</small>
+        {referenceError ? <p role="alert">{referenceError}</p> : null}
       </details>
       {sources.isError ? <p role="alert">{String(sources.error)}</p> : null}
       <button type="submit" className="app-button is-primary">保存候选</button>
@@ -227,6 +242,15 @@ function compareMedia(videos: (HTMLVideoElement | null)[], play: boolean) {
   }
 }
 
+function ReferenceSummary({ reference }: { reference: NonNullable<Candidate["reference_measurement"]> }) {
+  const measured = measureReferenceSamples(reference.samples);
+  return <small className="cds-muted">参考实测：
+    展开 {measured.opening_ms === null ? "待人工" : `${measured.opening_ms} ± ${reference.tolerances.opening_ms} ms`} ·
+    主体宽度 {measured.width_pct === null ? "待人工" : `${measured.width_pct.toFixed(1)}%（±${reference.tolerances.width_pp} 个百分点）`} ·
+    播放漂移 {measured.playback && measured.playback.advanced_ms > 0 ? `${measured.playback.drift_ms} ms（容许到 ${measured.playback.drift_ms + reference.tolerances.playback_ms} ms）` : "待人工"}
+  </small>;
+}
+
 function CandidatePanel({ segment, save, pending }: { segment: Segment; save: (op: DesignOperation) => void; pending:boolean }) {
   const [compare, setCompare] = useState(false);
   const [preview, setPreview] = useState("");
@@ -256,6 +280,7 @@ function CandidatePanel({ segment, save, pending }: { segment: Segment; save: (o
       <header><h4>{option.title}</h4><span>v{option.revision}{selected ? " · 已选" : ""}</span></header>
       {!compare && poster && !showingVideo ? <img src={poster} className="cds-preview" loading="lazy" alt={`${option.title}关键帧`} /> : null}
       <p>{option.description}</p>
+      {option.reference_measurement ? <ReferenceSummary reference={option.reference_measurement} /> : null}
       {option.preview ? <small>执行单 #{option.preview.run_id} · {option.preview.batch_id}</small> : null}
       {option.annotation ? <a href={`/?module=runs&run=${option.annotation.run_id}`} target="_blank" rel="noreferrer">审片批注 #{option.annotation.annotation_id} · v{option.annotation.req_version} ↗</a> : null}
       <div className="cds-actions">

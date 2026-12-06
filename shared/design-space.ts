@@ -4,6 +4,7 @@ import { sketchDocumentSchema, sketchDraftSchema } from "./design-sketch";
 import { motionReferenceSchema, targetStartFrame } from "./motion-reference";
 import { musicReferenceSchema, musicReferenceInput } from "./music-timing";
 import { effectTuningSchema } from "./effect-tuning";
+import { referenceMeasurementSchema } from "./reference-measurement";
 
 export const propertyLabels = { tone: "视觉基调", environment: "环境", light: "光源", material: "材质", motion: "运动语言", duration: "时长（秒）" };
 export const propertyKey = z.enum(["tone", "environment", "light", "material", "motion", "duration"]);
@@ -45,11 +46,12 @@ export const visualPlanSchema = z.object({
 }, "视觉方案的元素、色彩引用或帧范围无效");
 export type VisualPlan = z.infer<typeof visualPlanSchema>;
 const candidateInput = z.object({ title, description: text, features: featureMap.default({}), keys: z.array(propertyKey).max(6).default([]),
-  neighbors: z.boolean().default(false), preview: mediaRef.nullable().default(null), annotation: noteRef.nullable().default(null), visual: visualPlanSchema.optional() });
+  neighbors: z.boolean().default(false), preview: mediaRef.nullable().default(null), annotation: noteRef.nullable().default(null), visual: visualPlanSchema.optional(), reference_measurement: referenceMeasurementSchema.optional() });
 const candidate = candidateInput.extend({ id: designId, revision: z.number().int().positive(), author: actor, source_fingerprint: z.string(), at: time });
 const contract = z.object({ id: designId, basis: z.string(), dependencies: z.array(z.tuple([z.string(), z.string()])),
   option: candidateRef, segment_id: designId, scope: z.string(), approved_at: time, approver: z.literal("user"),
-  invariants: z.array(z.string()), allowed_variations: z.array(z.string()), acceptance: z.array(z.string()), sources: z.array(mediaRef), annotations: z.array(noteRef) });
+  invariants: z.array(z.string()), allowed_variations: z.array(z.string()), acceptance: z.array(z.string()), sources: z.array(mediaRef), annotations: z.array(noteRef),
+  reference_measurement: referenceMeasurementSchema.optional() });
 const override = z.object({ key: propertyKey, value, reason: z.string().trim().min(1).max(800) });
 const source = z.object({ kind: z.enum(["scene", "script", "manual"]), ref: z.string(), revision: z.string(), start: z.number().int().nonnegative(), end: z.number().int().nonnegative() });
 const segment = z.object({ id: designId, title, text, scene_id: z.number().int().positive().nullable(), source,
