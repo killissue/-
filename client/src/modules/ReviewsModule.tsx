@@ -97,7 +97,7 @@ export function ReviewsModule({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.nonce]);
 
-  // 时刻地址解析（MotionHarness resolve 语义，服务端按该项目规划数据计算）
+  // 时刻地址解析（服务端按该项目规划数据计算）
   const resolve = useMutation({
     mutationFn: async (expr: string) =>
       await api.resolveMoment({ project_id: projectId, expr }),
@@ -107,7 +107,7 @@ export function ReviewsModule({
       setResolveState({ expr, ok: false, text: String(e) }),
   });
 
-  // 联动视觉规划：所选项目的地址与时刻标记（MotionHarness 地址约定）供「时刻地址」选取
+  // 联动视觉规划：所选项目的地址与时刻标记供「时刻地址」选取
   const addrBook = useQuery({
     queryKey: ["addresses", projectId],
     queryFn: () => api.listProjectAddresses({ project_id: projectId }),

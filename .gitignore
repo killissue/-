@@ -5,6 +5,11 @@ client/dist/
 work/*
 !work/.gitkeep
 deliverables/
+# 官方参考包在本机按需安装。
+/library/design-systems/registry.official.json
+/library/design-systems/antd-official/
+/library/design-systems/carbon/
+/library/design-systems/primer/
 venv/
 .venv/
 __pycache__/

@@ -220,42 +220,6 @@
       "notes": "已接通（MCP 面）。2026-11-14 本机实测：@codepawlhq/67js 以 67js-mcp --backend cpu --jobs 指向 ~/workspace/creative-harness/viz3d-run/jobs 启动；initialize 返回 67js-scene 0.19.0;tools/list 实测 24 个工具；文档原例配方 scene_create 成功（revision 0，计数 nodes 2 / parts 1 / geometries 1);scene_look 出 PNG 15235 字节（SwiftShader CPU 渲染），目检画面与配方一致；scene_dispose 正常。证据文件 viz3d-run/smoke-result.json 与 look.png。前置条件：npx playwright install chrome。 同日端到端复验：scene_review 三机位（Front/Side/Top）网格图 PNG 37824 字节，目检三视图与标签正确；scene_render_submit 静帧任务 960×540，jobId d98beb3c-16e3-4aac-8877-11ebf8949486，状态 queued→running→completed，产物 frame-0.png 28954 字节。证据 viz3d-run/e2e/e2e-result.json、review.png、render.png。环境注记：渲染 Chrome 须位于 /opt/google/chrome（本机为指向 viz3d-run/chrome-linux64 的符号链接，Chrome 157.0.8103.78）；共享 playwright 缓存曾被清理，不可依赖。"
     },
     {
-      "slug": "motion-harness",
-      "name": "MotionHarness",
-      "description": "给视频智能体装上眼睛和手的工具带：时间轴抽成数据，提供抽帧、DOM 探针、运动/音频量化检查与渲染收据。",
-      "version": "4d5b5c1",
-      "repo_url": "https://github.com/luishenrich/motion-harness",
-      "license": "MIT",
-      "attribution": "Copyright (c) 2026 Luis Henrich-Bandis, HBW Software UG",
-      "kind": "skill-pack",
-      "interfaces": [
-        {
-          "face": "skill",
-          "note": "5 份 SKILL.md（主循环 / feedback / sound / mograph / deliver）"
-        },
-        {
-          "face": "file",
-          "note": "Timeline 时间轴数据 + AudioCue 声音 cue 数据（全项目时间数字只存一处）"
-        }
-      ],
-      "inputs": "Timeline 时间轴、harness.config.ts、设计 token 表",
-      "outputs": "检查帧联系表、改前改后差异图、交付 manifest 与命令收据",
-      "checks": [
-        "按数字校验：逐帧差分运动曲线对照 rules（最短场景时长、转场帧上限、保持帧区间、文字最短停留）",
-        "声音量化：综合 LUFS 与真峰值对照平台规格（-14 LUFS / -1 dBTP），剪切点与节拍网格偏差",
-        "DOM 探针实测元素位置/可见性/颜色，不靠手打坐标"
-      ],
-      "triggers": [
-        "时间轴",
-        "抽帧",
-        "动效校验",
-        "声音 cue",
-        "节拍"
-      ],
-      "status": "registered-manual",
-      "notes": "可选依赖 Remotion 为单独许可；用其自带 native 引擎可绕开。V0.1 仅登记。"
-    },
-    {
       "slug": "modern-web-guidance",
       "name": "Modern Web Guidance",
       "description": "Google 出的现代 Web 最佳实践技能包：209 篇专家指南做成可离线检索的知识库，编程智能体写前端前先查规范再下手。导演台已接通其知识面：指南索引内置可搜、场景可挂载、任务包带引用路径。",
@@ -457,47 +421,13 @@
       "notes": "限制（如实）：链接有有效期、持链者皆可访问，链接不得转发；大文件与长期托管应走 Google Drive 等正式渠道（后续可另行登记）。仅登记：由 Muse 在任务中手动调用。"
     },
     {
-      "slug": "motionharness-studio",
-      "name": "MotionHarness Studio（motionharness.top）",
-      "description": "与 luishenrich/motion-harness 同名的另一个产品：面向 AI 智能体的动效创作工具，mh 命令行 + React 创作 SDK + 本地 Studio；源码、工程数据与素材分离，组件以参数声明、实例数据可编辑，本地引擎按统一时间渲染，修改经带版本的画面标记传递。导演台仅登记作机制参考，未接通。",
-      "version": "0.1.7（npm，2026-11-15 核）",
-      "repo_url": "https://motionharness.top",
-      "license": "UNLICENSED（专有，未授权复用代码）",
-      "attribution": "MotionHarness — motionharness.top（npm 包 @motionharness/cli / @motionharness/sdk）",
-      "kind": "cli+sdk",
-      "interfaces": [
-        {
-          "face": "cli",
-          "note": "mh 命令：skill 按需读取（--reference / --section 章节级）、marker 标记管理与完成确认、render / pack 导出"
-        },
-        {
-          "face": "sdk",
-          "note": "@motionharness/sdk：defineComponent / field / Instance 参数化组件、useTime 统一时间、computed + dependencies 依赖计算、springFollow 等运动函数"
-        }
-      ],
-      "inputs": "创作简报、组件参数、画面标记（时间 + 位置 + 目标 + 备注）",
-      "outputs": "本地渲染的动画工程（.vmg 包）与 MP4 导出",
-      "checks": [
-        "2026-11-15 文档级核查：npm 注册表元数据与两个包 v0.1.7 的 README、官网教程页——mh 命令、skill 章节级读取、SDK 接口名、标记 requestVersion 语义均见公开文档原文",
-        "未做源码级审计：CLI / Studio / 渲染器内部不在 SDK 包内；其宣称的 Token 节省比例未复现、未验证"
-      ],
-      "triggers": [
-        "参数化组件",
-        "requestVersion",
-        "标记版本",
-        "mh 命令"
-      ],
-      "status": "registered-manual",
-      "notes": "与导演台标记模型来源 luishenrich/motion-harness（slug: motion-harness）是两个不同项目，勿混淆。许可证 UNLICENSED：只可借鉴机制并独立实现，不可复用其代码。导演台批注的 requestVersion 即借鉴其公开文档所述的标记版本语义（要求变更则版本号递增，旧版本完成确认不算数）。"
-    },
-    {
       "slug": "architecture-refs",
       "name": "架构参考库（AI 调配）",
-      "description": "把已研读的上游项目架构提炼成供执行侧 AI 按需加载的分册文档：索引（地图）+ 五册分册（OpenDesign、luishenrich MotionHarness、viz3d/67js、Modern Web Guidance、motionharness.top），每册标注来源、版本锚点、许可证与核查等级（源码级/文档级），执行时按触发词只读命中的分册与节，不整库注入。",
+      "description": "供执行侧 AI 按需加载的架构资料，包含索引和 OpenDesign、viz3d / 67js、Modern Web Guidance 三份分册。每册标注来源、版本锚点、许可证与核查等级。",
       "version": "2026-11-15 建（锚点见各分册头部）",
       "repo_url": "",
       "license": "自有提炼文档；所涉上游许可逐册标注（MIT / Apache-2.0 / UNLICENSED 仅借鉴机制）",
-      "attribution": "提炼自 ~/workspace/creative-harness/机制清单与应用蓝图.md 的一期源码研究与 2026-11-15 motionharness.top 文档核查",
+      "attribution": "提炼自一期上游源码研究",
       "kind": "library",
       "interfaces": [
         {
@@ -508,8 +438,7 @@
       "inputs": "任务的触发词与所属域（设计系统/时间轴/三维/Web 规范/参数化）",
       "outputs": "命中分册的架构机制与格式口径，供组任务包与执行时引用",
       "checks": [
-        "五册头部锚点与蓝图版本锚点逐项一致（open-design 59e4f2a、motion-harness 4d5b5c1、viz3d 288a1f3、MWG 4dd9683、motionharness.top npm 0.1.7）",
-        "motionharness-studio 分册明确标注文档级与 UNLICENSED 边界，未表述为源码级事实"
+        "分册头部锚点与一期蓝图一致（OpenDesign 59e4f2a、viz3d 288a1f3、Modern Web Guidance 4dd9683）"
       ],
       "triggers": [
         "架构参考",
@@ -526,7 +455,7 @@
       "id": 1,
       "project_id": 1,
       "title": "骗局：从毛孔到破口 · 执行单 #1",
-      "task_pack_json": "{\"format\":\"creative-harness/mograph-pack@1\",\"model\":\"MotionHarness film.mograph.json：地址 <scene>.<layer>.<路径>，图层派生 <layer>In/Settled/Out 时刻，时间与声音皆为数据\",\"generated_at\":\"2026-11-14T12:45:02.395Z\",\"title\":\"骗局：从毛孔到破口\",\"fps\":30,\"formats\":[\"wide\",\"vertical\"],\"design\":{},\"project\":{\"id\":1,\"goal\":\"科普短片文案\",\"version\":1,\"script\":\"（示例占位文案，可编辑）\\n\\n这里填写《骗局：从毛孔到破口》的原文案正文。\"},\"scenes\":[],\"capabilities\":[{\"id\":\"open-design\",\"use\":\"manual\"},{\"id\":\"viz3d\",\"use\":\"manual\"},{\"id\":\"motion-harness\",\"use\":\"manual\"},{\"id\":\"modern-web-guidance\",\"use\":\"manual\"},{\"id\":\"open-design-design-systems\",\"use\":\"wired\"},{\"id\":\"material-color-utilities\",\"use\":\"manual\"}],\"checks\":[\"OpenDesign: DESIGN.md 九节契约由 TypeScript schema 机器校验\",\"OpenDesign: 产物为项目目录里的规范文件，预览跟着文件走\",\"viz3d 三维可视化: 自检帧闭环：frame-guard 测量 + 联系表目检，CHECK/FIX 最多 3 轮\",\"viz3d 三维可视化: compare-look 风格闸门：亮度/饱和度/色相偏离参考即失败\",\"viz3d 三维可视化: 主体须占默认视图 ≥1/3，单色覆盖不得超 1/4 帧\",\"MotionHarness: 按数字校验：逐帧差分运动曲线对照 rules（最短场景时长、转场帧上限、保持帧区间、文字最短停留）\",\"MotionHarness: 声音量化：综合 LUFS 与真峰值对照平台规格（-14 LUFS / -1 dBTP），剪切点与节拍网格偏差\",\"MotionHarness: DOM 探针实测元素位置/可见性/颜色，不靠手打坐标\",\"Modern Web Guidance: 交付说明须披露所用的指南（固定格式）\",\"Modern Web Guidance: legacy-scan 命中后逐条 Verify：按 keepWhen/dropWhen 剔除误报再改\",\"OpenDesign 设计系统库: 给项目选一套设计系统后导出任务包，检查 designSystem.id 与 designMd / tokens 路径正确\",\"OpenDesign 设计系统库: 清空项目选择后导出任务包，designSystem 引用消失、恢复未选现状\",\"OpenDesign 设计系统库: 索引搜索「AI」能筛出 AI & LLM 类的包（如 claude、openai）\",\"Material Color Utilities 配色算法: 以种子色 #6750A4 生成方案，核对 primary 与 Material Design 3 官方基线一致\"],\"receipts\":{\"total\":0,\"by_scene\":[],\"latest_at\":null,\"latest_verified\":null}}",
+      "task_pack_json": "{\"format\":\"creative-harness/mograph-pack@1\",\"model\":\"图层地址 <scene>.<layer>.<路径>，派生时刻 <layer>In/Settled/Out，时间轴与声音使用结构化数据\",\"generated_at\":\"2026-11-14T12:45:02.395Z\",\"title\":\"骗局：从毛孔到破口\",\"fps\":30,\"formats\":[\"wide\",\"vertical\"],\"design\":{},\"project\":{\"id\":1,\"goal\":\"科普短片文案\",\"version\":1,\"script\":\"（示例占位文案，可编辑）\\n\\n这里填写《骗局：从毛孔到破口》的原文案正文。\"},\"scenes\":[],\"capabilities\":[{\"id\":\"open-design\",\"use\":\"manual\"},{\"id\":\"viz3d\",\"use\":\"manual\"},{\"id\":\"modern-web-guidance\",\"use\":\"manual\"},{\"id\":\"open-design-design-systems\",\"use\":\"wired\"},{\"id\":\"material-color-utilities\",\"use\":\"manual\"}],\"checks\":[\"OpenDesign: DESIGN.md 九节契约由 TypeScript schema 机器校验\",\"OpenDesign: 产物为项目目录里的规范文件，预览跟着文件走\",\"viz3d 三维可视化: 自检帧闭环：frame-guard 测量 + 联系表目检，CHECK/FIX 最多 3 轮\",\"viz3d 三维可视化: compare-look 风格闸门：亮度/饱和度/色相偏离参考即失败\",\"viz3d 三维可视化: 主体须占默认视图 ≥1/3，单色覆盖不得超 1/4 帧\",\"Modern Web Guidance: 交付说明须披露所用的指南（固定格式）\",\"Modern Web Guidance: legacy-scan 命中后逐条 Verify：按 keepWhen/dropWhen 剔除误报再改\",\"OpenDesign 设计系统库: 给项目选一套设计系统后导出任务包，检查 designSystem.id 与 designMd / tokens 路径正确\",\"OpenDesign 设计系统库: 清空项目选择后导出任务包，designSystem 引用消失、恢复未选现状\",\"OpenDesign 设计系统库: 索引搜索「AI」能筛出 AI & LLM 类的包（如 claude、openai）\",\"Material Color Utilities 配色算法: 以种子色 #6750A4 生成方案，核对 primary 与 Material Design 3 官方基线一致\"],\"receipts\":{\"total\":0,\"by_scene\":[],\"latest_at\":null,\"latest_verified\":null}}",
       "status": "pending",
       "claimed_by": "",
       "claimed_at": null,
@@ -543,7 +472,7 @@
       "id": 2,
       "project_id": 2,
       "title": "三维构成：红黄蓝 · 执行单 #1",
-      "task_pack_json": "{\"format\":\"creative-harness/mograph-pack@1\",\"model\":\"MotionHarness film.mograph.json：地址 <scene>.<layer>.<路径>，图层派生 <layer>In/Settled/Out 时刻，时间与声音皆为数据\",\"generated_at\":\"2026-11-14T15:07:52.856Z\",\"title\":\"三维构成：红黄蓝\",\"fps\":30,\"formats\":[\"wide\",\"vertical\"],\"design\":{},\"project\":{\"id\":2,\"goal\":\"用 67js 做一个小三维作品，在导演台完整走一遍规划→任务包→执行单→分批交付→批注重渲→评价沉淀的协同回路（全程试跑）。\",\"version\":1,\"script\":\"第 1 版构想：蒙德里安式三维构成——浅色基座上立着高低错落的红、黄、蓝体块与一根黑色细柱，红块顶上一颗白球收束；整组体块绕中心缓慢旋转（8 秒一圈循环）。先交静帧预览批，用户在聊天里批注后，再按批注调整并出正式渲染与短片。全程经 67js（MCP）执行，规划、执行单、批次、批注、收据、评价都记在导演台。\"},\"scenes\":[{\"id\":\"comp\",\"title\":\"构成全景\",\"dur\":240,\"why\":\"展示红黄蓝三维构成的整体关系与 8 秒一圈的旋转运动\",\"style\":\"蒙德里安式色块构成、浅色基座、哑光质感\",\"camera\":\"固定机位略俯视：eye [4.2, 2.6, 5.2] 看向构成中心 [0, 1, 0]，fov 42\",\"motion\":\"整组体块绕中心匀速旋转，8 秒一圈，循环\",\"material\":\"红黄蓝哑光色块 + 黑色细柱 + 白色圆球 + 浅灰基座\",\"sound\":\"无\",\"layers\":[{\"id\":\"plinth\",\"type\":\"shape\",\"content\":\"浅色基座 6×4\",\"at\":{\"x\":0.5,\"y\":0.82},\"in\":{\"preset\":\"fade\",\"at\":0,\"dur\":12,\"stagger\":null,\"spring\":null,\"unitCount\":null},\"out\":null,\"formats\":{},\"units\":1,\"spring_frames\":null,\"moments\":[\"plinthIn\",\"plinthSettled\"]},{\"id\":\"blocks\",\"type\":\"shape\",\"content\":\"红黄蓝体块组 + 黑柱（绕中心旋转）\",\"at\":{\"x\":0.5,\"y\":0.45},\"in\":{\"preset\":\"fade\",\"at\":6,\"dur\":18,\"stagger\":null,\"spring\":null,\"unitCount\":null},\"out\":null,\"formats\":{},\"units\":1,\"spring_frames\":null,\"moments\":[\"blocksIn\",\"blocksSettled\"]},{\"id\":\"ball\",\"type\":\"shape\",\"content\":\"红块顶上的白球\",\"at\":{\"x\":0.32,\"y\":0.18},\"in\":{\"preset\":\"fade\",\"at\":12,\"dur\":12,\"stagger\":null,\"spring\":null,\"unitCount\":null},\"out\":null,\"formats\":{},\"units\":1,\"spring_frames\":null,\"moments\":[\"ballIn\",\"ballSettled\"]}],\"marks\":[{\"name\":\"hero\",\"frame\":30,\"note\":\"主视觉时刻：构成接近正面\",\"prompt\":\"这一帧将用作封面：确保红块与白球完整可见、不被黑柱遮挡\",\"skillId\":\"viz3d\"},{\"name\":\"loop\",\"frame\":239,\"note\":\"循环尾帧须与首帧一致\"}],\"eventsByFormat\":{\"wide\":{\"plinthIn\":0,\"plinthSettled\":12,\"blocksIn\":6,\"blocksSettled\":24,\"ballIn\":12,\"ballSettled\":24},\"vertical\":{\"plinthIn\":0,\"plinthSettled\":12,\"blocksIn\":6,\"blocksSettled\":24,\"ballIn\":12,\"ballSettled\":24}},\"moments\":{\"plinthIn\":0,\"plinthSettled\":12,\"blocksIn\":6,\"blocksSettled\":24,\"ballIn\":12,\"ballSettled\":24,\"hero\":30,\"loop\":239},\"cues\":[],\"guides\":[],\"addresses\":[\"comp\",\"comp.dur\",\"comp.why\",\"comp.plinth\",\"comp.plinth.at\",\"comp.plinth.in\",\"comp.blocks\",\"comp.blocks.at\",\"comp.blocks.in\",\"comp.ball\",\"comp.ball.at\",\"comp.ball.in\"],\"constraints\":{\"keep\":[\"色块比例与高度错落保持；白球在红块顶收束构图\"],\"avoid\":[\"避免偏离三原色；避免体块互相穿插\"]}}],\"capabilities\":[{\"id\":\"open-design\",\"use\":\"manual\"},{\"id\":\"viz3d\",\"use\":\"wired\"},{\"id\":\"motion-harness\",\"use\":\"manual\"},{\"id\":\"modern-web-guidance\",\"use\":\"wired\"},{\"id\":\"open-design-design-systems\",\"use\":\"wired\"},{\"id\":\"material-color-utilities\",\"use\":\"wired\"},{\"id\":\"procedural-audio-synthesis\",\"use\":\"manual\"},{\"id\":\"ffmpeg-editing\",\"use\":\"manual\"},{\"id\":\"muse-file-distribution\",\"use\":\"manual\"}],\"checks\":[\"OpenDesign: DESIGN.md 九节契约由 TypeScript schema 机器校验\",\"OpenDesign: 产物为项目目录里的规范文件，预览跟着文件走\",\"viz3d 三维可视化: 以任意项目配方调用 scene_create + scene_look，PNG 内容与配方一致\",\"viz3d 三维可视化: 2026-11-14 本机实测：@codepawlhq/67js 以 67js-mcp --backend cpu --jobs 指向 ~/workspace/creative-harness/viz3d-run/jobs 启动；initialize 返回 67js-scene 0.19.0;tools/list 实测 24 个工具；文档原例配方 scene_create 成功（revision 0，计数 nodes 2 / parts 1 / geometries 1);scene_look 出 PNG 15235 字节（SwiftShader CPU 渲染），目检画面与配方一致；scene_dispose 正常。证据文件 viz3d-run/smoke-result.json 与 look.png。前置条件：npx playwright install chrome。\",\"viz3d 三维可视化: 同日端到端复验：scene_review 三机位（Front/Side/Top）网格图 PNG 37824 字节，目检三视图与标签正确；scene_render_submit 静帧任务 960×540，jobId d98beb3c-16e3-4aac-8877-11ebf8949486，状态 queued→running→completed，产物 frame-0.png 28954 字节。证据 viz3d-run/e2e/e2e-result.json、review.png、render.png。环境注记：渲染 Chrome 须位于 /opt/google/chrome（本机为指向 viz3d-run/chrome-linux64 的符号链接，Chrome 157.0.8103.78）；共享 playwright 缓存曾被清理，不可依赖。\",\"viz3d 三维可视化: 自检帧闭环：frame-guard 测量 + 联系表目检，CHECK/FIX 最多 3 轮\",\"viz3d 三维可视化: compare-look 风格闸门：亮度/饱和度/色相偏离参考即失败\",\"viz3d 三维可视化: 主体须占默认视图 ≥1/3，单色覆盖不得超 1/4 帧\",\"MotionHarness: 按数字校验：逐帧差分运动曲线对照 rules（最短场景时长、转场帧上限、保持帧区间、文字最短停留）\",\"MotionHarness: 声音量化：综合 LUFS 与真峰值对照平台规格（-14 LUFS / -1 dBTP），剪切点与节拍网格偏差\",\"MotionHarness: DOM 探针实测元素位置/可见性/颜色，不靠手打坐标\",\"Modern Web Guidance: 给场景挂一篇指南后导出任务包，核对该场 guides 段含 id 与 path=guides/<id>.md；移除后 guides 为空数组\",\"Modern Web Guidance: 指南库索引共 209 篇，搜 animation 能命中 ui-behaviors / css 相关指南\",\"Modern Web Guidance: 交付说明须披露所用的指南（固定格式）\",\"Modern Web Guidance: legacy-scan 命中后逐条 Verify：按 keepWhen/dropWhen 剔除误报再改\",\"OpenDesign 设计系统库: 给项目选一套设计系统后导出任务包，检查 designSystem.id 与 designMd / tokens 路径正确\",\"OpenDesign 设计系统库: 清空项目选择后导出任务包，designSystem 引用消失、恢复未选现状\",\"OpenDesign 设计系统库: 索引搜索「AI」能筛出 AI & LLM 类的包（如 claude、openai）\",\"Material Color Utilities 配色算法: 以任意种子色在执行侧生成明暗两套完整方案，导入项目后进入任务包 design.colorSchemes；以种子 #6750A4 实测可生成（tonal-spot 变体），其中 secondary #625B71、dark surface #141218 与官方基线一致，primary 为 #65558F（2021 基线为 #6750A4）——tonal-spot 与 2021 基线存在系统性小差异，基线对照以 material-3 令牌为准，不宣称逐值复现\",\"程序化音频合成（Web Audio / numpy）: 生成一段音频后核对时长、采样率与峰值电平（如峰值约 -3 dBFS）\",\"程序化音频合成（Web Audio / numpy）: 试听确认节拍与情绪和画面时刻对齐\",\"ffmpeg 剪辑合成: ffprobe 核对成片时长、分辨率、编码（H.264 + AAC）与文件大小\",\"ffmpeg 剪辑合成: 抽帧目检接缝与转场无跳变\",\"Muse 文件存储分发: 生成链接后核对到期时间，并实际打开验证可达\"],\"receipts\":{\"total\":0,\"by_scene\":[],\"latest_at\":null,\"latest_verified\":null},\"recipes3d\":[{\"id\":1,\"title\":\"构成·红黄蓝 场景配方\",\"format\":\"67js.scene\",\"counts\":{\"geometries\":3,\"materials\":6,\"nodes\":7},\"receiptCount\":0}],\"recipes3d_note\":\"recipes3d 段只放引用与计数，配方全文留在导演台的配方记录中，执行者按 id 取全文（listRecipes3d 或全量导出备份）。\",\"lessons\":[],\"knownFailures\":[],\"lessons_note\":\"lessons / knownFailures 由组包时以项目场景文本（why / constraints / 图层内容 / cue 标识）与经验 triggers 匹配生成：已验证命中进 lessons、失败命中进 knownFailures、候选经验不自动带入；matchedBy 为命中的触发词。\"}",
+      "task_pack_json": "{\"format\":\"creative-harness/mograph-pack@1\",\"model\":\"图层地址 <scene>.<layer>.<路径>，派生时刻 <layer>In/Settled/Out，时间轴与声音使用结构化数据\",\"generated_at\":\"2026-11-14T15:07:52.856Z\",\"title\":\"三维构成：红黄蓝\",\"fps\":30,\"formats\":[\"wide\",\"vertical\"],\"design\":{},\"project\":{\"id\":2,\"goal\":\"用 67js 做一个小三维作品，在导演台完整走一遍规划→任务包→执行单→分批交付→批注重渲→评价沉淀的协同回路（全程试跑）。\",\"version\":1,\"script\":\"第 1 版构想：蒙德里安式三维构成——浅色基座上立着高低错落的红、黄、蓝体块与一根黑色细柱，红块顶上一颗白球收束；整组体块绕中心缓慢旋转（8 秒一圈循环）。先交静帧预览批，用户在聊天里批注后，再按批注调整并出正式渲染与短片。全程经 67js（MCP）执行，规划、执行单、批次、批注、收据、评价都记在导演台。\"},\"scenes\":[{\"id\":\"comp\",\"title\":\"构成全景\",\"dur\":240,\"why\":\"展示红黄蓝三维构成的整体关系与 8 秒一圈的旋转运动\",\"style\":\"蒙德里安式色块构成、浅色基座、哑光质感\",\"camera\":\"固定机位略俯视：eye [4.2, 2.6, 5.2] 看向构成中心 [0, 1, 0]，fov 42\",\"motion\":\"整组体块绕中心匀速旋转，8 秒一圈，循环\",\"material\":\"红黄蓝哑光色块 + 黑色细柱 + 白色圆球 + 浅灰基座\",\"sound\":\"无\",\"layers\":[{\"id\":\"plinth\",\"type\":\"shape\",\"content\":\"浅色基座 6×4\",\"at\":{\"x\":0.5,\"y\":0.82},\"in\":{\"preset\":\"fade\",\"at\":0,\"dur\":12,\"stagger\":null,\"spring\":null,\"unitCount\":null},\"out\":null,\"formats\":{},\"units\":1,\"spring_frames\":null,\"moments\":[\"plinthIn\",\"plinthSettled\"]},{\"id\":\"blocks\",\"type\":\"shape\",\"content\":\"红黄蓝体块组 + 黑柱（绕中心旋转）\",\"at\":{\"x\":0.5,\"y\":0.45},\"in\":{\"preset\":\"fade\",\"at\":6,\"dur\":18,\"stagger\":null,\"spring\":null,\"unitCount\":null},\"out\":null,\"formats\":{},\"units\":1,\"spring_frames\":null,\"moments\":[\"blocksIn\",\"blocksSettled\"]},{\"id\":\"ball\",\"type\":\"shape\",\"content\":\"红块顶上的白球\",\"at\":{\"x\":0.32,\"y\":0.18},\"in\":{\"preset\":\"fade\",\"at\":12,\"dur\":12,\"stagger\":null,\"spring\":null,\"unitCount\":null},\"out\":null,\"formats\":{},\"units\":1,\"spring_frames\":null,\"moments\":[\"ballIn\",\"ballSettled\"]}],\"marks\":[{\"name\":\"hero\",\"frame\":30,\"note\":\"主视觉时刻：构成接近正面\",\"prompt\":\"这一帧将用作封面：确保红块与白球完整可见、不被黑柱遮挡\",\"skillId\":\"viz3d\"},{\"name\":\"loop\",\"frame\":239,\"note\":\"循环尾帧须与首帧一致\"}],\"eventsByFormat\":{\"wide\":{\"plinthIn\":0,\"plinthSettled\":12,\"blocksIn\":6,\"blocksSettled\":24,\"ballIn\":12,\"ballSettled\":24},\"vertical\":{\"plinthIn\":0,\"plinthSettled\":12,\"blocksIn\":6,\"blocksSettled\":24,\"ballIn\":12,\"ballSettled\":24}},\"moments\":{\"plinthIn\":0,\"plinthSettled\":12,\"blocksIn\":6,\"blocksSettled\":24,\"ballIn\":12,\"ballSettled\":24,\"hero\":30,\"loop\":239},\"cues\":[],\"guides\":[],\"addresses\":[\"comp\",\"comp.dur\",\"comp.why\",\"comp.plinth\",\"comp.plinth.at\",\"comp.plinth.in\",\"comp.blocks\",\"comp.blocks.at\",\"comp.blocks.in\",\"comp.ball\",\"comp.ball.at\",\"comp.ball.in\"],\"constraints\":{\"keep\":[\"色块比例与高度错落保持；白球在红块顶收束构图\"],\"avoid\":[\"避免偏离三原色；避免体块互相穿插\"]}}],\"capabilities\":[{\"id\":\"open-design\",\"use\":\"manual\"},{\"id\":\"viz3d\",\"use\":\"wired\"},{\"id\":\"modern-web-guidance\",\"use\":\"wired\"},{\"id\":\"open-design-design-systems\",\"use\":\"wired\"},{\"id\":\"material-color-utilities\",\"use\":\"wired\"},{\"id\":\"procedural-audio-synthesis\",\"use\":\"manual\"},{\"id\":\"ffmpeg-editing\",\"use\":\"manual\"},{\"id\":\"muse-file-distribution\",\"use\":\"manual\"}],\"checks\":[\"OpenDesign: DESIGN.md 九节契约由 TypeScript schema 机器校验\",\"OpenDesign: 产物为项目目录里的规范文件，预览跟着文件走\",\"viz3d 三维可视化: 以任意项目配方调用 scene_create + scene_look，PNG 内容与配方一致\",\"viz3d 三维可视化: 2026-11-14 本机实测：@codepawlhq/67js 以 67js-mcp --backend cpu --jobs 指向 ~/workspace/creative-harness/viz3d-run/jobs 启动；initialize 返回 67js-scene 0.19.0;tools/list 实测 24 个工具；文档原例配方 scene_create 成功（revision 0，计数 nodes 2 / parts 1 / geometries 1);scene_look 出 PNG 15235 字节（SwiftShader CPU 渲染），目检画面与配方一致；scene_dispose 正常。证据文件 viz3d-run/smoke-result.json 与 look.png。前置条件：npx playwright install chrome。\",\"viz3d 三维可视化: 同日端到端复验：scene_review 三机位（Front/Side/Top）网格图 PNG 37824 字节，目检三视图与标签正确；scene_render_submit 静帧任务 960×540，jobId d98beb3c-16e3-4aac-8877-11ebf8949486，状态 queued→running→completed，产物 frame-0.png 28954 字节。证据 viz3d-run/e2e/e2e-result.json、review.png、render.png。环境注记：渲染 Chrome 须位于 /opt/google/chrome（本机为指向 viz3d-run/chrome-linux64 的符号链接，Chrome 157.0.8103.78）；共享 playwright 缓存曾被清理，不可依赖。\",\"viz3d 三维可视化: 自检帧闭环：frame-guard 测量 + 联系表目检，CHECK/FIX 最多 3 轮\",\"viz3d 三维可视化: compare-look 风格闸门：亮度/饱和度/色相偏离参考即失败\",\"viz3d 三维可视化: 主体须占默认视图 ≥1/3，单色覆盖不得超 1/4 帧\",\"Modern Web Guidance: 给场景挂一篇指南后导出任务包，核对该场 guides 段含 id 与 path=guides/<id>.md；移除后 guides 为空数组\",\"Modern Web Guidance: 指南库索引共 209 篇，搜 animation 能命中 ui-behaviors / css 相关指南\",\"Modern Web Guidance: 交付说明须披露所用的指南（固定格式）\",\"Modern Web Guidance: legacy-scan 命中后逐条 Verify：按 keepWhen/dropWhen 剔除误报再改\",\"OpenDesign 设计系统库: 给项目选一套设计系统后导出任务包，检查 designSystem.id 与 designMd / tokens 路径正确\",\"OpenDesign 设计系统库: 清空项目选择后导出任务包，designSystem 引用消失、恢复未选现状\",\"OpenDesign 设计系统库: 索引搜索「AI」能筛出 AI & LLM 类的包（如 claude、openai）\",\"Material Color Utilities 配色算法: 以任意种子色在执行侧生成明暗两套完整方案，导入项目后进入任务包 design.colorSchemes；以种子 #6750A4 实测可生成（tonal-spot 变体），其中 secondary #625B71、dark surface #141218 与官方基线一致，primary 为 #65558F（2021 基线为 #6750A4）——tonal-spot 与 2021 基线存在系统性小差异，基线对照以 material-3 令牌为准，不宣称逐值复现\",\"程序化音频合成（Web Audio / numpy）: 生成一段音频后核对时长、采样率与峰值电平（如峰值约 -3 dBFS）\",\"程序化音频合成（Web Audio / numpy）: 试听确认节拍与情绪和画面时刻对齐\",\"ffmpeg 剪辑合成: ffprobe 核对成片时长、分辨率、编码（H.264 + AAC）与文件大小\",\"ffmpeg 剪辑合成: 抽帧目检接缝与转场无跳变\",\"Muse 文件存储分发: 生成链接后核对到期时间，并实际打开验证可达\"],\"receipts\":{\"total\":0,\"by_scene\":[],\"latest_at\":null,\"latest_verified\":null},\"recipes3d\":[{\"id\":1,\"title\":\"构成·红黄蓝 场景配方\",\"format\":\"67js.scene\",\"counts\":{\"geometries\":3,\"materials\":6,\"nodes\":7},\"receiptCount\":0}],\"recipes3d_note\":\"recipes3d 段只放引用与计数，配方全文留在导演台的配方记录中，执行者按 id 取全文（listRecipes3d 或全量导出备份）。\",\"lessons\":[],\"knownFailures\":[],\"lessons_note\":\"lessons / knownFailures 由组包时以项目场景文本（why / constraints / 图层内容 / cue 标识）与经验 triggers 匹配生成：已验证命中进 lessons、失败命中进 knownFailures、候选经验不自动带入；matchedBy 为命中的触发词。\"}",
       "status": "running",
       "claimed_by": "Muse 执行侧",
       "claimed_at": "2026-11-14T15:08:01.542Z",
@@ -1235,7 +1164,7 @@
       "action": "登记能力",
       "target_type": "capability",
       "target_id": 10,
-      "target_label": "MotionHarness Studio（motionharness.top）",
+      "target_label": "",
       "result": "success",
       "detail": "状态：仅登记；接口面 2 个；验收法 2 条",
       "created_at": "2026-11-15T07:34:26.969Z"

@@ -39,7 +39,7 @@ VisualArtifact v0.1 的本次实现覆盖不透明 PNG 序列和 H.264 MP4。校
 
 - Three.js 0.182.0 通过锁定的 npm 包安装，许可为 MIT。[r182 LICENSE](https://github.com/mrdoob/three.js/blob/r182/LICENSE)
 - Remotion 4.0.543 通过锁定的 npm 包安装。本次用法是本机非商用评估和单镜头创作。[版本对应许可](https://github.com/remotion-dev/remotion/blob/v4.0.543/LICENSE.md)
-- React、React DOM 及传递依赖写入锁文件，以安装包各自的 LICENSE 和声明为准。已用导演台自身的 Playwright 与现有 FFmpeg、FFprobe。实验源码为本次编写，未复制 Motion Harness 或 OpenDesign 的实现。
+- React、React DOM 及传递依赖写入锁文件，以安装包各自的 LICENSE 和声明为准。已用导演台自身的 Playwright 与现有 FFmpeg、FFprobe。实验源码为本次编写，未复制 OpenDesign 的实现。
 
 ## 柔性动画配方与返工
 

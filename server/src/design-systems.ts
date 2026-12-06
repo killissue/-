@@ -1,4 +1,4 @@
-// 上游只读索引由本地 registry.json 管理；品牌原始契约及许可保存在各自目录。
+// 上游底座和可选官方参考共用只读索引；设计说明和许可保存在各自目录。
 import { loadVendoredIndex } from "./design-registry";
 
 export interface DesignSystemEntry {
@@ -13,8 +13,6 @@ export interface DesignSystemEntry {
   badge: "official" | "base" | "";
 }
 
-export const DESIGN_SYSTEMS: DesignSystemEntry[] = loadVendoredIndex();
-
-export function findDesignSystem(id: string): DesignSystemEntry | undefined {
-  return DESIGN_SYSTEMS.find((d) => d.id === id);
+export function findDesignSystem(id: string, libraryDir?: string): DesignSystemEntry | undefined {
+  return loadVendoredIndex(libraryDir).find((d) => d.id === id);
 }

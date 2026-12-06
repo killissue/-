@@ -21,7 +21,7 @@ import { parseGuideIds } from "./project";
 import { parseRecipeJson, validateRecipe3d } from "./recipe3d";
 import { checkContinuity } from "./continuity";
 import { buildCreativeBrief } from "./creative-brief";
-import { loadDesignUnits } from "./design-unit-lookup";
+import { designSystemsDir, loadDesignUnits } from "./design-unit-lookup";
 import { carryIsEmpty, computeSceneEvents, ensureSceneSlugs, normAnim, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
 import { parseSceneTransitions } from "./scene-transitions";
 
@@ -209,7 +209,7 @@ export async function buildPackObject(
     const ref = builtInUnitRef({ kind: c.kind, interfaces: parseInterfaces(c.interfacesJson) });
     return ref && availableUnits.get(ref.path) === ref.content_hash ? [{ ...c, reusableUnit: ref }] : [];
   });
-  const ds = p.designSystemId ? findDesignSystem(p.designSystemId) : undefined;
+  const ds = p.designSystemId ? findDesignSystem(p.designSystemId, designSystemsDir(ctx)) : undefined;
   const scriptStyle = findScriptStyle(p.scriptStyle);
   const receipts = await receiptsSummary(ctx, projectId);
   // 经验自动带入：项目目标与场景计划匹配 triggers（候选不带入）。
@@ -261,7 +261,7 @@ export async function buildPackObject(
   const pack = {
     format: "creative-harness/mograph-pack@1",
     model:
-      "MotionHarness film.mograph.json：地址 <scene>.<layer>.<路径>，图层派生 <layer>In/Settled/Out 时刻，时间与声音皆为数据",
+      "图层地址 <scene>.<layer>.<路径>，派生时刻 <layer>In/Settled/Out，时间轴与声音使用结构化数据",
     generated_at: new Date().toISOString(),
     processing_order: processingOrder,
     basic_element_motion: basicElementMotion,

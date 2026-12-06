@@ -1,43 +1,10 @@
 {
   "schema": "director-design-system-index/v1",
   "note": [
-    "内置外部只读索引：官方 3 套与底座 2 套。核心、自建和派生系统由 system.json 载入。",
-    "已移除 OpenDesign 原样镜像；保留项的来源、许可和字段均未改动。"
+    "内置外部只读索引包含 Radix Colors 和 Open Props。",
+    "官方参考包安装后从 registry.official.json 载入；核心、自建和派生系统由 system.json 载入。"
   ],
   "systems": [
-    {
-      "id": "carbon",
-      "name": "IBM Carbon · 官方版",
-      "category": "IBM 官方",
-      "color": "#0f62fe",
-      "font": "IBM Plex Sans",
-      "tokensFile": "design-tokens.json",
-      "source": "IBM Carbon 官方（Apache-2.0）",
-      "official": true,
-      "badge": "official"
-    },
-    {
-      "id": "primer",
-      "name": "GitHub Primer · 官方版",
-      "category": "GitHub 官方",
-      "color": "#0969da",
-      "font": "-apple-system",
-      "tokensFile": "design-tokens.json",
-      "source": "GitHub Primer 官方（MIT）",
-      "official": true,
-      "badge": "official"
-    },
-    {
-      "id": "antd-official",
-      "name": "Ant Design · 官方 token",
-      "category": "Ant Design 官方",
-      "color": "#1677ff",
-      "font": "-apple-system",
-      "tokensFile": "design-tokens.json",
-      "source": "Ant Design 官方（MIT）",
-      "official": true,
-      "badge": "official"
-    },
     {
       "id": "radix-colors",
       "name": "Radix Colors · 色彩底座",

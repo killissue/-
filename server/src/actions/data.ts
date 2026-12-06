@@ -14,7 +14,7 @@ import { filmTypeSchema } from "../../../shared/film-types";
 import { scriptStyleSchema } from "../../../shared/script-styles";
 import { textNoteBackupSchema } from "../../../shared/text-review";
 import { designBackupSchema } from "../design-space";
-import { findDesignSystem } from "../design-systems";
+import { loadVendoredIndex } from "../design-registry";
 import { findGuide } from "../guides";
 import { lciStoredEvent } from "../lci";
 import * as schema from "../schema";
@@ -24,6 +24,7 @@ import { parseInterfaces } from "./lib/capability";
 import { libraryFavoritesBackupSchema, libraryFavoritesKey, readLibraryFavorites } from "./library-favorites";
 import { colorSchemeOut } from "./lib/color";
 import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
+import { designSystemsDir } from "./lib/design-unit-lookup";
 import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
 import { deletePickerStats, pickerStatsSchema, restorePickerStats } from "./lib/picker-stats";
 import { parseGuideIds } from "./lib/project";
@@ -381,7 +382,11 @@ export const dataActions = {
         db.delete(schema.lessons),
         db.delete(schema.opLogs),
       ];
-      for (const p of arr("projects")) {
+      const importedProjects = arr("projects");
+      const availableDesignSystems = new Set(importedProjects.some(p => str(p, "design_system_id"))
+        ? loadVendoredIndex(designSystemsDir(ctx)).map(system => system.id)
+        : []);
+      for (const p of importedProjects) {
         stmts.push(
           db.insert(schema.projects).values({
             id: num(p, "id"),
@@ -402,7 +407,7 @@ export const dataActions = {
               ),
             ),
             // 旧备份无此字段时为空； id 不在当前索引中时同样清空，不留悬空引用
-            designSystemId: findDesignSystem(str(p, "design_system_id"))
+            designSystemId: availableDesignSystems.has(str(p, "design_system_id"))
               ? str(p, "design_system_id")
               : "",
             // 项目类型：旧导出没有此字段、或类型不认识时为空

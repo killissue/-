@@ -224,7 +224,7 @@
       "omitted_resolved": 0,
       "checks": {
         "results": [],
-        "total": 29,
+        "total": 24,
         "without_result_count": 29,
         "by_capability": [
           {
@@ -236,11 +236,6 @@
             "capability": "viz3d",
             "name": "viz3d 三维可视化",
             "count": 6
-          },
-          {
-            "capability": "motion-harness",
-            "name": "MotionHarness",
-            "count": 3
           },
           {
             "capability": "modern-web-guidance",
@@ -270,11 +265,6 @@
           {
             "capability": "muse-file-distribution",
             "name": "本地文件交付",
-            "count": 2
-          },
-          {
-            "capability": "motionharness-studio",
-            "name": "MotionHarness Studio（motionharness.top）",
             "count": 2
           },
           {

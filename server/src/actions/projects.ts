@@ -4,10 +4,11 @@ import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { scriptStyleSchema } from "../../../shared/script-styles";
 import { textSelectionReferencesSchema } from "../../../shared/text-review";
-import { DESIGN_SYSTEMS, findDesignSystem } from "../design-systems";
+import { loadVendoredIndex } from "../design-registry";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
 import { audited, BusinessError, diffSummary, truncVal } from "./lib/audit";
+import { designSystemsDir } from "./lib/design-unit-lookup";
 import { okResponse } from "./lib/parse";
 import { appendProjectVersion, BADGE_LABEL, designSystemOut, guideOut, projectOut, projectOutSchema, projectSummary, recommendGuideList, versionOutSchema } from "./lib/project";
 import { annotationBlocking, runPurpose } from "./lib/run";
@@ -194,16 +195,17 @@ export const projectActions = {
       "列出设计系统库内置只读索引（5 套：官方组 3 套置顶 — IBM Carbon / GitHub Primer / Ant Design 官方 token，底座组 2 套紧随 — Radix Colors / Open Props；id / 名称 / 类别 / 主色 / 主字体 / 标记 badge / 来源 source），可按名称、类别、id、字体、标记（官方 / 底座）关键词搜索。索引为外部库快照，不可编辑。",
     request: z.object({ query: z.string().default("") }),
     response: z.object({ systems: z.array(designSystemOut) }),
-    async handler(_ctx, args) {
+    async handler(ctx, args) {
       const q = args.query.trim().toLowerCase();
+      const systems = loadVendoredIndex(designSystemsDir(ctx));
       const filtered = q
-        ? DESIGN_SYSTEMS.filter((d) =>
+        ? systems.filter((d) =>
             [d.id, d.name, d.category, d.font, d.source, BADGE_LABEL[d.badge] ?? ""]
               .join(" ")
               .toLowerCase()
               .includes(q),
           )
-        : DESIGN_SYSTEMS;
+        : systems;
       return {
         systems: filtered.map((d) => ({
           id: d.id,
@@ -239,7 +241,8 @@ export const projectActions = {
         },
         async (): Promise<z.infer<typeof okResponse>> => {
           const dsId = args.design_system_id.trim();
-          if (dsId !== "" && !findDesignSystem(dsId)) {
+          const systems = new Map(loadVendoredIndex(designSystemsDir(ctx)).map(system => [system.id, system]));
+          if (dsId !== "" && !systems.has(dsId)) {
             throw new Error(`设计系统库中没有 id「${dsId}」`);
           }
           const db = ctx.db<typeof schema>();
@@ -259,7 +262,7 @@ export const projectActions = {
             .set({ designSystemId: dsId, updatedAt: new Date() })
             .where(eq(schema.projects.id, args.id));
           const labelOf = (id: string) =>
-            id === "" ? "（未选择）" : (findDesignSystem(id)?.name ?? id);
+            id === "" ? "（未选择）" : (systems.get(id)?.name ?? id);
           detail = `设计系统：${labelOf(old?.designSystemId ?? "")} → ${labelOf(dsId)}`;
           ctx.invalidateQueries();
           return { ok: true };

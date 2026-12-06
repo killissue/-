@@ -13,9 +13,9 @@ export const projects = sqliteTable("projects", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   goal: text("goal").notNull().default(""),
-  // 项目级帧率：场景时长以帧为主存储，按此 fps 换算秒显示（MotionHarness 时间轴约定）
+  // 项目级帧率：场景时长以帧为主存储，按此 fps 换算秒显示
   fps: integer("fps").notNull().default(30),
-  // 项目级格式列表 JSON（字符串数组）：事件按格式逐个计算再保守合并（MotionHarness sceneEvents 约定）
+  // 项目级格式列表 JSON（字符串数组）：事件按格式逐个计算再保守合并
   formatsJson: text("formats_json").notNull().default('["wide","vertical"]'),
   // 选中的设计系统 id（OpenDesign 设计系统库内置索引，"" = 未选）：任务包按此真实引用契约文件
   designSystemId: text("design_system_id").notNull().default(""),
@@ -135,7 +135,7 @@ export const scenes = sqliteTable("scenes", {
     .notNull()
     .references(() => projects.id),
   title: text("title").notNull(),
-  // 稳定地址 id（MotionHarness mograph 约定）：场景内唯一，一切值以 <scene>.<layer>.<路径> 寻址
+  // 稳定地址 id：场景内唯一，一切值以 <scene>.<layer>.<路径> 寻址
   slug: text("slug").notNull().default(""),
   // 场景时长：帧数为主存储（0 = 未设定），秒由项目 fps 换算
   durFrames: integer("dur_frames").notNull().default(0),
@@ -151,7 +151,7 @@ export const scenes = sqliteTable("scenes", {
   layersJson: text("layers_json").notNull().default("[]"),
   // 自定义时刻标记 JSON: [{name, frame, note}]（frame 为相对场景起点的帧偏移）
   marksJson: text("marks_json").notNull().default("[]"),
-  // 声音 cue JSON（MotionHarness AudioCue）: [{id, kind: music|sfx|voice, file, at, gain, fadeOut}]
+  // 声音 cue JSON: [{id, kind: music|sfx|voice, file, at, gain, fadeOut}]
   cuesJson: text("cues_json").notNull().default("[]"),
   // 挂载的参考指南 id JSON（字符串数组）：Modern Web Guidance 指南库索引 id（如 css/fluid-scaling），任务包按 guides/<id>.md 引用全文
   guidesJson: text("guides_json").notNull().default("[]"),
@@ -401,7 +401,7 @@ export const annotations = sqliteTable("annotations", {
   status: text("status", { enum: ["open", "addressed", "resolved"] })
     .notNull()
     .default("open"),
-  // 要求版本（requestVersion，借鉴 motionharness.top 公开文档的标记版本语义、独立实现）：
+  // 要求版本（requestVersion）：
   // reqVersion 新建（含预置）为 1，修改要求时递增；handledReqVersion 记录最近一次
   // addressed/resolved 所针对的要求版本，0 = 当前要求从未被处理过。
   // 针对旧版本的处理/确认不算数：handled < req 且已 addressed/resolved 视为过期处理。

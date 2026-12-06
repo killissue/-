@@ -56,7 +56,7 @@ function annotationFocusFromSearch(search: string): HumanTaskFocus | null {
 
 // ---------- 模块 1：创作项目与版本 ----------
 
-// ---------- 模块 2：视觉规划与任务包（MotionHarness mograph 模型） ----------
+// ---------- 模块 2：视觉规划与任务包 ----------
 
 // ---------- 模块 3：执行收据（执行单状态机 + 画面时刻验证记录） ----------
 

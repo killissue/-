@@ -1,4 +1,4 @@
-// 设计系统注册表：扫描 library/design-systems/，合成上游索引（registry.json）与
+// 设计系统注册表：合成默认上游索引、可选官方索引与
 // core / 自建 / 派生设计系统（<id>/system.json）及其单元（unit.json）。
 // 第 1 期只读：不写文件、不改任何业务数据。单元内容哈希取 unit.json 原文，供任务包冻结与漂移比较使用。
 import { isRetiredDesignSystem } from "./retired-design-systems";
@@ -55,7 +55,12 @@ function describeError(error: unknown): string {
 }
 
 export function loadVendoredIndex(libraryDir = DESIGN_LIBRARY_DIR): VendoredSystem[] {
-  return vendoredIndexSchema.parse(JSON.parse(readFileSync(resolve(libraryDir, "registry.json"), "utf8"))).systems.filter(entry => !isRetiredDesignSystem(entry.id));
+  const readIndex = (file: string) => vendoredIndexSchema.parse(JSON.parse(readFileSync(file, "utf8"))).systems;
+  const bundled = readIndex(resolve(libraryDir, "registry.json"));
+  const officialPath = resolve(libraryDir, "registry.official.json");
+  const official = existsSync(officialPath) ? readIndex(officialPath).filter(entry => entry.badge === "official") : [];
+  const entries = new Map([...official, ...bundled].map(entry => [entry.id, entry]));
+  return [...entries.values()].filter(entry => !isRetiredDesignSystem(entry.id));
 }
 
 // 内容哈希 = unit.json 原文 + 所引用文件的 SHA-256。io、样片和本地证据相对单元目录。

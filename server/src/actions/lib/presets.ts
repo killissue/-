@@ -78,31 +78,6 @@ export const VIZ3D_CAPABILITY: z.infer<typeof capabilityInput> = {
 
 export const PRESET_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
   VIZ3D_CAPABILITY,
-  {
-    slug: "motion-harness",
-    name: "MotionHarness",
-    description:
-      "给视频智能体装上眼睛和手的工具带：时间轴抽成数据，提供抽帧、DOM 探针、运动/音频量化检查与渲染收据。",
-    version: "4d5b5c1",
-    repo_url: "https://github.com/luishenrich/motion-harness",
-    license: "MIT",
-    attribution: "Copyright (c) 2026 Luis Henrich-Bandis, HBW Software UG",
-    kind: "skill-pack",
-    interfaces: [
-      { face: "skill", note: "5 份 SKILL.md（主循环 / feedback / sound / mograph / deliver）" },
-      { face: "file", note: "Timeline 时间轴数据 + AudioCue 声音 cue 数据（全项目时间数字只存一处）" },
-    ],
-    inputs: "Timeline 时间轴、harness.config.ts、设计 token 表",
-    outputs: "检查帧联系表、改前改后差异图、交付 manifest 与命令收据",
-    checks: [
-      "按数字校验：逐帧差分运动曲线对照 rules（最短场景时长、转场帧上限、保持帧区间、文字最短停留）",
-      "声音量化：综合 LUFS 与真峰值对照平台规格（-14 LUFS / -1 dBTP），剪切点与节拍网格偏差",
-      "DOM 探针实测元素位置/可见性/颜色，不靠手打坐标",
-    ],
-    triggers: ["时间轴", "抽帧", "动效校验", "声音 cue", "节拍"],
-    status: "registered-manual",
-    notes: "可选依赖 Remotion 为单独许可；用其自带 native 引擎可绕开。V0.1 仅登记。",
-  },
   MWG_CAPABILITY,
 ];
 

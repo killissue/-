@@ -1,10 +1,11 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 7 组，2026-11-22），逻辑未改。
 import { asc, desc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
-import { DESIGN_SYSTEMS } from "../design-systems";
+import { loadVendoredIndex } from "../design-registry";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
 import { logOp } from "./lib/audit";
+import { designSystemsDir } from "./lib/design-unit-lookup";
 import { parseStringArray } from "./lib/parse";
 import { EXTRA_CAPABILITIES, MWG_CAPABILITY, PRESET_CAPABILITIES, PRESET_LESSONS, VIZ3D_CAPABILITY, VIZ3D_E2E_EVIDENCE } from "./lib/presets";
 import { briefText, indexResponseSchema } from "./lib/run";
@@ -12,7 +13,7 @@ import { briefText, indexResponseSchema } from "./lib/run";
 export const presetsIndexActions = {
   seedPresets: defineAction({
     description:
-      "首次使用时写入预置数据：示例项目、3 条能力记录、3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径、既有的 viz3d 记录定向更新为 MCP 面「已接通」口径，且给 viz3d 记录幂等追加 V0.3 第二刀的端到端复验证据段（备注与 checks，不改其余字段）。",
+      "首次使用时写入预置数据：示例项目、预置能力和 3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径、既有的 viz3d 记录定向更新为 MCP 面「已接通」口径，且给 viz3d 记录幂等追加 V0.3 第二刀的端到端复验证据段（备注与 checks，不改其余字段）。",
     request: z.object({}),
     response: z.object({ seeded: z.boolean() }),
     async handler(ctx) {
@@ -275,10 +276,11 @@ export const presetsIndexActions = {
       const sceneCountByProject = countBy(sceneRowsAll);
       const recipeCountByProject = countBy(recipeRows);
       const projectNameById = new Map(projectRows.map((p) => [p.id, p.name]));
-      const dsOfficial = DESIGN_SYSTEMS.filter(
+      const systems = loadVendoredIndex(designSystemsDir(ctx));
+      const dsOfficial = systems.filter(
         (d) => d.badge === "official",
       ).length;
-      const dsBase = DESIGN_SYSTEMS.filter((d) => d.badge === "base").length;
+      const dsBase = systems.filter((d) => d.badge === "base").length;
       const guideCatCounts = new Map<string, number>();
       for (const g of GUIDES) {
         guideCatCounts.set(g.category, (guideCatCounts.get(g.category) ?? 0) + 1);
@@ -346,16 +348,16 @@ export const presetsIndexActions = {
             blurb: "内置只读索引：文件夹即契约，任务包按路径引用 DESIGN.md 与令牌文件。",
             module: "plan",
             pointer: "listDesignSystems",
-            count: DESIGN_SYSTEMS.length,
+            count: systems.length,
             subgroups: [
               { label: "官方原版", count: dsOfficial },
               { label: "Token 底座", count: dsBase },
               {
                 label: "其余",
-                count: DESIGN_SYSTEMS.length - dsOfficial - dsBase,
+                count: systems.length - dsOfficial - dsBase,
               },
             ],
-            entities: DESIGN_SYSTEMS.filter((d) => d.badge !== "").map(
+            entities: systems.filter((d) => d.badge !== "").map(
               (d) => ({
                 ref: d.id,
                 name: d.name,

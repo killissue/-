@@ -1,20 +1,34 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { extendsChain, loadDesignRegistry } from "../server/src/design-registry";
-import { DESIGN_SYSTEMS, findDesignSystem } from "../server/src/design-systems";
+import { extendsChain, loadDesignRegistry, loadVendoredIndex } from "../server/src/design-registry";
+import { findDesignSystem } from "../server/src/design-systems";
 import { GUIDES } from "../server/src/guides";
-import { unitManifestSchema } from "../shared/design-unit";
+import { unitManifestSchema, vendoredIndexSchema } from "../shared/design-unit";
 
 const root = resolve(import.meta.dir, "..");
 
-test("the design system index read from registry.json keeps only the five official and foundation entries", () => {
-  const legacy = JSON.parse(readFileSync(resolve(import.meta.dir, "fixtures/design-systems-legacy.json"), "utf8"));
-  expect(DESIGN_SYSTEMS).toEqual(legacy.filter((system: { id: string; badge: string }) => system.id !== "material-3" && (system.badge === "official" || system.badge === "base")));
-  expect(DESIGN_SYSTEMS).toHaveLength(5);
+const freshIndex = vendoredIndexSchema.parse(JSON.parse(readFileSync(resolve(root, "library/design-systems/registry.json"), "utf8")));
+
+test("the built-in design index ships Radix Colors and Open Props", () => {
+  expect(freshIndex.systems.map(system => [system.id, system.badge])).toEqual([["radix-colors", "base"], ["open-props", "base"]]);
+  expect(loadVendoredIndex().filter(system => system.badge === "base")).toEqual(freshIndex.systems);
   expect(findDesignSystem("material-3")).toBeUndefined();
   expect(findDesignSystem("stripe")).toBeUndefined();
   expect(findDesignSystem("core")).toBeUndefined();
+});
+
+test("a separate official index adds the three systems under their existing IDs", () => {
+  const dir = mkdtempSync(resolve(root, "work/official-index-"));
+  writeFileSync(resolve(dir, "registry.json"), JSON.stringify(freshIndex));
+  expect(loadVendoredIndex(dir)).toEqual(freshIndex.systems);
+
+  const ids = ["carbon", "primer", "antd-official"];
+  const legacy = JSON.parse(readFileSync(resolve(import.meta.dir, "fixtures/design-systems-legacy.json"), "utf8")) as typeof freshIndex.systems;
+  const official = legacy.filter(system => ids.includes(system.id));
+  expect(official.map(system => system.id)).toEqual(ids);
+  writeFileSync(resolve(dir, "registry.official.json"), JSON.stringify({ schema: freshIndex.schema, systems: official }));
+  expect(loadVendoredIndex(dir)).toEqual([...official, ...freshIndex.systems]);
 });
 
 test("the bundled library scans cleanly, core holds the sample unit and every upstream system inherits core", () => {
@@ -29,7 +43,7 @@ test("the bundled library scans cleanly, core holds the sample unit and every up
   }
   expect(registry.units.find(unit => unit.manifest.id === "algorithms/music-beats")).toMatchObject({ origin: "manifest", ref: "library/design-systems/core/units/algorithms/music-beats/unit.json" });
   for (const system of registry.systems.filter(item => item.origin === "vendored")) expect(system.extends).toEqual(["core"]);
-  expect(extendsChain(registry, "carbon")).toEqual(["core", "carbon"]);
+  expect(extendsChain(registry, "radix-colors")).toEqual(["core", "radix-colors"]);
   for (const unit of registry.units) expect(unit.content_hash).toMatch(/^[0-9a-f]{64}$/);
 });
 
