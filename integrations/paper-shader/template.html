@@ -1,0 +1,54 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>撕纸实验：一段 GLSL，两种毛边</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#eee8d9;color:#26272a;font-family:system-ui,'Noto Sans CJK SC',sans-serif;max-width:960px}
+header{height:88px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;background:#f6edde;border-bottom:1px solid #c7bdac} h1{font-size:30px;margin:0;font-weight:800;letter-spacing:.045em}header small{font-size:15px;letter-spacing:.16em;font-weight:600;color:#605a53}
+canvas{display:block;width:100%;height:auto;aspect-ratio:960/354}
+footer{height:98px;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #c7bdac;background:#f6edde}
+.tag{padding:16px 32px 12px;display:flex;align-items:center;gap:14px}.tag + .tag{border-left:1px solid #c7bdac}
+.tag b{font-size:22px;}.index{font-size:26px;color:#8e482f}label{display:block;font-size:13px;color:#645a4c;margin-top:4px}
+input{vertical-align:middle;accent-color:#8e482f;width:min(33vw,135px)}
+nav{padding:12px 32px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}nav label{margin:0;display:inline}select{font:inherit;color:inherit;background:#f4eddc}button{font:inherit;padding:6px 13px;border:1px solid #b7ab99;border-radius:6px;background:#f4eddc;color:#282b2e}
+#err{margin:0;color:#9d3529}
+@media(max-width:560px){header{height:72px;padding:0 14px}h1{font-size:19px}header small{font-size:10px}.tag{padding:12px;gap:7px}.tag b{font-size:17px}.index{font-size:19px}}
+</style>
+<header><h1>同一段着色器，两种撕纸边</h1><small>GLSLIFY · 材质实验</small></header>
+<canvas width="960" height="354" aria-label="同一动作下的两种撕纸效果"></canvas>
+<footer><div class="tag"><span class="index">A</span><div><b>细毛边</b><label>毛边幅度 <input id="left" title="左侧毛边幅度" type="range" min=".01" max=".26" step=".001" value=".035"> <output id="lv">0.035</output></label></div></div>
+<div class="tag"><span class="index">B</span><div><b>粗纤维边</b><label>毛边幅度 <input id="right" title="右侧毛边幅度" type="range" min=".01" max=".26" step=".001" value=".188"> <output id="rv">0.188</output></label></div></div></footer>
+<nav><label for="mode">效果</label><select id="mode"><option value="tear">撕开</option><option value="peel">揭起</option><option value="wipe">擦除</option></select><button id="replay">重播</button> <button id="hold">暂停</button> <span id="err" role="alert"></span></nav>
+<script>
+'use strict';
+const FRAG=/*__FRAGMENT__*/;
+try {
+ const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});
+ if(!gl)throw Error('此设备未启用 WebGL 2');
+ const compile=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+ const prog=gl.createProgram();
+ gl.attachShader(prog,compile(gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}'));
+ gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(prog);
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+ gl.useProgram(prog);gl.bindVertexArray(gl.createVertexArray());
+ const uSize=gl.getUniformLocation(prog,'uSize'),uTime=gl.getUniformLocation(prog,'uTime'),uAmp=gl.getUniformLocation(prog,'uAmp');
+ const left=document.querySelector('#left'),right=document.querySelector('#right');
+ const mode=document.querySelector('#mode'),modes={tear:0,peel:1,wipe:2};
+ const uMode=gl.getUniformLocation(prog,'uMode');
+ const hold=document.querySelector('#hold');let last=0,running=!new URLSearchParams(location.search).has('capture'),start=performance.now();
+ function draw(t,a=+left.value,b=+right.value,effect=mode.value){
+  if(!Object.hasOwn(modes,effect)||![t,a,b].every(Number.isFinite))throw new TypeError("无效的时间、幅度或效果");
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.uniform2f(uSize,canvas.width,canvas.height);gl.uniform1f(uTime,t);gl.uniform2f(uAmp,a,b);gl.uniform1i(uMode,modes[effect]);
+  gl.drawArrays(gl.TRIANGLES,0,3);gl.finish();last=t;
+ }
+ window.drawFrame=draw;
+ window.captureFrame=(t,a,b,effect)=>{draw(t,a,b,effect);return canvas.toDataURL('image/png')};
+ function tick(now){if(running){draw(clampTime((now-start)/1000));if(last>=5){running=false;hold.textContent='继续'}}requestAnimationFrame(tick)}
+ const clampTime=t=>Math.min(5,Math.max(0,t));
+ const replay=()=>{start=performance.now();running=true;hold.textContent='暂停';draw(0)};
+ document.querySelector('#replay').onclick=replay;
+ mode.onchange=replay;
+ hold.onclick=()=>{running=!running;if(running){if(last>=5)last=0;start=performance.now()-last*1000}hold.textContent=running?'暂停':'继续'};
+ for(const [el,o] of [[left,'#lv'],[right,'#rv']])el.oninput=()=>{document.querySelector(o).value=(+el.value).toFixed(3);draw(last)};
+ draw(running?0:2.9);requestAnimationFrame(tick);
+}catch(e){document.querySelector('#err').textContent=String(e);throw e}
+</script></html>

@@ -1,0 +1,54 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>撕纸实验：一段 GLSL，两种毛边</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#eee8d9;color:#26272a;font-family:system-ui,'Noto Sans CJK SC',sans-serif;max-width:960px}
+header{height:88px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;background:#f6edde;border-bottom:1px solid #c7bdac} h1{font-size:30px;margin:0;font-weight:800;letter-spacing:.045em}header small{font-size:15px;letter-spacing:.16em;font-weight:600;color:#605a53}
+canvas{display:block;width:100%;height:auto;aspect-ratio:960/354}
+footer{height:98px;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #c7bdac;background:#f6edde}
+.tag{padding:16px 32px 12px;display:flex;align-items:center;gap:14px}.tag + .tag{border-left:1px solid #c7bdac}
+.tag b{font-size:22px;}.index{font-size:26px;color:#8e482f}label{display:block;font-size:13px;color:#645a4c;margin-top:4px}
+input{vertical-align:middle;accent-color:#8e482f;width:min(33vw,135px)}
+nav{padding:12px 32px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}nav label{margin:0;display:inline}select{font:inherit;color:inherit;background:#f4eddc}button{font:inherit;padding:6px 13px;border:1px solid #b7ab99;border-radius:6px;background:#f4eddc;color:#282b2e}
+#err{margin:0;color:#9d3529}
+@media(max-width:560px){header{height:72px;padding:0 14px}h1{font-size:19px}header small{font-size:10px}.tag{padding:12px;gap:7px}.tag b{font-size:17px}.index{font-size:19px}}
+</style>
+<header><h1>同一段着色器，两种撕纸边</h1><small>GLSLIFY · 材质实验</small></header>
+<canvas width="960" height="354" aria-label="同一动作下的两种撕纸效果"></canvas>
+<footer><div class="tag"><span class="index">A</span><div><b>细毛边</b><label>毛边幅度 <input id="left" title="左侧毛边幅度" type="range" min=".01" max=".26" step=".001" value=".035"> <output id="lv">0.035</output></label></div></div>
+<div class="tag"><span class="index">B</span><div><b>粗纤维边</b><label>毛边幅度 <input id="right" title="右侧毛边幅度" type="range" min=".01" max=".26" step=".001" value=".188"> <output id="rv">0.188</output></label></div></div></footer>
+<nav><label for="mode">效果</label><select id="mode"><option value="tear">撕开</option><option value="peel">揭起</option><option value="wipe">擦除</option></select><button id="replay">重播</button> <button id="hold">暂停</button> <span id="err" role="alert"></span></nav>
+<script>
+'use strict';
+const FRAG="#version 300 es\nprecision highp float;\n#define GLSLIFY 1\nuniform vec2 uSize;\nuniform float uTime;\nuniform vec2 uAmp;\nuniform int uMode; // 0: tear, 1: peel, 2: wipe\nout vec4 fragColor;\n// Original demo. A fixed seed keeps the paper fibers attached to the paper.\nfloat paperHash(float x) { return fract(sin(x*127.17+81.93)*43758.5453); }\nfloat paperNoise(float x) {\n  float i=floor(x), f=fract(x);\n  return mix(paperHash(i),paperHash(i+1.0),f*f*(3.0-2.0*f));\n}\nfloat paperEdge(float y,float extent,float amp,float density) {\n  float coarse=paperNoise(y*density+2.4)-0.5;\n  float fiber=paperNoise(y*density*4.6+29.2)-0.5;\n  return extent + amp*(1.30*coarse+0.34*fiber);\n}\n\n// Material-coordinate noise: the grain follows each sheet, not the screen.\nfloat paperGrain(vec2 position, vec2 density) {\n  vec2 cell = floor(position * density);\n  return fract(43758.54 * sin(dot(cell, vec2(63.19, 105.77))));\n}\n\n// Positive signed distance is outside the caster. Softness and opacity are independent.\nfloat layerShadow(float signedDistance, float softness, float opacity) {\n  return (1.0 - smoothstep(-0.006, max(0.007, softness), signedDistance)) * clamp(opacity, 0.0, 1.0);\n}\n\nfloat boxSdf(vec2 p, vec2 halfsize) {\n  vec2 a=abs(p)-halfsize;\n  return length(max(a,0.0))+min(max(a.x,a.y),0.0);\n}\nfloat boxMask(vec2 p,vec2 size) { return 1.0-smoothstep(-.006,.006,boxSdf(p,size)); }\nvec2 rot(vec2 p,float a){float c=cos(a), s=sin(a);return mat2(c,s,-s,c)*p;}\nfloat circ(vec2 p,float radius){return 1.0-smoothstep(radius-.005,radius+.005,length(p));}\nfloat seam(vec2 p,float center,float amp,float density){\n return p.x-paperEdge(p.y,center+.38*p.y,amp,density);\n}\nvec3 frontPaper(vec2 p,float texture){\n  vec3 c=vec3(.925,.39,.261)+(texture-.5)*.038+p.y*.035;\n  float a=boxMask(p-vec2(-.40,.45),vec2(.20,.020));\n  float b=boxMask(p-vec2(-.45,.36),vec2(.15,.009));\n  float c2=boxMask(p-vec2(-.59,-.52),vec2(.075,.010));\n  return mix(c,vec3(.985,.766,.572),max(a,max(b,c2))*.78);\n}\nvoid main() {\n  vec2 px=gl_FragCoord.xy;\n  bool right=px.x>=uSize.x*.5;\n  vec2 p=(vec2(mod(px.x,uSize.x*.5)/(uSize.x*.5),px.y/uSize.y)-.5)*2.18;\n  float amp=right?uAmp.y:uAmp.x;\n  // Only these side-specific uniforms differ. The motion and all materials are shared.\n  float progress=smoothstep(.55,2.4,uTime);\n  float drift=smoothstep(.65,2.65,uTime);\n  float edge=mix(1.12,uMode==2?-1.28:-.19,progress);\n  vec2 sheet=vec2(.85,.73);\n  float fixedNoise=paperGrain(p,vec2(375.0,272.0));\n  vec3 col=vec3(.91,.882,.817)+(fixedNoise-.5)*.041;\n  float guide=max(boxMask(p-vec2(-.98,.86),vec2(.040,.002)),boxMask(p-vec2(-.98,.86),vec2(.002,.04)));\n  guide=max(guide,max(boxMask(p-vec2(.98,-.86),vec2(.040,.002)),boxMask(p-vec2(.98,-.86),vec2(.002,.04))));\n  col=mix(col,vec3(.36,.37,.35),guide*.7);\n  // Faint soft contact shadow, cream backing, then the blue revealed underprint.\n  float shadow=layerShadow(boxSdf(p-vec2(.03,-.066),sheet),.085,.32);\n  col=mix(col,vec3(.34,.30,.30),shadow);\n  vec2 under=rot(p-vec2(.013,-.013),-.035);\n  col=mix(col,vec3(.985,.941,.825),boxMask(under,sheet+vec2(.019,.021)));\n  float area=boxMask(p,sheet);\n  vec3 blue=vec3(.108,.217,.389)+(fixedNoise-.5)*.048+p.y*.029;\n  vec2 origin=vec2(.37,-.028);\n  float sun=circ(p-origin,.265);\n  blue=mix(blue,vec3(.982,.739,.361),sun);\n  float arcs=circ(p-origin,.365)-circ(p-origin,.355);\n  blue=mix(blue,vec3(.678,.759,.776),arcs*.76);\n  float dots=0.0;\n  vec2 cell=fract((p+vec2(.02,.03))*17.0)-.5;\n  dots=circ(cell,.068)*(1.0-smoothstep(.20,.76,p.y+.38*p.x));\n  blue=mix(blue,vec3(.62,.64,.66),dots*.5);\n  col=mix(col,blue,area);\n  // Cast shadow from the lifted fragment. Calculate the same seam in the fragment's local coords.\n  vec2 pivot=vec2(.31,.05);\n  vec2 shift=drift*(uMode==1?vec2(.28,.46):vec2(1.36,.59));\n  float liftAngle=(uMode==1?.76:.21)*drift;\n  vec2 loose=rot(p-pivot-shift,-liftAngle)+pivot;\n  vec2 blurPaper=rot(p-pivot-shift-vec2(.025,-.041),-liftAngle)+pivot;\n  float soft=layerShadow(max(boxSdf(blurPaper,sheet),-seam(blurPaper,edge,amp,19.0)),uMode==1?.14:.085,uMode==2?0.0:.30*drift);\n  col=mix(col,vec3(.16,.19,.25),soft);\n  float sd=seam(p,edge,amp,19.0);\n  float kept=area*(1.0-smoothstep(-.005,.005,sd));\n  float lip=smoothstep(-.039,-.008,sd);\n  float fiber=smoothstep(-.068,-.022,sd)*(fixedNoise*.28);\n  vec3 face=mix(frontPaper(p,fixedNoise),vec3(.98,.872,.684),max(lip*.95,fiber));\n  col=mix(col,face,kept);\n  float ld=seam(loose,edge,amp,19.0);\n  float looseMask=(uMode==2?0.0:1.0)*boxMask(loose,sheet)*smoothstep(-.002,.008,ld);\n  float lgrain=paperGrain(loose,vec2(375.0,272.0));\n  vec3 looseColor=mix(frontPaper(loose,lgrain),vec3(.98,.872,.684),1.0-smoothstep(.003,.038,ld));\n  col=mix(col,looseColor,looseMask);\n  if(abs(px.x-uSize.x*.5)\u003c.95)col=vec3(.70,.67,.61);\n  fragColor=vec4(col,1.0);\n}\n";
+try {
+ const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});
+ if(!gl)throw Error('此设备未启用 WebGL 2');
+ const compile=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+ const prog=gl.createProgram();
+ gl.attachShader(prog,compile(gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}'));
+ gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(prog);
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+ gl.useProgram(prog);gl.bindVertexArray(gl.createVertexArray());
+ const uSize=gl.getUniformLocation(prog,'uSize'),uTime=gl.getUniformLocation(prog,'uTime'),uAmp=gl.getUniformLocation(prog,'uAmp');
+ const left=document.querySelector('#left'),right=document.querySelector('#right');
+ const mode=document.querySelector('#mode'),modes={tear:0,peel:1,wipe:2};
+ const uMode=gl.getUniformLocation(prog,'uMode');
+ const hold=document.querySelector('#hold');let last=0,running=!new URLSearchParams(location.search).has('capture'),start=performance.now();
+ function draw(t,a=+left.value,b=+right.value,effect=mode.value){
+  if(!Object.hasOwn(modes,effect)||![t,a,b].every(Number.isFinite))throw new TypeError("无效的时间、幅度或效果");
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.uniform2f(uSize,canvas.width,canvas.height);gl.uniform1f(uTime,t);gl.uniform2f(uAmp,a,b);gl.uniform1i(uMode,modes[effect]);
+  gl.drawArrays(gl.TRIANGLES,0,3);gl.finish();last=t;
+ }
+ window.drawFrame=draw;
+ window.captureFrame=(t,a,b,effect)=>{draw(t,a,b,effect);return canvas.toDataURL('image/png')};
+ function tick(now){if(running){draw(clampTime((now-start)/1000));if(last>=5){running=false;hold.textContent='继续'}}requestAnimationFrame(tick)}
+ const clampTime=t=>Math.min(5,Math.max(0,t));
+ const replay=()=>{start=performance.now();running=true;hold.textContent='暂停';draw(0)};
+ document.querySelector('#replay').onclick=replay;
+ mode.onchange=replay;
+ hold.onclick=()=>{running=!running;if(running){if(last>=5)last=0;start=performance.now()-last*1000}hold.textContent=running?'暂停':'继续'};
+ for(const [el,o] of [[left,'#lv'],[right,'#rv']])el.oninput=()=>{document.querySelector(o).value=(+el.value).toFixed(3);draw(last)};
+ draw(running?0:2.9);requestAnimationFrame(tick);
+}catch(e){document.querySelector('#err').textContent=String(e);throw e}
+</script></html>

@@ -1,0 +1,20 @@
+{
+  "slug": "glslify-paper-shader",
+  "name": "glslify · 纸片特效积木",
+  "description": "按需复用纸边遮罩、纸纹和层间阴影。三种组合：撕开、揭起、擦除。glslify 仅在独立子目录构建。",
+  "version": "glslify 7.1.1 / 纸片模块 v1",
+  "repo_url": "https://github.com/glslify/glslify",
+  "license": "glslify: MIT；纸片模块为导演台制作",
+  "attribution": "glslify 贡献者；纸片 GLSL 与演示：导演台制作",
+  "kind": "graphics-library",
+  "interfaces": [
+    {"face":"file","note":"打开 integrations/paper-shader/demo.html 离线调参；在目标 WebGL2 镜头中按固定帧时把纸边、纸纹和阴影模块按需复用。"},
+    {"face":"cli","note":"仅在 integrations/paper-shader 中执行 npm ci --ignore-scripts 与 npm run build。"}
+  ],
+  "inputs": "时间秒数、毛边幅度、纸纹密度和阴影软硬；可用现成撕开、揭起、擦除。",
+  "outputs": "可重用 GLSL 源模块与离线 WebGL2 演示。",
+  "checks": ["同一时间重取画面一致；两边同参数时画面一致","手机宽度确认纸边未吞字、层次清晰","不修改导演台主时间轴"],
+  "triggers":["glslify","撕纸","擦除转场","揭纸","纸纹","层间阴影"],
+  "status":"registered-manual",
+  "notes":"离线浏览器验证三个模式及确定性重取。本能力不是 Skill，也不会自动加载，未接入原生 67js。"
+}
