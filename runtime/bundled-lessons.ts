@@ -27,6 +27,7 @@ const packs: readonly { id: string; sourceLabel: string; revision?: number }[] =
   { id: "color-separation-20261201", sourceLabel: "多支成片 · 配色可辨识" },
   { id: "draft-rewrite-tide-engine", sourceLabel: "潮汐引擎 · 文案初稿改写" },
   { id: "ball-contact-visual-20261207", sourceLabel: "小球运动-01 · 画面可读性与触地" },
+  { id: "visual-tension-20261207", sourceLabel: "今日简报 · 画面张力" },
 ] as const;
 
 export async function installBundledLessons(root: string, directory: string, call: LessonCall) {
