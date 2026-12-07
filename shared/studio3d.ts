@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const studioPresets = {
   subject: { vessel: "珐琅罐", module: "光学模组" },
+  surface: { original: "原材质", brushed: "拉丝金属" },
   light: { studio: "影棚柔光", overcast: "阴天漫射", daylight: "日光", sunset: "夕照" },
   hdri: { none: "使用布光预设", "studio-softbox": "柔光箱 HDRI", "sky-clouds": "云层 HDRI" },
   look: { none: "原色", warm: "暖色", cool: "冷色", contrast: "高对比", faded: "低对比", "teal-orange": "青橙", noir: "黑白" },
@@ -12,12 +13,12 @@ export const studioPresets = {
 
 const keysOf = <T extends Record<string, string>>(presets: T) => Object.keys(presets) as (keyof T & string)[];
 export const studioSettingsSchema = z.strictObject({
-  subject: z.enum(keysOf(studioPresets.subject)), light: z.enum(keysOf(studioPresets.light)), hdri: z.enum(keysOf(studioPresets.hdri)),
+  subject: z.enum(keysOf(studioPresets.subject)), surface: z.enum(keysOf(studioPresets.surface)).optional(), light: z.enum(keysOf(studioPresets.light)), hdri: z.enum(keysOf(studioPresets.hdri)),
   look: z.enum(keysOf(studioPresets.look)), backdrop: z.enum(keysOf(studioPresets.backdrop)), camera: z.enum(keysOf(studioPresets.camera)), move: z.enum(keysOf(studioPresets.move)),
 });
 export type StudioSettings = z.infer<typeof studioSettingsSchema>;
 export const initialStudioSettings: StudioSettings = {
-  subject: "vessel", light: "studio", hdri: "none", look: "none", backdrop: "slate", camera: "wide", move: "still",
+  subject: "vessel", surface: "original", light: "studio", hdri: "none", look: "none", backdrop: "slate", camera: "wide", move: "still",
 };
 export const studioMotionDuration = 3;
 
@@ -64,6 +65,21 @@ const backdrops = {
   pearl: { skyTop: [.47, .50, .55], skyBottom: [.75, .76, .74] },
 };
 
+// 67js 自己烘焙的、可随项目保存的固定种子图。投射贴图，无需引入 TSL 或外部文件。
+function studioBrushedMetal(roughness: number) {
+  const grain = () => ({ noise: {
+    scale: 2, octaves: 1, seed: 19,
+    at: { mapping: { vector: { coord: "generated" }, scale: [2, 20, 1] } },
+  } });
+  return {
+    type: "graph", mapping: "box", size: .48, axis: "x", resolution: 256,
+    graph: {
+      color: { ramp: { value: grain(), stops: [[0, .78], [1, 1]] } },
+      roughness: { ramp: { value: grain(), stops: [[0, roughness - .10], [1, roughness + .10]] } },
+    },
+  };
+}
+
 export function buildStudioRecipe(settings: StudioSettings) {
   const subject = subjects[settings.subject];
   const target: Vector = [0, subject.center, 0];
@@ -91,7 +107,10 @@ export function buildStudioRecipe(settings: StudioSettings) {
       { id: "graphite", color: [.039, .041, .047], metallic: .24, roughness: .49 },
       { id: "brass", color: [.72, .43, .17], metallic: .66, roughness: .43 },
       { id: "sand", color: [.43, .35, .25], metallic: .34, roughness: .4 },
-    ],
+    ].map(material => settings.surface === "brushed" &&
+      (material.id === "brass" || (settings.subject === "module" && material.id === "sand"))
+      ? { ...material, roughness: 1, anisotropy: .32, pattern: studioBrushedMetal(material.roughness) }
+      : material),
     nodes: [{ id: "subject", label: studioPresets.subject[settings.subject] }, ...subject.parts],
     camera: { eye, target, fov: 36 },
     effects: { exposure: .82 },

@@ -8,7 +8,7 @@ import { api } from "./api";
 import { copyText } from "./app/shared";
 
 const controls = {
-  subject: "主体", light: "67js 布光", hdri: "环境光", look: "调色", backdrop: "背景", camera: "机位", move: "运镜",
+  subject: "主体", surface: "表面材质", light: "67js 布光", hdri: "环境光", look: "调色", backdrop: "背景", camera: "机位", move: "运镜",
 } satisfies Record<keyof StudioSettings, string>;
 
 async function renderFrame(request: StudioPreviewRequest, signal: AbortSignal) {
@@ -57,7 +57,7 @@ export default function Studio3d({ projectId, runId }: { projectId: number; runI
     };
   }, [request, runId, projectId]);
   const save = useMutation({ mutationFn: () => api.upsertRecipe3d({ project_id: projectId,
-    title: `3D 影棚 · ${studioPresets.subject[settings.subject]}`, recipe: buildStudioRecipe(settings) }),
+    title: `3D 影棚 · ${studioPresets.subject[settings.subject]}${settings.surface === "brushed" ? " · 拉丝金属" : ""}`, recipe: buildStudioRecipe(settings) }),
     onSuccess: async data => {
       await client.invalidateQueries({ queryKey: ["recipes3d", projectId] });
       setSavedId(data.id);
@@ -97,13 +97,14 @@ export default function Studio3d({ projectId, runId }: { projectId: number; runI
         <legend>影棚预设</legend>
         {(Object.keys(controls) as (keyof StudioSettings)[]).map(key =>
           <div className="cds-studio-field" key={key}><label htmlFor={`${groupId}-${key}`}>{controls[key]}</label>
-            <select id={`${groupId}-${key}`} value={settings[key]} disabled={key === "backdrop" && settings.hdri !== "none"}
+            <select id={`${groupId}-${key}`} value={settings[key] ?? "original"} disabled={key === "backdrop" && settings.hdri !== "none"}
             onChange={event => {
               setSettings({ ...settings, [key]: event.target.value });
               if (key === "move") setTime(0);
             }}>
             {Object.entries(studioPresets[key]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></div>)}
+        {settings.surface === "brushed" ? <p className="cds-muted">仅替换金属件的表面纹理，保留珐琅、镜面与底座。</p> : null}
       </fieldset> : <p className="cds-muted">配方 #{picked.id} · {picked.counts.nodes} 个节点 · {picked.counts.materials} 种材质</p>}
       {duration > 0 ? <label>运镜时刻 · {now.toFixed(1)} 秒<input type="range" aria-label="运镜时刻" min={0} max={duration} step={0.1}
         value={now} onChange={event => setTime(Number(event.target.value))} /></label> : null}
