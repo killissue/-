@@ -12,7 +12,7 @@ import { createActionClient } from "./local-client";
 
 export const api = createActionClient<typeof Actions>();
 
-export async function runProductionTool<T>(path: "project-voice" | "prepare-video-revision" | "publish-verified-video", input: unknown): Promise<T> {
+export async function runProductionTool<T>(path: "prepare-video-revision" | "publish-verified-video", input: unknown): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
   });

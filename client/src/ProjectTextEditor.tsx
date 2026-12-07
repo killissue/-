@@ -1,9 +1,7 @@
-import { FocusExtras } from "./FocusLayout";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
-import { api, requestTextAssist, runProductionTool, type ApiResponse } from "./api";
-import { mediaHref } from "./review/model";
+import { api, requestTextAssist, type ApiResponse } from "./api";
 import { scriptChanges } from "./script-layout";
 import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
 import { textAssistLimits, textAssistSkillOrder, textAssistSkillSlugsSchema, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
@@ -185,17 +183,6 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const reason = draft?.reason ?? "";
   const conflict = draft !== null && draft.base !== versionId;
   const changed = text !== saved;
-  const voiceRange = !changed && selection.version === versionId && selection.end > selection.start
-    ? { start: selection.start, end: selection.end } : undefined;
-  const voice = useMutation({
-    mutationFn: (range: ScriptSpan | undefined) => runProductionTool<{ run_id: number; version_no: number; output: string }>(
-      "project-voice", { project_id: projectId, version_id: versionId, range }),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: ["runs"] });
-      void client.invalidateQueries({ queryKey: ["lci"] });
-    },
-  });
-  const voiceUrl = voice.data && mediaHref(voice.data.output, window.location.origin);
   const paragraphs = useMemo(() => scriptParagraphs(text), [text]);
   const localEdit = mode === "edit" && editRange;
   const visible = localEdit ? [...scriptParagraphs(text.slice(0,localEdit.start)),
@@ -494,10 +481,6 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {noteButton}
         <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"}
           onClick={() => showReview(!reviewOpen)}>文字批注{mode==="read" && notes.length ? " · "+notes.filter(note=>!note.resolved).length : ""}</button>
-        {mode === "read" ? <FocusExtras active={contextual} label="更多文案工具">
-          <button type="button" className="app-button" disabled={versionId === null || !saved.trim() || changed || voice.isPending}
-            onClick={() => voice.mutate(voiceRange)}>{voiceRange ? "配音选段" : "全文配音"}</button>
-        </FocusExtras> : null}
         {canAssociate || referenceDraft ? <button type="button" className="app-button" disabled={!canAssociate}
           aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onMouseDown={event=>event.preventDefault()} onClick={startAssociation}>挂参考</button> : null}
         {mode === "edit" && changed ? <button type="button" className="app-button"
@@ -506,16 +489,6 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
           aria-expanded={showOutline} aria-controls={group+"-outline"} onClick={() => setShowOutline(open => !open)}>段落目录</button> : null}
       </div> : null}
     </div>
-    {mode === "read" && (voice.isPending || voice.error || voiceUrl) ? <div className="text-editor-row" role="group" aria-label="Piper 配音">
-      {voice.isPending ? <p role="status">正在用默认音色生成配音…</p> : null}
-      {voice.error ? <p role="alert">{voice.error.message}</p> : null}
-      {voice.data && voiceUrl ? <>
-        <span role="status">已生成 v{voice.data.version_no} 配音</span>
-        <audio controls src={voiceUrl} aria-label="Piper 配音试听" preload="metadata" />
-        <a className="app-button" href={voiceUrl} download>下载 WAV</a>
-        <a className="app-button" href={`?module=runs&run=${voice.data.run_id}`}>配音执行单</a>
-      </> : null}
-    </div> : null}
     {mode !== "compare" ? <div className="text-editor-assist">
       <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
         <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")}>诊断选段</button>

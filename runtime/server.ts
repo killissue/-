@@ -17,7 +17,7 @@ import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-
 import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
 import { StudioRenderer } from "./studio3d";
 import { traceLciTool } from "../scripts/lci-trace.mjs";
-import { prepareVideoRevision, publishVerifiedVideo, synthesizeProjectVoice } from "../scripts/lib/production-tools";
+import { prepareVideoRevision, publishVerifiedVideo } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
 import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
 import { readReviewMailbox } from "../server/src/review-mailbox";
@@ -104,13 +104,12 @@ const server = Bun.serve({
           server.timeout(request, 0);
           return json({ ok: true, data: await renderReviewEdit(await request.json(), editContext) });
         }
-        if (url.pathname === "/api/project-voice" || url.pathname === "/api/prepare-video-revision" || url.pathname === "/api/publish-verified-video") {
+        if (url.pathname === "/api/prepare-video-revision" || url.pathname === "/api/publish-verified-video") {
           server.timeout(request, 300);
           const input: unknown = await request.json();
           const context = { endpoint: `http://127.0.0.1:${port}`,
             call: async (name: string, args: unknown) => (await app.call(name, args)).data };
-          const handler = url.pathname === "/api/project-voice" ? synthesizeProjectVoice
-            : url.pathname === "/api/prepare-video-revision" ? prepareVideoRevision : publishVerifiedVideo;
+          const handler = url.pathname === "/api/prepare-video-revision" ? prepareVideoRevision : publishVerifiedVideo;
           return json({ ok: true, data: await handler(input, context) });
         }
         if (url.pathname === "/api/studio-preview") {

@@ -1,28 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
-import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { z } from "zod";
 import { batchActions } from "../../server/src/actions/batches";
 import { lciArtifactSchema } from "../../shared/lci-event.mjs";
-import { normalizeScript } from "../../shared/text-review";
 import { compareReferenceMeasurements, measureReferenceSamples, referenceMeasurementSchema, referenceObservationsSchema, validateReferenceSamples } from "../../shared/reference-measurement";
 import { traceLciTool } from "../lci-trace.mjs";
 import { createRevisionMediaInspection, prepareRevision, refPath, sha256, verifyRevision } from "../review-revision.mjs";
-import { artifactStat, ffmpegVersion, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
+import { ffmpegVersion, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const exec = promisify(execFile);
 const id = z.number().int().positive();
-const voiceInput = z.object({
-  project_id: id,
-  version_id: id,
-  range: z.object({ start: z.number().int().nonnegative(), end: id }).optional(),
-  speed: z.number().min(0.5).max(2).default(1),
-});
 const prepareInput = z.object({ run_id: id, annotation_id: id });
 const publishInput = z.object({
   batch: batchActions.addRunBatch.request,
@@ -62,70 +51,6 @@ function trace(context: ToolContext, run_id: number, tool: string, version: stri
 async function artifact(ref: string, path: string) {
   const hash = await sha256(path);
   return { id: randomUUID(), ref, sha256: hash, parents: [] };
-}
-
-export async function synthesizeProjectVoice(input: unknown, context: ToolContext) {
-  const { project_id, version_id, range, speed } = voiceInput.parse(input);
-  const { script, version_no } = await context.call("getProjectVersion", { project_id, version_id }) as { script: string; version_no: number };
-  const source = normalizeScript(script);
-  if (range && (range.start >= range.end || range.end > source.length)) throw new Error("选段已失效，请重新选择已保存的正文");
-  const text = (range ? source.slice(range.start, range.end) : source).trim();
-  if (!text || text.length > 12000) throw new Error("请选择 1–12000 字符的已保存文案");
-  const { capabilities } = await context.call("listCapabilities", { query: "Piper" }) as { capabilities: { slug: string }[] };
-  const piperRegistered = capabilities.some(item => item.slug === "piper-voice");
-  const requirement = await readFile(resolve(root, "integrations/piper/requirements.txt"), "utf8");
-  const version = requirement.match(/^piper-tts==([0-9.]+)/m)?.[1] ?? null;
-  const voiceModel = JSON.parse(await readFile(resolve(root, "integrations/piper/model.json"), "utf8")) as { id: string; display_name: string };
-  const voiceName = "Piper " + voiceModel.display_name;
-  const job = await newDirectory("piper-voice-");
-  const output = job.ref + "/voice.wav";
-  const evidence = job.ref + "/voice.json";
-  const { id: run_id } = await context.call("createRun", {
-    project_id, voice_version_id: version_id, title: (range ? "选段配音" : "文案配音") + " · v" + version_no,
-  }) as { id: number };
-  const key = "piper-voice";
-  const update = (status: string, note: string, proof?: string) => context.call("updateRunStep", {
-    run_id, key, status, tool: voiceName, note, ...(proof ? { evidence: proof,
-      ...(piperRegistered ? { usage: [{ slug: "piper-voice", kind: "capability" }] } : {}) } : {}),
-  });
-  await context.call("planRunSteps", { run_id, steps: [{ key, title: "用 " + voiceName + " 配音", tool: voiceName }] });
-  await context.call("claimRun", { id: run_id, claimed_by: "导演台" });
-  await context.call("startRun", { id: run_id });
-  await update("running", "从已保存文案生成普通话配音");
-  const scratchRoot = resolve(root, "work");
-  await mkdir(scratchRoot, { recursive: true });
-  const scratch = await mkdtemp(resolve(scratchRoot, "voice-input-"));
-  const file = resolve(scratch, "source.txt");
-  const staged = resolve(scratch, "voice.wav");
-  const finish = trace(context, run_id, "piper-voice", version, "script-voice");
-  let traced = false;
-  try {
-    await writeFile(file, text, { flag: "wx" });
-    await exec(process.execPath, [resolve(root, "scripts/synthesize-voice.mjs"), file, staged, "--speed", String(speed)],
-      { windowsHide: true, timeout: 240_000, maxBuffer: 512_000 });
-    if (!artifactStat(staged)?.size) throw new Error("配音产物为空");
-    const outputPath = await refPath(output, "new");
-    await copyFile(staged, outputPath, constants.COPYFILE_EXCL);
-    const audio = await artifact(output, outputPath);
-    await writeEvidence(evidence, { engine: "Piper", model: voiceModel.id, version, version_id, version_no, range: range ?? null,
-      speed, characters: text.length, output: audio.ref, sha256: audio.sha256 });
-    await finish("success", { evidence, artifacts: [audio] });
-    traced = true;
-    await context.call("addRunBatch", { run_id, expected_previous_batch_id: null,
-      note: voiceName + "配音，文案 v" + version_no + (range ? " · 选段" : ""),
-      outputs: [{ label: "普通话配音", ref: output }, { label: "配音来源与规格", ref: evidence }] });
-    await update("completed", "已生成配音 WAV", output);
-    return { run_id, version_id, version_no, output, evidence };
-  } catch (error) {
-    if (!traced) await finish("failed", { error_code: "voice_failed" });
-    const detail = error instanceof Error ? (error as Error & { stderr?: string }).stderr?.trim() || error.message : String(error);
-    const message = detail.split(/\r?\n/).at(-1)?.slice(0, 600) || "配音未完成";
-    await update("failed", message).catch(() => {});
-    throw new Error(message + "（执行单 #" + run_id + "）");
-  } finally {
-    await Promise.all([file, staged].map(path => unlink(path).catch(() => {})));
-    await rmdir(scratch).catch(() => {});
-  }
 }
 
 export async function prepareVideoRevision(input: unknown, context: ToolContext) {

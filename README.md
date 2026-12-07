@@ -72,7 +72,6 @@ node scripts/director.mjs resources --query "素材或工具"
 ```powershell
 ./scripts/dependencies.ps1 -Scope Core
 ./scripts/dependencies.ps1 -Install
-./scripts/dependencies.ps1 -Install -Scope Voice
 ./scripts/dependencies.ps1 -Install -Scope All
 ```
 
@@ -83,19 +82,11 @@ node scripts/director.mjs resources --query "素材或工具"
 | `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun 和 2D 草图动画引擎 PixiJS |
 | `Media` | `integrations/67js/node_modules/` | 67js、共享的 FFmpeg 和 FFprobe |
 | `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
-| `Voice` | `integrations/piper/venv/`、`integrations/piper/models/` | Piper 小雅普通话，CPU 离线合成 |
 | `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
 
 npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
 
-默认音色是 Piper 小雅（`zh_CN-xiao_ya-medium`）。在 PowerShell 运行 `./scripts/dependencies.ps1 -Install -Scope Voice`，用 Python 3.11 或更新版本安装固定版本的依赖和小雅模型。合成全程在本机完成，输出为 22,050 Hz 单声道 WAV。正文支持中文、数字和逐字母朗读的英文缩写。 [小雅模型卡](https://huggingface.co/rhasspy/piper-voices/blob/a60bfb1358818a92675b3a2d9d48fb8ea47035c1/zh/zh_CN/xiao_ya/medium/MODEL_CARD)（训练数据限非商业使用）
-
-```powershell
-node scripts/synthesize-voice.mjs work/narration.txt work/narration.wav
-node scripts/synthesize-voice.mjs work/cues.json work/voices --batch --speed 1.05
-```
-
-批量输入 `cues.json` 是片段名到文稿的对象，例如 `{"intro":"这是一段示例旁白。"}`。财经文案里的价格、日期和百分比可先写成念法，方便核对读音。
+项目不再内置本地文案配音引擎。可以导入外部录制或生成的音频，既有配音、视频和批次不会被删除。
 
 ```powershell
 ./scripts/dependencies.ps1 -Install -Scope Core

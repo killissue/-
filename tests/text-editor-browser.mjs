@@ -77,7 +77,7 @@ try {
   await checkFocusedReadingColumn();
   await page.screenshot({path:resolve(fixture,"text-editor-focused-mobile.png")});
   await page.setViewportSize({width:1440,height:960});
-  assert.equal(await button("全文配音").isVisible(),true);
+  assert.equal(await button("全文配音").count(),0);
   assert.equal(await read.locator("[data-paragraph]").count(),4);
   await button("段落目录").click();
   assert.equal(await outline.isVisible(),true);
@@ -95,9 +95,7 @@ try {
     selection.removeAllRanges();selection.addRange(range);
   });
   await page.locator('.text-editor[data-text-focus="true"]').waitFor();
-  assert.equal(await button("配音选段").isVisible(),false);
-  await button("更多文案工具").click();
-  assert.equal(await button("配音选段").isVisible(),true);
+  assert.equal(await button("配音选段").count(),0);
   await button("批注所选文字").click();
   await note.fill("这里需要动作动机。");
   await page.reload();

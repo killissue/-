@@ -27,7 +27,7 @@ node scripts/director.mjs inbox --projects
 
 在设计画布点「预览动画」可播放 PixiJS 预览。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用 PixiJS 绘制冻结关键帧，用 Remotion 逐帧导出，并用 FFmpeg 和 FFprobe 校验成片。依赖分属 `Core`、`Media` 和 `Experiments`。
 
-读稿可用「全文配音」或选字后用「配音选段」生成 Piper 小雅 WAV。配音以界面上的已保存版本为准，产物和来源证据进入独立配音执行单，证据记录实际的模型 ID。可直接试听或下载。
+旁白在工作台外制作，可作为独立音轨随成片交付。既有配音执行单和文件仍按原记录查看。
 
 ## 接手时核对
 
