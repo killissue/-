@@ -24,13 +24,13 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
-    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹、空间透视", script: "" })).data as { id: number };
+    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹、空间透视、首眼叙事、整段配音", script: "" })).data as { id: number };
     expect(await list(app)).toHaveLength(1);
     close(app);
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(7);
+    expect(lessons).toHaveLength(9);
     expect(existsSync(tensionMarker)).toBe(true);
     expect(existsSync(ballMarker)).toBe(true);
     expect(existsSync(marker)).toBe(true);
@@ -70,6 +70,15 @@ test("bundled experience appends to an existing workbench, is searchable, and do
 
     expect(pack.lessons.some((item: { id: number }) => item.id === tension.id)).toBe(false);
 
+    const newsKeys = [["首眼叙事", "first-look-tells-the-story"], ["整段配音", "one-meaning-one-voice-take"]];
+    for (const [query, key] of newsKeys) {
+      const entry = lessons.find(x => x.source_project.endsWith("news-story-voice-20261207/" + key));
+      expect(entry?.status).toBe("candidate");
+      const hits = (await app.call("searchLessons", { query, status: "candidate" })).data as { lessons: Lesson[] };
+      expect(hits.lessons.some(x => x.id === entry?.id)).toBe(true);
+      expect(pack.lessons.some((x: { id: number }) => x.id === entry?.id)).toBe(false);
+    }
+
     // Simulate retry after the rows were persisted but the completion marker was not.
     close(app);
     rmSync(marker);
@@ -77,6 +86,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     rmSync(draftMarker);
     rmSync(ballMarker);
     rmSync(tensionMarker);
+    rmSync(resolve(data, "lesson-pack-news-story-voice-20261207.json"));
     app = await createApplication(root, data);
     expect(await list(app)).toHaveLength(lessons.length);
     await app.call("deleteLesson", { id: style.id });
