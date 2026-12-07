@@ -19,16 +19,18 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   const marker = resolve(data, "lesson-pack-paper-archive-20261201.json");
   const colorMarker = resolve(data, "lesson-pack-color-separation-20261201.json");
   const draftMarker = resolve(data, "lesson-pack-draft-rewrite-tide-engine.json");
+  const ballMarker = resolve(data, "lesson-pack-ball-contact-visual-20261207.json");
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
-    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写", script: "" })).data as { id: number };
+    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹", script: "" })).data as { id: number };
     expect(await list(app)).toHaveLength(1);
     close(app);
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(5);
+    expect(lessons).toHaveLength(6);
+    expect(existsSync(ballMarker)).toBe(true);
     expect(existsSync(marker)).toBe(true);
     expect(existsSync(colorMarker)).toBe(true);
     expect(existsSync(draftMarker)).toBe(true);
@@ -43,6 +45,10 @@ test("bundled experience appends to an existing workbench, is searchable, and do
       const hits = (await app.call("searchLessons", { query, status: "candidate" })).data as { lessons: Lesson[] };
       expect(hits.lessons.some(x => draft.some(item => item.id === x.id))).toBe(true);
     }
+    const ball = lessons.find(x => x.source_project.endsWith("ball-contact-visual-20261207/readable-contact"))!;
+    expect(ball.status).toBe("candidate");
+    const ballHits = (await app.call("searchLessons", { query: "落地回弹", status: "candidate" })).data as { lessons: Lesson[] };
+    expect(ballHits.lessons.some(item => item.id === ball.id)).toBe(true);
     const style = lessons.find(x => x.source_project.endsWith("/readable-depth"))!;
     const color = lessons.find(x => x.source_project.endsWith("/value-first-color"))!;
     expect(style.status).toBe("candidate");
@@ -54,11 +60,14 @@ test("bundled experience appends to an existing workbench, is searchable, and do
 
     expect(pack.lessons.some((item: { id: number }) => draft.some(x => x.id === item.id))).toBe(false);
 
+    expect(pack.lessons.some((item: { id: number }) => item.id === ball.id)).toBe(false);
+
     // Simulate retry after the rows were persisted but the completion marker was not.
     close(app);
     rmSync(marker);
     rmSync(colorMarker);
     rmSync(draftMarker);
+    rmSync(ballMarker);
     app = await createApplication(root, data);
     expect(await list(app)).toHaveLength(lessons.length);
     await app.call("deleteLesson", { id: style.id });
