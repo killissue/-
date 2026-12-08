@@ -1,12 +1,12 @@
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
-import { api } from "../api";
+import { api, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
 import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export const ProjectTextEditor = lazy(() => import("../ProjectTextEditor"));
@@ -246,6 +246,39 @@ export function ProjectsModule({
   const [script, setScript] = useState("");
   const [scriptStyleId, setScriptStyleId] = useState<ScriptStyleId>("");
   const scriptStyleFieldId = useId();
+  const draftRequest = useRef<AbortController | null>(null);
+  const [draftPending, setDraftPending] = useState(false);
+  const [useDefaultSkill, setUseDefaultSkill] = useState(true);
+  const [draftNotice, setDraftNotice] = useState<{ error: boolean; text: string } | null>(null);
+  useEffect(() => () => draftRequest.current?.abort(), []);
+  function cancelDraft() {
+    draftRequest.current?.abort();
+    draftRequest.current = null;
+    setDraftPending(false);
+  }
+  async function generateDraft() {
+    if (draftRequest.current || script.trim() || !name.trim() || !goal.trim()) return;
+    const controller = new AbortController();
+    draftRequest.current = controller;
+    setDraftPending(true);
+    setDraftNotice(null);
+    try {
+      const result = await requestFirstDraft({ title: name, goal, style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.script) {
+        setDraftNotice({ error: true, text: result.notice ?? "未能生成初稿，请重试。" });
+        return;
+      }
+      setScript(result.script);
+      setDraftNotice({ error: false, text: result.skill_reference
+        ? `已用「${result.skill_reference.name}」生成初稿。可以编辑，创建项目时才保存为 v1。`
+        : "已生成初稿。可以编辑，创建项目时才保存为 v1。" });
+    } catch (error) {
+      if (!controller.signal.aborted) setDraftNotice({ error: true, text: error instanceof Error ? error.message : "初稿生成失败" });
+    } finally {
+      if (draftRequest.current === controller) cancelDraft();
+    }
+  }
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
   const create = useMutation({
@@ -257,6 +290,8 @@ export function ProjectsModule({
       setGoal("");
       setScript("");
       setScriptStyleId("");
+      setUseDefaultSkill(true);
+      setDraftNotice(null);
       invalidate();
       setOpenId(r.id);
       if (openDesign) onOpenDesign(r.id);
@@ -296,7 +331,7 @@ export function ProjectsModule({
       <h2 className="sr-only">创作项目</h2>
       {headerActions ? createPortal(
         <span className="new-project-action">
-          <PrimaryButton onClick={() => setShowNew(v => !v)}>
+          <PrimaryButton onClick={() => { if (showNew) cancelDraft(); setShowNew(!showNew); }}>
             {showNew ? "收起" : "＋ 新建项目"}
           </PrimaryButton>
         </span>,
@@ -310,7 +345,7 @@ export function ProjectsModule({
           style={{ background: "var(--surface)", borderColor: "var(--border)" }}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!create.isPending) {
+            if (!create.isPending && !draftRequest.current) {
               const submitter = (event.nativeEvent as SubmitEvent).submitter;
               create.mutate(submitter?.getAttribute("value") === "design");
             }
@@ -320,6 +355,7 @@ export function ProjectsModule({
             <Field label="项目名称（必填）">
               <TextInput
                 aria-label="新项目名称"
+                      disabled={draftPending}
                 name="name"
                 required
                 pattern={".*\\S.*"}
@@ -331,6 +367,7 @@ export function ProjectsModule({
             <Field label="创作目标">
               <TextInput
                 aria-label="新项目创作目标"
+                      disabled={draftPending}
                 name="goal"
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
@@ -354,6 +391,7 @@ export function ProjectsModule({
                       className="absolute left-3 top-4 accent-[var(--accent)]"
                       type="radio"
                       name="script_style"
+                      disabled={draftPending}
                       value={style.id}
                       checked={scriptStyleId === style.id}
                       aria-labelledby={labelId}
@@ -375,6 +413,7 @@ export function ProjectsModule({
             <Field label="原文案（将成为 v1）">
               <TextArea
                 aria-label="新项目原文案"
+                      disabled={draftPending}
                 name="script"
                 rows={6}
                 value={script}
@@ -382,12 +421,25 @@ export function ProjectsModule({
               />
             </Field>
           </div>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button type="button" className="app-button" onClick={() => draftPending ? cancelDraft() : void generateDraft()}
+              disabled={!draftPending && (!name.trim() || !goal.trim() || !!script.trim() || create.isPending)}>
+              {draftPending ? "取消生成" : "AI 写初稿"}
+            </button>
+            <label className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--dim)" }}>
+              <input type="checkbox" checked={useDefaultSkill} disabled={draftPending}
+                onChange={event => setUseDefaultSkill(event.target.checked)} />
+              使用默认改写 Skill
+            </label>
+          </div>
+          {draftPending ? <p role="status" className="text-sm">正在写初稿…</p> : null}
+          {draftNotice ? <p role={draftNotice.error ? "alert" : "status"} className="text-sm">{draftNotice.text}</p> : null}
           <div className="mt-3">
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="app-button is-primary" disabled={create.isPending}>
+              <button type="submit" className="app-button is-primary" disabled={create.isPending || draftPending}>
                 {create.isPending ? "正在创建…" : "创建项目"}
               </button>
-              <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending}>
+              <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending || draftPending}>
                 创建并打开设计画布
               </button>
             </div>

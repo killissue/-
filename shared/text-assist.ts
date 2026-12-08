@@ -63,3 +63,18 @@ export type TextAssistResult = z.infer<typeof textAssistContentSchema> & {
   notice?: string;
   skill_references?: TextAssistSkillReference[];
 };
+
+export const firstDraftBriefSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  goal: z.string().trim().min(1).max(2000),
+  style: scriptStyleSchema,
+});
+
+export const firstDraftRequestSchema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("context") }),
+  firstDraftBriefSchema.extend({ operation: z.literal("generate"), use_default: z.boolean().default(true) }),
+]);
+
+export const firstDraftContentSchema = z.strictObject({ script: z.string().trim().min(1).max(24000) });
+export type FirstDraftBrief = z.infer<typeof firstDraftBriefSchema>;
+export type FirstDraftResult = { script: string | null; notice?: string; skill_reference?: TextAssistSkillReference };

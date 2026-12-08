@@ -11,8 +11,8 @@ import { get67jsIntegration } from "./67js-status";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
-import { textAssistRequestSchema } from "../shared/text-assist";
-import { generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
+import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
+import { generateFirstDraft, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
 import { StudioRenderer } from "./studio3d";
@@ -24,7 +24,7 @@ import { readReviewMailbox } from "../server/src/review-mailbox";
 import { readRevisionOrigin } from "../server/src/revision-origin";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
-import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "./text-assist-skills";
+import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEntry } from "./text-assist-skills";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
@@ -137,6 +137,23 @@ const server = Bun.serve({
             }, `http://127.0.0.1:${port}`) : undefined);
           if (!preview) return json({ ok: false, error: "67js 正在生成另一张预览，请稍后再试。" }, 409);
           return new Response(preview, { headers: { ...securityHeaders, "Cache-Control": "no-store", "Content-Type": "image/png" } });
+        }
+        if (url.pathname === "/api/first-draft") {
+          const parsed = firstDraftRequestSchema.safeParse(await request.json().catch(() => null));
+          if (!parsed.success) return json({ ok: false, error: "请填写项目名称与创作目标。" }, 400);
+          const input = parsed.data;
+          const { preferences } = (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null } };
+          const slug = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
+          let skill: TextAssistSkill | undefined;
+          if (slug) {
+            const catalog = (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] };
+            const resolved = await resolveTextAssistSkills([slug], catalog.capabilities,
+              resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills"), root);
+            skill = resolved?.[0];
+            if (!skill) return json({ ok: false, error: "默认改写 Skill 已不可用。请换一个默认 Skill，或明确取消本次使用。" }, 400);
+          }
+          if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
+          return json({ ok: true, data: await generateFirstDraft(input, request.signal, skill) });
         }
         if (url.pathname === "/api/text-assist") {
           const input = textAssistRequestSchema.safeParse(await request.json().catch(() => null));

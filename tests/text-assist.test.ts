@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { reviewText, reviewTextLocally } from "../server/src/text-assist";
+import { generateFirstDraft, reviewText, reviewTextLocally } from "../server/src/text-assist";
 import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
 import { textAssistLimits, textAssistRequestSchema, textAssistSkillOrder, withRewriteSkill, type TextAssistRequest } from "../shared/text-assist";
 import type { TextNote } from "../shared/text-review";
@@ -110,4 +110,27 @@ test("the rewrite default adds only a scoped Skill and never duplicates manual o
   expect(withRewriteSkill(explicit, "voice")).toBe(explicit);
   expect(withRewriteSkill(explicit, undefined)).toBe(explicit);
   expect(withRewriteSkill({manuscript:[],excerpt:[]}, "hook")).toEqual({manuscript:[],excerpt:["hook"]});
+});
+
+test("v1 generation uses the configured guidance in the first model call and never fabricates a local fallback", async () => {
+  const brief = { title:"第一场雪", goal:"写一条短片旁白。", style:"storytelling" as const };
+  const skill = { slug:"draft-method", name:"初稿方法", source:"registry" as const, description:"先写具体动作",
+    guidance:"提示：开头安排一个可以观察的动作。", checks:[] };
+  const prompts: string[] = [];
+  const output = await generateFirstDraft(brief, new AbortController().signal, skill, async (prompt, schema) => {
+    prompts.push(prompt);
+    return { result: schema.parse({ script:"她拉开窗帘，看见地上的第一层雪。" }) };
+  });
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain("当前没有原文");
+  expect(prompts[0]).toContain(skill.guidance);
+  expect(output).toEqual({ script:"她拉开窗帘，看见地上的第一层雪。",
+    skill_reference:{ slug:skill.slug, name:skill.name, source:skill.source } });
+  const skipped = await generateFirstDraft(brief, new AbortController().signal, undefined, async (prompt, schema) => {
+    expect(prompt).not.toContain("writing_skill");
+    return { result: schema.parse({ script:"雪从天光里落下。" }) };
+  });
+  expect(skipped.skill_reference).toBeUndefined();
+  const offline = await generateFirstDraft(brief, new AbortController().signal, skill, async () => ({ notice: "模型不可用" }));
+  expect(offline).toEqual({ script:null, notice:"模型不可用" });
 });
