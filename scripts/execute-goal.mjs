@@ -16,6 +16,7 @@ const spec = z.object({
   video_output: z.object({ width: z.number().int().positive(), height: z.number().int().positive(),
     fps: z.number().positive(), frames: z.number().int().positive() }).optional(),
   usage: z.array(z.object({ slug: z.string().trim().min(1).max(120), kind: z.enum(["skill", "capability"]) })).max(10).optional(),
+  contact_input_key: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   diagnostic: lciTool.omit({ source: true, timing: true }).optional(),
 }).parse(JSON.parse(readFileSync(resolve(process.argv[2] || ""), "utf8")));
 const protectedCommand = protectRenderCommand(spec);
@@ -27,7 +28,7 @@ if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal u
 async function sendUpdate(status, note) {
   const response = await fetch(new URL("/actions", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(status === "completed" && spec.usage?.length ? { usage: spec.usage } : {}), ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
+    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(status !== "failed" && spec.contact_input_key ? { contact_input_key: spec.contact_input_key } : {}), ...(status === "completed" && spec.usage?.length ? { usage: spec.usage } : {}), ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
     signal: AbortSignal.timeout(10000),
   });
   const payload = await response.json();

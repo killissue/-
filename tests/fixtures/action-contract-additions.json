@@ -1,5 +1,21 @@
 {
   "note": "approved: actions approved by the user but not yet in action-contract.json (in Actions order); changed: existing actions whose interface change was approved. Both are cleared after regenerating the snapshot.",
-  "approved": ["promoteReusableUnit", "selectPalettePreset", "listSceneResourcePlans", "updateSceneResourcePlan", "publishReviewVideoEdit"],
-  "changed": ["createAnnotation", "updateAnnotationRequirement", "getRunBrief", "getRunFocus", "getDesignSpace", "applyDesignSpace"]
+  "approved": [
+    "promoteReusableUnit",
+    "selectPalettePreset",
+    "listSceneResourcePlans",
+    "updateSceneResourcePlan",
+    "publishReviewVideoEdit"
+  ],
+  "changed": [
+    "createAnnotation",
+    "updateAnnotationRequirement",
+    "getRunBrief",
+    "getRunFocus",
+    "getDesignSpace",
+    "applyDesignSpace",
+    "planRunSteps",
+    "updateRunStep",
+    "listRuns"
+  ]
 }

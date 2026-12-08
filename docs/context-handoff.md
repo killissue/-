@@ -107,3 +107,10 @@ node scripts/register-capabilities.mjs director-revision-check
 - 本地素材从「设计资料库 → 资源类型 → 音效包」查找、试听或下载。星标与设计资源共用；音频批注里的「引用音效包」同样收藏优先，可切回全部设计资源。可以通过「新增本地资料」上传 WAV、MP3、M4A、OGG、Opus 或 FLAC 等音频附件。首个「音效基础包 · 四个动作提示」附本地生成脚本和对齐参数，不依赖外部下载。
 
 - 针对参考动效的定量复核，使用[参考实测验收](参考实测验收.md)：数值冻结在现有设计契约，结论和证据随校验批次交付。
+
+## 动作目标交触地帧，音效目标直接接用
+
+- 用 `planRunSteps` 把两个叶目标放在同一执行单。音效目标仅多一个字段：`{"key":"foley","title":"对齐脚步声","motion_step_key":"walk"}`。动作目标的 key 为 `walk`；不要把分组当动作来源，不强制其他任务建立关系。
+- 动作做完后用 `updateRunStep` 同步填上 `motion_contacts:{"scene_id":"snow","source_revision":"walk-v2","points":[{"id":"right-foot-1","frame":72}]}`。用冻结执行单的**全片帧号**，场景开头不是零时不要传场景相对帧。同一落点保留稳定 ID；根据实际动作核对后再登记，不把节拍候选当触地事实。
+- `getRunBrief` 带 `{"run_id":1,"contact_goal":"foley"}` 只读这条交接。拿到 `contact_handoff.input` 后按其 `fps` 与 `points` 放音效（音效表的 `sync_frame` 对应触地帧）。开始与完成时在 `updateRunStep` 传 `contact_input_key` = 输入的 `timing_key`；经 `execute-goal.mjs` 也可传同一字段。没有上游触地帧或版本已变化时，不自动找最近节拍或复用旧回报。
+- 动作版本变了但触地时点没变，不重做音效。时点变化后，导图会提示关联音效待重做，旧完成记录仍可追溯；未关联的目标不变。正式结单前重新对齐。这个交接不会自动生成音效、重混旧音轨或修改旧批次。

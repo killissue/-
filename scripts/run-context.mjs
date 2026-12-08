@@ -1,3 +1,4 @@
+import { motionHandoff } from "../shared/motion-handoff-state.mjs";
 // A read-only handoff view of live execution data; never consumes the inbox cursor.
 export function buildRunContext(run, annotations, base) {
   let pack = null;
@@ -11,9 +12,16 @@ export function buildRunContext(run, annotations, base) {
   const leaves = steps.filter(step => !parents.has(step.key));
   const currentGoal = terminal ? undefined : leaves.find(step => step.status === "running");
   const lessonQuery = (currentGoal?.title || run.title || "").slice(0, 500);
+  const contacts = step => {
+    const handoff = motionHandoff(step, steps);
+    return handoff && { source_key: handoff.source_key, state: handoff.state };
+  };
   const state = step => {
     const children = steps.filter(child => child.parent_key === step.key);
-    if (!children.length) return step.status;
+    if (!children.length) {
+      const handoff = contacts(step);
+      return step.status === "completed" && handoff && handoff.state !== "applied" ? "pending" : step.status;
+    }
     const states = children.map(state);
     return ["running", "failed", "waiting"].find(status => states.includes(status))
       ?? (states.every(status => status === "completed") ? "completed" : "pending");
@@ -51,12 +59,12 @@ export function buildRunContext(run, annotations, base) {
       scenes: (Array.isArray(pack.scenes) ? pack.scenes : []).filter(scene => scene && typeof scene === "object").map(scene => ({ id: scene.id, title: scene.title, dur: scene.dur, why: scene.why,
         style: scene.style, camera: scene.camera, motion: scene.motion, material: scene.material, sound: scene.sound, constraints: scene.constraints,
         ...(scene.transition_to_next ? { transition_to_next: scene.transition_to_next } : {}) })) } : null,
-    progress: { state: run.workflow?.phase ?? (terminal ? run.status : "active"), completed: leaves.filter(step => step.status === "completed").length, total: leaves.length,
+    progress: { state: run.workflow?.phase ?? (terminal ? run.status : "active"), completed: leaves.filter(step => state(step) === "completed").length, total: leaves.length,
       current: terminal ? [] : leaves.filter(step => step.status === "running").map(step => step.key),
       waiting: terminal ? [] : leaves.filter(step => step.status === "waiting").map(step => step.key),
       failed: terminal ? [] : leaves.filter(step => step.status === "failed").map(step => step.key),
-      pending: terminal ? [] : leaves.filter(step => step.status === "pending").map(step => step.key) },
-    goals: steps.map(({ updates, ...step }) => ({ ...step, kind: parents.has(step.key) ? "group" : "goal", status: state(step), operation_count: (updates?.length ?? 0) + (step.omitted_updates ?? 0) })),
+      pending: terminal ? [] : leaves.filter(step => state(step) === "pending").map(step => step.key) },
+    goals: steps.map(({ updates, motion_contacts, ...step }) => ({ ...step, kind: parents.has(step.key) ? "group" : "goal", status: state(step), ...(contacts(step) ? { contact_handoff: contacts(step) } : {}), operation_count: (updates?.length ?? 0) + (step.omitted_updates ?? 0) })),
     recent_operations: operations.slice(-8), omitted_updates: omittedUpdates, omitted_operations: omittedUpdates + Math.max(0, operations.length - 8),
     latest_batch: batch ? { ...batch, response_versions: batch.response_versions ?? {},
       unknown_response_version_ids: (batch.responds_to ?? []).filter(id => batch.response_versions?.[String(id)] === undefined) } : null,

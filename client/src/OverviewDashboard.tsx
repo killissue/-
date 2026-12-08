@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from "rea
 import { CAPABILITIES_LABEL } from "./SectionNavigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
+import { motionHandoff } from "../../shared/motion-handoff";
 import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
 import { findingLabels, poolLabels, type RunPool } from "../../shared/design-pools";
 import { mediaHref } from "./review/model";
@@ -162,6 +163,8 @@ function DecisionForm({ runId, stepKey }: { runId: number; stepKey: string }) {
 
 const useLabel = (kind: "skill" | "capability") => kind === "skill" ? "Skill" : "能力";
 
+const contactLabels = { blocked:"等动作触地帧", ready:"触地帧已就绪", stale:"触地帧已变 · 待重做", applied:"已按触地帧对齐" } as const;
+
 function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
   step: RunStep; steps: RunStep[]; terminal: boolean; activeKey: string | undefined; onSelect: (key: string) => void;
 }) {
@@ -170,6 +173,7 @@ function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
   const historical = terminal && (status === "running" || status === "waiting");
   const uses = step.usage ?? [];
   const latestUses = uses.slice(-2);
+  const contact = motionHandoff(step, steps);
   return <li className="goal-map-branch" data-goal={step.key}>
     <button type="button" className="goal-map-node" data-status={historical ? "pending" : status}
       aria-current={!children.length && status === "running" && !terminal ? "step" : undefined}
@@ -177,6 +181,7 @@ function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
       <span className="goal-map-state"><span aria-hidden="true">{status === "completed" ? "✓" : status === "failed" ? "!" : status === "waiting" ? "‖" : status === "running" && !terminal ? "→" : "○"}</span> {statusLabels[status]}{historical ? "（最后记录）" : ""}</span>
       <strong>{step.title}</strong>
       {children.length ? <small>{children.length} 个子目标</small> : step.tool ? <small>{step.tool}</small> : null}
+      {contact ? <small>{contactLabels[contact.state]}</small> : null}
       {latestUses.length ? <span className="goal-map-uses" aria-label="已记录使用">
         {latestUses.map(item => <span className="goal-use-badge" data-kind={item.kind} key={`${item.kind}:${item.slug}:${item.version}`} title={`${useLabel(item.kind)} · ${item.name}${item.version ? ` · ${item.version}` : ""}`}>
           <b>{useLabel(item.kind)}</b><span>{item.name}</span>
@@ -196,12 +201,20 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   const status = groupStatus(step, steps);
   const historical = terminal && (status === "running" || status === "waiting");
   const latest = step.updates.at(-1);
+  const contact = motionHandoff(step, steps);
+  const contactData = contact?.input ?? (!contact ? step.motion_contacts : undefined);
   const attention = status === "failed" || status === "waiting";
   return <div id="goal-map-inspector" ref={panel} tabIndex={-1} className="goal-inspector" role="region" aria-label="选中节点的详情">
     <div className="goal-inspector-heading">
       <div><span className="page-eyebrow">节点详情</span><h3>{step.title}</h3></div>
       <div><span>{statusLabels[status]}{historical ? "（最后记录）" : ""}</span><button type="button" onClick={onBack}>↖ 返回导图节点</button></div>
     </div>
+    {contact || contactData ? <details className="goal-use-details">
+      <summary>{contact ? contactLabels[contact.state] : "已记录触地帧"}{contactData ? ` · ${contactData.points.length} 个点` : ""}</summary>
+      {contact ? <p>动作来源：{steps.find(other => other.key === contact.source_key)?.title ?? contact.source_key}</p> : null}
+      {contactData ? <><p>镜头：{contactData.scene_id} · {contactData.fps} fps · 全片帧号</p>
+        <ul>{contactData.points.map(point => <li key={point.id}>{point.id} · 第 {point.frame} 帧</li>)}</ul></> : null}
+    </details> : null}
     {step.tool ? <p className="goal-tool">工具 · {step.tool}</p> : null}
     {step.note || (attention && latest?.note) ? <p className="goal-result">{step.note || latest?.note}</p> : null}
     {attention && latest?.evidence ? <p className="goal-evidence"><strong>最近一条证据：</strong>{latest.evidence}</p> : null}

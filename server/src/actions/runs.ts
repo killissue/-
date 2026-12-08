@@ -8,7 +8,9 @@ import { annotationDesignResourcesSchema } from "../../../shared/annotation-reso
 import { poolActivationSchema, poolKindSchema, poolLabels, poolResultSchema, runPoolSchema } from "../../../shared/design-pools";
 import { sketchDocumentSchema, sketchSubmissionSchema } from "../../../shared/design-sketch";
 import { designId } from "../../../shared/design-space";
-import { decisionInputSchema, decisionSchema, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, stepUseInputSchema, workflowSchema } from "../../../shared/execution";
+import { decisionInputSchema, decisionSchema, effectiveStepStatus, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, stepUseInputSchema, workflowSchema } from "../../../shared/execution";
+import { motionContactsInputSchema, motionHandoff, motionHandoffSchema, motionStepKeySchema, timingKeySchema } from "../../../shared/motion-handoff";
+import { applyMotionHandoff } from "./lib/motion-handoff";
 import { parsePreferences } from "../../../shared/preferences";
 import { activateDesignPool } from "../design-pools";
 import { readDesignSketch } from "../design-space";
@@ -297,10 +299,11 @@ export const runActions = {
 
   getRunBrief: defineAction({
     description: "只返回接手执行单所需的当前目标、谁来推进、最新批次、决定摘要与批注要求版本。指定 scene_id 时按需读取该场的冻结规划。不会推进批注游标。",
-    request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional() }),
+    request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
       resource_workflow: frozenResourceWorkflowSummary.optional(),
+      contact_handoff: motionHandoffSchema.optional(),
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
         next: z.object({ key: z.string(), title: z.string(), tool: z.string() }).optional() }),
@@ -343,10 +346,14 @@ export const runActions = {
       const active = run.status === "done" || run.status === "failed" ? undefined : current ?? failed ?? waiting;
       const workflow = runWorkflow(run.status, steps, blocking.length, unresolved.filter(row => row.status === "addressed").length, batch, run.failureReason);
       const next = workflow.phase === "queued" ? leaves.find(step => step.status === "pending" && step.sketch_request) ??
-        leaves.find(step => step.status === "pending") : undefined;
+        leaves.find(step => effectiveStepStatus(step, steps) === "pending" && motionHandoff(step, steps)?.state !== "blocked") : undefined;
       const resultCount = (result: "pass" | "manual" | "fail") => batch?.checks?.filter(check => check.result === result).length ?? 0;
       const goal = asRecord(pack?.project)?.goal;
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
+      const contactGoal = args.contact_goal ? leaves.find(step => step.key === args.contact_goal && step.motion_step_key)
+        : [active, ...leaves].find(step => step?.motion_step_key && effectiveStepStatus(step, steps) !== "completed");
+      if (args.contact_goal && !contactGoal) throw new Error("该目标未绑定动作触地帧");
+      const contact_handoff = contactGoal && motionHandoff(contactGoal, steps);
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
       return { run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
@@ -354,6 +361,7 @@ export const runActions = {
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,
           checked: resultCount("pass"), manual: resultCount("manual"), failed: resultCount("fail") } : null,
+        ...(contact_handoff && { contact_handoff }),
         decisions: decisions.slice(-2), omitted_decisions: Math.max(0, decisions.length - 2), sketch_requests,
         design_pools: pools.slice(-2).map(({ goal, activation, result }) => ({
           goal, pool: activation.pool, elements: activation.elements.map(element => element.id), reported: !!result,
@@ -459,7 +467,7 @@ export const runActions = {
 
   updateRunStep: defineAction({
     description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。",
-    request: z.object({ run_id: z.number().int().positive(), key: z.string(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional() }),
+    request: z.object({ run_id: z.number().int().positive(), key: z.string(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       return audited(ctx, { module: "run", action: "推进执行小目标", targetType: "run", targetId: args.run_id }, async () => {
@@ -469,6 +477,7 @@ export const runActions = {
         const target = steps.find(step => step.key === args.key);
         if (!target) throw new Error("小目标不存在，请先拆分目标");
         if (steps.some(step => step.parent_key === args.key)) throw new Error("分组进度由子目标汇总，请推进具体小目标");
+        applyMotionHandoff(steps, target, args, row.taskPackJson);
         const waiting = target.status === "waiting" || args.status === "waiting";
         const beforeUses = new Set(target.usage?.map(item => item.slug));
         if (target.status === "completed" && args.status === "pending") throw new Error("已完成目标不能静默重置为待开始");
@@ -500,8 +509,8 @@ export const runActions = {
         if (args.tool) target.tool = args.tool;
         if (args.evidence !== undefined) target.evidence = args.evidence;
         const previous = target.updates.at(-1);
-        if (!previous || previous.status !== args.status || previous.note !== args.note || previous.tool !== target.tool || previous.evidence !== target.evidence || (args.progress && JSON.stringify(previous.progress) !== JSON.stringify(args.progress))) {
-          target.updates.push({ at: now, status: args.status, tool: target.tool, note: args.note, evidence: target.evidence, ...(args.progress ? { progress: args.progress } : {}) });
+        if (!previous || previous.status !== args.status || previous.note !== args.note || previous.tool !== target.tool || previous.evidence !== target.evidence || previous.contact_input_key !== args.contact_input_key || (args.progress && JSON.stringify(previous.progress) !== JSON.stringify(args.progress))) {
+          target.updates.push({ at: now, status: args.status, tool: target.tool, note: args.note, evidence: target.evidence, ...(args.contact_input_key ? { contact_input_key: args.contact_input_key } : {}), ...(args.progress ? { progress: args.progress } : {}) });
           const excess = Math.max(0, target.updates.length - 500);
           if (excess) {
             target.updates.splice(0, excess);
@@ -676,7 +685,7 @@ export const runActions = {
           }
           const required = snapshotInfo(row.taskPackJson).checks;
           const goals = parseRunSteps(row.stepsJson);
-          const unfinished = goals.filter(step => !goals.some(child => child.parent_key === step.key) && step.status !== "completed");
+          const unfinished = goals.filter(step => !goals.some(child => child.parent_key === step.key) && effectiveStepStatus(step, goals) !== "completed");
           if (unfinished.length) throw new Error(`完成被拒：还有 ${unfinished.length} 个小目标未完成：${unfinished.map(step => step.title).join("、")}`);
           const covered = new Set(args.check_results.map((c) => c.check));
           const missing = required.filter((c) => !covered.has(c));

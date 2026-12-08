@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { runPoolSchema } from "./design-pools";
+import { motionContactsSchema, motionHandoff, motionStepKeySchema, timingKeySchema } from "./motion-handoff";
 import { sketchSubmissionSchema } from "./design-sketch";
 
 export const stepStatusSchema = z.enum(["pending", "running", "completed", "waiting", "failed"]);
@@ -16,7 +17,8 @@ export const decisionInputSchema = z.object({
 });
 export const decisionSchema = decisionInputSchema.extend({ at: z.iso.datetime() });
 export const stepPlanSchema = z.object({
-  key: z.string().regex(/^[a-z][a-z0-9._-]{0,63}$/i),
+  key: motionStepKeySchema,
+  motion_step_key: motionStepKeySchema.optional(),
   parent_key: z.string().nullable().default(null),
   title: z.string().trim().min(1).max(100),
   tool: z.string().trim().min(1).max(200).default("Codex"),
@@ -38,9 +40,12 @@ export const stepUpdateSchema = z.object({
   note: z.string().max(2000),
   evidence: z.string().max(2000).default(""),
   progress: stepProgressSchema.optional(),
+  contact_input_key: timingKeySchema.optional(),
 });
 export const runStepSchema = stepPlanSchema.extend({
   status: stepStatusSchema.default("pending"),
+  motion_contacts: motionContactsSchema.optional(),
+  contact_input_key: timingKeySchema.optional(),
   note: z.string().max(2000).default(""),
   evidence: z.string().max(2000).default(""),
   progress: stepProgressSchema.optional(),
@@ -74,6 +79,14 @@ export const runStepsSchema = z.array(runStepSchema).max(100).superRefine((steps
     }
     const hasChildren = steps.some(child => child.parent_key === step.key);
     if (hasChildren && step.status !== "pending") issue("分组进度由子目标汇总，不能直接标记完成");
+    if (step.motion_step_key) {
+      const source = byKey.get(step.motion_step_key);
+      if (hasChildren || !source || source.key === step.key || source.motion_step_key ||
+          steps.some(child => child.parent_key === source.key))
+        issue(`音效目标 ${step.key} 必须引用同一执行单内另一个不依赖动作的叶目标`);
+    }
+    if (step.motion_contacts && (hasChildren || step.motion_step_key)) issue("只有独立的叶目标可以回写触地帧");
+    if (step.contact_input_key && !step.motion_step_key) issue("未关联动作的目标不能记录触地帧输入");
     if (!hasChildren && step.status === "running") running++;
     if (step.status === "completed" && (!step.note.trim() || !step.completed_at)) issue("完成小目标必须有结果说明和完成时间");
   }
@@ -84,10 +97,15 @@ export function parseRunSteps(raw: string | null | undefined): RunStep[] {
   try { return runStepsSchema.parse(JSON.parse(raw || "[]")); } catch { return []; }
 }
 
+export function effectiveStepStatus(step: RunStep, steps: RunStep[]): StepStatus {
+  const handoff = step.status === "completed" ? motionHandoff(step, steps) : undefined;
+  return handoff && handoff.state !== "applied" ? "pending" : step.status;
+}
+
 export function goalSummary(steps: RunStep[]) {
   const parents = new Set(steps.map(step => step.parent_key));
   const leaves = steps.filter(step => !parents.has(step.key));
-  const complete = leaves.filter(step => step.status === "completed").length;
+  const complete = leaves.filter(step => effectiveStepStatus(step, steps) === "completed").length;
   const current = leaves.find(step => step.status === "running");
   const waiting = leaves.find(step => step.status === "waiting");
   const failed = leaves.find(step => step.status === "failed");
@@ -96,7 +114,7 @@ export function goalSummary(steps: RunStep[]) {
 
 export function groupStatus(step: RunStep, steps: RunStep[]): StepStatus {
   const children = steps.filter(child => child.parent_key === step.key);
-  if (!children.length) return step.status;
+  if (!children.length) return effectiveStepStatus(step, steps);
   const states = children.map(child => groupStatus(child, steps));
   if (states.includes("running")) return "running";
   if (states.includes("failed")) return "failed";
