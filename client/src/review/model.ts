@@ -8,6 +8,7 @@ export type Batch = {
   covers: string[];
   responds_to: number[];
   full_timeline?: true;
+  scene_assemblies?: {output:{ref:string}}[];
 };
 export type Asset = {
   key: string;
@@ -38,6 +39,7 @@ export function assetsFor(
             covers: [] as string[],
             responds_to: [] as number[],
             full_timeline: undefined,
+            scene_assemblies: undefined,
           },
         ]
       : []),
@@ -47,6 +49,7 @@ export function assetsFor(
       const path = output.ref.split(/[?#]/)[0] ?? "";
       const type = mediaFormat(path)?.kind;
       if (!type) return [];
+      const complete = batch.full_timeline || batch.scene_assemblies?.some(item=>item.output.ref===output.ref);
       const spans = batch.covers
         .map((cover) => coverSpan(cover, timeline))
         .filter((s): s is { start: number; end: number } => !!s);
@@ -61,8 +64,8 @@ export function assetsFor(
           label: output.label,
           ref: output.ref,
           type,
-          start: !batch.full_timeline && spans.length ? Math.min(...spans.map((s) => s.start)) : 0,
-          end: !batch.full_timeline && spans.length
+          start: !complete && spans.length ? Math.min(...spans.map((s) => s.start)) : 0,
+          end: !complete && spans.length
             ? Math.max(...spans.map((s) => s.end))
             : timeline.total,
           stillFrame:

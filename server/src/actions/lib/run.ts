@@ -1,3 +1,4 @@
+import { sceneAssemblySchema } from "../../../../shared/scene-assembly.mjs";
 import { contactAudioReceiptSchema } from "../../../../shared/contact-audio";
 // 由 server/src/actions.ts 原样迁出（拆分第 3 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
@@ -85,6 +86,7 @@ export const runBatchSchema = z.object({
   // Missing entries are unknown historical versions, never inferred from today's requirement.
   response_versions: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).default({}),
   checks: batchChecksSchema.optional(),
+  scene_assemblies: z.array(sceneAssemblySchema).max(16).optional(),
   contact_audio: contactAudioReceiptSchema.optional(),
   audio_sync: audioSyncSchema.optional(),
   audio_timeline: reviewAudioSchema.optional(),
@@ -110,6 +112,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
     const ids = Array.isArray(o.respondsTo) ? o.respondsTo : Array.isArray(o.responds_to) ? o.responds_to : [];
     const respondsTo = ids.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0);
     const checks = batchChecksSchema.safeParse(o.checks);
+    const assemblies = z.array(sceneAssemblySchema).max(16).safeParse(o.scene_assemblies);
     const contactAudio = contactAudioReceiptSchema.safeParse(o.contact_audio);
     const sound = audioSyncSchema.safeParse(o.audio_sync);
     const tracks = reviewAudioSchema.safeParse(o.audio_timeline);
@@ -129,6 +132,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
         responds_to: respondsTo,
         response_versions: responseVersions(o.response_versions ?? o.responseVersions, respondsTo),
         ...(checks.success ? { checks: checks.data } : {}),
+        ...(assemblies.success ? { scene_assemblies:assemblies.data.filter(item => outputs.some(output=>output.ref===item.output.ref)) } : {}),
         ...(contactAudio.success && outputs.some(output => output.ref === contactAudio.data.ref) ? { contact_audio: contactAudio.data } : {}),
         ...(sound.success && audioSyncMatchesOutputs(sound.data,outputs) ? { audio_sync:sound.data } : {}),
         ...(tracks.success && audioTimelineMatchesOutputs(tracks.data,outputs) ? { audio_timeline:tracks.data } : {}),

@@ -1,9 +1,11 @@
+import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
+import { assertIndependentSceneExport, sceneExportRanges } from "../../../shared/scene-export.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { contactAudioReceiptSchema } from "../../../shared/contact-audio";
 import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
@@ -88,6 +90,48 @@ export async function revisionSource(ctx: Ctx, batches: RunBatch[], annotation: 
   const { status } = await originalFile(ctx, output.ref);
   return { ...base, output, status, message: status === "ready" ? "" :
     status === "missing_file" ? "批注原件不在本机或为空，请恢复后再返工" : "批注原件不在可核验的本地交付路径，请提供原件" };
+}
+
+async function fileDigest(path:string) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+async function readBatchAssembly(ctx:Ctx, row: Awaited<ReturnType<typeof getRunRow>>, outputs:RunBatch["outputs"], batches:RunBatch[]) {
+  const results: z.infer<typeof sceneAssemblySchema>[] = [];
+
+  const verifiedOutputs = new Set<string>();
+  for (const output of outputs) {
+    if (!assemblyVideoRef.safeParse(output.ref).success || verifiedOutputs.has(output.ref)) continue;
+    verifiedOutputs.add(output.ref);
+    const sidecar=await originalFile(ctx,assemblySidecarRef(output.ref));
+    if (sidecar.status !== "ready") continue;
+    if ((await stat(sidecar.path)).size>2_000_000) throw new Error("组装凭据超过大小限制");
+    const assembly=sceneAssemblySchema.parse(JSON.parse(await readFile(sidecar.path,"utf8")));
+    if (assembly.run_id!==row.id || assembly.output.ref!==output.ref ||
+        assembly.pack_sha256!==createHash("sha256").update(row.taskPackJson).digest("hex"))
+      throw new Error("组装凭据不属于本执行单冻结的成片");
+    const parsed = JSON.parse(row.taskPackJson);
+    const packScenes=parsed.scenes ?? [];
+    assertIndependentSceneExport(packScenes);
+    const expected=sceneExportRanges(packScenes,parsed.fps ?? 30,assembly.fps);
+    if (expected.length!==assembly.shots.length || expected.some((scene:{scene_id:string},i:number)=>scene.scene_id!==assembly.shots[i]?.scene_id))
+      throw new Error("组装凭据的镜头顺序不符合冻结规划");
+    if (assembly.base) {
+      const origin=assembly.base;
+      const source=batches.find(batch=>batch.id===origin.batch_id)?.scene_assemblies?.find(item=>item.output.ref===origin.ref && item.output.sha256===origin.sha256);
+      if (!source || source.run_id!==row.id || source.pack_sha256!==assembly.pack_sha256 || source.fps!==assembly.fps ||
+          source.shots.length!==assembly.shots.length || assembly.shots.some((shot,i)=>shot.scene_id!==source.shots[i]?.scene_id ||
+            shot.reused!==(shot.sha256===source.shots[i]?.sha256))) throw new Error("局部重拼凭据与底稿记录不一致");
+    }
+    const movie=await originalFile(ctx,output.ref);
+    if (movie.status!=="ready" || await fileDigest(movie.path)!==assembly.output.sha256)
+      throw new Error("组装成片内容与凭据不一致");
+    results.push(assembly);
+    if (results.length>16) throw new Error("单批最多登记 16 份组装成片");
+  }
+  return results;
 }
 
 export const batchActions = {
@@ -187,21 +231,31 @@ export const batchActions = {
           }
           const batches = parseRunBatches(row.batchesJson);
           if (args.expected_previous_batch_id !== undefined && (batches.at(-1)?.id ?? null) !== args.expected_previous_batch_id) throw new Error("已有新批次，请以最新交付重新核对返工范围");
-          if (args.contact_audio) {
-            const receipt = args.contact_audio;
+          const assemblies = await readBatchAssembly(ctx,row,outputs,batches);
+          const assemblyCoversFull = assemblies.length > 0 &&
+            outputs.every(out=>mediaFormat(out.ref)?.kind!=="video" || assemblies.some(item=>item.output.ref===out.ref));
+          const fullTimeline = args.full_timeline || assemblyCoversFull || undefined;
+          const audioReceipts = assemblies.flatMap(item => item.contact_audio ? [item.contact_audio] : []);
+          if (audioReceipts.length>1) throw new Error("带动作音效的重拼成片请分批交付");
+          const inheritedAudio = audioReceipts[0];
+          const contactAudio= args.contact_audio ?? inheritedAudio;
+          const timingSignature = (t: NonNullable<RunBatch["contact_audio"]>["timings"]) =>
+            JSON.stringify(t.map(x => [x.goal_key, x.timing_key]).sort());
+          if (args.contact_audio && inheritedAudio && (args.contact_audio.ref!==inheritedAudio.ref || args.contact_audio.sha256!==inheritedAudio.sha256 ||
+              timingSignature(args.contact_audio.timings)!==timingSignature(inheritedAudio.timings)))
+            throw new Error("提交的音效凭据与拼接沿用的原音轨不一致");
+          if (contactAudio) {
+            const receipt = contactAudio;
             if (outputs.filter(output => output.ref === receipt.ref).length !== 1)
               throw new Error("动作音效落点凭据必须对应本批次唯一的视频");
             if (contactAudioReview(parseRunSteps(row.stepsJson), receipt).state !== "current")
               throw new Error("音效落点凭据与当前已完成的音效交付不一致");
-            const timingSignature = (t: typeof receipt.timings) => JSON.stringify(t.map(x => [x.goal_key, x.timing_key]).sort());
             if (batches.some(batch => batch.contact_audio?.sha256 === receipt.sha256 &&
                 timingSignature(batch.contact_audio.timings) !== timingSignature(receipt.timings)))
               throw new Error("同一份视频字节不能改签成不同动作落点的音轨");
             const file = await originalFile(ctx, receipt.ref);
             if (file.status !== "ready") throw new Error("找不到动作音效凭据对应的本地视频");
-            const hash = createHash("sha256");
-            for await (const chunk of createReadStream(file.path)) hash.update(chunk);
-            if (hash.digest("hex") !== receipt.sha256) throw new Error("动作音效凭据对应的视频内容已变");
+            if (await fileDigest(file.path) !== receipt.sha256) throw new Error("动作音效凭据对应的视频内容已变");
             const latest = await getRunRow(ctx, row.id);
             if (latest.stepsJson !== row.stepsJson || latest.batchesJson !== row.batchesJson || latest.status !== row.status)
               throw new Error("交付期间动作音效或批次已更新，请重新核对后提交");
@@ -211,7 +265,7 @@ export const batchActions = {
             const pack = JSON.parse(row.taskPackJson) as {fps?:number;scenes?:{dur?:number}[]};
             const total = (pack.scenes ?? []).reduce((sum,scene)=>sum+(scene.dur ?? 0),0);
             if (args.audio_sync.fps !== (pack.fps ?? 30) || args.audio_sync.media_start_frame+args.audio_sync.media_frames > total ||
-              (args.full_timeline && args.audio_sync.media_start_frame !== 0)) {
+              (fullTimeline && args.audio_sync.media_start_frame !== 0)) {
               throw new Error("声画记录与冻结时间轴的帧率或覆盖范围不一致");
             }
           }
@@ -221,7 +275,7 @@ export const batchActions = {
             const output=outputs.find(output=>output.ref===sound.asset_ref);
             if (!output || !audioTimelineMatchesOutputs(sound,outputs)) throw new Error("音轨、试听文件和视频必须属于同一交付批次");
             const last = sound.media_start_frame+sound.media_frames;
-            const coverage={covers:args.covers,full_timeline:args.full_timeline};
+            const coverage={covers:args.covers,full_timeline:fullTimeline};
             const spans=coverage.covers.map(cover=>coverSpan(cover,timeline));
             const ordered = spans.flatMap(span=>span?[span]:[]).sort((a,b)=>a.start-b.start);
             let coveredThrough = ordered[0]?.start ?? 0;
@@ -250,10 +304,11 @@ export const batchActions = {
             responds_to: respondsTo,
             response_versions: responseVersions(args.response_versions, respondsTo),
             ...(args.checks ? { checks: args.checks } : {}),
-            ...(args.contact_audio ? { contact_audio: args.contact_audio } : {}),
+            ...(assemblies.length ? {scene_assemblies:assemblies} : {}),
+            ...(contactAudio ? { contact_audio:contactAudio } : {}),
             ...(args.audio_sync ? { audio_sync: args.audio_sync } : {}),
             ...(args.audio_timeline ? { audio_timeline:args.audio_timeline } : {}),
-            ...(args.full_timeline ? { full_timeline: true } : {}),
+            ...(fullTimeline ? { full_timeline: true } : {}),
           };
           const now = new Date();
           const stmts: BatchItem<"sqlite">[] = [

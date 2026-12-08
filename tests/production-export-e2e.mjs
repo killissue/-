@@ -119,6 +119,27 @@ try {
   assert.equal(current.original_audio_preserved,true);
   assert.deepEqual(await frameHashes("current-audio.mp4"),frozenFrames);
 
+  // Only the changed middle clip is sent; the two untouched clips come from the exact old batch.
+  run.batches.push({id:"batch-assembly",outputs:[await item("current-audio.mp4")],
+    scene_assemblies:[current.scene_assembly],contact_audio:current.contact_audio});
+  await ff(["-f","lavfi","-i","color=yellow:s=64x64:r=30","-frames:v","30",...raw,output("new-body.mp4")]);
+  const replacement={run_id:1,base:{batch_id:"batch-assembly",ref:"deliverables/current-audio.mp4"},
+    replace:{body:await item("new-body.mp4")},output:"deliverables/replaced.mp4"};
+  const replaced=await cli("assemble-scenes",replacement);
+  assert.deepEqual(replaced.scene_assembly.shots.map(s=>[s.scene_id,s.reused]),[["opening",true],["body",false],["ending",true]]);
+  assert.equal(replaced.original_audio_preserved,true);
+  assert.deepEqual(await frameHashes("replaced.mp4"),[...frozenFrames.slice(0,30),...await frameHashes("new-body.mp4"),...frozenFrames.slice(60)]);
+  assert.deepEqual(JSON.parse(await readFile(output("replaced.mp4.scenes.json"),"utf8")),replaced.scene_assembly);
+  await assert.rejects(cli("assemble-scenes",{...replacement,output:"deliverables/bad-replace.mp4",replace:{unrelated:await item("new-body.mp4")}}),/不在底稿/);
+  await noFile("bad-replace.mp4");
+  await assert.rejects(cli("assemble-scenes",{...replacement,output:"deliverables/wrong-source.mp4",base:{batch_id:"batch-assembly",ref:"deliverables/replaced.mp4"}}),/不属于/);
+  await noFile("wrong-source.mp4");
+  publisher.motion_contacts={timing_key:k1,points:[{frame:42}]};foley.contact_input_key=k1;
+  await assert.rejects(cli("assemble-scenes",{...replacement,output:"deliverables/stale-replace.mp4"}),/落点已过期/);
+  await noFile("stale-replace.mp4");
+  const mute=await cli("assemble-scenes",{...replacement,output:"deliverables/mute-replace.mp4",audio:"omit"});
+  assert.equal(mute.scene_assembly.has_audio,false);
+
   const media = await verifyVideoOutput(output("with-sound.mp4"),expected);
   assert.equal(media.frames,expected.frames);
   await assert.rejects(verifyVideoOutput(output("with-sound.mp4"),{...expected,frames:89}), /实际 .*90 帧/);

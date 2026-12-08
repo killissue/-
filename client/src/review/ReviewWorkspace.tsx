@@ -281,6 +281,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const canWrite = run.status === "claimed" || run.status === "running";
   const canCreateNote = canCreateReviewAnnotation(run.status);
   const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
+  const assembly = selectedBatch?.scene_assemblies?.find(item=>item.output.ref===asset?.ref);
+  const replacementShots = assembly?.base ? assembly.shots.filter(shot=>!shot.reused) : [];
+  const replacedIds = new Set(replacementShots.map(shot=>shot.scene_id));
+  const replacementCuts = replacementShots.length ? timeline.scenes.slice(1).flatMap((to,i)=>{
+    const from=timeline.scenes[i];
+    return from && (replacedIds.has(from.id) || replacedIds.has(to.id)) ? [{from,to}] : [];
+  }) : [];
   const hasReviewSource = !!selectedBatch || (run.status === "done" && asset?.batchId === finalReviewBatchId);
   const audioSync = selectedBatch?.audio_sync;
   const [timelineMode,setTimelineMode] = useState<"picture"|"audio">("picture");
@@ -1057,7 +1064,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           </>}
-          {!editingVideo && (contactNotice || reviewBoundaries.length > 0 || (hasPerformanceReview && boundaryQuery.isError)) ? (
+          {!editingVideo && (contactNotice || replacementShots.length > 0 || reviewBoundaries.length > 0 || (hasPerformanceReview && boundaryQuery.isError)) ? (
             <section className="review-handoff-notices" aria-label="时间轴复查">
               {contactNotice ? <div className="review-handoff-row">
                 <span>{contactNotice}</span>
@@ -1067,6 +1074,19 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                     if (point !== undefined) { changeTimelineMode("audio"); seek(point); }
                   }}>定位当前落点</button> : null}
               </div> : null}
+              {replacementShots.length > 0 && assembly ? <details className="review-boundary-list">
+                <summary>局部换镜 · 替换 {replacementShots.length} · 沿用 {assembly.shots.length-replacementShots.length}</summary>
+                <p>底稿 {assembly.base?.batch_id}。{selectedBatch?.reviewed_at ? "以下是当时的改动切口：" : "以下切口建议复查："}</p>
+                <ul>{assembly.shots.map(shot=><li key={shot.scene_id}>
+                  {shot.reused ? "沿用" : "已替换"}：{timeline.scenes.find(scene=>scene.id===shot.scene_id)?.title ?? shot.scene_id}
+                </li>)}</ul>
+                {replacementCuts.length ? <ul>{replacementCuts.map(({from,to})=><li key={to.id} className="review-handoff-row">
+                  <span>{from.title} → {to.title} · {timecode(to.start,timeline.fps)}</span>
+                  <button type="button" className="app-button" onClick={()=>{
+                    changeTimelineMode("picture"); seek(to.start);
+                  }}>定位换镜切口</button>
+                </li>)}</ul> : null}
+              </details> : null}
               {hasPerformanceReview && boundaryQuery.isError ? <span>暂时无法读取叙事切口复查。</span> : null}
               {reviewBoundaries.length ? <details className="review-boundary-list" open={reviewBoundaries.length === 1 ? true : undefined}>
                 <summary>叙事衔接待复查 · {reviewBoundaries.length} 处</summary>
