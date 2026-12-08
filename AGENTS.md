@@ -17,6 +17,7 @@
 
 ## 开工前读任务包
 
+- 有 `performance_handoff` 时，用 `context --scene` 读冻结表演意图，先做关键短样；返工只定位改动的镜头，出场关系变化再核对下一镜。见[角色表演交接](docs/context-handoff.md#角色表演交接按场景启用)。
 - 有 `brief` 先读：`structure` 可按项目调整，`avoid` 默认不用，`checklist` 交付前逐项核对，其中底线不能省略。
 - 有 `designStack` 以它为准，只用 `selected_units` 冻结的版本；互斥停用不要擅自改回；正被复核的单元先看案件。接手旧执行单可用 `checkRunDesignStack`。
 - 命中 `styles/*` 时按风格做画面和声音：`essence` 不能改，`character` 的改动先问用户；故事和顺序以项目为准。

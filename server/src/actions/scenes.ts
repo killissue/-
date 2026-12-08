@@ -1,3 +1,4 @@
+import { readPerformanceHandoff } from "../../../shared/performance-handoff";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
@@ -223,6 +224,13 @@ export const sceneActions = {
         while (usedSlugs.has(`scene-${n}`)) n += 1;
         slug = `scene-${n}`;
       }
+      const existing = siblings.find(scene => scene.id === args.id);
+      const performance = args.carry.performance_handoff ?? parseCarry(existing?.carryJson).performance_handoff;
+      const { in: carryIn, out, hold_frames } = args.carry;
+      const carry = { in: carryIn, out, hold_frames, ...(performance ? { performance_handoff: true } : {}) };
+      if (performance && !readPerformanceHandoff(args.intent, args.motion, out)) {
+        throw new Error("表演交接须填写：观众读出什么、靠什么动作看出来（各最多 500 字）、留给下一镜什么。最后一镜可填收束画面。");
+      }
       const title = args.title.trim() || `场景 ${siblings.length + 1}`;
       const clash = siblings.find(
         (s) => s.slug === slug && slug !== "" && s.id !== args.id,
@@ -255,7 +263,7 @@ export const sceneActions = {
         marksJson: JSON.stringify(normalizedMarks),
         cuesJson: JSON.stringify(args.cues),
         guidesJson: JSON.stringify(guideIds),
-        carryJson: JSON.stringify(args.carry),
+        carryJson: JSON.stringify(carry),
       };
       // 日志详情：与旧场景做字段级 diff（新建则记计数摘要）；指南挂载变化另行单独成条
       {
@@ -297,7 +305,7 @@ export const sceneActions = {
               oldRow.layersJson !== JSON.stringify(args.layers) ? "图层有变更" : "",
               oldRow.marksJson !== JSON.stringify(args.marks) ? "标记有变更" : "",
               oldRow.cuesJson !== JSON.stringify(args.cues) ? "cue 有变更" : "",
-              JSON.stringify(parseCarry(oldRow.carryJson)) !== JSON.stringify(args.carry) ? "衔接有变更" : "",
+              JSON.stringify(parseCarry(oldRow.carryJson)) !== JSON.stringify(carry) ? "衔接有变更" : "",
             ].filter(Boolean);
             logDetail =
               [d, ...structParts, counts].filter(Boolean).join("；") || "无变化";
@@ -315,7 +323,7 @@ export const sceneActions = {
           const previous = tx.select().from(schema.scenes).where(eq(schema.scenes.id, id)).get();
           if (previous?.projectId !== args.project_id) throw new Error("场景不存在或不属于该项目");
           const old = new Set(parseGuideIds(previous.guidesJson));
-          tx.update(schema.scenes).set({ ...values, carryJson: carryWithSceneTransitions(args.carry, parseSceneTransitions(previous.carryJson)),
+          tx.update(schema.scenes).set({ ...values, carryJson: carryWithSceneTransitions(carry, parseSceneTransitions(previous.carryJson)),
             updatedAt: new Date() }).where(eq(schema.scenes.id, id)).run();
           recordPickerUse(tx, "guide", guideIds.filter(guide => !old.has(guide)));
         });

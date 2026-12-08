@@ -795,7 +795,7 @@ export const sceneOutSchema = z.object({
   guides: z.array(
     z.object({ id: z.string(), title: z.string(), category: z.string() }),
   ),
-  carry: z.object({ in: z.string(), out: z.string(), hold_frames: z.number() }),
+  carry: z.object({ in: z.string(), out: z.string(), hold_frames: z.number(), performance_handoff: z.boolean().optional() }),
   addresses: z.array(z.string()),
   moments: z.array(z.string()),
   events: z.array(
@@ -814,6 +814,7 @@ export const carrySchema = z.object({
   in: z.string().trim().max(300).default(""),
   out: z.string().trim().max(300).default(""),
   hold_frames: z.number().int().min(0).max(100000).default(0),
+  performance_handoff: z.boolean().optional(),
 });
 export type SceneCarry = z.output<typeof carrySchema>;
 export const EMPTY_CARRY: SceneCarry = { in: "", out: "", hold_frames: 0 };

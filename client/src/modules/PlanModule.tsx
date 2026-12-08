@@ -179,7 +179,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           fadeOut: Math.max(0, numOr(c.fadeOut, 0)),
         })),
         guide_ids: form.guideIds,
-        carry: { in: form.carryIn.trim(), out: form.carryOut.trim(), hold_frames: Math.max(0, intOr(form.holdFrames, 0)) },
+        carry: { in: form.carryIn.trim(), out: form.carryOut.trim(), hold_frames: Math.max(0, intOr(form.holdFrames, 0)), performance_handoff: form.performanceHandoff },
       }),
     onSuccess: () => {
       closeEditor();
@@ -302,6 +302,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       guideIds: s.guides.map((g) => g.id),
       carryIn: s.carry.in,
       carryOut: s.carry.out,
+      performanceHandoff: s.carry.performance_handoff === true,
       holdFrames: String(s.carry.hold_frames),
     });
   };
@@ -418,7 +419,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 <div className="scene-card-body">
                   <div className="scene-card-actions">
                     <span className="scene-card-address">
-                      <code>{s.slug}</code>{s.dur_frames > 0 && ` · ${s.dur_frames} 帧`}
+                      <code>{s.slug}</code>{s.dur_frames > 0 && ` · ${s.dur_frames} 帧`}{s.carry.performance_handoff ? " · 表演交接" : ""}
                     </span>
                     <div className="flex flex-wrap gap-2">
                       <GhostButton onClick={event => startEdit(s, event.currentTarget)}>编辑场景</GhostButton>
@@ -429,7 +430,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   {SCENE_FIELDS.map((f) => (
                     <div key={f.key} className="flex gap-2">
                       <dt className="shrink-0" style={{ color: "var(--dim)" }}>
-                        {f.label}
+                        {s.carry.performance_handoff && f.key === "intent" ? "观众读出什么" : s.carry.performance_handoff && f.key === "motion" ? "靠什么动作看出来" : f.label}
                       </dt>
                       <dd className="min-w-0 whitespace-pre-wrap">
                         {s[f.key] || "—"}
@@ -658,18 +659,29 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   地址「{slugVal}」已被同项目其他场景占用。
                 </p>
               ) : null}
+              <div className="mt-3 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={form.performanceHandoff}
+                    onChange={e => setForm({ ...form, performanceHandoff: e.target.checked })} />
+                  将此场景作为角色表演交接
+                </label>
+                {form.performanceHandoff ? <p className="mt-1" style={{ color:"var(--dim)" }}>
+                  沿用本卡意图、运动、衔接三项；建单后冻结，AI 可只读这一镜。最后一镜写收束画面。
+                </p> : null}
+              </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {SCENE_FIELDS.filter(field => ["intent", "keep", "avoid"].includes(field.key)).map((f) => (
+                {SCENE_FIELDS.filter(field => (form.performanceHandoff ? ["intent", "motion", "keep", "avoid"] : ["intent", "keep", "avoid"]).includes(field.key)).map((f) => (
                   <Field
                     key={f.key}
                     label={
-                      f.key === "intent" && editing === "new"
-                        ? "表达意图（why · 新建必填）"
-                        : f.label
+                      form.performanceHandoff && f.key === "intent" ? "观众此刻读出什么"
+                        : form.performanceHandoff && f.key === "motion" ? "靠什么动作让人看出来"
+                        : f.key === "intent" && editing === "new" ? "表达意图（why · 新建必填）" : f.label
                     }
                   >
                     <TextArea
                       aria-label={`场景${f.label}`}
+                      placeholder={form.performanceHandoff && f.key === "intent" ? "例：她已经听懂，但不愿回答" : form.performanceHandoff && f.key === "motion" ? "例：手停在半空，视线移开，对方察觉她的迟疑" : undefined}
                       rows={f.rows}
                       value={form[f.key]}
                       onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
@@ -677,13 +689,19 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   </Field>
                 ))}
               </div>
+              {form.performanceHandoff ? <div className="mt-3">
+                <Field label="下一镜接住什么" hint="最后一镜写收束画面">
+                  <TextInput aria-label="表演交接下一镜" value={form.carryOut} maxLength={300}
+                    onChange={e => setForm({ ...form, carryOut: e.target.value })} />
+                </Field>
+              </div> : null}
 
               <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
                 <summary className="cursor-pointer text-sm font-semibold">
                   视听参数{[form.style, form.camera, form.motion, form.material, form.sound].some(value => value.trim()) ? " · 已填写" : ""}
                 </summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {SCENE_FIELDS.filter(field => !["intent", "keep", "avoid"].includes(field.key)).map((f) => (
+                {SCENE_FIELDS.filter(field => !(form.performanceHandoff ? ["intent", "motion", "keep", "avoid"] : ["intent", "keep", "avoid"]).includes(field.key)).map((f) => (
                   <Field
                     key={f.key}
                     label={
@@ -712,9 +730,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 <Field label="从上一场带进来" hint="上一场留下的哪个东西变成本场的开头">
                   <TextInput aria-label="从上一场带进来" value={form.carryIn} maxLength={300} onChange={(e) => setForm({ ...form, carryIn: e.target.value })} />
                 </Field>
-                <Field label="留给下一场" hint="本场结尾哪个东西活下来、长成下一场">
+                {form.performanceHandoff ? null : <Field label="留给下一场" hint="本场结尾哪个东西活下来、长成下一场">
                   <TextInput aria-label="留给下一场" value={form.carryOut} maxLength={300} onChange={(e) => setForm({ ...form, carryOut: e.target.value })} />
-                </Field>
+                </Field>}
                 <Field label="计划静止帧数" hint="完全静止的帧数，有停顿动作才落得下来">
                   <TextInput aria-label="计划静止帧数" type="number" min={0} value={form.holdFrames} onChange={(e) => setForm({ ...form, holdFrames: e.target.value })} />
                 </Field>

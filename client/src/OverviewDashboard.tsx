@@ -370,7 +370,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
           {videoUrl || previewUrl ? <aside className="execution-delivery"><h3>最新交付</h3>
             {videoUrl ? <video src={videoUrl} poster={posterUrl ?? undefined} width={1280} height={720} controls preload="metadata" /> : previewUrl && new URL(previewUrl).origin === window.location.origin ? <iframe title="视频交互预览" src={`${previewUrl}?embed=1`} loading="lazy" /> : null}
             <button type="button" className="app-button is-primary" onClick={() => onRun(selected.id)}>打开审片与批注 ↗</button>
-            {latestBatch ? <DeliveryChecks batch={latestBatch} required={requiredChecks} /> : null}
+            {latestBatch ? <DeliveryChecks batch={latestBatch} required={requiredChecks} runStatus={selected.status} /> : null}
             {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer">打开交互预览 ↗</a> : null}
           </aside> : null}
         </div>

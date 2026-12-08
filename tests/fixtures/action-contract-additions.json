@@ -12,6 +12,8 @@
     "updateAnnotationRequirement",
     "getRunBrief",
     "getRunFocus",
+    "upsertScene",
+    "listScenes",
     "getDesignSpace",
     "applyDesignSpace",
     "planRunSteps",

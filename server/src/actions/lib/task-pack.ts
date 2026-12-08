@@ -1,3 +1,4 @@
+import { readPerformanceHandoff } from "../../../../shared/performance-handoff";
 import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
 import { processingOrder } from "../../../../shared/processing-priority";
 import basicElementMotion from "../../../../shared/basic-element-motion-default.json";
@@ -363,6 +364,8 @@ export async function buildPackObject(
       note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
     },
     scenes: sceneRows.map((s, index) => {
+      const carry = parseCarry(s.carryJson);
+      const performance = carry.performance_handoff ? readPerformanceHandoff(s.intent, s.motion, carry.out) : undefined;
       const next = sceneRows[index + 1];
       const transition = next && parseSceneTransitions(s.carryJson).find(item => item.to_scene_id === next.id);
       const layers = parseLayers(s.layersJson);
@@ -434,7 +437,8 @@ export async function buildPackObject(
           avoid: s.avoid ? [s.avoid] : [],
         },
         // 衔接：只在填写过时出现，没写衔接的旧场景任务包与以前一致
-        ...(carryIsEmpty(parseCarry(s.carryJson)) ? {} : { carry: parseCarry(s.carryJson) }),
+        ...(carryIsEmpty(carry) ? {} : { carry }),
+        ...(performance ? { performance_handoff: performance, performance_scene_id: s.id } : {}),
         ...(transition && next ? { transition_to_next: { scene_id: next.slug, resource: transition.resource } } : {}),
       };
     }),

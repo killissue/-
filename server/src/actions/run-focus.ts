@@ -1,3 +1,5 @@
+import { performanceFields, performanceHandoffSchema, readPerformanceHandoff } from "../../../shared/performance-handoff";
+import { parseCarry } from "./lib/scene";
 import { audioAnchorSchema } from "../../../shared/review-audio";
 import { and, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
@@ -32,6 +34,13 @@ export const runFocusActions = {
         omitted_design_resources: z.number() }).nullable(),
       source: revisionSourceSchema.nullable(),
       target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
+      performance_handoff: z.object({
+        frozen: performanceHandoffSchema,
+        planning_status: z.enum(["same", "changed", "removed"]),
+        changed_fields: z.array(z.enum(performanceFields)),
+        review_next_boundary: z.string().nullable(),
+        suggested_sample_seconds: z.number().positive().nullable(),
+      }).optional(),
       scene_plan: z.object({ formats:z.array(z.string()), plan:z.record(z.string(),z.unknown()) }).optional(),
       skill: z.object({ slug: z.string(), name: z.string(), version: z.string() }).nullable(),
       missing: z.array(z.string()), more: z.array(z.object({ action: z.string(), args: z.record(z.string(), z.unknown()) })),
@@ -79,6 +88,23 @@ export const runFocusActions = {
           skill = { slug: cap.slug, name: shorten(cap.name, 120), version: shorten(cap.version, 80) };
         } else missing.push("指定 Skill 未登记或不是 Skill");
       }
+      const frozen = performanceHandoffSchema.safeParse(selected?.plan.performance_handoff).data;
+      let performanceHandoff;
+      if (selected && frozen) {
+        const [current] = await db.select({ intent: schema.scenes.intent, motion: schema.scenes.motion, carryJson: schema.scenes.carryJson })
+          .from(schema.scenes).where(and(eq(schema.scenes.projectId, run.projectId), eq(schema.scenes.slug, selected.id),
+            typeof selected.plan.performance_scene_id === "number" ? eq(schema.scenes.id, selected.plan.performance_scene_id) : undefined)).limit(1);
+        const carry = parseCarry(current?.carryJson);
+        const live = current && carry.performance_handoff ? readPerformanceHandoff(current.intent, current.motion, carry.out) : undefined;
+        const changed = performanceFields.filter(key => frozen[key] !== live?.[key]);
+        performanceHandoff = {
+          frozen,
+          planning_status: !live ? "removed" as const : changed.length ? "changed" as const : "same" as const,
+          changed_fields: changed,
+          review_next_boundary: changed.includes("next_link") ? scenes[scenes.indexOf(selected) + 1]?.id ?? null : null,
+          suggested_sample_seconds: selected.end > selected.start ? Math.min(8, (selected.end-selected.start)/Math.max(1, fps)) : null,
+        };
+      }
       const raw = selected?.plan.constraints;
       const shape = asRecord(raw);
       const constraints = (Array.isArray(raw) ? raw : [
@@ -104,6 +130,7 @@ export const runFocusActions = {
           truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
         source, target, discussion, skill, missing, more,
+        ...(performanceHandoff && { performance_handoff: performanceHandoff }),
         ...(args.scene_id && selected && {scene_plan:{formats: Array.isArray(pack?.formats) ? pack.formats.filter((v):v is string=>typeof v==="string") : [],plan:selected.plan}}) };
     },
   }),

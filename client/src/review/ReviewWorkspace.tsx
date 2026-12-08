@@ -852,9 +852,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           </select>
         </label>
         {!editingVideo && (!audioFocused || compare) ? compareButton : null}
-      {selectedBatch && (selectedBatch.checks?.length || (run.check_scope === "run" && run.checks.length) || canAccept || selectedBatch.reviewed_at) ? (
+      {selectedBatch ? (
         <div className="review-delivery-checks">
-          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} required={run.check_scope === "run" ? run.checks : []} />
+          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} runStatus={run.status} required={run.check_scope === "run" ? run.checks : []} />
           {canAccept ? (
             <button type="button" className="review-primary review-accept" disabled={accept.isPending || !hasFrame} onClick={() => accept.mutate(selectedBatch.id)}>
               {accept.isPending ? "验收中…" : "验收此版"}

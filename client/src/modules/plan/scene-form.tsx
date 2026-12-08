@@ -70,6 +70,7 @@ export type SceneFormState = {
   guideIds: string[];
   carryIn: string;
   carryOut: string;
+  performanceHandoff: boolean;
   holdFrames: string;
 };
 
@@ -91,6 +92,7 @@ export const emptySceneForm: SceneFormState = {
   guideIds: [],
   carryIn: "",
   carryOut: "",
+  performanceHandoff: false,
   holdFrames: "0",
 };
 
