@@ -1,12 +1,17 @@
 import { useId } from "react";
+import { compareBeat, type BeatRow } from "../../../shared/review-beats";
 import type { api, ApiResponse } from "../api";
-import { mediaHref } from "./model";
+import { mediaHref, timecode } from "./model";
 
 type Batch = ApiResponse<typeof api, "listRuns">["runs"][number]["batches"][number];
 const labels = { fail: "未通过", pending: "待验证", manual: "需审片判断", pass: "已验证" } as const;
 const results = Object.keys(labels) as (keyof typeof labels)[];
 
-export function DeliveryChecks({ batch, required = [], runStatus }: { batch: Batch; required?: string[]; runStatus: string }) {
+export function DeliveryChecks({ batch, required = [], runStatus, beatRows = [], beatFps = 30, canLocateBeat, onBeat }: {
+  batch: Batch; required?: string[]; runStatus: string; beatRows?: BeatRow[]; beatFps?: number;
+  canLocateBeat?: (first: number, last: number) => boolean;
+  onBeat?: (first: number, last?: number, mode?: "picture" | "audio") => void;
+}) {
   const panelId = useId();
   const checks = batch.checks ?? [];
   const pending = required.filter(label => !checks.some(check => check.check === label));
@@ -19,6 +24,7 @@ export function DeliveryChecks({ batch, required = [], runStatus }: { batch: Bat
     <button type="button" className="review-check-trigger" popoverTarget={panelId}>
       <span className="review-check-trigger-label">本批次检查</span>
       <span className="review-check-counts">
+        {beatRows.length ? <span data-result="manual">{beatRows.length} 声画复查</span> : null}
         {results.map(result => counts[result] > 0 ? <span key={result} data-result={result}>{counts[result]} {labels[result]}</span> : null)}
       </span>
     </button>
@@ -46,6 +52,37 @@ export function DeliveryChecks({ batch, required = [], runStatus }: { batch: Bat
         })}
         {pending.map(label => <li key={label} className="delivery-check-title"><strong>{label}</strong><span data-result="pending">{labels.pending}</span></li>)}
       </ul>
+      {beatRows.length ? <>
+        <h5 className="delivery-beat-heading">关键声画节拍</h5>
+        <ul role="list">
+          {beatRows.map(({beat, current}) => {
+            const measured = compareBeat(beat);
+            const frames = Math.abs(measured.offset);
+            const offset = !frames ? "声画相差 0 帧" : `画面比旁白${measured.offset > 0 ? "晚" : "早"} ${frames} 帧（${Number((frames / beatFps).toFixed(2))} 秒）`;
+            const first = Math.min(beat.voice_frame, beat.picture_frame);
+            const last = Math.max(beat.voice_frame, beat.picture_frame);
+            return <li key={JSON.stringify([beat.scene_id, beat.key])}>
+              <div className="delivery-check-title">
+                <strong>{beat.words} → {beat.picture}</strong>
+                <span data-result={current ? measured.within ? "pass" : "fail" : "manual"}>
+                  {!current ? "待复查" : measured.within ? "时点符合" : "时点超差"}
+                </span>
+              </div>
+              <p>{beat.criterion}</p>
+              {current ? <>
+                <p>{offset}；期望偏移 {beat.expected_offset_frames} ± {beat.tolerance_frames} 帧。是否看懂仍需看片。</p>
+                {canLocateBeat?.(first, last) && onBeat ? <div className="delivery-beat-actions">
+                  <button type="button" popoverTarget={panelId} popoverTargetAction="hide" onClick={() => onBeat(beat.voice_frame, undefined, "audio")}>
+                    旁白 {timecode(beat.voice_frame, beatFps)}</button>
+                  <button type="button" popoverTarget={panelId} popoverTargetAction="hide" onClick={() => onBeat(beat.picture_frame)}>
+                    画面 {timecode(beat.picture_frame, beatFps)}</button>
+                  <button type="button" popoverTarget={panelId} popoverTargetAction="hide" onClick={() => onBeat(first, last)}>播放这一段</button>
+                </div> : null}
+              </> : <p>当前片未登记新版取样，不沿用旧版时间或结论。</p>}
+            </li>;
+          })}
+        </ul>
+      </> : null}
     </section>
   </>;
 }

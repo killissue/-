@@ -31,6 +31,7 @@ import { ReviewVideoEditor, type EditorAsset } from "./ReviewVideoEditor";
 import { ReviewLibrary } from "./ReviewLibrary";
 import { MediaFilmstrip } from "./MediaFilmstrip";
 import { ExportSettings } from "./ExportSettings";
+import { beatsForVideo } from "../../../shared/review-beats";
 import { DeliveryChecks } from "./DeliveryChecks";
 import { canCreateReviewAnnotation, canEditReviewAnnotation, runWorkflow } from "../../../shared/execution";
 import { finalReviewBatchId } from "../../../shared/review-timeline";
@@ -213,6 +214,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   );
   const mappedOrigin = origin && comparison?.key === originAsset?.key ? revisionOriginFrame(frame, origin) : null;
   const [playing, setPlaying] = useState(false);
+  const [beatPreview, setBeatPreview] = useState<{ asset: string; start: number; end: number } | null>(null);
   const [editingVideo, setEditingVideo] = useState<EditorAsset | null>(null);
   const [editTimeline, setEditTimeline] = useState<RulerEdit | null>(null);
   const [editPreviewHost, setEditPreviewHost] = useState<HTMLDivElement | null>(null);
@@ -282,6 +284,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const canCreateNote = canCreateReviewAnnotation(run.status);
   const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
   const assembly = selectedBatch?.scene_assemblies?.find(item=>item.output.ref===asset?.ref);
+  const beatRows = useMemo(() => asset?.type === "video"
+    ? beatsForVideo(run.batches, asset.batchIndex, asset.ref, timeline, !!assembly)
+    : [], [asset, run.batches, timeline, assembly]);
   const replacementShots = assembly?.base ? assembly.shots.filter(shot=>!shot.reused) : [];
   const replacedIds = new Set(replacementShots.map(shot=>shot.scene_id));
   const replacementCuts = replacementShots.length ? timeline.scenes.slice(1).flatMap((to,i)=>{
@@ -431,6 +436,16 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   }, [preferences.studio_library]);
   useEffect(() => setRate(preferences.review_rate), [preferences.review_rate]);
   useEffect(() => { if (!visible) setPlaying(false); }, [visible]);
+  useEffect(() => {
+    if (!beatPreview) return;
+    if (!playing || editingVideo || beatPreview.asset !== asset?.key) {
+      if (playing) setPlaying(false);
+      setBeatPreview(null);
+    } else if (frame >= beatPreview.end) {
+      setPlaying(false);
+      setBeatPreview(null);
+    }
+  }, [beatPreview, playing, editingVideo, asset?.key, frame]);
   useEffect(
     () => setShowMarkers(preferences.show_markers),
     [preferences.show_markers],
@@ -583,6 +598,22 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     },
     [editableThrough],
   );
+  const canLocateBeat = (first: number, last: number) =>
+    !!asset && !editingVideo && mediaEnd !== undefined && first >= asset.start && last < Math.min(asset.end, mediaEnd);
+  const reviewBeat = (first: number, last?: number, mode:"picture"|"audio" = "picture") => {
+    if (!asset || !canLocateBeat(first, last ?? first)) return;
+    changeTimelineMode(mode);
+    setMarkMode(null);
+    if (last === undefined) { seek(first); return; }
+    const fps = timeline.fps;
+    const start = Math.max(asset.start, first - Math.round(0.75 * fps));
+    const end = Math.min(asset.end - 1, playbackThrough - 1, last + fps);
+    setCompare(false);
+    setMuted(false);
+    setFrame(start);
+    setBeatPreview({ asset: asset.key, start, end });
+    setPlaying(true);
+  };
   const extendEdit = () => {
     if (!canExtendEdit) return;
     const next = editableThrough + sketchExtensionSeconds * timeline.fps;
@@ -881,7 +912,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         {!editingVideo && (!audioFocused || compare) ? compareButton : null}
       {selectedBatch ? (
         <div className="review-delivery-checks">
-          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} runStatus={run.status} required={run.check_scope === "run" ? run.checks : []} />
+          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} runStatus={run.status} required={run.check_scope === "run" ? run.checks : []}
+            beatRows={beatRows} beatFps={timeline.fps} canLocateBeat={canLocateBeat} onBeat={reviewBeat} />
           {canAccept ? (
             <button type="button" className="review-primary review-accept" disabled={accept.isPending || !hasFrame} onClick={() => accept.mutate(selectedBatch.id)}>
               {accept.isPending ? "验收中…" : "验收此版"}
@@ -931,6 +963,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 muted={muted}
                 rate={rate}
                 primary
+                previewStart={beatPreview?.asset === asset?.key ? beatPreview ?? undefined : undefined}
                 annotationMode={activeMarkMode}
                 annotationDescriptionId={annotationDescriptionId}
                 pins={showMarkers ? pins : []}

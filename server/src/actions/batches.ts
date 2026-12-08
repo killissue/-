@@ -1,5 +1,7 @@
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../../../shared/scene-export.mjs";
+import { checkBeatCoverage, narrationBeatsSchema } from "../../../shared/review-beats";
+import { probeStreams } from "../../../scripts/lib/video-output.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { contactAudioReceiptSchema } from "../../../shared/contact-audio";
@@ -148,6 +150,7 @@ export const batchActions = {
       response_discussion_heads: z.record(z.string(), z.number().int().nonnegative()).optional(),
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
+      narration_beats: narrationBeatsSchema.optional(),
       contact_audio: contactAudioReceiptSchema.optional(),
       audio_sync: audioSyncSchema.optional(),
       audio_timeline:reviewAudioSchema.optional(),
@@ -235,6 +238,32 @@ export const batchActions = {
           const assemblyCoversFull = assemblies.length > 0 &&
             outputs.every(out=>mediaFormat(out.ref)?.kind!=="video" || assemblies.some(item=>item.output.ref===out.ref));
           const fullTimeline = args.full_timeline || assemblyCoversFull || undefined;
+          if (batches.some(batch => batch.narration_beats && outputs.some(output => output.ref === batch.narration_beats!.ref)))
+            throw new Error("声画复查的旧成片必须保留，新版本请使用新视频路径");
+          const narration = args.narration_beats;
+          if (narration) {
+            if (outputs.filter(output => output.ref === narration.ref).length !== 1 ||
+                batches.some(batch => batch.outputs.some(output => output.ref === narration.ref)))
+              throw new Error("声画节拍须绑定本批唯一的新成片");
+            const file = await originalFile(ctx, narration.ref);
+            if (file.status !== "ready") throw new Error("找不到声画节拍对应的成片");
+            const probe = await probeStreams(file.path);
+            const video = probe.streams?.find((stream: { codec_type: string }) => stream.codec_type === "video");
+            const audio = probe.streams?.find((stream: { codec_type: string }) => stream.codec_type === "audio");
+            const audioStart = Number(audio?.start_time ?? 0);
+            const audioDuration = Number(audio?.duration);
+            checkBeatCoverage(narration, parseTimeline(row.taskPackJson), {covers: args.covers, full_timeline: fullTimeline}, {
+              hasAudio: !!audio,
+              duration: Number(video?.duration),
+              videoStart: Number(video?.start_time ?? 0),
+              audioStart,
+              audioEnd: audioStart + audioDuration,
+            });
+            if (await fileDigest(file.path) !== narration.sha256) throw new Error("成片内容已变，声画节拍须重新量取");
+            const latest = await getRunRow(ctx, row.id);
+            if (latest.batchesJson !== row.batchesJson || latest.status !== row.status)
+              throw new Error("交付期间已有新批次，请刷新后重试");
+          }
           const audioReceipts = assemblies.flatMap(item => item.contact_audio ? [item.contact_audio] : []);
           if (audioReceipts.length>1) throw new Error("带动作音效的重拼成片请分批交付");
           const inheritedAudio = audioReceipts[0];
@@ -304,6 +333,7 @@ export const batchActions = {
             responds_to: respondsTo,
             response_versions: responseVersions(args.response_versions, respondsTo),
             ...(args.checks ? { checks: args.checks } : {}),
+            ...(narration ? { narration_beats: narration } : {}),
             ...(assemblies.length ? {scene_assemblies:assemblies} : {}),
             ...(contactAudio ? { contact_audio:contactAudio } : {}),
             ...(args.audio_sync ? { audio_sync: args.audio_sync } : {}),

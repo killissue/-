@@ -19,6 +19,7 @@ export function MediaStage({
   muted,
   rate = 1,
   primary = false,
+  previewStart,
   annotationMode,
   annotationDescriptionId,
   pins = [],
@@ -37,6 +38,7 @@ export function MediaStage({
   playing: boolean;
   muted: boolean;
   primary?: boolean;
+  previewStart?: { start: number };
   annotationMode?: AnnotationMode | null;
   annotationDescriptionId?: string;
   pins?: Pin[];
@@ -106,6 +108,12 @@ export function MediaStage({
     )
       element.currentTime = target;
   }, [frame, asset, fps, playing, primary]);
+
+  useEffect(() => {
+    const element = video.current;
+    if (element && asset && previewStart && element.readyState >= 1)
+      element.currentTime = Math.max(0, (previewStart.start - asset.start) / fps);
+  }, [previewStart, asset?.start, fps]);
 
   useEffect(() => {
     const element = video.current;

@@ -120,6 +120,8 @@
 .delivery-checks ul { display: grid; gap: 6px; padding: 0; margin-block: 8px 0; list-style: none; }
 .delivery-checks li { padding: 8px 10px; border-radius: 6px; background: var(--review-raised); }
 .delivery-checks li p { color: var(--review-muted); margin-block: 3px 0; }
+.delivery-beat-heading { margin-block: 12px 4px; font-size: 13px; }
+.delivery-beat-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 6px; }
 .delivery-checks li a { display: inline-block; margin-block-start: 3px; color: var(--review-accent); text-decoration: underline; }
 .review-workspace
   :where(button, input, select, textarea, [role="slider"]):focus-visible {
