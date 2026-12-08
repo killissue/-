@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { defineAction, z, type ActionsModule } from "../../../runtime/actions";
 import * as schema from "../schema";
 import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../../shared/preferences";
+import { registeredSkillKind } from "../../../shared/skill-kind";
 import { audited } from "./lib/audit";
 
 export const preferenceActions = {
@@ -17,6 +18,11 @@ export const preferenceActions = {
     async handler(ctx, args) {
       return audited(ctx, { module: "system", action: "修改设置", targetType: "settings" }, async () => {
         const db = ctx.db<typeof schema>(); const [row] = await db.select().from(schema.settings).where(eq(schema.settings.key, "app_preferences"));
+        const slug = args.patch.default_rewrite_skill;
+        if (slug) {
+          const [skill] = await db.select({ kind: schema.capabilities.kind }).from(schema.capabilities).where(eq(schema.capabilities.slug, slug));
+          if (!skill || !registeredSkillKind(skill.kind)) throw new Error("只能将已登记的 Skill 设为文案改写默认项");
+        }
         const preferences = preferencesSchema.parse({ ...parsePreferences(row?.value), ...args.patch });
         await db.insert(schema.settings).values({ key: "app_preferences", value: JSON.stringify(preferences) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: JSON.stringify(preferences) } });
         ctx.invalidateQueries(); return { preferences };
@@ -24,7 +30,7 @@ export const preferenceActions = {
     },
   }),
   resetPreferences: defineAction({
-    description: "仅恢复界面和审片默认设置，不删除项目、批注或日志。",
+    description: "恢复本机偏好默认值，不删除项目、批注或日志。",
     request: z.object({}), response: z.object({ preferences: preferencesSchema }),
     async handler(ctx) {
       return audited(ctx, { module: "system", action: "恢复默认设置", targetType: "settings" }, async () => {

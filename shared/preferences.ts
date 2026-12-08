@@ -22,6 +22,7 @@ export const preferencesSchema = z
     studio_filmstrip: z.boolean(),
     studio_all_batches: z.boolean(),
     lci_capture: z.boolean(),
+    default_rewrite_skill: z.string().trim().min(1).max(256).nullable(),
   })
   .strict();
 export type Preferences = z.infer<typeof preferencesSchema>;
@@ -40,6 +41,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   studio_filmstrip: true,
   studio_all_batches: false,
   lci_capture: true,
+  default_rewrite_skill: null,
 };
 export function parsePreferences(raw: string | null | undefined): Preferences {
   try {

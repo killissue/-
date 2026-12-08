@@ -1,5 +1,5 @@
-.skill-picker { min-inline-size:0; padding:7px 10px; border:1px solid var(--border); border-radius:7px; font-size:.85rem; }
-.skill-picker summary { cursor:pointer; }
+.skill-picker, .rewrite-skill-picker { min-inline-size:0; padding:7px 10px; border:1px solid var(--border); border-radius:7px; font-size:.85rem; }
+.skill-picker summary, .rewrite-skill-picker summary { cursor:pointer; }
 .skill-picker-fields { display:grid; gap:8px; padding-block-start:8px; }
 .skill-picker-fields label { display:block; margin-block-end:4px; }
 .skill-picker-fields select { min-inline-size:0; max-inline-size:100%; border:1px solid var(--border); border-radius:5px; padding:6px; background:var(--surface); color:var(--text); }

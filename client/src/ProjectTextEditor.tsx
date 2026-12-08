@@ -4,9 +4,11 @@ import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperat
 import { api, requestTextAssist, type ApiResponse } from "./api";
 import { scriptChanges } from "./script-layout";
 import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../shared/script-paragraphs";
-import { textAssistLimits, textAssistSkillOrder, textAssistSkillSlugsSchema, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
+import { textAssistLimits, textAssistSkillOrder, textAssistSkillSlugsSchema, withRewriteSkill, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
 import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
 import { CreativeSuggestions } from "./CreativeSuggestions";
+import { registeredSkillKind } from "../../shared/skill-kind";
+import { usePreferenceMutation, usePreferences } from "./preferences";
 import { SkillPicker } from "./SkillPicker";
 import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
   type ReferenceChoices } from "./TextSelectionReferences";
@@ -169,6 +171,19 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     setSkillSlugs(slugs);
     writeLocal(key+".skills", slugs.length ? slugs : null);
   }
+  const preferences = usePreferences();
+  const saveRewriteDefault = usePreferenceMutation();
+  const [rewritePickerOpen, setRewritePickerOpen] = useState(false);
+  const [rewriteOverride, setRewriteOverride] = useState<string | null>(null);
+  const defaultRewriteSlug = preferences.preferences.default_rewrite_skill;
+  const chosenRewriteSlug = rewriteOverride ?? defaultRewriteSlug ?? "";
+  const rewriteCatalog = useQuery({
+    queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}),
+    enabled: rewritePickerOpen || Boolean(chosenRewriteSlug || defaultRewriteSlug),
+  });
+  const rewriteChoices = rewriteCatalog.data?.capabilities.filter(item => registeredSkillKind(item.kind) && item.slug.length <= 256) ?? [];
+  const defaultRewriteSkill = rewriteChoices.find(item => item.slug === defaultRewriteSlug);
+  const chosenRewriteSkill = rewriteChoices.find(item => item.slug === chosenRewriteSlug);
   const assistRequest = useRef<AbortController | null>(null);
   const assistTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => () => assistRequest.current?.abort(), []);
@@ -285,18 +300,25 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const assistSkills = useMemo(() => textAssistSkillOrder(text, versionId,
     { start: selectionStart, end: selectionEnd }, skillSlugs, selectionSize ? panel.data?.notes ?? [] : []),
   [text, versionId, selectionStart, selectionEnd, selectionSize, skillSlugs, panel.data?.notes]);
-  const tooManySkills = assistSkills.manuscript.length > textAssistLimits.skills || assistSkills.excerpt.length > textAssistLimits.skills;
+  const rewriteSkills = withRewriteSkill(assistSkills, chosenRewriteSkill?.slug);
+  const exceedsLimit = (skills: typeof assistSkills) => skills.manuscript.length > textAssistLimits.skills || skills.excerpt.length > textAssistLimits.skills;
+  const tooManySkills = exceedsLimit(assistSkills);
+  const rewriteOverLimit = exceedsLimit(rewriteSkills);
+  const rewriteLoading = rewriteOverride === null && !preferences.isSuccess ||
+    Boolean(chosenRewriteSlug && !rewriteCatalog.isSuccess);
+  const rewriteUnavailable = Boolean(chosenRewriteSlug && rewriteCatalog.isSuccess && !chosenRewriteSkill);
   const contextual = mode !== "compare" && (selectionSize > 0 && selection.version === versionId || Boolean(assistance || noteDraft || referenceDraft));
   const canAssist = mode !== "compare" && !busy && !conflict && panel.isSuccess && !tooManySkills && selection.version === versionId &&
     selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
+  const canRewrite = canAssist && !rewriteOverLimit && !rewriteLoading && !saveRewriteDefault.isPending;
   const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle ||
-    JSON.stringify(assistance.target.skills) !== JSON.stringify(assistSkills));
+    JSON.stringify(assistance.target.skills) !== JSON.stringify(assistance.target.mode === "rewrite" ? rewriteSkills : assistSkills));
 
   async function assistSelection(mode: TextAssistRequest["mode"]) {
-    if (!canAssist || assistRequest.current) return;
+    if (!(mode === "rewrite" ? canRewrite : canAssist) || assistRequest.current) return;
     const start = selectionStart;
     const end = selectionEnd;
-    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode, skills: assistSkills };
+    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode, skills: mode === "rewrite" ? rewriteSkills : assistSkills };
     const controller = new AbortController();
     assistRequest.current = controller;
     setAssistance({ target, status: "pending" });
@@ -492,13 +514,41 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     {mode !== "compare" ? <div className="text-editor-assist">
       <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
         <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")}>诊断选段</button>
-        <button type="button" className="app-button text-focus-action" disabled={!canAssist} onClick={() => void assistSelection("rewrite")}>生成改写草稿</button>
+        <button type="button" className="app-button text-focus-action" disabled={!canRewrite} onClick={() => void assistSelection("rewrite")}>生成改写草稿</button>
       </div>
       <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
         `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : tooManySkills ?
         `整稿和局部各支持 ${textAssistLimits.skills} 个 Skill，请减少关联项。` : panel.isError ?
         "暂时无法读取已挂接的 Skill，请刷新后重试。" : assistSkills.manuscript.length ?
         "在线处理会把整稿发给 Codex，先按整稿 Skill 提取要求，再处理选段。" : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
+      <details className="rewrite-skill-picker" onToggle={event => setRewritePickerOpen(event.currentTarget.open)}>
+        <summary>改写 Skill{defaultRewriteSkill ? ` · 默认：${defaultRewriteSkill.name}` : defaultRewriteSlug ? " · 已设默认" : ""}</summary>
+        <div className="skill-picker-fields">
+          <p className="skill-picker-hint">默认 Skill 只用于改写选段。整稿 Skill 和已挂接的参考保持不变。</p>
+          <label htmlFor={group+"-rewrite-skill"}>本次改写 Skill</label>
+          <div className="skill-picker-row">
+            <select id={group+"-rewrite-skill"} value={rewriteOverride ?? ":default"}
+              disabled={saveRewriteDefault.isPending || assistance?.status === "pending"}
+              onChange={event => { saveRewriteDefault.reset(); setRewriteOverride(event.target.value === ":default" ? null : event.target.value); }}>
+              <option value=":default">使用默认{defaultRewriteSkill ? ` · ${defaultRewriteSkill.name}` : " · 未选用可用 Skill"}</option>
+              <option value="">本次不追加</option>
+              {rewriteOverride && rewriteCatalog.isSuccess && !chosenRewriteSkill ? <option value={rewriteOverride}>此 Skill 已不可用</option> : null}
+              {rewriteChoices.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+            </select>
+            <button type="button" className="app-button" disabled={!preferences.isSuccess || rewriteOverride === null ||
+              Boolean(rewriteOverride && !chosenRewriteSkill) || (rewriteOverride || null) === defaultRewriteSlug ||
+              saveRewriteDefault.isPending || assistance?.status === "pending"}
+              onClick={() => saveRewriteDefault.mutate({ default_rewrite_skill: rewriteOverride || null }, { onSuccess: () => setRewriteOverride(null) })}>
+              {saveRewriteDefault.isPending ? "正在保存…" : rewriteOverride === "" ? "清除默认" : "设为默认"}
+            </button>
+          </div>
+          {rewriteCatalog.isError || preferences.isError ? <p role="alert">暂时无法读取改写设置。<button type="button" className="app-button"
+            onClick={() => { void preferences.refetch(); void rewriteCatalog.refetch(); }}>重试</button></p> : null}
+          {saveRewriteDefault.isError ? <p role="alert">{saveRewriteDefault.error.message}</p> : null}
+        </div>
+      </details>
+      {rewriteUnavailable ? <p className="text-editor-muted" role="status">所选改写 Skill 已不可用，本次会跳过它。</p> : null}
+      {rewriteOverLimit && !tooManySkills ? <p className="text-editor-muted" role="status">选段 Skill 已满，请选择「本次不追加」或减少关联项。</p> : null}
       <SkillPicker label="整稿 Skill" selected={skillSlugs} maximum={textAssistLimits.skills}
         description="先确立整稿要求，再按已挂接的段落或选段 Skill 细化。选择随当前标签页暂存。"
         onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { reviewText, reviewTextLocally } from "../server/src/text-assist";
 import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
-import { textAssistLimits, textAssistRequestSchema, textAssistSkillOrder, type TextAssistRequest } from "../shared/text-assist";
+import { textAssistLimits, textAssistRequestSchema, textAssistSkillOrder, withRewriteSkill, type TextAssistRequest } from "../shared/text-assist";
 import type { TextNote } from "../shared/text-review";
 import { appendCreativeNote, creativeContext, creativeContextSchema, localCreativeOptions } from "../shared/creative-suggestions";
 
@@ -101,4 +101,13 @@ test("创作建议随选段、设计段落和审片时刻变化，采纳时保�
   expect(appendCreativeNote("已有要求\n\n新建议", "新建议")).toBe("已有要求\n\n新建议");
   expect(creativeContextSchema.safeParse(creativeContext("design", "场景甲", "稿".repeat(2000))).success).toBe(true);
   expect(creativeContextSchema.safeParse({ kind: "design", title: "场景", context: "稿".repeat(2000) }).success).toBe(false);
+});
+
+test("the rewrite default adds only a scoped Skill and never duplicates manual or attached Skills", () => {
+  const explicit = { manuscript:["structure"], excerpt:["voice"] };
+  expect(withRewriteSkill(explicit, "hook")).toEqual({ manuscript:["structure"], excerpt:["hook","voice"] });
+  expect(withRewriteSkill(explicit, "structure")).toBe(explicit);
+  expect(withRewriteSkill(explicit, "voice")).toBe(explicit);
+  expect(withRewriteSkill(explicit, undefined)).toBe(explicit);
+  expect(withRewriteSkill({manuscript:[],excerpt:[]}, "hook")).toEqual({manuscript:[],excerpt:["hook"]});
 });

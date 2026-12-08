@@ -44,6 +44,12 @@ export function textAssistSkillOrder(script: string, version: number | null, ran
   return { manuscript: [...manuscript], excerpt: [...excerpt] };
 }
 
+export function withRewriteSkill(skills: ReturnType<typeof textAssistSkillOrder>, slug?: string) {
+  // This default is a selection-level reference; choosing it alone doesn't send the full manuscript.
+  if (!slug || skills.manuscript.includes(slug) || skills.excerpt.includes(slug)) return skills;
+  return { ...skills, excerpt: [slug, ...skills.excerpt] };
+}
+
 export const textAssistContentSchema = z.strictObject({
   findings: z.array(z.strictObject({ dimension: z.string(), quote: z.string(), suggestion: z.string() })),
   rewrite: z.string().nullable(),

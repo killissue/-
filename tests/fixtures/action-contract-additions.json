@@ -16,6 +16,9 @@
     "applyDesignSpace",
     "planRunSteps",
     "updateRunStep",
-    "listRuns"
+    "listRuns",
+    "getPreferences",
+    "updatePreferences",
+    "resetPreferences"
   ]
 }

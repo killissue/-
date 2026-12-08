@@ -82,3 +82,25 @@ test("invalid imported settings cannot partially replace project data", async ()
     app.raw.close();
   }
 });
+
+test("the default rewrite Skill persists without overriding other preferences; it can be cleared", async () => {
+  const directory = mkdtempSync(resolve(root, "work/default-rewrite-tests-"));
+  let app = await createApplication(root, directory, false);
+  const current = async () => (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null; density: string } };
+  try {
+    expect((await current()).preferences.default_rewrite_skill).toBeNull();
+    const capability = { version:"1", repo_url:"", license:"", attribution:"", interfaces:[], inputs:"", outputs:"",
+      checks:[], triggers:[], notes:"", description:"仅测试", status:"registered-manual" };
+    await app.call("upsertCapability", { ...capability, slug:"rewrite-a", name:"改写样例", kind:"skill" });
+    await app.call("upsertCapability", { ...capability, slug:"not-a-skill", name:"工具样例", kind:"tool" });
+    await expect(app.call("updatePreferences", { patch:{ default_rewrite_skill:"not-a-skill" } })).rejects.toThrow("已登记的 Skill");
+    await expect(app.call("updatePreferences", { patch:{ default_rewrite_skill:"unknown" } })).rejects.toThrow("已登记的 Skill");
+    await app.call("updatePreferences", { patch:{ default_rewrite_skill:"rewrite-a" } });
+    await app.call("updatePreferences", { patch:{ density:"compact" } });
+    app.reader.raw.close(); app.raw.close();
+    app = await createApplication(root, directory, false);
+    expect((await current()).preferences).toMatchObject({ default_rewrite_skill:"rewrite-a", density:"compact" });
+    await app.call("updatePreferences", { patch:{ default_rewrite_skill:null } });
+    expect((await current()).preferences).toMatchObject({ default_rewrite_skill:null, density:"compact" });
+  } finally { app.reader.raw.close(); app.raw.close(); }
+});
