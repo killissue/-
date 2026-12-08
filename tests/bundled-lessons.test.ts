@@ -21,7 +21,6 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   const draftMarker = resolve(data, "lesson-pack-draft-rewrite-tide-engine.json");
   const ballMarker = resolve(data, "lesson-pack-ball-contact-visual-20261207.json");
   const tensionMarker = resolve(data, "lesson-pack-visual-tension-20261207.json");
-  const richnessMarker = resolve(data, "lesson-pack-visual-richness-20261208.json");
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
@@ -31,8 +30,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(10);
-    expect(existsSync(richnessMarker)).toBe(true);
+    expect(lessons).toHaveLength(8);
     expect(existsSync(tensionMarker)).toBe(true);
     expect(existsSync(ballMarker)).toBe(true);
     expect(existsSync(marker)).toBe(true);
@@ -72,7 +70,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
 
     expect(pack.lessons.some((item: { id: number }) => item.id === tension.id)).toBe(false);
 
-    const newsKeys = [["首眼叙事", "first-look-tells-the-story"], ["整段配音", "one-meaning-one-voice-take"]];
+    const newsKeys = [["整段配音", "one-meaning-one-voice-take"]];
     for (const [query, key] of newsKeys) {
       const entry = lessons.find(x => x.source_project.endsWith("news-story-voice-20261207/" + key));
       expect(entry?.status).toBe("candidate");
@@ -81,11 +79,11 @@ test("bundled experience appends to an existing workbench, is searchable, and do
       expect(pack.lessons.some((x: { id: number }) => x.id === entry?.id)).toBe(false);
     }
 
-    const richness = lessons.find(x => x.source_project.endsWith("visual-richness-20261208/picture-carries-new-information"))!;
-    expect(richness.status).toBe("candidate");
-    const richnessHits = (await app.call("searchLessons", { query: "画面丰富度", status: "candidate" })).data as { lessons: Lesson[] };
-    expect(richnessHits.lessons.some(x => x.id === richness.id)).toBe(true);
-    expect(pack.lessons.some((x: { id: number }) => x.id === richness.id)).toBe(false);
+    for (const query of ["首眼叙事", "画面丰富度", "配色"]) {
+      const hits = (await app.call("searchLessons", { query })).data as { lessons: Lesson[] };
+      expect(hits.lessons.some(x => x.id === color.id)).toBe(true);
+    }
+    expect(lessons.some(x => /first-look-tells-the-story|picture-carries-new-information/.test(x.source_project))).toBe(false);
 
     // Simulate retry after the rows were persisted but the completion marker was not.
     close(app);
@@ -94,7 +92,6 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     rmSync(draftMarker);
     rmSync(ballMarker);
     rmSync(tensionMarker);
-    rmSync(richnessMarker);
     rmSync(resolve(data, "lesson-pack-news-story-voice-20261207.json"));
     app = await createApplication(root, data);
     expect(await list(app)).toHaveLength(lessons.length);
@@ -138,6 +135,38 @@ test("lesson-pack revisions update only unedited prior content, without insertin
     expect(existsSync(resolve(dir, `lesson-pack-${packId}-r3.json`))).toBe(true);
     await installBundledLessons(fixture, dir, app.call);
     expect(await list(app)).toEqual(lessons);
+  } finally {
+    close(app);
+    await removeTestDirectory(fixture);
+  }
+});
+
+test("merged lessons retire stock duplicates only after the unchanged destination is available", async () => {
+  const fixture = mkdtempSync(resolve(root, "work/lesson-merge-"));
+  const dir = resolve(fixture, "data");
+  const packId = "color-separation-20261201";
+  const target = resolve(fixture, "runtime", "lesson-packs", packId);
+  mkdirSync(target, { recursive: true });
+  const old = { rule: "原规则", why: "原说明", check_text: "原检查", triggers: ["配色"], status: "verified" };
+  const digest = createHash("sha256").update(JSON.stringify([old.rule, old.why, old.check_text, old.status, old.triggers])).digest("hex");
+  const stock = "旧重复规则";
+  const edited = "旧规则本机已改";
+  const source = `多支成片 · 配色可辨识 · ${packId}/value-first-color`;
+  writeFileSync(resolve(target, "lessons.json"), JSON.stringify({ id: packId, entries: [{
+    ...old, rule: "画面主次", key: "value-first-color", previous_version_sha256: digest,
+    supersedes: [stock, edited].map(source_project => ({ source_project, versions: [digest] })),
+  }] }));
+  const app = await createApplication(root, dir, false);
+  try {
+    const id = ((await app.call("upsertLesson", { ...old, source_project: source })).data as { id: number }).id;
+    await app.call("upsertLesson", { ...old, source_project: stock });
+    await app.call("upsertLesson", { ...old, source_project: edited, check_text: "本机检查" });
+    writeFileSync(resolve(dir, `lesson-pack-${packId}.json`), "{}");
+    await installBundledLessons(fixture, dir, app.call);
+    const after = await list(app);
+    expect(after.find(x => x.id === id)?.rule).toBe("画面主次");
+    expect(after.some(x => x.source_project === stock)).toBe(false);
+    expect(after.find(x => x.source_project === edited)?.check_text).toBe("本机检查");
   } finally {
     close(app);
     await removeTestDirectory(fixture);

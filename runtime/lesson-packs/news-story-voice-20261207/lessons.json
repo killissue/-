@@ -2,19 +2,6 @@
   "id": "news-story-voice-20261207",
   "entries": [
     {
-      "key": "first-look-tells-the-story",
-      "status": "candidate",
-      "rule": "先定观众第一眼该懂什么，再安排主体；返工只锁必要的视觉关系，不照搬整张图。",
-      "why": "医保钱包挡住卡片能说明「卡在钱包里」；跑道透视只能说明地点，不能替代新闻重点。",
-      "check_text": "手机宽静音看：第一眼能否找到主体，并说出画面在说明什么？",
-      "triggers": [
-        "首眼叙事",
-        "画面主次",
-        "新闻播报"
-      ],
-      "previous_version_sha256": "af23b22efe69062d2c107e5771367e79fb65992dc4b519f81206dfa51a07ae63"
-    },
-    {
       "key": "one-meaning-one-voice-take",
       "status": "candidate",
       "rule": "每条新闻先改成口语，再整段配音。按语义和重音停顿；字幕跟语音，不为切字幕而切音频。",
