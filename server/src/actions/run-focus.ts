@@ -19,7 +19,7 @@ const id = z.number().int().positive();
 const shorten = (value: unknown, limit: number) => typeof value === "string" ? value.slice(0, limit) : "";
 export const runFocusActions = {
   getRunFocus: defineAction({
-    description: "低上下文接手：只读一个冻结场景或一条指定批注。带其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；不注入素材、全片任务包、历史或关键词经验。",
+    description: "低上下文接手：只读一个冻结场景或一条指定批注。带简短的冻结项目方向及该镜头意图，以及其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；不注入素材、全片任务包、历史或关键词经验。",
     request: z.object({ run_id: id, scene_id: z.string().min(1).max(160).optional(), annotation_id: id.optional(),
       discussion_before: id.optional(), discussion_full: z.boolean().optional(),
       skill_slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/).optional() })
@@ -27,6 +27,7 @@ export const runFocusActions = {
     response: z.object({
       run_id: id, project_id: id, status: z.string(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
+      project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
         intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
@@ -54,6 +55,9 @@ export const runFocusActions = {
       const note = row ? annotationOut(row) : null;
       const pack = asRecord(JSON.parse(run.taskPackJson));
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
+      const project = asRecord(pack?.project);
+      const goal = typeof project?.goal === "string" ? project.goal.trim() : "";
+      const filmType = shorten(project?.film_type, 80);
       const fps = typeof pack?.fps === "number" ? pack.fps : 30;
       let first = 0;
       const scenes = (Array.isArray(pack?.scenes) ? pack.scenes : []).flatMap(value => {
@@ -121,6 +125,8 @@ export const runFocusActions = {
       ];
       return { run_id: run.id, project_id: run.projectId, status: run.status,
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
+          ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,
           fps, intent: shorten(selected.plan.why, 240), constraints: constraints.slice(0, 6).map(value => shorten(value, 120)),
           omitted_constraints: Math.max(0, constraints.length - 6), truncated: shorten(selected.plan.why, 241).length > 240 || constraints.some(x => x.length > 120) } : null,

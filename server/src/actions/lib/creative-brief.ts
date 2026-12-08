@@ -115,6 +115,6 @@ export function buildCreativeBrief(input: {
       current_scenes: input.scenes.map(scene => ({ slug: scene.slug, title: scene.title, seconds: seconds(scene.durFrames) })),
     },
     styles, avoid, checklist,
-    note: `创作简报（${filmTypeLabels[type.id]}）：开工前先读。structure 是推荐的段落结构，可按项目调整；styles 优先用设计系统栈冻结的风格；avoid 和 checklist 里的底线不能省略，惯性标准有理由可以保留，但要在执行单里写明。`,
+    note: `创作简报（${filmTypeLabels[type.id]}）：开工前先读。建单前由 AI 自补可试看的观众目标，写入已有场景意图，用户明确要求优先；structure 是推荐的段落结构，可按项目调整；styles 优先用设计系统栈冻结的风格；avoid 和 checklist 里的底线不能省略，惯性标准有理由可以保留，但要在执行单里写明。`,
   };
 }

@@ -6,7 +6,7 @@ import { FILM_TYPES } from "../shared/film-types";
 
 type App = Awaited<ReturnType<typeof createApplication>>;
 type Brief = {
-  film_type: string; effects: string;
+  film_type: string; effects: string; note: string;
   structure: { beats: { key: string; target_seconds: number | null }[]; current_scenes: { slug: string; seconds: number | null }[] };
   styles: { id: string; source: string }[]; avoid: { item: string; source: string }[]; checklist: { item: string; source: string }[];
 };
@@ -57,4 +57,41 @@ test("the creative brief combines type, structure, styles, things to avoid and a
   const fromPack = (await pack()).brief as Brief;
   expect(fromPack.structure.beats).toEqual(data.structure.beats);
   expect(fromPack.checklist).toEqual(data.checklist);
+  expect(data.note).toContain("由 AI 自补可试看的观众目标");
+  expect(fromPack.note).toBe(data.note);
+});
+
+test("single-shot handoff keeps frozen project direction alongside a concrete, existing scene intent", async () => {
+  const call = async (action: string, args: unknown) => (await app.call(action, args)).data;
+  const blank = { style: "", camera: "", motion: "", material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] };
+  const name = "同一个水泵";
+  const goal = "不看字幕也能辨认水从哪里进、从哪里出";
+  const { id: project_id } = await call("createProject", { name, goal, script: "不应进入精简交接的全文" }) as { id: number };
+  await call("setProjectFilmType", { project_id, film_type: "explainer" });
+  const shot = { ...blank, project_id, slug: "pump", title: "水泵", dur_frames: 60 };
+  const { id } = await call("upsertScene", { ...shot, intent: "顺着流线找到出口" }) as { id: number };
+  await call("upsertScene", { ...shot, slug: "ending", intent: "不应进入精简交接的其他场景" });
+  const openRun = async (id: number) => (await call("createRun", { project_id: id }) as { id: number }).id;
+  const focus = (run_id: number) => call("getRunFocus", { run_id, scene_id: "pump" });
+  const explainer = await openRun(project_id);
+
+  const showcase = "用户要求观众辨认外壳和接口布局";
+  await call("updateProject", { id: project_id, name, goal: showcase });
+  await call("setProjectFilmType", { project_id, film_type: "brand" });
+  await call("upsertScene", { ...shot, id, intent: "从侧面辨认接口与外壳" });
+  const product = await openRun(project_id);
+  const old = await focus(explainer);
+  expect(old).toMatchObject({ project_direction: { goal, film_type: "explainer", truncated: false },
+    scene: { intent: "顺着流线找到出口" } });
+  expect(JSON.stringify(old)).not.toContain("不应进入精简交接");
+  expect(await focus(product)).toMatchObject({ project_direction: { goal: showcase, film_type: "brand", truncated: false },
+    scene: { intent: "从侧面辨认接口与外壳" } });
+
+  const { id: uncategorized } = await call("createProject", { name: "没有指定方向", goal: "", script: "" }) as { id: number };
+  await call("upsertScene", { ...shot, project_id: uncategorized, intent: "建立场景" });
+  expect(await focus(await openRun(uncategorized))).not.toHaveProperty("project_direction");
+  await call("updateProject", { id: uncategorized, name, goal: "观察".repeat(200) });
+  expect(await focus(await openRun(uncategorized))).toMatchObject({
+    project_direction: { goal: "观察".repeat(120), truncated: true },
+  });
 });

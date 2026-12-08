@@ -17,6 +17,8 @@
 
 ## 开工前读任务包
 
+- 用户定创作方向，AI 在建单前自补一句可试看的观众目标，并落实到相关场景的「意图」。不新增必填项，不覆盖用户明确要求。见[观众目标](docs/context-handoff.md#观众目标由-ai-补充)。
+
 - 有 `performance_handoff` 时，用 `context --scene` 读冻结表演意图，先做关键短样；返工只定位改动的镜头，出场关系变化再核对下一镜。见[角色表演交接](docs/context-handoff.md#角色表演交接按场景启用)。
 - 有 `brief` 先读：`structure` 可按项目调整，`avoid` 默认不用，`checklist` 交付前逐项核对，其中底线不能省略。
 - 有 `designStack` 以它为准，只用 `selected_units` 冻结的版本；互斥停用不要擅自改回；正被复核的单元先看案件。接手旧执行单可用 `checkRunDesignStack`。
