@@ -13,6 +13,12 @@
 
 SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可以直接排进分镜。连续步态、表情和控制面板可以从源码包研究，按项目需要复用。
 
+## 直接调用对白与跑步
+
+- [对白肢体预览（无声）](/guides/design-assets/public-sign-figure/motion/dialogue-preview.html)：四句对白、八种站姿表演，从说话对象、意图和重音选动作。新版保持内侧肘自然前屈，并连续绘制肘部轮廓。
+- [侧跑预览](/guides/design-assets/public-sign-figure/motion/running-preview.html)：使用抬高骨盆、减小支撑屈膝后的版本，保持支撑脚点并保留腾空。
+- [调用说明](/guides/design-assets/public-sign-figure/motion/README.md) 与 [统一源码入口](/guides/design-assets/public-sign-figure/motion/index.mjs)：用 `dialoguePose` 或 `runPose` 取帧。不新增角色或 Skill，不自动把走位和对白混合。
+
 ## 角色使用
 
 - 使用同一图形定义保持头径、颈段、躯干和四肢比例。在镜头之间保留形态辨识度。

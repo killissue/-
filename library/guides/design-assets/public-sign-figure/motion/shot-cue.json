@@ -1,0 +1,12 @@
+{
+  "performance_id":"think",
+  "spoken_line":"等一下。",
+  "meaning":"我在想，给我一点时间",
+  "recipient":"面前的同伴",
+  "anchor_word":"等",
+  "anchor_sec":1.18,
+  "intensity":0.8,
+  "tempo":1,
+  "mirror":false,
+  "return_neutral":false
+}
