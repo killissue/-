@@ -2,19 +2,37 @@
   "slug": "humanoid-rig-local",
   "name": "本地人形骨骼｜VRM 蒙皮与接触",
   "kind": "graphics-library",
-  "version": "0.2.0",
-  "description": "内置导演台方块人，本机读取 VRM 1.0 蒙皮，按躯干局部方向约束肘部，固定脚踝锚点，检查手腕与道具接触并导出姿态序列。",
+  "version": "0.3.0",
+  "description": "内置方块人，固定脚锚、约束肘部，按桌面→手→桌面的支撑关系求解和检查道具取放。",
   "repo_url": "https://github.com/pixiv/three-vrm",
   "license": "three-vrm: MIT；内置方块人: VRM Public License 1.0",
   "attribution": "方块人、动作与验收：导演台；VRM 加载器 © pixiv Inc.",
   "interfaces": [
-    { "face": "cli", "note": "运行 node scripts/humanoid-rig.mjs --help；preview 本机预览，inspect 骨架清单，verify 接触检查，bake 输出骨骼帧。" },
-    { "face": "file", "note": "动作配方及来源见 integrations/humanoid-rig/README.md。" }
+    {
+      "face": "cli",
+      "note": "运行 node scripts/humanoid-rig.mjs --help；preview 本机预览，inspect 骨架清单，verify 接触检查，bake 输出骨骼帧。"
+    },
+    {
+      "face": "file",
+      "note": "动作配方及来源见 integrations/humanoid-rig/README.md。"
+    }
   ],
   "inputs": "本地 VRM 1.0 模型（单文件内嵌资源）；左手站姿取放配方。",
-  "outputs": "本机 A/B 预览、接触检查 JSON、24 fps 本地姿态 JSON。",
-  "checks": ["肘部朝下、不过度外展、不跳变", "检查实际蒙皮骨架的脚踝、手腕位置", "失败不烘焙；不联网；不覆盖已有文件"],
-  "triggers": ["角色骨骼", "3D人物", "VRM", "肘部外翻", "脚锁", "取放动作"],
+  "outputs": "本机 A/B 预览、空间关系检查 JSON、带支撑事件的 24 fps 姿态 JSON。",
+  "checks": [
+    "肘部朝下、不过度外展、不跳变",
+    "检查实际蒙皮骨架的脚踝、手腕位置",
+    "杯子跟随手腕姿态，支撑切换不跳变",
+    "失败不烘焙；不联网；不覆盖已有文件"
+  ],
+  "triggers": [
+    "角色骨骼",
+    "3D人物",
+    "VRM",
+    "肘部外翻",
+    "脚锁",
+    "取放动作"
+  ],
   "status": "registered-manual",
   "notes": "独立 Three.js 路径。首版验证站姿左手取放，非 Skill、非 67js 原生导入、非物理抓握或走跑系统。"
 }

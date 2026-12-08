@@ -49,8 +49,10 @@ function inspectModel(bytes) {
 async function getAction(){
  const a=JSON.parse(await bounded(file(opts.get('--action'),'action.json'),65536));
  const vec=k=>Array.isArray(a?.[k])&&a[k].length===3&&a[k].every(x=>Number.isFinite(x)&&Math.abs(x)<10);
- if(a?.format!=='director.humanoid.pickup-v1'||!['bend','take','put','lift','gripOffset'].every(vec)||Math.hypot(...a.bend)<.05)throw new Error('取放配方无效：检查格式和三维向量');
+ const spatial=a?.format==='director.humanoid.pickup-v2';
+ if((!spatial&&a?.format!=='director.humanoid.pickup-v1')||!['bend','take','put','lift','gripOffset'].every(vec)||Math.hypot(...a.bend)<.05)throw new Error('取放配方无效：检查格式和三维向量');
  if(Math.abs(a.put[1]-a.take[1])>1e-6||a.take[1]<.14||a.lift[1]<a.take[1])throw new Error('第一版仅支持同一桌面取放，抬杯高度不得低于桌面');
+ if(spatial&&(!Number.isFinite(a.liftYawDeg)||Math.abs(a.liftYawDeg)>30))throw new Error('liftYawDeg 须为 −30 到 30 度的有限数值');
  return a;
 }
 async function serve(model,action){
@@ -102,12 +104,17 @@ async function checkBrowser(url,meta){
   if(tuned.rawFootDrift>.002||tuned.maxFoot>.002)issues.push('脚踝偏离脚锚超过 2 mm');
   if(tuned.maxGrip>.002||tuned.rawWrist>.002||tuned.wristError>.002)issues.push('手腕或杯子错位超过 2 mm');
   if(tuned.jump>.018)issues.push('相邻 10 ms 肘部跳变超过 18 mm');
+  if(tuned.carried!==undefined){
+   if(!tuned.carried||!tuned.supported||tuned.carried+tuned.supported!==tuned.samples)issues.push('杯子支撑关系不完整');
+   if(Math.max(tuned.maxSurfaceGap,tuned.maxPenetration,tuned.maxGuideError,tuned.maxSwitchPosition)>.002)issues.push('杯子未落在桌面、穿过桌面、未到达引导点或切换支撑时跳变超过 2 mm');
+   if(Math.max(tuned.maxGripAngle,tuned.maxSwitchAngle)>.01)issues.push('握持或切换支撑时旋转不连续');
+  }
   if(unexpected.length)issues.push('发现非本机请求');
   const report={ok:!issues.length,model:meta.name,modelSha256:meta.sha256,baseline,tuned,issues,externalRequests:unexpected.length};
   if(!report.ok){console.log(JSON.stringify(report,null,2));process.exitCode=1;return;}
   if(mode==='bake'){
    const clip=await page.evaluate(()=>window.bake());
-   if(clip.frames.length!==121||clip.frames.some(f=>![...f.hips,...f.cup,...Object.values(f.bones).flat()].every(Number.isFinite)))throw Error('姿态输出不完整');
+   if(clip.frames.length!==121||clip.frames.some(f=>![...f.hips,...f.cup,...(f.cupRotation??[]),...Object.values(f.bones).flat()].every(Number.isFinite)))throw Error('姿态输出不完整');
    await writeFile(resolve(opts.get('--out')),JSON.stringify({...clip,modelSha256:meta.sha256},null,2)+'\n',{flag:'wx'});
    report.framesWritten=clip.frames.length;
   }

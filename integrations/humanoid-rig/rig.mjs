@@ -41,3 +41,19 @@ export function bindHumanoid(vrm) {
     pose:()=>Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,b.quaternion.toArray()])),
   };
 }
+
+/** A rigid child pose relative to a parent. Inputs are world poses at the contact moment. */
+export function bindAttachment(parentPosition, parentRotation, childPosition, childRotation) {
+  const inverse = parentRotation.clone().invert();
+  return { position:childPosition.clone().sub(parentPosition).applyQuaternion(inverse),
+    rotation:inverse.multiply(childRotation) };
+}
+/** Solve the parent translation for a desired child point and a chosen parent rotation. */
+export function attachmentTarget(childPosition, parentRotation, binding) {
+  return childPosition.clone().sub(binding.position.clone().applyQuaternion(parentRotation));
+}
+/** Read the child's world pose from the solved parent, rather than from the IK target. */
+export function resolveAttachment(parent, binding) {
+  return { position:parent.localToWorld(binding.position.clone()),
+    rotation:parent.getWorldQuaternion(Q()).multiply(binding.rotation) };
+}

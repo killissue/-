@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {VRMLoaderPlugin} from './vendor/three-vrm.module.min.js';
-import {bindHumanoid, solveTwoBone as solve, setWorldRotation as setWorld, world as w, V} from './rig.mjs';
+import {bindHumanoid, solveTwoBone as solve, setWorldRotation as setWorld, world as w, V, bindAttachment, attachmentTarget, resolveAttachment} from './rig.mjs';
 const response=await fetch('/action.json');
 if(!response.ok)throw new Error('无法读取动作配方');
 const action=await response.json();
@@ -19,9 +19,16 @@ const top=action.take[1];
 const [take,put,lift]=[action.take,action.put,action.lift].map(x=>V(...x));
 const o=V(...action.gripOffset);
 const toHand=p=>p.clone().sub(o);
+const spatial=action.format==='director.humanoid.pickup-v2';
+const wrist=rot(Y,-1.39).multiply(rot(X,-1.52)), neutral=rot(Z,-1.40).multiply(rot(Y,-.32));
+const gripBinding=bindAttachment(V(),wrist,o,Q());
+const graspTime=1.32, releaseTime=3.55;
 const home=V(.178,.872,.04);
 const H=[[0,home],[.46,home],[.86,V(.192,1.061,.22)],[1.32,toHand(take)],[1.58,toHand(take)],[2.38,toHand(lift)],[3.32,toHand(put)],[3.55,toHand(put)],[4.06,V(.20,1.05,.14)],[4.65,home],[5,home]];
-const C=[[0,take],[1.32,take],[1.58,take],[2.38,lift],[3.32,put],[5,put]];
+// The guide is an IK intention. During the carry it never positions the actual prop.
+const C=[[0,take],[graspTime,take],[1.58,take],[2.38,lift],[3.32,put],[5,put]];
+const turn=spatial?action.liftYawDeg*Math.PI/180:0;
+const A=[[0,V()],[1.58,V()],[2.38,V(turn)],[3.32,V()],[5,V()]];
 const herm=x=>x*x*(3-2*x);
 const interp=(keys,t)=>{
 const [s,a]=keys[0];if(t<=s)return a.clone();
@@ -59,7 +66,10 @@ const digits=['Index','Middle','Ring','Little'];
 const hold=t=>interp([[0,V(0)],[.75,V(.18)],[1.32,V(1)],[3.55,V(1)],[3.96,V(0)]],t).x;
 function pose(k,t){
  const {refs:r}=k;
- const hand=interp(H,t), cup=interp(C,t);
+ const guide=interp(C,t);
+ const attached=spatial&&t>=graspTime&&t<releaseTime;
+ const wristTarget=rot(Y,interp(A,t).x).multiply(wrist);
+ const hand=attached?attachmentTarget(guide,wristTarget,gripBinding):interp(H,t);
  const lean=interp([[0,V(0)],[.38,V(0)],[1.32,V(1)],[1.58,V(1)],[2.38,V(.48)],[3.32,V(.66)],[3.55,V(.66)],[4.65,V(0)]],t).x;
  r.hips.position.copy(k.restHip).add(V(.011*lean,-.025-.020*lean,.020*lean));
  r.spine.quaternion.copy(rot(X,.100*lean));r.chest?.quaternion.copy(rot(Y,-.15*lean));
@@ -74,15 +84,21 @@ function pose(k,t){
  const localPole=k.old?V(1,.45,-.14):V(...action.bend);
  localPole.applyQuaternion(k.rig.bendBasis.getWorldQuaternion(Q()));
  solve(r.leftUpperArm,r.leftLowerArm,r.leftHand,hand,localPole);
- const grip=hold(t);const wrist=rot(Y,-1.39).multiply(rot(X,-1.52));const neutral=rot(Z,-1.40).multiply(rot(Y,-.32));
- setWorld(r.leftHand,neutral.slerp(wrist,Math.min(1,grip+.40)));
+ const grip=hold(t);
+ setWorld(r.leftHand,neutral.clone().slerp(wristTarget,Math.min(1,grip+.40)));
  for(const [i,d] of digits.entries())for(const [j,e] of ['Proximal','Intermediate','Distal'].entries()){
   const n=k.vrm.humanoid.getNormalizedBoneNode('left'+d+e);n?.quaternion.copy(rot(Z,-(.18+grip*[.74,.92,.61][j]+.045*i)));
  }
- k.cup.position.copy(cup);
  k.vrm.update(0);k.s.updateMatrixWorld(true);
+ k.cup.quaternion.identity();
+ if(attached){
+  const resolved=resolveAttachment(r.leftHand,gripBinding);
+  k.cup.position.copy(resolved.position);
+  k.cup.quaternion.copy(resolved.rotation);
+ }else k.cup.position.copy(guide);
+ k.cup.updateMatrixWorld(true);
  k.beacon.position.copy(w(r.leftLowerArm));
- return {hand:w(r.leftHand),elbow:w(r.leftLowerArm),shoulder:w(r.leftUpperArm),feet:[w(r.leftFoot),w(r.rightFoot)],cup};
+ return {hand:w(r.leftHand),elbow:w(r.leftLowerArm),shoulder:w(r.leftUpperArm),feet:[w(r.leftFoot),w(r.rightFoot)],cup:w(k.cup),guide,attached,cupRotation:k.cup.getWorldQuaternion(Q())};
 }
 const cam=new T.PerspectiveCamera(32,478/384,.03,40);
 function setCam(side){cam.position.copy(side?V(2.45,1.54,2.02):V(.06,1.20,2.95));cam.lookAt(.08,.79,.09);cam.updateMatrixWorld(true);}
@@ -93,31 +109,57 @@ window.frame=(total)=>{
   pose(k,t); renderer.setScissor(i?482:0,0,478,384);renderer.setViewport(i?482:0,0,478,384);renderer.clear();renderer.render(k.s,cam);
  }
  const note=t<.8?'准备':t<1.58?'探手 · 握杯':t<2.65?'抬杯':t<3.56?'放杯':t<4.7?'松手 · 收臂':'动作结束';
- document.querySelector('#shot').innerText=(side?'斜侧面':'正面')+'  /  '+note+'  ·  圆点标记肘部';
+ document.querySelector('#shot').innerText=(side?'斜侧面':'正面')+'  /  '+note+(spatial?'  ·  杯子由'+(t>=graspTime&&t<releaseTime?'左手握持':'桌面支撑'):'')+'  ·  圆点标记肘部';
  document.querySelector('#progress').style.width=(t/5*100)+'%';
 };
 window.verify=()=>stages.map(k=>{
  let maxFoot=0,maxGrip=0,wristError=0,below=0,jump=0,prev=null,rawWrist=0,rawFootDrift=0,lateral=0;
+ let supported=0,carried=0,maxSurfaceGap=0,maxPenetration=0,maxGuideError=0,maxGripAngle=0;
+ let maxSwitchPosition=0,maxSwitchAngle=0;
  for(let i=0;i<=500;i++){
-  const t=i/100,{hand,feet,cup,elbow,shoulder}=pose(k,t);
-  wristError=Math.max(wristError,hand.distanceTo(interp(H,t)));
+  const t=i/100,{hand,feet,cup,elbow,shoulder,guide,attached,cupRotation}=pose(k,t);
+  const desiredWrist=rot(Y,interp(A,t).x).multiply(wrist);
+  const target=attached?attachmentTarget(guide,desiredWrist,gripBinding):interp(H,t);
+  wristError=Math.max(wristError,hand.distanceTo(target));
+  if(spatial){
+   maxGuideError=Math.max(maxGuideError,cup.distanceTo(guide));
+   maxPenetration=Math.max(maxPenetration,top-cup.y);
+   if(attached){
+    carried++;
+    const expectedCupRotation=k.refs.leftHand.getWorldQuaternion(Q()).multiply(gripBinding.rotation);
+    maxGripAngle=Math.max(maxGripAngle,cupRotation.angleTo(expectedCupRotation));
+    maxGrip=Math.max(maxGrip,cup.distanceTo(k.refs.leftHand.localToWorld(gripBinding.position.clone())));
+   }else{supported++;maxSurfaceGap=Math.max(maxSurfaceGap,Math.abs(cup.y-top));}
+  }
   rawWrist=Math.max(rawWrist,w(k.raw("leftHand")).distanceTo(hand));
   rawFootDrift=Math.max(rawFootDrift,...["leftFoot","rightFoot"].map((n,i)=>w(k.raw(n)).distanceTo(k.rawFoot[i])));
   lateral=Math.max(lateral,elbow.x-shoulder.x);
   maxFoot=Math.max(maxFoot,...feet.map((v,i)=>v.distanceTo(k.foot[i])));
-  if(t>=1.32&&t<=3.55)maxGrip=Math.max(maxGrip,hand.clone().add(o).distanceTo(cup));
+  if(!spatial&&t>=1.32&&t<=3.55)maxGrip=Math.max(maxGrip,hand.clone().add(o).distanceTo(cup));
   if(elbow.y<shoulder.y)below++;
   if(prev)jump=Math.max(jump,prev.distanceTo(elbow));prev=elbow;
  }
- return {samples:501,maxFoot,maxGrip,wristError,below,jump,rawWrist,rawFootDrift,lateral,armLength:k.refs.leftLowerArm.position.length()+k.refs.leftHand.position.length()};
+ if(spatial)for(const time of [graspTime,releaseTime]){
+  const before=pose(k,time-0.000001),after=pose(k,time);
+  maxSwitchPosition=Math.max(maxSwitchPosition,before.cup.distanceTo(after.cup));
+  maxSwitchAngle=Math.max(maxSwitchAngle,before.cupRotation.angleTo(after.cupRotation));
+ }
+ return {samples:501,maxFoot,maxGrip,wristError,below,jump,rawWrist,rawFootDrift,lateral,
+  ...(spatial?{supported,carried,maxSurfaceGap,maxPenetration,maxGuideError,maxGripAngle,maxSwitchPosition,maxSwitchAngle}:{}),
+  armLength:k.refs.leftLowerArm.position.length()+k.refs.leftHand.position.length()};
 });
 window.bake=()=>{
  const k=stages[1];
  const frames=Array.from({length:121},(_,i)=>{
-   const time=i/24,{cup}=pose(k,time);
-   return {time,hips:k.refs.hips.position.toArray(),bones:k.rig.pose(),cup:cup.toArray()};
+   const time=i/24,{cup,cupRotation,attached}=pose(k,time);
+   return {time,hips:k.refs.hips.position.toArray(),bones:k.rig.pose(),cup:cup.toArray(),
+    ...(spatial?{cupRotation:cupRotation.toArray(),cupParent:attached?'leftHand':'table'}:{})};
  });
- return {format:'director.humanoid.local-pose-v1',fps:24,duration:5,space:'normalized local quaternions XYZW; hips local, cup world',frames};
+ return {format:spatial?'director.humanoid.local-pose-v2':'director.humanoid.local-pose-v1',fps:24,duration:5,
+  space:'normalized local quaternions XYZW; hips local, cup world'+(spatial?', cupRotation world XYZW':''),
+  ...(spatial?{relationEvents:[{time:graspTime,cupParent:'leftHand'},{time:releaseTime,cupParent:'table'}],
+   grip:{bone:'leftHand',cupLocalPosition:gripBinding.position.toArray(),cupLocalRotation:gripBinding.rotation.toArray()},
+   table:{surfaceY:top},footAnchors:stages[1].foot.map(x=>x.toArray())}:{}),frames};
 };
 window.frame(0);
 const slider=document.querySelector('#seek');
