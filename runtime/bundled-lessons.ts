@@ -23,12 +23,13 @@ type LessonCall = (name: string, args: unknown) => Promise<{ data: unknown }>;
 // 随版本导入的经验包注册表：id 与 runtime/lesson-packs/<id> 目录同名；
 // sourceLabel 与条目 key 组成 source_project（<label> · <packId>/<key>），是去重与来源定位的唯一身份。
 const packs: readonly { id: string; sourceLabel: string; revision?: number }[] = [
-  { id: "paper-archive-20261201", sourceLabel: "今日三条 / 一份数字，两张日期", revision: 2 },
-  { id: "color-separation-20261201", sourceLabel: "多支成片 · 配色可辨识" },
-  { id: "draft-rewrite-tide-engine", sourceLabel: "潮汐引擎 · 文案初稿改写" },
-  { id: "ball-contact-visual-20261207", sourceLabel: "小球运动-01 · 画面可读性与触地" },
-  { id: "visual-tension-20261207", sourceLabel: "今日简报 · 画面张力" },
-  { id: "news-story-voice-20261207", sourceLabel: "今日新闻 · 首眼叙事与整段配音" },
+  { id: "paper-archive-20261201", sourceLabel: "今日三条 / 一份数字，两张日期", revision: 3 },
+  { id: "color-separation-20261201", sourceLabel: "多支成片 · 配色可辨识", revision: 2 },
+  { id: "draft-rewrite-tide-engine", sourceLabel: "潮汐引擎 · 文案初稿改写", revision: 2 },
+  { id: "ball-contact-visual-20261207", sourceLabel: "小球运动-01 · 画面可读性与触地", revision: 2 },
+  { id: "visual-tension-20261207", sourceLabel: "今日简报 · 画面张力", revision: 2 },
+  { id: "news-story-voice-20261207", sourceLabel: "今日新闻 · 首眼叙事与整段配音", revision: 2 },
+  { id: "visual-richness-20261208", sourceLabel: "今日新闻 · 画面丰富度检测" },
 ] as const;
 
 export async function installBundledLessons(root: string, directory: string, call: LessonCall) {

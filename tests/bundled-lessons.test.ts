@@ -21,16 +21,18 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   const draftMarker = resolve(data, "lesson-pack-draft-rewrite-tide-engine.json");
   const ballMarker = resolve(data, "lesson-pack-ball-contact-visual-20261207.json");
   const tensionMarker = resolve(data, "lesson-pack-visual-tension-20261207.json");
+  const richnessMarker = resolve(data, "lesson-pack-visual-richness-20261208.json");
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
-    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹、空间透视、首眼叙事、整段配音", script: "" })).data as { id: number };
+    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹、空间透视、首眼叙事、整段配音、画面丰富度", script: "" })).data as { id: number };
     expect(await list(app)).toHaveLength(1);
     close(app);
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(9);
+    expect(lessons).toHaveLength(10);
+    expect(existsSync(richnessMarker)).toBe(true);
     expect(existsSync(tensionMarker)).toBe(true);
     expect(existsSync(ballMarker)).toBe(true);
     expect(existsSync(marker)).toBe(true);
@@ -79,6 +81,12 @@ test("bundled experience appends to an existing workbench, is searchable, and do
       expect(pack.lessons.some((x: { id: number }) => x.id === entry?.id)).toBe(false);
     }
 
+    const richness = lessons.find(x => x.source_project.endsWith("visual-richness-20261208/picture-carries-new-information"))!;
+    expect(richness.status).toBe("candidate");
+    const richnessHits = (await app.call("searchLessons", { query: "画面丰富度", status: "candidate" })).data as { lessons: Lesson[] };
+    expect(richnessHits.lessons.some(x => x.id === richness.id)).toBe(true);
+    expect(pack.lessons.some((x: { id: number }) => x.id === richness.id)).toBe(false);
+
     // Simulate retry after the rows were persisted but the completion marker was not.
     close(app);
     rmSync(marker);
@@ -86,6 +94,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     rmSync(draftMarker);
     rmSync(ballMarker);
     rmSync(tensionMarker);
+    rmSync(richnessMarker);
     rmSync(resolve(data, "lesson-pack-news-story-voice-20261207.json"));
     app = await createApplication(root, data);
     expect(await list(app)).toHaveLength(lessons.length);
@@ -126,7 +135,7 @@ test("lesson-pack revisions update only unedited prior content, without insertin
     expect(lessons).toHaveLength(2);
     expect(lessons.find(x => x.id === id)).toMatchObject({ rule: current.rule, status: "candidate" });
     expect(lessons.find(x => x.source_project === source("edited"))).toMatchObject({ rule: old.rule, check_text: "我自己的验收步骤" });
-    expect(existsSync(resolve(dir, `lesson-pack-${packId}-r2.json`))).toBe(true);
+    expect(existsSync(resolve(dir, `lesson-pack-${packId}-r3.json`))).toBe(true);
     await installBundledLessons(fixture, dir, app.call);
     expect(await list(app)).toEqual(lessons);
   } finally {
