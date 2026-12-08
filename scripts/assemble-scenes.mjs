@@ -7,7 +7,7 @@ import { z } from "zod";
 import { directorCall } from "./67js.mjs";
 import { refPath, sha256, compareUnchangedAudio } from "./review-revision.mjs";
 import { fingerprintAudio, probeStreams, runFfmpeg, verifyVideoOutput } from "./lib/video-output.mjs";
-import { sceneExportRanges } from "../shared/scene-export.mjs";
+import { assertIndependentSceneExport, sceneExportRanges } from "../shared/scene-export.mjs";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const mp4 = z.string().regex(/^deliverables\/.+\.mp4$/i);
@@ -18,13 +18,16 @@ const specSchema = z.object({
 });
 if (process.argv.length !== 3) throw new Error("用法：node scripts/assemble-scenes.mjs <拼接规格 JSON>");
 const spec = specSchema.parse(JSON.parse(await readFile(process.argv[2],"utf8")));
-const {runs:[run]} = await directorCall("listRuns",{run_id:spec.run_id},process.env.DIRECTOR_URL);
+const {runs} = await directorCall("listRuns",{run_id:spec.run_id},process.env.DIRECTOR_URL);
+const run = runs.find(item => item.id === spec.run_id);
 if (!run) throw new Error("找不到执行单");
 const pack = JSON.parse(run.task_pack_json);
 const fps = spec.fps ?? pack.fps ?? 30;
-const scenes = sceneExportRanges(pack.scenes ?? [],pack.fps ?? 30,fps);
+const frozenScenes = pack.scenes ?? [];
+assertIndependentSceneExport(frozenScenes);
+const scenes = sceneExportRanges(frozenScenes,pack.fps ?? 30,fps);
 if (!scenes.length || Object.keys(spec.clips).length !== scenes.length || scenes.some(s=>!Object.hasOwn(spec.clips,s.scene_id)))
-  throw new Error("必须为每个冻结场景提供一个明确片段；不猜测跨镜转场");
+  throw new Error("必须为每个冻结场景提供一个明确片段");
 const output = await refPath(spec.output,"new");
 const scratch = await mkdtemp(join(tmpdir(),"director-scenes-"));
 const manifest = join(scratch,"concat.txt"), staged = join(scratch,"joined.mp4");
@@ -57,13 +60,15 @@ try {
     audio = join(scratch,"original.mp4");
     await copyFile(await refPath(item.ref,"existing"),audio);
     if (await sha256(audio) !== item.sha256) throw new Error("原音轨文件内容已变");
-    const old = (await probeStreams(audio)).streams.find(s=>s.codec_type==="video");
+    const { streams: sourceStreams } = await probeStreams(audio);
+    if (!sourceStreams.some(s=>s.codec_type==="audio")) throw new Error("指定的原片没有音轨，不能标记为已沿用原音轨");
+    const old = sourceStreams.find(s=>s.codec_type==="video");
     if (!old || !Number.isFinite(Number(old.duration)) || Math.abs(Number(old.duration)-total/fps)>0.002 || Number(old.start_time)!==0)
       throw new Error("原片时长或起点不同，不能直接沿用音轨");
     args.push("-i",audio);
   }
   await writeFile(manifest,lines.join("\n")+"\n");
-  await runFfmpeg([...args,"-map","0:v:0",...(audio?["-map","1:a?"]:[]),"-c","copy","-movflags","+faststart",staged]);
+  await runFfmpeg([...args,"-map","0:v:0",...(audio?["-map","1:a"]:[]),"-c","copy","-movflags","+faststart",staged]);
   const media=await verifyVideoOutput(staged,{width:sample.width,height:sample.height,frames:total,fps});
   if (audio) {
     const sound=compareUnchangedAudio(await fingerprintAudio(audio,0),await fingerprintAudio(staged,media.start_seconds));

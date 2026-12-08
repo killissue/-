@@ -9,7 +9,7 @@ import { z } from "zod";
 import { directorCall } from "./67js.mjs";
 import { artifactStat, verifyVideoOutput } from "./lib/video-output.mjs";
 import { planVideoExport } from "../shared/export-timing.mjs";
-import { sceneExportRanges } from "../shared/scene-export.mjs";
+import { assertIndependentSceneExport, sceneExportRanges } from "../shared/scene-export.mjs";
 import { deliverVideo } from "./deliver-video.mjs";
 import { sha256 } from "./review-revision.mjs";
 
@@ -43,6 +43,7 @@ if (spec.scene_id && spec.publish) throw new Error("局部片段不能直接作�
 const scene = spec.scene_id ? sceneExportRanges(pack.scenes ?? [], pack.fps ?? 30, plan.fps)
   .find(item => item.scene_id === spec.scene_id) : undefined;
 if (spec.scene_id && !scene) throw new Error("冻结任务包里没有指定镜头");
+if (scene) assertIndependentSceneExport(pack.scenes ?? [], scene.scene_id);
 const fromFixture = createRequire(new URL("../experiments/dual-engine-shot/package.json", import.meta.url));
 const { bundle } = fromFixture("@remotion/bundler");
 const { openBrowser, renderMedia, selectComposition } = fromFixture("@remotion/renderer");
