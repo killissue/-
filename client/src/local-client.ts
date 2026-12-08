@@ -12,6 +12,7 @@ export function invalidateLocalQueries(keys?: readonly string[] | null, derived?
   const changed = derived && new Set(derived);
   return queryClient.invalidateQueries({predicate: query => {
     const key = String(query.queryKey[0]);
+    if (key === "review-boundaries" && normal) return ["scenes","runs","projects"].some(scope => normal.has(scope));
     if (key === "review-mailbox" && normal) return ["annotations", "runs", "projects", "text-review"].some(scope => normal.has(scope));
     if (changed && derivedQueryScopeSet.has(key)) return changed.has(key);
     return normal === null || normal.has(key);

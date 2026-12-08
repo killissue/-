@@ -1,3 +1,4 @@
+import { performanceBoundaries } from "./lib/performance-review";
 import { sketchRenderFrames } from "../../../shared/sketch-playback";
 import basicElementMotion from "../../../shared/basic-element-motion-default.json";
 import { frozenResourceWorkflowSummary } from "../../../shared/scene-resources";
@@ -157,12 +158,16 @@ export const runActions = {
     request: z.object({
       run_id: z.number().int().positive().optional(),
       project_id: z.number().int().positive().optional(),
+      include_review_boundaries: z.literal(true).optional(),
       purpose: z.enum(["production", "sketch"]).optional(),
       status: z
         .enum(["pending", "claimed", "running", "done", "failed"])
         .optional(),
     }),
-    response: z.object({ runs: z.array(runOutSchema) }),
+    response: z.object({ runs: z.array(runOutSchema), review_boundaries: z.array(z.object({
+      from:z.string(),to:z.string(),from_title:z.string(),to_title:z.string(),frame:z.number().int().nonnegative(),
+      previous:z.string(),current:z.string().nullable(),
+    })).optional() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const runFilter = and(
@@ -217,7 +222,12 @@ export const runActions = {
         if (!current || !snapFp) return "unknown";
         return current === snapFp ? "same" : "drifted";
       };
+      const selected = args.include_review_boundaries && args.run_id !== undefined ? rows[0]?.run : undefined;
+      const reviewBoundaries = selected ? performanceBoundaries(selected.taskPackJson,
+        await db.select({id:schema.scenes.id,slug:schema.scenes.slug,intent:schema.scenes.intent,motion:schema.scenes.motion,carryJson:schema.scenes.carryJson})
+          .from(schema.scenes).where(eq(schema.scenes.projectId, selected.projectId))) : undefined;
       return {
+        ...(reviewBoundaries && { review_boundaries:reviewBoundaries }),
         runs: rows.map(({ run, projectName }) =>
           runOut(
             run,

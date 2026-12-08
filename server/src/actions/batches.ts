@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { contactAudioReceiptSchema } from "../../../shared/contact-audio";
+import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -100,6 +104,7 @@ export const batchActions = {
       response_discussion_heads: z.record(z.string(), z.number().int().nonnegative()).optional(),
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
+      contact_audio: contactAudioReceiptSchema.optional(),
       audio_sync: audioSyncSchema.optional(),
       audio_timeline:reviewAudioSchema.optional(),
       expected_previous_batch_id: z.string().min(1).nullable().optional(),
@@ -182,6 +187,25 @@ export const batchActions = {
           }
           const batches = parseRunBatches(row.batchesJson);
           if (args.expected_previous_batch_id !== undefined && (batches.at(-1)?.id ?? null) !== args.expected_previous_batch_id) throw new Error("已有新批次，请以最新交付重新核对返工范围");
+          if (args.contact_audio) {
+            const receipt = args.contact_audio;
+            if (outputs.filter(output => output.ref === receipt.ref).length !== 1)
+              throw new Error("动作音效落点凭据必须对应本批次唯一的视频");
+            if (contactAudioReview(parseRunSteps(row.stepsJson), receipt).state !== "current")
+              throw new Error("音效落点凭据与当前已完成的音效交付不一致");
+            const timingSignature = (t: typeof receipt.timings) => JSON.stringify(t.map(x => [x.goal_key, x.timing_key]).sort());
+            if (batches.some(batch => batch.contact_audio?.sha256 === receipt.sha256 &&
+                timingSignature(batch.contact_audio.timings) !== timingSignature(receipt.timings)))
+              throw new Error("同一份视频字节不能改签成不同动作落点的音轨");
+            const file = await originalFile(ctx, receipt.ref);
+            if (file.status !== "ready") throw new Error("找不到动作音效凭据对应的本地视频");
+            const hash = createHash("sha256");
+            for await (const chunk of createReadStream(file.path)) hash.update(chunk);
+            if (hash.digest("hex") !== receipt.sha256) throw new Error("动作音效凭据对应的视频内容已变");
+            const latest = await getRunRow(ctx, row.id);
+            if (latest.stepsJson !== row.stepsJson || latest.batchesJson !== row.batchesJson || latest.status !== row.status)
+              throw new Error("交付期间动作音效或批次已更新，请重新核对后提交");
+          }
           if (args.audio_sync) {
             if (!audioSyncMatchesOutputs(args.audio_sync,outputs)) throw new Error("声画报告、视频与试听文件必须属于同一交付批次");
             const pack = JSON.parse(row.taskPackJson) as {fps?:number;scenes?:{dur?:number}[]};
@@ -226,6 +250,7 @@ export const batchActions = {
             responds_to: respondsTo,
             response_versions: responseVersions(args.response_versions, respondsTo),
             ...(args.checks ? { checks: args.checks } : {}),
+            ...(args.contact_audio ? { contact_audio: args.contact_audio } : {}),
             ...(args.audio_sync ? { audio_sync: args.audio_sync } : {}),
             ...(args.audio_timeline ? { audio_timeline:args.audio_timeline } : {}),
             ...(args.full_timeline ? { full_timeline: true } : {}),

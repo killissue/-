@@ -94,6 +94,31 @@ try {
   await assert.rejects(cli("assemble-scenes", {...spec,output:"deliverables/stale.mp4",clips:{...clips,body:{...clips.body,sha256:"0".repeat(64)}}}), /片段内容已变/);
   await noFile("stale.mp4");
 
+  // The mixing receipt belongs to exact audio-source video bytes, not the latest step status.
+  const k1="a".repeat(64), k2="b".repeat(64);
+  const publisher={key:"motion",status:"completed",motion_contacts:{timing_key:k1,points:[{frame:42}]}};
+  const foley={key:"foley",status:"completed",motion_step_key:"motion",contact_input_key:k1};
+  run.steps=[publisher,foley];
+  const reuse=(ref,output)=>cli("assemble-scenes",{...spec,original_audio_from:ref,output:"deliverables/"+output});
+  await assert.rejects(reuse(original,"unverified.mp4"),/未登记可核验/);
+  await noFile("unverified.mp4");
+  run.batches[0].contact_audio={...original,timings:[{goal_key:"foley",timing_key:k1}]};
+  const same=await reuse(original,"camera.mp4");
+  assert.deepEqual(same.contact_audio,{...await item("camera.mp4"),timings:[{goal_key:"foley",timing_key:k1}]});
+  publisher.motion_contacts={timing_key:k2,points:[{frame:54}]};
+  await assert.rejects(reuse(original,"stale-audio.mp4"),/已过期/);
+  await noFile("stale-audio.mp4");
+  foley.contact_input_key=k2; // corrected goal, but the v1 movie hasn't changed
+  await assert.rejects(reuse(original,"still-old.mp4"),/已过期/);
+  await noFile("still-old.mp4");
+  await ff(["-i",output("joined.mp4"),"-f","lavfi","-i","sine=frequency=660:sample_rate=48000:duration=3",
+    "-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac",output("new-sound.mp4")]);
+  const corrected = await item("new-sound.mp4");
+  run.batches.push({outputs:[corrected],contact_audio:{...corrected,timings:[{goal_key:"foley",timing_key:k2}]}});
+  const current = await reuse(corrected,"current-audio.mp4");
+  assert.equal(current.original_audio_preserved,true);
+  assert.deepEqual(await frameHashes("current-audio.mp4"),frozenFrames);
+
   const media = await verifyVideoOutput(output("with-sound.mp4"),expected);
   assert.equal(media.frames,expected.frames);
   await assert.rejects(verifyVideoOutput(output("with-sound.mp4"),{...expected,frames:89}), /实际 .*90 帧/);
@@ -105,7 +130,7 @@ try {
   await writeFile(output("broken.mp4"),bytes.subarray(0,Math.floor(bytes.length * 0.75)));
   assert.equal((await probeStreams(output("broken.mp4"))).streams[0].width,64);
   await assert.rejects(verifyVideoOutput(output("broken.mp4")),/ffmpeg 无法验证视频/);
-  console.log("PASS: transition refusal, exact hard-cut assembly, stale clip, audio retention, decoded frame count and damaged media");
+  console.log("PASS: transition refusal, exact hard-cut assembly, stale clip, audio retention, decoded frame count, stale contact receipts and damaged media");
 } finally {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));

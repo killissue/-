@@ -175,6 +175,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const discussionHeads: Record<string, number> = { ...batch.response_discussion_heads };
   const covers = new Set(batch.covers);
   let fullTimeline = batch.full_timeline ?? (revisions.length > 0 ? true : undefined);
+  let contactAudio = batch.contact_audio;
   const reportedChecks = new Set(checks.map(check => check.check));
 
   for (const note of revisions) {
@@ -192,6 +193,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
         traced = true;
         throw new Error("批注 #" + note.id + " 的返工视频规格或音轨不一致。核对报告：" + report);
       }
+      if (!contactAudio && videos.length === 1 && result.batch_args.contact_audio) contactAudio = result.batch_args.contact_audio;
       discussionHeads[String(note.id)] = result.batch_args.response_discussion_heads[note.id]!;
       const reportAsset = await artifact(report, await refPath(report, "existing"));
       await finishRevision("success", { evidence: report, artifacts: [reportAsset] });
@@ -215,7 +217,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   }
   const publication = trace(context, run_id, "muse-file-distribution", "local-1", "video-publication");
   try {
-    const result = await context.call("addRunBatch", { ...batch, outputs, checks, covers: [...covers], full_timeline: fullTimeline,
+    const result = await context.call("addRunBatch", { ...batch, contact_audio:contactAudio, outputs, checks, covers: [...covers], full_timeline: fullTimeline,
       response_discussion_heads:discussionHeads, expected_previous_batch_id: previous });
     await publication("success", { evidence });
     return result;

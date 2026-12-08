@@ -19,6 +19,8 @@
     "planRunSteps",
     "updateRunStep",
     "listRuns",
+    "addRunBatch",
+    "getRunRevisionPlan",
     "getPreferences",
     "updatePreferences",
     "resetPreferences"

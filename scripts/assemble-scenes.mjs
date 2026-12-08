@@ -7,6 +7,7 @@ import { z } from "zod";
 import { directorCall } from "./67js.mjs";
 import { refPath, sha256, compareUnchangedAudio } from "./review-revision.mjs";
 import { fingerprintAudio, probeStreams, runFfmpeg, verifyVideoOutput } from "./lib/video-output.mjs";
+import { requireReusableContactAudio } from "../shared/contact-audio.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../shared/scene-export.mjs";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -53,10 +54,11 @@ try {
   }
   const total = scenes.at(-1).end_frame;
   const args = ["-nostdin","-v","error","-xerror","-f","concat","-safe","1","-i",manifest];
-  let audio;
+  let audio, contactAudio;
   if (spec.original_audio_from) {
     const item=spec.original_audio_from;
     if (!run.batches.some(b=>b.outputs.some(o=>o.ref===item.ref))) throw new Error("原音轨必须来自该执行单已交付的视频");
+    contactAudio = requireReusableContactAudio(run,item);
     audio = join(scratch,"original.mp4");
     await copyFile(await refPath(item.ref,"existing"),audio);
     if (await sha256(audio) !== item.sha256) throw new Error("原音轨文件内容已变");
@@ -74,6 +76,14 @@ try {
     const sound=compareUnchangedAudio(await fingerprintAudio(audio,0),await fingerprintAudio(staged,media.start_seconds));
     if (sound.result!=="pass") throw new Error("无法确认原音轨及其起点一致："+sound.note);
   }
+  if (spec.original_audio_from) {
+    const refreshed = (await directorCall("listRuns",{run_id:run.id},process.env.DIRECTOR_URL)).runs.find(item => item.id === run.id);
+    if (!refreshed || !refreshed.batches.some(b=>b.outputs.some(o=>o.ref===spec.original_audio_from.ref)))
+      throw new Error("原片登记已变，请重新核对原音轨");
+    contactAudio = requireReusableContactAudio(refreshed,spec.original_audio_from);
+  }
+  const outputHash = await sha256(staged);
   await copyFile(staged,output,constants.COPYFILE_EXCL);
-  console.log(JSON.stringify({output:spec.output,sha256:await sha256(staged),scenes,media,original_audio_preserved:!!audio},null,2));
+  console.log(JSON.stringify({output:spec.output,sha256:outputHash,scenes,media,original_audio_preserved:!!audio,
+    ...(contactAudio ? {contact_audio:{...contactAudio,ref:spec.output,sha256:outputHash}} : {})},null,2));
 } finally { await rm(scratch,{recursive:true,force:true}); }

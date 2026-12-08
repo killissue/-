@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { relative, resolve, isAbsolute, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
+import { requireReusableContactAudio } from "../shared/contact-audio.mjs";
 import { directorCall } from "./67js.mjs";
 import { fingerprintAudio, verifyVideoOutput } from "./lib/video-output.mjs";
 
@@ -144,6 +145,17 @@ export async function verifyRevision(input, b, c, action = call, policy = { pres
     ? { result: "manual", note: "本批允许调整音轨。实测差异：" + audio.note + "。请审片确认。" } : audio;
   match(lock, await origin(lock.run_id, lock.annotation_id, action));
   if (await sha256(sourcePath) !== beforeSha || await sha256(revisedPath) !== afterSha) throw new Error("核验期间文件发生变化，请重新验收");
+  let inheritedContactAudio;
+  if (policy.preserve_audio && beforeAudio.length) {
+    const {runs} = await action("listRuns",{run_id:lock.run_id});
+    const run = runs.find(item => item.id === lock.run_id);
+    const sourceBatch = run?.batches.find(item => item.id === lock.source_batch_id);
+    if (!sourceBatch) throw new Error("原音轨批次已不可核验");
+    const source = {ref:lock.source_ref.replace(/^\//,""),sha256:beforeSha};
+    const receipt = requireReusableContactAudio({...run,batches:[sourceBatch]},source);
+    if (receipt && audio.result === "pass" && /\.mp4$/i.test(b))
+      inheritedContactAudio = {...receipt,ref:b,sha256:afterSha};
+  }
   const checks = [
     { check: "批注原件与要求版本", result: "pass", note: `核验原批 ${lock.source_batch_id} 的文件哈希、要求 v${lock.req_version} 与当版跟进`, evidence: c },
     { check: "新片解码与保留规格", ...videoCheck, evidence: c },
@@ -163,6 +175,7 @@ export async function verifyRevision(input, b, c, action = call, policy = { pres
     responds_to: [lock.annotation_id], response_versions: { [lock.annotation_id]: lock.req_version },
     response_discussion_heads: { [lock.annotation_id]: lock.discussion_head },
     expected_previous_batch_id: lock.previous_batch_id, checks,
+    ...(inheritedContactAudio ? {contact_audio:inheritedContactAudio} : {}),
   };
   return { evidence: c, batch_args };
 }

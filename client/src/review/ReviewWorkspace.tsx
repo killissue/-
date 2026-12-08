@@ -1,3 +1,4 @@
+import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 import { maxSketchFrames, sketchExtensionSeconds, type SketchTimelineOpen } from "../../../shared/design-sketch";
 import { useRankedCapabilities } from "../library-favorites";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
@@ -159,6 +160,25 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const exportVideo = asset?.type === "video" ? asset : assets.find(item => item.batchId === asset?.batchId && item.type === "video");
   const exportHref = exportVideo ? mediaHref(exportVideo.ref, location.origin) : null;
   const canExport = exportHref && new URL(exportHref).origin === location.origin && /^\/(?:deliverables|viz3d-run)\//.test(new URL(exportHref).pathname);
+  const hasPerformanceReview = useMemo(() => {
+    try {
+      const scenes = JSON.parse(run.task_pack_json)?.scenes;
+      return Array.isArray(scenes) && scenes.some(scene => scene?.performance_handoff);
+    } catch { return false; }
+  }, [run.task_pack_json]);
+  const boundaryQuery = useQuery({
+    queryKey: ["review-boundaries", run.id],
+    enabled: visible && hasPerformanceReview,
+    queryFn: async () => (await api.listRuns({ run_id:run.id, include_review_boundaries:true })).review_boundaries ?? [],
+  });
+  const reviewBoundaries = boundaryQuery.data ?? [];
+  const selectedContactReceipt = run.batches.find(batch => batch.id === asset?.batchId)?.contact_audio;
+  const contactReview = useMemo(() => asset?.type === "video"
+    ? contactAudioReview(run.steps, selectedContactReceipt?.ref === asset.ref ? selectedContactReceipt : undefined)
+    : null, [asset, run.steps, selectedContactReceipt]);
+  const contactNotice = contactReview?.state === "stale" ? "此版本的动作音效落点已过期"
+    : contactReview?.state === "pending" ? "动作音效还未按当前落点交付"
+    : contactReview?.state === "unverified" ? "此版本没有可核验的动作音效落点" : "";
   const [compareKey, setCompareKey] = useState("");
   const [compare, setCompare] = useState(() => new URLSearchParams(location.search).get("compareSource") === "1");
   const originQuery = useQuery({
@@ -1037,6 +1057,38 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           </>}
+          {!editingVideo && (contactNotice || reviewBoundaries.length > 0 || (hasPerformanceReview && boundaryQuery.isError)) ? (
+            <section className="review-handoff-notices" aria-label="时间轴复查">
+              {contactNotice ? <div className="review-handoff-row">
+                <span>{contactNotice}</span>
+                {contactReview?.frames.find(point => asset && point >= asset.start && point < asset.end && point < renderedThrough) !== undefined ?
+                  <button type="button" className="app-button" onClick={() => {
+                    const point = contactReview.frames.find(point => asset && point >= asset.start && point < asset.end && point < renderedThrough);
+                    if (point !== undefined) { changeTimelineMode("audio"); seek(point); }
+                  }}>定位当前落点</button> : null}
+              </div> : null}
+              {hasPerformanceReview && boundaryQuery.isError ? <span>暂时无法读取叙事切口复查。</span> : null}
+              {reviewBoundaries.length ? <details className="review-boundary-list" open={reviewBoundaries.length === 1 ? true : undefined}>
+                <summary>叙事衔接待复查 · {reviewBoundaries.length} 处</summary>
+                <ul>{reviewBoundaries.map(boundary => {
+                  const covers = (clip: Asset) => clip.type === "video" && clip.start < boundary.frame && clip.end > boundary.frame &&
+                    (durations[clip.key] === undefined || clip.start + durations[clip.key]! * timeline.fps > boundary.frame);
+                  const clip = asset && covers(asset) ? asset : [...assets].reverse().find(covers);
+                  return <li key={boundary.from + ":" + boundary.to}>
+                    <div className="review-handoff-row">
+                      <span>{boundary.from_title} → {boundary.to_title} · {timecode(boundary.frame, timeline.fps)}</span>
+                      {clip ? <button type="button" className="app-button" onClick={() => {
+                        changeTimelineMode("picture");
+                        if (clip.key === asset?.key) seek(boundary.frame);
+                        else chooseAsset(clip, boundary.frame);
+                      }}>定位切口</button> : <span>暂无跨越切口的视频</span>}
+                    </div>
+                    <small>原约定：{boundary.previous}；现规划：{boundary.current ?? "已移除表演交接"}</small>
+                  </li>;
+                })}</ul>
+              </details> : null}
+            </section>
+          ) : null}
           <TimelineStrip
             mode={timelineMode} onMode={changeTimelineMode}
             editOriginHref={editOriginHref}

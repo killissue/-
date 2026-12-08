@@ -36,6 +36,13 @@ test("performance handoff reuses scene fields, freezes one shot, and flags only 
     expect(await call("getRunFocus",{run_id:newRun,scene_id:"pause"})).toMatchObject({performance_handoff:{planning_status:"same", frozen:{visible_beat:revised.motion}}});
     await call("upsertScene",{...revised,carry:{...revised.carry,out:"接他回头的动作"}});
     expect((await focus("pause")).performance_handoff).toMatchObject({changed_fields:["visible_beat","next_link"],review_next_boundary:"answer"});
+    const without = await call("listRuns",{run_id}) as Record<string, unknown>;
+    expect(without.review_boundaries).toBeUndefined();
+    const boundary = await call("listRuns",{run_id,include_review_boundaries:true}) as Record<string, unknown>;
+    expect(boundary.review_boundaries).toEqual([{
+      from:"pause",to:"answer",from_title:"停住",to_title:"下一镜",frame:180,
+      previous:base.carry.out,current:"接他回头的动作",
+    }]);
     await call("upsertScene",{...other,id:otherScene,carry:{...other.carry,performance_handoff:false}});
     expect((await focus("answer")).performance_handoff?.planning_status).toBe("removed");
 

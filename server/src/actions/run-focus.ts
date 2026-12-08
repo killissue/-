@@ -1,5 +1,5 @@
-import { performanceFields, performanceHandoffSchema, readPerformanceHandoff } from "../../../shared/performance-handoff";
-import { parseCarry } from "./lib/scene";
+import { performanceFields, performanceHandoffSchema } from "../../../shared/performance-handoff";
+import { comparePerformance } from "./lib/performance-review";
 import { audioAnchorSchema } from "../../../shared/review-audio";
 import { and, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
@@ -94,12 +94,11 @@ export const runFocusActions = {
         const [current] = await db.select({ intent: schema.scenes.intent, motion: schema.scenes.motion, carryJson: schema.scenes.carryJson })
           .from(schema.scenes).where(and(eq(schema.scenes.projectId, run.projectId), eq(schema.scenes.slug, selected.id),
             typeof selected.plan.performance_scene_id === "number" ? eq(schema.scenes.id, selected.plan.performance_scene_id) : undefined)).limit(1);
-        const carry = parseCarry(current?.carryJson);
-        const live = current && carry.performance_handoff ? readPerformanceHandoff(current.intent, current.motion, carry.out) : undefined;
-        const changed = performanceFields.filter(key => frozen[key] !== live?.[key]);
+        const comparison = comparePerformance(selected.plan, current)!;
+        const changed = comparison.changed;
         performanceHandoff = {
           frozen,
-          planning_status: !live ? "removed" as const : changed.length ? "changed" as const : "same" as const,
+          planning_status: comparison.status,
           changed_fields: changed,
           review_next_boundary: changed.includes("next_link") ? scenes[scenes.indexOf(selected) + 1]?.id ?? null : null,
           suggested_sample_seconds: selected.end > selected.start ? Math.min(8, (selected.end-selected.start)/Math.max(1, fps)) : null,

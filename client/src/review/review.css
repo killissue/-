@@ -945,3 +945,20 @@
 .review-export-profile > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 0 10px 8px; }
 .review-export-profile > div p { flex-basis: 100%; margin: 0; }
 .review-export-profile label { display: flex; align-items: center; gap: 6px; }
+
+
+.review-handoff-notices {
+  padding: .5rem .75rem;
+  border-inline-start: 2px solid currentColor;
+  font-size: .84rem;
+}
+.review-handoff-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem .65rem;
+}
+.review-boundary-list summary { cursor: pointer; }
+.review-boundary-list ul { margin: .35rem 0 0; padding-inline-start: 1.1rem; }
+.review-boundary-list li + li { margin-top: .4rem; }
+.review-boundary-list small { display: block; overflow-wrap: anywhere; }
