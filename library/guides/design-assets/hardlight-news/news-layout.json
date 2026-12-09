@@ -1,0 +1,7 @@
+{
+  "schema": "hardlight-news-layout/1",
+  "canvas": { "width": 720, "height": 1280 },
+  "presenter": { "x": 16, "y": 802, "width": 238, "height": 430 },
+  "captions": { "x": 272, "y": 950, "width": 416, "height": 304 },
+  "example": "新闻铺满整幅，人物为无框前景；右下字幕和来源独立成层。坐标为画布像素。"
+}

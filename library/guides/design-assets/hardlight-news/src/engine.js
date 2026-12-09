@@ -26,7 +26,7 @@
   while(b-a>1){const m=(a+b)>>1;if(keys[m][0]<=t)a=m;else b=m;}
   const [ta,va,e]=keys[a],[tb,vb]=keys[b];return va+(vb-va)*easing[e]((t-ta)/(tb-ta));
  }
- function create(canvas,input){
+ function create(canvas,input,{transparent=false}={}){
   const scene=structuredClone(input),{width,height,fps,frames}=scene;
   if(scene.schema!=='hardlight/1')throw TypeError('Invalid scene schema');
   int(width,16,4096,'width');int(height,16,4096,'height');int(fps,1,120,'fps');int(frames,1,14400,'frames');
@@ -152,7 +152,8 @@
   function renderFrame(frame){
    poseFrame(frame);
    ctx.save();ctx.resetTransform();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-   ctx.fillStyle=scene.background;ctx.fillRect(0,0,width,height);
+   if(transparent)ctx.clearRect(0,0,width,height);
+   else{ctx.fillStyle=scene.background;ctx.fillRect(0,0,width,height);}
    for(const n of roots)visit(n,identity);
    ctx.restore();return canvas;
   }

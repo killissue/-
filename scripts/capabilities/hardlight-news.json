@@ -2,8 +2,8 @@
   "slug": "hardlight-news",
   "name": "硬边投光｜新闻主播动画",
   "kind": "motion-compositor",
-  "version": "0.3.1",
-  "description": "本地 2D Canvas 动画。分层色块、纸纹、受光遮罩和光束锚点；附原创新闻主播林岚与周衡，可双人或单人预览，可替换场景。含双主播表情与轮流对话预设。",
+  "version": "0.4.0",
+  "description": "本地 2D Canvas 动画。分层色块、纸纹、受光遮罩和光束锚点；附原创新闻主播林岚与周衡，可双人或单人预览，可替换场景。含双主播表情与轮流对话预设。整合全屏新闻制作标准：原片铺底、透明主播左下、字幕右侧。",
   "repo_url": "",
   "license": "导演台原创引擎及角色示例",
   "attribution": "导演台",
@@ -15,10 +15,14 @@
     {
       "face": "cli",
       "note": "node library/guides/design-assets/hardlight-news/render.mjs verify；render deliverables/新文件.mp4 [both/linlan/zhouheng/dialogue 或场景.json]；CLI 需要 Chromium、Playwright 和 FFmpeg。"
+    },
+    {
+      "face": "cli",
+      "note": "render.mjs foreground 导出透明角色；compose-news.mjs 按 news-layout.json 合成底片、人物与右侧文字；制作标准.md 说明验收。"
     }
   ],
   "inputs": "hardlight/1 场景 JSON：SVG 路径图层、关键帧、遮罩及可选的发光/接收锚点。",
-  "outputs": "离线可调预览、PNG 单帧、场景 JSON、无声 H.264 MP4。",
+  "outputs": "离线可调预览、PNG 单帧、场景 JSON、无声 H.264 MP4。 支持透明 MOV 和按固定版式合成带原声的 MP4。",
   "checks": [
     "同帧重复渲染一致",
     "光带在锚点约束下随道具运动",

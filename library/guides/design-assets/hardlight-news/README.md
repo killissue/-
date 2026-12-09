@@ -30,3 +30,14 @@ node library/guides/design-assets/hardlight-news/render.mjs render deliverables/
 `type: group` 包住随同移动的物件，`shape` 为可编辑 SVG path，`light` 为可独立开关的光层。接收者的 `mask` 限定受光区域；跨层光可通过 `bind.from` / `bind.to` 指向图层的命名 `anchors`。用 `getLightBinding(frame,id)` 或 `getAnchor(frame,layer,anchor)` 对照实际坐标，不给每个镜头重新写死光束位置。
 
 生产验收：先用正式机位看 2–3 秒；再核对实际解码帧数、角色和道具可辨性、关光前后遮罩边缘与灯口是否越界。
+
+## 全屏新闻制作
+
+使用前读 [新闻播报制作标准](制作标准.md)。角色、示例动作、透明前景出口和 9:16 默认摆位属于同一能力包；它不是另一个 Skill。
+
+```sh
+node library/guides/design-assets/hardlight-news/render.mjs foreground linlan.mov linlan
+node library/guides/design-assets/hardlight-news/compose-news.mjs base.mp4 linlan.mov final.mp4 caption-right.mov
+```
+
+默认人物导出为 8 秒／30 帧每秒的动作示例。正式制作时传入专用前景场景 JSON（只包含人物层）以锁定项目长度和动作。底片、角色与可选的右侧字幕轨须帧数和帧率相同；字幕轨是透明 MOV，文字需已在其画面内排版。没有字幕轨时省略该参数；用 `-` 跳过字幕再传自定义布局。输出保留底片音轨，不装配音依赖。

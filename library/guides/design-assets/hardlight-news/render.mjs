@@ -7,10 +7,11 @@ import {once} from 'node:events';
 const req=createRequire(import.meta.url);
 const {chromium}=process.env.PLAYWRIGHT_PACKAGE?req(resolve(process.env.PLAYWRIGHT_PACKAGE)):req('playwright');
 const [mode='verify',...args]=process.argv.slice(2);
-if(!['verify','render'].includes(mode)||args.length>2||(mode==='verify'&&args.length)||(mode==='render'&&(!args[0]||args[0].startsWith('-')||!args[0].toLowerCase().endsWith('.mp4')))){
- throw Error('用法：node render.mjs verify | render 输出.mp4 [场景.json 或 both/linlan/zhouheng]');
+const foreground=mode==='foreground';
+if(!['verify','render','foreground'].includes(mode)||args.length>2||(mode==='verify'&&args.length)||((mode==='render'||foreground)&&(!args[0]||args[0].startsWith('-')||!args[0].toLowerCase().endsWith(foreground?'.mov':'.mp4')))){
+ throw Error('用法：node render.mjs verify | render 输出.mp4 [角色或场景.json] | foreground 输出.mov [linlan/zhouheng 或前景场景.json]');
 }
-const target=mode==='render'?resolve(args[0]):null;
+const target=mode!=='verify'?resolve(args[0]):null;
 if(target&&existsSync(target))throw Error('不会覆盖已有文件：'+target);
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
 try{
@@ -19,10 +20,17 @@ try{
  await p.goto(new URL('./index.html?capture=1',import.meta.url).href);
  await p.waitForFunction(()=>window.hardlightPreview);
  const scene=args[1]&&!['both','linlan','zhouheng','dialogue'].includes(args[1])?JSON.parse(readFileSync(resolve(args[1]),'utf8')):(args[1]??'both');
- const meta=await p.evaluate(s=>{
+ if(foreground&&typeof scene==='string'&&!['both','linlan','zhouheng'].includes(scene))throw Error('前景模式只能选一个角色');
+ const meta=await p.evaluate(({s,foreground})=>{
+  if(foreground){
+   const src=typeof s==='string'?HardlightCast.foreground(s==='both'?'linlan':s):s;
+   const engine=Hardlight.create(document.createElement('canvas'),src,{transparent:true});
+   window.hardlightForeground=engine;
+   return {width:engine.width,height:engine.height,fps:engine.fps,frames:engine.frames};
+  }
   if(s!=='both')hardlightPreview.setScene(s==='dialogue'?HardlightPerformance.dialogue():typeof s==='string'?HardlightCast.sceneFor(s):s);
   return hardlightPreview.metadata();
- },scene);
+ },{s:scene,foreground});
  if(mode==='verify'){
   const proof=await p.evaluate(()=>{
    const p=hardlightPreview,image=(f)=>p.renderFrame(f).toDataURL();
@@ -62,14 +70,15 @@ try{
   await p.locator('#reset').click();
   assert.equal(await p.locator('#seek').getAttribute('max'),'239');
   assert.equal(await p.locator('#audioTools').isVisible(),false);
-  console.log(JSON.stringify({version:'0.3.1',...meta,...proof,dialogueFrames:450,alternatingSpeech:check}));
+  console.log(JSON.stringify({version:'0.4.0',...meta,...proof,dialogueFrames:450,alternatingSpeech:check}));
  } else {
- const ff=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate',String(meta.fps),'-c:v','mjpeg','-i','-','-an','-c:v','libx264','-crf','17','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',target],{stdio:['pipe','inherit','inherit']});
+ const codec=foreground?['-c:v','qtrle','-pix_fmt','argb']:['-c:v','libx264','-crf','17','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart'];
+ const ff=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate',String(meta.fps),'-c:v',foreground?'png':'mjpeg','-i','-','-an',...codec,target],{stdio:['pipe','inherit','inherit']});
  const code=once(ff,'exit');let failed;
  ff.stdin.on('error',e=>{failed=e;});
  try{
   for(let start=0;start<meta.frames;start+=10){
-   const chunks=await p.evaluate(({start,n})=>Array.from({length:n},(_,i)=>hardlightPreview.renderFrame(start+i).toDataURL('image/jpeg',.96).split(',')[1]),{start,n:Math.min(10,meta.frames-start)});
+   const chunks=await p.evaluate(({start,n,fg})=>Array.from({length:n},(_,i)=>(fg?hardlightForeground.renderFrame(start+i).toDataURL('image/png'):hardlightPreview.renderFrame(start+i).toDataURL('image/jpeg',.96)).split(',')[1]),{start,fg:foreground,n:Math.min(10,meta.frames-start)});
    for(const data of chunks){
     if(failed)throw failed;
     if(!ff.stdin.write(Buffer.from(data,'base64')))await Promise.race([once(ff.stdin,'drain'),code.then(()=>{throw Error('FFmpeg interrupted export');})]);

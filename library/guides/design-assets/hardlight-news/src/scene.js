@@ -140,6 +140,12 @@
   const camera=G('camera',cast,{transform:{x:studioX,y:solo?13:23,sx:solo?1.13:1,sy:solo?1.13:1},pivot:[480,240]});
   return {schema:'hardlight/1',width:960,height:540,fps:30,frames:240,background:'#172333',seed:17273,layers:[...background,camera,...desk]};
  }
- scope.HardlightCast={characters:[anchorsA,anchorsB],sceneFor};
+ function foreground(who='linlan'){
+  if(!['linlan','zhouheng'].includes(who))throw RangeError('Foreground requires one presenter');
+  const scene=structuredClone(sceneFor(who));const cam=scene.layers.find(l=>l.id==='camera');
+  cam.pivot=[0,0];cam.transform={x:who==='linlan'?-71:-393,y:8,sx:.75,sy:.80};
+  scene.layers=[cam];scene.width=246;scene.height=380;return scene;
+ }
+ scope.HardlightCast={characters:[anchorsA,anchorsB],sceneFor,foreground};
  scope.HardlightScene=sceneFor();
 })(globalThis);

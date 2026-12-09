@@ -20,7 +20,7 @@ test("bundled Hardlight is installed once, is a capability, and can be deliberat
   try {
     await installBundledHardlight(repo, dir, call);
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ slug: "hardlight-news", kind: "motion-compositor", version: "0.3.1" });
+    expect(entries[0]).toMatchObject({ slug: "hardlight-news", kind: "motion-compositor", version: "0.4.0" });
     expect(existsSync(resolve(dir, marker))).toBe(true);
     await installBundledHardlight(repo, dir, call);
     expect(entries).toHaveLength(1);
