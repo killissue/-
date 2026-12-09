@@ -401,6 +401,11 @@ export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = fals
               ) : null}
 
               <p className="font-mono2 mt-3 text-xs" style={{ color: "var(--dim)" }}>
+                {c.slug === "hardlight-news" ? (
+                  <a href="/guides/design-assets/hardlight-news/index.html" target="_blank" rel="noreferrer" className="underline">
+                    打开双主播动画预览
+                  </a>
+                ) : null}
                 {c.repo_url ? (
                   <a href={c.repo_url} target="_blank" rel="noreferrer" className="underline">
                     {c.repo_url}

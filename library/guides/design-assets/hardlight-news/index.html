@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>硬边投光 · 动画引擎</title>
+<style>
+:root{color-scheme:dark;--bg:#161824;--stroke:#3a3c50;--ink:#fcf6ec;--muted:#b9b5c4;--pink:#f58caa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,sans-serif}
+main{max-width:1190px;margin:auto;padding:32px clamp(13px,5vw,52px) 22px}
+header{display:flex;align-items:end;justify-content:space-between;gap:15px;margin-bottom:22px}
+small{color:var(--pink);letter-spacing:.11em}h1{font-size:clamp(27px,4vw,45px);line-height:1.1;margin:3px 0 0}
+#meta{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+article{display:grid;grid-template-columns:minmax(0,3fr) minmax(205px,1.16fr);gap:20px}
+.stage{min-width:0;border:1px solid var(--stroke);background:#111521;border-radius:14px;overflow:hidden;display:grid;place-items:center;align-self:start}canvas{width:100%;height:auto;display:block}
+aside{display:flex;flex-direction:column;gap:15px;padding:17px;border-radius:14px;border:1px solid var(--stroke);background:#1d2031}
+fieldset{margin:0;border:0;padding:0;display:flex;flex-direction:column;gap:10px}legend{font-size:12px;color:var(--pink);letter-spacing:.08em}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+input[type=range]{width:100%;accent-color:#f58caa}
+button,.file,select{cursor:pointer;border-radius:8px;padding:7px 10px;border:1px solid #464b62;background:#272b40;color:var(--ink);font:inherit;text-align:center}
+button:hover,.file:hover{background:#333950}button.active{background:#f38ba8;color:#231b2c}
+button:focus-visible,.file:focus-within,input:focus-visible{outline:2px solid #ffe0e7}
+.file input{position:absolute;inline-size:1px;block-size:1px;opacity:0}
+.row{display:flex;gap:7px;flex-wrap:wrap}
+.transport{display:grid;gap:8px;margin-top:14px}.controls{display:flex;align-items:center;justify-content:space-between;gap:9px}
+output{font-variant-numeric:tabular-nums;color:#f7aecc}
+p{margin:0;color:var(--muted);font-size:13px;line-height:1.54}
+#error{color:#ffb29b}.capture .ui{display:none}.capture main{margin:0;padding:0;max-width:none}.capture article{display:block}.capture .stage{border:0;border-radius:0;width:max-content}.capture canvas{width:auto;height:auto}
+@media(max-width:740px){main{padding-top:18px}article{display:block}aside{margin-top:14px}header{align-items:start}#meta{font-size:11px}}
+</style>
+<main>
+<header class="ui"><div><small>HARDLIGHT / 03 · 主播测试</small><h1>日更新闻室</h1></div><output id="meta"></output></header>
+<article>
+ <section><div class="stage"><canvas id="frame"></canvas></div>
+ <div class="transport ui"><input type="range" id="seek" min="0" value="0" aria-label="时间轴帧编号"><div class="controls"><div class="row"><button class="active" id="play">暂停</button><button id="prev" aria-label="前一帧">−1 帧</button><button id="next" aria-label="后一帧">+1 帧</button></div><output id="counter"></output></div></div>
+ </section>
+ <aside class="ui">
+  <fieldset><legend>光影分层</legend>
+   <label>演示角色<select id="cast"><option value="both">双主播</option><option value="linlan">林岚 · 快讯</option><option value="zhouheng">周衡 · 解读</option></select></label>
+   <label>投光与反射<input type="checkbox" id="light" checked></label>
+   <label>纸面颗粒<input type="checkbox" id="grain" checked></label>
+   <label for="gain">光强 <output id="lightValue">100%</output></label><input type="range" min="0" max="2" value="1" step=".01" id="gain">
+   <div class="row"><button id="scan">跳到扫光</button><button id="dark">关光对照</button></div>
+  </fieldset>
+  <fieldset><legend>场景与输出</legend>
+   <div class="row"><button id="still">保存当前帧</button><button id="json">导出场景</button><label class="file">导入 JSON<input type="file" id="open" accept=".json,application/json" aria-label="导入场景 JSON"></label><button id="reset">恢复示例</button></div>
+   <p>林岚负责快讯，周衡负责解读。示例默片只验证图层、表情、手势和投光；不含配音。</p><p id="error" role="status"></p>
+  </fieldset>
+ </aside>
+</article>
+</main>
+<script src="./src/engine.js"></script>
+<script src="./src/scene.js"></script>
+<script src="./src/app.js"></script>
+</html>

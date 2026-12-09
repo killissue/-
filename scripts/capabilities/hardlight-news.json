@@ -1,0 +1,20 @@
+{
+  "slug": "hardlight-news",
+  "name": "硬边投光｜新闻主播动画",
+  "kind": "motion-compositor",
+  "version": "0.3.0",
+  "description": "本地 2D Canvas 动画。分层色块、纸纹、受光遮罩和光束锚点；附原创新闻主播林岚与周衡，可双人或单人预览，可替换场景。",
+  "repo_url": "",
+  "license": "导演台原创引擎及角色示例",
+  "attribution": "导演台",
+  "interfaces": [
+    {"face":"file","note":"离线打开 library/guides/design-assets/hardlight-news/index.html，或从能力卡打开本地预览；支持单帧 PNG 与场景 JSON。"},
+    {"face":"cli","note":"node library/guides/design-assets/hardlight-news/render.mjs verify；render deliverables/新文件.mp4 [both/linlan/zhouheng 或场景.json]；CLI 需要 Chromium、Playwright 和 FFmpeg。"}
+  ],
+  "inputs":"hardlight/1 场景 JSON：SVG 路径图层、关键帧、遮罩及可选的发光/接收锚点。",
+  "outputs":"离线可调预览、PNG 单帧、场景 JSON、无声 H.264 MP4。",
+  "checks":["同帧重复渲染一致","光带在锚点约束下随道具运动","关光不改角色底色与动作","冻结的画面帧数和导出对账"],
+  "triggers":["硬边投光","主播动画","新闻播报员","分层角色","硬边光影","Canvas 动画"],
+  "status":"registered-manual",
+  "notes":"内置本地预览；CLI 为显式手动调用，不自动接管制作。不含语音、音画口型对齐、骨骼或物理光照。"
+}

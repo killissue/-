@@ -1,5 +1,6 @@
 import { installBundledDraftSkill } from "./bundled-draft-skill";
 import { installBundledAura } from "./bundled-aura";
+import { installBundledHardlight } from "./bundled-hardlight";
 import { installBundledLessons } from "./bundled-lessons";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -158,6 +159,8 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     catch (error) { console.warn("内置文案 Skill 尚未登记，下次启动会重试：", error); }
     try { await installBundledAura(root, dataDirectory, call); }
     catch (error) { console.warn("Aura Clash UI 尚未登记，下次启动会重试：", error); }
+    try { await installBundledHardlight(root, dataDirectory, call); }
+    catch (error) { console.warn("硬边投光尚未登记，下次启动会重试：", error); }
   }
 
   function backup() {
