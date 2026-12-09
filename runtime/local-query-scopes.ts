@@ -1,7 +1,7 @@
 import { derivedQueryScopes, type DerivedQueryScope } from "../shared/local-query-scopes";
 
 const human = new Set([
-  "createRun", "queueSketchRender", "planRunSteps", "claimRun", "startRun", "completeRun", "failRun",
+  "createRun", "queueSketchRender", "planRunSteps", "claimRun", "handoffRun", "startRun", "completeRun", "failRun",
   "deleteRun", "deleteProject", "addRunBatch", "acceptRunBatch", "updateAnnotationRequirement",
   "setAnnotationStatus", "draftIntentContract", "confirmIntentContract", "adjustIntentContract",
   "planChange", "recordChangeResult", "resolveChangeRequest", "revertChange", "proposeCapability", "resolveCapabilityProposal",

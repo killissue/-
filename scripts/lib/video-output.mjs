@@ -97,3 +97,29 @@ export async function fingerprintAudio(path, videoStart) {
   }
   return result;
 }
+
+// Share an exact-byte decode across publication, completion and human acceptance
+// in one server process. Cache metadata only, never trust a client receipt.
+const deliveryInspections = new Map();
+export function inspectDeliveryVideo(path, sha256) {
+  const key = JSON.stringify([path, sha256]);
+  if (deliveryInspections.has(key)) return deliveryInspections.get(key);
+  const pending = verifyVideoOutput(path).catch(error => {
+    if (deliveryInspections.get(key) === pending) deliveryInspections.delete(key);
+    throw error;
+  });
+  deliveryInspections.set(key, pending);
+  if (deliveryInspections.size > 16) deliveryInspections.delete(deliveryInspections.keys().next().value);
+  return pending;
+}
+
+export function assertFrozenVideoCoverage(pack, media) {
+  if (!Array.isArray(pack?.scenes) || !pack.scenes.length) return;
+  const fps = pack.fps ?? 30;
+  const frames = pack.scenes.reduce((total, scene) => total + scene.dur, 0);
+  const expected = frames * media.fps / fps;
+  if (!Number.isSafeInteger(fps) || fps <= 0 || !pack.scenes.every(scene => Number.isSafeInteger(scene.dur) && scene.dur > 0) ||
+    !Number.isSafeInteger(expected) || media.frames !== expected ||
+    Math.abs(media.duration_seconds - frames / fps) > 0.002 || Math.abs(media.start_seconds ?? Infinity) > 0.002)
+    throw new Error(`冻结时间轴帧数对账失败：预期 ${frames} 帧 / ${fps} fps（按输出帧率应为 ${expected} 帧），实测 ${media.frames} 帧 / ${media.fps} fps / ${media.duration_seconds} 秒。`);
+}

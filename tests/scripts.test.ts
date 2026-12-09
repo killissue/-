@@ -100,11 +100,12 @@ test("Remotion guard refuses ambiguous/default/indirect outputs and any existing
 
 test("execute-goal validates rendering before progress writes and forwards overwrite=false for a new output", async () => {
   const cwd = mkdtempSync(resolve(root, "work/execute-guard-tests-"));
-  const updates: { status: string; evidence?: string }[] = [];
+  const claimed_at = "2026-12-09T00:00:00.000Z";
+  const updates: { status: string; evidence?: string; expected_claimed_at?: string }[] = [];
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
-    const { args } = await request.json() as { args: { status: string; evidence?: string } };
+    const { args } = await request.json() as { args: { status: string; evidence?: string; expected_claimed_at?: string } };
     updates.push(args);
-    return Response.json({ ok: true, data: { ok: true } });
+    return Response.json({ ok: true, data: { ok: true, claimed_at } });
   } });
   try {
     const specification = { run_id: 4, key: "render", tool: "Remotion", note: "实际执行测试命令", result: "测试产物已生成", cwd,
@@ -130,6 +131,8 @@ test("execute-goal validates rendering before progress writes and forwards overw
     expect(completed.exitCode).toBe(0);
     expect(updates.map(update => update.status)).toEqual(["running", "completed"]);
     expect(updates[1]!.evidence).toBe("new.gif");
+    expect(updates[0]!.expected_claimed_at).toBeUndefined();
+    expect(updates[1]!.expected_claimed_at).toBe(claimed_at);
     expect(readFileSync(resolve(cwd, "new.gif"), "utf8")).toBe("new artifact");
   } finally { server.stop(true); }
 });

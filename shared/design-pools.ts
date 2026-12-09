@@ -74,3 +74,28 @@ export const findingLabels = {
   predicted_risk: "预测风险", hard_error: "硬约束错误", evidence_defect: "有证据的缺陷",
   opportunity: "探索机会", aesthetic_difference: "审美分歧",
 } as const;
+
+export const runPoolsSchema = z.object({
+  imagination: runPoolSchema.optional(),
+  review: runPoolSchema.optional(),
+}).superRefine((records, ctx) => {
+  for (const kind of poolKindSchema.options)
+    if (records[kind] && records[kind].activation.pool !== kind)
+      ctx.addIssue({ code: "custom", path: [kind], message: "双池记录与槽位不匹配" });
+});
+
+type PoolSlots = { design_pool?: RunPool; design_pools?: z.infer<typeof runPoolsSchema> };
+
+export function stepPools(step: PoolSlots): RunPool[] {
+  return poolKindSchema.options.flatMap(kind => {
+    const record = step.design_pools?.[kind] ?? (step.design_pool?.activation.pool === kind ? step.design_pool : undefined);
+    return record ? [record] : [];
+  });
+}
+
+export function putStepPool(step: PoolSlots, record: RunPool) {
+  const records = Object.fromEntries(stepPools(step).map(item => [item.activation.pool, item]));
+  step.design_pools = { ...records, [record.activation.pool]: record };
+  // Keep the first pool visible to older consumers of the singular field.
+  if (!step.design_pool || step.design_pool.activation.pool === record.activation.pool) step.design_pool = record;
+}

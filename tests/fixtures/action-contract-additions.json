@@ -5,7 +5,8 @@
     "selectPalettePreset",
     "listSceneResourcePlans",
     "updateSceneResourcePlan",
-    "publishReviewVideoEdit"
+    "publishReviewVideoEdit",
+    "handoffRun"
   ],
   "changed": [
     "createAnnotation",
@@ -23,6 +24,8 @@
     "getRunRevisionPlan",
     "getPreferences",
     "updatePreferences",
-    "resetPreferences"
+    "resetPreferences",
+    "completeRun",
+    "acceptRunBatch"
   ]
 }

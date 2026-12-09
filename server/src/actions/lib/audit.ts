@@ -184,6 +184,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   recordRunDecision: { module: "run", action: "记录创作决定" },
   recordBatchChecks: { module: "run", action: "登记批次检查" },
   acceptRunBatch: { module: "run", action: "用户验收批次" },
+  handoffRun: { module: "run", action: "移交执行单" },
   claimRun: { module: "run", action: "领取执行单" },
   startRun: { module: "run", action: "开始执行" },
   completeRun: { module: "run", action: "完成执行单" },

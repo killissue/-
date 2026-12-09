@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { runPoolSchema } from "./design-pools";
+import { runPoolSchema, runPoolsSchema } from "./design-pools";
 import { motionContactsSchema, motionHandoff, motionStepKeySchema, timingKeySchema } from "./motion-handoff";
 import { sketchSubmissionSchema } from "./design-sketch";
 
@@ -51,6 +51,7 @@ export const runStepSchema = stepPlanSchema.extend({
   progress: stepProgressSchema.optional(),
   decisions: z.array(decisionSchema).max(100).optional(),
   design_pool: runPoolSchema.optional(),
+  design_pools: runPoolsSchema.optional(),
   sketch_request: sketchSubmissionSchema.optional(),
   usage: z.array(stepUseSchema).max(30).optional(),
   capability_choices: z.array(stepUseInputSchema.shape.slug).max(30).optional(),

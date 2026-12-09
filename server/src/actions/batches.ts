@@ -1,3 +1,4 @@
+import { requireRunAcceptance } from "./lib/run-acceptance";
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../../../shared/scene-export.mjs";
 import { checkBeatCoverage, narrationBeatsSchema } from "../../../shared/review-beats";
@@ -20,8 +21,8 @@ import { mediaFormat } from "../../../shared/media";
 import { probeMotionVideo } from "../motion-analysis";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
-import { asRecord, okResponse } from "./lib/parse";
-import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, responseVersions, runIntent, type RunBatch, runBatchSchema, runOutputSchema, visualAnchorSchema, snapshotInfo, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
+import { okResponse } from "./lib/parse";
+import { annotationBlocking, annotationOut, annotationOutSchema, annotationStaleHandled, batchChecksSchema, getRunRow, parseRunBatches, parseRunCheckResults, responseVersions, runIntent, type RunBatch, runBatchSchema, runOutputSchema, visualAnchorSchema, storedRunBatch, verifyBatchCheckRefs } from "./lib/run";
 import { loadRecord, nextTimestamp, saveRecord } from "./run-mode";
 import { discussionSchema, readRevisionDiscussions } from "./lib/revision-discussion";
 import { reviewCaseActions } from "./review-cases";
@@ -406,7 +407,7 @@ export const batchActions = {
   }),
 
   acceptRunBatch: defineAction({
-    description: "由用户明确验收最新交付批次。仍有在制小目标、未处理批注、未确认回应或失败检查时拒绝验收。",
+    description: "由用户明确验收最新交付批次。仍有在制小目标、未处理批注、未确认回应、失败或缺少必要检查结果时拒绝验收。",
     request: z.object({ run_id: z.number().int().positive(), batch_id: z.string().min(1) }),
     response: okResponse,
     async handler(ctx, args) {
@@ -424,13 +425,7 @@ export const batchActions = {
         }
         const steps = parseRunSteps(row.stepsJson);
         if (row.status !== "done" && steps.some(step => step.status !== "completed" && !steps.some(child => child.parent_key === step.key))) throw new Error("仍有小目标未完成");
-        const failed = batch.checks?.find(check => check.result === "fail");
-        if (failed) throw new Error(`该批次检查未通过：${failed.check}`);
-        const snapshot = asRecord(JSON.parse(row.taskPackJson));
-        if (snapshot?.check_scope === "run" && row.status !== "done") {
-          const missing = snapshotInfo(row.taskPackJson).checks.filter(label => !batch.checks?.some(check => check.check === label));
-          if (missing.length) throw new Error(`该批次还缺少检查结果：${missing.join("、")}`);
-        }
+        if (!batch.reviewed_at) await requireRunAcceptance(ctx, row, batch, parseRunCheckResults(row.checkResultsJson));
         if (!batch.reviewed_at) {
           const now = new Date();
           batch.reviewed_at = now.toISOString();

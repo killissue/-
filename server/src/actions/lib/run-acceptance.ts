@@ -1,0 +1,48 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import type { Ctx } from "../../../../runtime/actions";
+import { assertFrozenVideoCoverage, inspectDeliveryVideo, isVideoOutput } from "../../../../scripts/lib/video-output.mjs";
+import { parseRunCheckResults, snapshotInfo, type RunBatch, type RunRow } from "./run";
+
+type Conclusion = ReturnType<typeof parseRunCheckResults>[number];
+
+export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatch | undefined,
+  conclusions: Conclusion[], finalOutputs?: RunBatch["outputs"]) {
+  const { checks, check_scope } = snapshotInfo(row.taskPackJson);
+  const required = check_scope === "run" ? checks : [];
+  const failed = [...conclusions, ...(batch?.checks ?? [])].find(check => check.result === "fail");
+  if (failed) throw new Error(`检查未通过：${failed.check}。请修正后补交检查或提交新版。`);
+  const missing = required.filter(name => !batch?.checks?.some(check => check.check === name && check.result === "pass" && check.evidence));
+  if (missing.length) throw new Error(`该批次还缺少通过且有依据的检查结果：${missing.join("、")}`);
+  if (!batch) return;
+  if (finalOutputs && (required.length || batch.full_timeline)) {
+    if (finalOutputs.some(output => !batch.outputs.some(item => item.ref === output.ref))
+      || batch.outputs.some(item => isVideoOutput(item.ref) && !finalOutputs.some(output => output.ref === item.ref)))
+      throw new Error("结单产物必须与最新验收批次一致，并包含该批次的成片。");
+  }
+  if (!batch.full_timeline) return;
+  const pack = JSON.parse(row.taskPackJson);
+  if (!Array.isArray(pack.scenes) || !pack.scenes.length) return; // Imported review/voice-only runs have no frozen picture timeline.
+  for (const { ref } of batch.outputs.filter(output => isVideoOutput(output.ref))) {
+    const [mount, ...parts] = ref.replace(/^\//, "").split("/");
+    const base = mount === "deliverables" ? ctx.paths.deliverables
+      : mount === "viz3d-run" ? resolve(ctx.paths.library, "试跑证据") : null;
+    if (!base || !parts.length || parts.some(part => !part || part === "." || part === ".." || /[\\?#:%]/.test(part)))
+      throw new Error("全片验收需要工作台内可核验的视频原件。");
+    const root = await realpath(base);
+    const path = await realpath(resolve(root, ...parts)).catch(() => null);
+    const rel = path ? relative(root,path) : "";
+    if (!path || !rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel) || !(await stat(path)).isFile())
+      throw new Error(`找不到全片验收原件：${ref}`);
+    const digest = async () => {
+      const hash = createHash("sha256");
+      for await (const chunk of createReadStream(path)) hash.update(chunk);
+      return hash.digest("hex");
+    };
+    const before = await digest();
+    assertFrozenVideoCoverage(pack, await inspectDeliveryVideo(path, before));
+    if (await digest() !== before) throw new Error("全片在验收期间发生变化，请重新核验。");
+  }
+}

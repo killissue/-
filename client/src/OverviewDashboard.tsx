@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import { motionHandoff } from "../../shared/motion-handoff";
 import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
-import { findingLabels, poolLabels, type RunPool } from "../../shared/design-pools";
+import { findingLabels, poolLabels, stepPools, type RunPool } from "../../shared/design-pools";
 import { mediaHref } from "./review/model";
 import { runIntentLabels, type RunIntent } from "../../shared/run-mode";
 import { usePreferenceMutation, usePreferences } from "./preferences";
@@ -19,7 +19,7 @@ const statusLabels: Record<StepStatus, string> = {
 };
 const clock = (value: string | null) => value ? new Date(value).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
 
-const poolDetailId = (runId: number, key: string) => `goal-pool-${runId}-${key}`;
+const poolDetailId = (runId: number, key: string, pool: RunPool["activation"]["pool"]) => `goal-pool-${runId}-${key}-${pool}`;
 
 type ProcessingRun = ApiResponse<typeof api, "listRuns">["runs"][number];
 type ProjectIndex = ApiResponse<typeof api, "getIndex">["groups"][number]["entities"][number];
@@ -69,15 +69,15 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
   steps: RunStep[];
   terminal: boolean;
   emptyText: string;
-  onOpen: (key: string) => void;
+  onOpen: (key: string, kind: RunPool["activation"]["pool"]) => void;
 }) {
-  const recent = [...steps].sort((a, b) =>
-    (b.design_pool?.activation.at ?? "").localeCompare(a.design_pool?.activation.at ?? ""));
+  const recent = steps.flatMap(step => stepPools(step).map(record => ({step, record})))
+    .sort((a, b) => b.record.activation.at.localeCompare(a.record.activation.at));
 
   return <div className="dashboard-pools" role="group" aria-label="双池状态">
     {(["imagination", "review"] as const).map(kind => {
-      const step = recent.find(item => item.design_pool?.activation.pool === kind);
-      const record = step?.design_pool;
+      const match = recent.find(item => item.record.activation.pool === kind);
+      const { step, record } = match ?? {};
       if (!record || !step || runId === undefined) return <div key={kind} className="dashboard-pool" data-pool={kind}>
         <strong>{poolLabels[kind]}</strong><span>{emptyText}</span>
       </div>;
@@ -87,7 +87,7 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
       const label = result?.pool === "imagination" ? `已记录 · ${result.hypotheses.length} 个假设`
         : result?.pool === "review" ? `已记录 · ${result.findings.length} 条发现`
         : `${state === "active" ? "处理中 · " : state === "failed" ? "执行遇阻 · " : ""}已召回 ${record.activation.elements.length} 项`;
-      return <button key={kind} type="button" className="dashboard-pool" data-state={state} data-pool={kind} onClick={() => onOpen(step.key)}>
+      return <button key={kind} type="button" className="dashboard-pool" data-state={state} data-pool={kind} onClick={() => onOpen(step.key, kind)}>
         <strong>{poolLabels[kind]}</strong><span>{label}</span><span className="dashboard-pool-arrow" aria-hidden="true">↘</span>
       </button>;
     })}
@@ -225,7 +225,7 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
       </li>)}</ul>
     </details> : null}
       {!terminal && leaf ? <StepCapabilities key={`${runId}:${step.key}`} runId={runId} step={step} /> : null}
-      {step.design_pool ? <PoolDetails id={poolDetailId(runId, step.key)} record={step.design_pool} /> : null}
+      {stepPools(step).map(record => <PoolDetails key={record.activation.pool} id={poolDetailId(runId, step.key, record.activation.pool)} record={record} />)}
       {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates" key={step.key}>
         <summary>操作明细{step.updates.length || step.omitted_updates ? ` · ${step.updates.length + step.omitted_updates} 次更新` : ""}{step.decisions?.length ? ` · ${step.decisions.length} 项决定` : ""}</summary>
         {step.omitted_updates > 0 ? <p className="goal-evidence">保留最近 {step.updates.length} 次；另有 {step.omitted_updates} 次较早更新已滚动省略。</p> : null}
@@ -259,7 +259,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   const index = useQuery({ queryKey: ["index"], queryFn: () => api.getIndex({}) });
   const runs = useQuery({ queryKey: ["runs", "dashboard"], queryFn: () => api.listRuns({}), refetchInterval: 15_000 });
   const [now, setNow] = useState(Date.now());
-  const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: boolean }>();
+  const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: false | RunPool["activation"]["pool"] }>();
   const inspector = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const task = humanFocus?.task;
@@ -284,12 +284,12 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   const rootSteps = steps.filter(step => !step.parent_key);
   const focusedStep = (nodeChoice?.runId === selected?.id ? steps.find(step => step.key === nodeChoice?.key) : undefined)
     ?? current ?? steps.find(step => step.status === "waiting" || step.status === "failed") ?? rootSteps[0];
-  function selectNode(key: string, pool = false) {
+  function selectNode(key: string, pool: false | RunPool["activation"]["pool"] = false) {
     if (selected) setNodeChoice({ runId: selected.id, key, pool });
   }
   useEffect(() => {
     if (!nodeChoice || nodeChoice.runId !== selected?.id || nodeChoice.key !== focusedStep?.key) return;
-    const pool = nodeChoice.pool ? document.getElementById(poolDetailId(nodeChoice.runId, nodeChoice.key)) : null;
+    const pool = nodeChoice.pool ? document.getElementById(poolDetailId(nodeChoice.runId, nodeChoice.key, nodeChoice.pool)) : null;
     if (pool instanceof HTMLDetailsElement) {
       pool.open = true;
       pool.querySelector("summary")?.focus({ preventScroll: true });
@@ -330,7 +330,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
     <header className="page-heading dashboard-heading">
       <div><span className="page-eyebrow">DIRECTOR DESK</span><h1>创作总览</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
-      <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={key => selectNode(key, true)}
+      <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : runs.isPending || resolvingProject ? "读取中" : runs.isError ? "读取失败" : "暂无执行单"} />
     </header>
     <div className="dashboard-top-actions">

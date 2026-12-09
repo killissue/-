@@ -32,6 +32,9 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
   const [showJson, setShowJson] = useState(false);
   const [err, setErr] = useState("");
   const [claimedBy, setClaimedBy] = useState("");
+  const [handoffTo, setHandoffTo] = useState("");
+  const [handoffReason, setHandoffReason] = useState("");
+  const [oldProcessStopped, setOldProcessStopped] = useState(false);
   const [summary, setSummary] = useState("");
   const [outputs, setOutputs] = useState<{ label: string; ref: string }[]>([
     { label: "", ref: "" },
@@ -52,6 +55,13 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
       setErr("");
       invalidate();
     },
+    onError: onErr,
+  });
+  const handoff = useMutation({
+    mutationFn: () => api.handoffRun({ run_id: run.id, expected_claimed_by: run.claimed_by,
+      expected_claimed_at: run.claimed_at!, claimed_by: handoffTo.trim(), reason: handoffReason.trim(),
+      interrupt_running: oldProcessStopped }),
+    onSuccess: () => { setErr(""); setHandoffTo(""); setHandoffReason(""); setOldProcessStopped(false); invalidate(); },
     onError: onErr,
   });
   const start = useMutation({
@@ -92,7 +102,7 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
     onError: onErr,
   });
   const busy =
-    claim.isPending || start.isPending || complete.isPending || fail.isPending;
+    claim.isPending || handoff.isPending || start.isPending || complete.isPending || fail.isPending;
   const outputsValid =
     outputs.some((o) => o.label.trim() && o.ref.trim()) &&
     outputs.every((o) => (o.label.trim() ? !!o.ref.trim() : !o.ref.trim()));
@@ -265,6 +275,21 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
             开始执行
           </PrimaryButton>
         </div>
+      ) : null}
+
+      {run.claimed_at && run.claimed_by && (run.status === "claimed" || run.status === "running") ? (
+        <details className="mt-4 rounded-md border p-3" style={{borderColor:"var(--border)"}}>
+          <summary className="cursor-pointer text-sm">移交给另一位执行者</summary>
+          <div className="mt-3 grid gap-3">
+            <Field label="新执行者"><TextInput value={handoffTo} maxLength={120} onChange={e => setHandoffTo(e.target.value)} /></Field>
+            <Field label="移交理由"><TextArea value={handoffReason} maxLength={500} onChange={e => setHandoffReason(e.target.value)} /></Field>
+            {run.steps.some(step => step.status === "running") ? <label className="text-sm">
+              <input type="checkbox" checked={oldProcessStopped} onChange={e => setOldProcessStopped(e.target.checked)} /> 旧执行进程已停止，保留进度并暂停当前小目标
+            </label> : null}
+            <PrimaryButton disabled={busy || !handoffReason.trim() || !handoffTo.trim() || handoffTo.trim() === run.claimed_by}
+              onClick={() => handoff.mutate()}>确认移交</PrimaryButton>
+          </div>
+        </details>
       ) : null}
 
       {run.status === "running" ? (

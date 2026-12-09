@@ -46,7 +46,7 @@ export function buildRunContext(run, annotations, base) {
     review_url: new URL(`/?module=runs&run=${run.id}`, base).href,
     progress_url: new URL(`/?module=overview&run=${run.id}`, base).href,
     run: { id: run.id, project_id: run.project_id, project_name: run.project_name, title: run.title,
-      status: run.status, read_only: terminal, claimed_by: run.claimed_by, updated_at: run.updated_at, summary: run.summary, failure_reason: run.failure_reason },
+      status: run.status, read_only: terminal, claimed_by: run.claimed_by, claimed_at: run.claimed_at ?? null, updated_at: run.updated_at, summary: run.summary, failure_reason: run.failure_reason },
     workflow: run.workflow,
     handoff: { next: run.workflow?.label, owner: run.workflow?.actor,
       decisions, revision_plan: !terminal && revisions.length ? { action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: revisions.slice(0, 100) } } : null },

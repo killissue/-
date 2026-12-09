@@ -8,7 +8,7 @@ import { lciArtifactSchema } from "../../shared/lci-event.mjs";
 import { compareReferenceMeasurements, measureReferenceSamples, referenceMeasurementSchema, referenceObservationsSchema, validateReferenceSamples } from "../../shared/reference-measurement";
 import { traceLciTool } from "../lci-trace.mjs";
 import { createRevisionMediaInspection, prepareRevision, refPath, sha256, verifyRevision } from "../review-revision.mjs";
-import { ffmpegVersion, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
+import { assertFrozenVideoCoverage, ffmpegVersion, inspectDeliveryVideo, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const id = z.number().int().positive();
@@ -128,13 +128,14 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const folder = await newDirectory("video-check-");
   const evidence = folder.ref + "/verification.json";
   const finish = trace(context, run_id, "ffmpeg-editing", await ffmpegVersion().catch(() => null), "video-delivery-check");
-  const inspection = createRevisionMediaInspection();
+  const inspection = { ...createRevisionMediaInspection(), video: inspectDeliveryVideo };
   const verified: { media: Awaited<ReturnType<typeof verifyVideoOutput>>; output: Awaited<ReturnType<typeof artifact>>; path: string }[] = [];
   try {
     for (const video of videos) {
       const path = await refPath(video.ref, "existing");
       const output = await artifact(video.ref, path);
-      const media = await inspection.video(path, output.sha256);
+      const media = await inspectDeliveryVideo(path, output.sha256);
+      if (batch.full_timeline) assertFrozenVideoCoverage(JSON.parse(run.task_pack_json ?? "{}"), media);
       verified.push({ media, output, path });
     }
     await writeEvidence(evidence, { files: verified.map(item => ({ ...item.media, ref: item.output.ref, sha256: item.output.sha256 })) });
@@ -213,6 +214,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   }
 
   for (const item of verified) {
+    if (fullTimeline && !batch.full_timeline) assertFrozenVideoCoverage(JSON.parse(run.task_pack_json ?? "{}"), item.media);
     if (await sha256(item.path) !== item.output.sha256) throw new Error("视频在校验后发生变化，请重新提交");
   }
   const publication = trace(context, run_id, "muse-file-distribution", "local-1", "video-publication");

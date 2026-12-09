@@ -10,6 +10,7 @@ import { artifactStat, isVideoOutput, verifyVideoOutput } from "./lib/video-outp
 import { traceLciTool } from "./lci-trace.mjs";
 const spec = z.object({
   run_id: z.number().int().positive(), key: z.string().min(1),
+  expected_claimed_at: z.iso.datetime().optional(),
   tool: z.string().min(1), note: z.string().min(1), result: z.string().min(1),
   cwd: z.string().min(1), command: z.array(z.string()).min(1),
   evidence_file: z.string().optional(), evidence: z.string().default(""),
@@ -25,14 +26,16 @@ if (spec.video_output && (!evidencePath || !isVideoOutput(evidencePath))) throw 
 if (evidencePath && artifactStat(evidencePath)) throw new Error("预期产物执行前已存在，请用新路径，禁止把旧文件当成新交付");
 const base = new URL(process.env.DIRECTOR_URL || "http://127.0.0.1:18735");
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal updates require the local Director Desk");
+let claimedAt = spec.expected_claimed_at;
 async function sendUpdate(status, note) {
   const response = await fetch(new URL("/actions", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(status !== "failed" && spec.contact_input_key ? { contact_input_key: spec.contact_input_key } : {}), ...(status === "completed" && spec.usage?.length ? { usage: spec.usage } : {}), ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
+    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(claimedAt ? { expected_claimed_at: claimedAt } : {}), ...(status !== "failed" && spec.contact_input_key ? { contact_input_key: spec.contact_input_key } : {}), ...(status === "completed" && spec.usage?.length ? { usage: spec.usage } : {}), ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
     signal: AbortSignal.timeout(10000),
   });
   const payload = await response.json();
   if (!response.ok || !payload.ok) throw new Error(payload.error || "Goal update failed");
+  claimedAt ??= payload.data?.claimed_at ?? undefined;
 }
 let reports = Promise.resolve();
 function update(status, note) {
