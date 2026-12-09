@@ -165,8 +165,40 @@ const useLabel = (kind: "skill" | "capability") => kind === "skill" ? "Skill" : 
 
 const contactLabels = { blocked:"等动作触地帧", ready:"触地帧已就绪", stale:"触地帧已变 · 待重做", applied:"已按触地帧对齐" } as const;
 
-function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
-  step: RunStep; steps: RunStep[]; terminal: boolean; activeKey: string | undefined; onSelect: (key: string) => void;
+function TaskDecomposition({ steps, onSelect }: { steps: RunStep[]; onSelect: (key: string) => void }) {
+  const byKey = new Map(steps.map(step => [step.key, step]));
+  const decisions = steps.filter(step => step.decisions?.length);
+  const handoffs = steps.flatMap(target => {
+    if (!target.motion_step_key) return [];
+    const source = byKey.get(target.motion_step_key);
+    const link = source ? motionHandoff(target, [source, target]) : undefined;
+    return source && link ? [{ source, target, link }] : [];
+  });
+  return <details className="goal-decomposition">
+    <summary><strong>拆解依据与交接</strong><span>{decisions.length} 个节点有决定 · {handoffs.length} 条已登记交接</span></summary>
+    <p>导图连线表示任务分组，不代表执行顺序。下方只显示已记录的决定和交接，不推测其他依赖。</p>
+    {decisions.length ? <ul aria-label="有决定的小目标">{decisions.map(step => {
+      const decision = step.decisions!.at(-1)!;
+      return <li key={step.key} className="goal-decomposition-record">
+        <button type="button" onClick={() => onSelect(step.key)}>{step.title} ↘</button>
+        <span>{decision.source === "user" ? "用户已确认" : "AI 已记录"} · {decision.choice}</span>
+        <p>理由：{decision.reason}</p>
+        {decision.next ? <p>接手动作：{decision.next}</p> : null}
+      </li>;
+    })}</ul> : <p>还没有记录拆解决定。</p>}
+    {handoffs.length ? <ul aria-label="已登记的任务交接">{handoffs.map(({ source, target, link }) => <li key={target.key} className="goal-decomposition-record">
+      <div className="goal-decomposition-edge">
+        <button type="button" onClick={() => onSelect(source.key)}>{source.title}</button>
+        <span aria-label="交给">→</span>
+        <button type="button" onClick={() => onSelect(target.key)}>{target.title}</button>
+      </div>
+      <p>交接内容：触地帧 · {contactLabels[link.state]}</p>
+    </li>)}</ul> : null}
+  </details>;
+}
+
+function GoalMindNode({ step, steps, terminal, activeKey, onSelect, showDecomposition }: {
+  step: RunStep; steps: RunStep[]; terminal: boolean; activeKey: string | undefined; onSelect: (key: string) => void; showDecomposition: boolean;
 }) {
   const children = steps.filter(child => child.parent_key === step.key);
   const status = groupStatus(step, steps);
@@ -182,6 +214,7 @@ function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
       <strong>{step.title}</strong>
       {children.length ? <small>{children.length} 个子目标</small> : step.tool ? <small>{step.tool}</small> : null}
       {contact ? <small>{contactLabels[contact.state]}</small> : null}
+      {showDecomposition && step.decisions?.length ? <small className="goal-decision-marker">有决定 · {step.decisions.length}</small> : null}
       {latestUses.length ? <span className="goal-map-uses" aria-label="已记录使用">
         {latestUses.map(item => <span className="goal-use-badge" data-kind={item.kind} key={`${item.kind}:${item.slug}:${item.version}`} title={`${useLabel(item.kind)} · ${item.name}${item.version ? ` · ${item.version}` : ""}`}>
           <b>{useLabel(item.kind)}</b><span>{item.name}</span>
@@ -190,7 +223,7 @@ function GoalMindNode({ step, steps, terminal, activeKey, onSelect }: {
       </span> : null}
     </button>
     {children.length ? <ol className="goal-map-children">{children.map(child =>
-      <GoalMindNode key={child.key} step={child} steps={steps} terminal={terminal} activeKey={activeKey} onSelect={onSelect} />)}</ol> : null}
+      <GoalMindNode key={child.key} step={child} steps={steps} terminal={terminal} activeKey={activeKey} onSelect={onSelect} showDecomposition={showDecomposition} />)}</ol> : null}
   </li>;
 }
 
@@ -276,6 +309,14 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   const activeRuns = goalRuns.filter(run => run.status === "running" || run.status === "claimed");
   const preferred = activeRuns.find(run => run.steps.some(step => step.status === "running")) ?? activeRuns[0] ?? goalRuns[0] ?? defaultRuns[0];
   const selected = runId ? projectRuns.find(run => run.id === runId) : preferred;
+  const modeRunId = selected?.id;
+  const executionMode = useQuery({
+    queryKey: ["run-mode", modeRunId],
+    enabled: modeRunId !== undefined && Boolean(selected?.steps.length),
+    queryFn: () => api.getRunMode({ run_id: modeRunId! }),
+    select: value => value.record.mode,
+  });
+  const showDecomposition = executionMode.isSuccess && executionMode.data === "debug";
   useEffect(() => { if (!runId && selected) onSelectRun(selected.id, true); }, [runId, selected?.id, onSelectRun]);
   const summary = goalSummary(selected?.steps ?? []);
   const terminal = selected?.status === "failed" || selected?.status === "done";
@@ -358,12 +399,13 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
         <div className={`execution-body ${videoUrl || previewUrl ? "has-preview" : ""}`}>
           <div className="goal-map-stack">
             <section className="goal-map" data-spread={rootSteps.length > 0 && rootSteps.length <= 4 || undefined} aria-labelledby="goal-map-title">
-              <div className="goal-map-caption"><h3 id="goal-map-title">任务思维导图</h3><span>{steps.length ? "点选节点查看工具与证据" : "等待拆分任务"}</span></div>
+              <div className="goal-map-caption"><h3 id="goal-map-title">任务思维导图</h3><span>{steps.length ? showDecomposition ? "点选节点查看决定、工具和证据" : "点选节点查看工具与证据" : "等待拆分任务"}</span></div>
               <div className="goal-map-root"><span>执行单 #{selected.id}</span><strong>{selected.title}</strong></div>
               {steps.length ? <ol className="goal-map-trunks" aria-label="任务目标与子目标">
                 {rootSteps.map(step =>
-                  <GoalMindNode key={step.key} step={step} steps={steps} terminal={terminal} activeKey={focusedStep?.key} onSelect={selectNode} />)}
+                  <GoalMindNode key={step.key} step={step} steps={steps} terminal={terminal} activeKey={focusedStep?.key} onSelect={selectNode} showDecomposition={showDecomposition} />)}
               </ol> : <p className="settings-note">{terminal ? "这张执行单没有保存小目标记录。" : "执行单已创建。AI 拆分小目标后，操作和工具记录会在这里显示。"}</p>}
+              {showDecomposition && steps.length ? <TaskDecomposition key={selected.id} steps={steps} onSelect={selectNode} /> : null}
             </section>
             {focusedStep ? <GoalInspector onBack={() => document.querySelector<HTMLButtonElement>('.goal-map-node[aria-pressed="true"]')?.focus()} key={`${selected.id}-${focusedStep.key}`} step={focusedStep} steps={steps} runId={selected.id} terminal={terminal} panel={inspector} /> : null}
           </div>

@@ -370,6 +370,35 @@ try {
     await call("deleteProject", { id: otherId });
   });
 
+  await step("任务拆解依据及交接只在试制与复测模式显示", async () => {
+    const { id: project_id } = await call("createProject", { name: "拆解可视化验证", goal: "", script: "" });
+    const { id: run_id } = await call("createRun", { project_id });
+    await call("planRunSteps", { run_id, steps: [
+      { key: "action", title: "落脚与停顿短样" },
+      { key: "sound", title: "鞋底落地音效", motion_step_key: "action" },
+    ] });
+    await call("recordRunDecision", { run_id, key: "action", decision: {
+      source: "ai", choice: "先合验重心和停顿", reason: "分开做容易丢掉犹豫感", next: "短样确认后把触地帧交给音效",
+    } });
+    const switchMode = mode => call("switchRunMode", { run_id, mode, checkpoint_id: null, reason: "界面回归验证" });
+    if ((await call("getRunMode", { run_id })).record.mode !== "production") await switchMode("production");
+    await page.goto(`${base}/?module=overview&project=${project_id}&run=${run_id}`);
+    const tree = page.getByRole("region", { name: "任务思维导图" });
+    const details = tree.locator(".goal-decomposition");
+    await tree.getByText("落脚与停顿短样", { exact: true }).waitFor();
+    assert.equal(await details.count(), 0);
+    await switchMode("debug");
+    await details.locator("summary").click();
+    await details.getByText("理由：分开做容易丢掉犹豫感").waitFor();
+    await details.getByText("交接内容：触地帧 · 等动作触地帧").waitFor();
+    await details.getByRole("button", { name: "鞋底落地音效", exact: true }).click();
+    await page.getByRole("region", { name: "选中节点的详情" }).getByRole("heading", { name: "鞋底落地音效" }).waitFor();
+    await switchMode("production");
+    await details.waitFor({ state: "detached" });
+    assert.equal(await tree.locator(".goal-decision-marker").count(), 0);
+    await tree.getByText("鞋底落地音效", { exact: true }).waitFor();
+  });
+
   await step("执行单 × 可取消或确认，仅删除选中执行单并保留项目和交付文件", async () => {
     const { id: targetProject } = await call("createProject", { name: "删除执行单验收", goal: "", script: "" });
     const { id: keepUntilLast } = await call("createRun", { project_id: targetProject, title: "保留到最后的执行单" });
