@@ -1,6 +1,6 @@
 import type { HumanTaskFocus } from "../../shared/human-tasks";
 import { mediaFormat } from "../../shared/media";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 import { CAPABILITIES_LABEL } from "./SectionNavigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
@@ -197,7 +197,10 @@ function TaskDecomposition({ steps, onSelect }: { steps: RunStep[]; onSelect: (k
   </details>;
 }
 
-function GoalMindNode({ step, steps, terminal, activeKey, onSelect, showDecomposition }: {
+const branchColors = ["#2b8878", "#ba7050", "#8b77c6", "#547fae", "#819148", "#ad6184"];
+
+function GoalMindNode({ step, steps, terminal, activeKey, onSelect, showDecomposition, branchIndex }: {
+  branchIndex?: number;
   step: RunStep; steps: RunStep[]; terminal: boolean; activeKey: string | undefined; onSelect: (key: string) => void; showDecomposition: boolean;
 }) {
   const children = steps.filter(child => child.parent_key === step.key);
@@ -206,8 +209,11 @@ function GoalMindNode({ step, steps, terminal, activeKey, onSelect, showDecompos
   const uses = step.usage ?? [];
   const latestUses = uses.slice(-2);
   const contact = motionHandoff(step, steps);
-  return <li className="goal-map-branch" data-goal={step.key}>
-    <button type="button" className="goal-map-node" data-status={historical ? "pending" : status}
+  const branchStyle = branchIndex === undefined ? undefined : {
+    "--branch-tone": branchColors[branchIndex] ?? `oklch(61% 0.11 ${(branchIndex * 137.508) % 360})`,
+  } as CSSProperties;
+  return <li className="goal-map-branch" data-goal={step.key} style={branchStyle}>
+    <button type="button" className="goal-map-node" data-group={children.length > 0 || undefined} data-status={historical ? "pending" : status}
       aria-current={!children.length && status === "running" && !terminal ? "step" : undefined}
       aria-controls="goal-map-inspector" aria-pressed={activeKey === step.key} onClick={() => onSelect(step.key)}>
       <span className="goal-map-state"><span aria-hidden="true">{status === "completed" ? "✓" : status === "failed" ? "!" : status === "waiting" ? "‖" : status === "running" && !terminal ? "→" : "○"}</span> {statusLabels[status]}{historical ? "（最后记录）" : ""}</span>
@@ -400,10 +406,15 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
           <div className="goal-map-stack">
             <section className="goal-map" data-spread={rootSteps.length > 0 && rootSteps.length <= 4 || undefined} aria-labelledby="goal-map-title">
               <div className="goal-map-caption"><h3 id="goal-map-title">任务思维导图</h3><span>{steps.length ? showDecomposition ? "点选节点查看决定、工具和证据" : "点选节点查看工具与证据" : "等待拆分任务"}</span></div>
-              <div className="goal-map-root"><span>执行单 #{selected.id}</span><strong>{selected.title}</strong></div>
+              <div className="goal-map-root">
+                <svg aria-hidden="true" className="goal-map-root-mark" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="8" y="3" width="8" height="5" rx="1.3" /><path d="M12 8v4M5.5 15v-3h13v3" /><rect x="3" y="15" width="5" height="5" rx="1" /><rect x="16" y="15" width="5" height="5" rx="1" />
+                </svg>
+                <div><span>执行单 #{selected.id}</span><strong>{selected.title}</strong></div>
+              </div>
               {steps.length ? <ol className="goal-map-trunks" aria-label="任务目标与子目标">
-                {rootSteps.map(step =>
-                  <GoalMindNode key={step.key} step={step} steps={steps} terminal={terminal} activeKey={focusedStep?.key} onSelect={selectNode} showDecomposition={showDecomposition} />)}
+                {rootSteps.map((step, branchIndex) =>
+                  <GoalMindNode key={step.key} step={step} steps={steps} terminal={terminal} activeKey={focusedStep?.key} onSelect={selectNode} showDecomposition={showDecomposition} branchIndex={branchIndex} />)}
               </ol> : <p className="settings-note">{terminal ? "这张执行单没有保存小目标记录。" : "执行单已创建。AI 拆分小目标后，操作和工具记录会在这里显示。"}</p>}
               {showDecomposition && steps.length ? <TaskDecomposition key={selected.id} steps={steps} onSelect={selectNode} /> : null}
             </section>
