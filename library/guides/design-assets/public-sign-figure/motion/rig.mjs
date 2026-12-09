@@ -1,3 +1,5 @@
+import {drawJointChain} from './joints.mjs';
+
 const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 const ang=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
 const rot=(o,x,y,a)=>[o[0]+x*Math.cos(a)-y*Math.sin(a),o[1]+x*Math.sin(a)+y*Math.cos(a)];
@@ -49,26 +51,14 @@ export function solvePose(p){
  map('R','leg');map('R','arm');
  return {segments:seg,contact,joints,limbs};
 }
-// Draw one skin contour through the elbow. A short rounded transition changes
-// the displayed silhouette only, not the IK endpoints or the limb lengths.
 function drawArm(ctx,limb,side){
- const {shoulder:a,elbow:b,wrist:d}=limb;
- const up=dist(a,b), lo=dist(b,d);
- const q=2.25;
- const t=[b[0]+(a[0]-b[0])*q/up,b[1]+(a[1]-b[1])*q/up];
- const u=[b[0]+(d[0]-b[0])*q/lo,b[1]+(d[1]-b[1])*q/lo];
- const fill=ctx.createLinearGradient(-22,-51,35,18);
- fill.addColorStop(0,side==='R'?'#14a253':'#087941');
- fill.addColorStop(.57,side==='R'?'#079646':'#087d40');
- fill.addColorStop(1,side==='R'?'#088c43':'#06733b');
- const trace=()=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...t);ctx.quadraticCurveTo(b[0],b[1],u[0],u[1]);ctx.lineTo(...d)};
- ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=14.7;ctx.strokeStyle=fill;trace();ctx.stroke();
- // One uninterrupted, very soft surface highlight. No edge line across the hinge.
- if(side==='R'){
-  ctx.translate(-1.10,-.33);ctx.lineWidth=9.9;
-  ctx.strokeStyle='rgba(93,213,137,0.095)';trace();ctx.stroke();
- }
- ctx.restore();
+ const near=side==='R',fill=ctx.createLinearGradient(-22,-51,35,18);
+ fill.addColorStop(0,near?'#14a253':'#087941');
+ fill.addColorStop(.57,near?'#079646':'#087d40');
+ fill.addColorStop(1,near?'#088c43':'#06733b');
+ drawJointChain(ctx,limb,{stroke:fill,highlight:near?{
+  dx:-1.10,dy:-.33,width:9.9,stroke:'rgba(93,213,137,0.095)'
+ }:undefined});
 }
 export function drawFigure(ctx,parts,pose,{x,y,scale}){
  const m=solvePose(pose);
