@@ -31,7 +31,7 @@ p{margin:0;color:var(--muted);font-size:13px;line-height:1.54}
  </section>
  <aside class="ui">
   <fieldset><legend>光影分层</legend>
-   <label>演示角色<select id="cast"><option value="both">双主播</option><option value="linlan">林岚 · 快讯</option><option value="zhouheng">周衡 · 解读</option></select></label>
+   <label>演示角色<select id="cast"><option value="both">双主播</option><option value="dialogue">表情与对话 · 15 秒</option><option value="linlan">林岚 · 快讯</option><option value="zhouheng">周衡 · 解读</option></select></label>
    <label>投光与反射<input type="checkbox" id="light" checked></label>
    <label>纸面颗粒<input type="checkbox" id="grain" checked></label>
    <label for="gain">光强 <output id="lightValue">100%</output></label><input type="range" min="0" max="2" value="1" step=".01" id="gain">
@@ -39,12 +39,14 @@ p{margin:0;color:var(--muted);font-size:13px;line-height:1.54}
   </fieldset>
   <fieldset><legend>场景与输出</legend>
    <div class="row"><button id="still">保存当前帧</button><button id="json">导出场景</button><label class="file">导入 JSON<input type="file" id="open" accept=".json,application/json" aria-label="导入场景 JSON"></label><button id="reset">恢复示例</button></div>
-   <p>林岚负责快讯，周衡负责解读。示例默片只验证图层、表情、手势和投光；不含配音。</p><p id="error" role="status"></p>
+   <div id="audioTools" hidden><label>导入对话测试音轨 <input id="audioFile" type="file" accept="audio/*,.m4a"></label><p>可导入配套的 15 秒音轨；不自动生成口型。</p></div><audio id="dialogueAudio" preload="none"></audio><p>对话预设演示轮流说话、抬眉、侧视与接话。未导入音轨时默播。</p><p id="error" role="status"></p>
   </fieldset>
  </aside>
 </article>
 </main>
 <script src="./src/engine.js"></script>
 <script src="./src/scene.js"></script>
+<script src="./src/dialogue-cues.js"></script>
+<script src="./src/performance.js"></script>
 <script src="./src/app.js"></script>
 </html>

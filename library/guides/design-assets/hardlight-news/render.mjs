@@ -18,9 +18,9 @@ try{
  p.on('pageerror',e=>errors.push(String(e)));
  await p.goto(new URL('./index.html?capture=1',import.meta.url).href);
  await p.waitForFunction(()=>window.hardlightPreview);
- const scene=args[1]&&!['both','linlan','zhouheng'].includes(args[1])?JSON.parse(readFileSync(resolve(args[1]),'utf8')):(args[1]??'both');
+ const scene=args[1]&&!['both','linlan','zhouheng','dialogue'].includes(args[1])?JSON.parse(readFileSync(resolve(args[1]),'utf8')):(args[1]??'both');
  const meta=await p.evaluate(s=>{
-  if(s!=='both')hardlightPreview.setScene(typeof s==='string'?HardlightCast.sceneFor(s):s);
+  if(s!=='both')hardlightPreview.setScene(s==='dialogue'?HardlightPerformance.dialogue():typeof s==='string'?HardlightCast.sceneFor(s):s);
   return hardlightPreview.metadata();
  },scene);
  if(mode==='verify'){
@@ -47,7 +47,22 @@ try{
   await p.goto(new URL('./index.html',import.meta.url).href);
   await p.locator('#cast').selectOption('zhouheng');await p.locator('#next').click();
   assert.equal(await p.locator('#seek').inputValue(),'1');
-  console.log(JSON.stringify({version:'0.3.0',...meta,...proof}));
+  await p.locator('#cast').selectOption('dialogue');
+  assert.equal(await p.locator('#seek').getAttribute('max'),'449');
+  assert.equal(await p.locator('#audioTools').isVisible(),true);
+  const check=await p.evaluate(()=>{
+   const s=HardlightPerformance.dialogue(),p=HardlightPerformance;
+   const opacity=who=>p.find(s.layers,who+'-speech-open').tracks.opacity;
+   return ['a','b'].every(who=>{
+    const other=who==='a'?'b':'a', end=who==='a'?9.5:12.9;
+    return opacity(who).some(([t,v])=>v>.5)&&opacity(who).every(([t,v])=>v===0||(t<end&&!opacity(other).some(([x,y])=>x===t&&y>0)));
+   });
+  });
+  assert.ok(check);assert.deepEqual(errors,[]);
+  await p.locator('#reset').click();
+  assert.equal(await p.locator('#seek').getAttribute('max'),'239');
+  assert.equal(await p.locator('#audioTools').isVisible(),false);
+  console.log(JSON.stringify({version:'0.3.1',...meta,...proof,dialogueFrames:450,alternatingSpeech:check}));
  } else {
  const ff=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate',String(meta.fps),'-c:v','mjpeg','-i','-','-an','-c:v','libx264','-crf','17','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',target],{stdio:['pipe','inherit','inherit']});
  const code=once(ff,'exit');let failed;
