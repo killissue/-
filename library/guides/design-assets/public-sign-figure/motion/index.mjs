@@ -2,6 +2,7 @@
 import data from './gestures.json' with {type:'json'};
 import {indexLibrary,sample} from './motion.mjs';
 import {solvePose} from './rig.mjs';
+export {drawJointChain,solveProjectedArm,armBendDuringTurn} from './joints.mjs';
 export {drawFigure} from './rig.mjs';
 export {runPose,cycle as runCycleSeconds} from './run-cycle.mjs';
 

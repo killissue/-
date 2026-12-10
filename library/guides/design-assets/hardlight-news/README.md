@@ -43,3 +43,9 @@ node library/guides/design-assets/hardlight-news/render.mjs render deliverables/
 node library/guides/design-assets/hardlight-news/verify-photo.mjs
 node library/guides/design-assets/hardlight-news/render.mjs render deliverables/photo-news.mp4 ./hardlight-scene.json
 ```
+
+## 新闻发布检查
+
+- **先看懂新闻。** 底片铺满画面，不留工作台角标。主播无框叠在左下，标题、字幕和来源向右避让；用手机大小检查第一眼看到的是新闻，人物不遮主体，文字可读。旧文字应从底片移除，不靠人物遮盖。
+- **分清素材和时态。** 资料图、示意图和现场画面明确标记；已发生与计划中的消息分开表述。配音从外部导入，按实际旁白对齐字幕和切点；本能力不负责生成声音或自动对口型。
+- **只修有问题的镜头。** 优先取同一项目帧对照前后，再检查实际帧率、帧数和音画同步。交付前完整解码；静帧通过不等于全片通过。

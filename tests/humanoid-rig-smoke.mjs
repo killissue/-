@@ -45,6 +45,16 @@ try {
  assert.equal(reject.status,1,reject.stderr);
  assert.match(reject.stdout,/肘部抬到肩部以上/);
  await assert.rejects(readFile(notWritten));
+ // A finite, well-formed target can still lie outside the miner's arm reach.
+ const farAction=join(d,'unreachable-kuangya.json'), farOutput=join(d,'unreachable-poses.json');
+ await writeFile(farAction,JSON.stringify({...action,lift:[action.lift[0],2,action.lift[2]]}));
+ const far=cli('bake','--action',farAction,'--out',farOutput);
+ assert.equal(far.status,1,far.stderr);
+ const farReport=JSON.parse(far.stdout);
+ assert.equal(farReport.ok,false);
+ assert.ok(farReport.tuned.wristError>.002);
+ assert.ok(farReport.issues.includes('手腕或杯子错位超过 2 mm'));
+ await assert.rejects(readFile(farOutput),{code:'ENOENT'});
  const sentinel=join(d,'existing.json');
  await writeFile(sentinel,'keep');
  const overwrite=cli('bake','--out',sentinel); assert.equal(overwrite.status,1);
@@ -67,7 +77,7 @@ try {
  await page.getByRole('button',{name:'检查接触'}).click();
  assert.match(await page.locator('#status').innerText(),/501/);
  if(process.env.DIRECTOR_RIG_SCREENSHOT)await page.screenshot({path:process.env.DIRECTOR_RIG_SCREENSHOT});
- console.log(JSON.stringify({ok:true,report,negativeCases:['肘部外翻','拒绝覆盖已有文件'],preview:'播放、暂停、时间轴、检查接触'},null,2));
+ console.log(JSON.stringify({ok:true,report,negativeCases:['肘部外翻','取放目标超出臂长','拒绝覆盖已有文件'],preview:'播放、暂停、时间轴、检查接触'},null,2));
 } finally {
  await browser?.close();
  if(server?.exitCode===null){server.kill();await once(server,'exit');}
