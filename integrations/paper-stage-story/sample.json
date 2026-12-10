@@ -1,0 +1,22 @@
+{
+  "fps": 24,
+  "frames": 192,
+  "maxGapSeconds": 2.5,
+  "shots": [
+    {"name":"还书台","start":0,"end":48,"intent":"还书晚了，机器人亮起红灯。","events":[
+      {"id":"book-arrives","kind":"prop-state","frame":12,"subject":"书","result":"滑上桌面"},
+      {"id":"alarm","kind":"acting","frame":35,"subject":"值班员","result":"抬眼，警报亮起"}
+    ]},
+    {"name":"查明原因","start":48,"end":101,"intent":"同一册书的夹条说明：图书馆停电，没法还书。","events":[
+      {"id":"note","kind":"reveal","frame":62,"subject":"夹条","result":"露出停电通知"}
+    ]},
+    {"name":"处理罚单","start":101,"end":147,"intent":"值班员抓住罚单并撕开。","events":[
+      {"id":"grab","kind":"contact","frame":107,"subject":"手与罚单","result":"双手抓住纸边"},
+      {"id":"tear","kind":"prop-state","frame":122,"subject":"罚单","result":"纸从中间裂开"}
+    ]},
+    {"name":"回到还书台","start":147,"end":192,"intent":"警报解除，这次免罚。","events":[
+      {"id":"quiet","kind":"acting","frame":153,"subject":"值班员","result":"警报熄灭，神情放松"},
+      {"id":"result","kind":"reveal","frame":167,"subject":"盖章卡","result":"呈现免罚结果"}
+    ]}
+  ]
+}
