@@ -1,3 +1,4 @@
+import { FramePreviewPanel } from "./FramePreviewPanel";
 import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 import { maxSketchFrames, sketchExtensionSeconds, type SketchTimelineOpen } from "../../../shared/design-sketch";
 import { useRankedCapabilities } from "../library-favorites";
@@ -1095,6 +1096,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             {!sketchId ? " 已交付视频不能拆成可编辑元素；原视频仍保留在本批次。" : ""}
           </p> : null}
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
+          <div hidden={timelineMode!=="picture" || pictureFocused}><FramePreviewPanel key={run.id} runId={run.id} frame={frame} asset={asset}
+            sketch={sketchId?{id:sketchId,projectId:run.project_id}:undefined}/></div>
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           </>}
           {!editingVideo && (contactNotice || replacementShots.length > 0 || reviewBoundaries.length > 0 || (hasPerformanceReview && boundaryQuery.isError)) ? (

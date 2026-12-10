@@ -1,3 +1,5 @@
+import { previewFrames, type FramePreviewRunRow } from "../server/src/frame-preview";
+import { designStateSchema } from "../shared/design-space";
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { resolve, relative, isAbsolute, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,6 +102,22 @@ const server = Bun.serve({
           return json({ ok: true, data: await uploadReviewVideo(request, url, editContext) });
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/api/frame-preview") {
+          server.timeout(request, 25);
+          const data = await previewFrames(await request.json(), {
+            root,
+            findRun: id => app.reader.raw.query("SELECT project_id, task_pack_json, batches_json, outputs_json FROM runs WHERE id = ?").get(id) as FramePreviewRunRow|null,
+            readSketch: async (project, id, revision) => {
+              const row = (revision === undefined
+                ? app.reader.raw.query("SELECT state_json FROM design_revisions WHERE project_id = ? ORDER BY revision DESC LIMIT 1").get(project)
+                : app.reader.raw.query("SELECT state_json FROM design_revisions WHERE project_id = ? AND revision = ?").get(project,revision)) as {state_json:string}|null;
+              const draft = row && designStateSchema.parse(JSON.parse(row.state_json)).sketches?.find(item=>item.id===id && (revision===undefined || item.revision===revision));
+              if(!draft) throw new Error("找不到指定草图版本");
+              return draft;
+            },
+          });
+          return json({ok:true,data});
+        }
         if (url.pathname === "/api/review-video-edit") {
           server.timeout(request, 0);
           return json({ ok: true, data: await renderReviewEdit(await request.json(), editContext) });

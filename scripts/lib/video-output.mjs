@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const suffix = process.platform === "win32" ? ".exe" : "";
 
-function mediaTool(name) {
+export function mediaTool(name) {
   const relative = name === "ffmpeg" ? `ffmpeg-static/ffmpeg${suffix}`
     : `ffprobe-static/bin/${process.platform}/${process.arch}/ffprobe${suffix}`;
   const base = fileURLToPath(new URL(`../../integrations/67js/node_modules/${relative}`, import.meta.url));
@@ -21,18 +21,18 @@ export function artifactStat(path) {
   }
 }
 
-async function invoke(name, args) {
+async function invoke(name, args, timeout = 15 * 60_000) {
   try {
-    return await exec(mediaTool(name), args, { windowsHide: true, timeout: 15 * 60_000, maxBuffer: 1024 * 1024 });
+    return await exec(mediaTool(name), args, { windowsHide: true, timeout, maxBuffer: 1024 * 1024 });
   } catch (error) {
     if (error.code === "ENOENT") throw new Error(`缺少本机 ${name}，无法验证视频产物`);
     throw new Error(`${name} 无法验证视频：${String(error.stderr || error.message).trim().slice(0, 400)}`);
   }
 }
 
-export async function probeStreams(path) {
+export async function probeStreams(path, timeout) {
   const {stdout,stderr} = await invoke("ffprobe", ["-v","error","-show_entries",
-    "stream=codec_type,codec_name,profile,level,pix_fmt,width,height,time_base,avg_frame_rate,nb_frames,start_time,duration,field_order,sample_aspect_ratio,color_space,color_transfer,color_primaries,color_range:format=duration","-of","json",path]);
+    "stream=codec_type,codec_name,profile,level,pix_fmt,width,height,time_base,avg_frame_rate,nb_frames,start_time,duration,field_order,sample_aspect_ratio,color_space,color_transfer,color_primaries,color_range:format=duration","-of","json",path], timeout);
   if (stderr.trim()) throw new Error("媒体规格无法核对");
   return JSON.parse(stdout);
 }
