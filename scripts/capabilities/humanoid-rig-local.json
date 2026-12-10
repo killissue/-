@@ -2,7 +2,7 @@
   "slug": "humanoid-rig-local",
   "name": "本地人形骨骼｜VRM 蒙皮与接触",
   "kind": "graphics-library",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "默认使用原创积木矿工「矿芽」，本机读取 VRM 1.0 蒙皮，按躯干局部方向约束肘部，固定脚踝锚点，检查手腕与道具接触并导出姿态序列。",
   "repo_url": "https://github.com/pixiv/three-vrm",
   "license": "three-vrm: MIT；内置角色: VRM Public License 1.0",
@@ -19,6 +19,10 @@
     {
       "face": "cli",
       "note": "3D 方块人动画：node integrations/humanoid-rig/snow-animation/run.mjs preview、verify 或 render --out 新文件.mp4；成片流程见同目录 README。"
+    },
+    {
+      "face": "file",
+      "note": "放松走路请用 integrations/humanoid-rig/walk-arms.mjs 的 solveWalkArm，分别检查左右肘弯向跳变；使用说明见同目录 走路摆臂.md。抬手或抓握不套用。"
     }
   ],
   "inputs": "本地 VRM 1.0 模型（单文件内嵌资源）；左手站姿取放配方。",
@@ -35,8 +39,10 @@
     "肘部外翻",
     "脚锁",
     "取放动作",
-    "3D 方块人动画"
+    "3D 方块人动画",
+    "手肘内翻",
+    "走路摆臂"
   ],
   "status": "registered-manual",
-  "notes": "独立 Three.js 路径。首版验证站姿左手取放，非 Skill、非 67js 原生导入、非物理抓握或走跑系统。 既有配方在重新渲染时默认使用矿芽。"
+  "notes": "独立 Three.js 路径。取放和接雪沿用原解法；新增放松走路的摆臂解算及回归，不是通用走跑或物理抓握系统。既有配方在重新渲染时默认使用矿芽。"
 }

@@ -31,6 +31,8 @@ node scripts/humanoid-rig.mjs bake --out pickup-pose.json
 
 本版验证了默认方块人的站姿左手取放。不宣称已支持走跑、全身重心求解、所有模型或影片自动投产。
 
+走路摆臂可调用[专用解法与连续帧检查](走路摆臂.md)，不改变原取放动作。
+
 ## 自检
 
 `node tests/humanoid-rig-smoke.mjs` 可重跑模型读取、姿态烘焙、故意外翻时拒绝写出、拒绝覆盖、播放与时间轴的验证。
