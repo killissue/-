@@ -1,3 +1,5 @@
+import { JointDebugLoop } from "./joint-debug-loop";
+import { jointLoopRunId } from "../shared/joint-debug-loop";
 import { previewFrames, type FramePreviewRunRow } from "../server/src/frame-preview";
 import { designStateSchema } from "../shared/design-space";
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
@@ -38,6 +40,18 @@ const editContext = {
   viz3d: resolve(root, "library/试跑证据"),
   call: async (name: string, args: unknown) => (await app.call(name, args)).data,
 };
+const jointLoop = new JointDebugLoop({
+  root, data:editContext.data,
+  async state(id) {
+    const found=app.reader.raw.query("SELECT status FROM runs WHERE id=?").get(id) as {status:string}|null;
+    if(!found) throw new Error("找不到执行单");
+    const {record,current}=await editContext.call("getRunMode",{run_id:id}) as {
+      record:{mode:string;updated_at:string}; current:unknown;
+    };
+    return {mode:record.mode,active:found.status!=="done"&&found.status!=="failed",
+      token:JSON.stringify([record.updated_at,current])};
+  },
+});
 const studioRenderer = new StudioRenderer(root, dirname(app.databasePath));
 const eventClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 const encoder = new TextEncoder();
@@ -102,6 +116,9 @@ const server = Bun.serve({
           return json({ ok: true, data: await uploadReviewVideo(request, url, editContext) });
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/api/debug-joint-loop") {
+          return json({ok:true,data:await jointLoop.command(await request.json())});
+        }
         if (url.pathname === "/api/frame-preview") {
           server.timeout(request, 25);
           const data = await previewFrames(await request.json(), {
@@ -208,6 +225,17 @@ const server = Bun.serve({
       if (url.pathname === "/api/actions") {
         return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });
       }
+      if (url.pathname === "/api/debug-joint-loop") {
+        const runId=jointLoopRunId.parse(Number(url.searchParams.get("run")));
+        const id=url.searchParams.get("id"), image=url.searchParams.get("image");
+        if(image&&id) {
+          const bytes=await jointLoop.image(runId,id,image);
+          return bytes ? new Response(new Uint8Array(bytes),{headers:{...securityHeaders,"Content-Type":"image/png","Cache-Control":"no-store"}})
+            : json({ok:false,error:"指定的调试证据不存在"},404);
+        }
+        if(url.searchParams.has("history"))return json({ok:true,data:await jointLoop.history(runId)});
+        return json({ok:true,data:id?await jointLoop.report(runId,id):await jointLoop.latest(runId)});
+      }
       if (url.pathname === "/api/review-mailbox") {
         return json({ ok: true, data: readReviewMailbox(app.reader.db) });
       }
@@ -279,6 +307,7 @@ async function shutdown() {
   server.stop(true);
   clearInterval(keepAlive);
   for (const client of eventClients) { try { client.close(); } catch { /* disconnected */ } }
+  await jointLoop.close();
   app.raw.close();
   await studioRenderer.close();
   if (existsSync(statePath)) {

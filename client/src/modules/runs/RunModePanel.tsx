@@ -1,3 +1,4 @@
+import { JointDebugLoopPanel } from "./JointDebugLoopPanel";
 // 执行单面板：当前模式与策略、检查点、切换记录。
 // 切换只能在最新检查点上、且状态与检查点一致时进行；服务端会再次核对。
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -142,6 +143,7 @@ export function RunModePanel({ run }: { run: Run }) {
         {!can_switch && !blockers.length ? <p className="text-xs" style={{ color: "var(--dim)" }}>已开始执行的执行单需要先在当前状态记录检查点，才能切换。</p> : null}
       </div> : null}
       {err ? <p role="alert" className="mt-2 text-xs">{err}</p> : null}
+      {state.mode==="debug"?<JointDebugLoopPanel key={run.id} runId={run.id} finished={finished}/>:null}
       <ExecutionPlan run={run} />
       <CapabilityProposals run={run} />
       {state.switches.length ? <div className="mt-3">
