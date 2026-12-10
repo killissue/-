@@ -33,7 +33,7 @@ import { designLibraryActions } from "./design-library";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
-import { debugLoopActions, standardOverrideActions } from "./debug-loop";
+import { debugLoopActions, selfCheckActions, standardOverrideActions } from "./debug-loop";
 import { continuityActions } from "./continuity";
 import { filmTypeActions } from "./film-types";
 import { capabilityIntakeActions } from "./capability-intake";
@@ -94,6 +94,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   sceneGuides: sceneGuideActions,
   reusableUnits: reusableUnitActions,
   palettePresets: palettePresetActions,
+  selfCheck: selfCheckActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -199,6 +200,7 @@ const actionsImpl = {
   ...palettePresetActions,
   ...sceneResourceActions,
   ...reviewVideoEditActions,
+  ...selfCheckActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

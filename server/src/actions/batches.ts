@@ -1,4 +1,5 @@
 import { requireRunAcceptance } from "./lib/run-acceptance";
+import { frozenChecks, requireSelfCheck } from "./lib/self-check";
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../../../shared/scene-export.mjs";
 import { checkBeatCoverage, narrationBeatsSchema } from "../../../shared/review-beats";
@@ -238,7 +239,24 @@ export const batchActions = {
           const assemblies = await readBatchAssembly(ctx,row,outputs,batches);
           const assemblyCoversFull = assemblies.length > 0 &&
             outputs.every(out=>mediaFormat(out.ref)?.kind!=="video" || assemblies.some(item=>item.output.ref===out.ref));
-          const fullTimeline = args.full_timeline || assemblyCoversFull || undefined;
+          const hasSelfChecks=Boolean(frozenChecks(row.taskPackJson));
+          const hasVideo=outputs.some(out=>mediaFormat(out.ref)?.kind==="video");
+          const coversFrozen=hasSelfChecks&&hasVideo&&(!args.covers.length ||
+            parseTimeline(row.taskPackJson).scenes.every(scene=>args.covers.some(item=>item.trim()===scene.id)));
+          const fullTimeline = args.full_timeline || assemblyCoversFull || coversFrozen || undefined;
+          const selfChecks: NonNullable<typeof args.checks> = [];
+          if (args.checks?.some(item=>item.check.startsWith("自检 · ")) && hasSelfChecks)
+            throw Error("自检结果由工作台从实测回执生成");
+          if (fullTimeline && hasSelfChecks) {
+            const videos=outputs.filter(out=>mediaFormat(out.ref)?.kind==="video");
+            if(videos.length!==1)throw Error("自检整片批次必须有唯一视频");
+            const measured=await requireSelfCheck(ctx,args.run_id,row.taskPackJson,videos[0]!.ref);
+            if(!measured)throw Error("缺少自检回执");
+            if((args.checks?.length??0)+measured.findings.length>50)throw Error("批次检查总数上限为 50，请减少其他检查");
+            outputs.push({label:"调试自检回执",ref:measured.evidence});
+            for(const item of measured.findings)selfChecks.push({check:"自检 · "+item.id,result:"pass",
+              note:"已绑定当前成片 SHA-256，实测详情见自检回执",evidence:measured.evidence});
+          }
           if (batches.some(batch => batch.narration_beats && outputs.some(output => output.ref === batch.narration_beats!.ref)))
             throw new Error("声画复查的旧成片必须保留，新版本请使用新视频路径");
           const narration = args.narration_beats;
@@ -333,7 +351,7 @@ export const batchActions = {
             covers: args.covers.map((c) => c.trim()).filter(Boolean),
             responds_to: respondsTo,
             response_versions: responseVersions(args.response_versions, respondsTo),
-            ...(args.checks ? { checks: args.checks } : {}),
+            ...(args.checks || selfChecks.length ? { checks: [...args.checks??[],...selfChecks] } : {}),
             ...(narration ? { narration_beats: narration } : {}),
             ...(assemblies.length ? {scene_assemblies:assemblies} : {}),
             ...(contactAudio ? { contact_audio:contactAudio } : {}),
@@ -394,6 +412,8 @@ export const batchActions = {
         const batches = parseRunBatches(row.batchesJson);
         const batch = batches.find(item => item.id === args.batch_id);
         if (!batch || batch.reviewed_at || row.status === "failed" || row.status === "done") throw new Error("请在可审阅的历史未验收批次上登记检查");
+        if(args.checks.some(item=>item.check.startsWith("自检 · "))&&frozenChecks(row.taskPackJson))
+          throw Error("自检结果由工作台从实测回执生成");
         verifyBatchCheckRefs(args.checks, batch.outputs);
         const merged = new Map((batch.checks ?? []).map(check => [check.check, check]));
         for (const check of args.checks) merged.set(check.check, check);
@@ -426,6 +446,13 @@ export const batchActions = {
         const steps = parseRunSteps(row.stepsJson);
         if (row.status !== "done" && steps.some(step => step.status !== "completed" && !steps.some(child => child.parent_key === step.key))) throw new Error("仍有小目标未完成");
         if (!batch.reviewed_at) await requireRunAcceptance(ctx, row, batch, parseRunCheckResults(row.checkResultsJson));
+        if(batch.full_timeline&&frozenChecks(row.taskPackJson)){
+          const media=batch.outputs.filter(out=>mediaFormat(out.ref)?.kind==="video");
+          if(media.length!==1)throw Error("自检整片批次必须有唯一视频");
+          const evidence=batch.checks?.find(check=>check.check==="自检 · K05")?.evidence;
+          if(!evidence)throw Error("整片批次缺少自检回执");
+          await requireSelfCheck(ctx,row.id,row.taskPackJson,media[0]!.ref,evidence);
+        }
         if (!batch.reviewed_at) {
           const now = new Date();
           batch.reviewed_at = now.toISOString();

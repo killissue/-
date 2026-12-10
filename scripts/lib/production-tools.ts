@@ -1,3 +1,4 @@
+import { frozenChecks, visualInput } from "../../server/src/actions/lib/self-check";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
@@ -15,6 +16,7 @@ const id = z.number().int().positive();
 const prepareInput = z.object({ run_id: id, annotation_id: id });
 const publishInput = z.object({
   batch: batchActions.addRunBatch.request,
+  self_check: z.object({ wav_ref:z.string().min(1).max(500), visual:visualInput }).optional(),
   reference_observations: referenceObservationsSchema.default([]),
   revision_plans: z.record(z.string().regex(/^\d+$/), z.string()).default({}),
   revision_policy: z.object({ preserve_video_specs: z.boolean(), preserve_audio: z.boolean() }).optional(),
@@ -80,7 +82,7 @@ function readFrozenReferenceMeasurements(pack?: string) {
 }
 
 export async function publishVerifiedVideo(input: unknown, context: ToolContext) {
-  const { batch, revision_plans, revision_policy, reference_observations } = publishInput.parse(input);
+  const { batch, revision_plans, revision_policy, reference_observations, self_check } = publishInput.parse(input);
   const { run_id } = batch;
   const run = await runFor(context.call, run_id);
   if (run.status !== "running" && run.status !== "claimed") throw new Error("只有已领取或执行中的执行单可追加批次");
@@ -95,6 +97,14 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   if (!videos.length) {
     if (reference_observations.length) throw new Error("参考验收必须指向本批实际交付的视频");
     return context.call("addRunBatch", { ...batch, expected_previous_batch_id: previous });
+  }
+  if (self_check) {
+    if (!run.task_pack_json || !frozenChecks(run.task_pack_json) || batch.full_timeline!==true || videos.length!==1)
+      throw Error("自检输入仅适用于已冻结自检的整片批次");
+    const verdict=await context.call("runSelfCheck",{run_id,video_ref:videos[0]!.ref,...self_check}) as
+      {status:string;evidence:string;findings:{id:string;result:string}[]};
+    if(verdict.status!=="passed")
+      throw Error("调试自检未通过："+verdict.findings.filter(item=>item.result!=="pass").map(item=>item.id+" / "+item.result).join("、")+"；回执："+verdict.evidence);
   }
   const frozen = readFrozenReferenceMeasurements(run.task_pack_json);
   for (const observation of reference_observations) {

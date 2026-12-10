@@ -6,10 +6,13 @@
     "listSceneResourcePlans",
     "updateSceneResourcePlan",
     "publishReviewVideoEdit",
-    "handoffRun"
+    "handoffRun",
+    "runSelfCheck"
   ],
   "changed": [
     "createAnnotation",
+    "createRun",
+    "getRunExecutionPlan",
     "updateAnnotationRequirement",
     "getRunBrief",
     "getRunFocus",

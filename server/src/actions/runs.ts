@@ -24,6 +24,8 @@ import { asRecord, okResponse } from "./lib/parse";
 import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
 import { buildPackObject, type TaskPackObject } from "./lib/task-pack";
 
+import { frozenChecks, newSelfChecks, requireSelfCheck, selfCheckProfile } from "./lib/self-check";
+
 export const runActions = {
   buildTaskPack: defineAction({
     description:
@@ -62,6 +64,7 @@ export const runActions = {
       title: z.string().default(""),
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
       voice_version_id: z.number().int().positive().optional(),
+      self_check_profile: selfCheckProfile.optional(),
     }),
     response: z.object({ id: z.number(), title: z.string() }),
     async handler(ctx, args) {
@@ -82,6 +85,11 @@ export const runActions = {
           const pack: TaskPackObject = { ...basePack, checks, check_scope: "run", index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
+          if (args.self_check_profile) {
+            if (runIntentDefault !== "pretrain" || args.voice_version_id !== undefined || !basePack.scenes.length)
+              throw new Error("新闻自检只可在带冻结分镜的调试制作单启用");
+            pack.self_check = {...newSelfChecks(),run_key:crypto.randomUUID()};
+          }
           if (args.voice_version_id !== undefined) {
             const versions = schema.projectVersions;
             const [version] = await db.select().from(versions).where(and(eq(versions.id, args.voice_version_id), eq(versions.projectId, args.project_id)));
@@ -695,6 +703,14 @@ export const runActions = {
             throw new Error(
               `执行单当前状态是「${row.status}」，只有执行中的执行单可以完成`,
             );
+          }
+          if (frozenChecks(row.taskPackJson)) {
+            const latest = parseRunBatches(row.batchesJson).filter(batch=>batch.full_timeline).at(-1);
+            const checked = latest?.outputs.filter(output=>/\.mp4$/i.test(output.ref)) ?? [];
+            const final = args.outputs.filter(output=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(output.ref));
+            if(checked.length!==1 || final.length!==1 || checked[0]!.ref!==final[0]!.ref)
+              throw Error("自检单必须先登记已完成复测的整片批次");
+            await requireSelfCheck(ctx,args.id,row.taskPackJson,final[0]!.ref);
           }
           const required = snapshotInfo(row.taskPackJson).checks;
           const goals = parseRunSteps(row.stepsJson);

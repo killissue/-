@@ -133,3 +133,7 @@
 ## 创作简报
 
 - 任务包里有 `brief` 时，开工前先读它：`structure` 是推荐结构，可以按项目调整；`avoid` 里列的做法默认不要用；`checklist` 是交付前逐项核对的清单，其中底线不能省略。
+
+## 调试模式的新闻自检
+
+制作符合整幅照片、单旁白、按冻结场景硬切的新闻片时，调试模式建单加 `self_check_profile: "news-v1"`。用 `getRunExecutionPlan` 读冻结条目和上一轮，用 `runSelfCheck` 实测目标 MP4；只修失败项，按回执复测。缺证据或达上限就停；不得口头填通过。详细适用条件和复测入口见[规则库](../library/self-check/README.md)。

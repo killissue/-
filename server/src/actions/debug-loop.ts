@@ -15,6 +15,7 @@ import { processingOrder } from "../../../shared/processing-priority";
 import { parseRunSteps } from "../../../shared/execution";
 import { assertFresh, nextTimestamp, readChange, readIntent, writeChange } from "./intent";
 import { loadRecord, saveRecord } from "./run-mode";
+import { describeSelfChecks, evaluateSelfChecks, visualInput } from "./lib/self-check";
 
 const positive = z.number().int().positive();
 const unique = <T,>(items: T[]) => [...new Set(items)];
@@ -111,6 +112,7 @@ export const debugLoopActions = {
       changed_scenes: z.array(z.object({ id: z.string(), kind: z.enum(["added", "changed", "removed"]) })),
       steps: z.array(z.object({ step_key: z.string(), title: z.string(), status: z.string(), consecutive_failures: z.number().int(), retries_left: z.number().int(), escalate: z.boolean() })),
       notes: z.array(z.string()),
+      self_check: z.unknown().optional(),
     }),
     async handler(ctx, args) {
       const run = await getRunRow(ctx, args.run_id);
@@ -194,6 +196,7 @@ export const debugLoopActions = {
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
         reflex_checks: reflex, finish_checks: finish, overrides: record.overrides,
         run_checks: list(pack?.["checks"]).length, changed_scenes: changedScenes, steps, notes,
+        ...(pack?.["self_check"] ? {self_check:await describeSelfChecks(ctx,args.run_id,run.taskPackJson)} : {}),
       };
     },
   }),
@@ -260,4 +263,30 @@ export const standardOverrideActions = {
       }, result => ({ detail: `${result.override.unit_id}（${result.override.class}）· ${args.reason.slice(0, 80)}` }));
     },
   }),
+} satisfies ActionsModule;
+
+export const selfCheckActions = {
+  runSelfCheck: defineAction({
+    description: "对已冻结 news-v1 的活跃调试单, 实测当前MP4、编码前WAV和渲染遮罩观测；返回逐项结果、证据地址、针对失败项的修正范围和限轮状态。不是人工验收。成片修改后必须复测。",
+    request: z.object({run_id:positive, video_ref:z.string().min(1).max(500), wav_ref:z.string().min(1).max(500).optional(), visual:visualInput.optional()}),
+    response: z.object({status:z.enum(["awaiting","passed","revise","limit"]),round:z.number().int().positive(),
+      ref:z.string(),video_sha256:z.string(),inputs:z.string(),evidence:z.string(),at:z.string(),
+      findings:z.array(z.object({id:z.string(),result:z.enum(["pass","fail","missing"]),expected:z.unknown(),actual:z.unknown()})),
+      next:z.array(z.string()).optional()}),
+    async handler(ctx,args) {
+      const run=await getRunRow(ctx,args.run_id);
+      const {record}=await loadRecord(ctx,run);
+      if(record.mode!=="debug"||(run.status!=="running"&&run.status!=="claimed"))
+        throw Error("当前执行单不是活跃调试模式");
+      const result=await evaluateSelfChecks(ctx,args.run_id,run.taskPackJson,args.video_ref,args.wav_ref,args.visual,async()=>{
+        const current=await getRunRow(ctx,args.run_id);
+        const state=(await loadRecord(ctx,current)).record;
+        if(current.taskPackJson!==run.taskPackJson||state.mode!=="debug"||
+          (current.status!=="running"&&current.status!=="claimed"))throw Error("自检期间执行单发生变化，未保存结果");
+      });
+      ctx.invalidateQueries(["runs","run-mode"]);
+      return result;
+    },
+  }),
+
 } satisfies ActionsModule;
