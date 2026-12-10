@@ -19,8 +19,8 @@ try{
  await p.goto(new URL('./index.html?capture=1',import.meta.url).href);
  await p.waitForFunction(()=>window.hardlightPreview);
  const scene=args[1]&&!['both','linlan','zhouheng','dialogue'].includes(args[1])?JSON.parse(readFileSync(resolve(args[1]),'utf8')):(args[1]??'both');
- const meta=await p.evaluate(s=>{
-  if(s!=='both')hardlightPreview.setScene(s==='dialogue'?HardlightPerformance.dialogue():typeof s==='string'?HardlightCast.sceneFor(s):s);
+ const meta=await p.evaluate(async s=>{
+  if(s!=='both')await hardlightPreview.setScene(s==='dialogue'?HardlightPerformance.dialogue():typeof s==='string'?HardlightCast.sceneFor(s):s);
   return hardlightPreview.metadata();
  },scene);
  if(mode==='verify'){
@@ -62,7 +62,7 @@ try{
   await p.locator('#reset').click();
   assert.equal(await p.locator('#seek').getAttribute('max'),'239');
   assert.equal(await p.locator('#audioTools').isVisible(),false);
-  console.log(JSON.stringify({version:'0.3.1',...meta,...proof,dialogueFrames:450,alternatingSpeech:check}));
+  console.log(JSON.stringify({version:'0.4.0',...meta,...proof,dialogueFrames:450,alternatingSpeech:check}));
  } else {
  const ff=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate',String(meta.fps),'-c:v','mjpeg','-i','-','-an','-c:v','libx264','-crf','17','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',target],{stdio:['pipe','inherit','inherit']});
  const code=once(ff,'exit');let failed;

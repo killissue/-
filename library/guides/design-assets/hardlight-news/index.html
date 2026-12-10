@@ -20,6 +20,7 @@ button:focus-visible,.file:focus-within,input:focus-visible{outline:2px solid #f
 .transport{display:grid;gap:8px;margin-top:14px}.controls{display:flex;align-items:center;justify-content:space-between;gap:9px}
 output{font-variant-numeric:tabular-nums;color:#f7aecc}
 p{margin:0;color:var(--muted);font-size:13px;line-height:1.54}
+#photoTools label{margin:6px 0}#photoTools input:not([type=range]){min-width:0;width:62%;font:inherit}#photoTools input[type=range]{width:62%}
 #error{color:#ffb29b}.capture .ui{display:none}.capture main{margin:0;padding:0;max-width:none}.capture article{display:block}.capture .stage{border:0;border-radius:0;width:max-content}.capture canvas{width:auto;height:auto}
 @media(max-width:740px){main{padding-top:18px}article{display:block}aside{margin-top:14px}header{align-items:start}#meta{font-size:11px}}
 </style>
@@ -39,6 +40,15 @@ p{margin:0;color:var(--muted);font-size:13px;line-height:1.54}
   </fieldset>
   <fieldset><legend>场景与输出</legend>
    <div class="row"><button id="still">保存当前帧</button><button id="json">导出场景</button><label class="file">导入 JSON<input type="file" id="open" accept=".json,application/json" aria-label="导入场景 JSON"></label><button id="reset">恢复示例</button></div>
+   <details id="photoTools"><summary>照片背景模式</summary>
+    <label>背景照片<input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp"></label>
+    <label>标题<input id="photoHeadline" maxlength="38"></label>
+    <label>说明<input id="photoCaption" maxlength="46"></label>
+    <label>来源<input id="photoCredit" maxlength="60"></label>
+    <label>取景横向<input type="range" id="photoX" min="0" max="1" step=".01" value=".5"></label>
+    <label>取景纵向<input type="range" id="photoY" min="0" max="1" step=".01" value=".5"></label>
+    <button id="photoApply" type="button">应用满幅照片</button>
+   </details>
    <div id="audioTools" hidden><label>导入对话测试音轨 <input id="audioFile" type="file" accept="audio/*,.m4a"></label><p>可导入配套的 15 秒音轨；不自动生成口型。</p></div><audio id="dialogueAudio" preload="none"></audio><p>对话预设演示轮流说话、抬眉、侧视与接话。未导入音轨时默播。</p><p id="error" role="status"></p>
   </fieldset>
  </aside>
@@ -48,5 +58,6 @@ p{margin:0;color:var(--muted);font-size:13px;line-height:1.54}
 <script src="./src/scene.js"></script>
 <script src="./src/dialogue-cues.js"></script>
 <script src="./src/performance.js"></script>
+<script src="./src/photo-board.js"></script>
 <script src="./src/app.js"></script>
 </html>

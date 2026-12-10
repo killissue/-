@@ -30,3 +30,16 @@ node library/guides/design-assets/hardlight-news/render.mjs render deliverables/
 `type: group` 包住随同移动的物件，`shape` 为可编辑 SVG path，`light` 为可独立开关的光层。接收者的 `mask` 限定受光区域；跨层光可通过 `bind.from` / `bind.to` 指向图层的命名 `anchors`。用 `getLightBinding(frame,id)` 或 `getAnchor(frame,layer,anchor)` 对照实际坐标，不给每个镜头重新写死光束位置。
 
 生产验收：先用正式机位看 2–3 秒；再核对实际解码帧数、角色和道具可辨性、关光前后遮罩边缘与灯口是否越界。
+
+## 照片背景模式（0.4）
+
+在林岚或周衡预览中展开「照片背景模式」，选择新闻相关照片，填标题、说明和来源；调焦点保住主体，再点「应用满幅照片」。照片是整张画布的底层，主播和文字在同一照片上；文字只加局部柔影，不生成独立图片区、横线或实色底板。
+
+- 保存 PNG 或导出含照片的 `hardlight-photo/1` JSON，之后可以离线重新导入或走原来的 `render` 命令。单镜为 720×1280、8 秒，无声；多条新闻各自做镜头，配音和拼接仍走导演台原流程。
+- 渲染前按照片不透明像素、主播最大占位和文字实际遮罩计算每帧净照片下限，低于 40% 即拒绝。40% 不是给照片另划一块区域。把正式截图缩到手机大小检查：主体没有被裁掉、文字可读、背景没有看起来被切成几块。
+- JPG、PNG、WebP（≤2.8 MB）；嵌入 JSON 的照片随文件分发，分享前确认素材许可。来源栏可标「资料图」「示意图」，不把旧照片冒充新闻现场。
+
+```sh
+node library/guides/design-assets/hardlight-news/verify-photo.mjs
+node library/guides/design-assets/hardlight-news/render.mjs render deliverables/photo-news.mp4 ./hardlight-scene.json
+```

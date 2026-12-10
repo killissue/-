@@ -32,6 +32,7 @@
   int(width,16,4096,'width');int(height,16,4096,'height');int(fps,1,120,'fps');int(frames,1,14400,'frames');
   const duration=frames/fps;
   validColor(scene.background);
+  if(scene.transparent!==undefined&&typeof scene.transparent!=='boolean')throw TypeError('transparent');
   if(!Array.isArray(scene.layers))throw TypeError('layers');
   const ids=new Set(), cache=new Map(), nodes=new Map();let count=0;
   const path=d=>{if(typeof d!=='string'||!d.trim()||d.length>16000)throw TypeError('Invalid path');if(!cache.has(d))cache.set(d,new Path2D(d));return cache.get(d);};
@@ -152,7 +153,8 @@
   function renderFrame(frame){
    poseFrame(frame);
    ctx.save();ctx.resetTransform();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-   ctx.fillStyle=scene.background;ctx.fillRect(0,0,width,height);
+   if(scene.transparent)ctx.clearRect(0,0,width,height);
+   else{ctx.fillStyle=scene.background;ctx.fillRect(0,0,width,height);}
    for(const n of roots)visit(n,identity);
    ctx.restore();return canvas;
   }

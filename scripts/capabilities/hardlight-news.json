@@ -2,8 +2,8 @@
   "slug": "hardlight-news",
   "name": "硬边投光｜新闻主播动画",
   "kind": "motion-compositor",
-  "version": "0.3.1",
-  "description": "本地 2D Canvas 动画。分层色块、纸纹、受光遮罩和光束锚点；附原创新闻主播林岚与周衡，可双人或单人预览，可替换场景。含双主播表情与轮流对话预设。",
+  "version": "0.4.0",
+  "description": "本地 2D Canvas 动画。分层色块、纸纹、受光遮罩和光束锚点；附原创新闻主播林岚与周衡，可双人或单人预览，可替换场景。含双主播表情与轮流对话预设。 新增竖版新闻照片背景：满幅照片在主播与文字后，自动验收净照片面积。",
   "repo_url": "",
   "license": "导演台原创引擎及角色示例",
   "attribution": "导演台",
@@ -17,13 +17,14 @@
       "note": "node library/guides/design-assets/hardlight-news/render.mjs verify；render deliverables/新文件.mp4 [both/linlan/zhouheng/dialogue 或场景.json]；CLI 需要 Chromium、Playwright 和 FFmpeg。"
     }
   ],
-  "inputs": "hardlight/1 场景 JSON：SVG 路径图层、关键帧、遮罩及可选的发光/接收锚点。",
+  "inputs": "hardlight/1 场景 JSON：SVG 路径图层、关键帧、遮罩及可选的发光/接收锚点。 或 hardlight-photo/1：嵌入照片、取景焦点、主播、标题、说明、来源。",
   "outputs": "离线可调预览、PNG 单帧、场景 JSON、无声 H.264 MP4。",
   "checks": [
     "同帧重复渲染一致",
     "光带在锚点约束下随道具运动",
     "关光不改角色底色与动作",
-    "冻结的画面帧数和导出对账"
+    "冻结的画面帧数和导出对账",
+    "照片模式无分区底板，每帧净照片面积至少 40%"
   ],
   "triggers": [
     "硬边投光",
@@ -34,5 +35,5 @@
     "Canvas 动画"
   ],
   "status": "registered-manual",
-  "notes": "含预先编排的口型与表情；允许导入配套音轨对照，不含配音模型、语音生成或自动口型识别。CLI 仍是手动调用。"
+  "notes": "含预先编排的口型与表情；允许导入配套音轨对照，不含配音模型、语音生成或自动口型识别。CLI 仍是手动调用。 照片模式只改画面，配音与多镜拼接沿用原流程。"
 }
