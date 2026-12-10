@@ -11,7 +11,21 @@
 
 走路镜头用[走路摆臂](../走路摆臂.md)，内含逐帧弯向检查；接雪仍使用原动作。
 
-## 使用
+## 连续动作：走近、停稳、拿杯、转身
+
+按同一时间轴和同一套镜头无关的世界坐标执行。杯子在握点到达前归桌面；确认交接后才跟手转身。走路和转身都有独立支撑脚，验证器检查脚滑、道具提早移动、交接跳变与肘部翻向，失败按秒和帧报告。
+
+```sh
+node integrations/humanoid-rig/snow-animation/run.mjs preview --action carry
+node integrations/humanoid-rig/snow-animation/run.mjs verify --action carry
+node integrations/humanoid-rig/snow-animation/run.mjs render --action carry --out carry-demo.mp4
+```
+
+拿杯短样为 7.25 秒、640×360、24 fps，默认无声，可附 `--audio`，导出核对 174 帧与完整解码（需 FFmpeg/FFprobe）。省略 `--action carry` 仍是接雪。
+
+新场景用 [`createCarryAction`](../carry-action.mjs)：角色起始变换定义停步时的位置和朝向；杯子的初始原点定义桌面握点；模型网格可相对该握点偏置。两者挂在同一个无缩放舞台下，传入 `sync: () => vrm.update(0)`；按角色调 `gripOffset`，然后直接用 `frame(秒数)`，不依赖之前播放的帧。角色朝 +Z、默认左手。脚滑/交接/肘部是关节点检查，不是通用碰撞、物理抓握或动态重心解算。换体型、道具或机位仍要看片。
+
+## 使用（原接雪短样）
 
 在导演台仓库根目录执行（使用仓库现有依赖）：
 

@@ -8,7 +8,7 @@ import { constants } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const usage='node run.mjs preview|verify|render [--preset file.json] [--out new.mp4] [--audio input.wav] [--python python3] [--frames-dir new-folder]';
+const usage='node run.mjs preview|verify|render [--action carry] [--preset file.json] [--out new.mp4] [--audio input.wav] [--python python3] [--frames-dir new-folder]';
 const here=new URL('./',import.meta.url);
 const local=p=>fileURLToPath(new URL(p,here));
 const [mode='preview',...args]=process.argv.slice(2);
@@ -16,12 +16,14 @@ const opts={};
 function parse(){
  if(['--help','-h','help'].includes(mode)){console.log(usage);return false}
  if(!['preview','verify','render'].includes(mode))throw Error(usage);
- const allowed={preview:['preset'],verify:['preset','frames-dir'],render:['preset','out','audio','python']}[mode];
+ const allowed={preview:['action','preset'],verify:['action','preset','frames-dir'],render:['action','preset','out','audio','python']}[mode];
  for(let i=0;i<args.length;i+=2){
   const k=args[i].slice(2),v=args[i+1];
   if(!args[i].startsWith('--')||!allowed.includes(k)||Object.hasOwn(opts,k)||!v||v.startsWith('--'))throw Error(usage);
   opts[k]=v;
  }
+ if(opts.action!==undefined&&opts.action!=='carry')throw Error('--action 仅支持 carry；省略则仍是接雪');
+ if(opts.action&&opts.preset)throw Error('拿杯短样不读取接雪配方');
  if(mode==='render'&&(!opts.out||!/\.mp4$/i.test(opts.out)))throw Error('render 需要 --out 新文件.mp4');
  return true;
 }
@@ -33,7 +35,7 @@ async function serve(){
  if(p?.format!=='director.block-person-animation/v1'||typeof p.title!=='string'||!p.title.trim()||Array.from(p.title).length>8||!/^[#][\da-f]{6}$/i.test(p.keyLight)||Object.keys(p).some(k=>!['format','title','keyLight','character'].includes(k)))throw Error('配方应包含 format、1–8 字标题与 #RRGGBB 主灯色');
  if(p.character!==undefined && p.character!=='kuangya')throw Error('内置角色仅支持 kuangya');
  const req=createRequire(import.meta.url),{build}=createRequire(req.resolve('vite/package.json'))('esbuild');
- const js=await build({entryPoints:[local('film.mjs')],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',legalComments:'inline',minify:true});
+ const js=await build({entryPoints:[local(opts.action==='carry'?'carry-demo.mjs':'film.mjs')],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',legalComments:'inline',minify:true});
  const map=new Map([
   ['/',['text/html; charset=utf-8',Buffer.from(page(true))]],
   ['/capture',['text/html; charset=utf-8',Buffer.from(page(false))]],
@@ -57,20 +59,30 @@ async function sub(bin,args,opts={}){
  const [code]=await once(p,'close');if(code!==0)throw Error(bin+' 退出：'+code);
 }
 async function run(s){
+ const carry=opts.action==='carry', duration=carry?7.25:15, frameCount=duration*24;
  const {chromium}=await import('playwright');const path=process.env.DIRECTOR_RIG_BROWSER;
  const browser=await chromium.launch({headless:true,...path?{executablePath:path}:process.platform==='win32'?{channel:'msedge'}:{},
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  let tmp;
  try{
-  const p=await browser.newPage({viewport:{width:480,height:854},deviceScaleFactor:1});const errors=[];
+  const p=await browser.newPage({viewport:{width:carry?640:480,height:carry?360:854},deviceScaleFactor:1});const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   const outside=[];
   await p.route('**/*',route=>{const url=route.request().url();if(!url.startsWith(s.url+'/')&&!url.startsWith('blob:'+s.url+'/')&&!url.startsWith('data:')){outside.push(url);return route.abort()}return route.continue()});
   await p.goto(s.url+'/capture');
   try{await p.waitForFunction(()=>window.ready,{}, {timeout:20000})}catch(e){throw Error(errors[0]??e.message)}
   const report=await p.evaluate(()=>window.validate());
-  if(report.samples!==601||!['注塑蜂蜜黄','青松绿工服','暖白灯罩'].every(n=>report.materials.includes(n))||report.unreached||![report.worstHand,report.worstFoot,report.maxPalmGap].every(Number.isFinite)||report.worstFoot>.002||report.worstHand>.002||report.maxPalmGap>.004||outside.length||errors.length)throw Error(JSON.stringify({report,outside,errors}));
-  console.log(JSON.stringify({...report,externalRequests:outside.length},null,2));
+  if((carry?!report.ok:(report.samples!==601||!['注塑蜂蜜黄','青松绿工服','暖白灯罩'].every(n=>report.materials.includes(n))||report.unreached||![report.worstHand,report.worstFoot,report.maxPalmGap].every(Number.isFinite)||report.worstFoot>.002||report.worstHand>.002||report.maxPalmGap>.004))||outside.length||errors.length)throw Error(JSON.stringify({report,outside,errors}));
+  const negativeControls=[];
+  if(carry&&mode==='verify'){
+   for(const [fault,kind] of [['slide','support-slide'],['jump','handoff'],['elbow','elbow-flip']]){
+    const r=await p.evaluate(caseName=>window.validate(caseName),fault);
+    const issue=r.failures.find(x=>x.kind===kind);
+    if(r.ok||!issue)throw Error('自检未能拦下故障注入：'+fault);
+    negativeControls.push(issue);
+   }
+  }
+  console.log(JSON.stringify({...report,...(carry?{negativeControls}:{}),externalRequests:outside.length},null,2));
   if(mode==='verify'){
    if(opts['frames-dir']){const dir=resolve(opts['frames-dir']);await mkdir(dir);
     for(const [i,t] of [0.88,3.88,6.34,8.32,9.50,12.74].entries()){
@@ -80,14 +92,15 @@ async function run(s){
   }
   const out=resolve(opts.out);try{await stat(out);throw Error('输出文件已存在：'+out)}catch(e){if(e.code!=='ENOENT')throw e}
   tmp=await mkdtemp(join(tmpdir(),'director-block-'));const video=join(tmp,'out.mp4');
-  if(!opts.audio)await sub(opts.python??(process.platform==='win32'?'python':'python3'),[local('audio.py')],{cwd:tmp});
-  const audio=opts.audio?resolve(opts.audio):join(tmp,'block-audio.wav');
-  const ff=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-vcodec','mjpeg','-framerate','24','-i','-','-i',audio,'-vf','scale=720:1280:flags=lanczos','-c:v','libx264','-preset','fast','-threads','4','-crf','19','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-af','apad','-movflags','+faststart','-t','15',video],{stdio:['pipe','ignore','inherit']});
+  if(!opts.audio&&!carry)await sub(opts.python??(process.platform==='win32'?'python':'python3'),[local('audio.py')],{cwd:tmp});
+  const audio=opts.audio?[ '-i',resolve(opts.audio) ]:carry?[]:['-i',join(tmp,'block-audio.wav')];
+  const audioOptions=audio.length?['-c:a','aac','-b:a','128k','-af','apad']:['-an'];
+  const ff=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-vcodec','mjpeg','-framerate','24','-i','-',...audio,...(carry?[]:['-vf','scale=720:1280:flags=lanczos']),'-c:v','libx264','-preset','fast','-threads','4','-crf','19','-pix_fmt','yuv420p',...audioOptions,'-movflags','+faststart','-t',String(duration),video],{stdio:['pipe','ignore','inherit']});
   let exit, failure;
   ff.on('error',e=>{failure=e});ff.stdin.on('error',e=>{failure??=e});
   const finished=new Promise(ok=>ff.once('close',v=>{exit=v;ok()}));
   try{
-   for(let i=0;i<360;i++){
+   for(let i=0;i<frameCount;i++){
     if(failure||exit!==undefined)throw failure??Error('FFmpeg 提前结束');
     await p.evaluate(t=>window.frame(t),i/24);
     const buf=await p.screenshot({type:'jpeg',quality:93});
@@ -96,6 +109,14 @@ async function run(s){
    ff.stdin.end();await finished;if(exit!==0||failure||outside.length||errors.length)throw failure??Error('导出失败：'+(errors[0]??exit));
   }catch(e){ff.stdin.destroy();ff.kill();await finished;throw e}
   await sub('ffmpeg',['-v','error','-xerror','-i',video,'-f','null','-']);
+  if(carry){
+   const fields=await new Promise((ok,fail)=>{
+    const pr=spawn('ffprobe',['-v','error','-select_streams','v:0','-count_frames','-show_entries','stream=nb_read_frames,duration','-of','json',video],{stdio:['ignore','pipe','inherit']});
+    let out='';pr.stdout.on('data',d=>out+=d);pr.once('error',fail);pr.once('close',code=>code===0?ok(out):fail(Error('无法核对导出帧数')));
+   });
+   const stream=JSON.parse(fields).streams[0], seconds=Number(stream?.duration);
+   if(Number(stream?.nb_read_frames)!==frameCount||!Number.isFinite(seconds)||Math.abs(seconds-duration)>.001)throw Error('拿杯短样帧数或时长不符');
+  }
   await copyFile(video,out,constants.COPYFILE_EXCL);
   console.log(out);
  }finally{await browser.close();if(tmp)await rm(tmp,{recursive:true,force:true})}
