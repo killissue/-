@@ -964,3 +964,9 @@
 .review-boundary-list ul { margin: .35rem 0 0; padding-inline-start: 1.1rem; }
 .review-boundary-list li + li { margin-top: .4rem; }
 .review-boundary-list small { display: block; overflow-wrap: anywhere; }
+
+/* The canvas is intentionally dark even in a light application theme. */
+.review-stage .review-stage-empty,
+.review-stage .review-media-error { color:#c8d6d1; line-height:1.55; }
+.review-stage .review-stage-empty strong { color:#f2faf6; font-weight:650; }
+.review-stage .review-media-error a { color:#bfe8df; }

@@ -578,3 +578,42 @@
   position:static; inline-size:auto; max-block-size:none; overflow:visible; margin:4px 0 0;
 }
 .review-tool-shelf > button.review-context-tool { min-block-size:34px; padding:5px 10px; min-inline-size:0; }
+
+/* Keep the primary transport together; compact screens can reveal precision controls on demand. */
+.review-transport-main,.review-playback-options > div { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-inline-size:0; }
+.review-transport-main > .review-primary { background:var(--button-bg); color:var(--button-ink); }
+.review-playback-options > summary { display:none; }
+.review-ruler > span.is-inner { transform:translateX(-50%); }
+@media (max-width:620px) {
+  .review-workspace .review-transport { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px; padding:6px 8px; }
+  .review-transport-main { grid-column:1/-1; display:grid; grid-template-columns:minmax(44px,auto) minmax(82px,1fr) minmax(44px,auto) auto; gap:4px; }
+  .review-workspace .review-transport-main > button { padding-inline:6px; white-space:nowrap; font-size:12px; }
+  .review-workspace .review-transport-main > .review-timecode { padding-inline:2px; font-size:11px; }
+  .review-playback-options > summary {
+    display:list-item; list-style-position:inside; cursor:pointer; align-content:center; min-block-size:44px;
+    box-sizing:border-box; padding:5px 10px; border:1px solid var(--review-line);
+    border-radius:8px; background:var(--review-raised); color:var(--review-text); font-size:12px;
+  }
+  .review-playback-options > div { padding-block-start:5px; }
+  .review-workspace .review-annotation-actions { grid-row:2; grid-column:2; margin-inline-start:0; }
+  .review-playback-options { grid-row:2; grid-column:1; }
+  .review-playback-options[open] { grid-column:1/-1; grid-row:3; }
+  .review-workspace[data-picture-focus="true"] .review-annotation-actions { grid-column:1/-1; }
+  .review-workspace[data-picture-focus="true"] .review-playback-options { grid-column:1/-1; grid-row:3; }
+  .review-workspace .review-timeline-heading { gap:5px; flex-wrap:wrap; }
+  .review-timeline-heading > span { font-size:11px; }
+  .review-timeline-content { min-inline-size:0; padding-inline-end:5px; }
+  .review-track-row { grid-template-columns:42px minmax(0,1fr); }
+  .review-track-label { padding-inline:4px !important; }
+  .review-ruler { block-size:34px; }
+  .review-ruler > span { font-size:11px; }
+}
+@media (max-width:620px), (pointer:coarse) {
+  .review-workspace .review-transport-main > button,
+  .review-workspace .review-playback-options :is(button,input,select),
+  .review-workspace .review-annotation-actions button,
+  .review-workspace .review-timeline-heading :is(.review-zoom button,.review-time-views button,.review-scissors),
+  .review-workspace .review-viewers figcaption select {
+    min-block-size:44px; min-inline-size:44px;
+  }
+}

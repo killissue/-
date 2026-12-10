@@ -1,3 +1,4 @@
+import { clientReadiness, clientUnavailable } from "./client-readiness";
 import { JointDebugLoop } from "./joint-debug-loop";
 import { jointLoopRunId } from "../shared/joint-debug-loop";
 import { previewFrames, type FramePreviewRunRow } from "../server/src/frame-preview";
@@ -220,6 +221,7 @@ const server = Bun.serve({
       if (url.pathname === "/api/health") {
         const viz3d = get67jsIntegration(root);
         return json({ appId: "director-desk-local", status: "ready", pid: process.pid, port, database: app.databasePath, migrations: (app.raw.query("SELECT count(*) AS count FROM __local_migrations").get() as {count: number}).count,
+          api: { status: "ready" }, ui: await clientReadiness(clientDist),
           integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready", viz3d: viz3d.status }, viz3d });
       }
       if (url.pathname === "/api/actions") {
@@ -288,7 +290,10 @@ const server = Bun.serve({
       }
       if (url.pathname === "/icon.webp") return serveFile(root, "icon.webp", request);
       if (url.pathname.startsWith("/assets/")) return serveFile(clientDist, decodeURIComponent(url.pathname.slice(1)), request);
-      if (url.pathname === "/" || url.pathname === "/index.html") return serveFile(clientDist, "index.html", request);
+      if (url.pathname === "/" || url.pathname === "/index.html") {
+        const ui = await clientReadiness(clientDist);
+        return ui.status === "ready" ? serveFile(clientDist, "index.html", request) : clientUnavailable(ui, request, securityHeaders);
+      }
       return json({ ok: false, error: "页面不存在" }, 404);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

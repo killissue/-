@@ -210,6 +210,14 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     originAsset ??
     assets.find((item) => item.batchId !== asset?.batchId) ??
     null;
+  const [compactTransport, setCompactTransport] = useState(() => matchMedia("(max-width: 620px)").matches);
+  const [showCompactOptions, setShowCompactOptions] = useState(false);
+  useEffect(() => {
+    const media=matchMedia("(max-width: 620px)");
+    const change=()=>setCompactTransport(media.matches);
+    media.addEventListener("change",change);
+    return ()=>media.removeEventListener("change",change);
+  },[]);
   const [frame, setFrame] = useState(
     () => asset?.stillFrame ?? asset?.start ?? 0,
   );
@@ -1022,6 +1030,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           </div>
           {!editingVideo && <>
           <div className="review-transport">
+            <div className="review-transport-main" role="group" aria-label="播放与逐帧">
             <button
               type="button"
               aria-label="后退一帧"
@@ -1032,6 +1041,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             </button>
             <button
               type="button"
+              className="review-primary"
               aria-label={playing ? "暂停预览" : "播放预览"}
               disabled={inReserve || asset?.type !== "video"}
               onClick={togglePlayback}
@@ -1046,6 +1056,14 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             >
               帧 ›
             </button>
+            <output className="review-timecode" data-testid="review-timecode">
+              {timecode(frame, timeline.fps)}
+            </output>
+            </div>
+            <details className="review-playback-options" open={!compactTransport || showCompactOptions}
+              onToggle={event=>{if(compactTransport) setShowCompactOptions(event.currentTarget.open);}}>
+              <summary>播放设置</summary>
+              <div>
             <label className="review-speed">
               速度
               <select
@@ -1060,9 +1078,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 ))}
               </select>
             </label>
-            <output className="review-timecode" data-testid="review-timecode">
-              {timecode(frame, timeline.fps)}
-            </output>
             <label className="review-frame-input">
               帧
               <input
@@ -1087,6 +1102,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 静帧画面固定，时间轴用于定位批注
               </span>
             )}
+              </div>
+            </details>
             {!audioFocused && (timelineMode === "picture" || onTool) ? <div className="review-annotation-actions" role="group" aria-label="批注操作">
               {timelineMode==="picture" ? <ReviewAnnotationTools disabled={!canAnnotate} active={activeMarkMode} focused={pictureFocused} trigger={annotationTrigger} onSelect={selectAnnotationTool} /> : null}
               {!pictureFocused ? sketchButton : null}

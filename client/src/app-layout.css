@@ -1019,3 +1019,20 @@ body {
   from { opacity: .75; transform: translateY(-3px); }
   to { opacity: 1; transform: none; }
 }
+
+.lesson-record-controls { display:flex; align-items:start; flex-wrap:wrap; gap:8px; margin-block-start:12px; }
+.lesson-record-more { min-inline-size:0; }
+.lesson-record-more[open] { flex:1 1 100%; }
+.lesson-record-more > summary { display:inline-flex; gap:6px; }
+.lesson-record-more > summary::before { content:"＋"; font-size:.85em; }
+.lesson-record-more[open] > summary::before { content:"−"; }
+.lesson-record-menu,.lesson-delete-confirm { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding-block-start:7px; }
+.lesson-delete-confirm { flex-basis:100%; }
+@media (max-width:620px), (pointer:coarse) {
+  :is(.lesson-record-controls,.lesson-record) :is(button,summary).app-button { min-block-size:44px; }
+}
+/* Enlarge frequent entry points on narrow or touch layouts, not desktop micro-controls. */
+@media (max-width:620px), (pointer:coarse) {
+  .app-shell :is(.app-primary-solid,.app-nav-item,.app-menu-toggle),
+  .app-shell .workspace-section-nav > a { min-block-size:44px; }
+}

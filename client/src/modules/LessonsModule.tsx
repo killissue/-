@@ -34,6 +34,8 @@ export function LessonsModule({ headerActions }: { headerActions: HTMLDivElement
   const [failReason, setFailReason] = useState("");
   const [source, setSource] = useState("");
   const [err, setErr] = useState("");
+  const [actionLesson, setActionLesson] = useState<number | null>(null);
+  const [deleteLesson, setDeleteLesson] = useState<number | null>(null);
   const [failDraft, setFailDraft] = useState<{ id: number; reason: string } | null>(null);
   const [feedback, setFeedback] = useState("");
   const generalize = useMutation({ mutationFn: makeLessonDraft });
@@ -72,17 +74,22 @@ export function LessonsModule({ headerActions }: { headerActions: HTMLDivElement
       }),
     onSuccess: () => {
       setFailDraft(null);
+      setActionLesson(null);
       invalidate();
     },
     onError: (e) => setErr(String(e)),
   });
   const del = useMutation({
     mutationFn: async (id: number) => await api.deleteLesson({ id }),
-    onSuccess: () => invalidate(),
+    onSuccess: () => { setDeleteLesson(null); setActionLesson(null); setErr(""); invalidate(); },
+    onError: e => setErr(String(e)),
   });
 
   const startEdit = (l: Lesson) => {
     setEditing(l.id);
+    setActionLesson(null);
+    setDeleteLesson(null);
+    setFailDraft(null);
     setRule(l.rule);
     setWhy(l.why);
     setCheck(l.check_text);
@@ -248,7 +255,7 @@ export function LessonsModule({ headerActions }: { headerActions: HTMLDivElement
           {lessonList.map((l) => (
             <div
               key={l.id}
-              className="rounded-lg border p-4"
+              className="lesson-record rounded-lg border p-4"
               style={{ background: "var(--surface)", borderColor: "var(--border)" }}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -316,18 +323,25 @@ export function LessonsModule({ headerActions }: { headerActions: HTMLDivElement
                   </div>
                 </div>
               ) : (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {l.status !== "candidate" ? (
-                    <GhostButton onClick={() => setSt.mutate({ id: l.id, status: "candidate" })}>转候选</GhostButton>
-                  ) : null}
-                  {l.status !== "verified" ? (
-                    <GhostButton onClick={() => setSt.mutate({ id: l.id, status: "verified" })}>转已验证</GhostButton>
-                  ) : null}
-                  {l.status !== "failed" ? (
-                    <GhostButton danger onClick={() => setFailDraft({ id: l.id, reason: "" })}>转失败</GhostButton>
-                  ) : null}
+                <div className="lesson-record-controls">
                   <GhostButton onClick={() => startEdit(l)}>编辑</GhostButton>
-                  <GhostButton danger onClick={() => del.mutate(l.id)}>删除</GhostButton>
+                  <details className="lesson-record-more" open={actionLesson===l.id} onToggle={event=>{
+                    if(event.currentTarget.open) setActionLesson(l.id);
+                    else {setActionLesson(previous=>previous===l.id?null:previous); setDeleteLesson(previous=>previous===l.id?null:previous);}
+                  }}>
+                    <summary className="app-button">更多操作</summary>
+                    <div className="lesson-record-menu" role="group" aria-label="这条经验的状态和删除">
+                      {l.status !== "candidate" ? <GhostButton disabled={setSt.isPending} onClick={() => setSt.mutate({ id: l.id, status: "candidate" })}>转候选</GhostButton> : null}
+                      {l.status !== "verified" ? <GhostButton disabled={setSt.isPending} onClick={() => setSt.mutate({ id: l.id, status: "verified" })}>转已验证</GhostButton> : null}
+                      {l.status !== "failed" ? <GhostButton danger onClick={() => setFailDraft({ id: l.id, reason: "" })}>转失败</GhostButton> : null}
+                      {deleteLesson===l.id ? <div className="lesson-delete-confirm" role="group" aria-label="确认删除经验">
+                        <span>删除这条经验？</span>
+                        <GhostButton danger disabled={del.isPending} onClick={() => del.mutate(l.id)}>确认删除</GhostButton>
+                        <GhostButton disabled={del.isPending} onClick={() => setDeleteLesson(null)}>取消</GhostButton>
+                        {del.error?<p role="alert">{del.error.message}</p>:null}
+                      </div> : <GhostButton danger onClick={() => {del.reset(); setDeleteLesson(l.id);}}>删除</GhostButton>}
+                    </div>
+                  </details>
                 </div>
               )}
             </div>

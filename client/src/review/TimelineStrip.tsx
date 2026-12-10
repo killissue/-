@@ -1,3 +1,4 @@
+import { reviewRulerTicks } from "../../../shared/review-ruler";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { projectReviewEditRange, type ReviewEditRange } from "../../../shared/review-video-edit";
 import { AudioTrackRows, type AudioRowModel, type PickedAudio } from "./AudioTrackRows";
@@ -90,6 +91,16 @@ export function TimelineStrip({
   const ruler = useRef<HTMLDivElement>(null);
   const viewAnchor = useRef<{ mode: typeof mode; fraction: number; inset: number } | null>(null);
   const playhead = useRef<HTMLDivElement>(null);
+  const [trackWidth, setTrackWidth] = useState(520);
+  useLayoutEffect(() => {
+    const element=ruler.current;
+    if(!element)return;
+    const measure=()=>{ if (element.clientWidth) setTrackWidth(element.clientWidth); };
+    measure();
+    const watcher=new ResizeObserver(measure);
+    watcher.observe(element);
+    return ()=>watcher.disconnect();
+  },[]);
   const selectedMarker = useRef<HTMLButtonElement>(null);
   const total = Math.max(1, rulerEdit?.total ?? editableThrough);
   const fps = rulerEdit?.fps ?? timeline.fps;
@@ -303,13 +314,10 @@ export function TimelineStrip({
                 style={{ left: pct(renderedThrough) }} aria-hidden="true" /> : null}
               {shownSelection && <div className="review-edit-selection" aria-hidden="true"
                 style={{ left: pct(shownSelection.start), width: pct(shownSelection.end - shownSelection.start) }} />}
-              {Array.from({ length: 9 }, (_, index) => (
-                <span
-                  key={index}
-                  style={{ left: `${index * 12.5}%` }}
-                  className={index === 8 ? "is-last" : ""}
-                >
-                  {((((rulerEdit?.total ?? total) / fps) * index) / 8).toFixed(1)}s
+              {reviewRulerTicks(total,fps,trackWidth).map(tick => (
+                <span key={tick.fraction} style={{ left: pct(tick.fraction * total) }}
+                  className={tick.fraction === 1 ? "is-last" : tick.fraction ? "is-inner" : undefined}>
+                  {tick.label}
                 </span>
               ))}
               <div
