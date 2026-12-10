@@ -12,7 +12,19 @@ const browserOpts=process.env.DIRECTOR_RIG_BROWSER?{executablePath:process.env.D
 let server,browser;
 try {
  const model=cli('inspect'); assert.equal(model.status,0,model.stderr);
- const m=JSON.parse(model.stdout); assert.equal(m.name,'Rainlight Pixel Block'); assert.ok(m.boneNames.includes('leftLowerArm')&&m.skins>0);
+ const m=JSON.parse(model.stdout); assert.equal(m.name,'矿芽 · Brick Miner'); assert.ok(m.boneNames.includes('leftLowerArm')&&m.skins>0);
+ const vrm=await readFile('integrations/humanoid-rig/models/kuangya-miner.vrm');
+ const spec=JSON.parse(vrm.subarray(20,20+vrm.readUInt32LE(12)));
+ const map=spec.extensions.VRMC_vrm.humanoid.humanBones;
+ const offset=bone=>spec.nodes[map[bone].node].translation;
+ // Source neutral pose: torso-to-head .70, hips .68 above floor, shoulders ±.397; one scale for all.
+ const S=.77;
+ const chain=(...keys)=>keys.reduce((sum,k)=>sum+offset(k)[1],0);
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} ≠ ${b}`);
+ close(offset('hips')[1],.68*S);
+ close(chain('spine','chest','upperChest','neck','head')-chain('spine','chest'),.70*S);
+ close(offset('leftShoulder')[0]+offset('leftUpperArm')[0],.397*S);
+
  assert.equal(cli('install-demo').status,1);
  const out=join(d,'poses.json');
  const bake=cli('bake','--out',out); assert.equal(bake.status,0,bake.stderr);
@@ -25,7 +37,7 @@ try {
  assert.equal(clip.frames.at(-1).time,5);
  assert.equal(clip.modelSha256,m.sha256);
  assert.notDeepEqual(clip.frames[0].bones.leftLowerArm,clip.frames[60].bones.leftLowerArm);
- const action=JSON.parse(await readFile('integrations/humanoid-rig/action.json','utf8'));
+ const action=JSON.parse(await readFile('integrations/humanoid-rig/action-kuangya.json','utf8'));
  const bad=join(d,'bad.json');
  await writeFile(bad,JSON.stringify({...action,bend:[1,.45,-.14]}));
  const notWritten=join(d,'not-written.json');
@@ -45,8 +57,8 @@ try {
  const page=await browser.newPage({viewport:{width:980,height:620}});
  await page.goto(url);
  await page.waitForFunction(()=>window.frame);
- assert.match(await page.locator('#model-name').innerText(),/Rainlight Pixel Block/);
- assert.ok(await page.evaluate(()=>window.rigTextureCount>=7),'默认方块人的七种像素纹理未加载');
+ assert.match(await page.locator('#model-name').innerText(),/矿芽 · Brick Miner/);
+ assert.ok(await page.evaluate(()=>['注塑蜂蜜黄','青松绿工服','软桃色 ABS','暖白灯罩'].every(name=>window.rigMaterialNames.includes(name))),'矿芽的标志性材质未加载');
  await page.getByRole('button',{name:'播放',exact:true}).click();
  await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>.08);
  await page.getByRole('button',{name:'暂停',exact:true}).click();

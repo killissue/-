@@ -8,7 +8,9 @@ const action=await response.json();
 const load=async()=>{const l=new GLTFLoader();l.register(p=>new VRMLoaderPlugin(p));return (await l.loadAsync('/model.vrm')).userData.vrm};
 const a=await load();
 window.rigTextureCount=0;
-a.scene.traverse(obj=>{if(obj.isMesh)for(const m of (Array.isArray(obj.material)?obj.material:[obj.material]))if(m?.map?.image?.width>0)window.rigTextureCount++;});
+const materials=new Set();
+a.scene.traverse(obj=>{if(obj.isMesh)for(const m of (Array.isArray(obj.material)?obj.material:[obj.material])){if(m?.name)materials.add(m.name);if(m?.map?.image?.width>0)window.rigTextureCount++;}});
+window.rigMaterialNames=[...materials];
 document.querySelector('#model-name').textContent='VRM 1.0 · '+(a.meta?.name??'本地人形模型');
 const Q=()=>new T.Quaternion(), rot=(axis,ang)=>Q().setFromAxisAngle(axis,ang), X=V(1),Y=V(0,1),Z=V(0,0,1);
 const b=await load();
@@ -19,8 +21,11 @@ const top=action.take[1];
 const [take,put,lift]=[action.take,action.put,action.lift].map(x=>V(...x));
 const o=V(...action.gripOffset);
 const toHand=p=>p.clone().sub(o);
-const home=V(.178,.872,.04);
-const H=[[0,home],[.46,home],[.86,V(.192,1.061,.22)],[1.32,toHand(take)],[1.58,toHand(take)],[2.38,toHand(lift)],[3.32,toHand(put)],[3.55,toHand(put)],[4.06,V(.20,1.05,.14)],[4.65,home],[5,home]];
+const miner=action.character==='kuangya';
+const home=miner?V(.343,.525,.045):V(.178,.872,.04);
+const reach=miner?V(.345,.690,.197):V(.192,1.061,.22);
+const leave=miner?V(.343,.686,.151):V(.20,1.05,.14);
+const H=[[0,home],[.46,home],[.86,reach],[1.32,toHand(take)],[1.58,toHand(take)],[2.38,toHand(lift)],[3.32,toHand(put)],[3.55,toHand(put)],[4.06,leave],[4.65,home],[5,home]];
 const C=[[0,take],[1.32,take],[1.58,take],[2.38,lift],[3.32,put],[5,put]];
 const herm=x=>x*x*(3-2*x);
 const interp=(keys,t)=>{
@@ -47,7 +52,7 @@ function stage(vrm,old){
  const refs=rig.bones;
  const restHip=refs.hips.position.clone();
  const contactMat=new T.MeshBasicMaterial({color:0x16212b,transparent:true,opacity:.26,depthWrite:false});
- for(const x of [-.077,.077]){const m=new T.Mesh(new T.CircleGeometry(.048,36),contactMat);m.rotation.x=-Math.PI/2;m.scale.y=2;m.position.set(x,-.004,.018);s.add(m);}
+ for(const x of [w(refs.leftFoot).x,w(refs.rightFoot).x]){const m=new T.Mesh(new T.CircleGeometry(.048,36),contactMat);m.rotation.x=-Math.PI/2;m.scale.y=2;m.position.set(x,-.004,.018);s.add(m);}
  const foot=['leftFoot','rightFoot'].map(k=>w(refs[k]));
  const raw=rig.raw;const rawFoot=['leftFoot','rightFoot'].map(k=>w(raw(k)));
  // Kinematic markers follow the solved arm, not the goal.

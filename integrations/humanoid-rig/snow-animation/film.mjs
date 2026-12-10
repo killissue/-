@@ -13,12 +13,18 @@ const dir=new T.DirectionalLight(config.keyLight,2.2);dir.position.set(-3,6,4);s
 s.add(new T.HemisphereLight('#cee2ff','#5f5670',2.20));
 const cold=new T.DirectionalLight('#88b5ff',1.0);cold.position.set(5,6,-4);s.add(cold);
 const loader=new GLTFLoader();loader.register(p=>new VRMLoaderPlugin(p));
-const gltf=await loader.loadAsync('/rainlight-block.vrm');
+const gltf=await loader.loadAsync('/character.vrm');
 const vrm=gltf.userData.vrm;
 s.add(vrm.scene);
 const rig=bindHumanoid(vrm),b=rig.bones;
 let texturedMeshes=0;
-vrm.scene.traverse(n=>{if(n.isMesh&&Array.isArray(n.material)?n.material.some(m=>m.map):n.isMesh&&!!n.material?.map)texturedMeshes++});
+const characterMaterials=new Set();
+vrm.scene.traverse(n=>{
+ if(!n.isMesh)return;
+ const materials=Array.isArray(n.material)?n.material:[n.material];
+ if(materials.some(m=>m.map))texturedMeshes++;
+ for(const m of materials)if(m.name)characterMaterials.add(m.name);
+});
 const hip0=b.hips.position.clone(),axes=[V(1,0,0),V(0,1,0),V(0,0,1)];
 const rot=(i,a)=>Q().setFromAxisAngle(axes[i],a);
 const sides=['left','right'];
@@ -144,12 +150,14 @@ const at=(time,points)=>{
  for(let j=1;j<points.length;j++){if(time<points[j][0]){const [x,a]=points[j-1],[y,n]=points[j];return hsv(a,n,soft((time-x)/(y-x)));}}
  return points.at(-1)[1];
 };
-const home=V(.190,.88,.068),mid=V(.215,1.075,.205),reach=V(.238,1.212,.332);
+const home=V(.360,.49,.043);
+const mid=V(.347,.707,.177);
+const reach=V(.342,.848,.287);
 const wrist=rot(1,-1.31).multiply(rot(0,-1.53)), wristHome=rot(2,-1.46).multiply(rot(1,-.32));
 function apply(t){
  const lift=at(t,[[0,0],[4.32,0],[5.25,.32],[6.03,1],[9.32,1],[10.35,.71],[12.68,.66],[15,.58]]);
  const tilt=at(t,[[0,.025],[2,.06],[4.08,-.08],[5.7,-.17],[7.7,-.10],[8.56,.18],[9.4,.23],[11,.13],[15,.075]]);
- b.hips.position.copy(hip0).add(V(.008*lift,-.022-.012*lift,.013+.006*lift));
+ b.hips.position.copy(hip0).add(V(.005*lift,-.004-.007*lift,.003+.005*lift));
  b.spine.quaternion.copy(rot(0,.040+.020*lift));
  b.chest?.quaternion.copy(rot(1,-.13*lift));
  b.head.quaternion.copy(rot(1,.14*lift)).multiply(rot(0,tilt));
@@ -171,7 +179,7 @@ function apply(t){
  vrm.update(0);s.updateMatrixWorld(true);
  const wristPos=w(b.leftHand);const rawWrist=w(rig.raw('leftHand'));
  // Palm/flake use the actual posed wrist (not screen coordinates).
- const palm=rig.raw('leftHand').localToWorld(V(.046,0,.030));
+ const palm=rig.raw('leftHand').localToWorld(V(.015,0,.077));
  const land=8.28;
  const appear=soft((t-5.19)/.65),shrink=1-soft((t-9.06)/.70);
  const sz=appear*shrink*.76,u=Math.min(1,Math.max(0,(t-5.18)/(land-5.18))),inv=1-u;
@@ -187,7 +195,7 @@ function cameraAt(t,pose){
  if(t<3.3){
   const u=soft(t/3.3);camera.position.copy(V(4.35-u*1.06,2.36-u*.32,6.12-u*1.16));camera.lookAt(.28,1.36,-.55);
  }else if(t<10.08){
-  const u=soft((t-3.3)/6.78); camera.position.copy(V(1.26-u*.36,1.52-u*.03,2.62-u*.55));camera.lookAt(.055,1.13+.085*u,.095);
+  const u=soft((t-3.3)/6.78); camera.position.copy(V(1.26-u*.36,1.52-u*.03,2.85-u*.55));camera.lookAt(.055,0.95+.085*u,.095);
  }else{
   const u=soft((t-10.08)/4.9);camera.position.copy(V(3.18+u*1.63,1.94+u*1.05,5.14+u*1.64));camera.lookAt(.55,1.68,-.52);
  }
@@ -213,6 +221,6 @@ window.validate=()=>{
   if(t>=8.28&&t<=9.05)maxPalmGap=Math.max(maxPalmGap,V(...d.palm).distanceTo(V(...d.flake)));
  }
  window.frame(7.5);
- return {samples:601,model:vrm.meta?.name,modelBox:{min:bounds.min.toArray(),max:bounds.max.toArray()},textures:texturedMeshes,worstFoot,worstHand,unreached,maxPalmGap};
+ return {samples:601,model:vrm.meta?.name,modelBox:{min:bounds.min.toArray(),max:bounds.max.toArray()},textures:texturedMeshes,materials:[...characterMaterials],worstFoot,worstHand,unreached,maxPalmGap};
 };
 window.frame(0);window.ready=true;

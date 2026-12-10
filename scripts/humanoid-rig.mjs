@@ -44,14 +44,14 @@ function inspectModel(bytes) {
   if(k.toLowerCase()==='uri'&&typeof v==='string'&&!/^data:[^,]*;base64,/i.test(v))throw Error('模型引用了外部资源，只支持资源内嵌的单个 VRM 文件');
   return v;
  });
- return {format:'director.humanoid.model-v1',name:String(vrm.meta?.name??''),boneNames:Object.keys(vrm.humanoid.humanBones),skins:j.skins.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+ return {format:'director.humanoid.model-v1',name:String(vrm.meta?.name??''),boneNames:Object.keys(vrm.humanoid.humanBones),skins:j.skins.length,...(j.extras?.directorRigProfile==='kuangya'?{character:'kuangya'}:{}),sha256:createHash('sha256').update(bytes).digest('hex')};
 }
-async function getAction(){
- const a=JSON.parse(await bounded(file(opts.get('--action'),'action.json'),65536));
+async function getAction(character){
+ const a=JSON.parse(await bounded(file(opts.get('--action'),character==='kuangya'?'action-kuangya.json':'action.json'),65536));
  const vec=k=>Array.isArray(a?.[k])&&a[k].length===3&&a[k].every(x=>Number.isFinite(x)&&Math.abs(x)<10);
  if(a?.format!=='director.humanoid.pickup-v1'||!['bend','take','put','lift','gripOffset'].every(vec)||Math.hypot(...a.bend)<.05)throw new Error('取放配方无效：检查格式和三维向量');
  if(Math.abs(a.put[1]-a.take[1])>1e-6||a.take[1]<.14||a.lift[1]<a.take[1])throw new Error('第一版仅支持同一桌面取放，抬杯高度不得低于桌面');
- return a;
+ return {...a,character:character??null};
 }
 async function serve(model,action){
  const require=createRequire(import.meta.url);
@@ -116,11 +116,11 @@ async function checkBrowser(url,meta){
 }
 try {
  if(parseArgs()){
-  const model=await bounded(file(opts.get('--model'),'models/rainlight-block.vrm'),80*1024*1024);
+  const model=await bounded(file(opts.get('--model'),'models/kuangya-miner.vrm'),80*1024*1024);
   const meta=inspectModel(model);
   if(mode==='inspect')console.log(JSON.stringify(meta,null,2));
   else{
-   const action=await getAction();
+   const action=await getAction(meta.character);
    const {server,url}=await serve(model,action);
    if(mode==='preview')console.log(url);
    else try{await checkBrowser(url,meta);}finally{server.close();}

@@ -30,7 +30,8 @@ async function serve(){
  const raw=opts.preset?resolve(opts.preset):local('preset.json');
  if((await stat(raw)).size>8192)throw Error('配方超过 8 KB');
  const p=JSON.parse(await readFile(raw,'utf8'));
- if(p?.format!=='director.block-person-animation/v1'||typeof p.title!=='string'||!p.title.trim()||Array.from(p.title).length>8||!/^[#][\da-f]{6}$/i.test(p.keyLight)||Object.keys(p).some(k=>!['format','title','keyLight'].includes(k)))throw Error('配方应包含 format、1–8 字标题与 #RRGGBB 主灯色');
+ if(p?.format!=='director.block-person-animation/v1'||typeof p.title!=='string'||!p.title.trim()||Array.from(p.title).length>8||!/^[#][\da-f]{6}$/i.test(p.keyLight)||Object.keys(p).some(k=>!['format','title','keyLight','character'].includes(k)))throw Error('配方应包含 format、1–8 字标题与 #RRGGBB 主灯色');
+ if(p.character!==undefined && p.character!=='kuangya')throw Error('内置角色仅支持 kuangya');
  const req=createRequire(import.meta.url),{build}=createRequire(req.resolve('vite/package.json'))('esbuild');
  const js=await build({entryPoints:[local('film.mjs')],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',legalComments:'inline',minify:true});
  const map=new Map([
@@ -39,7 +40,7 @@ async function serve(){
   ['/film.js',['text/javascript; charset=utf-8',js.outputFiles[0].contents]],
   ['/preview.js',['text/javascript; charset=utf-8',await readFile(local('preview.mjs'))]],
   ['/preset.json',['application/json',Buffer.from(JSON.stringify(p))]],
-  ['/rainlight-block.vrm',['model/gltf-binary',await readFile(local('../models/rainlight-block.vrm'))]],
+  ['/character.vrm',['model/gltf-binary',await readFile(local('../models/kuangya-miner.vrm'))]],
  ]);
  const csp="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
  const server=createServer((req,res)=>{
@@ -68,7 +69,7 @@ async function run(s){
   await p.goto(s.url+'/capture');
   try{await p.waitForFunction(()=>window.ready,{}, {timeout:20000})}catch(e){throw Error(errors[0]??e.message)}
   const report=await p.evaluate(()=>window.validate());
-  if(report.samples!==601||report.textures<7||report.unreached||![report.worstHand,report.worstFoot,report.maxPalmGap].every(Number.isFinite)||report.worstFoot>.002||report.worstHand>.002||report.maxPalmGap>.004||outside.length||errors.length)throw Error(JSON.stringify({report,outside,errors}));
+  if(report.samples!==601||!['注塑蜂蜜黄','青松绿工服','暖白灯罩'].every(n=>report.materials.includes(n))||report.unreached||![report.worstHand,report.worstFoot,report.maxPalmGap].every(Number.isFinite)||report.worstFoot>.002||report.worstHand>.002||report.maxPalmGap>.004||outside.length||errors.length)throw Error(JSON.stringify({report,outside,errors}));
   console.log(JSON.stringify({...report,externalRequests:outside.length},null,2));
   if(mode==='verify'){
    if(opts['frames-dir']){const dir=resolve(opts['frames-dir']);await mkdir(dir);
