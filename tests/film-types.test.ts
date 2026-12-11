@@ -64,3 +64,29 @@ test("the project type survives export and import", async () => {
   const read = async (on: App) => ((await on.call("listProjects", {})).data as { projects: { id: number; film_type: string }[] }).projects.find(item => item.id === projectId)?.film_type;
   expect(await read(restored)).toBe("music-video");
 });
+
+test("creative short recommends mechanism metaphor without imposing it or a visual style", async () => {
+  const id = ((await app.call("createProject", { name: "时间小票", goal: "表现碎片时间", script: "" })).data as { id: number }).id;
+  const types = (await app.call("listFilmTypes", {})).data as {types:{id:string;label:string}[]};
+  expect(types.types.find(t => t.id === "creative-short")?.label).toBe("创意短片");
+  await app.call("setProjectFilmType", { project_id: id, film_type: "creative-short" });
+  const recommendation = await rec(id) as Rec & { units: {id:string;kind:string;matched_by:string[]}[] };
+  expect(recommendation.units.find(item => item.id === "recipes/mechanism-metaphor"))
+    .toMatchObject({ kind: "recipe", matched_by: ["机制隐喻"] });
+  const initial = await pack(id);
+  expect(initial.project.film_type).toBe("creative-short");
+  expect(initial.brief.guidance.join(" ")).toContain("可选用机制隐喻");
+  expect(initial.brief.styles).toEqual([]);
+  expect(JSON.stringify(initial.designStack?.selected_units ?? [])).not.toContain("recipes/mechanism-metaphor");
+  const result = (await app.call("scaffoldScenesFromStructure", { project_id: id, total_seconds: 12 })).data as {created:{title:string;dur_frames:number}[]};
+  expect(result.created.map(s => s.title)).toEqual(["建立设定", "让点子发生", "看见后果"]);
+  expect(result.created.reduce((sum, s) => sum + s.dur_frames, 0)).toBe(360);
+  await app.call("setProjectFilmType", { project_id: id, film_type: "social" });
+  const social = await rec(id) as typeof recommendation;
+  expect(social.type?.label).toBe("社媒短视频");
+  expect(social.units.some(item => item.id === "recipes/mechanism-metaphor")).toBe(false);
+  await app.call("setProjectFilmType", { project_id: id, film_type: "explainer" });
+  expect((await rec(id)).not_for.some(item => item.id === "recipes/mechanism-metaphor")).toBe(false);
+  const available = (await app.call("listDesignUnits", {kind:"recipe", film_type:"explainer", query:"机制隐喻"})).data as {units:{id:string}[]};
+  expect(available.units.map(item => item.id)).toContain("recipes/mechanism-metaphor");
+});

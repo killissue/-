@@ -1,0 +1,57 @@
+{
+  "schema": "director-unit/v1",
+  "id": "recipes/mechanism-metaphor",
+  "kind": "recipe",
+  "name": "机制隐喻",
+  "version": "1.0.0",
+  "description": "表达方法：借用另一领域的因果关系，把抽象变化拍成可见的动作、后果与累积。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台原创"
+  },
+  "tags": [
+    "表达方法",
+    "创意表达",
+    "视觉隐喻"
+  ],
+  "triggers": [
+    "机制隐喻",
+    "视觉隐喻",
+    "抽象概念具象化"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/recipes/mechanism-metaphor/METHOD.md",
+    "requires": []
+  },
+  "checks": [
+    "至少两次触发都产生可见且一致的后果。",
+    "保留一个能被观众看见的累积或变化，静音可复述因果。"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-11T18:56:13.392Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "表达方法分类，先以候选单元入库。",
+      "evidence": [],
+      "version": "1.0.0"
+    }
+  ],
+  "body": {
+    "category": "表达方法"
+  },
+  "constraint": "exploratory"
+}

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // 项目类型（借鉴 Leonxlnx/taste-skill：先判断这是哪一类片子，再按类型挑风格、标准和特效分寸）。
 // 单元可在 film_types 里声明适合哪些类型（空 = 不限）；没声明的按关键词匹配名称、说明、标签、触发词和影片风格的 suits。
-export const FILM_TYPE_IDS = ["launch", "teaser", "feature-demo", "explainer", "engineering-process", "brand", "data-story", "music-video", "social", "other"] as const;
+export const FILM_TYPE_IDS = ["launch", "teaser", "feature-demo", "explainer", "engineering-process", "brand", "data-story", "music-video", "social", "creative-short", "other"] as const;
 export const filmTypeSchema = z.enum(FILM_TYPE_IDS);
 export type FilmType = z.infer<typeof filmTypeSchema>;
 
@@ -108,6 +108,16 @@ export const FILM_TYPES: FilmTypeDef[] = [
     guidance: ["第一秒就要有画面信息，不要片头", "文字放在安全区内，手机上要看得清", "无声也能看懂"],
     structure: [{ key: "hook", title: "第一秒", share: 0.15, intent: "第一秒就有画面信息" }, { key: "point", title: "要点", share: 0.6, intent: "一个要点讲透" }, { key: "loop", title: "回扣", share: 0.25, intent: "结尾回到开头，方便循环播放" }],
     avoid: ["片头标志浪费第一秒", "文字超出手机安全区", "离开声音就看不懂"] },
+  { id: "creative-short", label: "创意短片", description: "围绕一个原创设定，用画面演出可辨认的变化", duration: [8, 45], effects: "moderate",
+    keywords: ["机制隐喻"],
+    standards: ["standards/review.continuity", "standards/review.legibility"],
+    guidance: ["先写一句观众能复述的点子，再把点子落实成动作和可见后果", "可选用机制隐喻：借因果机制，把抽象变化拍成触发、后果与累积；不必强行套用", "静音看一遍：不用解说能否看懂；拿掉装饰后，点子是否仍成立"],
+    structure: [
+      { key: "premise", title: "建立设定", share: 0.25, intent: "用具体物件或情境让观众建立预期" },
+      { key: "action", title: "让点子发生", share: 0.50, intent: "用一个关键动作让设定成立，必要时重复并递进" },
+      { key: "consequence", title: "看见后果", share: 0.25, intent: "让结果留在画面中，让观众自己连起因果" },
+    ],
+    avoid: ["用旁白代替点子的表演", "强行加反转、特效或套用某种画风"] },
   { id: "other", label: "其他", description: "不属于以上类型", duration: [5, 600], effects: "moderate", keywords: [], standards: [], guidance: [],
     structure: [],
     avoid: [] },

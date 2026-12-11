@@ -28,7 +28,8 @@
     "units/standards/review.tell-one-word",
     "units/standards/review.no-invented-facts",
     "units/standards/review.finish-detail",
-    "units/styles/paper-layers"
+    "units/styles/paper-layers",
+    "units/recipes/mechanism-metaphor"
   ],
   "source": {
     "origin": "director-desk",

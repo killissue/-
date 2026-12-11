@@ -14,7 +14,7 @@ import { sceneActions } from "./scenes";
 const positive = z.number().int().positive();
 export const filmTypeActions = {
   listFilmTypes: defineAction({
-    description: "列出可选的项目类型（发布片、预告片、功能演示、讲解片、工程流程片、品牌片、数据故事、MV、社媒短视频、其他）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
+    description: "列出可选的项目类型（含创意短片等）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
     request: z.object({}),
     response: z.object({ types: z.array(z.object({
       id: filmTypeSchema, label: z.string(), description: z.string(), duration: z.tuple([z.number(), z.number()]),

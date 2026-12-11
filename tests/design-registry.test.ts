@@ -37,7 +37,8 @@ test("the bundled library scans cleanly, core holds the sample unit and every up
   const catalog = (path: string) => (JSON.parse(readFileSync(resolve(root, path), "utf8")) as { resources: unknown[] }).resources.length;
   const core = registry.systems.find(system => system.id === "core")!;
   expect(core).toMatchObject({ origin: "core", extends: [] });
-  expect(core.unit_ids).toHaveLength(1 + 20 + 1 + GUIDES.length + catalog("library/guides/design-assets/catalog.json"));
+  expect(core.unit_ids).toHaveLength(1 + 20 + 1 + 1 + GUIDES.length + catalog("library/guides/design-assets/catalog.json"));
+  expect(core.unit_ids).toContain("recipes/mechanism-metaphor");
   for (const id of ["algorithms/music-beats", "guides/css.fluid-scaling", "templates/assets.public-sign-figure"]) {
     expect(core.unit_ids).toContain(id);
   }
