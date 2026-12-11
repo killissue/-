@@ -1,9 +1,9 @@
-// Public Sign Figure v1.0: stand-up dialogue performance and side-view running.
+// Public Sign Figure: dialogue, profile stance and side-view running.
 import data from './gestures.json' with {type:'json'};
 import {indexLibrary,sample} from './motion.mjs';
 import {solvePose} from './rig.mjs';
 export {drawJointChain,solveProjectedArm,armBendDuringTurn} from './joints.mjs';
-export {drawFigure} from './rig.mjs';
+export {drawFigure,solvePose,solveProfileGrips} from './rig.mjs';
 export {runPose,cycle as runCycleSeconds} from './run-cycle.mjs';
 
 const bank=indexLibrary(data);
@@ -14,4 +14,9 @@ export function dialoguePose(id,time,options) {
  if(!gesture)throw new RangeError('Unknown public-sign-figure dialogue preset: '+id);
  const controls=sample(gesture,time,options);
  return {controls,...solvePose(controls)};
+}
+
+/** Side-on stationary pose with fixed primary and secondary sole anchors. */
+export function profileStandPose(controls,{farHandTarget}={}){
+ return {controls,...solvePose(controls,{stance:'profile',farHandTarget})};
 }

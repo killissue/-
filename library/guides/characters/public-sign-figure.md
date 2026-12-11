@@ -13,11 +13,12 @@
 
 SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可以直接排进分镜。连续步态、表情和控制面板可以从源码包研究，按项目需要复用。
 
-## 直接调用对白与跑步
+## 直接调用对白、侧站与跑步
 
 - [对白肢体预览（无声）](/guides/design-assets/public-sign-figure/motion/dialogue-preview.html)：四句对白、八种站姿表演，从说话对象、意图和重音选动作。新版保持内侧肘自然前屈，并连续绘制肘部轮廓。
+- **纯侧站**：站着说话或接道具时用 `profileStandPose` 和 `stance:'profile'`；近脚主承重，远脚略错后，双膝同向小幅屈曲。只改关节，不替换腿部素材。脚影与脚底用返回的 `sole`；持物可用 `solveProfileGrips` 和 `drawFigure` 读取同帧道具握点：`grips.L` 远手、`grips.R` 近手；缩放和镜像统一处理，开启 `strictGripTolerance` 时，握点偏差超限不出帧。
 - [侧跑预览](/guides/design-assets/public-sign-figure/motion/running-preview.html)：使用抬高骨盆、减小支撑屈膝后的版本，保持支撑脚点并保留腾空。
-- [调用说明](/guides/design-assets/public-sign-figure/motion/README.md) 与 [统一源码入口](/guides/design-assets/public-sign-figure/motion/index.mjs)：用 `dialoguePose` 或 `runPose` 取帧。不新增角色或 Skill，不自动把走位和对白混合。
+- [调用说明](/guides/design-assets/public-sign-figure/motion/README.md) 与 [统一源码入口](/guides/design-assets/public-sign-figure/motion/index.mjs)：按镜头用 `dialoguePose`、`profileStandPose` 或 `runPose` 取帧。不新增角色或 Skill，不自动把走位和对白混合。
 
 ## 角色使用
 
