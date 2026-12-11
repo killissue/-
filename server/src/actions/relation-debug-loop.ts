@@ -9,6 +9,8 @@ import { loadRecord } from "./run-mode";
 import { lessonActions } from "./lessons";
 import { localRenderFile, readRenderReceipt, relationObservation, renderFileHash, sceneRenderContract } from "./lib/render-relations";
 
+import {checkRenderReadiness,renderReadiness,rendererInventory} from "./lib/render-preflight";
+
 const sceneId=z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const ref=z.string().min(1).max(500);
@@ -43,7 +45,7 @@ export const relationDebugActions={
   reviewRenderRelationAttempt:defineAction({
     description:"试制与复测专用：先取单镜头冻结图谱及对应经验，再提交基线和候选的短片及实际渲染回执。比较相同帧区间，保存最佳候选与每轮证据；连续两轮无改善或三轮用尽即停。不自动修、发布或覆盖文件。",
     request:z.discriminatedUnion("phase",[
-      z.strictObject({phase:z.literal("preflight"),run_id:z.number().int().positive(),scene_id:sceneId,required_relations:requiredRelations.optional()}),
+      z.strictObject({phase:z.literal("preflight"),run_id:z.number().int().positive(),scene_id:sceneId,required_relations:requiredRelations.optional(),renderer_inventory:rendererInventory.optional()}),
       z.strictObject({phase:z.literal("review"),run_id:z.number().int().positive(),scene_id:sceneId,
         required_relations:requiredRelations,digest,expected_rounds:z.number().int().min(0).max(maxCandidates+1),
         video_ref:ref.regex(/\.mp4$/i),receipt_ref:ref.regex(/\.render-receipt\.json$/)}),
@@ -52,6 +54,7 @@ export const relationDebugActions={
       contract:sceneRenderContract,
       state,
       max_candidates:z.literal(maxCandidates),
+      render_readiness:renderReadiness.optional(),
       lessons:z.array(z.object({id:z.number(),rule:z.string(),excerpt:z.string()})).optional(),
     }),
     async handler(ctx,args){
@@ -76,7 +79,8 @@ export const relationDebugActions={
         const style=pack.scenes?.find(scene=>scene.id===args.scene_id)?.style;
         const query=[contract.relations.some(e=>e.kind==="bound_to")?"道具绑定 锚点 手柄":"",contract.relations.some(e=>e.kind==="occludes"||e.kind==="in_front")?"图层 遮挡 前后":"", typeof style==="string"?style.slice(0,50):""].filter(Boolean).join(" ");
         const hits=await lessonActions.searchLessons.handler(ctx,{query,status:"verified",limit:3,offset:0});
-        return {contract,state:await read(),max_candidates:maxCandidates,lessons:hits.lessons};
+        return {contract,state:await read(),max_candidates:maxCandidates,lessons:hits.lessons,
+          ...(args.renderer_inventory===undefined?{}:{render_readiness:checkRenderReadiness(contract,args.renderer_inventory)})};
       }
       const lock=ctx.paths.data+"\0"+key;
       if(busy.has(lock))throw failure("该镜头正在核验，请稍后读预检回执");

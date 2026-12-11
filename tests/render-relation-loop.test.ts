@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { promisify } from "node:util";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -92,7 +92,18 @@ test.skipIf(process.env.DIRECTOR_RELATION_LOOP_E2E!=="1")("real paper render: wr
     expect(pre.lessons.some((l:{rule:string})=>l.rule.includes("手柄对齐握点"))).toBe(true);
     const {digest}=pre.contract;
     const file=join(tmp,"contract.json");writeFileSync(file,JSON.stringify(pre.contract));
-    const render=(id:number,name:string,variant:string)=>execFileSync("python3",[script,file,String(id),out,name,variant]);
+    const render=(id:number,name:string,variant:string)=>execFileSync("python3",[script,file,String(id),out,name,variant],{
+      env:{...process.env,DIRECTOR_URL:url},stdio:"pipe",
+    });
+    const broken=await call("reviewRenderRelationAttempt",{phase:"preflight",run_id,scene_id:"station",
+      renderer_inventory:{digest,supports:["bound_to","occludes"],objects:[]}});
+    expect(broken.render_readiness.status).toBe("blocked");
+    expect(pre.render_readiness).toBeUndefined();
+    let message="";
+    try{render(run_id,"preflight-blocked","no-lamp-anchor");}
+    catch(error){message=String((error as {stderr?:Buffer}).stderr??error);}
+    expect(message).toContain("station/hand-hold/lamp/handle：缺少锚点");
+    expect(existsSync(join(out,"preflight-blocked.mp4"))).toBe(false);
     const review=(id:number,name:string,expected_rounds:number,override={})=>call("reviewRenderRelationAttempt",{phase:"review",run_id:id,scene_id:"station",required_relations:edges.map(({kind,from,to})=>({kind,from,to})),digest,expected_rounds,
       video_ref:"deliverables/"+name+".mp4",receipt_ref:"deliverables/"+name+".render-receipt.json",...override});
     render(run_id,"bad","bad");

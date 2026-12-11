@@ -195,3 +195,8 @@ node -e 'fetch(new URL("/api/first-draft", process.env.DIRECTOR_URL || "http://1
 3. `revise` 时按最佳轮的失败关系 ID 做下一版；无回归且至少一项改善才更新 `best`（从零计）。通过、连续两轮没有收益或累计三轮候选后停止。无完整同帧证据不记轮次。该动作只判断与记录，不启动任意工具、不替换正式批次。
 
 回执是渲染器对图层和锚点的观测，并与短片哈希绑定；不能从任意视频反推语义，也不是审美验收。示例通过本机服务与 CLI 复跑，并检查重启后回执仍在：`DIRECTOR_RELATION_LOOP_E2E=1 bun test tests/render-relation-loop.test.ts`（需 Python/Pillow、FFmpeg 和 FFprobe）。
+
+### 渲染开工前核对锚点（调试模式）
+已有冻结图谱的镜头，渲染器先从实际模型、图层或动画轨道读取对象 ID、锚点名和可用帧段，再用 `reviewRenderRelationAttempt` 的 `phase: "preflight"` 附上 `renderer_inventory`。帧段从镜头首帧 0 开始，左闭右开；对象或锚点只在部分帧存在时，应登记实际区间，不得把首帧的存在当作全段存在。清单必须随镜头读取，不从图谱复制。
+`renderer_inventory` 包含 `digest`（当前冻结关系摘要）、`supports`（本渲染器支持的关系）和 `objects`（每项 `id/start_frame/end_frame/anchors`）。只有 `render_readiness.status === "ready"` 才启动渲染；若未提交清单，原预检照常返回上下文，但没有开工通过结论。阻断回执列出镜头、关系、对象、缺失锚点与首个缺失区间。Python 渲染器可调用 `integrations/render-preflight/preflight.py` 的 `require_render_ready`，在打开编码器之前执行。
+此门只查实际输入是否具备，不判断像素是否对齐；通过后仍需用既有逐帧回执验证遮挡、接触或换绑。工作模式、旧渲染器与现有交付流程不变。
