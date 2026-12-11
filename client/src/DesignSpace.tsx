@@ -376,6 +376,7 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
     {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
     {linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
     {canEdit ? <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} live={current?.live} liveRevision={current?.revision}
+      currentGraphRevision={view.state.script_relation_graph?.script_version===view.script_version?view.state.script_relation_graph?.graph_revision:undefined}
       stopDrawing={current?.live?.status==="drawing"?async()=>{
         await save({kind:"sketch_draw",sketch_id:sketchId,session_id:current.live!.session,step:{phase:"stop",label:"已停止，保留当前改动"}});
       }:undefined} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}

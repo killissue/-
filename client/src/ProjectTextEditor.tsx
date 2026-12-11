@@ -12,6 +12,7 @@ import { usePreferenceMutation, usePreferences } from "./preferences";
 import { SkillPicker } from "./SkillPicker";
 import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
   type ReferenceChoices } from "./TextSelectionReferences";
+import {ScriptDirectionGraph} from "./ScriptDirectionGraph";
 import "./text-editor.css";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
@@ -192,12 +193,26 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const rangeDraft = noteDraft?.range ?? null;
   const noteBody = noteDraft?.body ?? "";
   const latest = versions[0];
+  const relationGraph=useQuery({queryKey:["script-relation-graph",projectId,latest?.version_no],
+    queryFn:()=>api.getScriptRelationGraph({project_id:projectId}), enabled:!!latest});
+
   const versionId = latest?.id ?? null;
   const saved = normalizeScript(latest?.script ?? "");
   const text = draft?.script ?? saved;
   const reason = draft?.reason ?? "";
   const conflict = draft !== null && draft.base !== versionId;
   const changed = text !== saved;
+  const generateGraph=useMutation({
+    mutationFn:async()=>{
+      if(!versionId||changed)throw Error("请先保存正文。");
+      const res=await fetch("/api/script-relation-graph",{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({project_id:projectId,version_id:versionId}),signal:AbortSignal.timeout(50000)});
+      const payload=await res.json() as {ok:boolean;data?:ApiResponse<typeof api,"getScriptRelationGraph">;error?:string};
+      if(!res.ok||!payload.ok||!payload.data)throw Error(payload.error??"未生成图谱，原图谱没有改动。");
+      return payload.data;
+    },
+    onSuccess:(result)=>{client.setQueryData(["script-relation-graph",projectId,result.script_version],result);},
+  });
   const paragraphs = useMemo(() => scriptParagraphs(text), [text]);
   const localEdit = mode === "edit" && editRange;
   const visible = localEdit ? [...scriptParagraphs(text.slice(0,localEdit.start)),
@@ -609,7 +624,8 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
               {restoreArmed ? "确认以 v"+history.version_no+" 创建新版本" : "恢复为新版本"}
             </button>
           </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
-      </section> : mode==="edit" && !localEdit ? editBody
+      </section> : <div className="text-editor-with-graph">
+        <div className="text-editor-main">{mode==="edit" && !localEdit ? editBody
         : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
           {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
             <summary>段落目录</summary>
@@ -650,7 +666,12 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
             })}
             {!visible.length ? <p className="text-editor-muted">还没有正文。切换到「改稿」开始写作。</p> : null}
           </article>
-        </div>}
+        </div>}</div>
+        <ScriptDirectionGraph graph={relationGraph.data?.graph} status={relationGraph.data?.status}
+          version={latest?.version_no??null} changed={changed} pending={generateGraph.isPending}
+          error={generateGraph.error?.message??(relationGraph.isError?"暂时无法读取已有图谱。":undefined)}
+          onGenerate={()=>generateGraph.mutate()}/>
+      </div>}
       {mode==="edit" || (mode==="compare" && !!draft) ? saveControls : null}
       {save.error || restore.error ? <p role="alert">{(save.error ?? restore.error)?.message}</p> : null}
     </form>

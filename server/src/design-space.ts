@@ -1,3 +1,4 @@
+import {scriptRelationGraphSchema} from "../../shared/script-relation-graph";
 import { verifyReferenceSource } from "./reference-evidence";
 import {updateDrawing} from "../../shared/draw-sketch";
 import { mediaFormat } from "../../shared/media";
@@ -77,7 +78,7 @@ async function readSources(ctx: Ctx, id: number) {
 
 function view(project_id: number, revision: number, state: DesignState, sources: SourceVersions) {
   markMissingSources(state, sources);
-  return { project_id, revision, fps:sources.fps, state, statuses: designProjection(state, sources.external), scenes: sources.scenes.map(({ id, title }) => ({ id, title })) };
+  return { project_id, revision, fps:sources.fps, script_version:sources.version?.versionNo, state, statuses: designProjection(state, sources.external), scenes: sources.scenes.map(({ id, title }) => ({ id, title })) };
 }
 
 function readableBatches(raw: string) {
@@ -119,6 +120,28 @@ export async function readDesignContracts(ctx: Ctx, project: number) {
       ...(option.visual ? { visual: option.visual } : {}) }];
   });
 }
+
+export const scriptRelationGraphActions = {
+  getScriptRelationGraph: defineAction({
+    description:"读取文稿的编导关系图（工作指导，不是视觉规划目标）；可核对冻结执行单的文稿版本。",
+    request:getProjectArgs.extend({expected_script_version:z.number().int().positive().optional()}),
+    response:z.object({graph:scriptRelationGraphSchema.nullable(), status:z.enum(["absent","current","stale"]),
+      script_version:z.number().int().positive().nullable(),design_revision:z.number().int().nonnegative()}),
+    async handler(ctx,args){
+      const [latest,[version]]=await Promise.all([
+        readDesignLatest(ctx,args.project_id),
+        db(ctx).select({no:schema.projectVersions.versionNo}).from(schema.projectVersions)
+          .where(eq(schema.projectVersions.projectId,args.project_id)).orderBy(desc(schema.projectVersions.versionNo)).limit(1),
+      ]);
+      const graph=latest.state.script_relation_graph??null;
+      const source={script_version:version?.no??null,design_revision:latest.revision};
+      if(!graph)return {...source,graph,status:"absent" as const};
+      if(args.expected_script_version&&graph.script_version!==args.expected_script_version)
+        return {...source,graph:null,status:"stale" as const};
+      return {...source,graph,status:graph.script_version===version?.no?"current" as const:"stale" as const};
+    },
+  }),
+};
 
 export const designActions = {
   getMusicAnalysis:defineAction({
@@ -311,7 +334,19 @@ export const designActions = {
           part.motion_reference={collection_id:collection.id,title:collection.title,analysis:collection.motion,target_start_frame:op.reference.target_start_frame};
         } else delete part.motion_reference;
         result.touched=[part.id];
+      } else if(op.kind==="script_relation_graph"){
+        if(op.graph.script_version!==sources.version?.versionNo)throw Error("文稿版本已变化，请先重读源文稿");
+        state.script_relation_graph={...op.graph,graph_revision:loaded.revision+1};
+        result.touched=op.graph.edges.map(edge=>edge.id);
       } else if(op.kind==="sketch_draw"){
+        if(op.step.phase==="stroke")for(const layer of op.step.layer_relations??[]){
+          if(!layer.source)continue;
+          const graph=state.script_relation_graph;
+          if(!graph||graph.graph_revision!==layer.source.graph_revision||graph.script_version!==sources.version?.versionNo)
+            throw Error("文稿关系图已过期，请先重读源图");
+          const edge=graph.edges.find(item=>item.id===layer.source?.edge_id);
+          if(!edge||!["occludes","in_front"].includes(edge.kind))throw Error("不能把非空间顺序关系绑定为叠放");
+        }
         updateDrawing(state,op,actor,loaded.revision+1);
         result.touched=[op.sketch_id];
       } else if (op.kind === "sketch") {

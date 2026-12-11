@@ -17,7 +17,7 @@ import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
-import { generateFirstDraft, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
+import { generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
 import { StudioRenderer } from "./studio3d";
@@ -190,6 +190,28 @@ const server = Bun.serve({
           }
           if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
           return json({ ok: true, data: await generateFirstDraft(input, request.signal, skill) });
+        }
+        if (url.pathname === "/api/script-relation-graph") {
+          const id=z.number().int().positive();
+          const parsed=z.object({project_id:id,version_id:id}).strict().safeParse(await request.json().catch(()=>null));
+          if(!parsed.success)return json({ok:false,error:"请选择已保存的文稿版本。"},400);
+          const args=parsed.data;
+          const [source,current]=await Promise.all([
+            app.call("getProjectVersion",args),
+            app.call("getScriptRelationGraph",{project_id:args.project_id}),
+          ]);
+          const manuscript=source.data as {script:string,version_no:number};
+          const review=current.data as {script_version:number|null,design_revision:number};
+          if(manuscript.version_no!==review.script_version)
+            return json({ok:false,error:"文稿已更新，请刷新后再生成。"},409);
+          if(!manuscript.script.trim()||manuscript.script.length>24000)
+            return json({ok:false,error:"正文为空或超过两万四千字符，不能直接生成整稿图谱。"},400);
+          const candidate=await generateScriptRelationGraph(manuscript.script,manuscript.version_no,request.signal);
+          if(!candidate.graph)return json({ok:false,error:candidate.notice??"未生成图谱；原图谱没有改动。"},503);
+          request.signal.throwIfAborted();
+          await app.call("applyDesignSpace",{project_id:args.project_id,expected_revision:review.design_revision,actor:"ai",
+            operation:{kind:"script_relation_graph",graph:candidate.graph}});
+          return json({ok:true,data:(await app.call("getScriptRelationGraph",{project_id:args.project_id})).data});
         }
         if (url.pathname === "/api/text-assist") {
           const input = textAssistRequestSchema.safeParse(await request.json().catch(() => null));

@@ -1,5 +1,7 @@
+import { sourceSketchRelationSchema } from "./script-relation-graph";
 import { z } from "zod";
 import { annotationDesignResourcesSchema } from "./annotation-resources";
+import { layerPair, retainedLayerRelations } from "./sketch-layer-relations";
 
 const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const percent = z.number().min(0).max(100);
@@ -27,10 +29,15 @@ export const sketchShapeSchema = z.object({
 }).refine(shape => shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效");
 
+export const sketchLayerRelationsSchema=z.array(z.strictObject({
+  front:id, behind:id, source:sourceSketchRelationSchema.optional(), note:z.string().trim().min(1).max(160).optional(),
+})).max(12).refine(items=>new Set(items.map(layerPair)).size===items.length,"不能重复指定同一对图层");
 export const sketchKeyframeSchema = z.object({
   id, frame: z.number().int().nonnegative(), section_id: id.optional(), background: color, lockBackground: z.boolean(),
   note: z.string().max(500), shapes: z.array(sketchShapeSchema).max(36),
-}).refine(frame => new Set(frame.shapes.map(shape => shape.id)).size === frame.shapes.length, "同帧元素标识重复");
+  layer_relations: sketchLayerRelationsSchema.optional(),
+}).refine(frame => new Set(frame.shapes.map(shape => shape.id)).size === frame.shapes.length, "同帧元素标识重复").refine(frame=>!frame.layer_relations ||
+  retainedLayerRelations(frame.shapes,frame.layer_relations).length===frame.layer_relations.length, "图层关系与本帧的叠放顺序不一致");
 export const sketchAnchorSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("segment"), segment_id: id }),
   z.object({ kind: z.literal("frame"), frame: z.number().int().min(0).max(10_000_000) }),

@@ -1,3 +1,4 @@
+import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
@@ -76,6 +77,7 @@ type Props = {
   saved?:SketchDocument;
   live?:SketchLive;
   liveRevision?:number;
+  currentGraphRevision?:number;
   stopDrawing?:()=>Promise<void>;
   save:(doc:SketchDocument,base:SketchDocument|undefined)=>Promise<{revision:number;doc:SketchDocument}>;
   queue:(revision:number)=>Promise<{run_id:number;reused:boolean}>;
@@ -83,7 +85,7 @@ type Props = {
   timelineOpen?:SketchTimelineOpen;
 };
 
-export default function SketchCanvas({ projectId,sketchId,segments,saved,live,liveRevision,stopDrawing,save,queue,initialFrame,timelineOpen }:Props) {
+export default function SketchCanvas({ projectId,sketchId,segments,saved,live,liveRevision,currentGraphRevision,stopDrawing,save,queue,initialFrame,timelineOpen }:Props) {
   const cache = `director.sketch.${projectId}.${sketchId}`;
   const [base,setBase] = useState(saved);
   const [initialBase] = useState(()=>saved??blank());
@@ -202,6 +204,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
       }
     }
     const edited = {...frame, ...fields, id:storedFrame?.id ?? frameId(), ...(sectionId ? {section_id:sectionId} : {})};
+    if(edited.layer_relations)edited.layer_relations=retainedLayerRelations(edited.shapes,edited.layer_relations);
     const next = {...doc, ...(sections ? {sections} : {}), keyframes:[...doc.keyframes.filter(item => item.id !== storedFrame?.id), edited].sort((a,b)=>a.frame-b.frame)};
     if (!sketchDocumentSchema.safeParse(next).success) { setError("该帧不能保存，请检查元素数量、位置和绑定。"); return false; }
     setError("");
@@ -543,6 +546,19 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
           {[...frame.shapes].reverse().map(item=><button key={item.id} type="button" className="app-button"
             aria-pressed={selectedIds.includes(item.id)} onClick={event=>event.shiftKey||boxMode?toggleSelection(item.id):setSelection([item.id])}>{item.name}</button>)}
         </div> : <p className="cds-muted">点击或拖入上方的元素开始画草图。</p>}
+        {(liveFrame??frame).layer_relations?.length ? <details className="sketch-layer-relations" open>
+          <summary>画面关系</summary>
+          <ul>{(liveFrame??frame).layer_relations!.map(relation=>{
+            const layers=(liveFrame??frame).shapes;
+            const front=layers.find(item=>item.id===relation.front);
+            const behind=layers.find(item=>item.id===relation.behind);
+            if(!front||!behind)return null;
+            return <li key={relation.front+":"+relation.behind}><button type="button" className="app-button" disabled={!!liveFrame||playingPreview}
+              onClick={()=>setSelection([front.id,behind.id])}>{front.name} 在 {behind.name} 前</button>
+              {relation.source&&relation.source.graph_revision!==currentGraphRevision?<p className="cds-muted">文稿关系已有变化，需复核</p>:null}
+              {relation.note?<p className="cds-muted">{relation.note}</p>:null}</li>;
+          })}</ul>
+        </details>:null}
         {selectedIds.length>1?<p className="cds-muted">已选 {selectedIds.length} 个元素，可在下方收藏为一组。</p>:null}
         {shape ? <div className="sketch-fields">
           <label>元素名称<input key={shape.id+shape.name} defaultValue={shape.name} maxLength={80} onBlur={e=>{if(e.target.value.trim()&&e.target.value.trim()!==shape.name) patchShape({name:e.target.value.trim()});}} /></label>

@@ -1,6 +1,7 @@
 import {z} from "zod";
-import {sketchAspectSchema, sketchShapeSchema, sketchDocumentSchema, type SketchDocument} from "./design-sketch";
+import {sketchAspectSchema, sketchShapeSchema, sketchDocumentSchema, sketchLayerRelationsSchema, type SketchDocument} from "./design-sketch";
 import {sketchFrameAt, sketchSectionAt} from "./sketch-playback";
+import {layerPair, orderSketchLayers} from "./sketch-layer-relations";
 import type {DesignState} from "./design-space";
 
 const key=z.string().regex(/^[a-z0-9_-]{1,80}$/i);
@@ -12,8 +13,8 @@ export const sketchDrawingStepSchema=z.discriminatedUnion("phase",[
  z.object({phase:z.literal("begin"),title:label.optional(),aspect:sketchAspectSchema.default("wide"),
    fps:z.number().int().min(1).max(120).default(24),frames:z.number().int().min(2).max(14400).default(120),background:color.default("#101820")}),
  z.object({phase:z.literal("stroke"),step_id:key,label,frame:z.number().int().min(0).max(14399).default(0),
-   shapes:z.array(sketchShapeSchema).max(8).default([]),updates:z.array(z.object({id:key,changes:editableShape})).max(8).default([]),background:color.optional()})
-   .refine(q=>{const ids=[...q.shapes,...q.updates].map(x=>x.id);return (ids.length>0||!!q.background)&&ids.length<=8&&new Set(ids).size===ids.length;},"一笔至少包含一个改动，最多 8 个元素，ID 不得重复"),
+   shapes:z.array(sketchShapeSchema).max(8).default([]),updates:z.array(z.object({id:key,changes:editableShape})).max(8).default([]),background:color.optional(),layer_relations:sketchLayerRelationsSchema.optional()})
+   .refine(q=>{const ids=[...q.shapes,...q.updates].map(x=>x.id);const touched=new Set([...ids,...(q.layer_relations??[]).flatMap(r=>[r.front,r.behind])]);return (ids.length>0||!!q.background||q.layer_relations!==undefined)&&touched.size<=8&&new Set(ids).size===ids.length;},"一笔至少包含一个改动，最多 8 个元素，ID 不得重复"),
  z.object({phase:z.literal("finish"),label:label.default("作画完成")}),
  z.object({phase:z.literal("stop"),label:label.default("已停止作画")}),
 ]);
@@ -54,20 +55,28 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
    if(step.updates.some(x=>!existing.some(y=>y.id===x.id)))throw Error("要修改的元素不在当前帧");
    if(step.background&&picture.lockBackground&&step.background!==picture.background)throw Error("不修改锁定的背景");
    const changes=new Map(step.updates.map(x=>[x.id,x.changes]));
-   const shapes=existing.map(x=>{
+   let shapes=existing.map(x=>{
      const patch=changes.get(x.id);
      if(!patch)return x;
      if((x.locks.position&&["x","y","w","h","rotation","pose"].some(k=>Object.hasOwn(patch,k)))||
         (x.locks.color&&["fill","stroke","border","shadow","opacity"].some(k=>Object.hasOwn(patch,k))))throw Error("不修改锁定的属性");
      return {...x,...patch};
    }).concat(step.shapes);
+   const previousRelations=picture.layer_relations??[];
+   const submitted=step.layer_relations;
+   const updatedPairs=new Set(submitted?.map(layerPair));
+   const layerRelations=submitted===undefined ? previousRelations : submitted.length ?
+     [...previousRelations.filter(item=>!updatedPairs.has(layerPair(item))),...submitted] : [];
+   if(layerRelations.length)shapes=orderSketchLayers(shapes,layerRelations,existing);
+   const changed=[...new Set([...step.shapes.map(x=>x.id),...step.updates.map(x=>x.id),
+     ...(submitted??[]).flatMap(item=>[item.front,item.behind])])];
    const generatedId="frame-"+step.frame;
    const id=keyframe?.id??(draft.keyframes.some(x=>x.id===generatedId)?crypto.randomUUID():generatedId);
    const frame={id,frame:step.frame,...(section?{section_id:section}:{}),
      background:step.background??picture.background,
-     lockBackground:picture.lockBackground,note:keyframe?.note??"",shapes};
+     lockBackground:picture.lockBackground,note:keyframe?.note??"",shapes,...(layerRelations.length?{layer_relations:layerRelations}:{})};
    current.sketch=sketchDocumentSchema.parse({...draft,keyframes:[...draft.keyframes.filter(x=>x.frame!==step.frame),frame].sort((a,b)=>a.frame-b.frame)});
-   current.live={status:"drawing",session:op.session_id,count:prior.count+1,frame:step.frame,label:step.label,changed:[...step.shapes,...step.updates].map(x=>x.id),steps:[...prior.steps,{id:step.step_id,label:step.label,frame:step.frame}]};
+   current.live={status:"drawing",session:op.session_id,count:prior.count+1,frame:step.frame,label:step.label,changed,steps:[...prior.steps,{id:step.step_id,label:step.label,frame:step.frame}]};
  }
  current.revision=revision;
 }

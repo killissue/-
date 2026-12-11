@@ -141,3 +141,44 @@ test("精确帧保留说明，人工停止后本批次拒绝迟到笔画", () =>
   assert.throws(() => run.stroke(12, { background: "#334455" }), /没有正在作画/);
   assert.deepEqual(run.current(), snapshot);
 });
+
+test("AI 的关系笔画在同一帧同时保证前叶挡人物、人物挡远叶", () => {
+  const initial=doc([frame("start",0,[shape("near"),shape("boy"),shape("far")])]);
+  const run=exercise(initial);
+  run.stroke(0,{layer_relations:[{front:"near",behind:"boy"},{front:"boy",behind:"far"}]});
+  const saved=run.current().sketch;
+  assert.deepEqual(sketchFrameAt(saved,0).shapes.map(x=>x.id),["far","boy","near"]);
+  assert.deepEqual(sketchFrameAt(saved,15).shapes.map(x=>x.id),["far","boy","near"]);
+  assert.equal(saved.keyframes[0]!.layer_relations?.length,2);
+  assert.deepEqual(run.current().live?.changed,["near","boy","far"]);
+  assert.equal(sketchDocumentSchema.safeParse({...saved,keyframes:[{...saved.keyframes[0],shapes:[...saved.keyframes[0]!.shapes].reverse()}]}).success,false);
+});
+
+test("调换一对关系只从指定帧生效；留存其他关系与已有关键帧", () => {
+  const run=exercise(doc([frame("start",0,[shape("far"),shape("boy"),shape("near")])]));
+  run.stroke(0,{layer_relations:[{front:"near",behind:"boy"},{front:"boy",behind:"far"}]});
+  run.stroke(12,{layer_relations:[{front:"boy",behind:"near",note:"绕到叶前"}]});
+  assert.deepEqual(sketchFrameAt(run.current().sketch,11).shapes.map(x=>x.id),["far","boy","near"]);
+  const next=sketchFrameAt(run.current().sketch,12);
+  assert.equal(next.shapes.at(-1)?.id,"boy");
+  assert.equal(next.layer_relations?.length,2);
+  run.stroke(16,{layer_relations:[]});
+  assert.equal(sketchFrameAt(run.current().sketch,16).layer_relations,undefined);
+});
+
+test("无效对象、环和叠放锁拒绝写入且不遗留部分修改", () => {
+  const run=exercise(doc([frame("start",0,[shape("far"),shape("boy"),shape("near")])]));
+  const before=structuredClone(run.current());
+  for(const layer_relations of [
+    [{front:"absent",behind:"near"}],
+    [{front:"boy",behind:"boy"}],
+    [{front:"near",behind:"boy"},{front:"boy",behind:"far"},{front:"far",behind:"near"}],
+  ]) {
+    assert.throws(()=>run.stroke(0,{layer_relations}));
+    assert.deepEqual(run.current(),before);
+  }
+  const locked=exercise(baseline());
+  const snapshot=structuredClone(locked.current());
+  assert.throws(()=>locked.stroke(0,{layer_relations:[{front:"probe",behind:"out"}]}),/锁定/);
+  assert.deepEqual(locked.current(),snapshot);
+});

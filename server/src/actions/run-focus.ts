@@ -115,6 +115,8 @@ export const runFocusActions = {
         ...(Array.isArray(shape?.avoid) ? shape.avoid.map(x => "避免：" + String(x)) : []),
       ]).filter((item): item is string => typeof item === "string");
       const more = [
+        ...(selected && typeof project?.version==="number" && Number.isSafeInteger(project.version) && project.version>0
+          ? [{action:"getScriptRelationGraph",args:{project_id:run.projectId,expected_script_version:project.version} as Record<string,unknown>}]:[]),
         ...(note && discussion && (discussion.omitted > 0 || discussion.notes.some(n=>n.truncated)) ? [{
           action:"getRunFocus", args:{run_id:run.id,annotation_id:note.id,discussion_full:true,
             ...(discussion.notes.some(n=>n.truncated) ? (args.discussion_before ? {discussion_before:args.discussion_before} : {}) : {discussion_before:discussion.next_before})}

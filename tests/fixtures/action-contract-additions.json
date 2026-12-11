@@ -7,7 +7,8 @@
     "updateSceneResourcePlan",
     "publishReviewVideoEdit",
     "handoffRun",
-    "runSelfCheck"
+    "runSelfCheck",
+    "getScriptRelationGraph"
   ],
   "changed": [
     "createAnnotation",
@@ -19,6 +20,7 @@
     "upsertScene",
     "listScenes",
     "getDesignSpace",
+    "getSketchRenderRequest",
     "applyDesignSpace",
     "planRunSteps",
     "updateRunStep",
