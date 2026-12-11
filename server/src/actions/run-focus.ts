@@ -1,3 +1,4 @@
+import { briefStyleCardSchema } from "../../../shared/film-types";
 import { loadRecord } from "./run-mode";
 import { sceneRenderContract } from "./lib/render-relations";
 import { performanceFields, performanceHandoffSchema } from "../../../shared/performance-handoff";
@@ -29,6 +30,7 @@ export const runFocusActions = {
     response: z.object({
       run_id: id, project_id: id, status: z.string(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
+      type_style: briefStyleCardSchema.optional(),
       project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
         intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
@@ -60,6 +62,7 @@ export const runFocusActions = {
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const project = asRecord(pack?.project);
       const goal = typeof project?.goal === "string" ? project.goal.trim() : "";
+      const typeStyle = briefStyleCardSchema.safeParse(asRecord(pack?.brief)?.type_style).data;
       const filmType = shorten(project?.film_type, 80);
       const fps = typeof pack?.fps === "number" ? pack.fps : 30;
       let first = 0;
@@ -134,6 +137,7 @@ export const runFocusActions = {
           ? [{ action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: [note.id] } }] : []),
       ];
       return { run_id: run.id, project_id: run.projectId, status: run.status,
+        ...(selected && typeStyle && {type_style:typeStyle}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),

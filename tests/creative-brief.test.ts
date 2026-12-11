@@ -95,3 +95,36 @@ test("single-shot handoff keeps frozen project direction alongside a concrete, e
     project_direction: { goal: "观察".repeat(120), truncated: true },
   });
 });
+
+test("same house, two type defaults: frozen shot handoffs differ without editing the shot or removing baseline checks", async () => {
+  const call = async (action: string,args:unknown) => (await app.call(action,args)).data;
+  const {id:project_id}=await call("createProject",{ name:"同一栋屋子",goal:"看清屋架",script:"同一栋木构小屋" }) as {id:number};
+  const {id:scene_id}=await call("upsertScene",{project_id,slug:"roof",title:"同一镜头",dur_frames:96,intent:"让观众辨认屋架",
+    style:"用户指定：纸雕风",camera:"原机位",motion:"",material:"",sound:"",keep:"",avoid:"",layers:[],marks:[],cues:[]}) as {id:number};
+  await call("setProjectFilmType",{project_id,film_type:"engineering-process"});
+  const live1=(await call("getCreativeBrief",{project_id}) as {brief:any}).brief;
+  const {id:run1}=await call("createRun",{project_id}) as {id:number};
+  await call("setProjectFilmType",{project_id,film_type:"launch"});
+  const live2=(await call("getCreativeBrief",{project_id}) as {brief:any}).brief;
+  const {id:run2}=await call("createRun",{project_id}) as {id:number};
+  const a=await call("getRunFocus",{run_id:run1,scene_id:"roof"});
+  const b=await call("getRunFocus",{run_id:run2,scene_id:"roof"});
+  expect(a).toMatchObject({type_style:live1.type_style,project_direction:{film_type:"engineering-process"}});
+  expect(b).toMatchObject({type_style:live2.type_style,project_direction:{film_type:"launch"}});
+  expect(live1.type_style.traits).toHaveLength(3);
+  expect(live1.type_style.avoid).toHaveLength(2);
+  expect(live1.type_style.traits[0].choice).toContain("定位基准");
+  expect(live2.type_style.traits[0].choice).toContain("完整产品");
+  expect(live1.checklist).toContainEqual({item:"不编造事实和数字",source:"底线（不能省略）"});
+  expect(live2.checklist).toContainEqual({item:"不编造事实和数字",source:"底线（不能省略）"});
+  const list=await call("listScenes",{project_id}) as {scenes:{id:number,style:string,camera:string}[]};
+  expect(list.scenes.find(x=>x.id===scene_id)).toMatchObject({style:"用户指定：纸雕风",camera:"原机位"});
+});
+
+test("explicit project style changes type guidance to reference-only",async()=>{
+  const {buildCreativeBrief}=await import("../server/src/actions/lib/creative-brief");
+  const {checkContinuity}=await import("../server/src/actions/lib/continuity");
+  const b=buildCreativeBrief({filmType:"launch",fps:24,scenes:[],units:[],
+    stackStyles:[{id:"styles/paper-layers",system_id:"core",name:"剪纸分层"}],continuity:checkContinuity([],24,"launch")});
+  expect(b).toMatchObject({type_style:{status:"reference-only"},styles:[{source:"stack",name:"剪纸分层"}]});
+});

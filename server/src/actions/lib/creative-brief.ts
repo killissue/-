@@ -2,7 +2,7 @@
 // 创作简报（借鉴 nextlevelbuilder/ui-ux-pro-max-skill 的「一次给出整套方案 + 交付前清单」）：
 // 类型、推荐段落结构与现有场景、风格、特效分寸、要避免的做法、交付前清单合成一张，AI 开工前先读。
 import { z } from "../../../../runtime/actions";
-import { filmTypeLabels, findFilmType, type FilmTypeDef } from "../../../../shared/film-types";
+import { briefStyleCardSchema, filmTypeLabels, findFilmType, type FilmTypeDef } from "../../../../shared/film-types";
 import { standardBodySchema } from "../../../../shared/design-unit";
 import type { Continuity } from "./continuity";
 import type { UnitDetail } from "./design-unit-lookup";
@@ -55,6 +55,7 @@ export const briefSchema = z.object({
     current_scenes: z.array(z.object({ slug: z.string(), title: z.string(), seconds: z.number().nullable() })),
   }),
   // stack：项目设计系统栈冻结的影片风格；recommended：按类型推荐（没有栈里的风格时才给）
+  type_style: briefStyleCardSchema.optional(),
   styles: z.array(z.object({ id: z.string(), system_id: z.string(), name: z.string(), source: z.enum(["stack", "recommended"]) })),
   avoid: z.array(z.object({ item: z.string(), source: z.string() })),
   checklist: z.array(z.object({ item: z.string(), source: z.string() })),
@@ -114,7 +115,8 @@ export function buildCreativeBrief(input: {
       beats: type.structure.map(beat => ({ ...beat, target_seconds: Math.round(target * beat.share * 10) / 10 })),
       current_scenes: input.scenes.map(scene => ({ slug: scene.slug, title: scene.title, seconds: seconds(scene.durFrames) })),
     },
+    ...(type.styleCard && { type_style:{...type.styleCard,status:input.stackStyles.length?"reference-only":"default"} }),
     styles, avoid, checklist,
-    note: `创作简报（${filmTypeLabels[type.id]}）：开工前先读。建单前由 AI 自补可试看的观众目标，写入已有场景意图，用户明确要求优先；structure 是推荐的段落结构，可按项目调整；styles 优先用设计系统栈冻结的风格；avoid 和 checklist 里的底线不能省略，惯性标准有理由可以保留，但要在执行单里写明。`,
+    note: `创作简报（${filmTypeLabels[type.id]}）：开工前先读。建单前由 AI 自补可试看的观众目标，写入已有场景意图，用户明确要求优先；structure 是推荐的段落结构，可按项目调整；styles 优先用设计系统栈冻结的风格；type_style 是类型默认值，与明确参考冲突时让位，不改事实、绑定或其他底线；avoid 和 checklist 里的底线不能省略，惯性标准有理由可以保留，但要在执行单里写明。`,
   };
 }

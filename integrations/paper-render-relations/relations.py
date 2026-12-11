@@ -69,7 +69,20 @@ class PaperRelations:
                 d.discard(nxt)
         return done,order,rules
 
-    def draw(self, stage, frame, layers, *, record=True, viewport=None):
+    def draw(self, stage, frame, layers, *, record=True, viewport=None, card_effects=()):
+        if card_effects:
+            layers=dict(layers)
+            for effect in card_effects:
+                if effect.object_id in layers:
+                    raise ValueError(f"Duplicate card effect object: {effect.object_id}")
+                bound=any(r["kind"]=="bound_to" and r["from"]==effect.object_id
+                          and r["anchors"]["child"]=="source"
+                          and r["scope"]["start_frame"]<=frame<r["scope"]["end_frame"]
+                          for r in self.contract["relations"])
+                if not bound:
+                    raise ValueError(f"Card effect needs frozen source binding: {effect.object_id} at {frame}")
+                ink, anchor=effect.pixels(frame,self.contract["fps"])
+                layers[effect.object_id]=Layer(ink,anchors={"source":anchor})
         placed,order,rules=self.solve(frame,layers)
         return self._composite(stage, frame, placed, order, rules, record, viewport)
 

@@ -32,6 +32,13 @@
     "updatePreferences",
     "resetPreferences",
     "completeRun",
-    "acceptRunBatch"
+    "acceptRunBatch",
+    "listFilmTypes",
+    "setProjectFilmType",
+    "listDesignUnits",
+    "getCreativeBrief",
+    "intakeUnit",
+    "proposeCapability",
+    "updateUnit"
   ]
 }

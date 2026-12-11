@@ -20,6 +20,7 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
   const type = types.data?.types.find(item => item.id === current);
   const [seconds, setSeconds] = useState("");
   const brief = useQuery({ queryKey: ["creative-brief", projectId, current], queryFn: () => api.getCreativeBrief({ project_id: projectId }), enabled: Boolean(current) });
+  const styleCard = brief.data?.brief?.type_style;
   const scaffold = useMutation({
     mutationFn: (append: boolean) => api.scaffoldScenesFromStructure({ project_id: projectId, append, ...(Number(seconds) > 0 ? { total_seconds: Number(seconds) } : {}) }),
     onSuccess: result => { setMsg(`已生成 ${result.created.length} 个空场景：${result.created.map(item => item.title).join("、")}，到视觉规划里补内容`); invalidate(); },
@@ -36,6 +37,15 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
       {data?.type ? <div className="mt-2 grid gap-1 text-xs">
         <p><Badge tone="accent">{EFFECTS_LABEL[data.type.effects] ?? data.type.effects}</Badge> <span style={{ color: "var(--dim)" }}>{data.duration.note}</span></p>
         {data.type.guidance.length ? <ul>{data.type.guidance.map(item => <li key={item}>· {item}</li>)}</ul> : null}
+        {styleCard ? <details>
+          <summary className="cursor-pointer">类型风格卡 · {styleCard.status === "reference-only" ? "仅供对照，优先使用项目选定的风格" : "默认建议"}</summary>
+          <div className="mt-1 grid gap-1">
+            <ul className="grid gap-1">{styleCard.traits.map(trait => <li key={trait.axis}><strong>{trait.axis}：</strong>{trait.choice} <span style={{ color: "var(--dim)" }}>检查：{trait.verify}</span></li>)}</ul>
+            <p>避免：{styleCard.avoid.join("；")}</p>
+            <p>样片：{styleCard.example.title}。{styleCard.example.reading}</p>
+            <p style={{ color: "var(--dim)" }}>明确参考优先；事实、图层和绑定约束照旧。</p>
+          </div>
+        </details> : null}
         {type?.structure.length ? <div>
           <p>推荐结构：{type.structure.map(beat => `${beat.title} ${Math.round(beat.share * 100)}%`).join(" → ")}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">

@@ -200,3 +200,8 @@ node -e 'fetch(new URL("/api/first-draft", process.env.DIRECTOR_URL || "http://1
 已有冻结图谱的镜头，渲染器先从实际模型、图层或动画轨道读取对象 ID、锚点名和可用帧段，再用 `reviewRenderRelationAttempt` 的 `phase: "preflight"` 附上 `renderer_inventory`。帧段从镜头首帧 0 开始，左闭右开；对象或锚点只在部分帧存在时，应登记实际区间，不得把首帧的存在当作全段存在。清单必须随镜头读取，不从图谱复制。
 `renderer_inventory` 包含 `digest`（当前冻结关系摘要）、`supports`（本渲染器支持的关系）和 `objects`（每项 `id/start_frame/end_frame/anchors`）。只有 `render_readiness.status === "ready"` 才启动渲染；若未提交清单，原预检照常返回上下文，但没有开工通过结论。阻断回执列出镜头、关系、对象、缺失锚点与首个缺失区间。Python 渲染器可调用 `integrations/render-preflight/preflight.py` 的 `require_render_ready`，在打开编码器之前执行。
 此门只查实际输入是否具备，不判断像素是否对齐；通过后仍需用既有逐帧回执验证遮挡、接触或换绑。工作模式、旧渲染器与现有交付流程不变。
+
+### 项目类型的风格卡
+先在「项目类型」选**工程流程片**或**发布片**。展开「类型风格卡」看 3 个可验特征、2 个避免项与 1 个样片；其他类型维持原推荐。创建执行单时冻结在 `brief.type_style`，单镜接手也可读到冻结版本。明确参考优先，已有设计系统风格时，类型卡仅供对照。不自动换场景风格、镜头、底线或渲染绑定。
+
+结构借鉴 [mg-styles-15](https://github.com/Vincentwei1021/mg-styles-15) 将实现方式、辨识特征和样例放在一起的做法；规则与样例为导演台自己的。不引用其模板、影片、着色器或运行依赖。用同一小屋作对照时，工程版让人能认出图纸门洞与屋架承托，发布版先让人认出成屋，再用近景说明一个具体卖点。
