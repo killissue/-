@@ -40,14 +40,15 @@ export function freezeRenderRelations(graph:ScriptRelationGraph,version:unknown,
   }
   return contracts;
 }
+export const relationObservation=z.strictObject({
+  id:z.string(),tested_frames:count,overlap_frames:count,failed_frames:count,max_error_px:z.number().finite().nonnegative(),
+  handoff_px:z.number().finite().nonnegative().nullish(),
+});
 const receipt=z.strictObject({
   schema:z.literal("director-render-receipt/v1"),run_id:count.positive(),video_sha256:sha,
-  scenes:z.array(z.strictObject({id:z.string(),digest:sha,checks:z.array(z.strictObject({
-    id:z.string(),tested_frames:count,overlap_frames:count,failed_frames:count,max_error_px:z.number().finite().nonnegative(),
-    handoff_px:z.number().finite().nonnegative().nullish(),
-  })).max(96)})).max(96),
+  scenes:z.array(z.strictObject({id:z.string(),digest:sha,checks:z.array(relationObservation).max(96)})).max(96),
 });
-async function localFile(ctx:Ctx,ref:string){
+export async function localRenderFile(ctx:Ctx,ref:string){
   const parts=ref.split("/");
   if(parts.shift()!=="deliverables"||!parts.length||parts.some(p=>!p||p==="."||p===".."||/[\\?#:%]/.test(p)))
     throw Error("回执或成片必须位于交付目录");
@@ -62,9 +63,7 @@ export async function requireRenderReceipt(ctx:Ctx,raw:string,runId:number,refs:
   const proofs=refs.filter(ref=>ref.endsWith(".render-receipt.json"));
   const movies=refs.filter(ref=>/\.(mp4|mov|webm|mkv)$/i.test(ref));
   if(proofs.length!==1||movies.length!==1)throw Error("完成被拒：需提交一份渲染关系回执和一份对应成片");
-  const file=await localFile(ctx,proofs[0]!);
-  if((await stat(file)).size>1_048_576)throw Error("渲染关系回执文件过大");
-  const proof=receipt.parse(JSON.parse(await readFile(file,"utf8")));
+  const proof=await readRenderReceipt(ctx,proofs[0]!);
   if(proof.run_id!==runId||proof.scenes.length!==contracts.length||new Set(proof.scenes.map(p=>p.id)).size!==contracts.length)
     throw Error("完成被拒：渲染关系回执未覆盖当前执行单");
   for(const c of contracts){
@@ -79,8 +78,18 @@ export async function requireRenderReceipt(ctx:Ctx,raw:string,runId:number,refs:
         throw Error("镜头关系未通过："+c.scene_id+"/"+rule.id);
     }
   }
-  const hash=createHash("sha256");
-  for await(const chunk of createReadStream(await localFile(ctx,movies[0]!)))hash.update(chunk);
-  if(hash.digest("hex")!==proof.video_sha256)throw Error("渲染关系回执不是这份成片的证据");
+  if(await renderFileHash(await localRenderFile(ctx,movies[0]!))!==proof.video_sha256)throw Error("渲染关系回执不是这份成片的证据");
   return true;
+}
+
+export async function readRenderReceipt(ctx:Ctx,ref:string){
+  const file=await localRenderFile(ctx,ref);
+  if((await stat(file)).size>1_048_576)throw Error("渲染关系回执文件过大");
+  return receipt.parse(JSON.parse(await readFile(file,"utf8")));
+}
+
+export async function renderFileHash(path:string){
+  const hash=createHash("sha256");
+  for await(const chunk of createReadStream(path))hash.update(chunk);
+  return hash.digest("hex");
 }

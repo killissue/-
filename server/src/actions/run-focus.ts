@@ -1,3 +1,4 @@
+import { loadRecord } from "./run-mode";
 import { sceneRenderContract } from "./lib/render-relations";
 import { performanceFields, performanceHandoffSchema } from "../../../shared/performance-handoff";
 import { comparePerformance } from "./lib/performance-review";
@@ -118,7 +119,10 @@ export const runFocusActions = {
         ...(Array.isArray(shape?.keep) ? shape.keep.map(x => "保留：" + String(x)) : []),
         ...(Array.isArray(shape?.avoid) ? shape.avoid.map(x => "避免：" + String(x)) : []),
       ]).filter((item): item is string => typeof item === "string");
+      const relationReview = render && ["claimed","running"].includes(run.status) && (await loadRecord(ctx,run)).record.mode==="debug";
       const more = [
+        ...(relationReview && render
+          ? [{action:"reviewRenderRelationAttempt",args:{phase:"preflight",run_id:run.id,scene_id:render.scene_id} as Record<string,unknown>}]:[]),
         ...(selected && typeof project?.version==="number" && Number.isSafeInteger(project.version) && project.version>0
           ? [{action:"getScriptRelationGraph",args:{project_id:run.projectId,expected_script_version:project.version,...(render&&{expected_graph_revision:render.graph_revision})} as Record<string,unknown>}]:[]),
         ...(note && discussion && (discussion.omitted > 0 || discussion.notes.some(n=>n.truncated)) ? [{

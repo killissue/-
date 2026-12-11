@@ -184,3 +184,14 @@ node -e 'fetch(new URL("/api/first-draft", process.env.DIRECTOR_URL || "http://1
 依然调用 `node scripts/assemble-scenes.mjs work/assembly.json`。其他镜头从底稿凭据沿用，不重新渲染；每段仍核对原件哈希、时长和编码。默认沿用底稿的音轨，但已过期的动作音效照旧拦截。明确写 `"audio":"omit"` 才能输出静音中间片；也可显式指定同执行单已交付且通过校验的 `original_audio_from`。现规划改变镜头顺序、时长、帧率、画幅或出现非硬切转场时，不用旧时间轴硬拼。局部重拼后仍走原有校验交付和人工审片，批注要求版本不绕过。
 
 审片时间轴上方的「局部换镜」可展开查看每镜是沿用还是替换，并直接定位改动镜头前后的切口。提示不等于验收结论。
+
+### 单镜头关系复测（试制与复测）
+
+只用于有冻结渲染关系的活跃调试单，不改变正式制作或成片验收：
+
+1. 用 `reviewRenderRelationAttempt` 提交 `{"phase":"preflight","run_id":1,"scene_id":"station"}`，拿到当前镜头的冻结图谱、最多三条相关已验证经验和上次回执。绑定或遮挡没写进图谱时先补关系、重新冻结，不让渲染器猜。
+2. 按同一镜头的完整帧范围输出短样和单镜头渲染回执。第一次报基线，候选各自另存。通过 `node scripts/director.mjs call reviewRenderRelationAttempt --args-file <复测参数.json>` 提交：
+   `{"phase":"review","run_id":1,"scene_id":"station","digest":"<preflight 返回的 contract.digest>","required_relations":[{"kind":"bound_to","from":"lamp","to":"girl"}],"expected_rounds":0,"video_ref":"deliverables/baseline.mp4","receipt_ref":"deliverables/baseline.render-receipt.json"}`。之后使用预检显示的实际轮数，不能用旧版本回执或覆盖基线。
+3. `revise` 时按最佳轮的失败关系 ID 做下一版；无回归且至少一项改善才更新 `best`（从零计）。通过、连续两轮没有收益或累计三轮候选后停止。无完整同帧证据不记轮次。该动作只判断与记录，不启动任意工具、不替换正式批次。
+
+回执是渲染器对图层和锚点的观测，并与短片哈希绑定；不能从任意视频反推语义，也不是审美验收。示例通过本机服务与 CLI 复跑，并检查重启后回执仍在：`DIRECTOR_RELATION_LOOP_E2E=1 bun test tests/render-relation-loop.test.ts`（需 Python/Pillow、FFmpeg 和 FFprobe）。

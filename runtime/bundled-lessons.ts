@@ -73,12 +73,14 @@ export async function installBundledLessons(root: string, directory: string, cal
       }
       // 只在合并目标存在且内容准确时，清理同来源、未被本机更改的旧条目。
       const target = existing.get(source_project) ?? [];
-      if (target.length !== 1 || contentHash(target[0]) !== contentHash({ ...entry, source_project, id: target[0].id })) continue;
+      const [current] = target;
+      if (target.length !== 1 || !current || contentHash(current) !== contentHash({ ...entry, source_project, id: current.id })) continue;
       for (const retired of supersedes ?? []) {
         if (retired.source_project === source_project) continue;
         const candidates = existing.get(retired.source_project) ?? [];
-        if (candidates.length !== 1 || !retired.versions.includes(contentHash(candidates[0]))) continue;
-        await call("deleteLesson", { id: candidates[0].id });
+        const [candidate] = candidates;
+        if (candidates.length !== 1 || !candidate || !retired.versions.includes(contentHash(candidate))) continue;
+        await call("deleteLesson", { id: candidate.id });
         existing.delete(retired.source_project);
       }
     }

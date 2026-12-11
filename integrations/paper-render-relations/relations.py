@@ -19,13 +19,17 @@ class PaperRelations:
         self.frames = set()
         self.previous = None
 
-    def solve(self, frame, layers):
+    def active_rules(self, frame, layers):
         if not 0 <= frame < self.contract["frames"]:
             raise ValueError("Frame outside frozen shot")
         rules = [r for r in self.contract["relations"] if r["scope"]["start_frame"] <= frame < r["scope"]["end_frame"]]
         missing = {x for r in rules for x in (r["from"],r["to"]) if x not in layers}
         if missing:
             raise ValueError(f"Unmapped render IDs: {sorted(missing)} at {frame}")
+        return rules
+
+    def solve(self, frame, layers):
+        rules = self.active_rules(frame, layers)
         parents = {r["from"]:r for r in rules if r["kind"]=="bound_to"}
         done, visiting = {}, set()
 
@@ -67,6 +71,14 @@ class PaperRelations:
 
     def draw(self, stage, frame, layers, *, record=True, viewport=None):
         placed,order,rules=self.solve(frame,layers)
+        return self._composite(stage, frame, placed, order, rules, record, viewport)
+
+    def observe(self, stage, frame, layers, *, viewport=None):
+        """Composite and audit existing final positions/order, without fixing them."""
+        rules = self.active_rules(frame, layers)
+        return self._composite(stage, frame, layers, list(layers), rules, True, viewport)
+
+    def _composite(self, stage, frame, placed, order, rules, record, viewport):
         positions={key:i for i,key in enumerate(order)}
         if record and frame in self.frames:
             raise ValueError("Duplicate frame receipt")
@@ -86,13 +98,14 @@ class PaperRelations:
                 error=dist(tuple(a.xy[i]+a.anchors[keys["child"]][i] for i in (0,1)),
                            tuple(b.xy[i]+b.anchors[keys["parent"]][i] for i in (0,1)))
                 check["max_error_px"]=max(check["max_error_px"],error)
-                check["failed_frames"]+=error>keys["max_error_px"]
+                failed=error>keys["max_error_px"]
                 if frame==r["scope"]["start_frame"] and "max_handoff_px" in keys:
                     if not self.previous or self.previous[0]!=frame-1:
                         raise ValueError("Handoff must be measured on consecutive frames")
                     jump=dist(self.previous[1][r["from"]].xy,a.xy)
                     check["handoff_px"]=jump
-                    check["failed_frames"]+=jump>keys["max_handoff_px"]
+                    failed=failed or jump>keys["max_handoff_px"]
+                check["failed_frames"]+=failed
             else:
                 missing=a.image is None or b.image is None
                 check["failed_frames"]+=missing or positions[r["from"]]<=positions[r["to"]]

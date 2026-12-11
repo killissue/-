@@ -283,6 +283,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   revertChange: { module: "change", action: "回退受控修改" },
   getRunExecutionPlan: { module: "runmode", action: "查询执行计划" },
   runSelfCheck: { module: "runmode", action: "实测自检条目" },
+  reviewRenderRelationAttempt: { module: "runmode", action: "复测镜头渲染关系" },
   recordRunAttempt: { module: "runmode", action: "记录执行尝试" },
   recordStandardOverride: { module: "runmode", action: "推翻判断标准" },
   checkProjectContinuity: { module: "scene", action: "检查规划连贯与节奏" },
