@@ -124,7 +124,7 @@ export async function readDesignContracts(ctx: Ctx, project: number) {
 export const scriptRelationGraphActions = {
   getScriptRelationGraph: defineAction({
     description:"读取文稿的编导关系图（工作指导，不是视觉规划目标）；可核对冻结执行单的文稿版本。",
-    request:getProjectArgs.extend({expected_script_version:z.number().int().positive().optional()}),
+    request:getProjectArgs.extend({expected_script_version:z.number().int().positive().optional(),expected_graph_revision:z.number().int().positive().optional()}),
     response:z.object({graph:scriptRelationGraphSchema.nullable(), status:z.enum(["absent","current","stale"]),
       script_version:z.number().int().positive().nullable(),design_revision:z.number().int().nonnegative()}),
     async handler(ctx,args){
@@ -136,7 +136,7 @@ export const scriptRelationGraphActions = {
       const graph=latest.state.script_relation_graph??null;
       const source={script_version:version?.no??null,design_revision:latest.revision};
       if(!graph)return {...source,graph,status:"absent" as const};
-      if(args.expected_script_version&&graph.script_version!==args.expected_script_version)
+      if((args.expected_script_version&&graph.script_version!==args.expected_script_version)||(args.expected_graph_revision&&graph.graph_revision!==args.expected_graph_revision))
         return {...source,graph:null,status:"stale" as const};
       return {...source,graph,status:graph.script_version===version?.no?"current" as const:"stale" as const};
     },

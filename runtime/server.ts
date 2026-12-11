@@ -201,9 +201,11 @@ const server = Bun.serve({
             app.call("getScriptRelationGraph",{project_id:args.project_id}),
           ]);
           const manuscript=source.data as {script:string,version_no:number};
-          const review=current.data as {script_version:number|null,design_revision:number};
+          const review=current.data as {script_version:number|null,design_revision:number,graph?:{script_version:number,edges:{scope?:unknown}[]}|null};
           if(manuscript.version_no!==review.script_version)
             return json({ok:false,error:"文稿已更新，请刷新后再生成。"},409);
+          if(review.graph?.script_version===manuscript.version_no&&review.graph.edges.some(e=>e.scope))
+            return json({ok:false,error:"已绑定镜头的图谱不能被整稿重新生成覆盖；请在原图上更新关系。"},409);
           if(!manuscript.script.trim()||manuscript.script.length>24000)
             return json({ok:false,error:"正文为空或超过两万四千字符，不能直接生成整稿图谱。"},400);
           const candidate=await generateScriptRelationGraph(manuscript.script,manuscript.version_no,request.signal);

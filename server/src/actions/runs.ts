@@ -15,7 +15,8 @@ import { motionContactsInputSchema, motionHandoff, motionHandoffSchema, motionSt
 import { applyMotionHandoff } from "./lib/motion-handoff";
 import { parsePreferences } from "../../../shared/preferences";
 import { activateDesignPool } from "../design-pools";
-import { readDesignSketch } from "../design-space";
+import { freezeRenderRelations, requireRenderReceipt } from "./lib/render-relations";
+import { readDesignLatest, readDesignSketch } from "../design-space";
 import * as schema from "../schema";
 import { audited, truncVal } from "./lib/audit";
 import { packFingerprint, stableStringify } from "./lib/hash";
@@ -98,6 +99,12 @@ export const runActions = {
             pack.project = { ...asRecord(basePack.project), version: version.versionNo, script: version.script };
             pack.scenes = [];
             pack.index = { ...asRecord(pack.index), scenes: [] };
+          }
+          if(args.voice_version_id===undefined&&pack.scenes.length){
+            const {state}=await readDesignLatest(ctx,args.project_id);
+            const graph=state.script_relation_graph;
+            const render=graph&&freezeRenderRelations(graph,asRecord(pack.project)?.version,pack.fps,pack.scenes);
+            if(render)pack.render_relations=render;
           }
           const existing = await db
             .select()
@@ -712,6 +719,7 @@ export const runActions = {
               throw Error("自检单必须先登记已完成复测的整片批次");
             await requireSelfCheck(ctx,args.id,row.taskPackJson,final[0]!.ref);
           }
+          const renderedRelations=await requireRenderReceipt(ctx,row.taskPackJson,row.id,args.outputs.map(o=>o.ref));
           const required = snapshotInfo(row.taskPackJson).checks;
           const goals = parseRunSteps(row.stepsJson);
           const unfinished = goals.filter(step => !goals.some(child => child.parent_key === step.key) && effectiveStepStatus(step, goals) !== "completed");
@@ -745,7 +753,9 @@ export const runActions = {
               `完成被拒：本执行单还有 ${openList.length} 条未处理批注（blocking）：${openList.map((a) => `#${a.id}「${(a.text || a.prompt).slice(0, 30)}」（要求 v${a.reqVersion}）`).join("；")}。请先追加批次回应这些批注（respondsTo），或由批注人确认后再完成`,
             );
           }
-          await requireRunAcceptance(ctx, row, parseRunBatches(row.batchesJson).at(-1), args.check_results, args.outputs);
+          const finalBatch=parseRunBatches(row.batchesJson).at(-1);
+          if(renderedRelations&&!finalBatch?.full_timeline)throw Error("完成被拒：编导关系回执必须与冻结全片批次一起提交");
+          await requireRunAcceptance(ctx,row,finalBatch,args.check_results,args.outputs);
           await db
             .update(schema.runs)
             .set({

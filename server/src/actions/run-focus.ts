@@ -1,3 +1,4 @@
+import { sceneRenderContract } from "./lib/render-relations";
 import { performanceFields, performanceHandoffSchema } from "../../../shared/performance-handoff";
 import { comparePerformance } from "./lib/performance-review";
 import { audioAnchorSchema } from "../../../shared/review-audio";
@@ -42,6 +43,7 @@ export const runFocusActions = {
         review_next_boundary: z.string().nullable(),
         suggested_sample_seconds: z.number().positive().nullable(),
       }).optional(),
+      render_relations:sceneRenderContract.optional(),
       scene_plan: z.object({ formats:z.array(z.string()), plan:z.record(z.string(),z.unknown()) }).optional(),
       skill: z.object({ slug: z.string(), name: z.string(), version: z.string() }).nullable(),
       missing: z.array(z.string()), more: z.array(z.object({ action: z.string(), args: z.record(z.string(), z.unknown()) })),
@@ -80,6 +82,8 @@ export const runFocusActions = {
         : frame !== undefined ? scenes.find(scene => frame >= scene.start && frame < scene.end)
           : scenes.filter(scene => note?.address === scene.id || note?.address.startsWith(scene.id + ".")).sort((a,b) => b.id.length - a.id.length)[0];
       if (args.scene_id && !selected) throw new BusinessError("冻结任务包没有指定场景");
+      const rawRender=selected&&asRecord(pack?.render_relations)?.[selected.id];
+      const render=rawRender?sceneRenderContract.parse(rawRender):undefined;
       const missing: string[] = [];
       if (!selected) missing.push("未能把批注定位到冻结场景");
       const discussion = note ? (await readRevisionDiscussions(ctx,[note],{before:args.discussion_before, full:args.discussion_full}))[String(note.id)] ?? null : null;
@@ -116,7 +120,7 @@ export const runFocusActions = {
       ]).filter((item): item is string => typeof item === "string");
       const more = [
         ...(selected && typeof project?.version==="number" && Number.isSafeInteger(project.version) && project.version>0
-          ? [{action:"getScriptRelationGraph",args:{project_id:run.projectId,expected_script_version:project.version} as Record<string,unknown>}]:[]),
+          ? [{action:"getScriptRelationGraph",args:{project_id:run.projectId,expected_script_version:project.version,...(render&&{expected_graph_revision:render.graph_revision})} as Record<string,unknown>}]:[]),
         ...(note && discussion && (discussion.omitted > 0 || discussion.notes.some(n=>n.truncated)) ? [{
           action:"getRunFocus", args:{run_id:run.id,annotation_id:note.id,discussion_full:true,
             ...(discussion.notes.some(n=>n.truncated) ? (args.discussion_before ? {discussion_before:args.discussion_before} : {}) : {discussion_before:discussion.next_before})}
@@ -137,6 +141,7 @@ export const runFocusActions = {
           truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
         source, target, discussion, skill, missing, more,
+        ...(render&&{render_relations:render}),
         ...(performanceHandoff && { performance_handoff: performanceHandoff }),
         ...(args.scene_id && selected && {scene_plan:{formats: Array.isArray(pack?.formats) ? pack.formats.filter((v):v is string=>typeof v==="string") : [],plan:selected.plan}}) };
     },
