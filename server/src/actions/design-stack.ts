@@ -1,4 +1,4 @@
-import { stageStyleDigestsSchema, stageStyleRecommendationSchema, stageStyleSelectionSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
+import { styleVotesSchema, stageStyleDigestsSchema, stageStyleRecommendationSchema, stageStyleSelectionSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
 import { readProjectStageStyle, readStageSelection, recommendStageStyle } from "./lib/stage-style";
 // 项目设计系统栈（综合体第 4 期）：读取、预览、保存，以及核对执行单冻结的栈。
 import { and, desc, eq } from "drizzle-orm";
@@ -16,7 +16,7 @@ import { asRecord } from "./lib/parse";
 import { getRunRow } from "./lib/run";
 
 const positive = z.number().int().positive();
-const stageContext = z.object({ version:z.number().int().nonnegative(), selection:stageStyleSelectionSchema, phases: stageStyleSnapshotSchema, unavailable: z.array(z.object({ stage: styleStageSchema, id: positive })) });
+const stageContext = z.object({ preferences:styleVotesSchema.optional(), version:z.number().int().nonnegative(), selection:stageStyleSelectionSchema, phases: stageStyleSnapshotSchema, unavailable: z.array(z.object({ stage: styleStageSchema, id: positive })) });
 const resolvedSchema = z.object({ resolution: stackResolutionSchema, selected_units: z.array(selectedUnitSchema), review_pending: z.array(reviewPendingSchema) });
 
 async function projectContext(ctx: Ctx, projectId: number) {
@@ -47,7 +47,7 @@ export const designStackActions = {
       const { registry } = await loadDesignUnits(ctx);
       return {
         stored: Boolean(record), version: record?.version ?? 0, stack, ...resolved,
-        stage_style:{version:selectedStyle.version,selection:selectedStyle.stages,...await readProjectStageStyle(ctx,selectedStyle.stages,false,selectedStyle.digests ?? {})},
+        stage_style:{preferences:selectedStyle.preferences,version:selectedStyle.version,selection:selectedStyle.stages,...await readProjectStageStyle(ctx,selectedStyle.stages,false,selectedStyle.digests ?? {})},
         ...(args.style_preview && { style_recommendation:await recommendStageStyle(ctx,args.style_preview.stage,
           args.style_preview.query?.trim() || project.goal,selectedStyle.stages) }),
         available_systems: registry.systems.filter(system => system.id !== "core").map(system => ({ id: system.id, name: system.name, origin: system.origin })),
@@ -66,10 +66,10 @@ export const designStackActions = {
   }),
 
   setProjectDesignStack: defineAction({
-    description: "保存项目的设计系统栈；传 style_selection 时只保存各阶段经验编号，expected_version 对应 stage_style.version，不触碰设计系统栈。设计系统栈（有序，靠后的优先；可设每项用法、钉选单元或 Token 的来源、关闭 core）。expected_version 为读取时的 version（从未保存过为 0），不一致即拒绝。stack 为 null 时删除已保存的栈，回到旧的单选设计系统。保存后项目的 design_system_id 改为栈里最上面的上游设计系统（旧任务包段落照常读取）。互斥冲突只警告不阻止，结果在 warnings 和 conflicts 里返回；之后建的执行单会把栈的解析结果冻结进任务包，已有执行单的规划漂移比较会发现变化。",
+    description: "保存项目的设计系统栈；传 style_selection 时保存各阶段经验编号，可用 style_preferences 对已选版本明确反馈 more 或 less，空对象清除反馈，expected_version 对应 stage_style.version，不触碰设计系统栈。设计系统栈（有序，靠后的优先；可设每项用法、钉选单元或 Token 的来源、关闭 core）。expected_version 为读取时的 version（从未保存过为 0），不一致即拒绝。stack 为 null 时删除已保存的栈，回到旧的单选设计系统。保存后项目的 design_system_id 改为栈里最上面的上游设计系统（旧任务包段落照常读取）。互斥冲突只警告不阻止，结果在 warnings 和 conflicts 里返回；之后建的执行单会把栈的解析结果冻结进任务包，已有执行单的规划漂移比较会发现变化。",
     request: z.union([
       z.strictObject({ project_id: positive, expected_version: z.number().int().nonnegative(), stack: designStackInputSchema.nullable() }),
-      z.strictObject({ project_id: positive, expected_version: z.number().int().nonnegative(), style_selection:stageStyleSelectionSchema, style_digests:stageStyleDigestsSchema.default({}) }),
+      z.strictObject({ project_id: positive, expected_version: z.number().int().nonnegative(), style_selection:stageStyleSelectionSchema, style_preferences:styleVotesSchema.optional(), style_digests:stageStyleDigestsSchema.default({}) }),
     ]),
     response: z.object({ version: z.number().int().nonnegative(), design_system_id: z.string(), warnings: z.array(z.string()), conflict_count: z.number().int() }),
     async handler(ctx, args) {
@@ -81,9 +81,13 @@ export const designStackActions = {
           if (record.version !== args.expected_version) throw new BusinessError("分阶段风格已被修改，请刷新后再操作");
           const choice=await readProjectStageStyle(ctx,args.style_selection,true,args.style_digests);
           const digests=Object.fromEntries(Object.values(choice.phases).flat().map(rule=>[rule.id,rule.digest]));
+          if(Object.keys(args.style_preferences??{}).some(id=>!Object.hasOwn(digests,id)))
+            throw new BusinessError("只能对已选且版本有效的风格规则反馈");
+          const preferences=args.style_preferences ?? Object.fromEntries(
+            Object.entries(record.preferences??{}).filter(([id])=>digests[id] && digests[id]===record.digests?.[id]));
           const version = record.version + 1;
           const changed = await db.update(schema.projects).set({
-            stageStyleJson: JSON.stringify({version,stages:args.style_selection,digests}),updatedAt:new Date(),
+            stageStyleJson: JSON.stringify({version,stages:args.style_selection,digests,...(Object.keys(preferences).length && {preferences})}),updatedAt:new Date(),
           }).where(and(eq(schema.projects.id,args.project_id),eq(schema.projects.stageStyleJson,project.stageStyleJson)))
             .returning({id:schema.projects.id});
           if (!changed.length) throw new BusinessError("分阶段风格已被修改，请刷新后再操作");

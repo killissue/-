@@ -1,5 +1,6 @@
 import { loadRecord } from "./run-mode";
-import { stageStyleDraftSchema } from "../../../shared/stage-style";
+import { stageSummary } from "../../../shared/stage-summary.mjs";
+import { styleSummarySchema, stageStyleDraftSchema } from "../../../shared/stage-style";
 import { buildStageStyleDraft } from "./lib/stage-style";
 import { batchCloseout } from "../../../shared/run-closeout";
 import { requireRunAcceptance } from "./lib/run-acceptance";
@@ -362,6 +363,7 @@ export const runActions = {
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
       resource_workflow: frozenResourceWorkflowSummary.optional(),
+      style_summary: styleSummarySchema.optional(),
       contact_handoff: motionHandoffSchema.optional(),
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
@@ -415,7 +417,7 @@ export const runActions = {
       const contact_handoff = contactGoal && motionHandoff(contactGoal, steps);
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
       return { run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
-        workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...stageSummary(pack), workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,

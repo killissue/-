@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { mediaTool } from "../../../../scripts/lib/video-output.mjs";
+import { inspectStyleVideo } from "./style-observation";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
@@ -17,7 +15,6 @@ import { localRenderFile, renderFileHash } from "./render-relations";
 import { buildStageStyleDraft } from "./stage-style";
 
 type Trial = z.output<typeof reverseStyleInputSchema>;
-const exec=promisify(execFile);
 const videoPath=/\.(mp4|mov|webm|mkv)$/i;
 type Saved = NonNullable<ReviewCaseRecord["reverse_trial"]>;
 
@@ -60,30 +57,31 @@ export async function captureReverseTrial(ctx:Ctx, projectId:number, runId:numbe
   }));
   const outputs=readers.map(({file:_,...output})=>output);
   if (new Set(outputs.map(item=>item.sha256)).size!==4) throw Error("不同文件名不能冒充独立对照：试样内容重复");
+  let motion:Saved["motion"];
+  if (verifyMedia && trial.fixed_regions && !readers.every(item=>videoPath.test(item.file)))
+    throw Error("固定区域检查需要四份视频");
   if (verifyMedia && readers.some(item=>videoPath.test(item.file))) {
     if (!readers.every(item=>videoPath.test(item.file))) throw Error("视频对照的四份试样必须都是可解码视频");
     const checks=[];
-    // Serial short-sample checks avoid competing encoders/decoders in work mode.
-    for (const {file} of readers) {
-      const options={timeout:12_000,maxBuffer:60_000,windowsHide:true};
-      const {stdout}=await exec(mediaTool("ffprobe"),["-v","error","-protocol_whitelist","file,pipe",
-        "-select_streams","V:0","-show_entries","stream=width,height,avg_frame_rate:format=duration","-of","json",file],options);
-      const probe=JSON.parse(stdout), [stream]=probe.streams ?? [], duration=Number(probe.format?.duration);
-      if (!stream || !Number.isFinite(duration) || duration<=0 || duration>20 || stream.width>1920 || stream.height>1080)
-        throw Error("视频对照先用不超过 20 秒、1080p 的短样");
-      const decoded=await exec(mediaTool("ffmpeg"),["-v","error","-xerror","-nostdin","-protocol_whitelist","file,pipe",
-        "-i",file,"-map","0:V:0","-an","-c:v","rawvideo","-pix_fmt","yuv444p","-threads","1","-fps_mode","passthrough",
-        "-f","framehash","-hash","sha256","-"],{...options,maxBuffer:1_000_000});
-      const frames=decoded.stdout.split(/\r?\n/).flatMap(line=>line.match(/,\s*([a-f0-9]{64})$/)?.[1] ?? []);
-      if (!frames.length) throw Error("对照没有可解码画面帧");
-      checks.push({format:JSON.stringify([stream.width,stream.height,stream.avg_frame_rate,frames.length]),
-        hash:createHash("sha256").update(frames.join("")).digest("hex")});
+    for(const [i,reader] of readers.entries()){
+      const region=i<2 ? trial.fixed_regions?.original : trial.fixed_regions?.transfer;
+      checks.push(await inspectStyleVideo(reader.file,region));
     }
     if (checks[0]!.format!==checks[1]!.format || checks[2]!.format!==checks[3]!.format)
-      throw Error("同题基线和候选的画幅、帧率、帧数必须相同");
+      throw Error("同题基线和候选的画幅、帧率、帧数必须相同，帧时间也要对齐");
     if (new Set(checks.map(item=>item.hash)).size!==4) throw Error("不同编码容器不能充当独立对照：解码画面相同");
+    // A long source is still valid evidence. Never compare an arbitrary crop
+    // of it to a whole trial. Source ROI is not inherited by a different subject.
+    let reference;
+    if(source.end-source.start<=20){
+      const dir=reverseVideoDir(ctx.paths.data,project.id,+project.createdAt);
+      const name=await reverseVideoFile(dir,source.id);
+      if(!name || await renderFileHash(resolve(dir,name))!==source.id) throw Error("参考原片缺失或已更换");
+      reference=(await inspectStyleVideo(resolve(dir,name),undefined,source)).observation;
+    }
+    motion={...(reference && {reference}),samples:checks.map(({observation},i)=>({batch_id:outputs[i]!.batch_id,observation}))};
   }
-  return {run_id:runId,trial,source,mark,outputs};
+  return {run_id:runId,trial,source,mark,outputs,...(motion && {motion})};
 }
 
 export async function checkReverseEvidence(ctx:Ctx, record:ReviewCaseRecord) {
@@ -135,4 +133,6 @@ export async function validateReverseLesson(ctx:Ctx, caseId:number, stage:string
   if (!saved || saved.trial.stage!==stage || saved.trial.rule!==rule.trim() || saved.trial.check!==check.trim())
     throw Error("规则、阶段或验收写法已变化，须重新审查");
   await requireReverseApproval(ctx,parsed);
+  const profile=parsed.strength_profile;
+  return profile ? { conditions:profile.conditions, failure_bounds:profile.failure_bounds } : {};
 }

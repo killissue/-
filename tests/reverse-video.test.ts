@@ -108,6 +108,9 @@ test("a frozen source and its accepted, distinct A/B pairs survive handoff and c
     await expect(record(attach)).rejects.toThrow("解码画面相同");
     rmSync(d); await render("d","black");
     const waiting=await record(attach);
+    const motion=(await readCase()).reverse_trial.motion;
+    expect(motion.reference.frames).toBe(7);
+    expect(motion.samples.map((s:{observation:{frames:number}})=>s.observation.frames)).toEqual([10,10,10,10]);
     await expect(record({note:"旧版本覆盖"})).rejects.toThrow("已被更新");
     const confirm=(expected_updated_at:string)=>call("resolveReviewCase",{id:caseId,expected_updated_at,decision:"confirm",note:"测试注入：确认试样"});
     await expect(confirm(waiting.updated_at)).rejects.toThrow("分别保留");
@@ -120,7 +123,7 @@ test("a frozen source and its accepted, distinct A/B pairs survive handoff and c
     await call("setLessonStatus",{id:lessonId,status:"verified"});
     const view=async()=>call("getProjectDesignStack",{project_id:other,style_preview:{stage:"visual",query:"标签"}});
     const suggestion=(await view()).style_recommendation.suggestions.find((item:any)=>item.id===lessonId);
-    expect(suggestion).toBeDefined();
+    expect(suggestion).toMatchObject({conditions:"背景切换",failure_bounds:"新标题代替旧标题时不用"});
     await call("setProjectDesignStack",{project_id:other,expected_version:0,style_selection:{visual:[lessonId]},style_digests:{[lessonId]:suggestion.digest}});
     expect((await view()).stage_style.phases.visual[0].rule).toBe(trial.rule);
     copyFileSync(a,d);

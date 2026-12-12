@@ -1,4 +1,5 @@
-const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+import { styleStages } from "../shared/stage-summary.mjs";
+const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -101,6 +102,7 @@ export function parseDirectorArgs(argv) {
     let sceneId;
     let annotationId;
     let skillSlug;
+    let styleStage;
     for (let i = 0; i < args.length; i++) {
       if (args[i] === "--run" && runId === undefined) runId = positiveId(args[++i]);
       else if (command === "inbox" && args[i] === "--all" && !all) all = true;
@@ -110,15 +112,20 @@ export function parseDirectorArgs(argv) {
         if (!sceneId || sceneId.startsWith("--") || sceneId.length > 160) fail("--scene 需要场景 ID");
       }
       else if (command === "context" && args[i] === "--annotation" && !full && !sceneId && !annotationId) annotationId = integerOption(args[++i], "--annotation", 1);
+      else if (command === "context" && args[i] === "--stage" && !styleStage) {
+        styleStage = args[++i];
+        if (!styleStages.includes(styleStage)) fail("--stage 需要 script、visual、direction 或 production");
+      }
       else if (command === "context" && args[i] === "--skill" && !skillSlug) {
         skillSlug = args[++i];
         if (!/^[a-z0-9][a-z0-9_-]{0,119}$/.test(skillSlug ?? "")) fail("--skill 需要登记的 Skill slug");
       }
       else fail(`未知或重复参数：${args[i]}`);
     }
+    if (styleStage && !sceneId && !annotationId) fail("--stage 只能用于场景或批注交接");
     if (skillSlug && !sceneId && !annotationId) fail("--skill 只能用于场景或批注交接");
     if (command === "context" && runId === undefined) fail("context 必须指定 --run 编号");
-    return { command, runId, all, ...(full ? { full } : {}), ...(sceneId ? { sceneId } : {}), ...(annotationId ? { annotationId } : {}), ...(skillSlug ? { skillSlug } : {}) };
+    return { command, runId, all, ...(full ? { full } : {}), ...(sceneId ? { sceneId } : {}), ...(annotationId ? { annotationId } : {}), ...(styleStage ? { styleStage } : {}), ...(skillSlug ? { skillSlug } : {}) };
   }
   if (command === "read") {
     if (args.length > 1 || (args.length && (!/^\/(?!\/)/.test(args[0]) || args[0].includes("\\")))) fail("read 需要一个以 / 开头的本地 HTTP 路径");

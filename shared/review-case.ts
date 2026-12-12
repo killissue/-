@@ -1,3 +1,4 @@
+import {styleObservationSchema} from "./style-observation";
 import { reverseSourceSchema, sourceMarkSchema } from "./reverse-engineering";
 import { reverseStyleInputSchema } from "./stage-style";
 import { z } from "zod";
@@ -70,6 +71,10 @@ export const reverseCaseTrialSchema = z.object({
   trial: reverseStyleInputSchema,
   source: reverseSourceSchema,
   mark: sourceMarkSchema,
+  motion:z.object({
+    reference:styleObservationSchema.optional(),
+    samples:z.array(z.object({batch_id:text(160), observation:styleObservationSchema})).length(4),
+  }).optional(),
   outputs: z.array(z.object({
     batch_id:text(160), label:text(2000), ref:text(2000), sha256:z.string().regex(/^[a-f0-9]{64}$/),
   })).length(4),

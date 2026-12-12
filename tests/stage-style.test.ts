@@ -50,6 +50,10 @@ test("stage choices are references, frozen independently, never leaked to generi
     expect((await focus("production")).stage_style.rules).toEqual([]);
     const generic=await call("getRunFocus",{run_id,scene_id:"intro"});
     expect(generic.stage_style).toBeUndefined();
+    const summary=[{stage:"script",count:1,unavailable:0},{stage:"visual",count:1,unavailable:0}];
+    expect(generic.style_summary).toEqual(summary);
+    expect((await call("getRunBrief",{run_id})).style_summary).toEqual(summary);
+    expect((await focus("visual")).stage_style.rules[0].why).toBe("连续注意焦点");
     await call("upsertLesson",{id:visual,...lesson("新规则")});
     expect((await focus("visual")).stage_style.rules[0].rule).toBe("标签锚点不随切换走");
     const current=await live();

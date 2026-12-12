@@ -1,4 +1,4 @@
-import { type StageStyleSelection, styleStageNames, styleStageSchema } from "../../../../shared/stage-style";
+import { type StageStyleSelection, type StyleVotes, styleStageNames, styleStageSchema } from "../../../../shared/stage-style";
 // 项目设计系统栈（综合体第 4 期）：多套设计系统有序叠加，靠下的（列表后面）优先；每项可选用法；可钉选单元或 Token 的来源。
 // 编辑时实时预览合并结果和冲突报告；互斥冲突只警告，不阻止保存或建执行单。
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -80,24 +80,27 @@ function StageStylePicker({projectId, current}: {projectId:number;current:StyleS
   const invalidate=useInvalidate();
   const [stage,setStage]=useState<keyof StageStyleSelection>("visual");
   const [query,setQuery]=useState("");
-  const [draft,setDraft]=useState<{version:number;selection:StageStyleSelection;digests:Record<string,string>}|null>(null);
+  type Draft={version:number;selection:StageStyleSelection;digests:Record<string,string>;preferences:StyleVotes};
+  const [draft,setDraft]=useState<Draft|null>(null);
+  const preferences=draft?.preferences ?? current.preferences ?? {};
   const selection=draft?.selection ?? current.selection;
   const selected=new Map(styleStageSchema.options.flatMap(s=>(selection[s] ?? []).map(id=>[id,s] as const)));
   const matches=useMutation({mutationFn:()=>api.getProjectDesignStack({project_id:projectId,style_preview:{stage,query:query.trim()}})});
   const preview=matches.data?.style_recommendation;
   const saved=useMutation({
-    mutationFn:(value:{version:number;selection:StageStyleSelection;digests:Record<string,string>})=>api.setProjectDesignStack({project_id:projectId,
-      expected_version:value.version,style_selection:value.selection,style_digests:value.digests}),
-    onSuccess:()=>{setDraft(null);invalidate();},
+    mutationFn:(value:Draft)=>api.setProjectDesignStack({project_id:projectId,
+      expected_version:value.version,style_selection:value.selection,style_digests:value.digests,style_preferences:value.preferences}),
+    onSuccess:()=>{setDraft(null);matches.reset();invalidate();},
   });
-  const setItems=(s:keyof StageStyleSelection,items:number[],picked?:{id:number;digest:string})=>{
+  const setItems=(s:keyof StageStyleSelection,items:number[],picked?:{id:number;digest:string},votes=preferences)=>{
     const next={...selection};
     if(items.length) next[s]=items; else delete next[s];
     saved.reset();
     const digests={...(draft?.digests ?? Object.fromEntries(Object.values(current.phases).flat().map(rule=>[rule.id,rule.digest])))};
     if (picked) digests[picked.id]=picked.digest;
     for (const id of Object.keys(digests)) if (!Object.values(next).some(ids=>ids?.includes(Number(id)))) delete digests[id];
-    setDraft({version:draft?.version ?? current.version,selection:next,digests});
+    const retained=Object.fromEntries(Object.entries(votes).filter(([id])=>digests[id]));
+    setDraft({version:draft?.version ?? current.version,selection:next,digests,preferences:retained});
   };
   const pending=draft!==null;
   return <details className="mt-2 rounded border p-3 text-sm">
@@ -116,15 +119,29 @@ function StageStylePicker({projectId, current}: {projectId:number;current:StyleS
       {!preview.suggestions.length && <p>这个阶段没有匹配的规则。可以具体描述要看见的效果。</p>}
       {preview.suggestions.map(r=><article key={r.id} className="grid gap-1 rounded border p-2">
         <strong>{r.rule}</strong>
+        {r.why && <span className="text-xs">设计理由 · {r.why}</span>}
+        {r.conditions && <span className="text-xs">适用条件 · {r.conditions}</span>}
+        {r.failure_bounds && <span className="text-xs">不适用 · {r.failure_bounds}</span>}
+        {r.preference && <span className="text-xs">同版本反馈 · 多推荐 {r.preference.more} 项 · 少推荐 {r.preference.less} 项</span>}
         <span className="text-xs">怎么验：{r.check}</span>
         <span className="text-xs">依据：{r.reverse_case_id ? `已确认的逆向案件 #${r.reverse_case_id}` : r.source || "已验证经验"} · 命中 {r.matched_terms.join("、")}</span>
         <div><GhostButton disabled={selected.has(r.id)||(selection[stage]?.length ?? 0)>=4}
           onClick={()=>setItems(stage,[...(selection[stage] ?? []),r.id],r)}>{selected.has(r.id)?"已选":"加入待选"}</GhostButton></div>
       </article>)}
     </div>}
+    {selected.size>0 && <p className="mt-2 text-xs">偏好只调整同等匹配时的推荐顺序。每个项目每条规则一票，保存后生效，移出即撤回。</p>}
     {selected.size>0 && <ul className="mt-2 grid gap-1">
       {[...selected].map(([id,s])=><li key={id} className="flex flex-wrap items-center gap-2">
         <span>{styleStageNames[s]} · #{id} · {current.phases[s]?.find(rule=>rule.id===id)?.rule ?? preview?.suggestions.find(rule=>rule.id===id)?.rule ?? "待复核或待保存"}</span>
+        <Select aria-label={`规则 #${id} 的推荐偏好`} value={preferences[id]??""} disabled={saved.isPending}
+          onChange={event=>{
+            const votes={...preferences}, v=event.target.value;
+            if(v==="more"||v==="less") votes[id]=v;
+            else delete votes[id];
+            setItems(s,selection[s]??[],undefined,votes);
+          }}>
+          <option value="">不表态</option><option value="more">多推荐</option><option value="less">少推荐</option>
+        </Select>
         <GhostButton onClick={()=>setItems(s,(selection[s]??[]).filter(item=>item!==id))}>移出</GhostButton>
       </li>)}
     </ul>}

@@ -1,3 +1,4 @@
+import {revisionScope,revisionScopeSchema} from "./lib/revision-scope";
 import { requireRunAcceptance } from "./lib/run-acceptance";
 import { frozenChecks, requireSelfCheck } from "./lib/self-check";
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
@@ -509,6 +510,7 @@ export const batchActions = {
       discussion: z.record(z.string(), discussionSchema),
       scenes: z.array(z.object({ id: z.string(), title: z.string(), start_frame: z.number(), end_frame: z.number(), annotation_ids: z.array(z.number()) })),
       unmapped_annotation_ids: z.array(z.number()),
+      revision_scope: revisionScopeSchema,
     }),
     async handler(ctx, args) {
       const run = await getRunRow(ctx, args.run_id);
@@ -570,13 +572,24 @@ export const batchActions = {
       const source = first?.status === "ready" && source_outputs.every(item =>
         item.status === "ready" && item.batch_id === first.batch_id && item.output?.ref === first.output?.ref)
         ? batches.find(batch => batch.id === first.batch_id) : null;
-      return { run_id: run.id, project_id: run.projectId, fps, total_frames: end,
+      const shots=snapshot.scenes ?? [];
+      const receipt=source?.scene_assemblies?.find(item=>item.output.ref===first?.output?.ref);
+      const verifiedPlan=!!receipt && receipt.run_id===run.id &&
+        receipt.pack_sha256===createHash("sha256").update(run.taskPackJson).digest("hex") &&
+        receipt.shots.length===shots.length && receipt.shots.every((shot,i)=>shot.scene_id===shots[i]?.id);
+      const scoped=scenes.filter(scene=>scene.annotation_ids.length);
+      const style=(snapshot as {stage_style?:unknown}).stage_style;
+      const crossSceneStyle=/跨场|跨镜|换场|换景|前后两景|转场/.test(JSON.stringify(style??{}));
+      const ready=!!source && !unmapped.length && snapshot.purpose!=="sketch" &&
+        annotations.every(note=>!note.audio_anchor && note.kind!=="keep" && targets[String(note.id)]!=null);
+      const revision_scope=revisionScope(shots,scoped.map(s=>s.id),ready,verifiedPlan,crossSceneStyle);
+      return { run_id: run.id, project_id: run.projectId, fps, total_frames: end, revision_scope,
         source_batch: source ? { ...source, audio_timeline:undefined, outputs: [first!.output!] } : null, source_outputs, annotations,
         response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),
         targets, discussion: await readRevisionDiscussions(ctx, annotations), previous_batch_id:batches.at(-1)?.id ?? null,
         ...(args.candidate_ref && {candidate_is_published:batches.some(batch=>batch.outputs.some(output=>
           output.ref.replace(/^\.?\//,"") === args.candidate_ref))}),
-        scenes: scenes.filter(scene => scene.annotation_ids.length), unmapped_annotation_ids: unmapped };
+        scenes: scoped, unmapped_annotation_ids: unmapped };
     },
   }),
 } satisfies ActionsModule;

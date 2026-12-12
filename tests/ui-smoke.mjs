@@ -2,6 +2,7 @@
 // 确认页面能渲染、没有未捕获的脚本错误、组件调用动作时没有参数校验错误。
 // 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
 import { chromium } from "playwright";
+import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { checkInteractionMotion } from "./ui-interaction-motion.mjs";
 import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
 import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
@@ -15,7 +16,7 @@ const fixture = mkdtempSync(resolve(root, "work/ui-smoke-"));
 const port = "18737";
 const base = `http://127.0.0.1:${port}`;
 let logs = "";
-const service = spawn(resolve(root, "node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], {
+const service = spawn(process.platform==="win32" ? resolve(root, "node_modules/bun/bin/bun.exe") : "bun", ["runtime/server.ts"], {
   cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
   env: { ...process.env, DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
 });
@@ -58,7 +59,8 @@ try {
   await call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { entries: [{ system_id: "video-vfx", role: "units-only" }] } });
   const { id: runId } = await call("createRun", { project_id: projectId });
 
-  browser = await chromium.launch({ channel: "msedge", headless: true });
+  const executablePath=process.env.DIRECTOR_DEBUG_BROWSER;
+  browser = await chromium.launch({ ...(executablePath ? {executablePath} : {channel:"msedge"}), headless:true });
   const context = await browser.newContext({ viewport: { width: 1560, height: 1100 } });
   const page = await context.newPage();
   page.on("pageerror", error => problems.push(`脚本错误：${error.message}`));
@@ -994,6 +996,24 @@ try {
     await page.getByRole("combobox", { name: "加入设计系统" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "清空设计系统选择" }).count(), 0);
   });
+  await step("分阶段规则预览和偏好可撤回", async () => {
+    await page.getByText("分阶段风格 · 预览与选用",{exact:true}).click();
+    await page.getByLabel("本阶段想达到的效果").fill("跨场保留主标签");
+    await page.getByRole("button",{name:"预览推荐",exact:true}).click();
+    await page.getByText(/设计理由 · 背景可以换成/).waitFor();
+    await page.getByRole("button",{name:"加入待选",exact:true}).first().click();
+    const vote=page.getByRole("combobox",{name:/规则 #.*的推荐偏好/});
+    await vote.selectOption("more");
+    await page.getByRole("button",{name:"保存分阶段选择",exact:true}).click();
+    await page.getByText("分阶段风格已保存").waitFor();
+    await page.reload();
+    await page.getByText("分阶段风格 · 预览与选用",{exact:true}).click();
+    assert.equal(await vote.inputValue(),"more");
+    await page.getByRole("button",{name:"移出",exact:true}).last().click();
+    await page.getByRole("button",{name:"保存分阶段选择",exact:true}).click();
+    await page.getByText("分阶段风格已保存").waitFor();
+    await vote.waitFor({state:"detached"});
+  });
   await step("视觉规划的连贯与节奏", async () => {
     await page.goto(`${base}/?module=plan`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("规划所属项目").selectOption(String(projectId));
@@ -1329,7 +1349,10 @@ try {
 
   await step("已完工批次和历史最终视频可以标注", async () => {
     const videoRef = "deliverables/finished-review.webm";
-    copyFileSync(resolve(root, "tests/fixtures/review-sample.webm"), resolve(fixture, videoRef));
+    // The preview fixture is a 15-frame VFR recording. Completion checks the
+    // actual frozen 60 + 30 frames at 30 fps, including the legacy final path.
+    await runFfmpeg(["-v","error","-f","lavfi","-i","color=c=navy:s=320x180:r=30",
+      "-frames:v","90","-c:v","libvpx-vp9","-threads","2",resolve(fixture,videoRef)]);
     for (const batched of [true, false]) {
       const { id } = await call("createRun", { project_id: projectId });
       await call("claimRun", { id, claimed_by: "冒烟测试" });
