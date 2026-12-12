@@ -1,3 +1,6 @@
+import { loadRecord } from "./run-mode";
+import { stageStyleDraftSchema } from "../../../shared/stage-style";
+import { buildStageStyleDraft } from "./lib/stage-style";
 import { batchCloseout } from "../../../shared/run-closeout";
 import { requireRunAcceptance } from "./lib/run-acceptance";
 import { performanceBoundaries } from "./lib/performance-review";
@@ -590,9 +593,9 @@ export const runActions = {
   }),
 
   recordRunDecision: defineAction({
-    description: "在具体小目标的操作明细记录已确认的用户决定或 AI 选型、理由、采用的经验编号及接手动作。此操作不推进小目标状态。",
+    description: "在具体小目标的操作明细记录已确认的用户决定或 AI 选型、理由、采用的经验编号及接手动作。此操作不推进小目标状态。调试单可附分阶段风格迁移，已有双镜验收才返回候选经验草稿；不自动入库。",
     request: z.object({ run_id: z.number().int().positive(), key: z.string(), decision: decisionInputSchema }),
-    response: okResponse,
+    response: okResponse.extend({ style_draft:stageStyleDraftSchema.optional() }),
     async handler(ctx, args) {
       return audited(ctx, { module: "run", action: "记录创作决定", targetType: "run", targetId: args.run_id }, async () => {
         const row = await getRunRow(ctx, args.run_id);
@@ -600,6 +603,21 @@ export const runActions = {
         const steps = parseRunSteps(row.stepsJson);
         const target = steps.find(step => step.key === args.key);
         if (!target || steps.some(step => step.parent_key === args.key)) throw new Error("请选择一个具体小目标");
+        let draft;
+        const trial = args.decision.style_trial;
+        if (trial) {
+          if (row.status !== "running" || (await loadRecord(ctx,row)).record.mode !== "debug")
+            throw new Error("只在执行中的调试单提炼风格候选");
+          const pack = JSON.parse(row.taskPackJson);
+          const scenes = new Set<string>((Array.isArray(pack.scenes) ? pack.scenes : []).flatMap((scene: unknown) => {
+            const item = asRecord(scene);
+            return typeof item?.id === "string" ? [item.id] : [];
+          }));
+          const built=buildStageStyleDraft(trial,parseRunBatches(row.batchesJson),scenes,row.id,row.projectId,args.decision.reason);
+          const [project]=await ctx.db<typeof schema>().select({mode:schema.projects.projectMode}).from(schema.projects).where(eq(schema.projects.id,row.projectId)).limit(1);
+          // Reverse drafts are only issued by the evidence case, with provenance attached.
+          if (project?.mode!=="reverse") draft=built;
+        }
         const db = ctx.db<typeof schema>();
         const lessonIds = [...new Set(args.decision.lesson_ids)];
         if (lessonIds.length) {
@@ -611,7 +629,7 @@ export const runActions = {
         runStepsSchema.parse(steps);
         await db.update(schema.runs).set({ stepsJson: JSON.stringify(steps), updatedAt: now }).where(eq(schema.runs.id, args.run_id));
         ctx.invalidateQueries(runProgressQueries);
-        return { ok: true as const };
+        return { ok: true as const, ...(draft && {style_draft:draft}) };
       }, () => ({ detail: `${args.key} · ${args.decision.source} · ${truncVal(args.decision.choice)}` }));
     },
   }),

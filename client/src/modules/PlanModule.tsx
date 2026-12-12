@@ -66,6 +66,39 @@ export function PlanModule({ projectId, setProjectId, focus }: {
   </div>;
 }
 
+function ReverseScenePreview({scene,projectId,fps}:{scene:Scene;projectId:number;fps:number}) {
+  const media=useRef<HTMLVideoElement>(null);
+  const [position,setPosition]=useState<number|null>(null);
+  const invalidate=useInvalidate();
+  const source=scene.carry.reverse_source!;
+  const save=useMutation({
+    mutationFn:async (second:number)=>{
+      const current=(await api.listScenes({project_id:projectId})).scenes.find(row=>row.id===scene.id);
+      if (!current || JSON.stringify(current.carry.reverse_source)!==JSON.stringify(source)) throw Error("片段已更新，请刷新后标记");
+      return api.upsertScene({id:scene.id,project_id:projectId,marks:[...current.marks,{
+        name:nextName("source-focus",new Set(current.marks.map(mark=>mark.name))),
+        frame:Math.max(0,Math.min(current.dur_frames-1,Math.round((second-source.start)*fps))),
+        note:"重点观察原片 "+second.toFixed(3)+"s",prompt:"",skillId:"",
+        source_mark:{id:source.id,second,basis:"media"},
+      }]});
+    }, onSuccess:()=>invalidate(),
+  });
+  return <div className="mt-2 grid gap-2 rounded border p-2 text-sm">
+    <p>原片 {source.start.toFixed(2)}–{source.end.toFixed(2)}s</p>
+    <video ref={media} aria-label="参考片段预览" controls playsInline preload="metadata" className="w-full max-w-md"
+      src={`/api/reverse-video/file?project=${projectId}&id=${source.id}#t=${source.start},${source.end}`}
+      onSeeked={event=>setPosition(event.currentTarget.currentTime)}
+      onTimeUpdate={event=>setPosition(event.currentTarget.currentTime)}
+    />
+    <div><GhostButton disabled={save.isPending || position===null || position<source.start || position>=source.end}
+      onClick={()=>{const second=media.current?.currentTime;if(second!==undefined&&second>=source.start&&second<source.end)save.mutate(second);}}>
+        标记原片此刻
+      </GhostButton></div>
+    {save.isSuccess && <p role="status">原片时刻已记入本场景标记，可在编辑场景里补观察。</p>}
+    {save.isError && <p role="alert">{save.error.message}</p>}
+  </div>;
+}
+
 function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus }) {
   const invalidate = useInvalidate();
   const scenes = useQuery({
@@ -437,6 +470,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                       <GhostButton danger onClick={() => del.mutate(s.id)}>删除场景</GhostButton>
                     </div>
                   </div>
+                {s.carry.reverse_source && <ReverseScenePreview key={s.carry.reverse_source.id+":"+s.carry.reverse_source.start+":"+s.carry.reverse_source.end}
+                  scene={s} projectId={activeId} fps={scenes.data?.fps ?? 30}/> }
                 <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                   {SCENE_FIELDS.map((f) => (
                     <div key={f.key} className="flex gap-2">

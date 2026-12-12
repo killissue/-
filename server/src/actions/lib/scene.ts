@@ -1,3 +1,4 @@
+import { reverseSourceSchema, sourceMarkSchema } from "../../../../shared/reverse-engineering";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { asc, eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
@@ -83,6 +84,7 @@ export const markSchema = z.object({
   // 标记载荷（与批注统一）：prompt 提示词 / skillId 着重技能（能力 slug）；都为空 = 普通规划标记
   prompt: z.string().default(""),
   skillId: z.string().default(""),
+  source_mark: sourceMarkSchema.optional(),
 });
 
 export const cueSchema = z.object({
@@ -208,6 +210,7 @@ export function parseMarks(raw: string): MarkData[] {
         name: o.name,
         frame: typeof o.frame === "number" ? Math.trunc(o.frame) : 0,
         note: typeof o.note === "string" ? o.note : "",
+        ...(() => { const mark=sourceMarkSchema.safeParse(o.source_mark); return mark.success ? {source_mark:mark.data} : {}; })(),
         prompt: typeof o.prompt === "string" ? o.prompt : "",
         skillId:
           typeof o.skillId === "string"
@@ -795,7 +798,7 @@ export const sceneOutSchema = z.object({
   guides: z.array(
     z.object({ id: z.string(), title: z.string(), category: z.string() }),
   ),
-  carry: z.object({ in: z.string(), out: z.string(), hold_frames: z.number(), performance_handoff: z.boolean().optional() }),
+  carry: z.object({ in: z.string(), out: z.string(), hold_frames: z.number(), performance_handoff: z.boolean().optional(), reverse_source:reverseSourceSchema.optional() }),
   addresses: z.array(z.string()),
   moments: z.array(z.string()),
   events: z.array(
@@ -815,6 +818,7 @@ export const carrySchema = z.object({
   out: z.string().trim().max(300).default(""),
   hold_frames: z.number().int().min(0).max(100000).default(0),
   performance_handoff: z.boolean().optional(),
+  reverse_source:reverseSourceSchema.optional(),
 });
 export type SceneCarry = z.output<typeof carrySchema>;
 export const EMPTY_CARRY: SceneCarry = { in: "", out: "", hold_frames: 0 };

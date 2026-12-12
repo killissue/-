@@ -1,3 +1,4 @@
+import { styleStageSchema } from "../shared/stage-style";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,14 +15,14 @@ const packSchema = z.strictObject({
     supersedes: z.array(z.strictObject({
       source_project: field, versions: z.array(fingerprint).min(1).max(8),
     })).max(8).optional(),
-    status: z.enum(["candidate", "verified"]), rule: field, why: field, check_text: field,
+    status: z.enum(["candidate", "verified"]), style_stage:styleStageSchema.optional(), rule: field, why: field, check_text: field,
     triggers: z.array(z.string().trim().min(1).max(60)).min(1).max(20),
   })).min(1).max(50),
 }).refine(({ entries }) => new Set(entries.map(item => item.key)).size === entries.length, "经验包条目标识重复");
-type LessonSnapshot = Pick<z.infer<typeof packSchema>["entries"][number], "rule" | "why" | "check_text" | "triggers"> & { id: number; status: string; source_project: string };
+type LessonSnapshot = Pick<z.infer<typeof packSchema>["entries"][number], "rule" | "why" | "check_text" | "triggers" | "style_stage"> & { id: number; status: string; source_project: string };
 
-function contentHash({ rule, why, check_text, status, triggers }: LessonSnapshot) {
-  return createHash("sha256").update(JSON.stringify([rule, why, check_text, status, triggers])).digest("hex");
+function contentHash({ rule, why, check_text, status, triggers, style_stage }: LessonSnapshot) {
+  return createHash("sha256").update(JSON.stringify([rule, why, check_text, status, triggers, ...(style_stage ? [style_stage] : [])])).digest("hex");
 }
 
 type LessonCall = (name: string, args: unknown) => Promise<{ data: unknown }>;
@@ -35,6 +36,7 @@ const packs: readonly { id: string; sourceLabel: string; revision?: number }[] =
   { id: "ball-contact-visual-20261207", sourceLabel: "小球运动-01 · 画面可读性与触地", revision: 2 },
   { id: "visual-tension-20261207", sourceLabel: "今日简报 · 画面张力", revision: 2 },
   { id: "news-story-voice-20261207", sourceLabel: "今日新闻 · 首眼叙事与整段配音", revision: 2 },
+  { id: "cross-scene-focus-20261212", sourceLabel: "原创短样 · 观潮跨场验证" },
 ] as const;
 
 export async function installBundledLessons(root: string, directory: string, call: LessonCall) {

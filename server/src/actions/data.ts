@@ -1,3 +1,5 @@
+import { sourceMarkSchema } from "../../../shared/reverse-engineering";
+import { projectStageStyleRecordSchema, styleStageSchema } from "../../../shared/stage-style";
 import { customTransitionsSchema, transitionRegistryKey, transitionStatsKey, transitionStatsSchema } from "../../../shared/script-transitions";
 import { audioAnchorSchema } from "../../../shared/review-audio";
 // 由 server/src/actions.ts 原样迁出（拆分第 8 组，2026-11-22），逻辑未改。
@@ -113,6 +115,8 @@ export const dataActions = {
           fps: p.fps,
           formats: parseFormats(p.formatsJson),
           design_system_id: p.designSystemId,
+          ...(p.projectMode === "reverse" && {project_mode:"reverse"}),
+          ...(p.stageStyleJson && {stage_style:JSON.parse(p.stageStyleJson)}),
           film_type: p.filmType,
           ...(p.scriptStyle ? { script_style: p.scriptStyle } : {}),
           created_at: p.createdAt.toISOString(),
@@ -278,6 +282,9 @@ export const dataActions = {
             .map((l) => l.sceneId),
         })),
         lessons: lessonRows.map((l) => ({
+          id:l.id,
+          ...(l.styleStage && {style_stage:l.styleStage}),
+          ...(l.reverseCaseId && {reverse_case_id:l.reverseCaseId}),
           rule: l.rule,
           why: l.why,
           check_text: l.checkText,
@@ -413,6 +420,8 @@ export const dataActions = {
             // 项目类型：旧导出没有此字段、或类型不认识时为空
             filmType: filmTypeSchema.safeParse(p["film_type"]).success ? str(p, "film_type") : "",
             scriptStyle: scriptStyleSchema.safeParse(p["script_style"]).data ?? "",
+            projectMode:p["project_mode"] === "reverse" ? "reverse" : "production",
+            stageStyleJson:p["stage_style"] === undefined ? "" : JSON.stringify(projectStageStyleRecordSchema.parse(p["stage_style"])),
           }),
         );
       }
@@ -464,6 +473,7 @@ export const dataActions = {
                   note: typeof o.note === "string" ? o.note : "",
                   prompt: typeof o.prompt === "string" ? o.prompt : "",
                   skillId,
+                  ...(() => { const anchor=sourceMarkSchema.safeParse(o.source_mark); return anchor.success ? {source_mark:anchor.data} : {}; })(),
                 },
               ];
             },
@@ -839,10 +849,13 @@ export const dataActions = {
           }),
         );
       }
-      for (const l of arr("lessons")) {
+      for (const l of arr("lessons").sort((a,b)=>Number(num(b,"id")>0)-Number(num(a,"id")>0))) {
         const st = l["status"];
         stmts.push(
           db.insert(schema.lessons).values({
+            id:num(l,"id") || undefined,
+            styleStage:styleStageSchema.safeParse(l["style_stage"]).data ?? null,
+            reverseCaseId:z.number().int().positive().safeParse(l["reverse_case_id"]).data ?? null,
             rule: str(l, "rule"),
             createdAt: importedTime(l),
             updatedAt: importedTime(l, str(l, "updated_at") ? "updated_at" : "created_at"),

@@ -1,7 +1,9 @@
 // 审查池案件动作（docs/审查池系统归因与能力进化机制.md §9，V0.1）：
 // 立案、记录发现、用户结案；只读查询。审查池只能记录与提案，结案确认由用户发起。
+import { reverseStyleInputSchema, stageStyleDraftSchema } from "../../../shared/stage-style";
+import { captureReverseTrial, checkReverseEvidence, requireReverseApproval } from "./lib/reverse-style";
 import { createHash } from "node:crypto";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { parseRunSteps } from "../../../shared/execution";
 import {
@@ -40,15 +42,19 @@ async function readCase(ctx: Ctx, id: number): Promise<ReviewCaseRecord> {
   return reviewCaseRecordSchema.parse(JSON.parse(row.recordJson));
 }
 
-async function writeCase(ctx: Ctx, record: ReviewCaseRecord, insert = false) {
+async function writeCase(ctx: Ctx, record: ReviewCaseRecord, previous?:string) {
   const parsed = reviewCaseRecordSchema.parse(record);
   const values = {
     kind: parsed.kind, status: parsed.status, projectId: parsed.project_id, fingerprint: parsed.fingerprint,
     createdAt: parsed.created_at, updatedAt: parsed.updated_at, recordJson: JSON.stringify(parsed),
   };
   const db = ctx.db<typeof schema>();
-  if (insert) await db.insert(schema.reviewCases).values({ id: parsed.id, ...values });
-  else await db.update(schema.reviewCases).set(values).where(eq(schema.reviewCases.id, parsed.id));
+  if (!previous) await db.insert(schema.reviewCases).values({ id: parsed.id, ...values });
+  else {
+    const rows=await db.update(schema.reviewCases).set(values)
+      .where(and(eq(schema.reviewCases.id,parsed.id),eq(schema.reviewCases.updatedAt,previous))).returning({id:schema.reviewCases.id});
+    if (!rows.length) throw Error("案件已被更新，请重新读取后再写入");
+  }
 }
 
 // 写入时间必须严格递增，乐观并发校验才可靠。
@@ -88,7 +94,7 @@ export const reviewCaseActions = {
   listReviewCases: defineAction({
     description: "检索审查池案件（缺陷、趋势、优势），可按类型、状态、执行单筛选，按最近更新排序并分页。只读。",
     request: z.object({
-      kind: reviewCaseKindSchema.optional(), status: reviewCaseStatusSchema.optional(), run_id: positive.optional(),
+      kind: reviewCaseKindSchema.optional(), status: reviewCaseStatusSchema.optional(), run_id: positive.optional(), project_id:positive.optional(),
       limit: z.number().int().min(1).max(100).default(50), offset: z.number().int().nonnegative().default(0),
     }),
     response: z.object({ total: z.number().int().nonnegative(), cases: z.array(summarySchema) }),
@@ -96,18 +102,30 @@ export const reviewCaseActions = {
       const rows = await ctx.db<typeof schema>().select().from(schema.reviewCases).orderBy(desc(schema.reviewCases.updatedAt), desc(schema.reviewCases.id));
       const records = rows.map(row => reviewCaseRecordSchema.parse(JSON.parse(row.recordJson))).filter(record =>
         (!args.kind || record.kind === args.kind) && (!args.status || record.status === args.status)
-        && (!args.run_id || record.run_ids.includes(args.run_id)));
+        && (!args.run_id || record.run_ids.includes(args.run_id)) && (!args.project_id || record.project_id===args.project_id));
       return { total: records.length, cases: records.slice(args.offset, args.offset + args.limit).map(summary) };
     },
   }),
 
   getReviewCase: defineAction({
     description: "读取一个审查池案件的完整证据链：关联执行单、批次、批注、双池结论、观察、候选归因、对照实验、优势描述、修订提案、结案记录。修订提案附带 proposal_state：单元自提案后版本或内容已变化时 stale 为 true，提案失效，需重新提出。只读。",
-    request: z.object({ id: positive }),
-    response: z.object({ case: reviewCaseRecordSchema, proposal_state: proposalStateSchema.nullable() }),
+    request: z.object({ id: positive, verify_reverse_evidence:z.boolean().optional() }),
+    response: z.object({ case: reviewCaseRecordSchema, proposal_state: proposalStateSchema.nullable(),
+      style_draft:stageStyleDraftSchema.optional(),
+      reverse_evidence:z.object({available:z.boolean(), issue:z.string().optional()}).optional() }),
     async handler(ctx, args) {
       const record = await readCase(ctx, args.id);
-      return { case: record, proposal_state: await proposalState(ctx, record) };
+      const evidence = args.verify_reverse_evidence && record.reverse_trial
+        ? await (record.resolution?.decision==="confirm" ? requireReverseApproval(ctx,record) : checkReverseEvidence(ctx,record))
+          .then(()=>({available:true}),()=>({available:false,issue:"原片、试样或验收证据已变更或缺失"}))
+        : undefined;
+      const candidate=record.reverse_trial?.trial;
+      const profile=record.strength_profile;
+      const styleDraft=candidate && profile ? {stage:candidate.stage,lesson:{rule:candidate.rule,
+        why:profile.goal,check_text:candidate.check,triggers:[],source_project:`优势案件 #${record.id}`,
+        style_stage:candidate.stage,status:"candidate" as const,reverse_case_id:record.id}} : undefined;
+      return { case: record, proposal_state: await proposalState(ctx, record),
+        ...(evidence && {reverse_evidence:evidence}), ...(styleDraft && {style_draft:styleDraft}) };
     },
   }),
 
@@ -184,7 +202,7 @@ export const reviewCaseActions = {
           observations: args.observations, candidate_causes: [], experiments: [], strength_profile: null, proposal: null, lesson_ids: [],
           notes: args.note ? [{ at, text: args.note }] : [], resolution: null, created_at: at, updated_at: at,
         };
-        await writeCase(ctx, record, true);
+        await writeCase(ctx, record);
         ctx.invalidateQueries();
         return { id: record.id };
       }, result => ({ targetId: result.id, detail: `${args.kind} · ${args.title}` }));
@@ -197,6 +215,9 @@ export const reviewCaseActions = {
       id: positive,
       expected_updated_at: z.iso.datetime(),
       observations: z.array(observationSchema).max(50).default([]),
+      run_ids: z.array(positive).max(50).default([]),
+      annotation_ids: z.array(positive).max(100).default([]),
+      reverse_trial: z.object({run_id:positive, trial:reverseStyleInputSchema}).optional(),
       candidate_causes: z.array(causeSchema).max(30).optional(),
       experiments: z.array(experimentInputSchema).max(20).default([]),
       verdict: reviewVerdictSchema.optional(),
@@ -211,9 +232,27 @@ export const reviewCaseActions = {
         const record = await readCase(ctx, args.id);
         assertEditable(record, args.expected_updated_at);
         const nothing = !args.observations.length && !args.candidate_causes && !args.experiments.length && !args.verdict
-          && args.fingerprint === undefined && !args.strength_profile && !args.note && !args.submit_for_approval;
+          && args.fingerprint === undefined && !args.strength_profile && !args.note && !args.submit_for_approval
+          && !args.run_ids.length && !args.annotation_ids.length && !args.reverse_trial;
         if (nothing) throw new Error("没有可写入的内容");
         if (args.strength_profile && record.kind !== "strength") throw new Error("只有优势案件可以写优势描述");
+        const db=ctx.db<typeof schema>();
+        const annotations=args.annotation_ids.length ? await db.select().from(schema.annotations)
+          .where(inArray(schema.annotations.id,unique(args.annotation_ids))) : [];
+        if (annotations.length!==unique(args.annotation_ids).length) throw Error("关联批注不存在");
+        const runIds=unique([...record.run_ids,...args.run_ids,...annotations.map(row=>row.runId),...(args.reverse_trial?[args.reverse_trial.run_id]:[])]);
+        const runs=runIds.length ? await db.select().from(schema.runs).where(inArray(schema.runs.id,runIds)) : [];
+        if (runs.length!==runIds.length) throw Error("关联执行单不存在");
+        const projectIds=unique([...runs.map(row=>row.projectId),...(record.project_id?[record.project_id]:[])]);
+        if (projectIds.length>1 || annotations.some(row=>row.projectId!==projectIds[0])) throw Error("案件只能关联同一项目的执行单与批注");
+        const trial=args.reverse_trial;
+        if (trial && (record.kind!=="strength" || !projectIds[0])) throw Error("只有逆向项目的优势案件可以登记迁移");
+        const saved=trial ? await captureReverseTrial(ctx,projectIds[0]!,trial.run_id,trial.trial): record.reverse_trial;
+        const linkedBatches=unique([...record.batch_ids,...annotations.flatMap(row=>row.batchId?[row.batchId]:[]),
+          ...(saved?.outputs.map(item=>item.batch_id) ?? [])]);
+        for (const row of annotations)
+          if (row.batchId && !parseRunBatches(runs.find(run=>run.id===row.runId)!.batchesJson).some(batch=>batch.id===row.batchId))
+            throw Error("关联批注不属于现有试验批次");
         const comparisonIds = unique(args.experiments.flatMap(item => item.comparison_id ? [item.comparison_id] : []));
         if (comparisonIds.length) {
           const rows = await ctx.db<typeof schema>().select({ id: schema.comparisons.id }).from(schema.comparisons).where(inArray(schema.comparisons.id, comparisonIds));
@@ -229,6 +268,10 @@ export const reviewCaseActions = {
         })) : undefined;
         const next: ReviewCaseRecord = {
           ...record,
+          project_id:projectIds[0] ?? null, run_ids:runIds, batch_ids:linkedBatches,
+          annotation_ids:unique([...record.annotation_ids,...args.annotation_ids]),
+          task_pack_hashes:{...Object.fromEntries(runs.map(row=>[String(row.id),createHash("sha256").update(row.taskPackJson).digest("hex")])),...record.task_pack_hashes},
+          ...(saved && {reverse_trial:saved}),
           observations: [...record.observations, ...args.observations],
           candidate_causes: causes ?? record.candidate_causes,
           experiments: [...record.experiments, ...args.experiments.map(item => ({ ...item, at }))],
@@ -247,7 +290,7 @@ export const reviewCaseActions = {
           if (next.kind === "strength" && !next.strength_profile) throw new Error("优势案件提交确认前需要写明五元描述");
           if (next.kind !== "strength" && next.verdict === "undetermined") throw new Error("未定位的案件不能提交确认，可以直接结案");
         }
-        await writeCase(ctx, next);
+        await writeCase(ctx, next, record.updated_at);
         ctx.invalidateQueries();
         return { status: next.status, updated_at: at };
       });
@@ -275,6 +318,7 @@ export const reviewCaseActions = {
           if (record.status !== "awaiting_approval") throw new Error("只有待确认的案件可以确认");
           const state = await proposalState(ctx, record);
           if (state?.stale) throw new BusinessError(`修订提案已失效：${state.reason}。请重新评估，再用 proposeUnitRevision 重新提出`);
+          if (record.reverse_trial) await requireReverseApproval(ctx,record);
           if (record.kind === "strength") {
             const keepRows = record.annotation_ids.length
               ? (await db.select().from(schema.annotations).where(inArray(schema.annotations.id, record.annotation_ids))).filter(row => row.kind === "keep")
@@ -293,9 +337,10 @@ export const reviewCaseActions = {
         const status = ({ confirm: "confirmed", reject: "rejected", close: "closed" } as const)[args.decision];
         const next: ReviewCaseRecord = {
           ...record, status, lesson_ids: unique([...record.lesson_ids, ...lessonIds]),
-          resolution: { decision: args.decision, note: args.note, by: "user", at }, updated_at: at,
+          resolution: record.reverse_trial && args.decision==="close" && record.resolution?.decision==="confirm" ? record.resolution
+            : { decision: args.decision, note: args.note, by: "user", at }, updated_at: at,
         };
-        await writeCase(ctx, next);
+        await writeCase(ctx, next, record.updated_at);
         ctx.invalidateQueries();
         return { status, updated_at: at };
       }, result => ({ detail: `${args.decision} → ${result.status} · ${args.note.slice(0, 120)}` }));
@@ -328,7 +373,7 @@ export const reviewCaseActions = {
           notes: args.note ? [...record.notes, { at, text: args.note }] : record.notes,
           updated_at: at,
         };
-        await writeCase(ctx, next);
+        await writeCase(ctx, next, record.updated_at);
         ctx.invalidateQueries();
         return { status: "awaiting_approval" as const, updated_at: at, target_version: unit.version, target_content_hash: unit.content_hash };
       }, result => ({ detail: `${args.proposal.unit_id} @ ${result.target_version}` }));

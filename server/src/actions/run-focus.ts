@@ -1,3 +1,5 @@
+import { reverseSourceSchema, sourceMarkSchema } from "../../../shared/reverse-engineering";
+import { stageStyleRuleSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
 import { briefStyleCardSchema } from "../../../shared/film-types";
 import { loadRecord } from "./run-mode";
 import { sceneRenderContract } from "./lib/render-relations";
@@ -24,6 +26,7 @@ export const runFocusActions = {
   getRunFocus: defineAction({
     description: "低上下文接手：只读一个冻结场景或一条指定批注。带简短的冻结项目方向及该镜头意图，以及其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；不注入素材、全片任务包、历史或关键词经验。",
     request: z.object({ run_id: id, scene_id: z.string().min(1).max(160).optional(), annotation_id: id.optional(),
+      style_stage: styleStageSchema.optional(),
       discussion_before: id.optional(), discussion_full: z.boolean().optional(),
       skill_slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/).optional() })
       .refine(value => Boolean(value.scene_id) !== Boolean(value.annotation_id), "必须且只能选择一个场景或批注"),
@@ -31,12 +34,14 @@ export const runFocusActions = {
       run_id: id, project_id: id, status: z.string(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       type_style: briefStyleCardSchema.optional(),
+      stage_style: z.object({ stage: styleStageSchema, rules:z.array(stageStyleRuleSchema) }).optional(),
       project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
         intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
         truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), audio_anchor:audioAnchorSchema.optional(), design_resources: annotationDesignResourcesSchema,
         omitted_design_resources: z.number() }).nullable(),
+      reference_clip: z.object({source:reverseSourceSchema, marks:z.array(z.object({name:z.string(),source_mark:sourceMarkSchema}))}).optional(),
       source: revisionSourceSchema.nullable(),
       target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
       performance_handoff: z.object({
@@ -61,6 +66,7 @@ export const runFocusActions = {
       const pack = asRecord(JSON.parse(run.taskPackJson));
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const project = asRecord(pack?.project);
+      const stageStyle = args.style_stage ? stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[args.style_stage] ?? [] : null;
       const goal = typeof project?.goal === "string" ? project.goal.trim() : "";
       const typeStyle = briefStyleCardSchema.safeParse(asRecord(pack?.brief)?.type_style).data;
       const filmType = shorten(project?.film_type, 80);
@@ -136,8 +142,12 @@ export const runFocusActions = {
         ...(note && run.status !== "done" && run.status !== "failed" && (note.status === "open" || note.handled_req_version < note.req_version)
           ? [{ action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: [note.id] } }] : []),
       ];
-      return { run_id: run.id, project_id: run.projectId, status: run.status,
+      const reverseSource = reverseSourceSchema.safeParse(selected?.plan.reverse_source).data;
+      const referenceMarks = z.array(z.object({name:z.string(),source_mark:sourceMarkSchema.optional()}))
+        .safeParse(selected?.plan.marks).data?.flatMap(mark=>mark.source_mark ? [{name:mark.name,source_mark:mark.source_mark}] : []) ?? [];
+      return { ...(reverseSource && {reference_clip:{source:reverseSource,marks:referenceMarks}}), run_id: run.id, project_id: run.projectId, status: run.status,
         ...(selected && typeStyle && {type_style:typeStyle}),
+        ...(args.style_stage && stageStyle && {stage_style:{stage:args.style_stage,rules:stageStyle}}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),

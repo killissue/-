@@ -140,6 +140,7 @@ export function packFingerprint(pack: unknown, scopedChecks?: string[]): string 
     format: o.format, title: o.title, project: o.project, fps: o.fps, formats: o.formats,
     design: o.design, designSystem: o.designSystem, scenes: o.scenes,
     recipes: recipeRefs, capabilities: o.capabilities, checks: scopedChecks ?? o.checks,
+    ...(o.stage_style ? { stage_style:o.stage_style, stage_style_unavailable:o.stage_style_unavailable } : {}),
     ...(o.script_layout ? { script_layout: o.script_layout } : {}),
     lessons: o.lessons, knownFailures: o.knownFailures, designContracts: o.designContracts,
     // 设计系统栈只取解析指纹；没有栈的旧快照不带这个键，指纹与以前一致

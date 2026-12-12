@@ -1,3 +1,4 @@
+import { getReverseClip, reverseVideoDir } from "../reverse-video";
 import { readPerformanceHandoff } from "../../../shared/performance-handoff";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { eq } from "drizzle-orm";
@@ -244,7 +245,16 @@ export const sceneActions = {
       }
       const performance = args.carry.performance_handoff ?? parseCarry(existing?.carryJson).performance_handoff;
       const { in: carryIn, out, hold_frames } = args.carry;
-      const carry = { in: carryIn, out, hold_frames, ...(performance ? { performance_handoff: true } : {}) };
+      const reverseSource = args.carry.reverse_source ?? parseCarry(existing?.carryJson).reverse_source;
+      if (input.carry?.reverse_source) {
+        const source = input.carry.reverse_source;
+        const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id,input.project_id)).limit(1);
+        const clip = project?.projectMode==="reverse"
+          ? await getReverseClip(reverseVideoDir(ctx.paths.data,input.project_id,+project.createdAt),source.id) : null;
+        if (!clip || source.end > clip.duration) throw new Error("片段须来自本逆向工程的参考视频，并落在视频时长内");
+      }
+      const carry = { in: carryIn, out, hold_frames, ...(performance ? { performance_handoff: true } : {}),
+        ...(reverseSource && {reverse_source:reverseSource}) };
       if (performance && !readPerformanceHandoff(args.intent, args.motion, out)) {
         throw new Error("表演交接须填写：观众读出什么、靠什么动作看出来（各最多 500 字）、留给下一镜什么。最后一镜可填收束画面。");
       }
@@ -256,13 +266,34 @@ export const sceneActions = {
         throw new Error(`场景地址「${slug}」已被同项目其他场景占用`);
       }
 
-      const normalizedMarks = args.marks.map((m) => ({
+      const previousMarks = new Map(parseMarks(existing?.marksJson ?? "[]").map(mark => [mark.name,mark]));
+      const [sourceProject] = reverseSource && input.marks !== undefined
+        ? await db.select({fps:schema.projects.fps}).from(schema.projects).where(eq(schema.projects.id,input.project_id)).limit(1) : [];
+      const normalizedMarks = args.marks.map((m) => {
+        const old=previousMarks.get(m.name);
+        // Editing a caption or changing project FPS cannot move a saved media reference.
+        // If the mark itself moved, derive a new position unless explicitly pointed at a source time.
+        const anchor=reverseSource ? (() => {
+          const explicit=input.marks !== undefined && m.source_mark?.basis === "media" ? m.source_mark : undefined;
+          const historic=old?.frame===m.frame ? old.source_mark : undefined;
+          const inferred=reverseSource.start+m.frame/(sourceProject?.fps ?? 30);
+          const selected=explicit ?? historic ?? (input.marks!==undefined && m.frame>=0 && inferred<reverseSource.end
+            ? {id:reverseSource.id,second:inferred,basis:"timeline" as const} : undefined);
+          if (selected && (selected.id!==reverseSource.id || selected.second<reverseSource.start || selected.second>=reverseSource.end)) {
+            if (explicit || historic) throw new Error(`标记「${m.name}」的原片时间不在参考片段内，请重新定位`);
+            return undefined;
+          }
+          return selected;
+        })() : undefined;
+        if (!reverseSource && m.source_mark) throw new Error("只有参考片段才能记录原片标记");
+        return {
         name: m.name,
         frame: m.frame,
         note: m.note,
         prompt: (m.prompt ?? "").trim(),
         skillId: (m.skillId ?? "").trim(),
-      }));
+        ...(anchor && {source_mark:anchor}),
+      }; });
       const values = {
         projectId: args.project_id,
         title,

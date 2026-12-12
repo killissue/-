@@ -30,7 +30,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(8);
+    expect(lessons).toHaveLength(9);
     expect(existsSync(tensionMarker)).toBe(true);
     expect(existsSync(ballMarker)).toBe(true);
     expect(existsSync(marker)).toBe(true);

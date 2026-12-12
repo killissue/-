@@ -1,3 +1,5 @@
+import { validateReverseLesson } from "./lib/reverse-style";
+import { styleStageSchema } from "../../../shared/stage-style";
 // 由 server/src/actions.ts 原样迁出（拆分第 1 步，2026-11-22），逻辑未改。
 import { desc, eq } from "drizzle-orm";
 import { defineAction, z, type ActionsModule } from "../../../runtime/actions";
@@ -15,6 +17,8 @@ const lessonOutSchema = z.object({
   status: z.enum(["candidate", "verified", "failed"]),
   fail_reason: z.string(),
   source_project: z.string(),
+  style_stage: styleStageSchema.optional(),
+  reverse_case_id:z.number().int().positive().optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -29,6 +33,8 @@ function lessonOut(row: typeof schema.lessons.$inferSelect) {
     status: row.status,
     fail_reason: row.failReason,
     source_project: row.sourceProject,
+    ...(row.reverseCaseId && {reverse_case_id:row.reverseCaseId}),
+    ...(row.styleStage && { style_stage:row.styleStage }),
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
   };
@@ -97,6 +103,8 @@ export const lessonActions = {
       status: z.enum(["candidate", "verified", "failed"]),
       fail_reason: z.string().default(""),
       source_project: z.string().default(""),
+      style_stage: styleStageSchema.nullable().optional(),
+      reverse_case_id:z.number().int().positive().optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -127,6 +135,8 @@ export const lessonActions = {
             status: args.status,
             failReason: args.status === "failed" ? args.fail_reason : "",
             sourceProject: args.source_project,
+            ...(args.reverse_case_id !== undefined ? {reverseCaseId:args.reverse_case_id} : {}),
+            ...(args.style_stage !== undefined ? {styleStage:args.style_stage} : {}),
           };
           if (args.id) {
             const [old] = await db
@@ -134,6 +144,12 @@ export const lessonActions = {
               .from(schema.lessons)
               .where(eq(schema.lessons.id, args.id))
               .limit(1);
+            if (old?.reverseCaseId && args.reverse_case_id && old.reverseCaseId!==args.reverse_case_id)
+              throw Error("不能更换已有规则的来源案件；请另存新规则");
+            const caseId=args.reverse_case_id ?? old?.reverseCaseId;
+            const stage=args.style_stage===undefined ? old?.styleStage : args.style_stage;
+            if (caseId && !stage) throw Error("逆向风格必须指定归属阶段");
+            if (caseId && args.status==="verified") await validateReverseLesson(ctx,caseId,stage,args.rule,args.check_text);
             await db
               .update(schema.lessons)
               .set({ ...values, updatedAt: new Date() })
@@ -163,6 +179,9 @@ export const lessonActions = {
             ctx.invalidateQueries();
             return { id: args.id };
           }
+          if (args.reverse_case_id && !args.style_stage) throw Error("逆向风格必须指定归属阶段");
+          if (args.reverse_case_id && args.status==="verified")
+            await validateReverseLesson(ctx,args.reverse_case_id,args.style_stage,args.rule,args.check_text);
           const [row] = await db
             .insert(schema.lessons)
             .values(values)
@@ -206,6 +225,8 @@ export const lessonActions = {
             .from(schema.lessons)
             .where(eq(schema.lessons.id, args.id))
             .limit(1);
+          if (old?.reverseCaseId && args.status==="verified")
+            await validateReverseLesson(ctx,old.reverseCaseId,old.styleStage,old.rule,old.checkText);
           label = old?.rule ?? "";
           await db
             .update(schema.lessons)

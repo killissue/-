@@ -44,6 +44,7 @@ export const projectActions = {
       goal: z.string(),
       script: z.string(),
       script_style: scriptStyleSchema.optional(),
+      project_mode:z.enum(["production","reverse"]).optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -60,7 +61,7 @@ export const projectActions = {
           const db = ctx.db<typeof schema>();
           const project = db.transaction(tx => {
             const row = tx.insert(schema.projects)
-              .values({ name: args.name, goal: args.goal, scriptStyle: args.script_style })
+              .values({ name: args.name, goal: args.goal, scriptStyle: args.script_style,projectMode:args.project_mode })
               .returning({ id: schema.projects.id })
               .get();
             if (!row) throw new Error("createProject: insert returned no rows");

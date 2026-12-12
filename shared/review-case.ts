@@ -1,3 +1,5 @@
+import { reverseSourceSchema, sourceMarkSchema } from "./reverse-engineering";
+import { reverseStyleInputSchema } from "./stage-style";
 import { z } from "zod";
 
 // 审查池案件（docs/审查池系统归因与能力进化机制.md §8）：缺陷、趋势、优势三类，共用证据、实验与结案流程。
@@ -63,6 +65,15 @@ export const proposalSchema = z.object({
   at: z.iso.datetime(),
 });
 
+export const reverseCaseTrialSchema = z.object({
+  run_id: positive,
+  trial: reverseStyleInputSchema,
+  source: reverseSourceSchema,
+  mark: sourceMarkSchema,
+  outputs: z.array(z.object({
+    batch_id:text(160), label:text(2000), ref:text(2000), sha256:z.string().regex(/^[a-f0-9]{64}$/),
+  })).length(4),
+});
 export const reviewCaseRecordSchema = z.object({
   id: positive,
   kind: reviewCaseKindSchema,
@@ -78,6 +89,7 @@ export const reviewCaseRecordSchema = z.object({
   // 执行单 id → 立案时冻结任务包的 SHA-256；单元版本接入前用它定位当时的规划依据。
   task_pack_hashes: z.record(z.string(), z.string()),
   observations: z.array(observationSchema).max(200),
+  reverse_trial: reverseCaseTrialSchema.optional(),
   candidate_causes: z.array(causeSchema).max(30),
   experiments: z.array(experimentSchema).max(50),
   strength_profile: strengthProfileSchema.nullable(),

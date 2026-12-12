@@ -39,6 +39,18 @@
     "getCreativeBrief",
     "intakeUnit",
     "proposeCapability",
-    "updateUnit"
+    "updateUnit",
+    "getProjectDesignStack",
+    "setProjectDesignStack",
+    "recordRunDecision",
+    "createProject",
+    "getProject",
+    "listProjects",
+    "upsertLesson",
+    "getLesson",
+    "getReviewCase",
+    "listReviewCases",
+    "recordReviewFinding",
+    "listLessons"
   ]
 }

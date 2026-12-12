@@ -1,3 +1,6 @@
+import { type ReviewCaseRecord, reviewCaseRecordSchema } from "../shared/review-case";
+import { reverseSourceSchema, sourceMarkSchema } from "../shared/reverse-engineering";
+import { getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
 import { clientReadiness, clientUnavailable } from "./client-readiness";
 import { JointDebugLoop } from "./joint-debug-loop";
 import { jointLoopRunId } from "../shared/joint-debug-loop";
@@ -103,10 +106,94 @@ const server = Bun.serve({
     const url = new URL(request.url);
     try {
       if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
+      const reversePath = url.pathname === "/api/reverse-video" || url.pathname === "/api/reverse-video/file" || url.pathname === "/api/reverse-video/export";
+      const reverseFolder = () => {
+        const projectId=Number(url.searchParams.get("project"));
+        if (!Number.isSafeInteger(projectId) || projectId<1) throw new Error("逆向工程项目无效");
+        const project=app.reader.raw.query("SELECT project_mode, created_at FROM projects WHERE id=?").get(projectId) as {project_mode:string;created_at:number}|null;
+        if (project?.project_mode!=="reverse") throw new Error("只允许在视频逆向工程中导入和读取参考片");
+        return reverseVideoDir(editContext.data,projectId,project.created_at);
+      };
+      if (reversePath && (request.method==="GET" || request.method==="HEAD")) {
+        const folder=reverseFolder();
+        if(url.pathname.endsWith("/file")) {
+          const file=await reverseVideoFile(folder,url.searchParams.get("id") ?? "");
+          return file ? serveFile(folder,file,request) : json({ok:false,error:"参考片不存在"},404);
+        }
+        if (url.pathname.endsWith("/export")) {
+          const project_id=Number(url.searchParams.get("project"));
+          const projectInfo=await editContext.call("getProject",{id:project_id,include_history_body:false}) as {project:{name:string},versions:{script?:string;version_no:number}[]};
+          const layout=await editContext.call("listScenes",{project_id}) as {fps:number;scenes:any[]};
+          const refs=await listReverseVideos(folder);
+          const direction=await editContext.call("getScriptRelationGraph",{project_id});
+          const textNotes=await editContext.call("getProjectTextReview",{project_id}) as {notes:unknown[];paragraph_marks:unknown[]};
+          const review=await editContext.call("listAnnotations",{project_id}) as {annotations:unknown[]};
+          const cases: {id:number;status:string;title:string}[]=[];
+          for (let offset=0;;offset+=100) {
+            const page=await editContext.call("listReviewCases",{kind:"strength",project_id,limit:100,offset}) as {total:number;cases:typeof cases};
+            cases.push(...page.cases);
+            if (cases.length>=page.total || !page.cases.length) break;
+          }
+          const studies: {record:ReviewCaseRecord;evidence?:{available:boolean;issue?:string}}[]=[];
+          for (const item of cases) {
+            const data=await editContext.call("getReviewCase",{id:item.id,verify_reverse_evidence:true}) as {case:unknown;reverse_evidence?:{available:boolean;issue?:string}};
+            const record=reviewCaseRecordSchema.parse(data.case);
+            if (record.reverse_trial || record.observations.length) studies.push({record,evidence:data.reverse_evidence});
+          }
+          const transferScenes=new Set(studies.flatMap(({record})=>record.reverse_trial ? [record.reverse_trial.trial.transfer_scene_id] : []));
+          const versions=[...projectInfo.versions].sort((a,b)=>b.version_no-a.version_no);
+          const distilled={
+            schema:"director-reverse-distillation/v1", title:projectInfo.project.name,
+            status:"draft", script:versions[0]?.script ?? "", direction,
+            script_focus:textNotes.notes, paragraph_marks:textNotes.paragraph_marks, review_focus:review.annotations,
+            references:refs.map(({id,title,duration})=>({id,title,duration})),
+            studies:studies.map(({record,evidence})=>({id:record.id,title:record.title,observations:record.observations,
+              causes:record.candidate_causes, experiments:record.experiments, strengths:record.strength_profile,
+              trial:record.reverse_trial, evidence,
+              status:!evidence?.available ? "draft" : record.resolution?.decision==="confirm" ? "verified" : "draft"})),
+            scenes:layout.scenes.filter(s=>s.carry?.reverse_source || transferScenes.has(s.slug)).map(s=>{
+              const source=reverseSourceSchema.safeParse(s.carry?.reverse_source).data ?? null;
+              return {id:s.slug,title:s.title,source,style_goals:{intent:s.intent,style:s.style,camera:s.camera,
+                material:s.material,keep:s.keep,avoid:s.avoid},production:{motion:s.motion,sound:s.sound},
+                focus:s.marks.map((m:{name:string;frame:number;note:string;prompt:string;source_mark?:unknown})=>{
+                  const anchor=sourceMarkSchema.safeParse(m.source_mark).data;
+                  return {name:m.name,frame:m.frame,source_second:anchor?.second ?? null,
+                    in_source_range:Boolean(source && anchor && anchor.id===source.id && anchor.second>=source.start && anchor.second<source.end),
+                    ...(anchor && {source_mark:anchor}), note:m.note,prompt:m.prompt};
+                })};
+            }),
+            note:"导出是研究记录：单条方法的状态看 studies.status。原片标记不是用户验收，未确认或证据缺失的条目仍是草稿。",
+          };
+          return json({ok:true,data:distilled});
+        }
+        return json({ok:true,data:await listReverseVideos(folder)});
+      }
       if (request.method === "POST") {
         const origin = request.headers.get("origin");
         if ((origin && !isSameOrigin(origin, url.origin)) || request.headers.get("sec-fetch-site") === "cross-site") {
           return json({ ok: false, error: "拒绝来自其他网站的写入请求" }, 403);
+        }
+        if (url.pathname === "/api/reverse-video") {
+          const folder=reverseFolder();
+          if (!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地参考视频"},415);
+          const file=(await request.formData()).get("file");
+          if (!(file instanceof File)) return json({ok:false,error:"请选择本地参考视频"},400);
+          return json({ok:true,data:await importReverseVideo(folder,file)});
+        }
+        if (url.pathname === "/api/reverse-video/segment") {
+          const folder=reverseFolder();
+          if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"片段请求须为 JSON"},415);
+          const input=await request.json();
+          const source=reverseSourceSchema.parse(input?.source);
+          const clip=await getReverseClip(folder,source.id);
+          if (!clip || source.end>clip.duration || source.end-source.start<.1) return json({ok:false,error:"请选择本项目原片内至少 0.1 秒的片段"},400);
+          const project_id=Number(url.searchParams.get("project"));
+          const {fps}=await editContext.call("listScenes",{project_id}) as {fps:number};
+          const title=typeof input.title==="string" ? input.title.trim().slice(0,90) : "";
+          const result=await editContext.call("upsertScene",{project_id,title:title || `参考 ${source.start.toFixed(2)}–${source.end.toFixed(2)}s`,
+            dur_frames:Math.max(1,Math.round((source.end-source.start)*fps)),
+            intent:"观察这段参考的表达方法（待提炼）",carry:{reverse_source:source}});
+          return json({ok:true,data:result});
         }
         if (url.pathname === "/api/music-analysis") {
           if(!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地音频文件"},415);

@@ -1,10 +1,11 @@
+import { type StageStyleSelection, styleStageNames, styleStageSchema } from "../../../../shared/stage-style";
 // 项目设计系统栈（综合体第 4 期）：多套设计系统有序叠加，靠下的（列表后面）优先；每项可选用法；可钉选单元或 Token 的来源。
 // 编辑时实时预览合并结果和冲突报告；互斥冲突只警告，不阻止保存或建执行单。
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { stackRoleLabels, type DesignStackInput, type StackResolution } from "../../../../shared/design-stack";
-import { api } from "../../api";
-import { Badge, Chip, GhostButton, PrimaryButton, Select, TextArea, useInvalidate } from "../../app/shared";
+import { type ApiResponse, api } from "../../api";
+import { Badge, Chip, GhostButton, PrimaryButton, Select, TextArea, TextInput, useInvalidate } from "../../app/shared";
 
 type Role = keyof typeof stackRoleLabels;
 const originLabel: Record<string, string> = { vendored: "上游", core: "核心", user: "自建", fork: "派生" };
@@ -71,6 +72,70 @@ function StackDiagram({ resolution, nameOf, dirty }: { resolution?: StackResolut
       </div>
     </div>
   );
+}
+
+type StyleState = NonNullable<ApiResponse<typeof api,"getProjectDesignStack">["stage_style"]>;
+
+function StageStylePicker({projectId, current}: {projectId:number;current:StyleState}) {
+  const invalidate=useInvalidate();
+  const [stage,setStage]=useState<keyof StageStyleSelection>("visual");
+  const [query,setQuery]=useState("");
+  const [draft,setDraft]=useState<{version:number;selection:StageStyleSelection;digests:Record<string,string>}|null>(null);
+  const selection=draft?.selection ?? current.selection;
+  const selected=new Map(styleStageSchema.options.flatMap(s=>(selection[s] ?? []).map(id=>[id,s] as const)));
+  const matches=useMutation({mutationFn:()=>api.getProjectDesignStack({project_id:projectId,style_preview:{stage,query:query.trim()}})});
+  const preview=matches.data?.style_recommendation;
+  const saved=useMutation({
+    mutationFn:(value:{version:number;selection:StageStyleSelection;digests:Record<string,string>})=>api.setProjectDesignStack({project_id:projectId,
+      expected_version:value.version,style_selection:value.selection,style_digests:value.digests}),
+    onSuccess:()=>{setDraft(null);invalidate();},
+  });
+  const setItems=(s:keyof StageStyleSelection,items:number[],picked?:{id:number;digest:string})=>{
+    const next={...selection};
+    if(items.length) next[s]=items; else delete next[s];
+    saved.reset();
+    const digests={...(draft?.digests ?? Object.fromEntries(Object.values(current.phases).flat().map(rule=>[rule.id,rule.digest])))};
+    if (picked) digests[picked.id]=picked.digest;
+    for (const id of Object.keys(digests)) if (!Object.values(next).some(ids=>ids?.includes(Number(id)))) delete digests[id];
+    setDraft({version:draft?.version ?? current.version,selection:next,digests});
+  };
+  const pending=draft!==null;
+  return <details className="mt-2 rounded border p-3 text-sm">
+    <summary className="cursor-pointer font-medium">分阶段风格 · 预览与选用</summary>
+    <p className="mt-2 text-xs" style={{color:"var(--dim)"}}>只找当前阶段已验证的规则。加入待选不会应用；保存后只影响新执行单，不修改主风格或设计系统栈。</p>
+    <div className="mt-2 flex flex-wrap gap-2">
+      <Select aria-label="风格规则阶段" value={stage} onChange={event=>{setStage(styleStageSchema.parse(event.target.value));matches.reset();}}>
+        {styleStageSchema.options.map(s=><option key={s} value={s}>{styleStageNames[s]}</option>)}
+      </Select>
+      <TextInput aria-label="本阶段想达到的效果" placeholder="留空按项目目标；例如：跨场保住主标签" maxLength={240}
+        value={query} onChange={event=>{setQuery(event.target.value);matches.reset();}} />
+      <GhostButton disabled={matches.isPending} onClick={()=>matches.mutate()}>预览推荐</GhostButton>
+    </div>
+    {matches.isError && <p role="alert">{matches.error.message}</p>}
+    {preview && preview.stage===stage && <div className="mt-2 grid gap-2">
+      {!preview.suggestions.length && <p>这个阶段没有匹配的规则。可以具体描述要看见的效果。</p>}
+      {preview.suggestions.map(r=><article key={r.id} className="grid gap-1 rounded border p-2">
+        <strong>{r.rule}</strong>
+        <span className="text-xs">怎么验：{r.check}</span>
+        <span className="text-xs">依据：{r.reverse_case_id ? `已确认的逆向案件 #${r.reverse_case_id}` : r.source || "已验证经验"} · 命中 {r.matched_terms.join("、")}</span>
+        <div><GhostButton disabled={selected.has(r.id)||(selection[stage]?.length ?? 0)>=4}
+          onClick={()=>setItems(stage,[...(selection[stage] ?? []),r.id],r)}>{selected.has(r.id)?"已选":"加入待选"}</GhostButton></div>
+      </article>)}
+    </div>}
+    {selected.size>0 && <ul className="mt-2 grid gap-1">
+      {[...selected].map(([id,s])=><li key={id} className="flex flex-wrap items-center gap-2">
+        <span>{styleStageNames[s]} · #{id} · {current.phases[s]?.find(rule=>rule.id===id)?.rule ?? preview?.suggestions.find(rule=>rule.id===id)?.rule ?? "待复核或待保存"}</span>
+        <GhostButton onClick={()=>setItems(s,(selection[s]??[]).filter(item=>item!==id))}>移出</GhostButton>
+      </li>)}
+    </ul>}
+    {current.unavailable.length>0 && <p role="status" className="text-xs">不可用：{current.unavailable.map(item=>`#${item.id}`).join("、")}。不进入新执行单，可在上面移出。</p>}
+    {pending && <div className="mt-2 flex gap-2">
+      <PrimaryButton disabled={saved.isPending} onClick={()=>draft&&saved.mutate(draft)}>保存分阶段选择</PrimaryButton>
+      <GhostButton disabled={saved.isPending} onClick={()=>{setDraft(null);saved.reset();}}>放弃待选</GhostButton>
+    </div>}
+    {saved.isError&&<p role="alert">{saved.error.message}</p>}
+    {saved.isSuccess&&<p role="status">分阶段风格已保存</p>}
+  </details>;
 }
 
 export function DesignStackPanel({ projectId }: { projectId: number }) {
@@ -151,6 +216,7 @@ export function DesignStackPanel({ projectId }: { projectId: number }) {
       <label className="mt-2 block text-xs">钉选（每行一条：「单元 &lt;单元 id&gt; = &lt;设计系统 id&gt;」「Token &lt;名称&gt; = &lt;设计系统 id&gt;」或「版本 &lt;单元 id&gt; = &lt;版本号&gt;」指定历史版本）
         <TextArea rows={3} value={pins} onChange={event => { setMsg(""); setPins(event.target.value); }} />
       </label>
+      {data.stage_style && <StageStylePicker key={projectId} projectId={projectId} current={data.stage_style}/> }
       {parsed.error ? <p role="alert" className="text-xs">{parsed.error}</p> : null}
       {dirty && preview.isError ? <p role="alert" className="text-xs">{preview.error.message}</p> : null}
       {resolution ? <div className="mt-2 text-xs">

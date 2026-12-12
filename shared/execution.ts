@@ -1,3 +1,4 @@
+import { stageStyleTrialSchema } from "./stage-style";
 import { z } from "zod";
 import { runPoolSchema, runPoolsSchema } from "./design-pools";
 import { motionContactsSchema, motionHandoff, motionStepKeySchema, timingKeySchema } from "./motion-handoff";
@@ -16,6 +17,7 @@ export const decisionInputSchema = z.object({
   reason: z.string().trim().min(1).max(600),
   lesson_ids: z.array(z.number().int().positive()).max(10).default([]),
   next: z.string().trim().max(600).default(""),
+  style_trial: stageStyleTrialSchema.optional(),
 });
 export const decisionSchema = decisionInputSchema.extend({ at: z.iso.datetime() });
 export const stepPlanSchema = z.object({

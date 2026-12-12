@@ -2,7 +2,7 @@
 // projects / project_versions（只增不改）/ scenes / capabilities / reviews / lessons
 
 import { sql } from "drizzle-orm";
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const ts = () =>
   integer("created_at", { mode: "timestamp_ms" })
@@ -22,6 +22,8 @@ export const projects = sqliteTable("projects", {
   // 项目类型（shared/film-types.ts，"" = 未选）：按类型推荐风格、标准和特效分寸
   filmType: text("film_type").notNull().default(""),
   scriptStyle: text("script_style").notNull().default(""),
+  projectMode: text("project_mode",{enum:["production","reverse"]}).notNull().default("production"),
+  stageStyleJson: text("stage_style_json").notNull().default(""),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
@@ -450,9 +452,11 @@ export const lessons = sqliteTable("lessons", {
     .notNull()
     .default("candidate"),
   failReason: text("fail_reason").notNull().default(""),
+  reverseCaseId: integer("reverse_case_id"),
+  styleStage: text("style_stage", { enum: ["script", "visual", "direction", "production"] }),
   sourceProject: text("source_project").notNull().default(""),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
-});
+}, table => [index("lessons_style_stage_status_idx").on(table.styleStage,table.status)]);

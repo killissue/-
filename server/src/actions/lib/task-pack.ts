@@ -1,3 +1,4 @@
+import { readProjectStageStyle, readStageSelection } from "./stage-style";
 import { readPerformanceHandoff } from "../../../../shared/performance-handoff";
 import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
 import { processingOrder } from "../../../../shared/processing-priority";
@@ -215,7 +216,7 @@ export async function buildPackObject(
   const receipts = await receiptsSummary(ctx, projectId);
   // 经验自动带入：项目目标与场景计划匹配 triggers（候选不带入）。
   const lessonRows = await db.select().from(schema.lessons);
-  const matched = matchLessonsForScenes(sceneRows, lessonRows, p.goal);
+
   const recipeRows = await db
     .select()
     .from(schema.recipes3d)
@@ -250,6 +251,11 @@ export async function buildPackObject(
   const designContracts = await readDesignContracts(ctx, projectId);
   // 设计系统栈（综合体第 4 期）：项目保存过栈才冻结解析结果；没有栈的项目任务包与以前完全一样。
   const stackRecord = await readProjectStack(ctx, projectId);
+  const stageRecord = readStageSelection(p.stageStyleJson);
+  const stageSelection = stageRecord.version ? stageRecord.stages : undefined;
+  const phasedIds = new Set(Object.values(stageSelection ?? {}).flatMap(ids => ids ?? []));
+  const matched = matchLessonsForScenes(sceneRows, lessonRows.filter(row => row.styleStage === null && (!phasedIds.has(row.id) || row.status === "failed")), p.goal);
+  const stageStyle = await readProjectStageStyle(ctx,stageSelection,false,stageRecord.digests ?? {});
   const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, resourceWorkflow ? "" : stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
   const continuity = checkContinuity(sceneRows, p.fps, p.filmType);
   // 创作简报：只在设了项目类型时组装并带入任务包，没设类型的项目任务包与以前一致
@@ -304,6 +310,7 @@ export async function buildPackObject(
         }
       : {}),
     ...(brief ? { brief } : {}),
+    ...(stageSelection && { stage_style:stageStyle.phases, stage_style_unavailable:stageStyle.unavailable }),
     ...(stackResolved
       ? {
           designStack: {
@@ -364,7 +371,7 @@ export async function buildPackObject(
       note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
     },
     scenes: sceneRows.map((s, index) => {
-      const carry = parseCarry(s.carryJson);
+      const {reverse_source, ...carry} = parseCarry(s.carryJson);
       const performance = carry.performance_handoff ? readPerformanceHandoff(s.intent, s.motion, carry.out) : undefined;
       const next = sceneRows[index + 1];
       const transition = next && parseSceneTransitions(s.carryJson).find(item => item.to_scene_id === next.id);
@@ -416,6 +423,7 @@ export async function buildPackObject(
           // 标记载荷：有值才带（普通标记不带这两字段）；生成执行单时带载荷的标记会转成预置批注
           ...(m.prompt ? { prompt: m.prompt } : {}),
           ...(m.skillId ? { skillId: m.skillId } : {}),
+          ...(m.source_mark && {source_mark:m.source_mark}),
         })),
         // 各格式各自的事件表 + 保守合并后的时刻表（自定义标记并入 moments，与原项目 scene.events 覆盖同位）
         eventsByFormat: ev.byFormat,
@@ -438,6 +446,7 @@ export async function buildPackObject(
         },
         // 衔接：只在填写过时出现，没写衔接的旧场景任务包与以前一致
         ...(carryIsEmpty(carry) ? {} : { carry }),
+        ...(reverse_source && {reverse_source}),
         ...(performance ? { performance_handoff: performance, performance_scene_id: s.id } : {}),
         ...(transition && next ? { transition_to_next: { scene_id: next.slug, resource: transition.resource } } : {}),
       };

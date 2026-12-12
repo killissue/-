@@ -1,3 +1,4 @@
+import { ReverseEngineering } from "./projects/ReverseEngineering";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
@@ -73,6 +74,7 @@ export function ProjectDetail({
         {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}
       </div>
 
+      {project.project_mode==="reverse" && <ReverseEngineering projectId={projectId} title={project.name} onOpenPlan={()=>onOpenPlan(projectId)} />}
       {scriptStyle ? (
         <p className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
           <span className="font-semibold">文稿风格 · {scriptStyle.label}</span>
@@ -241,6 +243,7 @@ export function ProjectsModule({
   // 展开/收起状态仍然是本组件自己的，不用提升到 App.tsx；只有按钮本身的渲染位置
   // 通过 headerActions 容器挂到顶栏那一行。
   const [showNew, setShowNew] = useState(false);
+  const [projectMode,setProjectMode]=useState<"production"|"reverse">("production");
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [script, setScript] = useState("");
@@ -283,9 +286,11 @@ export function ProjectsModule({
 
   const create = useMutation({
     mutationFn: (_openDesign: boolean) =>
-      api.createProject({ name: name.trim(), goal, script, script_style: scriptStyleId }),
+      api.createProject({ name: name.trim(), goal, script:projectMode==="reverse"?"":script,
+        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId}) }),
     onSuccess: (r, openDesign) => {
       setShowNew(false);
+      setProjectMode("production");
       setName("");
       setGoal("");
       setScript("");
@@ -351,6 +356,11 @@ export function ProjectsModule({
             }
           }}
         >
+          <fieldset className="mb-3 flex flex-wrap gap-3">
+            <legend className="mb-1 text-sm font-semibold">项目入口</legend>
+            <label className="flex items-center gap-2"><input name="project_mode" type="radio" checked={projectMode==="production"} onChange={()=>setProjectMode("production")} disabled={draftPending||create.isPending}/>常规制作</label>
+            <label className="flex items-center gap-2"><input name="project_mode" type="radio" checked={projectMode==="reverse"} onChange={()=>setProjectMode("reverse")} disabled={draftPending||create.isPending}/>视频逆向工程</label>
+          </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="项目名称（必填）">
               <TextInput
@@ -374,6 +384,7 @@ export function ProjectsModule({
               />
             </Field>
           </div>
+          {projectMode==="production" ? <>
           <fieldset className="mt-3">
             <legend className="mb-1 text-sm" style={{ color: "var(--dim)" }}>文稿风格（可选）</legend>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -434,14 +445,15 @@ export function ProjectsModule({
           </div>
           {draftPending ? <p role="status" className="text-sm">正在写初稿…</p> : null}
           {draftNotice ? <p role={draftNotice.error ? "alert" : "status"} className="text-sm">{draftNotice.text}</p> : null}
+          </> : <p className="mt-3 text-sm">创建后直接进入参考视频导入，不用先写剧本。</p>}
           <div className="mt-3">
             <div className="flex flex-wrap gap-2">
               <button type="submit" className="app-button is-primary" disabled={create.isPending || draftPending}>
-                {create.isPending ? "正在创建…" : "创建项目"}
+                {create.isPending ? "正在创建…" : projectMode==="reverse" ? "创建并进入逆向工程" : "创建项目"}
               </button>
-              <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending || draftPending}>
+              {projectMode==="production" && <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending || draftPending}>
                 创建并打开设计画布
-              </button>
+              </button>}
             </div>
             {create.isError ? <p role="alert" className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
               创建失败：{create.error.message}
