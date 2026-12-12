@@ -17,7 +17,7 @@ export function ContinuityPanel({ projectId }: { projectId: number }) {
       </summary>
       {data.issues.length ? <ul className="mt-2 text-xs">{data.issues.map(issue => <li key={issue}>· {issue}</li>)}</ul> : null}
       {data.tells.length ? <div className="mt-2 text-xs">
-        <p className="font-bold">AI 痕迹（有理由可以保留，但要在执行单里写明）</p>
+        <p className="font-bold">值得对照的分镜（仅提示，按表达意图决定）</p>
         <ul>{data.tells.map(tell => <li key={tell.unit_id}>· {tell.title}：{tell.evidence}{tell.scenes.length ? `（${tell.scenes.join("、")}）` : ""}</li>)}</ul>
       </div> : null}
       {data.boundaries.length ? <ul className="mt-2 text-xs" style={{ color: "var(--dim)" }}>

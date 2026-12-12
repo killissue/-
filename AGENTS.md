@@ -22,10 +22,10 @@
 - 用户定创作方向，AI 在建单前自补一句可试看的观众目标，并落实到相关场景的「意图」。不新增必填项，不覆盖用户明确要求。见[观众目标](docs/context-handoff.md#观众目标由-ai-补充)。
 
 - 有 `performance_handoff` 时，用 `context --scene` 读冻结表演意图，先做关键短样；返工只定位改动的镜头，出场关系变化再核对下一镜。见[角色表演交接](docs/context-handoff.md#角色表演交接按场景启用)。
-- 有 `brief` 先读：`structure` 可按项目调整，`avoid` 默认不用，`checklist` 交付前逐项核对，其中底线不能省略。
+- 先读 `visual_direction` 和各场保留、排除项。先尊重明确要求和绑定，按需选同一片段试样，每次只改一项。比较信息、审美、情绪、空间和叙事，允许保留原样。有 `brief` 时按项目调整结构，区分片型提示和明确排除项，交付前核对底线。
 - 有 `designStack` 以它为准，只用 `selected_units` 冻结的版本；互斥停用不要擅自改回；正被复核的单元先看案件。接手旧执行单可用 `checkRunDesignStack`。
 - 命中 `styles/*` 时按风格做画面和声音：`essence` 不能改，`character` 的改动先问用户；故事和顺序以项目为准。
-- 有项目类型时参考 `recommendForProject`；特效分寸为「克制」就不用光晕、粒子、三维填画面。看一眼 `checkProjectContinuity` 的衔接、节奏和 AI 痕迹提示，不改要在执行单里说明。
+- 有项目类型时参考 `recommendForProject`；特效分寸只是片型参考。用 `checkProjectContinuity` 检查衔接与明确节奏要求，有用途的光效、材质和重复可以保留。
 
 ## 改动的规矩
 
@@ -39,7 +39,7 @@
 
 ## 判断标准与审查
 
-- 底线不能推翻，「不编造事实和数字」也是底线。惯性标准（AI 痕迹）默认要避免，确有理由保留时用 `recordStandardOverride` 写明理由。
+- 底线不能推翻，「不编造事实和数字」也是底线。惯性标准只在命中相关证据时复核，确定保留时用 `recordStandardOverride` 写明理由。
 - 双池用 `activateRunPool`、`recordRunPoolResult`；无批次只报预测风险，有批次按产物和定位记录。
 - 失败、同类问题再次出现、用户标优秀或要求归因时 `openReviewCase` 立案；执行层没排除前不能判单元缺陷；`resolveReviewCase` 只在用户决定后调用。规则见 [审查池归因机制](docs/审查池系统归因与能力进化机制.md)。
 

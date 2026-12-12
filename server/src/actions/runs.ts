@@ -1,3 +1,5 @@
+import { frozenTells } from "./lib/continuity";
+import { compareDirections, directionSchema, splitIntent } from "./lib/visual-intent";
 import { fixedRegionSchema } from "../../../shared/style-observation";
 import { regionCheck } from "./lib/fixed-region";
 import { attemptState } from "../../../shared/run-mode";
@@ -110,6 +112,32 @@ export const runActions = {
           const pack: TaskPackObject = { ...basePack, checks, check_scope: "run", index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
+          // Only read a bounded projection of completed plans at creation.
+          // Never let activity on other projects change a frozen handoff.
+          const direction = directionSchema.safeParse(pack.visual_direction).data;
+          const goal = String(asRecord(pack.project)?.goal ?? "");
+          const styles = asRecord(pack.brief)?.styles;
+          const pinned = Array.isArray(styles) && styles.some(item=>asRecord(item)?.source === "stack");
+          if (direction && direction.axes.length >= 3 && pack.scenes.length && args.voice_version_id === undefined &&
+              !pinned && !pack.stage_style && !pack.resource_workflow && !/同系列|沿用|延续|统一风格|固定栏目/.test(goal)) {
+            const runs = schema.runs;
+            const recent = await db.select({project_id:runs.projectId,
+              raw:sql<string | null>`case when json_valid(${runs.taskPackJson}) then json_extract(${runs.taskPackJson}, '$.visual_direction') end`,
+            }).from(runs).where(and(eq(runs.status,"done"),sql`${runs.projectId} <> ${args.project_id}`,
+              sql`${runs.outputsJson} <> '[]'`,sql`not (${isSketchRun})`))
+              .orderBy(desc(runs.finishedAt),desc(runs.id)).limit(12);
+            const known = recent.flatMap(row => {
+              if (!row.raw?.startsWith("{")) return [];
+              let raw: unknown;
+              try { raw = JSON.parse(row.raw); } catch { return []; }
+              const parsed = directionSchema.safeParse(raw).data;
+              return parsed ? [{project_id:row.project_id,direction:parsed}] : [];
+            });
+            const shots = pack.scenes.map(s=>({keep:String(asRecord(asRecord(s)?.constraints)?.keep ?? "")}));
+            direction.repeated = compareDirections(direction,goal,shots,known);
+            pack.visual_direction = direction;
+            if (pack.brief) pack.brief = {...asRecord(pack.brief), direction};
+          }
           if (args.fixed_region) pack.fixed_region = args.fixed_region;
           if (args.self_check_profile) {
             if (runIntentDefault !== "pretrain" || args.voice_version_id !== undefined || !basePack.scenes.length)
@@ -483,12 +511,13 @@ export const runActions = {
         });
         if (scene_id && !scenes.length) throw new Error("冻结计划中没有该场景");
         const context = [step.title, ...scenes.flatMap(scene =>
-          [scene.title, scene.why, scene.style, scene.camera, scene.motion, scene.sound].filter((value): value is string => typeof value === "string"))];
+          [scene.title, scene.why, scene.style, scene.camera, scene.motion, scene.sound].filter((value): value is string => typeof value === "string"))].map(text => splitIntent(text).positive);
         const batch = batch_id ? parseRunBatches(run.batchesJson).find(item => item.id === batch_id) : undefined;
         if (batch_id && !batch?.outputs.length) throw new Error("审查批次不存在或没有已登记的产物");
         const now = new Date();
         const activation = activateDesignPool({ pool, task, scene_id, at: now.toISOString(), prompt_budget_chars,
-          ...(batch ? { batch: { id: batch.id, outputs: batch.outputs } } : {}) }, context);
+          ...(batch ? { batch: { id: batch.id, outputs: batch.outputs } } : {}) }, context, undefined,
+            pack?.visual_direction ? new Set(frozenTells(pack, scene_id).map(t => t.unit_id.replace("standards/review.", ""))) : undefined);
         putStepPool(step, { activation });
         await ctx.db<typeof schema>().update(schema.runs).set({
           stepsJson: JSON.stringify(runStepsSchema.parse(steps)), updatedAt: now,

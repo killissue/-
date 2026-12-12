@@ -37,6 +37,8 @@
     "setProjectFilmType",
     "listDesignUnits",
     "getCreativeBrief",
+    "checkProjectContinuity",
+    "recommendForProject",
     "intakeUnit",
     "proposeCapability",
     "updateUnit",

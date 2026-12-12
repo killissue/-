@@ -39,7 +39,7 @@ test("reflex and explainable standards can be overruled with a reason, hard cons
     reflex_checks: { unit_id: string; overridden: boolean }[]; finish_checks: { unit_id: string }[]; overrides: { unit_id: string; reason: string }[];
     baseline_checks: { unit_id: string }[];
   };
-  expect(plan.reflex_checks.map(item => item.unit_id)).toHaveLength(6);
+  expect(plan.reflex_checks.map(item => item.unit_id)).toEqual(["standards/review.tell-end-card"]);
   expect(plan.reflex_checks.find(item => item.unit_id === "standards/review.tell-end-card")?.overridden).toBe(true);
   expect(plan.reflex_checks.filter(item => item.overridden)).toHaveLength(1);
   expect(plan.finish_checks.map(item => item.unit_id)).toEqual(["standards/review.finish-detail"]);

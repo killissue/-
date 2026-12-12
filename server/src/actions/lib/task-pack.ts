@@ -1,3 +1,4 @@
+import { directionFor, splitIntent } from "./visual-intent";
 import { masterPolicy } from "../../../../shared/master-review.mjs";
 import { readProjectStageStyle, readStageSelection } from "./stage-style";
 import { readPerformanceHandoff } from "../../../../shared/performance-handoff";
@@ -93,7 +94,7 @@ export type MatchedFailedLesson = {
 };
 
 /**
- * 匹配项目目标、场景意图、视听设计、保留与避免约束、图层内容及声音 cue 标识。
+ * 匹配项目目标、场景意图、视听设计、保留项的正向分句、图层内容及声音 cue 标识。
  * 逐条经验查其 triggers 是否作为子串命中（英文不区分大小写）：
  * 已验证命中 → lessons；失败命中 → knownFailures（反模式警告）；候选不带入。
  */
@@ -115,7 +116,6 @@ export function matchLessonsForScenes(
         s.material,
         s.sound,
         s.keep,
-        s.avoid,
         ...layers.map((l) => l.content),
         ...cues.flatMap((c) => [c.id, c.file]),
       ];
@@ -123,6 +123,8 @@ export function matchLessonsForScenes(
   ]
     .join("\n")
     .toLowerCase();
+  const { positive } = splitIntent(corpus);
+  const denied = splitIntent(projectGoal).negative;
   const lessons: MatchedVerifiedLesson[] = [];
   const knownFailures: MatchedFailedLesson[] = [];
   const sorted = [...lessonRows].sort((a, b) => a.id - b.id);
@@ -131,7 +133,7 @@ export function matchLessonsForScenes(
     const triggers = normalizeTriggers(parseStringArray(l.triggersJson));
     if (triggers.length === 0) continue;
     const matchedBy = triggers.filter((t) =>
-      corpus.includes(t.toLowerCase()),
+      positive.includes(t.toLowerCase()) && !denied.includes(t.toLowerCase()),
     );
     if (matchedBy.length === 0) continue;
     if (l.status === "verified") {
@@ -260,11 +262,11 @@ export async function buildPackObject(
   const matched = matchLessonsForScenes(sceneRows, lessonRows.filter(row => row.styleStage === null && (!phasedIds.has(row.id) || row.status === "failed")), p.goal);
   const stageStyle = await readProjectStageStyle(ctx,stageSelection,false,stageRecord.digests ?? {});
   const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, resourceWorkflow ? "" : stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
-  const continuity = checkContinuity(sceneRows, p.fps, p.filmType);
+  const continuity = checkContinuity(sceneRows, p.fps, p.filmType, p.goal);
   // 创作简报：只在设了项目类型时组装并带入任务包，没设类型的项目任务包与以前一致
   const brief = p.filmType
     ? buildCreativeBrief({
-        filmType: p.filmType, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
+        goal:p.goal, filmType: p.filmType, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
         stackStyles: (stackResolved?.selected_units ?? []).filter((item) => item.kind === "style").map((item) => ({ id: item.id, system_id: item.system_id })),
       })
     : null;
@@ -313,6 +315,7 @@ export async function buildPackObject(
           },
         }
       : {}),
+    visual_direction: brief?.direction ?? directionFor(p.goal, sceneRows),
     ...(brief ? { brief } : {}),
     ...(stageSelection && { stage_style:stageStyle.phases, stage_style_unavailable:stageStyle.unavailable }),
     ...(stackResolved
@@ -478,7 +481,7 @@ export async function buildPackObject(
     lessons: matched.lessons,
     knownFailures: matched.knownFailures,
     lessons_note:
-      "组包时用项目目标、场景意图、视听设计、约束、图层内容及声音 cue 标识匹配经验触发词。已验证经验进入 lessons，失败做法进入 knownFailures，候选可主动检索。matchedBy 列出命中的触发词。",
+      "组包时用项目目标、场景意图、视听设计的正向描述、保留项、图层内容及声音 cue 标识匹配经验触发词。已验证经验进入 lessons，失败做法进入 knownFailures，候选可主动检索。matchedBy 列出命中的触发词。",
   };
   return pack;
 }

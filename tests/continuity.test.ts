@@ -28,7 +28,7 @@ afterAll(() => {
   app.reader.raw.close(); app.raw.close();
 });
 
-test("a slideshow-like plan is flagged: no carry at boundaries, flat cadence, no rests", async () => {
+test("missing handoffs warn independently of uniform duration or continuous motion", async () => {
   expect((await check()).verdict).toBe("empty");
   const ids: number[] = [];
   for (const slug of ["prompt", "window", "phone"]) ids.push(((await scene(slug, 60)).data as { id: number }).id);
@@ -36,9 +36,9 @@ test("a slideshow-like plan is flagged: no carry at boundaries, flat cadence, no
   expect(report.verdict).toBe("warn");
   expect(report.boundaries.map(item => [item.from, item.to, item.carried])).toEqual([["prompt", "window", false], ["window", "phone", false]]);
   expect(report.carry_rate).toBe(0);
-  expect(report.cadence).toMatchObject({ ratio: 1, ok: false });
-  expect(report.rests).toMatchObject({ ok: false, min_frames: 15 });
-  expect(report.issues).toHaveLength(4);
+  expect(report.cadence).toMatchObject({ ratio: 1, ok: true });
+  expect(report.rests).toMatchObject({ ok: true, min_frames: 0 });
+  expect(report.issues).toHaveLength(2);
   const before = await pack();
   expect(before.scenes.every((item: Record<string, unknown>) => !("carry" in item))).toBe(true);
   expect(before.index.continuity.verdict).toBe("warn");

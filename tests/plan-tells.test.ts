@@ -30,15 +30,16 @@ test("a templated plan shows every computable AI tell, with evidence and the sce
   expect(tells[4]!.scenes).toEqual(["hook", "feature"]);
 });
 
-test("varied entrances, negated words and a single glow are not flagged, but a restrained film type is stricter", () => {
+test("varied entrances, negated words and a single glow are not flagged, including in restrained types", () => {
   const varied = [
     scene("hook", { camera: "静止", style: "不用光晕，平涂" }, [layer("title", "text", "rise", 8), layer("bg", "shape", "cut")]),
     scene("feature", { camera: "横移", style: "粒子在背景" }, [layer("caption", "text", "typewriter", 30), layer("ui", "image", "grow", 20)]),
     scene("end", { camera: "静止", intent: "引导下载" }, [layer("cta", "text", "pop", 6), layer("shot", "image", "fade", 12)]),
   ];
   expect(detectPlanTells(varied)).toEqual([]);
+  expect(detectPlanTells(varied, "brand")).toEqual([]);
+  varied[1]!.style = "背景用粒子填满空白";
   expect(ids(detectPlanTells(varied, "brand"))).toEqual(["tell-glow-fill"]);
-  expect(detectPlanTells(varied, "brand")[0]!.evidence).toContain("品牌片的特效分寸是克制");
 });
 
 test("tells reach the continuity check and the task pack index", async () => {

@@ -992,6 +992,10 @@ try {
     await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("项目类型").first().waitFor();
     await page.getByText(/推荐结构：/).first().waitFor();
+    const trials = page.getByText("风格试样 · 同一段内容，比较三种处理", {exact:true}).first();
+    await trials.click();
+    await page.getByText(/保留指定风格和绑定，用同一段内容作基准/).first().waitFor();
+    await trials.click();
     await page.getByText(/设计系统（可叠加）/).first().waitFor();
     await page.getByRole("combobox", { name: "加入设计系统" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "清空设计系统选择" }).count(), 0);
