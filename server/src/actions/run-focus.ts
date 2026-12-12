@@ -1,3 +1,4 @@
+import { directionFor, directionSchema } from "./lib/visual-intent";
 import { masterReview } from "../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
 import { reverseSourceSchema, sourceMarkSchema } from "../../../shared/reverse-engineering";
@@ -37,6 +38,7 @@ export const runFocusActions = {
       run_id: id, project_id: id, status: z.string(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       type_style: briefStyleCardSchema.optional(),
+      visual_direction: directionSchema.optional(),
       style_summary: styleSummarySchema.optional(),
       master_review: masterReviewSchema.optional(),
       stage_style: z.object({ stage: styleStageSchema, rules:z.array(stageStyleRuleSchema) }).optional(),
@@ -147,10 +149,19 @@ export const runFocusActions = {
         ...(note && run.status !== "done" && run.status !== "failed" && (note.status === "open" || note.handled_req_version < note.req_version)
           ? [{ action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: [note.id] } }] : []),
       ];
+      const visual = directionSchema.safeParse(pack?.visual_direction).data;
+      const constraintsForShot = asRecord(selected?.plan.constraints);
+      const localDirection = selected && visual ? directionFor(String(project?.goal ?? ""), [{
+        style:String(selected.plan.style ?? ""), material:String(selected.plan.material ?? ""),
+        motion:String(selected.plan.motion ?? ""), camera:String(selected.plan.camera ?? ""),
+        intent:String(selected.plan.why ?? ""), keep:String(constraintsForShot?.keep ?? ""),
+        avoid:String(constraintsForShot?.avoid ?? ""),
+      }]) : undefined;
       const reverseSource = reverseSourceSchema.safeParse(selected?.plan.reverse_source).data;
       const referenceMarks = z.array(z.object({name:z.string(),source_mark:sourceMarkSchema.optional()}))
         .safeParse(selected?.plan.marks).data?.flatMap(mark=>mark.source_mark ? [{name:mark.name,source_mark:mark.source_mark}] : []) ?? [];
       return { ...(reverseSource && {reference_clip:{source:reverseSource,marks:referenceMarks}}), run_id: run.id, project_id: run.projectId, status: run.status,
+        ...(localDirection && {visual_direction:localDirection}),
         ...(selected && typeStyle && {type_style:typeStyle}),
         ...stageSummary(pack),
         ...masterReview(pack, note ? batch : batches.at(-1), selected?.plan, run.status),

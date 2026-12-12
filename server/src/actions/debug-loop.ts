@@ -1,3 +1,4 @@
+import { frozenTells } from "./lib/continuity";
 import { masterReview, hasMasterReview } from "../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
 // 双模式第二、三阶段（docs/reviews/双模式创作执行机制_V0.2_原稿.md §4、§5、§10）：
@@ -10,6 +11,7 @@ import { audited, BusinessError } from "./lib/audit";
 import { compareSnapshot, readChangeSnapshot, restoreSnapshot } from "./lib/change-snapshot";
 import { findDesignUnit, loadDesignUnits } from "./lib/design-unit-lookup";
 import { stableStringify } from "./lib/hash";
+import { directionSchema } from "./lib/visual-intent";
 import { asRecord } from "./lib/parse";
 import { getRunRow, parseRunBatches, runPurpose } from "./lib/run";
 import { buildPackObject } from "./lib/task-pack";
@@ -101,6 +103,7 @@ export const debugLoopActions = {
     response: z.object({
       mode: runModeSchema, policy: runPolicySchema,
       master_review: masterReviewSchema.optional(),
+      visual_direction: directionSchema.optional(),
       units: z.object({
         usable: z.array(z.object({ id: z.string(), system_id: z.string(), version: z.string(), status: z.string(), production_ready: z.boolean(), note: z.string() })),
         blocked: z.array(z.object({ id: z.string(), system_id: z.string(), version: z.string(), status: z.string(), reason: z.string() })),
@@ -159,8 +162,18 @@ export const debugLoopActions = {
         .flatMap(unit => { const body = standardBodySchema.safeParse(unit.body); return body.success ? [{ unit, body: body.data }] : []; })
         .sort((a, b) => a.unit.id.localeCompare(b.unit.id));
       const overriddenIds = new Set(record.overrides.map(item => item.unit_id));
-      const reflex = standardsInStack.filter(item => item.body.class === "reflex")
-        .map(item => ({ unit_id: item.unit.id, title: item.unit.name, question: item.body.question, overridden: overriddenIds.has(item.unit.id) }));
+      // Legacy runs keep the original full checklist. New runs only surface
+      // findings from their own frozen plan, plus explicit override records.
+      const direction = directionSchema.safeParse(pack?.visual_direction).data;
+      const findings = new Map(frozenTells(pack).map(t => [t.unit_id, t]));
+      const reflex = standardsInStack.flatMap(({unit, body}) => {
+        if (body.class !== "reflex") return [];
+        const finding = findings.get(unit.id);
+        const overridden = overriddenIds.has(unit.id);
+        if (direction && !finding && !overridden) return [];
+        return [{ unit_id: unit.id, title: direction && finding ? finding.title : unit.name,
+          question: direction && finding ? finding.evidence : body.question, overridden }];
+      });
       const finish = standardsInStack.filter(item => item.body.class === "finish").map(item => ({ unit_id: item.unit.id, title: item.unit.name, question: item.body.question }));
       const baseline = units.flatMap(unit => {
         if (unit.kind !== "standard" || unit.status === "deprecated" || !systems.has(unit.system_id)) return [];
@@ -210,6 +223,7 @@ export const debugLoopActions = {
       return {
         ...masterReview(pack, parseRunBatches(run.batchesJson).at(-1), undefined, run.status, escalated.length > 0),
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
+        ...(direction && pack?.voice_version_id === undefined && { visual_direction: direction }),
         reflex_checks: reflex, finish_checks: finish, overrides: record.overrides,
         run_checks: list(pack?.["checks"]).length, changed_scenes: changedScenes, steps, notes,
         ...(pack?.["self_check"] ? {self_check:await describeSelfChecks(ctx,args.run_id,run.taskPackJson)} : {}),

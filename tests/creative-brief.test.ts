@@ -48,8 +48,8 @@ test("the creative brief combines type, structure, styles, things to avoid and a
   expect(data.styles.find(item => item.id === "styles/paper-layers")).toMatchObject({ source: "recommended" });
   const avoid = data.avoid.map(item => item.item);
   expect(avoid).toContain("文字和旁白重复同一句话");
-  expect(avoid).toContain("用光晕、粒子、三维来填画面");
-  expect(avoid).toContain("千篇一律的淡入淡出");
+  expect(avoid).not.toContain("用光晕、粒子、三维来填画面");
+  expect(avoid).not.toContain("千篇一律的淡入淡出");
   const checklist = data.checklist.map(item => [item.source, item.item]);
   expect(checklist).toContainEqual(["底线（不能省略）", "不编造事实和数字"]);
   expect(checklist.some(([source]) => source === "连贯与节奏")).toBe(true);

@@ -35,12 +35,20 @@ function ExecutionPlan({ run }: { run: Run }) {
           {plan.master_review.failed.length>0 && <p>未通过　{plan.master_review.failed.join("、")}</p>}
           {plan.master_review.pending.length>0 && <p>待核对　{plan.master_review.pending.join("、")}</p>}
         </div>}
+        {plan.visual_direction && <details className="my-1">
+          <summary className="cursor-pointer font-medium">本次风格试样 · 已随任务冻结</summary>
+          <p>{plan.visual_direction.axes.map(a=>a.axis+" · "+a.values.join("、")).join("　")}</p>
+          {plan.visual_direction.exclude.length>0 && <p>各场排除项　{plan.visual_direction.exclude.join("、")}</p>}
+          <ol className="ml-4 list-decimal">{plan.visual_direction.trials.map(trial=><li key={trial}>{trial}</li>)}</ol>
+          <p>逐项比较信息、审美、情绪、空间和叙事效果，允许保留原样。</p>
+        </details>}
+        {plan.visual_direction?.repeated.map(match=><p key={match.project_id}>与已完成项目 #{match.project_id} 的规划相似（{match.axes.join("、")}）。如无意沿用，可选一项做对照。</p>)}
         {plan.notes.map(note => <p key={note}>· {note}</p>)}
         {plan.units.usable.length ? <p>可用：{plan.units.usable.map(unit => `${unit.id}@${unit.version}（${unit.note}）`).join("、")}</p> : null}
         {plan.units.blocked.length ? <p>拦下：{plan.units.blocked.map(unit => `${unit.id}@${unit.version}（${unit.reason}）`).join("、")}</p> : null}
         {plan.review_pending.length ? <p>待复核：{plan.review_pending.map(item => `${item.unit_id}（案件 ${item.case_ids.map(id => `#${id}`).join("、")}）`).join("、")}</p> : null}
         <p>不可省略的底线检查：{plan.baseline_checks.map(check => check.title).join("、") || "无"}；任务包检查 {plan.run_checks} 条</p>
-        {plan.reflex_checks.length ? <p>惯性标准（AI 痕迹，有理由可推翻）：{plan.reflex_checks.map(check => check.overridden ? `${check.title}（已推翻）` : check.title).join("、")}</p> : null}
+        {plan.reflex_checks.length ? <p>风格复核（可保留并记录理由）　{plan.reflex_checks.map(check => check.overridden ? `${check.title}（已推翻）` : check.title).join("、")}</p> : null}
         {plan.finish_checks.length ? <p>收尾检查（只提示）：{plan.finish_checks.map(check => check.title).join("、")}</p> : null}
         {plan.overrides.length ? <ul>{plan.overrides.map(item => <li key={item.at + item.unit_id}>推翻 {item.unit_id}{item.step_key ? `（${item.step_key}）` : ""} · {item.by === "user" ? "用户" : "AI"}：{item.reason}</li>)}</ul> : null}
         {plan.changed_scenes.length ? <p>与当前规划相比：{plan.changed_scenes.map(scene => `${scene.id}（${({ added: "新增", changed: "改动", removed: "删除" } as const)[scene.kind]}）`).join("、")}</p> : null}

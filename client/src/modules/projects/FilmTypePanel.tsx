@@ -20,6 +20,7 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
   const type = types.data?.types.find(item => item.id === current);
   const [seconds, setSeconds] = useState("");
   const brief = useQuery({ queryKey: ["creative-brief", projectId, current], queryFn: () => api.getCreativeBrief({ project_id: projectId }), enabled: Boolean(current) });
+  const direction = brief.data?.brief?.direction;
   const styleCard = brief.data?.brief?.type_style;
   const scaffold = useMutation({
     mutationFn: (append: boolean) => api.scaffoldScenesFromStructure({ project_id: projectId, append, ...(Number(seconds) > 0 ? { total_seconds: Number(seconds) } : {}) }),
@@ -28,7 +29,7 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
   });
   return (
     <div>
-      <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>项目类型<span className="ml-2 text-xs">按类型推荐风格、判断标准和特效分寸，只是推荐</span></span>
+      <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>项目类型<span className="ml-2 text-xs">参考项目目标和分镜，片型仅提供默认建议</span></span>
       <Select aria-label="项目类型" value={current} disabled={save.isPending} onChange={event => save.mutate(event.target.value)}>
         <option value="">未选择</option>
         {(types.data?.types ?? []).map(type => <option key={type.id} value={type.id}>{type.label} · {type.description}</option>)}
@@ -37,6 +38,12 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
       {data?.type ? <div className="mt-2 grid gap-1 text-xs">
         <p><Badge tone="accent">{EFFECTS_LABEL[data.type.effects] ?? data.type.effects}</Badge> <span style={{ color: "var(--dim)" }}>{data.duration.note}</span></p>
         {data.type.guidance.length ? <ul>{data.type.guidance.map(item => <li key={item}>· {item}</li>)}</ul> : null}
+        {direction && <details className="my-1 rounded border-l-2 px-3 py-2" style={{borderColor:"var(--border)"}}>
+          <summary className="cursor-pointer font-bold">风格试样 · 同一段内容，比较三种处理</summary>
+          <p className="my-1" style={{color:"var(--dim)"}}>在项目目标或分镜中写明偏好。各场可以不同，试样不改动原有绑定。</p>
+          {direction.exclude.length>0 && <p>排除项（按各场要求核对）　{direction.exclude.join("、")}</p>}
+          <ol className="grid gap-1">{direction.trials.map((trial,i)=><li key={trial}><b>{["原样","细节","变化"][i]}</b>　{trial}</li>)}</ol>
+        </details>}
         {styleCard ? <details>
           <summary className="cursor-pointer">类型风格卡 · {styleCard.status === "reference-only" ? "仅供对照，优先使用项目选定的风格" : "默认建议"}</summary>
           <div className="mt-1 grid gap-1">
@@ -57,7 +64,7 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
         {type?.avoid.length ? <p>这一类要避免：{type.avoid.join("；")}</p> : null}
         {data.standards.length ? <p>优先核对的判断标准：{data.standards.map(item => item.name).join("、")}</p> : null}
         {data.styles.length ? <p>推荐的影片风格：{data.styles.map(item => `${item.name}（${item.system_id}${item.reason === "explicit" ? "，声明适合" : `，命中 ${item.matched_by.join("、")}`}）`).join("；")}</p>
-          : <p style={{ color: "var(--dim)" }}>资料库里还没有标明适合这个类型的影片风格。</p>}
+          : <p style={{ color: "var(--dim)" }}>暂无匹配的影片风格单元，可按分镜要求试样。</p>}
         {data.units.length ? <details>
           <summary className="cursor-pointer">相关的技能、模板和其他单元（{data.units.length}）</summary>
           <ul style={{ color: "var(--dim)" }}>{data.units.map(item => <li key={item.system_id + item.id}>{item.name}（{item.id}，{item.system_id}）· {item.reason === "explicit" ? "声明适合" : item.matched_by.join("、")}</li>)}</ul>
@@ -67,8 +74,8 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
           <div className="mt-1 grid gap-1">
             <p>结构：{brief.data.brief.structure.beats.map(beat => `${beat.title}${beat.target_seconds !== null ? ` ${beat.target_seconds}s` : ""}`).join(" → ")}</p>
             <p style={{ color: "var(--dim)" }}>现有场景：{brief.data.brief.structure.current_scenes.map(scene => `${scene.title}${scene.seconds !== null ? ` ${scene.seconds}s` : ""}`).join(" → ") || "还没有"}</p>
-            {brief.data.brief.styles.length ? <p>风格：{brief.data.brief.styles.map(item => `${item.name}（${item.source === "stack" ? "设计系统栈" : "按类型推荐"}）`).join("、")}</p> : null}
-            <p>要避免：{brief.data.brief.avoid.map(item => item.item).join("；")}</p>
+            {brief.data.brief.styles.length ? <p>风格：{brief.data.brief.styles.map(item => `${item.name}（${item.source === "stack" ? "设计系统栈" : "按项目推荐"}）`).join("、")}</p> : null}
+            {brief.data.brief.avoid.length>0 && <p>需要留意　{brief.data.brief.avoid.map(item => item.item).join("；")}</p>}
             <p>交付前清单：</p>
             <ul>{brief.data.brief.checklist.map(item => <li key={item.source + item.item}>☐ {item.item} <span style={{ color: "var(--dim)" }}>· {item.source}</span></li>)}</ul>
           </div>

@@ -1,4 +1,5 @@
 // 项目类型与按类型推荐（借鉴 Leonxlnx/taste-skill：先判断是哪一类片子，再决定风格、标准和特效分寸）。
+import { directionFor } from "./lib/visual-intent";
 import { asc, desc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { FILM_TYPES, filmTypeLabels, filmTypeSchema, findFilmType } from "../../../shared/film-types";
@@ -43,7 +44,7 @@ export const filmTypeActions = {
   }),
 
   recommendForProject: defineAction({
-    description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；按类型挑出的影片风格和其他单元（先列声明适合该类型的，再列关键词命中的，各最多 20 个），以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。项目没设类型时 film_type 为空，只返回类型清单提示。只读。",
+    description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；先核对片型适用范围，再按项目和分镜的正向风格线索排序，排除冲突材质；风格和其他单元各最多 20 个，以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。项目没设类型时 film_type 为空，只返回类型清单提示。只读。",
     request: z.object({ project_id: positive }),
     response: z.object({
       film_type: z.string(),
@@ -59,23 +60,26 @@ export const filmTypeActions = {
       const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
       if (!project) throw new BusinessError(`项目 #${args.project_id} 不存在`);
       const type = findFilmType(project.filmType);
-      const scenes = await db.select({ dur: schema.scenes.durFrames }).from(schema.scenes).where(eq(schema.scenes.projectId, args.project_id)).orderBy(asc(schema.scenes.sortOrder));
-      const frames = scenes.reduce((sum, scene) => sum + Math.max(0, scene.dur), 0);
+      const scenes = await db.select().from(schema.scenes).where(eq(schema.scenes.projectId, args.project_id))
+        .orderBy(asc(schema.scenes.sortOrder), asc(schema.scenes.id));
+      const frames = scenes.reduce((sum, scene) => sum + Math.max(0, scene.durFrames), 0);
       const total = frames > 0 && project.fps > 0 ? Math.round((frames / project.fps) * 10) / 10 : null;
       if (!type) {
         return { film_type: "", type: null, standards: [], styles: [], units: [], not_for: [],
           duration: { total_seconds: total, note: "还没设项目类型：先选类型，再看推荐" } };
       }
       const { units } = await loadDesignUnits(ctx);
-      const { picked, notFor } = classify(units, type);
+      const direction = directionFor(project.goal,scenes);
+      const { picked, notFor } = classify(units, type, direction);
+      const review = new Set(checkContinuity(scenes, project.fps, type.id, project.goal).tells.map(t=>t.unit_id));
       const standards = type.standards.flatMap(id => {
         const unit = units.find(item => item.id === id && item.status !== "deprecated");
-        return unit ? [{ id: unit.id, name: unit.name, class: String(unit.body["class"] ?? "") }] : [];
+        return unit && (unit.body["class"]!=="reflex" || review.has(id)) ? [{ id: unit.id, name: unit.name, class: String(unit.body["class"] ?? "") }] : [];
       });
       const note = durationNote(type, total);
       return {
         film_type: type.id,
-        type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: type.guidance },
+        type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: [...direction.axes.map(a=>a.axis+" · "+a.values.join("、")), ...type.guidance] },
         standards,
         styles: picked.filter(item => item.kind === "style").slice(0, LIMIT),
         units: picked.filter(item => item.kind !== "style" && item.kind !== "standard").slice(0, LIMIT),
@@ -120,7 +124,7 @@ export const filmTypeActions = {
   }),
 
   getCreativeBrief: defineAction({
-    description: "读取项目的创作简报：项目类型和说明、特效分寸、常见时长与现有总时长对照、制作要点、推荐的段落结构（每段建议秒数）与现有场景、影片风格（优先取设计系统栈命中的风格，没有时按类型推荐）、要避免的做法（类型常见问题、特效分寸、惯性标准）、交付前清单（底线标准、类型建议核对的标准、连贯与节奏提示、规划里的 AI 痕迹、收尾检查）。没设项目类型时 brief 为 null。设了类型的项目，任务包里也带同样的 brief。只读。",
+    description: "读取项目的创作简报：项目类型和说明、特效分寸、常见时长与现有总时长对照、制作要点、推荐的段落结构（每段建议秒数）与现有场景、影片风格（优先取设计系统栈，按项目意图推荐）、多维风格线索和可选对照试样、片型常见问题和明确排除项、交付前清单（底线标准、类型建议核对的标准、连贯与节奏提示、规划里的 AI 痕迹、收尾检查）。没设项目类型时 brief 为 null。设了类型的项目，任务包里也带同样的 brief。只读。",
     request: z.object({ project_id: positive }),
     response: z.object({ brief: briefSchema.nullable() }),
     async handler(ctx, args) {
@@ -137,7 +141,7 @@ export const filmTypeActions = {
         const resolved = await resolveDesignStack(ctx, stack.stack, stackCorpus(project, latest?.script ?? "", scenes));
         stackStyles = resolved.selected_units.filter(item => item.kind === "style").map(item => ({ id: item.id, system_id: item.system_id }));
       }
-      return { brief: buildCreativeBrief({ filmType: project.filmType, fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType) }) };
+      return { brief: buildCreativeBrief({ goal:project.goal, filmType: project.filmType, fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType,project.goal) }) };
     },
   }),
 } satisfies ActionsModule;
