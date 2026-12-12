@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { clientReadiness } from "../runtime/client-readiness";
 
@@ -7,7 +8,7 @@ const root = resolve(import.meta.dir, "..");
 const index = '<!doctype html><title>构建夹具</title><script type="module" src="/assets/app.js"></script><link rel="stylesheet" href="/assets/style.css">';
 
 test("startup probes the built index and its script, stylesheet and preload files", async () => {
-  const fixture = await mkdtemp(resolve(root, "work/client-readiness-"));
+  const fixture = testDir("client-readiness");
   try {
     expect((await clientReadiness(fixture)).status).toBe("not_built");
     await mkdir(resolve(fixture, "assets"));
@@ -28,7 +29,7 @@ test("startup probes the built index and its script, stylesheet and preload file
 });
 
 test("server keeps API ready but serves a recoverable 503 until the UI is built", async () => {
-  const fixture = await mkdtemp(resolve(root, "work/client-health-http-"));
+  const fixture = testDir("client-health-http");
   const build = resolve(fixture, "client");
   const allocator = Bun.serve({ hostname:"127.0.0.1", port:0, fetch:() => new Response("") });
   const port = allocator.port;

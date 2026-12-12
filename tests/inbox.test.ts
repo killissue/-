@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { test, expect } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { readReviewMailbox } from "../server/src/review-mailbox";
@@ -8,7 +8,7 @@ type Cursor = { run_id: number | null; entries: Record<string, string> };
 type Inbox = { cursor: Cursor; items: { annotation: { id: number; req_version: number; comments: { body: string }[] } }[]; has_more: boolean; removed_ids: number[] };
 test("incremental inbox keeps unread pages, detects revisions and comments, and isolates run cursors", async () => {
   const root = resolve(import.meta.dir, "..");
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/inbox-tests-")), false);
+  const app = await createApplication(root, testDir("inbox-tests"), false);
   try {
     const project = (await app.call("createProject", { name: "inbox", goal: "", script: "" })).data as { id: number };
     const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
@@ -38,7 +38,7 @@ test("the workbench mailbox groups current video and text notes without consumin
   expect(() => parseDirectorArgs(["inbox", "--projects", "--seed"])).toThrow();
   expect(() => parseDirectorArgs(["inbox", "--projects", "--run", "4"])).toThrow();
   const root = resolve(import.meta.dir, "..");
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/inbox-tests-")), false);
+  const app = await createApplication(root, testDir("inbox-tests"), false);
   try {
     const call = async (action: string, args: unknown) => (await app.call(action, args)).data;
     const create = async (name: string) => await call("createProject", { name, goal: "", script: "开场需要更短。" }) as { id: number };

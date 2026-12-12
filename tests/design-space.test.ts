@@ -1,12 +1,12 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { visualPlanSchema, type DesignOperation, type DesignView } from "../shared/design-space";
 
 test("CDS preserves long-script IDs, limits direct invalidation and binds approvals to revisions", async () => {
   const root = resolve(import.meta.dir, "..");
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/design-space-")), false);
+  const app = await createApplication(root, testDir("design-space"), false);
   try {
     const script = Array.from({ length: 105 }, (_, index) => `第 ${index + 1} 段。这里是用于拆分、关联和候选确认的原始文案。`).join("\n\n");
     const { id: project } = (await app.call("createProject", { name: "长文设计验证", goal: "验证连续设计", script })).data as { id: number };
@@ -104,7 +104,7 @@ test("CDS preserves long-script IDs, limits direct invalidation and binds approv
 
 test("visual plans attach only in-batch stills and enter new snapshots after a user confirmation", async () => {
   const root = resolve(import.meta.dir,"..");
-  const app = await createApplication(root,mkdtempSync(resolve(root,"work/design-visual-")),false);
+  const app = await createApplication(root,testDir("design-visual"),false);
   try {
     const project = (await app.call("createProject",{name:"视觉设计校验",goal:"",script:"对照片段"})).data as { id:number };
     const project_id = project.id;

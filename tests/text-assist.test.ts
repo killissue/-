@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { generateFirstDraft, reviewText, reviewTextLocally } from "../server/src/text-assist";
 import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
@@ -75,7 +76,7 @@ test("先完成整稿约束，再请求选段改写，整稿失败时跳过在�
 });
 
 test("文稿 Skill 只从已登记类型引用，本机指南与登记说明来源可区分", async () => {
-  const root = mkdtempSync(resolve(import.meta.dir, "../work/text-assist-skills-"));
+  const root = testDir("text-assist-skills");
   const skills = resolve(root, "skills");
   const local = resolve(skills, "oral-style");
   mkdirSync(local, { recursive: true });

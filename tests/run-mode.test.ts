@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -23,7 +23,7 @@ const checkpoint = async (args: Record<string, unknown> = {}) =>
 const step = (key: string, status: string, note: string) => app.call("updateRunStep", { run_id: runId, key, status, note });
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/run-mode-")), false);
+  app = await createApplication(root, testDir("run-mode"), false);
   projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "阻尼感的按压反馈", script: "按下后颜色从中心扩散" })).data as { id: number }).id;
   workRun = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
   await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
@@ -116,7 +116,7 @@ test("a switch is refused on an older checkpoint or after the state drifted", as
 
 test("run modes survive export and import, are logged, and are removed with their run", async () => {
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/run-mode-restored-")), false);
+  restored = await createApplication(root, testDir("run-mode-restored"), false);
   await restored.call("importAll", { json: exported.json });
   expect((await state(runId, restored)).record).toEqual((await state()).record);
   expect((await state(freshRun, restored)).record.mode).toBe("production");

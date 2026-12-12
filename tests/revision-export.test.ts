@@ -1,12 +1,13 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { editFrameAtOutputFrame, planVideoExport } from "../shared/export-timing.mjs";
 
 const root = resolve(import.meta.dir, "..");
 test("revision plan resolves each exact marked file, never switches to a newer batch, and flags the original when missing", async () => {
-  const home = mkdtempSync(resolve(root, "work/revision-original-"));
+  const home = testDir("revision-original");
   const libraryDir = resolve(home, "library");
   const media = resolve(libraryDir, "试跑证据");
   mkdirSync(media, { recursive: true });

@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -20,12 +21,12 @@ const draft = {
 };
 
 beforeAll(async () => {
-  lib = mkdtempSync(resolve(root, "work/design-authoring-"));
+  lib = testDir("design-authoring");
   put("design-systems/registry.json", JSON.stringify({ schema: "director-design-system-index/v1", systems: [
     { id: "stripe", name: "Stripe", category: "", color: "", font: "", tokensFile: "", source: "", official: false, badge: "" },
   ] }));
   put("design-systems/core/system.json", JSON.stringify({ schema: "director-design-system/v1", id: "core", name: "核心", origin: "core", version: "0.1.0", source: {} }, null, 2));
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/design-authoring-data-")), false, { libraryDir: lib });
+  app = await createApplication(root, testDir("design-authoring-data"), false, { libraryDir: lib });
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 

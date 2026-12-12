@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { UnitDetail } from "../server/src/actions/lib/design-unit-lookup";
@@ -55,7 +56,7 @@ test("DKC-002 permits partial fields on other levels and validates references by
 });
 
 test("DKC-002 queries versioned samples and tracks local evidence without changing stack and pack shapes", async () => {
-  const directory = mkdtempSync(resolve(root, "work/dkc-units-"));
+  const directory = testDir("dkc-units");
   const library = resolve(directory, "library");
   const put = (file: string, value: unknown) => {
     mkdirSync(dirname(file), { recursive: true });
@@ -126,7 +127,7 @@ test("DKC-002 queries versioned samples and tracks local evidence without changi
 });
 
 test("DKC-002 reports actual missing fields and projects old style knobs without invented defaults", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/dkc-legacy-")), false);
+  const app = await createApplication(root, testDir("dkc-legacy"), false);
   const get = async (id: string) => ((await app.call("getDesignUnit", { id })).data as { unit: UnitDetail }).unit;
   try {
     const guide = await get("guides/css.fluid-scaling");

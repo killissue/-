@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -20,7 +20,7 @@ const check = async () => (await app.call("checkProjectContinuity", { project_id
 const pack = async () => JSON.parse(((await app.call("buildTaskPack", { project_id: projectId })).data as { json: string }).json);
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/continuity-")), false);
+  app = await createApplication(root, testDir("continuity"), false);
   projectId = ((await app.call("createProject", { name: "一镜到底", goal: "发布片", script: "" })).data as { id: number }).id;
 });
 afterAll(() => {
@@ -58,7 +58,7 @@ test("missing handoffs warn independently of uniform duration or continuous moti
 
 test("scene carry survives export and import", async () => {
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/continuity-restored-")), false);
+  restored = await createApplication(root, testDir("continuity-restored"), false);
   await restored.call("importAll", { json: exported.json });
   const read = async (on: App) => ((await on.call("listScenes", { project_id: projectId })).data as { scenes: { carry: unknown }[] }).scenes.map(item => item.carry);
   expect(await read(restored)).toEqual(await read(app));

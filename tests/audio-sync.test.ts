@@ -1,6 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { measureAudioAnchor } from "../scripts/audio-sync.mjs";
@@ -19,7 +18,7 @@ test("audio landmarks distinguish a transient's onset, strongest point, and sile
 
 test("sound reports are bound to one batch and survive check changes and backup import", async () => {
   const root=resolve(import.meta.dir,"..");
-  const app=await createApplication(root,mkdtempSync(resolve(tmpdir(),"director-audio-sync-")),false);
+  const app=await createApplication(root,testDir("director-audio-sync"),false);
   try {
     const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;
     const {id:project_id}=await call<{id:number}>("createProject",{name:"声画检查",goal:"测试",script:"测试"});

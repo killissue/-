@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { registeredSkillKind } from "../shared/skill-kind";
@@ -7,7 +8,7 @@ import { removeTestDirectory } from "./fixtures/remove-test-directory";
 
 const root = resolve(import.meta.dir, "..");
 test("Aura is available to existing installations as a tool, without duplication or resurrection", async () => {
-  const dir = mkdtempSync(resolve(root, "work/aura-capability-"));
+  const dir = testDir("aura-capability");
   writeFileSync(resolve(dir, "initialized.json"), "{}");
   let app = await createApplication(root, dir);
   const find = async () => ((await app.call("listCapabilities", { query: "aura-clash-ui" })).data as {

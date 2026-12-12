@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { locateWholeFrame, parseTimeline } from "../shared/review-timeline";
@@ -28,7 +29,7 @@ test("scene clips use exact output-frame intervals and refuse nonintegral cuts",
 });
 
 test("scoped current-version discussion stays bounded and the final write rejects a stale discussion head", async () => {
-  const working = mkdtempSync(resolve(root,"work/revision-handoff-"));
+  const working = testDir("revision-handoff");
   const proof = resolve(working,"试跑证据"); mkdirSync(proof);
   copyFileSync(resolve(root,"tests/fixtures/review-sample.webm"),resolve(proof,"source.webm"));
   const app = await createApplication(root,resolve(working,"data"),false,{ libraryDir:working });

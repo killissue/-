@@ -17,5 +17,5 @@ __pycache__/
 *.tsbuildinfo
 integrations/67js/verified.json
 integrations/piper/
-# 验证日志只在本机保留最近 10 个（scripts/split-baseline.ps1 自动清理），不提交；json 摘要照常提交
+# 兼容旧版验证日志。新版验证摘要和日志都保存在 work/verification/split/。
 docs/verification/split/*.log

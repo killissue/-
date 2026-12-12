@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { Actions } from "../server/src/actions";
@@ -30,7 +31,7 @@ function createLibraryFixture(directory: string) {
 }
 
 test("scene selection freezes by version, persists exclusions, and yields to an explicit workflow", async () => {
-  const fixture = mkdtempSync(resolve(root, "work/scene-resources-"));
+  const fixture = testDir("scene-resources");
   const libraryDir = createLibraryFixture(fixture);
   const app = await createApplication(root, resolve(fixture, "data"), false, { libraryDir });
   async function call<K extends keyof typeof Actions>(name: K, args: z.input<typeof Actions[K]["request"]>) {

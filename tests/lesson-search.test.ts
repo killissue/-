@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { LESSON_SEARCH_FIELDS, lessonQueryTerms, searchLessonResources, type LessonResource } from "../shared/lesson-search";
@@ -77,7 +77,7 @@ test("compact excerpts expose truncation, nearby matching text and a full-detail
 });
 
 test("search/get actions are read-only across every status, preserve frozen task packs and reject invalid parameters with audit logs", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/lesson-search-tests-")), false);
+  const app = await createApplication(root, testDir("lesson-search-tests"), false);
   try {
     const ids: number[] = [];
     for (const status of ["candidate", "verified", "failed"] as const) ids.push(((await app.call("upsertLesson", { rule: `资源 ${status}`, why: "Remotion rendering", check_text: "检查产物", triggers: ["Remotion"], status, fail_reason: status === "failed" ? "避免覆盖" : "", source_project: "检索验收" })).data as { id: number }).id);
@@ -112,7 +112,7 @@ test("search/get actions are read-only across every status, preserve frozen task
 });
 
 test("task packs recall targeted lessons from the project goal and audiovisual plans", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/lesson-task-pack-")), false);
+  const app = await createApplication(root, testDir("lesson-task-pack"), false);
   try {
     const args = { name: "讲解片", goal: "准备普通话配音", script: "" };
     const { id: projectId } = (await app.call("createProject", args)).data as { id: number };

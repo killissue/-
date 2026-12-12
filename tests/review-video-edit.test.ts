@@ -1,6 +1,7 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { localReviewMedia, renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
@@ -38,7 +39,7 @@ test("时间轴按素材入出点和草稿偏移定位场景及批次范围", ()
 });
 
 test("渲染裁剪和插入，补静音并原样保留原批次", async () => {
-  const fixture = await mkdtemp(resolve(root, "work/review-cut-"));
+  const fixture = testDir("review-cut");
   const data = resolve(fixture, "data");
   const deliverables = resolve(fixture, "deliverables");
   await mkdir(deliverables, { recursive: true });
@@ -110,7 +111,7 @@ test("渲染裁剪和插入，补静音并原样保留原批次", async () => {
 }, 30000);
 
 test("声音分轨另存保留原画面与场景，逐条登记音效试听", async () => {
-  const fixture = await mkdtemp(resolve(root, "work/review-audio-delivery-"));
+  const fixture = testDir("review-audio-delivery");
   const data = resolve(fixture, "data");
   const deliverables = resolve(fixture, "deliverables");
   const id = randomUUID();
@@ -168,7 +169,7 @@ test("声音分轨另存保留原画面与场景，逐条登记音效试听", as
 }, 30000);
 
 test("迁移和恢复备份只缩短旧剪辑单的重复后缀", async () => {
-  const folder = await mkdtemp(resolve(root, "work/review-titles-"));
+  const folder = testDir("review-titles");
   const app = await createApplication(root, folder, false);
   const call = async (action: string, args: unknown) => (await app.call(action, args)).data;
   try {

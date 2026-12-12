@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -20,7 +21,7 @@ const put = (path: string, content: unknown) => {
 const usage = async () => (await app.call("getDesignUnitUsage", { system_id: "brand", id: "templates/title" })).data as Usage;
 
 beforeAll(async () => {
-  lib = mkdtempSync(resolve(root, "work/design-admin-"));
+  lib = testDir("design-admin");
   put("design-systems/registry.json", { schema: "director-design-system-index/v1", systems: [
     { id: "stripe", name: "Stripe", category: "金融", color: "#635bff", font: "", tokensFile: "", source: "", official: true, badge: "official" },
   ] });
@@ -28,7 +29,7 @@ beforeAll(async () => {
   put("design-systems/brand/system.json", { schema: "director-design-system/v1", id: "brand", name: "品牌", origin: "user", version: "0.1.0", extends: ["core"], source: {}, units: ["units/templates/title"] });
   put("design-systems/brand/units/templates/title/unit.json", { schema: "director-unit/v1", id: "templates/title", kind: "template", name: "标题", version: "1.0.0",
     source: { origin: "自制", license: "自制" }, triggers: ["标题动画"] });
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/design-admin-data-")), false, { libraryDir: lib });
+  app = await createApplication(root, testDir("design-admin-data"), false, { libraryDir: lib });
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 

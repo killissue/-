@@ -5,16 +5,16 @@ $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'split-baseline.ps1') -Label $Label
-$json = Get-ChildItem (Join-Path $root 'docs\verification\split') -Filter "$Label-*.json" | Sort-Object LastWriteTime | Select-Object -Last 1
+# Only accept the receipt produced by this invocation, never an older run with the same label.
+$json = & (Join-Path $PSScriptRoot 'split-baseline.ps1') -Label $Label -PassThru
 if (-not $json) { Write-Host 'FAILED: no result file' -ForegroundColor Red; exit 1 }
-$result = Get-Content $json.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-$log = Get-Content $result.log -Raw
+$result = Get-Content -LiteralPath $json -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+$log = Get-Content -LiteralPath $result.log -Raw -ErrorAction Stop
 $bad = @($result.steps | Where-Object { $_.exit -ne 0 })
 $fail = [regex]::Match($log, '(?m)^\s*(\d+) fail').Groups[1].Value
 $pass = [regex]::Match($log, '(?m)^\s*(\d+) pass').Groups[1].Value
 
-if ($bad.Count -gt 0 -or $fail -ne '0') {
+if ($result.steps.Count -ne 4 -or $bad.Count -gt 0 -or $fail -ne '0') {
   Write-Host ("FAILED: steps with nonzero exit = {0}; tests pass={1} fail={2}. Nothing committed." -f ($bad.name -join ','), $pass, $fail) -ForegroundColor Red
   exit 1
 }

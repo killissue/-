@@ -1,11 +1,12 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { normalizeProjectPalette, projectPalettePresets } from "../shared/project-palette";
 
 const root = resolve(import.meta.dir, "..");
-const makeDir = () => mkdtempSync(resolve(root, "work/project-palette-"));
+const makeDir = () => testDir("project-palette");
 const legacySlug = "material-color-utilities";
 const colors = { primary: "#6750A4", onPrimary: "#FFFFFF", primaryContainer: "#E9DDFF", secondary: "#625B71",
   tertiary: "#7E5260", error: "#BA1A1A", surface: "#FDF7FF", outline: "#7A757F", custom: "#012345" };

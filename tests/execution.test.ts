@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { RunStep } from "../shared/execution";
@@ -9,9 +9,9 @@ import type { z } from "zod";
 
 const root = resolve(import.meta.dir, "..");
 test("AI goals advance individually, reject conflicting active goals, and survive restart and backups", async () => {
-  const directory = mkdtempSync(resolve(root, "work/goal-tests-"));
+  const directory = testDir("goal-tests");
   let app = await createApplication(root, directory, false);
-  const restored = await createApplication(root, mkdtempSync(resolve(root, "work/goal-restored-")), false);
+  const restored = await createApplication(root, testDir("goal-restored"), false);
   try {
     const project = (await app.call("createProject", { name: "目标验收", goal: "验证逐项执行", script: "5 秒动画" })).data as { id: number };
     const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
@@ -73,7 +73,7 @@ test("AI goals advance individually, reject conflicting active goals, and surviv
 });
 
 test("capability suggestions use frozen scenes and choices are distinct from actual usage", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/step-capabilities-")), false);
+  const app = await createApplication(root, testDir("step-capabilities"), false);
   try {
     const { id: project_id } = (await app.call("createProject", { name: "能力验收", goal: "测试", script: "" })).data as { id: number };
     const blank = { project_id, dur_frames: 60, style: "", camera: "", motion: "", material: "", sound: "",
@@ -125,7 +125,7 @@ test("capability suggestions use frozen scenes and choices are distinct from act
 });
 
 test("design pools recall task-specific elements and bind findings to one run batch", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/pool-tests-")), false);
+  const app = await createApplication(root, testDir("pool-tests"), false);
   try {
     const call = (name: string, args: unknown) => app.call(name, args);
     const { id: project_id } = (await call("createProject", { name: "双池验收", goal: "验证设计", script: "" })).data as { id: number };

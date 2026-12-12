@@ -1,6 +1,7 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { GUIDES } from "../server/src/guides";
@@ -9,7 +10,7 @@ type Summary = { id: string; kind: string; system_id: string; origin: string; st
 type Listed = { total: number; issues: string[]; units: Summary[] };
 const root = resolve(import.meta.dir, "..");
 let app: Awaited<ReturnType<typeof createApplication>>;
-beforeAll(async () => { app = await createApplication(root, mkdtempSync(resolve(root, "work/design-units-"))); });
+beforeAll(async () => { app = await createApplication(root, testDir("design-units")); });
 afterAll(() => app.raw.close());
 const list = async (args: Record<string, unknown>) => (await app.call("listDesignUnits", args)).data as Listed;
 

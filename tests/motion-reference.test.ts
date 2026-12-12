@@ -1,7 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { locateMotionPoints } from "../server/src/motion-analysis";
@@ -19,7 +18,7 @@ test("motion analysis reports sustained movement and only marks settling after a
 });
 
 test.each([false,true])("a design revision freezes its collection analysis (with evidence: %s)", async withEvidence => {
-  const root=resolve(import.meta.dir,".."), directory=mkdtempSync(resolve(tmpdir(),"director-motion-test-"));
+  const root=resolve(import.meta.dir,".."), directory=testDir("director-motion-test");
   const app=await createApplication(root,directory,false);
   try {
     const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;

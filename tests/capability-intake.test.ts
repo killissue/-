@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -64,14 +65,14 @@ const proposal = (run_id: number, extra: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  lib = mkdtempSync(resolve(root, "work/capability-intake-"));
+  lib = testDir("capability-intake");
   put("design-systems/registry.json", { schema: "director-design-system-index/v1", systems: [
     { id: "stripe", name: "Stripe", category: "", color: "", font: "", tokensFile: "", source: "", official: false, badge: "" },
   ] });
   put("design-systems/core/system.json", { schema: "director-design-system/v1", id: "core", name: "核心", origin: "core", version: "0.1.0", source: {} });
   put("design-systems/brand/system.json", { schema: "director-design-system/v1", id: "brand", name: "品牌动效", origin: "user", version: "0.1.0", extends: ["core"], source: {} });
   put("design-systems/reuse-lab/system.json", { schema: "director-design-system/v1", id: "reuse-lab", name: "资源复用验证", origin: "user", version: "0.1.0", source: {} });
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/capability-intake-data-")), false, { libraryDir: lib });
+  app = await createApplication(root, testDir("capability-intake-data"), false, { libraryDir: lib });
 });
 afterAll(() => {
   restored?.reader.raw.close(); restored?.raw.close();
@@ -85,7 +86,7 @@ test("a debug result is proposed with evidence, confirmed by the user, and reuse
   await app.call("resetPreferences", {});
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });
   await app.call("startRun", { id: runId });
-  const file = relative(root, resolve(mkdtempSync(resolve(root, "work/capability-intake-files-")), "button.ts")).replaceAll("\\", "/");
+  const file = relative(root, resolve(testDir("capability-intake-files"), "button.ts")).replaceAll("\\", "/");
   writeFileSync(resolve(root, file), "export const colorDelay = 120;\n");
   const change = (await app.call("planChange", { run_id: runId, target: "ceramic-button", change: { colorDelay: "180" }, allowed_files: [file], verification: ["build"] })).data as { id: number; updated_at: string };
   await app.call("recordChangeResult", { id: change.id, expected_updated_at: change.updated_at, files_changed: [], preserve_results: [],
@@ -161,7 +162,7 @@ test("rejected proposals are kept, and proposals survive export and import", asy
   await app.call("resolveCapabilityProposal", { id: proposed.id, expected_updated_at: proposed.updated_at, decision: "reject", note: "太特殊，不复用" });
   await expect(app.call("resolveCapabilityProposal", { id: proposed.id, expected_updated_at: proposed.updated_at, decision: "accept", note: "改主意" })).rejects.toThrow();
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/capability-intake-restored-")), false, { libraryDir: lib });
+  restored = await createApplication(root, testDir("capability-intake-restored"), false, { libraryDir: lib });
   await restored.call("importAll", { json: exported.json });
   expect((await restored.call("listCapabilityProposals", {})).data).toEqual((await app.call("listCapabilityProposals", {})).data);
   const logs = app.raw.query("SELECT action FROM op_logs WHERE module = 'intake' AND result = 'success'").all() as { action: string }[];

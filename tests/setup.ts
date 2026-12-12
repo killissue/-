@@ -1,6 +1,5 @@
-// Test preload (see bunfig.toml): tests create their temporary databases and fixtures under
-// the project-local, git-ignored `work/` directory. Make sure it exists before any mkdtemp.
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
+// Bun's test runner may finish without emitting Node's process exit event.
+import { afterAll } from "bun:test";
+import { finishTestRun } from "../scripts/lib/test-work.mjs";
 
-mkdirSync(resolve(import.meta.dir, "../work"), { recursive: true });
+afterAll(finishTestRun);

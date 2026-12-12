@@ -1,13 +1,13 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { activateDesignPool } from "../server/src/design-pools";
 import type { DesignView } from "../shared/design-space";
 
 test("music references keep selected times, reject forged candidates, and convert them to project frames", async () => {
-  const root=resolve(import.meta.dir,".."), temp=mkdtempSync(resolve(tmpdir(),"director-music-timing-"));
+  const root=resolve(import.meta.dir,".."), temp=testDir("director-music-timing");
   const app=await createApplication(root,temp,false);
   try {
     const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;

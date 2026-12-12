@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { resolveTextAssistSkills } from "../runtime/text-assist-skills";
@@ -11,7 +12,7 @@ const frontmatter = "---\nname: scoped-skill\ndescription: Test the paced disclo
 const focusSecret = "只用于另一个镜头的设计细节";
 type AnyRecord = Record<string, any>;
 async function demo() {
-  const workspace = mkdtempSync(resolve(root, "work/focus-release-"));
+  const workspace = testDir("focus-release");
   const working = resolve(workspace, "library");
   const put = (name: string, body: unknown) => {
     const file = resolve(working, name);

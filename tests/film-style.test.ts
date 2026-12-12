@@ -1,11 +1,11 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { loadDesignRegistry } from "../server/src/design-registry";
 import { activateDesignPool } from "../server/src/design-pools";
 import { unitManifestSchema } from "../shared/design-unit";
 
-const root = resolve(import.meta.dir, "..");
 const body = {
   category: "传统工艺",
   look: { palette: "米白底纸加三种纸色", rendering: "平涂色块分层" },
@@ -39,7 +39,7 @@ test("the bundled example style loads, and demo files are checked and hashed", (
   expect(unit).toMatchObject({ system_id: "core", origin: "manifest" });
   expect(unit.manifest.kind).toBe("style");
 
-  const lib = resolve(mkdtempSync(resolve(root, "work/film-style-")), "design-systems");
+  const lib = resolve(testDir("film-style"), "design-systems");
   const put = (path: string, content: unknown) => {
     mkdirSync(dirname(resolve(lib, path)), { recursive: true });
     writeFileSync(resolve(lib, path), typeof content === "string" ? content : JSON.stringify(content));

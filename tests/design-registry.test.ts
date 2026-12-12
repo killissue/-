@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { extendsChain, loadDesignRegistry, loadVendoredIndex } from "../server/src/design-registry";
 import { findDesignSystem } from "../server/src/design-systems";
@@ -19,7 +20,7 @@ test("the built-in design index ships Radix Colors and Open Props", () => {
 });
 
 test("a separate official index adds the three systems under their existing IDs", () => {
-  const dir = mkdtempSync(resolve(root, "work/official-index-"));
+  const dir = testDir("official-index");
   writeFileSync(resolve(dir, "registry.json"), JSON.stringify(freshIndex));
   expect(loadVendoredIndex(dir)).toEqual(freshIndex.systems);
 
@@ -58,7 +59,7 @@ test("unit manifests reject mismatched ids, self relations and escaping paths", 
 });
 
 test("invalid manifests, missing parents and inheritance cycles are reported instead of loaded", () => {
-  const dir = mkdtempSync(resolve(root, "work/design-registry-"));
+  const dir = testDir("design-registry");
   const put = (path: string, value: unknown) => {
     mkdirSync(dirname(resolve(dir, path)), { recursive: true });
     writeFileSync(resolve(dir, path), JSON.stringify(value));

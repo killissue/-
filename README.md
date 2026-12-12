@@ -68,6 +68,17 @@ node scripts/director.mjs resources --query "素材或工具"
 - 视频、静帧和其他交付文件在 `deliverables/`。迁移整套应用时先停止服务，一并保留 `data/`、`deliverables/`、`library/` 和 `handover/`。数据库中的文件引用需要对应文件。首次启动加载预置数据。需要回看历史交接时，从「设置 → 数据管理」显式导入交接 JSON。受控修改的文件快照保存在本机 `data/change-snapshots/`，不会随 JSON 导入恢复。
 - 服务只监听本机回环地址，未配置开机启动。服务错误详见 `data/server-error.log`，操作日志在「设置 → 日志」。
 
+### 测试与临时目录
+
+单元测试和界面冒烟测试共用 `scripts/lib/test-work.mjs`。新测试使用 `testDir("用途的英文短名")`，每次调用都得到独立目录。每个测试进程只回收自己创建的 `work/test-run-xxxxxx/`。异常结束或 SQLite 文件被占用时，等进程退出、文件解锁后可执行以下命令。
+
+```sh
+npm run clean:tests -- --preview
+npm run clean:tests
+```
+
+默认清理只处理带有效归属标记且所属进程已退出的目录。旧版目录缺少标记，需先结束旧测试，用 `./scripts/clear-cache.ps1 -Legacy -Preview` 核对路径，确认均为临时数据后再运行 `./scripts/clear-cache.ps1 -Legacy`。正式数据、成片、暂存变更和历史验收记录分别保存在 `data/`、`deliverables/`、`work/stage-*/` 与 `docs/verification/split/`。新验证摘要和日志成对写入 `work/verification/split/`，只在本机保留最近 10 组。
+
 ### 依赖管理
 
 在工程根目录用 PowerShell 运行 `./scripts/dependencies.ps1` 检查依赖，或指定范围。
@@ -88,6 +99,8 @@ node scripts/director.mjs resources --query "素材或工具"
 | `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
 
 npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
+
+主应用的三维后处理需要 `postprocessing` 满足同级依赖，`@tweakpane/core` 供类型检查使用。重建纸张着色器时才需要 `integrations/paper-shader/` 的 glslify，重建上游 UI 示例时才需要 `integrations/aura-clash-ui/upstream/` 的 esbuild 和 PostCSS。这两组工具按各自目录的锁文件独立安装，不在上述 `All` 范围内。
 
 项目不再内置本地文案配音引擎。可以导入外部录制或生成的音频，既有配音、视频和批次不会被删除。
 

@@ -1,3 +1,4 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect,test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
@@ -7,7 +8,7 @@ import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 const root=resolve(import.meta.dir,"..");
 
 test("reverse mode is independent of film type; existing projects remain standard",async()=>{
-  const dir=mkdtempSync(resolve(root,"work/reverse-creation-"));
+  const dir=testDir("reverse-creation");
   const app=await createApplication(root,dir,false);
   try {
     const call=async (name:string,args:unknown)=>(await app.call(name,args)).data as any;
@@ -18,7 +19,7 @@ test("reverse mode is independent of film type; existing projects remain standar
   } finally { app.raw.close(); }
 });
 test("reverse import accepts real video only and deduplicates within separate project storage",async()=>{
-  const dir=mkdtempSync(resolve(root,"work/reverse-video-"));
+  const dir=testDir("reverse-video");
   const folder=reverseVideoDir(dir,42);
   expect(await listReverseVideos(folder)).toEqual([]);
   await expect(importReverseVideo(folder,new File(["not a video"],"bad.mp4"))).rejects.toThrow("不是所选视频");
@@ -35,7 +36,7 @@ test("reverse import accepts real video only and deduplicates within separate pr
 });
 
 test("a frozen source and its accepted, distinct A/B pairs survive handoff and cannot bypass approval",async()=>{
-  const dir=mkdtempSync(resolve(root,"work/reverse-proof-"));
+  const dir=testDir("reverse-proof");
   const outputDir=mkdtempSync(resolve(root,"deliverables/reverse-proof-"));
   let app=await createApplication(root,dir,false);
   const call=async (name:string,args:unknown)=>(await app.call(name,args)).data as any;

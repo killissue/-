@@ -1,7 +1,8 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { get67jsIntegration } from "../runtime/67js-status";
 import { assertFrozenRecipe, deliveryDirectory, inspectRenderedVideo, loadRecipe, reviewShots } from "../scripts/67js.mjs";
@@ -9,9 +10,8 @@ import { McpSession, runtimeOptions } from "../scripts/lib/67js-runtime.mjs";
 import { buildStudioRecipe, initialStudioSettings, studioPreviewSchema } from "../shared/studio3d";
 import { validateRecipe3d } from "../server/src/actions/lib/recipe3d";
 
-const appRoot = resolve(import.meta.dir, "..");
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-const temporary = () => mkdtempSync(resolve(appRoot, "work/67js-test-"));
+const temporary = () => testDir("67js-test");
 function put(path: string, content: string) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); }
 
 test("the studio keeps editable scene IDs and builds from the installed 67js presets", () => {

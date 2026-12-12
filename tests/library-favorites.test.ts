@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { favoriteFirst } from "../shared/library-ranking.mjs";
@@ -17,8 +18,8 @@ test("favorite ranking keeps usage order and stable ties within both groups", ()
 });
 
 test("library favorites persist, follow capability edits and do not count as usage or choices", async () => {
-  const lib = mkdtempSync(resolve(root, "work/favorite-library-"));
-  const dir = mkdtempSync(resolve(root, "work/favorite-data-"));
+  const lib = testDir("favorite-library");
+  const dir = testDir("favorite-data");
   mkdirSync(resolve(lib, "guides/design-assets"), { recursive: true });
   writeFileSync(resolve(lib, "guides/design-assets/catalog.json"), JSON.stringify({ resources: [{ id: "cap-look", title: "设计示例" }] }));
   const start = () => createApplication(root, dir, false, { libraryDir: lib });

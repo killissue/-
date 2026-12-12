@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { normalizeScript, type ParagraphMark, type TextNote } from "../shared/text-review";
@@ -10,7 +10,7 @@ import type { DesignOperation, DesignView } from "../shared/design-space";
 
 test("paragraph marks follow saved versions and exact design adoption", async () => {
   const root = resolve(import.meta.dir, "..");
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/script-marks-")), false);
+  const app = await createApplication(root, testDir("script-marks"), false);
   const call = async <T>(action: string, args: Record<string, unknown>) => (await app.call(action, args)).data as T;
   try {
     const previous = "  青蛙轻轻落到第三片荷叶，水面沿叶缘泛起一圈浅浅的波纹。";
@@ -79,7 +79,7 @@ test("Rust paragraph matching preserves rewrites, ambiguities and source ranges 
 
 test("text ranges follow immutable project versions, preserve ambiguous citations and survive backup", async () => {
   const root = resolve(import.meta.dir, "..");
-  const app = await createApplication(root, mkdtempSync(resolve(root,"work/text-review-")), false);
+  const app = await createApplication(root, testDir("text-review"), false);
   const call = async <T>(action: string, args: Record<string,unknown>) => (await app.call(action,args)).data as T;
   try {
     const sentence = "从海边出发，寻找灯塔，再返回港口。";
@@ -129,7 +129,7 @@ test("text ranges follow immutable project versions, preserve ambiguous citation
 
 test("selected text stores reference names and saves draft links atomically with the new version", async () => {
   const root = resolve(import.meta.dir, "..");
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/text-review-")), false);
+  const app = await createApplication(root, testDir("text-review"), false);
   const call = async <T>(action: string, args: Record<string, unknown>) => (await app.call(action, args)).data as T;
   try {
     const { id: project_id } = await call<{ id: number }>("createProject", { name: "选段关联", goal: "", script: "测试正文" });

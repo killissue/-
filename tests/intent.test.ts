@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -22,10 +23,10 @@ const read = async (id: number, on: App = app) =>
   (await on.call("getIntentContract", { id })).data as { contract: Intent; index_state: { stale: string[]; missing: string[] } };
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/intent-")), false);
+  app = await createApplication(root, testDir("intent"), false);
   projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "阻尼感的按压反馈", script: "按下后颜色从中心扩散" })).data as { id: number }).id;
   runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
-  const full = mkdtempSync(resolve(root, "work/intent-files-"));
+  const full = testDir("intent-files");
   dir = relative(root, full).replaceAll("\\", "/");
   css = `${dir}/button.css`;
   motion = `${dir}/button-motion.ts`;
@@ -127,7 +128,7 @@ test("a controlled change may only touch adjustable items, keeps every invariant
 
 test("intent contracts and change requests survive export and import", async () => {
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/intent-restored-")), false);
+  restored = await createApplication(root, testDir("intent-restored"), false);
   await restored.call("importAll", { json: exported.json });
   const ids = ((await app.call("listIntentContracts", {})).data as { contracts: { id: number }[] }).contracts.map(item => item.id);
   const target = restored;

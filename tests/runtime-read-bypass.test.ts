@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication, READ_ONLY_ACTIONS } from "../runtime/application";
 import { openReadConnection } from "../runtime/database";
@@ -16,7 +16,7 @@ test("every read-only action name is a real action", () => {
 test("read-only actions are answered while a write is still waiting in the queue", async () => {
   let release!: () => void;
   const gate = new Promise<void>(done => { release = done; });
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/read-bypass-")), false, { writeGate: () => gate });
+  const app = await createApplication(root, testDir("read-bypass"), false, { writeGate: () => gate });
   try {
     const write = app.call("createProject", { name: "排队中的项目", goal: "", script: "初稿" });
     expect(await settle(write, 300)).toBe("pending");
@@ -42,7 +42,7 @@ test("read-only actions are answered while a write is still waiting in the queue
 });
 
 test("the read connection refuses writes so a misclassified action cannot bypass the queue", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/read-only-conn-")), false);
+  const app = await createApplication(root, testDir("read-only-conn"), false);
   const reader = openReadConnection(app.databasePath);
   try {
     expect(() => reader.raw.exec("INSERT INTO settings (key, value) VALUES ('probe', '1')")).toThrow(/readonly|query_only/i);

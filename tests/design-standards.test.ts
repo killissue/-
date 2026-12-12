@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { activateDesignPool } from "../server/src/design-pools";
@@ -74,7 +75,7 @@ test("standard manifests validate class, baseline type, override policy and trig
 });
 
 test("standards are listed and described through the design unit actions", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/standards-")), false);
+  const app = await createApplication(root, testDir("standards"), false);
   try {
     const list = (await app.call("listDesignUnits", { kind: "standard", limit: 50 })).data as { total: number; units: { id: string; kind: string }[] };
     expect(list.total).toBe(20);

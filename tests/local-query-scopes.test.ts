@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { HumanTask } from "../shared/human-tasks";
@@ -8,11 +9,11 @@ import type { DerivedQueryScope } from "../shared/local-query-scopes";
 const root = resolve(import.meta.dir, "..");
 
 test("derived notifications follow real changes, not broad refreshes or running heartbeats", async () => {
-  const libraryDir = mkdtempSync(resolve(root, "work/derived-library-"));
+  const libraryDir = testDir("derived-library");
   const guides = resolve(libraryDir, "guides/design-assets");
   mkdirSync(guides, { recursive: true });
   writeFileSync(resolve(guides, "catalog.json"), JSON.stringify({ resources: [{ id: "focus", title: "参考" }] }));
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/derived-db-")), false, { libraryDir });
+  const app = await createApplication(root, testDir("derived-db"), false, { libraryDir });
   try {
     app.backup();
     const events: { derived: string[]; id: string }[] = [];
@@ -76,7 +77,7 @@ test("derived notifications follow real changes, not broad refreshes or running 
     await change("acceptRunBatch", { run_id: run.id, batch_id: nextBatch.batch_id }, ["human-tasks"]);
     expect((await tasks()).tasks).toEqual([]);
 
-    const probe = resolve(mkdtempSync(resolve(root, "work/derived-change-")), "fixture.css").slice(root.length + 1).replaceAll("\\", "/");
+    const probe = resolve(testDir("derived-change"), "fixture.css").slice(root.length + 1).replaceAll("\\", "/");
     const plan = await change("planChange", { run_id: run.id, target:"控件", change:{displacement:"调小"},
       allowed_files:[probe], verification:["构建"] }, ["human-tasks"]) as { id:number; updated_at:string };
     const result = await change("recordChangeResult", { id:plan.id, expected_updated_at:plan.updated_at,
@@ -90,7 +91,7 @@ test("derived notifications follow real changes, not broad refreshes or running 
 });
 
 test("global pending projection keeps latest valid batch with legacy trailing garbage", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/legacy-human-")), false);
+  const app = await createApplication(root, testDir("legacy-human"), false);
   try {
     const project = (await app.call("createProject", { name: "旧数据回归", goal: "", script: "" })).data as { id: number };
     const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };

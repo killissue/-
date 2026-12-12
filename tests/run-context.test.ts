@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { groupStatus, runStepsSchema, type RunStep, type StepStatus } from "../shared/execution";
@@ -8,7 +8,7 @@ import { buildRunContext } from "../scripts/run-context.mjs";
 const root = resolve(import.meta.dir, "..");
 
 test("listRuns selects one run without losing context and combines existing filters", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/run-context-tests-")), false);
+  const app = await createApplication(root, testDir("run-context-tests"), false);
   try {
     const project = (await app.call("createProject", { name: "接手上下文", goal: "按执行单读取进度", script: "独立测试" })).data as { id: number };
     const otherProject = (await app.call("createProject", { name: "其他项目", goal: "验证项目筛选", script: "独立测试" })).data as { id: number };
@@ -136,7 +136,7 @@ test("handoff points to live all-state lesson retrieval without embedding or exe
 });
 
 test("recent-run views bound history reads without hiding old actions and direct links", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/run-bounded-tests-")), false);
+  const app = await createApplication(root, testDir("run-bounded-tests"), false);
   try {
     const createProject = async (name: string) => (await app.call("createProject", { name, goal: "", script: "" })).data as { id: number };
     const p = await createProject("近期执行单");

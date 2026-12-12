@@ -1,12 +1,12 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { BACKUP_RECORD_TABLES, LEGACY_BACKUP_TABLES, UNBACKED_TABLES } from "../server/src/actions/lib/backup-tables";
 
 const root = resolve(import.meta.dir, "..");
 let app: Awaited<ReturnType<typeof createApplication>>;
-beforeAll(async () => { app = await createApplication(root, mkdtempSync(resolve(root, "work/backup-tables-")), false); });
+beforeAll(async () => { app = await createApplication(root, testDir("backup-tables"), false); });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 
 test("every database table is registered for backup, handled as a legacy table, or explicitly not backed up", () => {
@@ -25,7 +25,7 @@ test("every database table is registered for backup, handled as a legacy table, 
 test("every registered table appears in the export and an export imports back unchanged", async () => {
   const exported = JSON.parse(((await app.call("exportAll", { include_logs: false })).data as { json: string }).json) as Record<string, unknown>;
   for (const table of BACKUP_RECORD_TABLES) expect(Array.isArray(exported[table.key])).toBe(true);
-  const restored = await createApplication(root, mkdtempSync(resolve(root, "work/backup-tables-restored-")), false);
+  const restored = await createApplication(root, testDir("backup-tables-restored"), false);
   try {
     await restored.call("importAll", { json: JSON.stringify(exported) });
     const again = JSON.parse(((await restored.call("exportAll", { include_logs: false })).data as { json: string }).json) as Record<string, unknown>;
