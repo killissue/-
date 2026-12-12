@@ -16,7 +16,7 @@ import { useSceneResources } from "./plan/SceneResources";
 import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import "./plan/scene-cards.css";
 import "./plan/plan-settings.css";
 
@@ -100,6 +100,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
 
   const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
   const [form, setForm] = useState<SceneFormState>(emptySceneForm);
+  const editBase = useRef<SceneFormState | null>(null);
   const [formErr, setFormErr] = useState("");
   // 渐进折叠状态（不持久化，默认收起）：每图层「高级时序」按下标、场景级「高级细项」一个开关
   const [layerAdvOpen, setLayerAdvOpen] = useState<Record<number, boolean>>({});
@@ -113,8 +114,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   } | null>(null);
 
   const upsert = useMutation({
-    mutationFn: async () =>
-      await api.upsertScene({
+    mutationFn: async () => {
+      const payload = (form: SceneFormState) => ({
         id: typeof editing === "number" ? editing : undefined,
         project_id: activeId,
         title: form.title.trim(),
@@ -180,7 +181,13 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         })),
         guide_ids: form.guideIds,
         carry: { in: form.carryIn.trim(), out: form.carryOut.trim(), hold_frames: Math.max(0, intOr(form.holdFrames, 0)), performance_handoff: form.performanceHandoff },
-      }),
+      });
+      const current = payload(form);
+      const baseline = payload(typeof editing === "number" && editBase.current ? editBase.current : emptySceneForm);
+      const delta = Object.fromEntries(Object.entries(current).filter(([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(baseline[key as keyof typeof baseline])));
+      return api.upsertScene({ ...delta, id: current.id, project_id: current.project_id });
+    },
     onSuccess: () => {
       closeEditor();
       setForm(emptySceneForm);
@@ -200,6 +207,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     },
     onSuccess: async (_, { kind, sceneId, guideId }) => {
       if (editing === sceneId) {
+        const guideIdsAfter = (ids: string[]) => kind === "detach" ? ids.filter(id => id !== guideId) : ids.includes(guideId) ? ids : [...ids, guideId];
+        if (editBase.current) editBase.current = { ...editBase.current, guideIds: guideIdsAfter(editBase.current.guideIds) };
         setForm(current => {
           if (kind === "detach") return { ...current, guideIds: current.guideIds.filter(id => id !== guideId) };
           return current.guideIds.includes(guideId) ? current : { ...current, guideIds: [...current.guideIds, guideId] };
@@ -271,7 +280,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     setFormErr("");
     setLayerAdvOpen({});
     setDetailOpen(false);
-    setForm({
+    const draft: SceneFormState = {
       title: s.title,
       slug: s.slug,
       durFrames: String(s.dur_frames),
@@ -304,7 +313,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
       carryOut: s.carry.out,
       performanceHandoff: s.carry.performance_handoff === true,
       holdFrames: String(s.carry.hold_frames),
-    });
+    };
+    editBase.current = draft;
+    setForm(draft);
   };
 
   // 表单内即时校验：地址格式与同项目唯一、图层 id 唯一、标记名不与派生时刻冲突

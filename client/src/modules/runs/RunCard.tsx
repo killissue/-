@@ -1,3 +1,4 @@
+import { batchCloseout } from "../../../../shared/run-closeout";
 import type { SketchTimelineOpen } from "../../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../../shared/human-tasks";
 // 由 RunsModule.tsx 原样迁出（前端二次拆分，2026-11-23），逻辑未改。
@@ -39,12 +40,15 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
   const [outputs, setOutputs] = useState<{ label: string; ref: string }[]>([
     { label: "", ref: "" },
   ]);
-  const [checkRows, setCheckRows] = useState<Record<string, CheckRowForm>>(
-    () =>
-      Object.fromEntries(
-        run.checks.map((c) => [c, { result: "pass" as const, note: "" }]),
-      ),
-  );
+  const [checkRows, setCheckRows] = useState<Record<string, Omit<CheckRowForm, "result"> & { result: "" | CheckRowForm["result"] }>>({});
+  const [manualCloseout, setManualCloseout] = useState(false);
+  const latestBatch = run.batches.at(-1);
+  const closeout = batchCloseout(latestBatch, run.checks);
+  const reuseBatch = !!latestBatch && closeout.outputs.length > 0 && !manualCloseout;
+  const manualChecks = run.checks.flatMap(check => {
+    const row = checkRows[check];
+    return row?.result ? [{ check, result: row.result, note: row.note }] : [];
+  });
   const [failureReason, setFailureReason] = useState("");
 
   const onErr = (e: unknown) => setErr(String(e));
@@ -76,15 +80,13 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
     mutationFn: async () =>
       await api.completeRun({
         id: run.id,
-        summary: summary.trim(),
-        outputs: outputs
-          .map((o) => ({ label: o.label.trim(), ref: o.ref.trim() }))
-          .filter((o) => o.label && o.ref),
-        check_results: run.checks.map((c) => ({
-          check: c,
-          result: checkRows[c]?.result ?? "pass",
-          note: checkRows[c]?.note ?? "",
-        })),
+        summary: summary.trim() || undefined,
+        ...(reuseBatch ? { from_batch_id: latestBatch.id } : {
+          outputs: outputs
+            .map((o) => ({ label: o.label.trim(), ref: o.ref.trim() }))
+            .filter((o) => o.label && o.ref),
+          check_results: manualChecks,
+        }),
       }),
     onSuccess: () => {
       setErr("");
@@ -298,9 +300,9 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
           className="mt-4 rounded-md border p-3"
           style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
         >
-          <p className="text-sm font-semibold">回写收据（完成时填写）</p>
+          <p className="text-sm font-semibold">结单收据</p>
           <div className="mt-3 grid gap-3">
-            <Field label="执行摘要 summary（必填）">
+            <Field label="补充说明（可选，留空自动生成摘要）">
               <TextArea
                 aria-label={`执行单${run.id}执行摘要`}
                 rows={2}
@@ -308,6 +310,16 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
                 onChange={(e) => setSummary(e.target.value)}
               />
             </Field>
+            {latestBatch && closeout.outputs.length > 0 ? <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={manualCloseout} onChange={e => setManualCloseout(e.target.checked)} />
+              手动选择产物和验收结果
+            </label> : null}
+            {reuseBatch ? <div className="space-y-1 text-sm">
+              <p>复用最新批次：{closeout.outputs.map(o => o.label).join("、")}</p>
+              <p>带依据的检查：{closeout.check_results.length}/{run.checks.length}</p>
+              {closeout.missing.length ? <p role="status">请先在最新批次补齐检查依据：{closeout.missing.join("、")}</p> : null}
+              {closeout.failed.length ? <p role="status">请先处理未通过项：{closeout.failed.join("、")}</p> : null}
+            </div> : <>
             <div>
               <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>
                 产物 outputs（至少一项：名称 + 引用/路径）
@@ -379,17 +391,18 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
                       <div className="w-28 shrink-0">
                         <Select
                           aria-label={`验收项结果：${c}`}
-                          value={checkRows[c]?.result ?? "pass"}
+                          value={checkRows[c]?.result ?? ""}
                           onChange={(e) =>
                             setCheckRows((rows) => ({
                               ...rows,
                               [c]: {
-                                result: e.target.value as "pass" | "fail",
+                                result: e.target.value as "" | "pass" | "fail",
                                 note: rows[c]?.note ?? "",
                               },
                             }))
                           }
                         >
+                          <option value="">请选择结果</option>
                           <option value="pass">✓ 通过</option>
                           <option value="fail">✗ 未通过</option>
                         </Select>
@@ -403,7 +416,7 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
                             setCheckRows((rows) => ({
                               ...rows,
                               [c]: {
-                                result: rows[c]?.result ?? "pass",
+                                result: rows[c]?.result ?? "",
                                 note: e.target.value,
                               },
                             }))
@@ -415,10 +428,11 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
                 </ul>
               )}
             </div>
+            </>}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <PrimaryButton
-              disabled={!summary.trim() || !outputsValid || busy}
+              disabled={busy || (reuseBatch ? !!(closeout.missing.length || closeout.failed.length) : !outputsValid || manualChecks.length !== run.checks.length)}
               onClick={() => complete.mutate()}
             >
               完成并回写收据

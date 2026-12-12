@@ -1,3 +1,4 @@
+import { batchCloseout } from "../../../shared/run-closeout";
 import { requireRunAcceptance } from "./lib/run-acceptance";
 import { performanceBoundaries } from "./lib/performance-review";
 import { sketchRenderFrames } from "../../../shared/sketch-playback";
@@ -700,24 +701,26 @@ export const runActions = {
 
   completeRun: defineAction({
     description:
-      "完成一张执行中的执行单并回写收据：执行摘要必填、产物至少一项、checkResults 必须逐项覆盖任务包快照里的全部 checks 且每项有 result（pass/fail），缺任何一项拒绝并指明缺项；失败或最新批次缺少通过证据时拒绝结单；另有协同批注闭环校验——本单存在 blocking 的未处理批注时禁止完成并点名条数（实时批注 open 恒阻断；预置批注带 prompt 的指令型 open 阻断、仅带 skillId 的强调型 open 不阻断），addressed 未 resolved 不拦；再加要求版本不变式：addressed/resolved 但 handled_req_version < req_version（处理针对旧版本要求）的批注同样阻断并点名 id 与当前 req_version。自动记录完成时间。",
+      "完成一张执行中的执行单并回写收据：摘要可由系统生成；省略产物和结果时只复用最新批次中有依据的记录；产物至少一项、checkResults 必须逐项覆盖任务包快照里的全部 checks 且每项有 result（pass/fail），缺任何一项拒绝并指明缺项；失败或最新批次缺少通过证据时拒绝结单；另有协同批注闭环校验——本单存在 blocking 的未处理批注时禁止完成并点名条数（实时批注 open 恒阻断；预置批注带 prompt 的指令型 open 阻断、仅带 skillId 的强调型 open 不阻断），addressed 未 resolved 不拦；再加要求版本不变式：addressed/resolved 但 handled_req_version < req_version（处理针对旧版本要求）的批注同样阻断并点名 id 与当前 req_version。自动记录完成时间。",
     request: z.object({
       id: z.number().int().positive(),
-      summary: z.string(),
+      summary: z.string().optional(),
+      from_batch_id: z.string().min(1).optional(),
       outputs: z.array(
         z.object({ label: z.string().min(1), ref: z.string().min(1) }),
-      ),
+      ).optional(),
       check_results: z.array(
         z.object({
           check: z.string().min(1),
           result: z.enum(["pass", "fail"]),
           note: z.string(),
         }),
-      ),
+      ).optional(),
     }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       let runTitle = "";
+      let completed: { summary: string; outputsCount: number; pass: number; count: number };
       return audited(
         ctx,
         {
@@ -727,12 +730,6 @@ export const runActions = {
           targetId: args.id,
         },
         async (): Promise<z.infer<typeof okResponse>> => {
-          if (!args.summary.trim()) {
-            throw new Error("完成执行单必须填写执行摘要 summary");
-          }
-          if (args.outputs.length === 0) {
-            throw new Error("完成执行单必须至少回写一项产物 outputs");
-          }
           const row = await getRunRow(ctx, args.id);
           runTitle = row.title;
           if (row.status !== "running") {
@@ -740,20 +737,31 @@ export const runActions = {
               `执行单当前状态是「${row.status}」，只有执行中的执行单可以完成`,
             );
           }
+          const finalBatch = parseRunBatches(row.batchesJson).at(-1);
+          if (args.from_batch_id && args.from_batch_id !== finalBatch?.id) {
+            throw new Error("最新批次已变，请刷新后重新结单");
+          }
+          const required = snapshotInfo(row.taskPackJson).checks;
+          const reusable = batchCloseout(finalBatch, required);
+          const outputs = args.outputs ?? reusable.outputs;
+          const checkResults = args.check_results ?? reusable.check_results;
+          if (outputs.length === 0) throw new Error("完成执行单必须至少回写一项产物 outputs");
+          const pass = checkResults.filter(c => c.result === "pass").length;
+          const summary = args.summary?.trim()
+            || `交付 ${outputs.length} 项产物；${checkResults.length ? `验收 ${pass}/${checkResults.length} 项通过` : "无额外验收项"}。`;
           if (frozenChecks(row.taskPackJson)) {
             const latest = parseRunBatches(row.batchesJson).filter(batch=>batch.full_timeline).at(-1);
             const checked = latest?.outputs.filter(output=>/\.mp4$/i.test(output.ref)) ?? [];
-            const final = args.outputs.filter(output=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(output.ref));
+            const final = outputs.filter(output=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(output.ref));
             if(checked.length!==1 || final.length!==1 || checked[0]!.ref!==final[0]!.ref)
               throw Error("自检单必须先登记已完成复测的整片批次");
             await requireSelfCheck(ctx,args.id,row.taskPackJson,final[0]!.ref);
           }
-          const renderedRelations=await requireRenderReceipt(ctx,row.taskPackJson,row.id,args.outputs.map(o=>o.ref));
-          const required = snapshotInfo(row.taskPackJson).checks;
+          const renderedRelations=await requireRenderReceipt(ctx,row.taskPackJson,row.id,outputs.map(o=>o.ref));
           const goals = parseRunSteps(row.stepsJson);
           const unfinished = goals.filter(step => !goals.some(child => child.parent_key === step.key) && effectiveStepStatus(step, goals) !== "completed");
           if (unfinished.length) throw new Error(`完成被拒：还有 ${unfinished.length} 个小目标未完成：${unfinished.map(step => step.title).join("、")}`);
-          const covered = new Set(args.check_results.map((c) => c.check));
+          const covered = new Set(checkResults.map((c) => c.check));
           const missing = required.filter((c) => !covered.has(c));
           if (missing.length > 0) {
             throw new Error(
@@ -782,28 +790,36 @@ export const runActions = {
               `完成被拒：本执行单还有 ${openList.length} 条未处理批注（blocking）：${openList.map((a) => `#${a.id}「${(a.text || a.prompt).slice(0, 30)}」（要求 v${a.reqVersion}）`).join("；")}。请先追加批次回应这些批注（respondsTo），或由批注人确认后再完成`,
             );
           }
-          const finalBatch=parseRunBatches(row.batchesJson).at(-1);
           if(renderedRelations&&!finalBatch?.full_timeline)throw Error("完成被拒：编导关系回执必须与冻结全片批次一起提交");
-          await requireRunAcceptance(ctx,row,finalBatch,args.check_results,args.outputs);
-          await db
-            .update(schema.runs)
-            .set({
+          await requireRunAcceptance(ctx,row,finalBatch,checkResults,outputs);
+          completed = { summary, outputsCount: outputs.length, pass, count: checkResults.length };
+          db.transaction(tx => {
+            const current = tx.select().from(schema.runs).where(eq(schema.runs.id, args.id)).get();
+            if (!current || current.status !== "running" || current.batchesJson !== row.batchesJson
+              || current.taskPackJson !== row.taskPackJson || current.stepsJson !== row.stepsJson) {
+              throw new Error("执行单或批次已变，请刷新后重新结单");
+            }
+            const notes = tx.select().from(schema.annotations).where(eq(schema.annotations.runId, args.id)).all();
+            if (notes.some(note => annotationStaleHandled(note) || (note.status === "open" && annotationBlocking(note)))) {
+              throw new Error("结单期间出现待处理批注，请先复核");
+            }
+            tx.update(schema.runs).set({
               status: "done",
-              summary: args.summary.trim(),
-              outputsJson: JSON.stringify(args.outputs),
-              checkResultsJson: JSON.stringify(args.check_results),
+              summary,
+              outputsJson: JSON.stringify(outputs),
+              checkResultsJson: JSON.stringify(checkResults),
               finishedAt: new Date(),
               updatedAt: new Date(),
-            })
-            .where(eq(schema.runs.id, args.id));
+            }).where(eq(schema.runs.id, args.id)).run();
+          });
           ctx.invalidateQueries();
           return { ok: true };
         },
         () => {
-          const pass = args.check_results.filter((c) => c.result === "pass").length;
+          const { summary, outputsCount, pass, count } = completed;
           return {
             targetLabel: runTitle,
-            detail: `状态：执行中 → 已完成；产物 ${args.outputs.length} 项；验收 ${args.check_results.length} 项（通过 ${pass} / 未通过 ${args.check_results.length - pass}）；摘要：${truncVal(args.summary.trim())}`,
+            detail: `状态：执行中 → 已完成；产物 ${outputsCount} 项；验收 ${count} 项（通过 ${pass} / 未通过 ${count - pass}）；摘要：${truncVal(summary)}`,
           };
         },
       );

@@ -8,7 +8,7 @@ import { audited, diffSummary, logOp } from "./lib/audit";
 import { recordPickerUse } from "./lib/picker-stats";
 import { okResponse } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
-import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseFormats, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
+import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
 import { carryWithSceneTransitions, parseSceneTransitions } from "./lib/scene-transitions";
 
 export const sceneActions = {
@@ -130,10 +130,10 @@ export const sceneActions = {
 
   upsertScene: defineAction({
     description:
-      "新增或更新一张场景规划卡（mograph 模型：稳定地址 id、时长帧、图层、时刻标记、声音 cue、挂载的参考指南 id、衔接 carry（从上一场带进来什么、留给下一场什么、计划静止帧数）一并保存；地址在项目内唯一校验，指南 id 须在指南库索引内）。新建场景必填只剩意图 why：标题留空自动生成「场景 N」，地址 id 留空自动生成 scene-序号（避开已占用，保证唯一）。",
+      "新增或更新一张场景规划卡（mograph 模型：稳定地址 id、时长帧、图层、时刻标记、声音 cue、挂载的参考指南 id、衔接 carry（从上一场带进来什么、留给下一场什么、计划静止帧数）一并保存；地址在项目内唯一校验，指南 id 须在指南库索引内）。新建场景必填只剩意图 why：标题留空自动生成「场景 N」，地址 id 留空自动生成 scene-序号（避开已占用，保证唯一）。更新时只传改动；省略保留，明确传空清除可清项。",
     request: sceneInput,
     response: z.object({ id: z.number() }),
-    async handler(ctx, args) {
+    async handler(ctx, input) {
       let logDetail = "";
       const guideDeltaBox: {
         v: { added: string[]; removed: string[] } | null;
@@ -142,13 +142,35 @@ export const sceneActions = {
         ctx,
         {
           module: "scene",
-          action: args.id ? "更新场景" : "新建场景",
+          action: input.id ? "更新场景" : "新建场景",
           targetType: "scene",
-          targetId: args.id ?? null,
-          targetLabel: args.title.trim() || "（自动命名场景）",
+          targetId: input.id ?? null,
+          targetLabel: input.title?.trim() || "（自动命名场景）",
         },
         async () => {
       const db = ctx.db<typeof schema>();
+      const siblings = await db.select().from(schema.scenes).where(eq(schema.scenes.projectId, input.project_id));
+      const existing = siblings.find(scene => scene.id === input.id);
+      if (input.id && !existing) throw new Error("场景不存在或不属于该项目");
+      const args = {
+        id: input.id, project_id: input.project_id,
+        title: input.title ?? existing?.title ?? "",
+        slug: input.slug ?? existing?.slug ?? "",
+        dur_frames: input.dur_frames ?? existing?.durFrames ?? 0,
+        intent: input.intent ?? existing?.intent ?? "",
+        style: input.style ?? existing?.style ?? "",
+        camera: input.camera ?? existing?.camera ?? "",
+        motion: input.motion ?? existing?.motion ?? "",
+        material: input.material ?? existing?.material ?? "",
+        sound: input.sound ?? existing?.sound ?? "",
+        keep: input.keep ?? existing?.keep ?? "",
+        avoid: input.avoid ?? existing?.avoid ?? "",
+        layers: input.layers ?? (existing ? parseLayers(existing.layersJson) : []),
+        marks: input.marks ?? (existing ? parseMarks(existing.marksJson) : []),
+        cues: input.cues ?? (existing ? parseCues(existing.cuesJson) : []),
+        guide_ids: input.guide_ids ?? (existing ? parseGuideIds(existing.guidesJson) : []),
+        carry: input.carry ?? (existing ? parseCarry(existing.carryJson) : { in: "", out: "", hold_frames: 0 }),
+      };
       let slug = args.slug.trim();
       // 新建场景必填只剩意图 why：标题与地址 id 留空时在下方自动生成；
       // 编辑既有场景仍要求标题非空（与此前口径一致）。
@@ -190,13 +212,13 @@ export const sceneActions = {
       // 参考指南 id 必须在指南库索引内（去重保序）
       const guideIds: string[] = [];
       for (const gid of args.guide_ids) {
-        if (!findGuide(gid)) {
+        if (input.guide_ids !== undefined && !findGuide(gid)) {
           throw new Error(`指南库中没有 id「${gid}」`);
         }
         if (!guideIds.includes(gid)) guideIds.push(gid);
       }
       // 标记载荷的着重技能 skillId 必须引用能力中心真实存在的 slug（悬空拒绝并点名到标记）
-      for (const m of args.marks) {
+      for (const m of input.marks ?? []) {
         const sid = (m.skillId ?? "").trim();
         if (!sid) continue;
         const [cap] = await db
@@ -211,10 +233,6 @@ export const sceneActions = {
         }
       }
 
-      const siblings = await db
-        .select()
-        .from(schema.scenes)
-        .where(eq(schema.scenes.projectId, args.project_id));
       // 新建且未填地址 id：自动生成 scene-序号（避开同项目已占用），保证唯一
       if (!slug && !args.id) {
         const usedSlugs = new Set(
@@ -224,7 +242,6 @@ export const sceneActions = {
         while (usedSlugs.has(`scene-${n}`)) n += 1;
         slug = `scene-${n}`;
       }
-      const existing = siblings.find(scene => scene.id === args.id);
       const performance = args.carry.performance_handoff ?? parseCarry(existing?.carryJson).performance_handoff;
       const { in: carryIn, out, hold_frames } = args.carry;
       const carry = { in: carryIn, out, hold_frames, ...(performance ? { performance_handoff: true } : {}) };
@@ -259,10 +276,10 @@ export const sceneActions = {
         sound: args.sound,
         keep: args.keep,
         avoid: args.avoid,
-        layersJson: JSON.stringify(args.layers),
-        marksJson: JSON.stringify(normalizedMarks),
-        cuesJson: JSON.stringify(args.cues),
-        guidesJson: JSON.stringify(guideIds),
+        layersJson: input.layers === undefined && existing ? existing.layersJson : JSON.stringify(args.layers),
+        marksJson: input.marks === undefined && existing ? existing.marksJson : JSON.stringify(normalizedMarks),
+        cuesJson: input.cues === undefined && existing ? existing.cuesJson : JSON.stringify(args.cues),
+        guidesJson: input.guide_ids === undefined && existing ? existing.guidesJson : JSON.stringify(guideIds),
         carryJson: JSON.stringify(carry),
       };
       // 日志详情：与旧场景做字段级 diff（新建则记计数摘要）；指南挂载变化另行单独成条
@@ -302,10 +319,10 @@ export const sceneActions = {
               guideDeltaBox.v = { added, removed };
             }
             const structParts = [
-              oldRow.layersJson !== JSON.stringify(args.layers) ? "图层有变更" : "",
-              oldRow.marksJson !== JSON.stringify(args.marks) ? "标记有变更" : "",
-              oldRow.cuesJson !== JSON.stringify(args.cues) ? "cue 有变更" : "",
-              JSON.stringify(parseCarry(oldRow.carryJson)) !== JSON.stringify(carry) ? "衔接有变更" : "",
+              oldRow.layersJson !== values.layersJson ? "图层有变更" : "",
+              oldRow.marksJson !== values.marksJson ? "标记有变更" : "",
+              oldRow.cuesJson !== values.cuesJson ? "cue 有变更" : "",
+              input.carry !== undefined && JSON.stringify(parseCarry(oldRow.carryJson)) !== JSON.stringify(carry) ? "衔接有变更" : "",
             ].filter(Boolean);
             logDetail =
               [d, ...structParts, counts].filter(Boolean).join("；") || "无变化";
@@ -322,8 +339,10 @@ export const sceneActions = {
         db.transaction(tx => {
           const previous = tx.select().from(schema.scenes).where(eq(schema.scenes.id, id)).get();
           if (previous?.projectId !== args.project_id) throw new Error("场景不存在或不属于该项目");
+          if (JSON.stringify(previous) !== JSON.stringify(existing)) throw new Error("场景已变化，请刷新后保存");
           const old = new Set(parseGuideIds(previous.guidesJson));
-          tx.update(schema.scenes).set({ ...values, carryJson: carryWithSceneTransitions(carry, parseSceneTransitions(previous.carryJson)),
+          tx.update(schema.scenes).set({ ...values, carryJson: input.carry === undefined
+            ? previous.carryJson : carryWithSceneTransitions(carry, parseSceneTransitions(previous.carryJson)),
             updatedAt: new Date() }).where(eq(schema.scenes.id, id)).run();
           recordPickerUse(tx, "guide", guideIds.filter(guide => !old.has(guide)));
         });
@@ -358,7 +377,7 @@ export const sceneActions = {
             action: "变更场景指南挂载",
             targetType: "scene",
             targetId: result.id,
-            targetLabel: args.title,
+            targetLabel: input.title?.trim() || undefined,
             detail: parts.join("；"),
           },
           "success",

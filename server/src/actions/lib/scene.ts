@@ -826,24 +826,24 @@ export const carryIsEmpty = (carry: SceneCarry) => !carry.in && !carry.out && ca
 export const sceneInput = z.object({
   id: z.number().int().positive().optional(),
   project_id: z.number().int().positive(),
-  title: z.string(),
-  slug: z.string(),
-  dur_frames: z.number().int().min(0),
-  intent: z.string(),
-  style: z.string(),
-  camera: z.string(),
-  motion: z.string(),
-  material: z.string(),
-  sound: z.string(),
-  keep: z.string(),
-  avoid: z.string(),
-  layers: z.array(layerSchema),
-  marks: z.array(markSchema),
-  cues: z.array(cueSchema),
-  // 挂载的参考指南 id（指南库索引 id，如 css/fluid-scaling）；旧客户端不传时按空数组
-  guide_ids: z.array(z.string()).default([]),
-  // 场景衔接；旧客户端不传时为空
-  carry: carrySchema.default({ in: "", out: "", hold_frames: 0 }),
+  title: z.string().optional(),
+  slug: z.string().optional(),
+  dur_frames: z.number().int().min(0).optional(),
+  intent: z.string().optional(),
+  style: z.string().optional(),
+  camera: z.string().optional(),
+  motion: z.string().optional(),
+  material: z.string().optional(),
+  sound: z.string().optional(),
+  keep: z.string().optional(),
+  avoid: z.string().optional(),
+  layers: z.array(layerSchema).optional(),
+  marks: z.array(markSchema).optional(),
+  cues: z.array(cueSchema).optional(),
+  // 挂载的参考指南 id（指南库索引 id，如 css/fluid-scaling）；更新省略则保留
+  guide_ids: z.array(z.string()).optional(),
+  // 场景衔接；更新省略则保留
+  carry: carrySchema.optional(),
 });
 
 export const SLUG_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
