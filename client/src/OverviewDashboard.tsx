@@ -2,10 +2,10 @@ import type { HumanTaskFocus } from "../../shared/human-tasks";
 import { mediaFormat } from "../../shared/media";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 import { CAPABILITIES_LABEL } from "./SectionNavigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import { motionHandoff } from "../../shared/motion-handoff";
-import { goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
+import { RECENT_RUN_PICKER_LIMIT, goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
 import { findingLabels, poolLabels, stepPools, type RunPool } from "../../shared/design-pools";
 import { mediaHref } from "./review/model";
 import { runIntentLabels, type RunIntent } from "../../shared/run-mode";
@@ -296,7 +296,12 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   onSelectRun: (id: number | null, replace?: boolean) => void;
 }) {
   const index = useQuery({ queryKey: ["index"], queryFn: () => api.getIndex({}) });
-  const runs = useQuery({ queryKey: ["runs", "dashboard"], queryFn: () => api.listRuns({}), refetchInterval: 15_000 });
+  const runs = useQuery({
+    queryKey: ["runs", "dashboard", projectId],
+    queryFn: () => api.listRuns({ view: "dashboard", ...(projectId === null ? {} : { project_id: projectId }) }),
+    refetchInterval: 15_000,
+    gcTime: 0,
+  });
   const [now, setNow] = useState(Date.now());
   const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: false | RunPool["activation"]["pool"] }>();
   const inspector = useRef<HTMLDivElement>(null);
@@ -309,12 +314,22 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   const count = (key: string) => groups.find(group => group.key === key)?.count ?? 0;
   const allRuns = runs.data?.runs ?? [];
   const projectRuns = allRuns.filter(run => run.project_id === projectId);
-  const productionRuns = projectRuns.filter(run => run.purpose === "production");
-  const defaultRuns = productionRuns.length ? productionRuns : projectRuns;
+  const recentRuns = projectRuns.slice(0, RECENT_RUN_PICKER_LIMIT);
+  const productionRuns = recentRuns.filter(run => run.purpose === "production");
+  const defaultRuns = productionRuns.length ? productionRuns : recentRuns;
   const goalRuns = defaultRuns.filter(run => run.steps.length);
   const activeRuns = goalRuns.filter(run => run.status === "running" || run.status === "claimed");
   const preferred = activeRuns.find(run => run.steps.some(step => step.status === "running")) ?? activeRuns[0] ?? goalRuns[0] ?? defaultRuns[0];
-  const selected = runId ? projectRuns.find(run => run.id === runId) : preferred;
+  const pick = runId === null ? undefined : recentRuns.find(run => run.id === runId);
+  const historicalRunId = runId !== null && !pick && !!runs.data && projectId !== null ? runId : null;
+  const historic = useQuery({
+    queryKey: ["runs", "by-id", historicalRunId],
+    queryFn: historicalRunId === null ? skipToken : () => api.listRuns({ run_id: historicalRunId }),
+    refetchInterval: 15_000,
+    gcTime: 0,
+  });
+  const historicRun = historic.data?.runs[0];
+  const selected = runId === null ? preferred : pick ?? (historicRun?.project_id === projectId ? historicRun : undefined);
   const modeRunId = selected?.id;
   const executionMode = useQuery({
     queryKey: ["run-mode", modeRunId],
@@ -378,12 +393,12 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <div><span className="page-eyebrow">DIRECTOR DESK</span><h1>创作总览</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
-        emptyText={selected ? "尚未调用" : runs.isPending || resolvingProject ? "读取中" : runs.isError ? "读取失败" : "暂无执行单"} />
+        emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
     </header>
     <div className="dashboard-top-actions">
       <RunIntentToggle />
     </div>
-    {index.isError || runs.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
+    {index.isError || runs.isError || historic.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
       <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>
       <button type="button" onClick={() => onNavigate("runs")}><strong>{pending}</strong> 条待处理批注</button>
@@ -392,7 +407,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
     <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
     <section className="execution-panel" aria-labelledby="execution-title">
       <div className="execution-heading"><div><span className="page-eyebrow">AI WORKFLOW</span><h2 id="execution-title">AI 工作流程</h2></div>
-        {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{projectRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
+        {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{selected && !recentRuns.some(run => run.id === selected.id) ? <option hidden value={selected.id}>{selected.title}（历史）</option> : null}{recentRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
       </div>
       {selected ? <>
         <div className="execution-project"><button type="button" onClick={() => onProject(selected.project_id)}>{selected.project_name} ↗</button><span>{selected.claimed_by || "AI"} · 执行单 #{selected.id}</span></div>

@@ -134,3 +134,35 @@ test("handoff points to live all-state lesson retrieval without embedding or exe
   expect(terminal.read_more.lessons.args.query).toBe("执行单快照");
   expect(buildRunContext(contextRun({ title: "长".repeat(600) }), [], "http://127.0.0.1:18735").read_more.lessons.args.query).toHaveLength(500);
 });
+
+test("recent-run views bound history reads without hiding old actions and direct links", async () => {
+  const app = await createApplication(root, mkdtempSync(resolve(root, "work/run-bounded-tests-")), false);
+  try {
+    const createProject = async (name: string) => (await app.call("createProject", { name, goal: "", script: "" })).data as { id: number };
+    const p = await createProject("近期执行单");
+    const q = await createProject("跨项目待办");
+    const fixturePack = JSON.stringify({ project: { script: "模拟文稿 ".repeat(10_000) } });
+    const mk = (pid: number, statuses: string[]) => statuses.map((status, i) => {
+      const row = app.raw.query("insert into runs(project_id,title,task_pack_json,status,created_at,updated_at) values(?,?,?,?,?,?) returning id")
+        .get(pid, "Run " + i, i === 7 && pid === p.id ? "{malformed" : fixturePack, status, 1, 1) as { id: number };
+      return row.id;
+    });
+    const a = mk(p.id, Array(12).fill("done"));
+    const b = mk(q.id, ["done", "running", "done", "done", "done", "done", "done", "done"]);
+    app.raw.query("update runs set task_pack_json=? where id=?").run('{"purpose":"sketch"}', a.at(-1)!);
+    await app.call("planRunSteps", { run_id: b[1], steps: [{ key: "check", title: "保留运行进度", tool: "Codex" }] });
+    app.raw.query("insert into annotations(project_id,run_id,text,status,created_at) values(?,?,?,?,?)").run(q.id, b[0]!, "待确认批注", "addressed", 1);
+    type ListedRun = { id: number; task_pack_json: string; steps: RunStep[]; addressed_annotation_count: number; workflow: { phase: string } };
+    const list = async (args: Record<string, unknown>) => ((await app.call("listRuns", args)).data as { runs: ListedRun[] }).runs;
+    const ids = (runs: ListedRun[]) => runs.map(row => row.id);
+    expect(ids(await list({ project_id: p.id, view: "recent" }))).toEqual(a.slice(-5).reverse());
+    expect(ids(await list({ project_id: p.id, view: "recent", status: "done", purpose: "production" }))).toEqual(a.slice(-6,-1).reverse());
+    const global = await list({ project_id: p.id, view: "dashboard" });
+    expect(ids(global)).toEqual([b.at(-1)!, b[1]!, b[0]!, ...a.slice(-5).reverse()]);
+    expect(global.every(r => r.task_pack_json === "")).toBe(true);
+    expect(global.find(r => r.id === b[0])?.addressed_annotation_count).toBe(1);
+    expect(global.find(r => r.id === b[1])?.steps).toEqual([]);
+    expect(ids(await list({ project_id: p.id }))).toEqual([...a].reverse());
+    expect((await list({ run_id: a[0] }))[0]?.task_pack_json).toBe(fixturePack);
+  } finally { app.raw.close(); }
+});

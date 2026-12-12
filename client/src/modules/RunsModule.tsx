@@ -2,6 +2,7 @@ import type { SketchTimelineOpen } from "../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
+import { RECENT_RUN_PICKER_LIMIT } from "../../../shared/execution";
 import { EmptyNote, Field, type Project, type Run, RUN_STATUS_LABEL, type RunStatus, SectionTitle, Select, useInvalidate } from "../app/shared";
 import { type StudioTool } from "../review/ReviewWorkspace";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,20 +41,34 @@ export function RunsModule({
   const deleteDescription = useId();
   const queryClient = useQueryClient();
   const invalidate = useInvalidate();
-  const runsKey = ["runs", projectId, statusFilter] as const;
+  const runsKey = ["runs", "recent", projectId, statusFilter] as const;
   const runs = useQuery({
     queryKey: runsKey,
     queryFn: projectId === null ? skipToken : () =>
       api.listRuns({
         project_id: projectId,
+        view: "recent",
         ...(statusFilter !== "all" ? { status: statusFilter } : {}),
       }),
     enabled: visible,
+    gcTime: 0,
   });
   const runList: Run[] = runs.data?.runs ?? [];
-  const activeRun = runId ? runList.find(run => run.id === runId) : runList.find(run=>run.purpose==="production") ?? runList[0];
-  const loading = loadingProject || (projectId !== null && runs.isPending);
-  const failed = projectError || runs.isError;
+  const recentRuns = runList.slice(0, RECENT_RUN_PICKER_LIMIT);
+  const pick = runId === null ? undefined : runList.find(run => run.id === runId);
+  const historicalRunId = runId !== null && !pick && !!runs.data && projectId !== null ? runId : null;
+  const historic = useQuery({
+    queryKey: ["runs", "by-id", historicalRunId],
+    queryFn: historicalRunId === null ? skipToken : () => api.listRuns({ run_id: historicalRunId }),
+    enabled: visible,
+    gcTime: 0,
+  });
+  const historicRun = historic.data?.runs[0];
+  const activeRun = runId !== null
+    ? pick ?? (historicRun?.project_id === projectId && (statusFilter === "all" || historicRun.status === statusFilter) ? historicRun : undefined)
+    : recentRuns.find(run => run.purpose === "production") ?? recentRuns[0];
+  const loading = loadingProject || (projectId !== null && runs.isPending) || (historicalRunId !== null && historic.isPending);
+  const failed = projectError || runs.isError || historic.isError;
   const deleteRun = useMutation({
     mutationFn: (target: Run) => api.deleteRun({ id: target.id }),
     onSuccess: (_, target) => {
@@ -62,7 +77,8 @@ export function RunsModule({
         const remaining = (cached?.runs ?? runList).filter(run => run.id !== target.id);
         if (cached) queryClient.setQueryData(runsKey, { ...cached, runs: remaining });
         if (visible && (!runId || runId === target.id)) {
-          const next = remaining.find(run => run.purpose === "production") ?? remaining[0];
+          const recentRemaining = remaining.slice(0, RECENT_RUN_PICKER_LIMIT);
+          const next = recentRemaining.find(run => run.purpose === "production") ?? recentRemaining[0];
           onSelectRun(next?.id ?? null, true);
           requestAnimationFrame(() => selectorRow.current?.querySelector<HTMLSelectElement>(
             next ? ".runs-current-picker select" : ".runs-project-picker select",
@@ -110,7 +126,8 @@ export function RunsModule({
             <Select aria-label="当前审片执行单" value={activeRun?.id ?? ""} disabled={!runList.length}
               onChange={event => onSelectRun(Number(event.target.value))}>
               {!activeRun ? <option value="" disabled>{loading ? "读取执行单…" : runList.length ? "选择执行单" : "暂无执行单"}</option> : null}
-              {runList.map(run => <option key={run.id} value={run.id}>{run.title}</option>)}
+              {activeRun && !recentRuns.some(run => run.id === activeRun.id) ? <option hidden value={activeRun.id}>{activeRun.title}（历史）</option> : null}
+              {recentRuns.map(run => <option key={run.id} value={run.id}>{run.title}</option>)}
             </Select>
           </label>
           {activeRun && <button type="button" className="app-button is-danger runs-delete"

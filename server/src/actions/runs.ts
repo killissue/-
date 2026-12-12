@@ -4,13 +4,13 @@ import { sketchRenderFrames } from "../../../shared/sketch-playback";
 import basicElementMotion from "../../../shared/basic-element-motion-default.json";
 import { frozenResourceWorkflowSummary } from "../../../shared/scene-resources";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
 import { poolActivationSchema, poolKindSchema, poolLabels, poolResultSchema, runPoolSchema, stepPools, putStepPool } from "../../../shared/design-pools";
 import { sketchDocumentSchema, sketchSubmissionSchema } from "../../../shared/design-sketch";
 import { designId } from "../../../shared/design-space";
-import { decisionInputSchema, decisionSchema, effectiveStepStatus, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, stepUseInputSchema, workflowSchema } from "../../../shared/execution";
+import { RECENT_RUN_PICKER_LIMIT, decisionInputSchema, decisionSchema, effectiveStepStatus, goalSummary, parseRunSteps, runStepsSchema, runWorkflow, stepPlanSchema, stepProgressSchema, stepStatusSchema, stepUseInputSchema, workflowSchema } from "../../../shared/execution";
 import { motionContactsInputSchema, motionHandoff, motionHandoffSchema, motionStepKeySchema, timingKeySchema } from "../../../shared/motion-handoff";
 import { applyMotionHandoff } from "./lib/motion-handoff";
 import { parsePreferences } from "../../../shared/preferences";
@@ -26,6 +26,9 @@ import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, 
 import { buildPackObject, type TaskPackObject } from "./lib/task-pack";
 
 import { frozenChecks, newSelfChecks, requireSelfCheck, selfCheckProfile } from "./lib/self-check";
+
+// Match runPurpose(): only the literal "sketch" in a valid snapshot is a sketch.
+const isSketchRun = sql`(case when json_valid(${schema.runs.taskPackJson}) then json_extract(${schema.runs.taskPackJson}, '$.purpose') else null end) is 'sketch'`;
 
 export const runActions = {
   buildTaskPack: defineAction({
@@ -106,11 +109,10 @@ export const runActions = {
             const render=graph&&freezeRenderRelations(graph,asRecord(pack.project)?.version,pack.fps,pack.scenes);
             if(render)pack.render_relations=render;
           }
-          const existing = await db
-            .select()
+          const [existing] = await db.select({ count: sql<number>`count(*)` })
             .from(schema.runs)
-            .where(eq(schema.runs.projectId, args.project_id));
-          const productionCount = existing.filter(row => runPurpose(row.taskPackJson) === "production").length;
+            .where(and(eq(schema.runs.projectId, args.project_id), sql`not (${isSketchRun})`));
+          const productionCount = existing?.count ?? 0;
           const title = args.title.trim() || `${pack.title} · 执行单 #${productionCount + 1}`;
           const [row] = await db
             .insert(schema.runs)
@@ -170,10 +172,11 @@ export const runActions = {
 
   listRuns: defineAction({
     description:
-      "列出执行单（可按执行单编号、项目、状态筛选），含任务包快照摘要（场景数/设计系统/checks）、漂移状态 drift（快照指纹与项目当前规划指纹比对：same 一致 / drifted 规划已变更 / unknown 不可判定，纯派生展示）与全量快照 JSON，按时间倒序。",
+      "列出执行单（可按执行单编号、项目、状态筛选），含任务包快照摘要（场景数/设计系统/checks）、漂移状态 drift（快照指纹与项目当前规划指纹比对：same 一致 / drifted 规划已变更 / unknown 不可判定，纯派生展示）与全量快照 JSON，按时间倒序。view=recent 在筛选后只查询最近五张；view=dashboard 仅当前项目最近五张、各项目最新制作单及全局未办结项，且不下发快照全文。不开启 view 时保持原查询行为。",
     request: z.object({
       run_id: z.number().int().positive().optional(),
       project_id: z.number().int().positive().optional(),
+      view: z.enum(["recent", "dashboard"]).optional(),
       include_review_boundaries: z.literal(true).optional(),
       purpose: z.enum(["production", "sketch"]).optional(),
       status: z
@@ -186,26 +189,47 @@ export const runActions = {
     })).optional() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      const runFilter = and(
-        args.run_id !== undefined ? eq(schema.runs.id, args.run_id) : undefined,
-        args.project_id !== undefined ? eq(schema.runs.projectId, args.project_id) : undefined,
-        args.status !== undefined ? eq(schema.runs.status, args.status) : undefined,
-      );
-      const foundRuns = await db
-        .select({ run: schema.runs, projectName: schema.projects.name })
-        .from(schema.runs)
-        .leftJoin(schema.projects, eq(schema.runs.projectId, schema.projects.id))
-        .where(runFilter)
-        .orderBy(desc(schema.runs.id));
-      const rows = args.purpose ? foundRuns.filter(({ run }) => args.purpose === runPurpose(run.taskPackJson)) : foundRuns;
-      if (!rows.length) return { runs: [] };
-
       const annotations = schema.annotations;
-      const matchingRunIds = db.select({ id: schema.runs.id }).from(schema.runs).where(runFilter);
+      const runs = schema.runs;
+      // For picker mode, filter purpose before LIMIT; malformed legacy JSON is production, like runPurpose().
+      const purposeFilter = args.purpose === "sketch" ? isSketchRun
+        : args.purpose === "production" ? sql`not (${isSketchRun})` : undefined;
+      const dashboard = args.view === "dashboard";
+      const recent = args.view === "recent";
+      const latestProduction = db.select({ id: sql<number>`max(${runs.id})` })
+        .from(runs).where(sql`not (${isSketchRun})`).groupBy(runs.projectId);
+      const awaitingReview = db.select({ id: annotations.runId }).from(annotations)
+        .where(eq(annotations.status, "addressed"));
+      const projectRecent = args.project_id === undefined ? undefined : db.select({ id: runs.id })
+        .from(runs).where(and(eq(runs.projectId, args.project_id), purposeFilter,
+          args.status ? eq(runs.status, args.status) : undefined)).orderBy(desc(runs.id)).limit(RECENT_RUN_PICKER_LIMIT);
+      const dashboardScope = dashboard ? or(
+        projectRecent ? inArray(runs.id, projectRecent) : undefined,
+        inArray(runs.id, latestProduction),
+        inArray(runs.status, ["pending", "claimed", "running"]),
+        inArray(runs.id, awaitingReview),
+      ) : undefined;
+      const runFilter = and(
+        args.run_id !== undefined ? eq(runs.id, args.run_id) : undefined,
+        !dashboard && args.project_id !== undefined ? eq(runs.projectId, args.project_id) : undefined,
+        args.status !== undefined ? eq(runs.status, args.status) : undefined,
+        purposeFilter,
+        dashboardScope,
+      );
+      const query = db.select({ run: runs, projectName: schema.projects.name })
+        .from(runs).leftJoin(schema.projects, eq(runs.projectId, schema.projects.id))
+        .where(runFilter).orderBy(desc(runs.id)).$dynamic();
+      const rows = await (recent ? query.limit(RECENT_RUN_PICKER_LIMIT) : query);
+      if (!rows.length) return { runs: [] };
+      const dashboardDetailIds = new Set(dashboard && projectRecent ? (await projectRecent).map(({ id }) => id) : []);
+
+      const matchingRunIds = db.select({ id: runs.id }).from(runs).where(runFilter).orderBy(desc(runs.id)).$dynamic();
       const annRows = await db.select({
         runId: annotations.runId, status: annotations.status, origin: annotations.origin, prompt: annotations.prompt,
         reqVersion: annotations.reqVersion, handledReqVersion: annotations.handledReqVersion,
-      }).from(annotations).where(runFilter ? inArray(annotations.runId, matchingRunIds) : undefined);
+      }).from(annotations).where(runFilter || recent
+        ? inArray(annotations.runId, recent ? matchingRunIds.limit(RECENT_RUN_PICKER_LIMIT) : matchingRunIds)
+        : undefined);
       const countsByRun = new Map(rows.map(({ run }) => [run.id, { open: 0, addressed: 0, total: 0, blocking: 0 }]));
       for (const a of annRows) {
         const c = countsByRun.get(a.runId);
@@ -244,14 +268,19 @@ export const runActions = {
           .from(schema.scenes).where(eq(schema.scenes.projectId, selected.projectId))) : undefined;
       return {
         ...(reviewBoundaries && { review_boundaries:reviewBoundaries }),
-        runs: rows.map(({ run, projectName }) =>
-          runOut(
+        runs: rows.map(({ run, projectName }) => {
+          const entry = runOut(
             run,
             projectName ?? "(已删除项目)",
             countsByRun.get(run.id)!,
             driftOf(run),
-          ),
-        ),
+          );
+          if (!dashboard) return entry;
+          if (dashboardDetailIds.has(entry.id)) return { ...entry, task_pack_json: "" };
+          // Global rows are only queue/drift pointers: return their computed workflow and counts,
+          // but do not cache their step history, batch outputs or snapshots on the client.
+          return { ...entry, task_pack_json: "", steps: [], outputs: [], batches: [], check_results: [], checks: [] };
+        }),
       };
     },
   }),

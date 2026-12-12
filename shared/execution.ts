@@ -3,6 +3,8 @@ import { runPoolSchema, runPoolsSchema } from "./design-pools";
 import { motionContactsSchema, motionHandoff, motionStepKeySchema, timingKeySchema } from "./motion-handoff";
 import { sketchSubmissionSchema } from "./design-sketch";
 
+export const RECENT_RUN_PICKER_LIMIT = 5;
+
 export const stepStatusSchema = z.enum(["pending", "running", "completed", "waiting", "failed"]);
 export type StepStatus = z.infer<typeof stepStatusSchema>;
 export const stepProgressSchema = z.object({
