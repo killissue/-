@@ -1,5 +1,6 @@
 import { reverseSourceSchema, sourceMarkSchema } from "../../../shared/reverse-engineering";
-import { stageStyleRuleSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
+import { stageSummary } from "../../../shared/stage-summary.mjs";
+import { styleSummarySchema, stageStyleRuleSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
 import { briefStyleCardSchema } from "../../../shared/film-types";
 import { loadRecord } from "./run-mode";
 import { sceneRenderContract } from "./lib/render-relations";
@@ -34,6 +35,7 @@ export const runFocusActions = {
       run_id: id, project_id: id, status: z.string(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       type_style: briefStyleCardSchema.optional(),
+      style_summary: styleSummarySchema.optional(),
       stage_style: z.object({ stage: styleStageSchema, rules:z.array(stageStyleRuleSchema) }).optional(),
       project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
@@ -147,6 +149,7 @@ export const runFocusActions = {
         .safeParse(selected?.plan.marks).data?.flatMap(mark=>mark.source_mark ? [{name:mark.name,source_mark:mark.source_mark}] : []) ?? [];
       return { ...(reverseSource && {reference_clip:{source:reverseSource,marks:referenceMarks}}), run_id: run.id, project_id: run.projectId, status: run.status,
         ...(selected && typeStyle && {type_style:typeStyle}),
+        ...stageSummary(pack),
         ...(args.style_stage && stageStyle && {stage_style:{stage:args.style_stage,rules:stageStyle}}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),

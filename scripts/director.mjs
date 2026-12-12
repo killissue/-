@@ -64,6 +64,7 @@ try {
     if (options.sceneId || options.annotationId) {
       const focused = await post("/actions", { action: "getRunFocus", args: { run_id: runId,
         ...(options.sceneId ? { scene_id: options.sceneId } : { annotation_id: options.annotationId }),
+        ...(options.styleStage ? { style_stage: options.styleStage } : {}),
         ...(options.skillSlug ? { skill_slug: options.skillSlug } : {}) } });
       result = { ...focused.data, review_url: new URL(`/?module=runs&run=${runId}`, base).href,
         read_ms: Math.round(performance.now() - began) };
@@ -85,6 +86,9 @@ try {
       const run = execution.data.runs.find(item => item.id === runId);
       if (!run) throw new Error(`执行单 #${runId} 不存在`);
       result = { ...buildRunContext(run, review.data.annotations, base), read_ms: Math.round(performance.now() - began) };
+    }
+    if (result.style_summary?.length) {
+      result.style_hint = "用 context --run " + runId + " --scene <场景ID> --stage <阶段> 读取已选规则。unavailable 为冻结时失效数。";
     }
   }
   else if (command === "inbox" && options.projects) {

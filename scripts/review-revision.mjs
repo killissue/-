@@ -110,7 +110,8 @@ export async function prepareRevision(run_id, annotation_id, action = call) {
   const lock = planSchema.parse({ run_id, annotation_id, req_version: now.note.req_version,
     discussion_head: now.discussion?.head ?? 0, source_batch_id: now.source.batch_id, previous_batch_id: now.previous,
     source_ref, source_sha256: await sha256(await refPath(source_ref, "source")) });
-  return { ...lock, request: now.note.text, prompt: now.note.prompt, anchor: now.note.anchor, target: now.target, discussion: now.discussion, scenes: now.plan.scenes };
+  return { ...lock, request: now.note.text, prompt: now.note.prompt, anchor: now.note.anchor, target: now.target, discussion: now.discussion, scenes: now.plan.scenes,
+    ...(now.plan.revision_scope && {revision_scope:now.plan.revision_scope}) };
 }
 
 export async function verifyRevision(input, b, c, action = call, policy = { preserve_video_specs: true, preserve_audio: true }, inspection = createRevisionMediaInspection()) {

@@ -33,6 +33,7 @@ test("revision plan resolves each exact marked file, never switches to a newer b
     expect((await plan(note.id)).source_batch.id).toBe(a.batch_id);
     expect((await plan(note.id)).source_outputs[0]).toMatchObject({ status: "ready", output: { ref: "viz3d-run/a.mp4" } });
     expect((await plan(note.id, other.id)).source_batch).toBeNull();
+    expect((await plan(note.id, other.id)).revision_scope.mode).toBe("review");
     expect((await plan(note.id, other.id)).source_outputs.map((item: { status: string }) => item.status)).toEqual(["ready", "ready"]);
     unlinkSync(resolve(media, "a.mp4"));
     expect((await plan(note.id)).source_outputs[0]).toMatchObject({ status: "missing_file", output: { ref: "viz3d-run/a.mp4" } });

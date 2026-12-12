@@ -12,7 +12,10 @@ test("public sign figure includes both reusable motion paths without adding a re
   const catalog = JSON.parse(readFileSync(catalogUrl, "utf8"));
   const records = catalog.resources.filter((entry: { id: string }) => entry.id === "public-sign-figure");
   expect(records).toHaveLength(1);
-  expect(records[0].archive.endsWith("/source.zip")).toBe(true);
+  const base = "/guides/design-assets/public-sign-figure/";
+  // The spatial rig is the default. The original 2D source must remain accessible.
+  expect(records[0].archive).toBe(base+"spatial-source.zip");
+  expect(records[0].files.some((entry:{ref:string})=>entry.ref===base+"source.zip")).toBe(true);
   for (const file of ["dialogue-preview.html", "running-preview.html", "README.md"]) {
     const ref = "/guides/design-assets/public-sign-figure/motion/" + file;
     expect(records[0].files.some((entry: { ref: string }) => entry.ref === ref)).toBe(true);
