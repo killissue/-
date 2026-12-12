@@ -20,3 +20,8 @@ export function dialoguePose(id,time,options) {
 export function profileStandPose(controls,{farHandTarget}={}){
  return {controls,...solvePose(controls,{stance:'profile',farHandTarget})};
 }
+
+// New production path: 3D relationships with a flat output. Existing exports
+// above remain only for old 2D scenes and their offline previews.
+export {createPublicSignFigure,publicSignFigureMode} from './spatial/figure.mjs';
+export {createPublicSignMotion} from './spatial/pose.mjs';

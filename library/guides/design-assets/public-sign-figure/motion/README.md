@@ -1,4 +1,28 @@
-# 公共标志小人：对白、侧站与侧跑
+# 公共标志小人：三维驱动，二维平涂
+
+**新制作默认**用 `createPublicSignFigure`：同一套三维关节、握点和脚底支撑，输出无描边的两档绿。用正交镜头拍摄，角色与道具在同一场景里用深度决定遮挡，不镜像翻转贴图。既有工作台依赖 Three.js，不额外安装运行库。
+
+```js
+import * as THREE from 'three';
+import {createPublicSignFigure, createPublicSignMotion} from './index.mjs';
+
+const actor = createPublicSignFigure(THREE); // 默认 style: 'flat'
+const {sampleCarry} = createPublicSignMotion(THREE);
+scene.add(actor.group);
+const frame = sampleCarry(seconds);
+actor.apply(frame, {softBend: 1});
+carton.position.copy(frame.carton); // actor.group 与 carton 在同一舞台坐标
+carton.rotation.y = frame.cartonYaw;
+// 完成后 actor.dispose()
+```
+
+- 已验证动作：走近、停稳、拿茶盒、分步转身。出帧可任意跳秒，不依赖上一帧。要写新动作，沿用同一组三维关节结构和 `solveTwoBone`，先定实际脚底和道具握点，不把样例误当通用动作生成器。
+- 空手由主动关节姿势控制，只有持物手用握点约束；造型柔弯不改变肩、肘、腕端点。当前未提供通用碰撞、三维跑步和对白动作迁移。
+- 静态分镜、旧二维镜头、旧对白与跑步继续使用原文件。本次不迁移旧工程、不移除旧调用。
+- 旧二维合成器只收到透明图时不能知道局部前后关系。要混合在一个镜头里，优先同一三维场景渲染；拆层交给纸片合成器时，还要从同一机位提供图像对齐的深度。包内不自动导出深度图。
+- 数据检查：运行 `node spatial/test.mjs` 与 `node TEST.mjs`。下载新版源码包后，在解压目录启动静态 HTTP 服务，打开 `spatial/preview.html` 验收两个机位；需要 WebGL2。
+
+## 旧二维接口（保留兼容）
 
 现有角色的可复用动作，不新增人物、不替换原有 SVG 和旧源码包。
 

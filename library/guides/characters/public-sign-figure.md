@@ -4,7 +4,11 @@
 
 这是[骨骼动画（能力 11）](../../../docs/动画包.md)的参考入口。此处的卡片只是人物取景范围，不是负责纸边、舞台与镜头的纸片动画包。
 
-## 素材
+## 新制作默认：三维骨架，二维平涂
+
+用[新版空间骨骼源码包](/guides/design-assets/public-sign-figure/spatial-source.zip)或[调用说明](/guides/design-assets/public-sign-figure/motion/README.md)里的 `createPublicSignFigure`。新镜头用实际空间关系计算屈膝、取物、转身与遮挡，出画仍是平涂小人。首个随包动作是「拿一盒茶」；旧对白、侧跑、静态素材没有强制迁移。
+
+## 旧素材与分镜兼容
 
 - [正面站姿](/guides/design-assets/public-sign-figure/front.svg)
 - [侧面站姿](/guides/design-assets/public-sign-figure/standing.svg)
@@ -13,7 +17,7 @@
 
 SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可以直接排进分镜。连续步态、表情和控制面板可以从源码包研究，按项目需要复用。
 
-## 直接调用对白、侧站与跑步
+## 旧二维对白、侧站与跑步
 
 - [对白肢体预览（无声）](/guides/design-assets/public-sign-figure/motion/dialogue-preview.html)：四句对白、八种站姿表演，从说话对象、意图和重音选动作。新版保持内侧肘自然前屈，并连续绘制肘部轮廓。
 - **纯侧站**：站着说话或接道具时用 `profileStandPose` 和 `stance:'profile'`；近脚主承重，远脚略错后，双膝同向小幅屈曲。只改关节，不替换腿部素材。脚影与脚底用返回的 `sole`；持物可用 `solveProfileGrips` 和 `drawFigure` 读取同帧道具握点：`grips.L` 远手、`grips.R` 近手；缩放和镜像统一处理，开启 `strictGripTolerance` 时，握点偏差超限不出帧。
