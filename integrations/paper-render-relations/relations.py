@@ -8,6 +8,7 @@ class Layer:
     image: object = None
     xy: tuple = (0, 0)
     anchors: dict = field(default_factory=dict)
+    depth: object = None  # Optional, image-aligned Pillow F; smaller is nearer.
 
 class PaperRelations:
     def __init__(self, contract):
@@ -47,23 +48,34 @@ class PaperRelations:
                 if ka not in layer.anchors or kb not in parent.anchors:
                     raise ValueError(f"Unmapped anchor in {rule['id']} at {frame}")
                 a,b=layer.anchors[ka],parent.anchors[kb]
-                layer=Layer(layer.image,tuple(round(parent.xy[i]+b[i]-a[i]) for i in (0,1)),layer.anchors)
+                layer=Layer(layer.image,tuple(round(parent.xy[i]+b[i]-a[i]) for i in (0,1)),layer.anchors,layer.depth)
             visiting.remove(key)
             done[key]=layer
             return layer
 
         for key in layers:
             placed(key)
-        deps={key:set() for key in layers}
+        # Collapse spatial layers only for ordering against non-spatial layers.
+        # Relations between spatial layers are assertions, not sorting directives.
+        ids = {key: None if layer.image is not None and layer.depth is not None else key
+               for key,layer in done.items()}
+        deps = {ids[key]:set() for key in layers}
         for r in rules:
             if r["kind"] in ("occludes","in_front"):
-                deps[r["from"]].add(r["to"])
+                above,below = ids[r["from"]],ids[r["to"]]
+                if above is None and below is None:
+                    continue
+                deps[above].add(below)
         order=[]
         while deps:
-            nxt=next((key for key,d in deps.items() if not d),None)
+            choices = [key for key,d in deps.items() if not d]
+            if not choices:
+                raise ValueError("Cyclic layer order or non-spatial layer interleaved with camera-depth group")
+            nxt=choices[0]
             if nxt is None:
-                raise ValueError("Cyclic layer order")
-            order.append(nxt)
+                order.extend(sorted(key for key,val in ids.items() if val is None))
+            else:
+                order.append(nxt)
             del deps[nxt]
             for d in deps.values():
                 d.discard(nxt)
@@ -84,18 +96,29 @@ class PaperRelations:
                 ink, anchor=effect.pixels(frame,self.contract["fps"])
                 layers[effect.object_id]=Layer(ink,anchors={"source":anchor})
         placed,order,rules=self.solve(frame,layers)
-        return self._composite(stage, frame, placed, order, rules, record, viewport)
+        return self._composite(stage, frame, placed, order, rules, record, viewport, spatial=True)
 
     def observe(self, stage, frame, layers, *, viewport=None):
         """Composite and audit existing final positions/order, without fixing them."""
         rules = self.active_rules(frame, layers)
         return self._composite(stage, frame, layers, list(layers), rules, True, viewport)
 
-    def _composite(self, stage, frame, placed, order, rules, record, viewport):
+    def _composite(self, stage, frame, placed, order, rules, record, viewport, spatial=False):
         positions={key:i for i,key in enumerate(order)}
         if record and frame in self.frames:
             raise ValueError("Duplicate frame receipt")
+        depth_keys = {key for key,layer in placed.items()
+                      if spatial and layer.image is not None and layer.depth is not None}
+        depth_frame = None
+        if depth_keys:
+            from depth_composite import depth_group
+            depth_frame = depth_group(stage.size, placed, depth_keys)
         for key in order:
+            if key in depth_keys:
+                if depth_frame is not None:
+                    stage.alpha_composite(*depth_frame)
+                    depth_frame = None
+                continue
             layer=placed[key]
             if layer.image is not None:
                 stage.alpha_composite(layer.image,layer.xy)
@@ -121,9 +144,15 @@ class PaperRelations:
                 check["failed_frames"]+=failed
             else:
                 missing=a.image is None or b.image is None
-                check["failed_frames"]+=missing or positions[r["from"]]<=positions[r["to"]]
-                if not missing:
-                    check["overlap_frames"]+=self.overlaps(a,b,stage.size,viewport)
+                if r["from"] in depth_keys and r["to"] in depth_keys:
+                    from depth_composite import pair_depth
+                    overlap,failed = pair_depth(a,b,stage.size,viewport)
+                    check["overlap_frames"]+=overlap
+                    check["failed_frames"]+=failed
+                else:
+                    check["failed_frames"]+=missing or positions[r["from"]]<=positions[r["to"]]
+                    if not missing:
+                        check["overlap_frames"]+=self.overlaps(a,b,stage.size,viewport)
         self.previous=(frame,placed)
         return placed,order
 
