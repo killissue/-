@@ -5,6 +5,7 @@ import { captureReverseTrial, checkReverseEvidence, requireReverseApproval } fro
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
+import { stepPools } from "../../../shared/design-pools";
 import { parseRunSteps } from "../../../shared/execution";
 import {
   causeSchema, experimentInputSchema, observationSchema, proposalInputSchema, poolFindingRefSchema, resolveDecisionSchema,
@@ -178,7 +179,7 @@ export const reviewCaseActions = {
         const poolFindings = args.pool_findings.map(ref => {
           const run = runs.find(row => row.id === ref.run_id)!;
           const step = parseRunSteps(run.stepsJson).find(item => item.key === ref.key);
-          const result = step?.design_pool?.result;
+          const result = step && stepPools(step).find(item => item.activation.pool === "review")?.result;
           if (!result || result.pool !== "review") throw new Error(`执行单 #${ref.run_id} 的小目标「${ref.key}」没有审查池结论`);
           const finding = result.findings[ref.index];
           if (!finding) throw new Error(`执行单 #${ref.run_id} 的小目标「${ref.key}」没有第 ${ref.index + 1} 条审查结论`);

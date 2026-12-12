@@ -4,6 +4,8 @@
 
 ## 接手
 
+- [工作台基础审查](.agents/skills/the-master-prompt/SKILL.md)随新任务自动启用。先核对冻结目标、最新要求与已验证的可复用成果，按 `master_review` 选择最小试样。复测时保留对照，交付时区分实测、推断和人工偏好。改工作台架构时也采用同样的比较方法，见[审查与验收](docs/工作台基础审查.md)。
+
 - `node scripts/director.mjs index` 找项目或执行单。续做、换工程或压缩上下文后，先读 `context --run <编号>`（`--scene`、`--full` 按需）。接手后核对真实进程、文件和依赖，详见 [接手说明](docs/context-handoff.md)。
 - 用户说“看信箱”或“有新批注”时，运行 `node scripts/director.mjs inbox --projects`，只读工作台汇总的各项目待处理批注。按信箱给出的项目、批注编号和要求版本定位原文。根据用户指定的要求开展修改，处理状态由工作台记录。
 - 规划、选工具、排错前用 `lessons --query` 查经验，采用时在小目标写经验编号和理由，见 [经验检索](docs/经验资源库检索.md)。设计资料用 `resources --query`，见 [资料库](library/00-资料包说明.md)。

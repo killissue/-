@@ -1,3 +1,4 @@
+import { masterReview } from "../shared/master-review.mjs";
 import { stageSummary } from "../shared/stage-summary.mjs";
 import { motionHandoff } from "../shared/motion-handoff-state.mjs";
 // A read-only handoff view of live execution data; never consumes the inbox cursor.
@@ -43,6 +44,7 @@ export function buildRunContext(run, annotations, base) {
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
   return {
     ...stageSummary(pack),
+    ...masterReview(pack, batch, undefined, run.status),
     source: "live execution progress / data/app.db",
     read_at: new Date().toISOString(),
     review_url: new URL(`/?module=runs&run=${run.id}`, base).href,

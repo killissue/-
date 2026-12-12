@@ -1,0 +1,17 @@
+{
+  "slug":"the-master-prompt",
+  "name":"从意图到验证 · 工作台基础审查",
+  "kind":"skill",
+  "version":"1.0.0",
+  "description":"从冻结目标和最新批次给出下一步建议，先复用与小样验证，再据证据决定是否扩大改动。",
+  "repo_url":"",
+  "license":"",
+  "attribution":"根据用户提供的 Gabriel (@gabriel1) The Master Prompt 方法改编",
+  "interfaces":[{"face":"skill","note":"项目内 .agents/skills/the-master-prompt/SKILL.md。新执行单内置版本化审查逻辑。"}],
+  "inputs":"任务快照、明确验收项、批次和步骤证据",
+  "outputs":"接手提示、待核对项与复测要求",
+  "checks":[],
+  "triggers":[],
+  "status":"registered-manual",
+  "notes":"目录登记仅供查阅。基础逻辑不依赖选用，也不计作人工评价或技能使用。"
+}

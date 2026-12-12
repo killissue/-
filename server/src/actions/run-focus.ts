@@ -1,3 +1,5 @@
+import { masterReview } from "../../../shared/master-review.mjs";
+import { masterReviewSchema } from "../../../shared/master-review-schema";
 import { reverseSourceSchema, sourceMarkSchema } from "../../../shared/reverse-engineering";
 import { stageSummary } from "../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleRuleSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
@@ -36,6 +38,7 @@ export const runFocusActions = {
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       type_style: briefStyleCardSchema.optional(),
       style_summary: styleSummarySchema.optional(),
+      master_review: masterReviewSchema.optional(),
       stage_style: z.object({ stage: styleStageSchema, rules:z.array(stageStyleRuleSchema) }).optional(),
       project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
@@ -150,6 +153,7 @@ export const runFocusActions = {
       return { ...(reverseSource && {reference_clip:{source:reverseSource,marks:referenceMarks}}), run_id: run.id, project_id: run.projectId, status: run.status,
         ...(selected && typeStyle && {type_style:typeStyle}),
         ...stageSummary(pack),
+        ...masterReview(pack, note ? batch : batches.at(-1), selected?.plan, run.status),
         ...(args.style_stage && stageStyle && {stage_style:{stage:args.style_stage,rules:stageStyle}}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
