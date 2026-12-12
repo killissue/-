@@ -1024,7 +1024,17 @@ try {
     assert.equal(await execution.getByRole("textbox", { name: "本次验收项" }).isVisible(),false);
     await execution.getByText("自定义执行单",{exact:true}).click();
     await execution.getByRole("textbox", { name: "本次验收项" }).waitFor();
-    await execution.getByRole("button", { name: "创建制作任务", exact: true }).waitFor();
+    const createTask = execution.getByRole("button", { name: "创建制作任务", exact: true });
+    await createTask.waitFor();
+    const regionToggle = execution.getByRole("checkbox", { name:"逐帧检查固定区域" });
+    await regionToggle.check();
+    assert.equal(await createTask.isDisabled(),true);
+    const fields = execution.locator("fieldset input[type=number]");
+    for (const [i,value] of ["25","36","40","43","20","14"].entries()) await fields.nth(i).fill(value);
+    assert.equal(await createTask.isEnabled(),true);
+    await fields.nth(4).fill("99");
+    assert.equal(await createTask.isDisabled(),true);
+    await regionToggle.uncheck();
     await execution.getByText("等待 AI 领取，不会立即渲染。", { exact: true }).waitFor();
     const runsBeforePreview = (await call("listRuns", { project_id: projectId })).runs.map(run => run.id);
     const json = page.getByRole("button", { name: "查看制作任务快照", exact: true });

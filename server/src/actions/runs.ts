@@ -1,3 +1,8 @@
+import { fixedRegionSchema } from "../../../shared/style-observation";
+import { regionCheck } from "./lib/fixed-region";
+import { attemptState } from "../../../shared/run-mode";
+import { masterReview, masterPolicy, hasMasterReview } from "../../../shared/master-review.mjs";
+import { masterReviewSchema } from "../../../shared/master-review-schema";
 import { loadRecord } from "./run-mode";
 import { stageSummary } from "../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleDraftSchema } from "../../../shared/stage-style";
@@ -74,6 +79,7 @@ export const runActions = {
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
       voice_version_id: z.number().int().positive().optional(),
       self_check_profile: selfCheckProfile.optional(),
+      fixed_region: fixedRegionSchema.optional(),
     }),
     response: z.object({ id: z.number(), title: z.string() }),
     async handler(ctx, args) {
@@ -89,11 +95,22 @@ export const runActions = {
           const db = ctx.db<typeof schema>();
           const basePack = await buildPackObject(ctx, args.project_id);
           const checks = [...new Set(args.acceptance_checks)];
+          if (args.fixed_region) {
+            if (!basePack.scenes.length || args.voice_version_id !== undefined)
+              throw Error("固定区域检查需要有分镜的制作任务");
+            if (args.fixed_region.end_frame - args.fixed_region.first_frame > 3000)
+              throw Error("固定区域检查窗口最多 3000 帧");
+            if (checks.includes(regionCheck)) throw Error("固定区域检查由工作台生成，请移除同名验收项");
+            checks.push(regionCheck);
+          }
+          if ((args.fixed_region || args.self_check_profile) && checks.length + (args.self_check_profile ? newSelfChecks().rules.length : 0) > 50)
+            throw Error("含自动检查在内最多 50 条验收项");
           const [settingsRow] = await db.select().from(schema.settings).where(eq(schema.settings.key, "app_preferences"));
           const runIntentDefault = parsePreferences(settingsRow?.value).default_run_intent;
           const pack: TaskPackObject = { ...basePack, checks, check_scope: "run", index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
+          if (args.fixed_region) pack.fixed_region = args.fixed_region;
           if (args.self_check_profile) {
             if (runIntentDefault !== "pretrain" || args.voice_version_id !== undefined || !basePack.scenes.length)
               throw new Error("新闻自检只可在带冻结分镜的调试制作单启用");
@@ -315,7 +332,7 @@ export const runActions = {
           updates:[{at:now.toISOString(),status:"pending",tool:"Codex",note}], updated_at:now.toISOString(),
         }]);
         const [row] = await db.insert(schema.runs).values({projectId:args.project_id, title:`草图输出 · ${request.title}`,
-          taskPackJson:JSON.stringify({purpose:"sketch",check_scope:"run",checks:[],
+          taskPackJson:JSON.stringify({purpose:"sketch",check_scope:"run",checks:[],master_review:masterPolicy,
             basic_element_motion:basicElementMotion,
             project:{id:args.project_id,goal:"按用户提交的草图版本制作预演"},
             scenes:[{id:"sketch",title:request.title,dur:sketchRenderFrames(sketch)}],fps:sketch.fps,sketch_editable_frames:sketch.frames}),
@@ -364,6 +381,7 @@ export const runActions = {
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       style_summary: styleSummarySchema.optional(),
+      master_review: masterReviewSchema.optional(),
       contact_handoff: motionHandoffSchema.optional(),
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
@@ -417,7 +435,7 @@ export const runActions = {
       const contact_handoff = contactGoal && motionHandoff(contactGoal, steps);
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
       return { run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
-        ...stageSummary(pack), workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...stageSummary(pack), ...masterReview(pack, batch, scene?.plan, run.status), workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,
@@ -545,6 +563,11 @@ export const runActions = {
         const beforeUses = new Set(target.usage?.map(item => item.slug));
         if (target.status === "completed" && args.status === "pending") throw new Error("已完成目标不能静默重置为待开始");
         if (args.status === "completed" && stepPools(target).some(record => !record.result)) throw new Error("请先记录本轮双池的实际结果");
+        if (args.status === "completed" && hasMasterReview(asRecord(JSON.parse(row.taskPackJson)))) {
+          const {record} = await loadRecord(ctx, row);
+          if (attemptState(record.attempts, args.key, record.policy.max_auto_retries).escalate)
+            throw new Error("自动重试已用完，请先复测并用 recordRunAttempt 记录成功结果");
+        }
         if (args.progress && args.status !== "running") throw new Error("工具计数只在执行中回报");
         if (args.status === "running" && target.status !== "running") delete target.progress;
         if (args.progress) target.progress = args.progress;

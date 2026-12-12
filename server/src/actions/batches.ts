@@ -1,10 +1,11 @@
+import { frozenRegion, measureRegion, regionCheck, singleMovie } from "./lib/fixed-region";
 import {revisionScope,revisionScopeSchema} from "./lib/revision-scope";
 import { requireRunAcceptance } from "./lib/run-acceptance";
 import { frozenChecks, requireSelfCheck } from "./lib/self-check";
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../../../shared/scene-export.mjs";
 import { checkBeatCoverage, narrationBeatsSchema } from "../../../shared/review-beats";
-import { probeStreams } from "../../../scripts/lib/video-output.mjs";
+import { isVideoOutput, probeStreams } from "../../../scripts/lib/video-output.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { contactAudioReceiptSchema } from "../../../shared/contact-audio";
@@ -242,7 +243,9 @@ export const batchActions = {
             outputs.every(out=>mediaFormat(out.ref)?.kind!=="video" || assemblies.some(item=>item.output.ref===out.ref));
           const hasSelfChecks=Boolean(frozenChecks(row.taskPackJson));
           const hasVideo=outputs.some(out=>mediaFormat(out.ref)?.kind==="video");
-          const coversFrozen=hasSelfChecks&&hasVideo&&(!args.covers.length ||
+          const region = frozenRegion(row.taskPackJson);
+          const checkVideo = (hasSelfChecks && hasVideo) || (region && outputs.some(o => isVideoOutput(o.ref)));
+          const coversFrozen=checkVideo&&(!args.covers.length ||
             parseTimeline(row.taskPackJson).scenes.every(scene=>args.covers.some(item=>item.trim()===scene.id)));
           const fullTimeline = args.full_timeline || assemblyCoversFull || coversFrozen || undefined;
           const selfChecks: NonNullable<typeof args.checks> = [];
@@ -257,6 +260,15 @@ export const batchActions = {
             outputs.push({label:"调试自检回执",ref:measured.evidence});
             for(const item of measured.findings)selfChecks.push({check:"自检 · "+item.id,result:"pass",
               note:"已绑定当前成片 SHA-256，实测详情见自检回执",evidence:measured.evidence});
+          }
+          if (region && args.checks?.some(item => item.check === regionCheck))
+            throw Error("固定区域结果只能由工作台实测");
+          if (region && fullTimeline) {
+            if ((args.checks?.length ?? 0) + selfChecks.length >= 50) throw Error("批次检查总数上限为 50");
+            const ref = singleMovie(outputs);
+            const movie = await originalFile(ctx, ref);
+            if (movie.status !== "ready") throw Error("找不到用于固定区域检查的视频原件");
+            selfChecks.push(await measureRegion(movie.path, ref, region));
           }
           if (batches.some(batch => batch.narration_beats && outputs.some(output => output.ref === batch.narration_beats!.ref)))
             throw new Error("声画复查的旧成片必须保留，新版本请使用新视频路径");
@@ -415,6 +427,8 @@ export const batchActions = {
         if (!batch || batch.reviewed_at || row.status === "failed" || row.status === "done") throw new Error("请在可审阅的历史未验收批次上登记检查");
         if(args.checks.some(item=>item.check.startsWith("自检 · "))&&frozenChecks(row.taskPackJson))
           throw Error("自检结果由工作台从实测回执生成");
+        if (args.checks.some(item => item.check === regionCheck) && frozenRegion(row.taskPackJson))
+          throw Error("固定区域结果只能由工作台实测");
         verifyBatchCheckRefs(args.checks, batch.outputs);
         const merged = new Map((batch.checks ?? []).map(check => [check.check, check]));
         for (const check of args.checks) merged.set(check.check, check);
@@ -446,7 +460,7 @@ export const batchActions = {
         }
         const steps = parseRunSteps(row.stepsJson);
         if (row.status !== "done" && steps.some(step => step.status !== "completed" && !steps.some(child => child.parent_key === step.key))) throw new Error("仍有小目标未完成");
-        if (!batch.reviewed_at) await requireRunAcceptance(ctx, row, batch, parseRunCheckResults(row.checkResultsJson));
+        if (!batch.reviewed_at || frozenRegion(row.taskPackJson)) await requireRunAcceptance(ctx, row, batch, parseRunCheckResults(row.checkResultsJson));
         if(batch.full_timeline&&frozenChecks(row.taskPackJson)){
           const media=batch.outputs.filter(out=>mediaFormat(out.ref)?.kind==="video");
           if(media.length!==1)throw Error("自检整片批次必须有唯一视频");

@@ -59,6 +59,7 @@ test("canvas collection and frozen render request preserve each element's refere
     const {revision}=await call<{revision:number}>("applyDesignSpace",{project_id:project,expected_revision:0,
       operation:{kind:"sketch",sketch_id:"shape-study",sketch}});
     const {run_id,key}=await call<{run_id:number;key:string}>("queueSketchRender",{project_id:project,sketch_id:"shape-study",design_revision:revision});
+    expect(await call("getRunBrief",{run_id})).toMatchObject({master_review:{skill:"the-master-prompt",phase:"sample"}});
     const frozen=await call<{sketch:SketchDocument}>("getSketchRenderRequest",{run_id,key});
     expect(frozen.sketch.keyframes[0]?.shapes).toEqual(shapes);
     const {id}=await call<{id:string}>("collectSketchShapes",{project_id:project,title:"卡片和人物",tags:[],note:"",design:{

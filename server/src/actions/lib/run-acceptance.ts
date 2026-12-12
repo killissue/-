@@ -1,3 +1,4 @@
+import { frozenRegion, regionBinding, regionCheck, singleMovie } from "./fixed-region";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
@@ -16,6 +17,14 @@ export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatc
   if (failed) throw new Error(`检查未通过：${failed.check}。请修正后补交检查或提交新版。`);
   const missing = required.filter(name => !batch?.checks?.some(check => check.check === name && check.result === "pass" && check.evidence));
   if (missing.length) throw new Error(`该批次还缺少通过且有依据的检查结果：${missing.join("、")}`);
+  const region = frozenRegion(row.taskPackJson);
+  if (region) {
+    if (!batch?.full_timeline) throw Error("先提交带固定区域实测的完整视频");
+    const video = singleMovie(batch.outputs);
+    if (finalOutputs && singleMovie(finalOutputs) !== video) throw Error("固定区域实测与结单视频不一致");
+    if (!batch.checks?.some(c => c.check === regionCheck && c.evidence === video && c.result === "pass"))
+      throw Error("缺少本批成片的固定区域实测");
+  }
   if (!batch) return;
   if (finalOutputs && (required.length || batch.full_timeline)) {
     if (finalOutputs.some(output => !batch.outputs.some(item => item.ref === output.ref))
@@ -42,6 +51,8 @@ export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatc
       return hash.digest("hex");
     };
     const before = await digest();
+    if (region && !batch.checks?.find(c => c.check === regionCheck)?.note.startsWith(regionBinding(region, before)))
+      throw Error("成片或固定区域已变化，请重新提交实测");
     assertFrozenVideoCoverage(pack, await inspectDeliveryVideo(path, before));
     if (await digest() !== before) throw new Error("全片在验收期间发生变化，请重新核验。");
   }

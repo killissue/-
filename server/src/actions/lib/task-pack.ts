@@ -1,3 +1,4 @@
+import { masterPolicy } from "../../../../shared/master-review.mjs";
 import { readProjectStageStyle, readStageSelection } from "./stage-style";
 import { readPerformanceHandoff } from "../../../../shared/performance-handoff";
 import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../../../shared/text-review";
@@ -206,6 +207,8 @@ export async function buildPackObject(
     : new Map<string, string>();
   type AvailableCapability = (typeof capabilityRows)[number] & { reusableUnit?: NonNullable<ReturnType<typeof builtInUnitRef>> };
   const caps = capabilityRows.flatMap<AvailableCapability>(c => {
+    // The core policy is frozen separately and must not change legacy plan fingerprints.
+    if (!resourceWorkflow && c.slug === masterPolicy.skill && c.kind === "skill") return [];
     if (resourceWorkflow && resourceWorkflow.ref !== `db:capabilities/${c.slug}`) return [];
     if (!isBuiltInUnitKind(c.kind)) return [c];
     const ref = builtInUnitRef({ kind: c.kind, interfaces: parseInterfaces(c.interfacesJson) });
@@ -271,6 +274,7 @@ export async function buildPackObject(
       "图层地址 <scene>.<layer>.<路径>，派生时刻 <layer>In/Settled/Out，时间轴与声音使用结构化数据",
     generated_at: new Date().toISOString(),
     processing_order: processingOrder,
+    master_review: masterPolicy,
     basic_element_motion: basicElementMotion,
     ...(resourceWorkflow && { resource_workflow: {
       ...resourceWorkflow, selection: "explicit",

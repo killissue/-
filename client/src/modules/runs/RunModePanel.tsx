@@ -28,6 +28,13 @@ function ExecutionPlan({ run }: { run: Run }) {
         {plan.steps.some(step => step.escalate) ? <> · <Badge tone="danger">需要升级</Badge></> : null}
       </summary>
       <div className="mt-1 grid gap-1 text-xs" style={{ color: "var(--dim)" }}>
+        {plan.master_review && <div className="my-1 rounded border p-2" style={{borderColor:"var(--border)"}}>
+          <strong>基础审查 · {plan.master_review.goal || "待明确目标"}</strong>
+          <p>{plan.steps.some(step=>step.escalate) ? "先复测需要升级的小目标，并记录结果。" : plan.master_review.next}</p>
+          <p>可复用单元 {plan.master_review.reusable} · 待核对 {plan.master_review.pending_count} 项</p>
+          {plan.master_review.failed.length>0 && <p>未通过　{plan.master_review.failed.join("、")}</p>}
+          {plan.master_review.pending.length>0 && <p>待核对　{plan.master_review.pending.join("、")}</p>}
+        </div>}
         {plan.notes.map(note => <p key={note}>· {note}</p>)}
         {plan.units.usable.length ? <p>可用：{plan.units.usable.map(unit => `${unit.id}@${unit.version}（${unit.note}）`).join("、")}</p> : null}
         {plan.units.blocked.length ? <p>拦下：{plan.units.blocked.map(unit => `${unit.id}@${unit.version}（${unit.reason}）`).join("、")}</p> : null}

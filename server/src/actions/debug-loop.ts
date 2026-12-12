@@ -1,3 +1,5 @@
+import { masterReview, hasMasterReview } from "../../../shared/master-review.mjs";
+import { masterReviewSchema } from "../../../shared/master-review-schema";
 // 双模式第二、三阶段（docs/reviews/双模式创作执行机制_V0.2_原稿.md §4、§5、§10）：
 // - 调试闭环：受控修改的前后对照（只改了指定属性吗？保留的参数被动过吗？）与回退；
 // - 极速闭环：按执行策略给出可用与被拦下的单元、不可省略的底线检查、增量范围；记录尝试，连续失败时升级。
@@ -9,7 +11,7 @@ import { compareSnapshot, readChangeSnapshot, restoreSnapshot } from "./lib/chan
 import { findDesignUnit, loadDesignUnits } from "./lib/design-unit-lookup";
 import { stableStringify } from "./lib/hash";
 import { asRecord } from "./lib/parse";
-import { getRunRow, runPurpose } from "./lib/run";
+import { getRunRow, parseRunBatches, runPurpose } from "./lib/run";
 import { buildPackObject } from "./lib/task-pack";
 import { processingOrder } from "../../../shared/processing-priority";
 import { parseRunSteps } from "../../../shared/execution";
@@ -98,6 +100,7 @@ export const debugLoopActions = {
     request: z.object({ run_id: positive }),
     response: z.object({
       mode: runModeSchema, policy: runPolicySchema,
+      master_review: masterReviewSchema.optional(),
       units: z.object({
         usable: z.array(z.object({ id: z.string(), system_id: z.string(), version: z.string(), status: z.string(), production_ready: z.boolean(), note: z.string() })),
         blocked: z.array(z.object({ id: z.string(), system_id: z.string(), version: z.string(), status: z.string(), reason: z.string() })),
@@ -170,6 +173,18 @@ export const debugLoopActions = {
       if (pack && Array.isArray(pack["scenes"]) && runPurpose(run.taskPackJson) === "production") {
         try {
           const current = await buildPackObject(ctx, run.projectId);
+          if (hasMasterReview(pack) && pack["voice_version_id"] === undefined) {
+            const previous = asRecord(pack.project);
+            const live = asRecord(current.project);
+            if (pack.fps !== current.fps) notes.push("编辑帧率已变，请按新时间轴复查全部镜头、字幕与声音。");
+            if (previous?.script !== live?.script) notes.push("文稿已变，请复核旁白与镜头对应关系。");
+            if (previous?.goal !== live?.goal) notes.push("项目目标已变，先核对冻结意图再决定是否继续。");
+            if (stableStringify(pack.stage_style) !== stableStringify(current.stage_style))
+              notes.push("阶段风格已变，核对新要求与执行单保留的旧版本。");
+            const timing = (scenes: unknown[]) => scenes.map(item => [asRecord(item)?.id, asRecord(item)?.dur]);
+            if (stableStringify(timing(pack.scenes as unknown[])) !== stableStringify(timing(current.scenes)))
+              notes.push("镜头顺序或时长已变，请复查后续切点、动作衔接与声画同步。");
+          }
           const map = (scenes: unknown[]) => new Map(scenes.flatMap(raw => {
             const scene = asRecord(raw);
             return scene && typeof scene["id"] === "string" ? [[scene["id"], stableStringify(scene)] as [string, string]] : [];
@@ -193,6 +208,7 @@ export const debugLoopActions = {
         ? `小目标 ${escalated.join("、")} 连续失败已超过自动重试次数：保留现场，记录检查点后建议切换到${runModeLabels.debug}定位原因`
         : `小目标 ${escalated.join("、")} 失败：先用受控修改的对照定位原因，必要时回退`);
       return {
+        ...masterReview(pack, parseRunBatches(run.batchesJson).at(-1), undefined, run.status, escalated.length > 0),
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
         reflex_checks: reflex, finish_checks: finish, overrides: record.overrides,
         run_checks: list(pack?.["checks"]).length, changed_scenes: changedScenes, steps, notes,
@@ -212,8 +228,12 @@ export const debugLoopActions = {
       return audited(ctx, { module: "runmode", action: "记录执行尝试", targetType: "run", targetId: args.run_id }, async () => {
         const run = await getRunRow(ctx, args.run_id);
         if (run.status === "done" || run.status === "failed") throw new BusinessError(`执行单已${run.status === "done" ? "完成" : "失败"}，不能再记录尝试`);
-        if (!parseRunSteps(run.stepsJson).some(step => step.key === args.step_key)) throw new BusinessError(`执行单没有小目标「${args.step_key}」`);
+        const target = parseRunSteps(run.stepsJson).find(step => step.key === args.step_key);
+        if (!target) throw new BusinessError(`执行单没有小目标「${args.step_key}」`);
         const { record, stored } = await loadRecord(ctx, run);
+        if (hasMasterReview(asRecord(JSON.parse(run.taskPackJson))) && args.result === "fail" &&
+            target.status === "completed")
+          throw new BusinessError("已完成目标请先重新开始，再记录新的失败");
         const previous = record.updated_at;
         const at = nextTimestamp(previous);
         record.attempts = [...record.attempts, { at, step_key: args.step_key, mode: record.mode, result: args.result, note: args.note, evidence: args.evidence }].slice(-500);

@@ -1,3 +1,4 @@
+import { fixedRegionSchema } from "../../../shared/style-observation";
 import { useRankedCapabilities } from "../library-favorites";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api } from "../api";
@@ -293,16 +294,27 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   // 以当前任务包快照生成执行单（快照冻结，之后改规划不影响它）
   const [runTitle, setRunTitle] = useState("");
   const [runChecks, setRunChecks] = useState("");
+  const [watchRegion, setWatchRegion] = useState(false);
+  const [windowFields, setWindowFields] = useState(["","","","","",""]);
+  const [first, end, ...percent] = windowFields.map(Number);
+  const region = fixedRegionSchema.safeParse({
+    first_frame:first, end_frame:end, roi:percent.map(n=>n/100),
+  });
+  const invalidRegion = watchRegion && (!sceneList.length || windowFields.some(s=>!s.trim()) ||
+    !region.success || region.data.end_frame - region.data.first_frame > 3000);
   const runCheckList = [...new Set(runChecks.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
   const plannedFrames = sceneList.reduce((sum, scene) => sum + Math.max(0, scene.dur_frames), 0);
   const [newRun, setNewRun] = useState<{ id: number; title: string; projectId: number } | null>(null);
   const createRun = useMutation({
     mutationFn: async (projectId: number) =>
       await api.createRun({ project_id: projectId, title: runTitle,
-        acceptance_checks: runCheckList }),
+        acceptance_checks: runCheckList,
+        ...(watchRegion && region.success && {fixed_region:region.data}) }),
     onSuccess: (r, projectId) => {
       setRunTitle("");
       setRunChecks("");
+      setWatchRegion(false);
+      setWindowFields(["","","","","",""]);
       setNewRun({ ...r, projectId });
       invalidate();
     },
@@ -1450,7 +1462,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           创建任务时会冻结已保存的场景规划和本次验收项。
         </p>
         <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
-          <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length ? " · 已填写" : ""}</summary>
+          <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length || watchRegion ? " · 已填写" : ""}</summary>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <div className="min-w-56 flex-1">
             <Field label="执行单标题（可选）">
@@ -1467,16 +1479,35 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
             aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
         </Field></div>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={watchRegion} onChange={event=>setWatchRegion(event.target.checked)} />
+          逐帧检查固定区域
+        </label>
+        {watchRegion && <fieldset className="mt-2 text-sm">
+          <p>仅用于应保持不变的标记。按成片帧号从 0 开始，结束帧不计入。将区域框在标记内部，大面积变化会阻止验收。</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {["起始帧","结束帧","左边距 %","上边距 %","宽度 %","高度 %"].map((label,i)=>
+              <label key={label}>{label}
+                <input type="number" min="0" step={i<2?1:"any"} max={i<2?undefined:100}
+                  className="block w-full rounded border p-1" style={{borderColor:"var(--border)",background:"var(--surface2)"}}
+                  value={windowFields[i]} onChange={event=>{
+                    const value=event.target.value;
+                    setWindowFields(fields=>fields.map((v,j)=>i===j?value:v));
+                  }}/>
+              </label>)}
+          </div>
+          {invalidRegion && <p role="status">请先保存分镜，选取 2 至 3000 帧，并填入画面内宽高大于 0 的区域。</p>}
+        </fieldset>}
         </details>
         <div className="mt-3 text-sm" role="region" aria-label="建单摘要">
-          <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length} 条本次验收项</p>
+          <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length + Number(watchRegion)} 条本次验收项</p>
           {sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>
             <ul>{sceneList.map(scene => <li key={scene.id}>{scene.title} · {scene.dur_frames} 帧</li>)}</ul>
           </details> : null}
         </div>
         <div className="mt-3">
           <PrimaryButton
-            disabled={createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
+            disabled={invalidRegion || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
             创建制作任务

@@ -93,3 +93,19 @@ export async function inspectStyleVideo(file:string,fixed?:FixedRegion,source?:{
     return {format:format+JSON.stringify(timeline),hash:hash.digest("hex"),observation:observe(stdout,times,fixed)};
   } finally { await rm(dir,{recursive:true,force:true}); }
 }
+
+// Delivery windows use decoded output indices, including for VFR. Keep only the
+// requested frames in memory; never resample time or substitute project FPS.
+export async function inspectFixedWindow(file: string, fixed: FixedRegion) {
+  const {first_frame:start, end_frame:end} = fixed;
+  const count = end - start;
+  if (!Number.isSafeInteger(end) || count < 2 || count > 3000) throw Error("固定区域需选 2 到 3000 帧");
+  const {stdout} = await exec(mediaTool("ffmpeg"), [...input, "-xerror", "-nostdin", "-filter_threads", "1",
+    "-i", file, ...raw, "-vf", `trim=start_frame=${start}:end_frame=${end},scale=128:72:flags=area`,
+    "-frames:v", String(count), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+    {...options, timeout:60_000, encoding:"buffer", maxBuffer:stride*count});
+  if (stdout.length !== stride * count) throw Error("固定区域检查窗口超出成片帧数");
+  const region = observe(stdout, Array.from({length:count}, (_,i)=>i),
+    {...fixed, first_frame:0, end_frame:count}).region!;
+  return {...region, first_changed:region.first_changed.map(i=>i+start)};
+}
