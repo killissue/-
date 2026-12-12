@@ -81,7 +81,7 @@ class PaperRelations:
                 d.discard(nxt)
         return done,order,rules
 
-    def draw(self, stage, frame, layers, *, record=True, viewport=None, card_effects=()):
+    def draw(self, stage, frame, layers, *, record=True, viewport=None, card_effects=(), world_resolved=()):
         if card_effects:
             layers=dict(layers)
             for effect in card_effects:
@@ -96,6 +96,9 @@ class PaperRelations:
                 ink, anchor=effect.pixels(frame,self.contract["fps"])
                 layers[effect.object_id]=Layer(ink,anchors={"source":anchor})
         placed,order,rules=self.solve(frame,layers)
+        moved = [key for key in world_resolved if layers[key].xy != placed[key].xy]
+        if moved:
+            raise ValueError(f"Frame {frame}: solve spatial anchors in world space first: {moved}")
         return self._composite(stage, frame, placed, order, rules, record, viewport, spatial=True)
 
     def observe(self, stage, frame, layers, *, viewport=None):
