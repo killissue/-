@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "../runtime/text-assist-skills";
@@ -8,7 +9,7 @@ const root = resolve(import.meta.dir, "..");
 const slug = "rewrite-video-draft";
 
 test("初稿情绪 Skill 在旧数据上登记一次，只在选用后加载仓库正文", async () => {
-  const dir = mkdtempSync(resolve(root, "work/draft-skill-"));
+  const dir = testDir("draft-skill");
   writeFileSync(resolve(dir, "initialized.json"), "{}");
   const oldSkillRoot = resolve(dir, "user-skills");
   mkdirSync(resolve(oldSkillRoot, slug), { recursive: true });

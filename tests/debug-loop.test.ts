@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -25,8 +26,8 @@ const updatedAt = async (id: number) =>
   ((await app.call("listChangeRequests", {})).data as { changes: { id: number; updated_at: string }[] }).changes.find(item => item.id === id)!.updated_at;
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/debug-loop-")), false);
-  const dir = relative(root, mkdtempSync(resolve(root, "work/debug-loop-files-"))).replaceAll("\\", "/");
+  app = await createApplication(root, testDir("debug-loop"), false);
+  const dir = relative(root, testDir("debug-loop-files")).replaceAll("\\", "/");
   motion = `${dir}/button-motion.ts`;
   extra = `${dir}/button-extra.ts`;
   writeFileSync(resolve(root, motion), original);
@@ -123,8 +124,8 @@ test("the production loop blocks unverified units, keeps baseline checks, shows 
 });
 
 test("JSON import never binds an imported change to a same-number local snapshot", async () => {
-  const originalApp = await createApplication(root, mkdtempSync(resolve(root, "work/snapshot-original-")), false);
-  const importedApp = await createApplication(root, mkdtempSync(resolve(root, "work/snapshot-import-")), false);
+  const originalApp = await createApplication(root, testDir("snapshot-original"), false);
+  const importedApp = await createApplication(root, testDir("snapshot-import"), false);
   try {
     const plan = async (targetApp: App, name: string, path: string) => {
       const { id: project_id } = (await targetApp.call("createProject", { name, goal: "快照测试", script: "" })).data as { id: number };
@@ -149,7 +150,7 @@ test("JSON import never binds an imported change to a same-number local snapshot
 });
 
 test("rollback rejects damaged snapshot bytes before restoring any file", async () => {
-  const data = mkdtempSync(resolve(root, "work/snapshot-damage-"));
+  const data = testDir("snapshot-damage");
   const fixture = await createApplication(root, data, false);
   const originalExtra = "export const extra = 1;\n";
   writeFileSync(resolve(root, extra), originalExtra);

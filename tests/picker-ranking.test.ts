@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
@@ -7,7 +8,7 @@ import { createApplication } from "../runtime/application";
 const root = resolve(import.meta.dir, "..");
 async function fresh() {
   mkdirSync(resolve(root, "work"), { recursive: true });
-  const dir = mkdtempSync(resolve(root, "work/picker-ranking-"));
+  const dir = testDir("picker-ranking");
   const app = await createApplication(root, dir, false);
   return { call: async <T = any>(name: string, args: Record<string, unknown> = {}) => (await app.call(name, args)).data as T,
     close: async () => { app.reader.raw.close(); app.raw.close(); await removeTestDirectory(dir); } };

@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { openHistoricalFixture } from "./fixtures/historical-backup";
@@ -25,7 +25,7 @@ const toolLikely = { layer: "tool", description: "正式渲染几何分段不足
 const experiment = { variable: "球体与圆柱分段", held_constant: ["内容", "种子", "67js 版本", "评价口径"],
   result: "锯齿明显减少", basis: "同帧对照截图", outcome: "supports" };
 
-beforeAll(async () => { app = await openHistoricalFixture(root, mkdtempSync(resolve(root, "work/review-case-"))); });
+beforeAll(async () => { app = await openHistoricalFixture(root, testDir("review-case")); });
 afterAll(() => { app.raw.close(); restored?.raw.close(); });
 
 test("a defect case links annotations, runs, batches and frozen task packs and follows the confirmation flow", async () => {
@@ -89,7 +89,7 @@ test("a strength case needs a keep annotation and a supporting experiment before
 test("review cases survive export and import with their evidence chain", async () => {
   const before = ((await app.call("listReviewCases", {})).data as { cases: { id: number }[] }).cases;
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/review-case-restored-")), false);
+  restored = await createApplication(root, testDir("review-case-restored"), false);
   await restored.call("importAll", { json: exported.json });
   const target = restored;
   for (const item of before) expect(await read(item.id, target)).toEqual(await read(item.id));

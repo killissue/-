@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { FILM_TYPES } from "../shared/film-types";
@@ -17,7 +17,7 @@ const brief = async () => ((await app.call("getCreativeBrief", { project_id: pro
 const pack = async () => JSON.parse(((await app.call("buildTaskPack", { project_id: projectId })).data as { json: string }).json);
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/creative-brief-")), false);
+  app = await createApplication(root, testDir("creative-brief"), false);
   projectId = ((await app.call("createProject", { name: "流程讲解", goal: "讲清楚一个审批流程", script: "" })).data as { id: number }).id;
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });

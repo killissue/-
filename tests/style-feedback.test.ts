@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import {expect,test} from "bun:test";
-import {mkdtempSync,rmSync} from "node:fs";
+import { rmSync } from "node:fs";
 import {resolve} from "node:path";
 import {createApplication} from "../runtime/application";
 import {parseDirectorArgs} from "../scripts/director-args.mjs";
@@ -11,7 +12,7 @@ import {revisionScope} from "../server/src/actions/lib/revision-scope";
 import pack from "../runtime/lesson-packs/cross-scene-focus-20261212/lessons.json";
 
 const root=resolve(import.meta.dir,"..");
-const fixture=()=>mkdtempSync(resolve(root,"work/style-feedback-"));
+const fixture=()=>testDir("style-feedback");
 
 test("compact handoff advertises counts and requests just one stage",()=>{
   const args=["context","--run","2","--stage","direction"];

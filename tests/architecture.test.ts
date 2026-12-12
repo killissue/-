@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { describeActions } from "../runtime/action-catalog";
@@ -9,7 +10,7 @@ import { parseBackup } from "../shared/backup-format";
 const root = resolve(import.meta.dir, "..");
 
 test("unrecognized or malformed backup envelopes cannot clear existing business data", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/import-envelope-")), false);
+  const app = await createApplication(root, testDir("import-envelope"), false);
   try {
     const project = (await app.call("createProject", { name: "保留项目", goal: "保留目标", script: "保留版本" })).data as { id: number };
     await app.call("updatePreferences", { patch: { theme: "dark" } });
@@ -47,7 +48,7 @@ test("AI action discovery exposes strict request and response contracts and supp
 });
 
 test("malformed scalar and array arguments are rejected once and leave an audit trail", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/param-audit-")), false);
+  const app = await createApplication(root, testDir("param-audit"), false);
   try {
     const project = (await app.call("createProject", { name: "参数审计", goal: "", script: "" })).data as { id: number };
     const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };

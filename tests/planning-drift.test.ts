@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import defaultMotion from "../shared/basic-element-motion-default.json";
@@ -7,7 +7,7 @@ import { packFingerprint } from "../server/src/actions/lib/hash";
 
 const root = resolve(import.meta.dir, "..");
 test("plan drift notices script, goal, timing, style and recipe content changes while excluding execution receipts", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/semantic-drift-")), false);
+  const app = await createApplication(root, testDir("semantic-drift"), false);
   try {
     const project = (await app.call("createProject", { name: "语义漂移", goal: "原目标", script: "原文案" })).data as { id: number };
     const sceneInput = { project_id: project.id, title: "片头", slug: "intro", dur_frames: 90, intent: "表达目标", style: "温暖", camera: "中景", motion: "推近", material: "SVG", sound: "无对白", keep: "轮廓完整", avoid: "遮挡", layers: [], marks: [{ name: "grab", frame: 30, note: "抓住" }], cues: [] };

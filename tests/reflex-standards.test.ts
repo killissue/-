@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { activateDesignPool } from "../server/src/design-pools";
@@ -10,7 +10,7 @@ let app: App;
 let runId = 0;
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/reflex-")), false);
+  app = await createApplication(root, testDir("reflex"), false);
   const projectId = ((await app.call("createProject", { name: "品牌片", goal: "发布短片", script: "" })).data as { id: number }).id;
   runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });

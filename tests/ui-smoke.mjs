@@ -1,6 +1,7 @@
 // 界面冒烟测试：在隔离的数据目录和端口上启动导演台，用真实浏览器打开新面板，
 // 确认页面能渲染、没有未捕获的脚本错误、组件调用动作时没有参数校验错误。
 // 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { chromium } from "playwright";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { checkInteractionMotion } from "./ui-interaction-motion.mjs";
@@ -8,11 +9,11 @@ import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
 import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = process.cwd();
-const fixture = mkdtempSync(resolve(root, "work/ui-smoke-"));
+const fixture = testDir("ui-smoke");
 const port = "18737";
 const base = `http://127.0.0.1:${port}`;
 let logs = "";
@@ -1290,6 +1291,8 @@ try {
     await section.waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
+    // Escape hides the native dialog before its queued close event resets the React tool.
+    await page.locator(".studio-tool-content .cds-root").waitFor({ state: "detached" });
     assert.equal(await frame.inputValue(), String(anchorFrame));
     assert.equal(await noteButton(notes[0]).getAttribute("aria-pressed"), "true");
     assert.equal(await openDesign.evaluate(button => button === document.activeElement), true);

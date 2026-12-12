@@ -1,12 +1,13 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { beforeAll, afterAll, test, expect } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { isSameOrigin } from "../runtime/security";
 import * as schema from "../server/src/schema";
 
 const root = resolve(import.meta.dir, "..");
-const fixture = mkdtempSync(resolve(root, "work/director-tests-"));
+const fixture = testDir("director-tests");
 let app: Awaited<ReturnType<typeof createApplication>>;
 const historicalBackup = () => readFileSync(resolve(root, "handover/02-导演台全量导出.json"), "utf8");
 beforeAll(async () => {
@@ -16,7 +17,7 @@ beforeAll(async () => {
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 
 test("fresh startup seeds presets without importing the historical handover backup", async () => {
-  const directory = mkdtempSync(resolve(root, "work/explicit-handover-"));
+  const directory = testDir("explicit-handover");
   const fresh = await createApplication(root, directory);
   try {
     expect(fresh.raw.query("SELECT count(*) AS n FROM runs").get()).toEqual({ n: 0 });

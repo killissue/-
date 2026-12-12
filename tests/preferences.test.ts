@@ -1,11 +1,11 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 const root = resolve(import.meta.dir, "..");
 
 test("preferences patch only selected fields, survive restart and export/import, and reset without deleting projects", async () => {
-  const directory = mkdtempSync(resolve(root, "work/preferences-tests-"));
+  const directory = testDir("preferences-tests");
   let app = await createApplication(root, directory);
   const seededProjects = app.raw.query("SELECT count(*) AS n FROM projects").get();
   expect(seededProjects).toEqual({ n: 1 });
@@ -36,7 +36,7 @@ test("preferences patch only selected fields, survive restart and export/import,
     .data as { json: string };
   const restored = await createApplication(
     root,
-    mkdtempSync(resolve(root, "work/preferences-restored-")),
+    testDir("preferences-restored"),
     false,
   );
   try {
@@ -63,7 +63,7 @@ test("preferences patch only selected fields, survive restart and export/import,
 test("invalid imported settings cannot partially replace project data", async () => {
   const app = await createApplication(
     root,
-    mkdtempSync(resolve(root, "work/preferences-invalid-")),
+    testDir("preferences-invalid"),
   );
   try {
     const exported = (await app.call("exportAll", { include_logs: false }))
@@ -84,7 +84,7 @@ test("invalid imported settings cannot partially replace project data", async ()
 });
 
 test("the default rewrite Skill persists without overriding other preferences; it can be cleared", async () => {
-  const directory = mkdtempSync(resolve(root, "work/default-rewrite-tests-"));
+  const directory = testDir("default-rewrite-tests");
   let app = await createApplication(root, directory, false);
   const current = async () => (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null; density: string } };
   try {

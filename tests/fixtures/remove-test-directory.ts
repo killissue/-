@@ -1,10 +1,9 @@
 import { realpathSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { ownsTestDirectory } from "../../scripts/lib/test-work.mjs";
 
 export async function removeTestDirectory(directory: string) {
-  const work = realpathSync(resolve(import.meta.dir, "../../work"));
   const target = realpathSync(directory);
-  if (dirname(target) !== work) throw new Error(`Unexpected test directory: ${target}`);
+  if (!ownsTestDirectory(target)) throw new Error(`Unexpected test directory: ${target}`);
 
   for (let retry = 0; ; retry++) {
     try {

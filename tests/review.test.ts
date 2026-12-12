@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { openHistoricalFixture } from "./fixtures/historical-backup";
@@ -28,7 +29,7 @@ let restored: Awaited<ReturnType<typeof createApplication>>;
 beforeAll(async () => {
   app = await openHistoricalFixture(
     root,
-    mkdtempSync(resolve(root, "work/review-tests-")),
+    testDir("review-tests"),
   );
 });
 afterAll(() => {
@@ -106,7 +107,7 @@ test("visual annotations keep coordinates, design references and version history
     .data as { json: string };
   restored = await createApplication(
     root,
-    mkdtempSync(resolve(root, "work/review-restored-")),
+    testDir("review-restored"),
     false,
   );
   await restored.call("importAll", { json: exported.json });
@@ -146,7 +147,7 @@ test("visual annotations keep coordinates, design references and version history
 test("rejects anchors on unrelated files and frames outside the snapshot", async () => {
   const fixture = await openHistoricalFixture(
     root,
-    mkdtempSync(resolve(root, "work/review-invalid-")),
+    testDir("review-invalid"),
   );
   try {
     const request = {

@@ -1,6 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import {expect,test} from "bun:test";
-import {mkdtempSync,writeFileSync} from "node:fs";
-import {tmpdir} from "node:os";
+import { writeFileSync } from "node:fs";
 import {join,resolve} from "node:path";
 import {createHash} from "node:crypto";
 import {createApplication} from "../runtime/application";
@@ -29,7 +29,7 @@ test("scopes reject cycles and competing holders while allowing adjacent handoff
 });
 
 test("getRunFocus delivers the frozen version for exactly one scene",async()=>{
-  const root=resolve(import.meta.dir,".."),dir=mkdtempSync(join(tmpdir(),"relation-focus-"));
+  const root=resolve(import.meta.dir,".."),dir=testDir("relation-focus");
   const app=await createApplication(root,join(dir,"data"),false,{libraryDir:join(root,"library")});
   const call=async(name:string,args:unknown)=>(await app.call(name,args)).data as any;
   try{
@@ -54,7 +54,7 @@ test("getRunFocus delivers the frozen version for exactly one scene",async()=>{
 
 test("frozen receipt requires overlapping frames, valid handoff and matching file",async()=>{
   const data=freezeRenderRelations(scriptRelationGraphSchema.parse(base),1,24,[{id:"one",dur:24}])!;
-  const dir=mkdtempSync(join(tmpdir(),"relation-proof-")), ctx={paths:{deliverables:dir}} as Ctx;
+  const dir=testDir("relation-proof"), ctx={paths:{deliverables:dir}} as Ctx;
   const raw=JSON.stringify({render_relations:data}), run=2;
   const video="deliverables/clip.mp4", receipt="deliverables/clip.render-receipt.json";
   const write=(name:string,contents:string)=>writeFileSync(join(dir,name.split("/").at(-1)!),contents);

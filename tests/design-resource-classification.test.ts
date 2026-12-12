@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
@@ -9,7 +10,7 @@ import { SYSTEM_SCHEMA, UNIT_SCHEMA } from "../shared/design-unit";
 const root = resolve(import.meta.dir, "..");
 
 test("design systems filter projected records by their original catalog kind without changing their IDs", async () => {
-  const dir = mkdtempSync(resolve(root, "work/resource-kind-"));
+  const dir = testDir("resource-kind");
   const library = resolve(dir, "library");
   const core = resolve(library, "design-systems/core");
   const assets = resolve(library, "guides/design-assets");
@@ -43,7 +44,7 @@ test("design systems filter projected records by their original catalog kind wit
 });
 
 test("guide recommendations keep the default project scope isolated from searchable web references", async () => {
-  const dir = mkdtempSync(resolve(root, "work/guide-scope-"));
+  const dir = testDir("guide-scope");
   const app = await createApplication(root, dir, false);
   try {
     const recommend = async (args: Record<string, unknown>) => ((await app.call("recommendGuides", args)).data as { recommendations: { id: string }[] }).recommendations;

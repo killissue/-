@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { lciActions } from "../server/src/lci";
@@ -8,7 +8,7 @@ import type { z } from "zod";
 const root = resolve(import.meta.dir, "..");
 
 test("LCI preserves observed lineage and adoption, supports retry and turns off new capture", async () => {
-  const app = await createApplication(root, mkdtempSync(resolve(root, "work/lci-test-")), false);
+  const app = await createApplication(root, testDir("lci-test"), false);
   try {
     const project = (await app.call("createProject", { name: "LCI fixture", goal: "test", script: "" })).data as { id: number };
     const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };

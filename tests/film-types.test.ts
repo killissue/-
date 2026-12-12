@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -17,7 +17,7 @@ const rec = async (id = projectId) => (await app.call("recommendForProject", { p
 const pack = async (id = projectId) => JSON.parse(((await app.call("buildTaskPack", { project_id: id })).data as { json: string }).json);
 
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/film-types-")), false);
+  app = await createApplication(root, testDir("film-types"), false);
   projectId = ((await app.call("createProject", { name: "原理讲解", goal: "讲清楚一个流程", script: "" })).data as { id: number }).id;
 });
 afterAll(() => {
@@ -59,7 +59,7 @@ test("recommendations follow the type: standards, declared styles, not-for units
 
 test("the project type survives export and import", async () => {
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/film-types-restored-")), false);
+  restored = await createApplication(root, testDir("film-types-restored"), false);
   await restored.call("importAll", { json: exported.json });
   const read = async (on: App) => ((await on.call("listProjects", {})).data as { projects: { id: number; film_type: string }[] }).projects.find(item => item.id === projectId)?.film_type;
   expect(await read(restored)).toBe("music-video");

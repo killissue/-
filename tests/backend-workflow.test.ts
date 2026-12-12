@@ -1,11 +1,10 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { RunStep } from "../shared/execution";
 
 const root = resolve(import.meta.dir, "..");
-const directory = (name: string) => mkdtempSync(resolve(root, `work/${name}-`));
 type App = Awaited<ReturnType<typeof createApplication>>;
 type Batch = { id: string; responds_to: number[]; response_versions: Record<string, number> };
 const runs = async (app: App, run_id: number) => ((await app.call("listRuns", { run_id })).data as { runs: { batches: Batch[]; steps: RunStep[] }[] }).runs[0]!;
@@ -18,9 +17,9 @@ async function activeRun(app: App) {
 }
 
 test("response requirement versions remain attached to each batch across revisions, restart and backup restore", async () => {
-  const sourceDirectory = directory("batch-versions");
+  const sourceDirectory = testDir("batch-versions");
   let app = await createApplication(root, sourceDirectory, false);
-  const restored = await createApplication(root, directory("batch-versions-restored"), false);
+  const restored = await createApplication(root, testDir("batch-versions-restored"), false);
   try {
     const { project, run } = await activeRun(app);
     const annotation = (await app.call("createAnnotation", { project_id: project.id, run_id: run.id, text: "version one", kind: "change" })).data as { id: number };
@@ -46,7 +45,7 @@ test("response requirement versions remain attached to each batch across revisio
 });
 
 test("terminal runs allow outstanding human confirmation but reject reopening an unserviceable change", async () => {
-  const app = await createApplication(root, directory("terminal-review"), false);
+  const app = await createApplication(root, testDir("terminal-review"), false);
   try {
     for (const terminal of ["done", "failed"]) {
       const { project, run } = await activeRun(app);
@@ -63,8 +62,8 @@ test("terminal runs allow outstanding human confirmation but reject reopening an
 });
 
 test("long goal histories roll over without blocking completion and report omitted updates after restore", async () => {
-  const app = await createApplication(root, directory("bounded-goal-history"), false);
-  const restored = await createApplication(root, directory("bounded-goal-history-restored"), false);
+  const app = await createApplication(root, testDir("bounded-goal-history"), false);
+  const restored = await createApplication(root, testDir("bounded-goal-history-restored"), false);
   try {
     const { run } = await activeRun(app);
     await app.call("planRunSteps", { run_id: run.id, steps: [{ key: "long", title: "long operation", tool: "fixture" }] });
@@ -93,8 +92,8 @@ test("long goal histories roll over without blocking completion and report omitt
 });
 
 test("backup round-trip preserves actual API update times independently of original creation times", async () => {
-  const app = await createApplication(root, directory("backup-update-times"), false);
-  const restored = await createApplication(root, directory("backup-update-times-restored"), false);
+  const app = await createApplication(root, testDir("backup-update-times"), false);
+  const restored = await createApplication(root, testDir("backup-update-times-restored"), false);
   try {
     const { project, run } = await activeRun(app);
     const recipe = { format: "67js.scene", schemaVersion: 1, geometries: [], materials: [], nodes: [] };

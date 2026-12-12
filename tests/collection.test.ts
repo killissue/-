@@ -1,6 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import type { CollectionView } from "../shared/collection";
@@ -8,8 +8,8 @@ import { type SketchDocument, type SketchShape } from "../shared/design-sketch";
 import { placeSketchShapes, sketchBox, sketchIdsInBox } from "../shared/sketch-selection";
 
 test("collection copies survive project deletion and identical media share a single file", async () => {
-  const root=resolve(import.meta.dir,".."), temp=resolve(tmpdir());
-  const fixture=mkdtempSync(resolve(temp,"director-collection-tests-"));
+  const root=resolve(import.meta.dir,"..");
+  const fixture=testDir("director-collection-tests");
   const app=await createApplication(root,fixture,false);
   try {
     const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;
@@ -44,7 +44,7 @@ test("collection copies survive project deletion and identical media share a sin
 });
 
 test("canvas collection and frozen render request preserve each element's references independently", async () => {
-  const app=await createApplication(resolve(import.meta.dir,".."),mkdtempSync(resolve(tmpdir(),"director-shape-refs-")),false);
+  const app=await createApplication(resolve(import.meta.dir,".."),testDir("director-shape-refs"),false);
   try {
     const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;
     const {id:project}=await call<{id:number}>("createProject",{name:"逐元素参考",goal:"验证收藏",script:""});

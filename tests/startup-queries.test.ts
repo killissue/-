@@ -1,10 +1,11 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
 const root = resolve(import.meta.dir, "..");
-const fixture = () => mkdtempSync(resolve(root, "work/startup-queries-"));
+const fixture = () => testDir("startup-queries");
 const close = (app: Awaited<ReturnType<typeof createApplication>>) => {
   app.reader.raw.close();
   app.raw.close();

@@ -1,11 +1,12 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { packFingerprint } from "../server/src/actions/lib/hash";
 
 const root=resolve(import.meta.dir,"..");
-const fixture=()=>createApplication(root,mkdtempSync(resolve(root,"work/script-transition-")),false);
+const fixture=()=>createApplication(root,testDir("script-transition"),false);
 const resource=JSON.parse(readFileSync(resolve(root,"docs/examples/script-transition.json"),"utf8"));
 type State = { version:{id:number}; transition_resources: {id:string;uses:number;favorite:boolean}[]; notes:unknown[];
   transitions:{id:number;revision:number;boundary:unknown}[] };

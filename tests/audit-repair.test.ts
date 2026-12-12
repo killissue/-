@@ -1,12 +1,13 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
 const root = resolve(import.meta.dir, "..");
 const fixture=async()=>{
- const dir=mkdtempSync(resolve(root,"work/audit-repair-"));
+ const dir=testDir("audit-repair");
  const library=resolve(dir,"library");
  const assets=resolve(library,"guides/design-assets");
  const resource={id:"fixture",title:"回归用资源",summary:"测试附件",kind:"local",keywords:[],source:"",archive:"/guides/design-assets/fixture/asset.zip"};

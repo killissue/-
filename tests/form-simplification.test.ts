@@ -1,10 +1,10 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
 const root = resolve(import.meta.dir, "..");
-const workspace = () => mkdtempSync(resolve(root, "work/form-simplification-"));
+const workspace = () => testDir("form-simplification");
 
 test("minimal scene creation and partial edits keep generated identity, layers, cues and frozen runs", async () => {
   const app = await createApplication(root, workspace(), false);

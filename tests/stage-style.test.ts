@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { packFingerprint } from "../server/src/actions/lib/hash";
@@ -12,7 +12,7 @@ const transfer = { stage:"visual", scene_id:"intro", transfer_scene_id:"sample",
   baseline_batch_id:"A", accepted_batch_id:"B", transfer_batch_id:"C" } as const;
 
 test("stage choices are references, frozen independently, never leaked to generic recall or other stages",async()=>{
-  const app=await createApplication(root,mkdtempSync(resolve(root,"work/style-preview-")),false);
+  const app=await createApplication(root,testDir("style-preview"),false);
   const call=async(name:string,args:unknown)=>(await app.call(name,args)).data as any;
   try {
     const {id:project_id}=await call("createProject",{name:"演示不同主题",goal:"按节奏演示标签",script:""});
@@ -61,7 +61,7 @@ test("stage choices are references, frozen independently, never leaked to generi
     expect(current.stage_style_unavailable).toEqual([{stage:"visual",id:visual}]);
     expect(packFingerprint(current)).not.toBe(packFingerprint(old));
     const exported=await call("exportAll",{include_logs:false});
-    const temp=mkdtempSync(resolve(root,"work/style-backup-"));
+    const temp=testDir("style-backup");
     const restored=await createApplication(root,temp,false);
     try {
       await restored.call("importAll",{json:exported.json});
@@ -78,7 +78,7 @@ test("stage choices are references, frozen independently, never leaked to generi
 });
 
 test("an active debug run turns accepted cross-scene evidence into a candidate, never writes the library",async()=>{
-  const app=await createApplication(root,mkdtempSync(resolve(root,"work/style-transfer-")),false);
+  const app=await createApplication(root,testDir("style-transfer"),false);
   const call=async(name:string,args:unknown)=>(await app.call(name,args)).data as any;
   try {
     const {id:project_id}=await call("createProject",{name:"迁移对照",goal:"换对象再试一次",script:""});

@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { openHistoricalFixture } from "./fixtures/historical-backup";
@@ -25,7 +25,7 @@ const read = async (id: number, on: App = app) =>
 const unit = async () => ((await app.call("getDesignUnit", { id: unitId, system_id: "core" })).data as { unit: Unit }).unit;
 
 beforeAll(async () => {
-  app = await openHistoricalFixture(root, mkdtempSync(resolve(root, "work/review-v2-")));
+  app = await openHistoricalFixture(root, testDir("review-v2"));
   slug = (app.raw.query("SELECT slug FROM capabilities ORDER BY id LIMIT 1").get() as { slug: string }).slug;
   unitId = `tools/capability.${slug.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "")}`;
 });
@@ -99,7 +99,7 @@ test("revision proposals bind the unit version and content hash and expire when 
 
 test("proposals and annotation tags survive export and import", async () => {
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/review-v2-restored-")), false);
+  restored = await createApplication(root, testDir("review-v2-restored"), false);
   const target = restored;
   await target.call("importAll", { json: exported.json });
   const cases = ((await app.call("listReviewCases", {})).data as { cases: { id: number }[] }).cases;

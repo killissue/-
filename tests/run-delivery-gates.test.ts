@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { assertFrozenVideoCoverage } from "../scripts/lib/video-output.mjs";
@@ -7,7 +7,7 @@ import type { RunStep } from "../shared/execution";
 import { stepPools } from "../shared/design-pools";
 
 const root = resolve(import.meta.dir, "..");
-const temp = () => mkdtempSync(resolve(root, "work/workflow-gates-"));
+const temp = () => testDir("workflow-gates");
 
 test("explicit frozen checks cannot be replaced by a summary or bypassed by a historical terminal status", async () => {
   const app = await createApplication(root, temp(), false);

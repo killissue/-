@@ -1,6 +1,7 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { removeTestDirectory } from "./fixtures/remove-test-directory";
 import { resolve } from "node:path";
 import { installBundledLessons } from "../runtime/bundled-lessons";
@@ -15,7 +16,7 @@ async function list(app: App) {
 }
 
 test("bundled experience appends to an existing workbench, is searchable, and does not revert user edits or resurrect deletions", async () => {
-  const data = mkdtempSync(resolve(root, "work/lesson-pack-"));
+  const data = testDir("lesson-pack");
   const marker = resolve(data, "lesson-pack-paper-archive-20261201.json");
   const colorMarker = resolve(data, "lesson-pack-color-separation-20261201.json");
   const draftMarker = resolve(data, "lesson-pack-draft-rewrite-tide-engine.json");
@@ -110,7 +111,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
 });
 
 test("lesson-pack revisions update only unedited prior content, without inserting removed items", async () => {
-  const fixture = mkdtempSync(resolve(root, "work/lesson-revision-"));
+  const fixture = testDir("lesson-revision");
   const dir = resolve(fixture, "data");
   const packId = "paper-archive-20261201";
   const target = resolve(fixture, "runtime", "lesson-packs", packId);
@@ -142,7 +143,7 @@ test("lesson-pack revisions update only unedited prior content, without insertin
 });
 
 test("merged lessons retire stock duplicates only after the unchanged destination is available", async () => {
-  const fixture = mkdtempSync(resolve(root, "work/lesson-merge-"));
+  const fixture = testDir("lesson-merge");
   const dir = resolve(fixture, "data");
   const packId = "color-separation-20261201";
   const target = resolve(fixture, "runtime", "lesson-packs", packId);

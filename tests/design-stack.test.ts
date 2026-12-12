@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -30,7 +31,7 @@ const preview = async (stack: unknown) => (await app.call("previewDesignStack", 
 const layered = { entries: [{ system_id: "carbon", role: "foundation-only" }, { system_id: "primer", role: "foundation-only" }, { system_id: "brand" }] };
 
 beforeAll(async () => {
-  lib = mkdtempSync(resolve(root, "work/design-stack-"));
+  lib = testDir("design-stack");
   put("design-systems/registry.json", { schema: "director-design-system-index/v1", systems: [vendored("carbon"), vendored("primer")] });
   put("design-systems/carbon/DESIGN.md", "# Carbon\n");
   put("design-systems/carbon/design-tokens.json", { tokens: [{ name: "--bg", value: "#ff385c" }, { name: "--radius", value: "12px" }] });
@@ -44,7 +45,7 @@ beforeAll(async () => {
     units: ["units/algorithms/beat", "units/templates/title-b"] });
   put("design-systems/brand/units/algorithms/beat/unit.json", unit("algorithms/beat", "algorithm", "2.0.0", ["节拍"]));
   put("design-systems/brand/units/templates/title-b/unit.json", unit("templates/title-b", "template", "1.0.0", ["标题"], ["templates/title-a"]));
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/design-stack-data-")), false, { libraryDir: lib });
+  app = await createApplication(root, testDir("design-stack-data"), false, { libraryDir: lib });
   projectId = ((await app.call("createProject", { name: "卡点短片", goal: "节拍卡点的标题动画", script: "" })).data as { id: number }).id;
 });
 afterAll(() => {
@@ -122,7 +123,7 @@ test("design systems in use cannot be deleted, and legacy single-select preserve
 test("project design stacks survive export and import", async () => {
   await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { ...layered, pins: { units: {}, tokens: { "--bg": "carbon" } } } });
   const exported = (await app.call("exportAll", { include_logs: false })).data as { json: string };
-  restored = await createApplication(root, mkdtempSync(resolve(root, "work/design-stack-restored-")), false, { libraryDir: lib });
+  restored = await createApplication(root, testDir("design-stack-restored"), false, { libraryDir: lib });
   await restored.call("importAll", { json: exported.json });
   const read = async (on: App) => {
     const data = (await on.call("getProjectDesignStack", { project_id: projectId })).data as { stored: boolean; version: number; stack: unknown; resolution: { fingerprint: string } };

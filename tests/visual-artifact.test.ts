@@ -1,14 +1,13 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileRecord, validateArtifact } from "../shared/visual-artifact.mjs";
 
-const fixtureRoot = resolve(import.meta.dir, "../work");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0p8AAAAASUVORK5CYII=", "base64");
 
 async function frameFixture() {
-  mkdirSync(fixtureRoot, { recursive: true });
-  const root = mkdtempSync(resolve(fixtureRoot, "visual-artifact-test-"));
+  const root = testDir("visual-artifact-test");
   writeFileSync(resolve(root, "frame.png"), png);
   writeFileSync(resolve(root, "source.mjs"), "// fixture source\n");
   const artifact = {
@@ -40,7 +39,7 @@ test("validates actual PNG dimensions, continuity, source hashes and the shared 
 
 test("rejects traversal, absolute references and directory junction escapes", async () => {
   const { root, artifact } = await frameFixture();
-  const external = mkdtempSync(resolve(fixtureRoot, "visual-artifact-outside-"));
+  const external = testDir("visual-artifact-outside");
   writeFileSync(resolve(external, "source.mjs"), "// fixture source\n");
   symlinkSync(external, resolve(root, "outside"), "junction");
   for (const path of ["../source.mjs", "C:/source.mjs", "frames\\source.mjs", "outside/source.mjs"]) {

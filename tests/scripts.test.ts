@@ -1,5 +1,6 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseDirectorArgs, parseActionInput } from "../scripts/director-args.mjs";
 import { analyzeRemotionRender, protectRenderCommand } from "../scripts/render-command.mjs";
@@ -89,7 +90,7 @@ test("Remotion guard refuses ambiguous/default/indirect outputs and any existing
     ["npx", "remotion", "render", "Film", "--output=a.mp4", "--output=b.mp4"],
   ];
   for (const command of invalid) expect(() => analyzeRemotionRender(command)).toThrow("无法可靠判明");
-  const cwd = mkdtempSync(resolve(root, "work/render-guard-tests-"));
+  const cwd = testDir("render-guard-tests");
   writeFileSync(resolve(cwd, "old.mp4"), "historical video");
   writeFileSync(resolve(cwd, "old.wav"), "historical audio");
   expect(() => protectRenderCommand({ cwd, evidence_file: "old.mp4", command: ["npx", "remotion", "render", "Film", "old.mp4"] })).toThrow("禁止覆盖");
@@ -99,7 +100,7 @@ test("Remotion guard refuses ambiguous/default/indirect outputs and any existing
 });
 
 test("execute-goal validates rendering before progress writes and forwards overwrite=false for a new output", async () => {
-  const cwd = mkdtempSync(resolve(root, "work/execute-guard-tests-"));
+  const cwd = testDir("execute-guard-tests");
   const claimed_at = "2026-12-09T00:00:00.000Z";
   const updates: { status: string; evidence?: string; expected_claimed_at?: string }[] = [];
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
@@ -138,7 +139,7 @@ test("execute-goal validates rendering before progress writes and forwards overw
 });
 
 test("execute-goal rejects existing evidence before starting, and does not complete on empty or corrupt outputs", async () => {
-  const cwd = mkdtempSync(resolve(root, "work/fresh-evidence-"));
+  const cwd = testDir("fresh-evidence");
   const updates: string[] = [];
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const { args } = await request.json() as { args: { status: string } };

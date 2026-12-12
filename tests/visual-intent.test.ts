@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { FILM_TYPES } from "../shared/film-types";
@@ -9,7 +9,7 @@ import { directionFor, splitIntent } from "../server/src/actions/lib/visual-inte
 const root = resolve(import.meta.dir, "..");
 let app: Awaited<ReturnType<typeof createApplication>>;
 beforeAll(async () => {
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/style-intent-")), false);
+  app = await createApplication(root, testDir("style-intent"), false);
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 const call = async (name:string, args:Record<string,unknown>): Promise<any> => (await app.call(name,args)).data;

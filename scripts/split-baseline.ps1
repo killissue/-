@@ -1,12 +1,18 @@
 # Split baseline: run typecheck, tests, build and the browser UI smoke test; record results and client bundle size.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\split-baseline.ps1 [-Label after-step-1]
-param([string]$Label = 'baseline')
+param([ValidatePattern('^[\p{L}\p{N}_.-]+$')][string]$Label = 'baseline', [switch]$PassThru)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$outDir = Join-Path $root 'docs\verification\split'
-New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-$stamp = Get-Date -Format 'yyyy-MM-ddTHH-mm-ss'
+$outDir = $root
+foreach ($part in 'work', 'verification', 'split') {
+  $outDir = Join-Path $outDir $part
+  New-Item -ItemType Directory -Force -Path $outDir -ErrorAction Stop | Out-Null
+  if ((Get-Item -LiteralPath $outDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "Expected a regular verification directory: $outDir"
+  }
+}
+$stamp = Get-Date -Format 'yyyy-MM-ddTHH-mm-ss-fff'
 $log = Join-Path $outDir "$Label-$stamp.log"
 
 function Step($name, [string[]]$cmd) {
@@ -39,9 +45,15 @@ $result = [ordered]@{
   line_counts = $lines; log = (Resolve-Path $log).Path
 }
 $json = Join-Path $outDir "$Label-$stamp.json"
-$result | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $json
-# Keep only the 10 newest logs locally (logs are git-ignored; json summaries are kept and committed)
-$oldLogs = @(Get-ChildItem $outDir -Filter '*.log' -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 10)
-foreach ($f in $oldLogs) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue }
+$result | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 -LiteralPath $json -ErrorAction Stop
+# Rotate completed reports and matching logs together. Leave unrelated files alone.
+$reports = Get-ChildItem -LiteralPath $outDir -Filter '*.json' -File | Where-Object {
+  $_.Name -match '^[\p{L}\p{N}_.-]+-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}\.json$'
+} | Sort-Object LastWriteTime -Descending | Select-Object -Skip 10
+foreach ($report in $reports) {
+  Remove-Item -LiteralPath ([IO.Path]::ChangeExtension($report.FullName, '.log')) -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $report.FullName -Force -ErrorAction SilentlyContinue
+}
+if ($PassThru) { return $json }
 Write-Output "Result: $json"
 Write-Output "Log:    $log"

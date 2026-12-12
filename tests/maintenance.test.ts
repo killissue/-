@@ -1,6 +1,7 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -37,7 +38,7 @@ test("server action helper modules have no circular imports", () => {
 });
 
 test("capability reconciliation runs once per data directory and is skipped on later starts", async () => {
-  const directory = mkdtempSync(resolve(root, "work/reconcile-"));
+  const directory = testDir("reconcile");
   const first = await createApplication(root, directory);
   first.reader.raw.close(); first.raw.close();
   const marker = resolve(directory, "capabilities-reconciled.json");

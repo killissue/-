@@ -1,5 +1,5 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { detectPlanTells } from "../server/src/actions/lib/continuity";
@@ -15,7 +15,7 @@ const scene = (slug: string, extra: Record<string, unknown> = {}, layers: unknow
 });
 const ids = (tells: { unit_id: string }[]) => tells.map(item => item.unit_id.replace("standards/review.", ""));
 
-beforeAll(async () => { app = await createApplication(root, mkdtempSync(resolve(root, "work/plan-tells-")), false); });
+beforeAll(async () => { app = await createApplication(root, testDir("plan-tells"), false); });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 
 test("a templated plan shows every computable AI tell, with evidence and the scenes involved", () => {

@@ -1,6 +1,7 @@
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -15,7 +16,7 @@ const entry = (name: "design-assets" | "openmotion", id: string) => catalog(name
 const file = (url: string) => resolve(lib, url.slice(1));
 
 beforeAll(async () => {
-  lib = mkdtempSync(resolve(root, "work/design-library-"));
+  lib = testDir("design-library");
   put("guides/design-assets/catalog.json", JSON.stringify({ resources: [
     { id: "figure", kind: "character", origin: "local-design", title: "小人", summary: "基础人物", keywords: ["人物"], source: "用户提供", poster: "/guides/design-assets/figure/preview.png" },
   ] }, null, 2) + "\n");
@@ -27,7 +28,7 @@ beforeAll(async () => {
   ] }) + "\n");
   put("guides/openmotion/posters/shared.jpg", "shared");
   put("guides/openmotion/posters/own.jpg", "own");
-  app = await createApplication(root, mkdtempSync(resolve(root, "work/design-library-data-")), false, { libraryDir: lib });
+  app = await createApplication(root, testDir("design-library-data"), false, { libraryDir: lib });
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 
