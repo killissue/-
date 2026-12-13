@@ -13,8 +13,9 @@ export const framePreviewRequest = z.object({
     z.object({kind:z.literal("sketch"), project_id:positive, sketch_id:z.string().regex(/^[a-z0-9_-]{1,80}$/i), revision:positive.optional()}).strict(),
   ]),
   at:point,
+  length:z.number().int().min(1).max(360).optional(),
   radius:z.number().int().min(0).max(6).default(0),
-}).strict();
+}).strict().refine(v=>v.length===undefined||v.radius===0,"区间与前后取样不能同时使用");
 
 export type FramePreviewInput = z.input<typeof framePreviewRequest>;
 export type FramePreview = {
@@ -35,4 +36,13 @@ export function framePreviewWindow(center:number,radius:number,start:number,end:
 export function canCompareFramePreviews(before:FramePreview, after:FramePreview) {
   return before.source===after.source && before.timelineKey===after.timelineKey && before.center===after.center &&
     before.stills.length===after.stills.length && before.stills.every((still,i)=>still.frame===after.stills[i]?.frame);
+}
+
+// Interval requests must be exact. Never silently shorten one side of a comparison.
+export function requestedFrames(center:number,radius:number,start:number,end:number,fps:number,length?:number) {
+  if(length===undefined) return framePreviewWindow(center,radius,start,end);
+  if(!Number.isSafeInteger(center)||!Number.isSafeInteger(length)||length<1||
+     length>fps*3||length>360||center<start||center+length>end)
+    throw new Error("区间必须在同一有效片段内，最长 3 秒");
+  return Array.from({length},(_,i)=>center+i);
 }

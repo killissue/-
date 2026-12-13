@@ -1,0 +1,8 @@
+{
+  "scene": "fiber",
+  "start": 50,
+  "end": 98,
+  "base": {"threshold": 124},
+  "trials": [{"threshold": 80}, {"threshold": 156}, {"threshold": 124}],
+  "verify": true
+}

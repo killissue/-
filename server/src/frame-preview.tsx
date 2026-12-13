@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { renderToStaticMarkup } from "react-dom/server";
-import { framePreviewRequest, framePreviewWindow, type FramePreview } from "../../shared/frame-preview";
+import { framePreviewRequest, requestedFrames, type FramePreview } from "../../shared/frame-preview";
 import { addressFrame, coverSpan, finalOnlyReviewOutputs, parseTimeline } from "../../shared/review-timeline";
 import { sketchPoseFiles, sketchDraftSchema } from "../../shared/design-sketch";
 import { sketchRenderFrames } from "../../shared/sketch-playback";
@@ -30,7 +30,7 @@ type Context = {
 
 let running=0;
 export async function previewFrames(input:unknown,ctx:Context):Promise<FramePreview> {
-  const {source,at,radius}=framePreviewRequest.parse(input);
+  const {source,at,radius,length}=framePreviewRequest.parse(input);
   if (source.kind==="sketch") {
     const draft=sketchDraftSchema.parse(await ctx.readSketch(source.project_id,source.sketch_id,source.revision));
     const doc=draft.sketch, fps=doc.fps;
@@ -39,20 +39,22 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     const end=sketchRenderFrames(doc);
     const section=doc.sections?.find(x=>x.start<=center&&center<x.end);
     if (doc.sections?.length && !section) throw new Error("当前帧不在草图的有效片段内");
-    const frames=framePreviewWindow(center,radius,section?.start??0,section?.end??end);
+    const frames=requestedFrames(center,radius,section?.start??0,section?.end??end,fps,length);
     const sources=new Map<keyof typeof sketchPoseFiles,string>();
     const poses=new Set(doc.keyframes.flatMap(f=>f.shapes.flatMap(s=>s.kind==="figure"?[s.pose??"front"]:[])));
     await Promise.all([...poses].map(async pose=>{
       const path=sketchPoseFiles[pose].replace(/^\/guides\//,"");
       sources.set(pose,"data:image/svg+xml;base64,"+(await readFile(join(ctx.root,"library/guides",path))).toString("base64"));
     }));
+    let bytes=0;
     const stills=frames.map(frame=>{
       const svg=renderToStaticMarkup(<SketchPicture frame={sketchFrameAt(doc,frame)} aspect={doc.aspect} characterSource={pose=>sources.get(pose)??""}/>)
         .replace(/^<svg /,'<svg xmlns="http://www.w3.org/2000/svg" ');
-      if(Buffer.byteLength(svg)>900_000) throw new Error("草图帧过大，请先单帧预览或简化元素");
+      bytes+=Buffer.byteLength(svg);
+      if(bytes>9_000_000||Buffer.byteLength(svg)>900_000) throw new Error("草图帧过大，请先单帧预览或简化元素");
       return {frame,seconds:frame/fps,image:"data:image/svg+xml;base64,"+Buffer.from(svg).toString("base64")};
     });
-    if(stills.reduce((sum,f)=>sum+f.image.length,0)>5_000_000) throw new Error("证据图组过大，请改用单帧");
+    if(stills.reduce((sum,f)=>sum+f.image.length,0)>(length?12_000_000:5_000_000)) throw new Error("证据图组过大，请改用单帧");
     return {source:"sketch",label:doc.title,version:`草图 r${draft.revision} · ${digest([doc,[...sources].sort()]).slice(0,12)}`,
       timelineKey:digest([source.project_id,draft.id,doc.anchor,doc.aspect,fps,end,doc.sections]),fps,center,scene:section?.id??draft.id,stills};
   }
@@ -75,7 +77,7 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
   const singleScene=mapped && scenes.some(s=>s.start===mapped.start&&s.start+s.dur===mapped.end) ? mapped:null;
   if(!full && batch?.covers.length && !singleScene) throw new Error("批次未声明完整时间轴，也不能唯一定位到一镜");
   const start=singleScene?.start??0,end=singleScene?.end??total;
-  const frames=framePreviewWindow(center,radius,Math.max(start,scene.start),Math.min(end,scene.start+scene.dur));
+  const frames=requestedFrames(center,radius,Math.max(start,scene.start),Math.min(end,scene.start+scene.dur),fps,length);
   if(running>=2) throw new Error("正在生成其他画面预览，请稍后重试");
   running++;
   let dir:string|undefined;
@@ -90,19 +92,24 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     const videoStart=Number(video?.start_time??0);
     dir=await mkdtemp(join(tmpdir(),"director-frame-"));
     const lo=frames[0]!-start,hi=frames.at(-1)!-start;
+    const scale=length?"scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2":"scale=w='min(iw,640)':h=-1";
     const {stderr}=await exec(mediaTool("ffmpeg"),[
       "-nostdin","-hide_banner","-loglevel","info","-xerror","-copyts","-protocol_whitelist","file,pipe","-threads","2","-i",file,
-      "-map","0:V:0","-an","-sn","-dn","-filter_threads","1","-vf",`select=between(n\\,${lo}\\,${hi}),showinfo,scale=w='min(iw,640)':h=-1`,
+      "-map","0:V:0","-an","-sn","-dn","-filter_threads","1","-vf",`select=between(n\\,${lo}\\,${hi}),showinfo,${scale}`,
       "-frames:v",String(frames.length),"-fps_mode","passthrough","-threads","1","-q:v","3",join(dir,"%03d.jpg"),
     ],{timeout:15_000,maxBuffer:512_000,windowsHide:true}).catch(()=>{throw new Error("未能在时限内提取指定帧；可先定位到已登记的单镜头产物");});
     const timestamps=[...stderr.matchAll(/\bpts_time:([^\s]+)/g)].map(m=>Number(m[1]));
     if(!Number.isFinite(videoStart)||timestamps.length!==frames.length ||
       timestamps.some((t,i)=>!Number.isFinite(t)||Math.abs(t-videoStart-(lo+i)/fps)>0.0015))
       throw new Error("视频原始帧时间不符合固定帧率，不能精确对照");
-    const stills=await Promise.all(frames.map(async (frame,i)=>{
+    const stills:FramePreview["stills"]=[];
+    let bytes=0;
+    for(const [i,frame] of frames.entries()) {
       const data=await readFile(join(dir!,String(i+1).padStart(3,"0")+".jpg"));
-      return {frame,seconds:frame/fps,image:"data:image/jpeg;base64,"+data.toString("base64")};
-    }));
+      bytes+=data.length;
+      if(length&&bytes>16_000_000) throw new Error("区间图片过大，请缩短试演范围");
+      stills.push({frame,seconds:frame/fps,image:"data:image/jpeg;base64,"+data.toString("base64")});
+    }
     if(JSON.stringify(fingerprintBefore)!==JSON.stringify(await fingerprint(file))) throw new Error("预览期间原文件已变化，请重新取帧");
     return {source:"video",label:candidate.label,version:`${source.batch_id} · ${digest(fingerprintBefore).slice(0,12)}`,
       timelineKey:digest([row.project_id,fps,scenes.map(s=>[s.id,s.start,s.dur])]),fps,center,scene:scene.title,stills};

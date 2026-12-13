@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from "react";
+import { canCompareFramePreviews, type FramePreview, type FramePreviewInput } from "../../../shared/frame-preview";
+import { around, type Span } from "../../../shared/live-preview";
+import type { Asset, Timeline } from "../review/model";
+import { PairPlayer, RangeEditor } from "./Player";
+
+export type Sources={runId:number; frame:number; asset:Asset|null; videos:Asset[]; timeline:Timeline;
+  sketch?:{projectId:number;id:string;fps:number;total:number}};
+type Source=FramePreviewInput["source"];
+
+function Images({a,b}:{a:string;b:string}) {
+  const front=useRef<HTMLCanvasElement>(null),back=useRef<HTMLCanvasElement>(null);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    let stale=false;
+    const load=async (src:string)=>{
+      const img=new Image();
+      img.src=src;
+      await img.decode();
+      return img;
+    };
+    // Only present complete pairs. Neither side can run ahead of the other.
+    void Promise.all([load(a),load(b)]).then(images=>{
+      if(stale) return;
+      [front,back].forEach((ref,i)=>{
+        const canvas=ref.current!, img=images[i]!;
+        const scale=Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight));
+        canvas.width=Math.round(img.naturalWidth*scale);
+        canvas.height=Math.round(img.naturalHeight*scale);
+        canvas.getContext("2d")!.drawImage(img,0,0,canvas.width,canvas.height);
+      });
+      setError(false);
+    }).catch(()=>{if(!stale) setError(true);});
+    return ()=>{stale=true;};
+  },[a,b]);
+  return <><figure><canvas ref={front} aria-label="基准取帧"/></figure>
+    <figure><canvas ref={back} aria-label="当前取帧"/></figure>{error&&<span role="alert">图片解码失败</span>}</>;
+}
+
+export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
+  const b=videos.find(x=>x.key===asset?.key)??videos.at(-1);
+  const [before,selectBefore]=useState([...videos].reverse().find(x=>x.key!==b?.key)?.key??b?.key??"");
+  const [after,selectAfter]=useState(b?.key??"");
+  const [earlier,selectEarlier]=useState("");
+  const {fps,total}=sketch??timeline;
+  const [span,setSpan]=useState(()=>{
+    const scene=!sketch&&timeline.scenes.find(s=>frame>=s.start&&frame<s.start+s.dur);
+    const low=scene?scene.start:0;
+    const cut=around(frame-low,scene?scene.dur:total,fps);
+    return {start:cut.start+low,end:cut.end+low};
+  });
+  const [pair,setPair]=useState<[FramePreview,FramePreview]|null>(null);
+  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const task=useRef<AbortController|null>(null);
+  const pinned=useRef<{key:string;data:FramePreview}|null>(null);
+  useEffect(()=>()=>task.current?.abort(),[]);
+  function video(key:string):Source {
+    const v=videos.find(x=>x.key===key);
+    if(!v) throw new Error("请选择已登记的 MP4");
+    return {kind:"video",run_id:runId,batch_id:v.batchId,ref:v.ref};
+  }
+  async function capture(clip:Span) {
+    task.current?.abort();
+    const signal=(task.current=new AbortController()).signal;
+    setError("");setBusy(true);setPair(null);
+    const get=async(source:Source)=>{
+      const response=await fetch("/api/frame-preview",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({source,at:{frame:clip.start},length:clip.end-clip.start} satisfies FramePreviewInput),
+        signal:AbortSignal.any([signal,AbortSignal.timeout(25_000)])});
+      const result=await response.json() as {ok:boolean;error?:string;data:FramePreview};
+      if(!response.ok||!result.ok) throw new Error(result.error||"区间取样失败");
+      return result.data;
+    };
+    try {
+      const draft=sketch?{kind:"sketch" as const,project_id:sketch.projectId,sketch_id:sketch.id}:undefined;
+      const src=draft?{...draft,...(earlier?{revision:Number(earlier)}:{})}:video(before);
+      const key=JSON.stringify([clip,src]);
+      const a=pinned.current?.key===key?pinned.current.data:await get(src);
+      if(signal.aborted) return;
+      pinned.current={key,data:a};
+      const current=await get(draft??video(after));
+      if(signal.aborted) return;
+      if(!canCompareFramePreviews(a,current)||a.fps!==fps||a.stills.length!==clip.end-clip.start)
+        throw new Error("时间轴或帧号不一致，无法同步对照");
+      setPair([a,current]);
+    } catch(e) {if(!signal.aborted) setError((e as Error).message);}
+    finally {if(!signal.aborted) setBusy(false);}
+  }
+  const options=videos.map(v=><option key={v.key} value={v.key}>第 {v.batchIndex+1} 批 · {v.label}</option>);
+  return <>
+    <p>{sketch?"锁定一次草图画面后，修改设计画布，再重抓当前修订。使用草图局部帧。":"使用已登记 MP4 的原始帧。选择同一镜头内的区间，保留左侧基准后可换批次。"}</p>
+    <fieldset className="lp-stack" disabled={busy}>
+      <div className="lp-row">
+        {sketch?<label>基准草图修订 <input type="number" min={1} placeholder="当前" value={earlier}
+          onChange={e=>{selectEarlier(e.target.value);setPair(null);}}/></label>:<>
+          <label>基准 <select value={before} onChange={e=>{selectBefore(e.target.value);setPair(null);}}>{options}</select></label>
+          <label>当前 <select value={after} onChange={e=>{selectAfter(e.target.value);setPair(null);}}>{options}</select></label>
+        </>}
+      </div>
+      <RangeEditor span={span} total={total} fps={fps} change={next=>{setSpan(next);void capture(next);}}/>
+      <div className="lp-row">
+        <button type="button" className="lp-action" onClick={()=>void capture(span)}>{pinned.current?"重抓右侧":"锁定并对照"} · {span.start}–{span.end-1} 帧</button>
+        {pinned.current&&<button type="button" onClick={()=>{pinned.current=null;setPair(null);setError("");selectBefore(after);}}>清除基准</button>}
+      </div>
+    </fieldset>
+    {busy&&<p role="status">正在核对原始帧和时间戳…</p>}
+    {error&&<p role="alert">{error}</p>}
+    {pair&&<PairPlayer span={span} fps={fps} initial={frame} display={{
+      a:pair[0].version,b:pair[1].version,
+      draw:t=><Images a={pair[0].stills[t-span.start]!.image} b={pair[1].stills[t-span.start]!.image}/>
+    }}/>}
+  </>;
+}

@@ -1,0 +1,30 @@
+.lp-dialog { color-scheme:dark; color:#e9edf2; background:#151a21; width:min(1050px,96vw); max-width:96vw; max-height:94dvh; padding:clamp(12px,2vw,24px); border:1px solid #414b57; border-radius:16px; box-shadow:0 24px 100px #0008; font:14px/1.5 system-ui,sans-serif; margin:auto; }
+.lp-dialog::backdrop { background:#080c16bb }
+.lp-dialog .lp-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.lp-dialog fieldset,.lp-dialog figure,.lp-dialog p {margin:0;border:0;padding:0}
+.lp-dialog header {padding-bottom:12px;border-bottom:1px solid #36404d}
+.lp-dialog header strong {font-size:19px}
+.lp-dialog header button {margin-left:auto}
+.lp-dialog .lp-row {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lp-dialog :is(select,button,input[type=number]) {border-radius:7px;padding:6px 10px;border:1px solid #46515e;color:#eef3fb;background:#262d36;font:inherit;max-width:100%}
+.lp-dialog button:not(:disabled) {cursor:pointer}
+.lp-dialog button:hover:not(:disabled) {border-color:#87dacc}
+.lp-dialog button:disabled {opacity:.5}
+.lp-dialog button:is(.lp-action,[aria-pressed=true]) {background:#9be9d3;color:#062f2b;border-color:transparent}
+.lp-dialog :focus-visible {outline:2px solid #9be9d3;outline-offset:2px}
+.lp-dialog :is(label,output,span,p) {color:#b3c0ce;overflow-wrap:anywhere;max-width:100%}
+.lp-dialog [role=alert] {color:#ffb592}
+.lp-dialog output {font-variant-numeric:tabular-nums}
+.lp-dialog input[type=number] {width:90px}
+.lp-dialog input[type=range] {min-width:0;accent-color:#9be9d3}
+.lp-dialog .lp-scrub {width:100%;margin:12px 0}
+.lp-dialog :is(.lp-pair,.lp-labels,.lp-controls) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lp-dialog .lp-controls {background:#202731;padding:12px;border-radius:9px;column-gap:24px}
+.lp-dialog .lp-controls label {display:flex;align-items:center;gap:10px}
+.lp-dialog .lp-controls input {flex:1;width:40px}
+.lp-dialog .lp-labels {margin-bottom:5px;font-size:13px}
+.lp-dialog .lp-labels span+span {color:#9be9d3}
+.lp-dialog figure {overflow:hidden;border-radius:8px;align-self:center;cursor:zoom-in;background:#0b1018}
+.lp-dialog canvas {width:100%;display:block;max-height:45dvh;object-fit:contain}
+.lp-dialog [data-zoom=true] canvas {transform-origin:var(--lp-focus);transform:scale(2)}
+@media(max-width:710px){.lp-dialog .lp-controls{grid-template-columns:1fr}.lp-dialog .lp-row{gap:6px}.lp-dialog header span{display:none}.lp-dialog{font-size:13px}}

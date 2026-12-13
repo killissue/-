@@ -15,6 +15,7 @@ if(before) {
   if(!Number.isSafeInteger(before.center)||!Array.isArray(before.stills)||typeof before.timelineKey!=="string") throw new Error("无效的基准清单");
   request.at={frame:before.center};
   request.radius=before.radius;
+  request.length=before.length;
 }
 const response=await fetch(new URL("/api/frame-preview",server),{method:"POST",headers:{"Content-Type":"application/json"},
   body:JSON.stringify(request),signal:AbortSignal.timeout(25_000)});
@@ -27,7 +28,7 @@ if(before && (before.source!==current.source||before.timelineKey!==current.timel
 }
 const folder=resolve(outPath);
 await mkdir(folder);
-const manifest={...current,radius:request.radius??0,stills:[]};
+const manifest={...current,radius:request.radius??0,length:request.length,stills:[]};
 const safeImage=/^data:image\/(jpeg|svg\+xml);base64,([a-z0-9+/]+={0,2})$/i;
 for(const still of current.stills) {
   const data=safeImage.exec(still.image);
