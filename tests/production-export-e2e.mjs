@@ -47,6 +47,14 @@ try {
     return JSON.parse(stdout);
   }
 
+  const preview={run_id:1,entry:"missing.jsx",composition:"Test",output:"trial.mp4",preview_range:{start:5,end:11}};
+  await assert.rejects(cli("export-composition",{...preview,publish:true}),/试演区间不可发布/);
+  await assert.rejects(cli("export-composition",{...preview,scene_id:"body"}),/同时指定单镜/);
+  await assert.rejects(cli("export-composition",{...preview,fps:24}),/原帧率/);
+  await assert.rejects(cli("export-composition",{...preview,preview_range:{start:22,end:91}}),/冻结时间轴内/);
+  await assert.rejects(cli("export-composition",{...preview,preview_range:{start:12,end:12}}),/冻结时间轴内/);
+  await noFile("trial.mp4");
+
   // Both incoming and outgoing boundaries are checked; unrelated scenes remain independent.
   scenes[0].transition_to_next = transition("dissolve",420,"交叉溶解");
   assert.throws(() => assertIndependentSceneExport(scenes,"opening"), /交叉溶解/);

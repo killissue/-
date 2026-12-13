@@ -32,6 +32,9 @@ test("真实 MP4：项目帧、视频帧、裁切端点与同帧指纹一致",as
     const b=await previewFrames({source,at:{frame:14}},ctx);
     expect(b.stills[0]?.image).toBe(a.stills.find(f=>f.frame===14)?.image);
     expect(b.stills[0]?.image.startsWith("data:image/jpeg;base64,")).toBe(true);
+    const clip=await previewFrames({source,at:{frame:10},length:29},ctx);
+    expect(clip.stills.map(s=>s.frame)).toEqual(Array.from({length:29},(_,i)=>10+i));
+    await expect(previewFrames({source,at:{frame:10},length:30},ctx)).rejects.toThrow("区间");
     const c=await previewFrames({source,at:{frame:14}},ctx);
     expect(canCompareFramePreviews(b,c)).toBe(true);
     await expect(previewFrames({source:{...source,ref:"deliverables/elsewhere.mp4"},at:{frame:14}},ctx)).rejects.toThrow("已登记");
@@ -42,7 +45,7 @@ test("真实 MP4：项目帧、视频帧、裁切端点与同帧指纹一致",as
     else process.env.DIRECTOR_DELIVERABLES_DIR=original;
     await rm(dir,{recursive:true,force:true,maxRetries:3});
   }
-},20_000);
+},40_000);
 
 test("SVG 草图复用画布元素，内容改动可同帧对照，时间轴改动不对照",async()=>{
   const frameShape={id:"hand",kind:"rect",name:"手",x:10,y:28,w:9,h:12,rotation:0,fill:"#df5433",stroke:"#000000",border:false,shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false}};
@@ -52,6 +55,8 @@ test("SVG 草图复用画布元素，内容改动可同帧对照，时间轴改�
     {id:"end",frame:20,background:"#263B52",lockBackground:false,note:"",shapes:[{...frameShape,x:40}]},
   ]}})};
   const input={source:{kind:"sketch",project_id:1,sketch_id:"arm"},at:{frame:4},radius:2};
+  const interval=await previewFrames({source:input.source,at:{frame:0},length:30},ctx);
+  expect(interval.stills.map(s=>s.frame)).toEqual(Array.from({length:30},(_,i)=>i));
   const before=await previewFrames(input,ctx);
   expect(before.stills.map(x=>x.frame)).toEqual([2,3,4,5,6]);
   x=18;rev++;

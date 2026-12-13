@@ -2,6 +2,7 @@ import { type ReviewCaseRecord, reviewCaseRecordSchema } from "../shared/review-
 import { reverseSourceSchema, sourceMarkSchema } from "../shared/reverse-engineering";
 import { getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
 import { clientReadiness, clientUnavailable } from "./client-readiness";
+import { previewRevision } from "./live-preview";
 import { JointDebugLoop } from "./joint-debug-loop";
 import { jointLoopRunId } from "../shared/joint-debug-loop";
 import { previewFrames, type FramePreviewRunRow } from "../server/src/frame-preview";
@@ -83,12 +84,13 @@ async function serveFile(base: string, path: string, request?: Request) {
   return new Response(request?.method === "HEAD" ? null : file, { headers: { ...headers, "Content-Length": String(file.size) } });
 }
 
-app.listeners.add((keys, derived, eventId) => {
-  const event = encoder.encode(`data: ${JSON.stringify({ keys: keys ?? null, derived, eventId })}\n\n`);
+function broadcastUpdate(change:unknown) {
+  const event = encoder.encode(`data: ${JSON.stringify(change)}\n\n`);
   for (const client of eventClients) {
     try { client.enqueue(event); } catch { eventClients.delete(client); }
   }
-});
+}
+app.listeners.add((keys, derived, eventId) => broadcastUpdate({ keys:keys??null, derived, eventId }));
 
 const keepAlive = setInterval(() => {
   for (const client of eventClients) {
@@ -206,6 +208,15 @@ const server = Bun.serve({
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
         if (url.pathname === "/api/debug-joint-loop") {
           return json({ok:true,data:await jointLoop.command(await request.json())});
+        }
+        if (url.pathname === "/api/live-preview") {
+          const input=await request.json();
+          const data=await previewRevision(input,{root,data:editContext.data,identity(id) {
+            const row=app.reader.raw.query("SELECT project_id, created_at, task_pack_json FROM runs WHERE id=?").get(id);
+            return row ? JSON.stringify(row) : null;
+          }});
+          if(input.action==="save") broadcastUpdate({keys:["live-preview"]});
+          return json({ok:true,data});
         }
         if (url.pathname === "/api/frame-preview") {
           server.timeout(request, 25);

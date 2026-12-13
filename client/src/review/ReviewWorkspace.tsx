@@ -63,6 +63,7 @@ import "./studio.css";
 import "./audio-timeline.css";
 
 const CeramicReview = lazy(() => import("./CeramicReview"));
+const LivePreview = lazy(() => import("../live/LivePreview"));
 const EffectTuning = lazy(() => import("./EffectTuning"));
 const ceramicRecipePath = /^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.interaction\.json$/i;
 
@@ -135,6 +136,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     () => assetsFor(run.batches, run.outputs, timeline),
     [run.batches, run.outputs, timeline],
   );
+  const [liveOpen,setLiveOpen] = useState(false);
   const sketchStep = run.steps.find(step => step.sketch_request);
   const sketchRequest = sketchStep?.sketch_request;
   const sketchId = sketchRequest?.sketch_id;
@@ -372,6 +374,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const workbenchActions = <>
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
+    {!editingVideo && <button className="app-button" type="button" aria-haspopup="dialog"
+      onClick={()=>{setPlaying(false);setLiveOpen(true);}}>局部试演</button>}
     {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>下载当前批次视频</a>
       : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可下载的视频">下载当前批次视频</button>}
   </>;
@@ -883,6 +887,12 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       }}
     >
       {visible ? actionHost ? createPortal(workbenchActions, actionHost) : <div className="workbench-actions review-local-actions">{workbenchActions}</div> : null}
+      {visible && liveOpen && <Suspense fallback={<span role="status">载入试演…</span>}>
+        <LivePreview key={run.id} runId={run.id} frame={frame} asset={asset} timeline={timeline}
+          videos={assets.filter(a=>a.type==="video"&&/^(?:deliverables|viz3d-run)\/.+\.mp4$/i.test(a.ref))}
+          sketch={sketchId?{id:sketchId,projectId:run.project_id,fps:timeline.fps,total:timeline.total}:undefined}
+          close={()=>setLiveOpen(false)}/>
+      </Suspense>}
       <div className="review-topline">
       <header className="review-header">
         <div>
