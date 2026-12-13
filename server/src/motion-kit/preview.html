@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forma · 轨迹复演</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101721;color:#f3f6fb;font:14px/1.5 system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:clamp(12px,3vw,32px)}
+header,.controls,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between}small{color:#79e4ca;letter-spacing:.12em;font-weight:650}
+h1{font-size:clamp(19px,3vw,29px);letter-spacing:.02em;margin:4px 0}
+#clock{font:15px monospace;color:#79e4ca}section{margin:18px 0}
+article{flex:1;overflow:hidden;border:1px solid #354253;border-radius:11px;background:#192431}
+h2{font-size:13px;font-weight:500;margin:10px 12px}b{color:#9faec5;font:12px monospace;margin-right:8px}
+canvas{width:100%;display:block}.controls{margin:12px 0}
+button,select{font:inherit;color:inherit;background:#243348;border:1px solid #3e5064;padding:7px 11px;border-radius:7px;cursor:pointer}
+button:hover,select:hover{border-color:#79e4ca}#play{background:#79e4ca;color:#132328;min-width:68px}
+input{width:100%;margin:8px 0;accent-color:#79e4ca;cursor:pointer}
+footer{border-top:1px solid #364051;padding-top:15px;color:#bccade;font-size:13px;justify-content:space-between}
+p{margin:5px 0;color:#aabbcf;font-size:12px}
+@media(max-width:610px){section{gap:7px}article{flex-basis:45%}article:first-child{flex-basis:100%}h2{margin:6px 7px;font-size:12px}button,select{padding:6px 8px}}
+</style>
+<main>
+<header><div><small>FORMA　 /　 MOTION STUDY</small><h1>轨迹复演</h1></div><output id="clock"></output></header>
+<section>
+<article><h2><b>01</b><span id="original">原片采样</span></h2><canvas></canvas></article>
+<article><h2><b>02</b>重建 · 关键点插值</h2><canvas></canvas></article>
+<article><h2><b>03</b>迁移 · 更换主体</h2><canvas></canvas></article>
+</section>
+<div class="controls">
+<button id="play">播放</button><button id="back" aria-label="上一帧">−1</button><button id="next" aria-label="下一帧">+1</button>
+<select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">半速</option><option value=".25">四分之一速</option></select>
+<select id="subject" aria-label="迁移主体"><option>纸飞机</option><option>积木</option><option>星形</option></select>
+<button id="mirror" aria-pressed="false">水平镜像</button>
+</div>
+<input type="range" id="frame" min="0" value="0" aria-label="采样帧">
+<footer><span id="metrics"></span><button id="worst"></button></footer>
+<p id="note"></p>
+</main>
+<script type="module">
+/*RUNTIME*/
+const data=/*STUDY*/null;
+const {samples,images,track,check,source,turns}=data;
+const get=id=>document.getElementById(id), slider=get('frame'), button=get('play');
+const views=[...document.querySelectorAll('canvas')].map(canvas=>{
+  canvas.width=768;canvas.height=432;return canvas.getContext('2d');
+});
+let frame=0, flip=false, playing=false, epoch=0, request;
+slider.max=track.frames-1;
+const pics=(images||[]).map(src=>{const image=new Image();image.onload=draw;image.src="data:image/png;base64,"+src;return image});
+if(!pics.length)get('original').textContent="观测中心 · 无原片";
+get('metrics').textContent=track.frames+' 帧 → '+track.keys.length+' 个关键点　·　'+check.heldOut+' 帧留出误差 '+check.heldOutRms.toFixed(2)+' px';
+get('note').textContent='坐标按 128 × 72 归一化，误差按该网格计算。'+(turns.length?'转向候选在第 '+turns.join('、')+' 帧。':'')+'换形仅演示位移复用。';
+get('worst').textContent='查看最大误差 '+check.max.toFixed(2)+' px ↗';
+function draw(){
+  slider.value=frame;
+  get('clock').textContent='F '+String(frame).padStart(2,'0')+' / '+slider.max+'　'+(source.start+frame/track.fps).toFixed(3)+' s';
+  views.forEach((c,index)=>{
+    const mirror=index===2&&flip;
+    const point=i=>{
+      if(index===0)return samples[i].slice(1);
+      return position(track,i/track.fps,mirror?{origin:[1-track.keys[0][1],track.keys[0][2]],scale:[-1,1]}:{});
+    };
+    const [x,y]=point(frame);
+    c.save();c.fillStyle='#0a1320';c.fillRect(0,0,768,432);
+    if(index===0&&pics.length){
+      if(pics[frame].naturalWidth)c.drawImage(pics[frame],0,0,768,432);
+      c.strokeStyle='#ffdf8c';c.lineWidth=2;
+      const [a,b,w,h]=data.region;c.strokeRect(a*7.68,b*4.32,w*7.68,h*4.32);
+      c.beginPath();c.arc(x*768,y*432,10,0,Math.PI*2);c.stroke();c.restore();return;
+    }
+    for(let i=24;i<768;i+=48)for(let j=24;j<432;j+=48){c.fillStyle='#26374b';c.fillRect(i,j,3,3)}
+    const color=['#ffe399','#73e7cc','#ff906a'][index];
+    for(const end of [track.frames-1,frame]){
+      c.strokeStyle=end===frame?color:'#53657e';c.lineWidth=4;c.beginPath();
+      for(let i=0;i<=end;i++){const [u,v]=point(i);c.lineTo(u*768,v*432)}c.stroke();
+    }
+    for(const [i] of index===0?samples:track.keys){
+      const [u,v]=point(i);c.fillStyle=i<=frame?color:'#99aabd';c.fillRect(u*768-4,v*432-4,8,8);
+    }
+    c.translate(768*x,432*y);c.fillStyle=color;
+    if(index!==2){
+      c.beginPath();c.arc(0,0,21,0,Math.PI*2);c.fill();c.fillStyle='#112337';c.fillRect(-5,-5,10,10);
+    }else{
+      c.scale(mirror?-1:1,1);
+      const shape=get('subject').selectedIndex;
+      if(shape===0){
+        c.fill(new Path2D('M-32 -15L35 -10L-11 24L-10 6Z'));
+        c.fillStyle='#ffe4cc';c.fill(new Path2D('M-32 -15L35 -10L-10 6Z'));
+        c.fillStyle='#ad543b';c.fill(new Path2D('M-10 6L35 -10L-4 10L-11 24Z'));
+      }else if(shape===1){
+        c.fillRect(-20,-18,40,38);c.fillStyle='#ffc49d';c.fillRect(-12,-25,24,7);
+        c.fillStyle='#ae4a35';c.fillRect(-20,12,40,8);
+      }else c.fill(new Path2D('M0 -28L8 -9L28 -8L12 5L17 25L0 14L-17 25L-12 5L-28 -8L-8 -9Z'));
+    }
+    c.restore();
+  });
+}
+function stop(){playing=false;cancelAnimationFrame(request);button.textContent='播放'}
+function seek(i){stop();frame=Math.min(track.frames-1,Math.max(0,i));draw()}
+function rate(){return track.fps*Number(get('speed').value)}
+function tick(t){frame=Math.floor(Math.max(0,t-epoch)*rate()/1000)%track.frames;draw();request=requestAnimationFrame(tick)}
+button.onclick=()=>{if(playing)return stop();playing=true;button.textContent='暂停';epoch=performance.now()-frame*1000/rate();request=requestAnimationFrame(tick)};
+get('speed').onchange=()=>epoch=performance.now()-frame*1000/rate();
+get('back').onclick=()=>seek(frame-1);get('next').onclick=()=>seek(frame+1);
+get('worst').onclick=()=>seek(check.worst);slider.oninput=()=>seek(+slider.value);
+get('subject').onchange=draw;get('mirror').onclick=e=>{flip=!flip;e.currentTarget.setAttribute('aria-pressed',flip);e.currentTarget.textContent=flip?'取消镜像':'水平镜像';draw()};
+draw();
+</script>
+</html>

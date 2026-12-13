@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { mediaTool } from "../../scripts/lib/video-output.mjs";
@@ -73,4 +73,48 @@ export async function importReverseVideo(folder:string,file:File):Promise<Revers
       return clip;
     } finally {await Promise.all([rm(temp,{force:true}),rm(metaTemp,{force:true})]);}
   } finally {uploading.delete(folder);}
+}
+
+// A browser can accept just the audio stream in a valid video. Keep the viewing
+// proxy separate from the source used for analysis, segment IDs and evidence.
+type PreviewFormat="mp4"|"webm";
+const converting=new Map<string,Promise<void>>();
+export function previewName(id:string,format:string) {
+  if (!idPattern.test(id) || (format!=="mp4" && format!=="webm")) throw Error("兼容预览参数无效");
+  return `preview-v1-${id}.${format}`;
+}
+export async function prepareReversePreview(folder:string,id:string,format:PreviewFormat) {
+  const output=resolve(folder,previewName(id,format));
+  const active=converting.get(output);
+  if(active) return active;
+  if(converting.size>=2) throw Error("正在生成其他预览，请稍后重试。");
+  const job=transcodePreview(folder,id,format,output).finally(()=>converting.delete(output));
+  converting.set(output,job);
+  return job;
+}
+async function transcodePreview(folder:string,id:string,format:PreviewFormat,output:string) {
+  const clip=await getReverseClip(folder,id);
+  if(!clip) throw Error("请重新选择本项目参考片。");
+  const source=resolve(folder,id+"."+clip.format);
+  if(createHash("sha256").update(await readFile(source)).digest("hex")!==id)
+    throw Error("原片已更换，请重新导入。");
+  if(await stat(output).then(info=>info.isFile()&&info.size>0,()=>false)) return;
+  const temp=resolve(folder,`.${randomUUID()}.${format}`);
+  const codec=format==="mp4"
+    ? ["-c:v","libx264","-preset","veryfast","-crf","21","-movflags","+faststart","-c:a","aac"]
+    : ["-c:v","libvpx","-deadline","realtime","-cpu-used","5","-b:v","1700k","-c:a","libopus"];
+  try {
+    await exec(mediaTool("ffmpeg"),["-nostdin","-v","error","-protocol_whitelist","file,pipe",
+      "-threads","2","-f",clip.format==="mp4"?"mov":"matroska","-i",source,
+      "-map","0:V:0","-map","0:a:0?","-sn","-dn","-map_metadata","-1","-t",String(clip.duration),
+      "-filter_threads","1","-vf","scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p",
+      "-fpsmax","30","-threads","2",...codec,"-ac","2","-b:a","128k",temp],{timeout:78000,maxBuffer:100000,windowsHide:true});
+    const {stdout}=await exec(mediaTool("ffprobe"),["-v","error","-select_streams","V:0","-show_entries",
+      "stream=width,height:format=duration","-of","json",temp],{timeout:5000,windowsHide:true});
+    const info=JSON.parse(stdout);
+    if(!info.streams?.[0]?.width || !(Math.abs(Number(info.format?.duration)-clip.duration)<.25)) throw Error();
+    await rename(temp,output);
+  } catch {
+    throw Error("兼容预览生成失败。请检查 FFmpeg 或缩短参考片后重试，原片仍保留。");
+  } finally { await rm(temp,{force:true}); }
 }

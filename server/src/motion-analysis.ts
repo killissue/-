@@ -69,7 +69,7 @@ export function locateMotionPoints(activity: number[], displacement: number[]): 
 type Box = {left:number;top:number;right:number;bottom:number};
 type Point = {x:number;y:number;count:number};
 // Deliberately limited to one compact subject on a stable, nearly uniform background.
-function subjectCenter(frame: Buffer, box: Box, background: number[]): Point | null {
+export function subjectCenter(frame: Buffer, box: Box, background: number[]): Point | null {
   const {left,top,right,bottom}=box;
   if (right-left<8 || bottom-top<8) return null;
   let border=0, matching=0, count=0, x=0,y=0,minX=right,minY=bottom,maxX=left,maxY=top;
@@ -132,22 +132,10 @@ export function motionThumbnail(frame: Buffer, w=width, h=height) {
 export async function analyzeMotionVideo(root: string, file: string, range: MotionRange) {
   const { duration, aspect } = await probeMotionVideo(root, file);
   if (range.end > duration + 0.0001) throw new Error(`片段终点超出视频时长（${duration.toFixed(3)} 秒）`);
-  const count = Math.ceil((range.end - range.start) * motionFps - 0.000001);
-  const { stdout } = await exec(localMediaTool(root, "ffmpeg"), ["-nostdin", "-hide_banner", "-loglevel", "error",
-    "-protocol_whitelist", "file,pipe", "-ss", String(range.start), "-threads", "2", "-i", file,
-    "-map", "0:V:0", "-an", "-sn", "-dn", "-filter_threads", "1", "-vf",
-    `fps=${motionFps}:start_time=0,scale=${width}:${height}:flags=area,format=rgb24`, "-c:v", "rawvideo",
-    "-threads", "1", "-frames:v", String(count), "-f", "rawvideo", "pipe:1"],
-  { encoding: "buffer", windowsHide: true, timeout: 22_000, maxBuffer: stride * count + 65_536 })
-    .catch(() => { throw new Error("FFmpeg 无法抽取这个片段。请检查视频是否能播放，或缩短片段后重试。"); });
-  const frames = Math.floor(stdout.length / stride);
-  if (frames < 3) throw new Error("选区内可读视频帧过少");
-  const [x, y, w, h] = range.region;
-  const left = Math.floor(x * width / 100), right = Math.ceil((x + w) * width / 100);
-  const top = Math.floor(y * height / 100), bottom = Math.ceil((y + h) * height / 100);
+  const { frames, frameAt, box } = await decodeMotionRange(localMediaTool(root, "ffmpeg"), file, range);
+  const { left, top, right, bottom } = box;
   const pixels = (right - left) * (bottom - top);
   const activity = [0], displacement = [0];
-  const frameAt = (i: number) => stdout.subarray(i * stride, (i + 1) * stride);
   const first = frameAt(0);
   const delta = (a: Buffer, b: Buffer, p: number) => Math.max(0, Math.abs(a[p]! - b[p]!) - 9,
     Math.abs(a[p + 1]! - b[p + 1]!) - 9, Math.abs(a[p + 2]! - b[p + 2]!) - 9);
@@ -173,4 +161,22 @@ export async function analyzeMotionVideo(root: string, file: string, range: Moti
     return {...point,thumbnail:motionThumbnail(frameAt(point.frame)),evidence:{before:still(before),after:still(after),reversal}};
   });
   return motionAnalysisSchema.parse({id:randomUUID(), at:new Date().toISOString(), range, aspect, frames, points});
+}
+
+export async function decodeMotionRange(tool: string, file: string, range: MotionRange, format?: "mov" | "matroska") {
+  const count = Math.ceil((range.end - range.start) * motionFps - 0.000001);
+  const { stdout } = await exec(tool, ["-nostdin", "-hide_banner", "-loglevel", "error",
+    "-protocol_whitelist", "file,pipe", "-ss", String(range.start), "-threads", "2", ...(format ? ["-f", format] : []), "-i", file,
+    "-map", "0:V:0", "-an", "-sn", "-dn", "-filter_threads", "1", "-vf",
+    `fps=${motionFps}:start_time=0,scale=${width}:${height}:flags=area,format=rgb24`, "-c:v", "rawvideo",
+    "-threads", "1", "-frames:v", String(count), "-f", "rawvideo", "pipe:1"],
+  { encoding: "buffer", windowsHide: true, timeout: 22_000, maxBuffer: stride * count + 65_536 })
+    .catch(() => { throw new Error("FFmpeg 无法抽取这个片段。请检查视频是否能播放，或缩短片段后重试。"); });
+  const frames = Math.floor(stdout.length / stride);
+  if (frames < 3) throw new Error("选区内可读视频帧过少");
+  const [x, y, w, h] = range.region;
+  const left = Math.floor(x * width / 100), right = Math.ceil((x + w) * width / 100);
+  const top = Math.floor(y * height / 100), bottom = Math.ceil((y + h) * height / 100);
+  const frameAt = (i: number) => stdout.subarray(i * stride, (i + 1) * stride);
+  return { frames, frameAt, box:{left,top,right,bottom}, width, height };
 }

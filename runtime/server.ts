@@ -1,6 +1,7 @@
+import { motionRequest } from "../server/src/motion-kit";
 import { type ReviewCaseRecord, reviewCaseRecordSchema } from "../shared/review-case";
 import { reverseSourceSchema, sourceMarkSchema } from "../shared/reverse-engineering";
-import { getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
+import { prepareReversePreview, previewName, getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
 import { clientReadiness, clientUnavailable } from "./client-readiness";
 import { previewRevision } from "./live-preview";
 import { JointDebugLoop } from "./joint-debug-loop";
@@ -120,6 +121,8 @@ const server = Bun.serve({
         const folder=reverseFolder();
         if(url.pathname.endsWith("/file")) {
           const file=await reverseVideoFile(folder,url.searchParams.get("id") ?? "");
+          const preview=url.searchParams.get("preview");
+          if(file && preview) return serveFile(folder,previewName(url.searchParams.get("id")!,preview),request);
           return file ? serveFile(folder,file,request) : json({ok:false,error:"参考片不存在"},404);
         }
         if (url.pathname.endsWith("/export")) {
@@ -206,6 +209,15 @@ const server = Bun.serve({
           return json({ ok: true, data: await uploadReviewVideo(request, url, editContext) });
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
+        if (url.pathname === "/api/reverse-video/preview") {
+          const folder=reverseFolder();
+          const {id,format}=z.strictObject({id:z.string().regex(/^[a-f0-9]{64}$/),format:z.enum(["mp4","webm"])}).parse(await request.json());
+          await prepareReversePreview(folder,id,format);
+          return json({ok:true,data:{format}});
+        }
+        if (url.pathname === "/api/reverse-video/motion") {
+          return json({ok:true,data:await motionRequest(reverseFolder(),Number(url.searchParams.get("project")),await request.json(),editContext.call)});
+        }
         if (url.pathname === "/api/debug-joint-loop") {
           return json({ok:true,data:await jointLoop.command(await request.json())});
         }

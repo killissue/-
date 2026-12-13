@@ -1832,6 +1832,32 @@ try {
 
   await step("声画时间轴连续、触屏拖放和工具窗口冷启动", () => checkWorkspaceTransitions(browser, base, call, fixture));
 
+  await step("参考片自动兼容播放、轨迹复演、选段失效",async()=>{
+    const {id}=await call("createProject",{name:"位移测试",goal:"检查运动",script:"",project_mode:"reverse"});
+    const path=resolve(fixture,"motion.mp4");
+    await runFfmpeg(["-v","error","-f","lavfi","-i","color=navy:s=320x180:r=24:d=1",
+      "-f","lavfi","-i","color=yellow:s=24x24:r=24:d=1","-filter_complex",
+      "overlay=x='32+192*t':y=60:shortest=1","-c:v","libx264","-pix_fmt","yuv420p",path]);
+    await page.goto(`${base}/?module=projects&project=${id}`,{waitUntil:"domcontentloaded"});
+    // Simulate a browser unable to decode the original container, but keep the real file for FFmpeg.
+    const original=url=>url.pathname==="/api/reverse-video/file"&&!url.searchParams.has("preview");
+    await page.route(original,route=>route.fulfill({body:"unsupported",contentType:"video/mp4"}));
+    try {
+      await page.getByLabel("选择参考视频文件").setInputFiles(path);
+      const video=page.getByLabel("参考视频预览");
+      await waitFor(()=>video.evaluate(v=>v.currentSrc.includes("preview=")&&v.videoWidth===320&&v.readyState>=2),"兼容视频可显示");
+      await video.evaluate(v=>{v.currentTime=.5});
+      await waitFor(()=>video.evaluate(v=>!v.seeking&&Math.abs(v.currentTime-.5)<.05),"兼容播放定位");
+      await page.getByRole("button",{name:"重建并对照"}).click();
+      const preview=page.frameLocator('iframe[title="原片、重建与迁移同步试演"]');
+      await preview.locator("#next").click();
+      assert.equal(await preview.locator("#frame").inputValue(),"1");
+      await page.getByRole("button",{name:"导出动作草稿 ZIP"}).waitFor();
+      await page.getByLabel("片段终点（秒）").fill("0.8");
+      await page.locator('iframe[title="原片、重建与迁移同步试演"]').waitFor({state:"detached"});
+    } finally {await page.unroute(original)}
+  });
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log(`界面冒烟通过：${checked.join("、")}`);
 } catch (error) {
