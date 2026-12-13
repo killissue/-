@@ -1603,6 +1603,7 @@ try {
       await picker.getByRole("button", { name: "追加", exact: true }).click();
       assert.equal(await choose.locator(`option[value="${slug}"]`).count(), 0);
     }
+    assert.equal(await choose.locator('option[value="write-science-narration"]').count(), 1);
     await choose.selectOption("rewrite-video-draft");
     await picker.getByRole("button", { name: "追加", exact: true }).click();
     const calls = [];

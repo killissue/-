@@ -1,6 +1,6 @@
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { resolveTextAssistSkills, type TextAssistCatalogEntry } from "../runtime/text-assist-skills";
@@ -44,5 +44,26 @@ test("初稿情绪 Skill 在旧数据上登记一次，只在选用后加载仓�
   } finally {
     // The development runner removes this fixture after Bun exits and releases Windows file handles.
     close();
+  }
+});
+
+test("科普文稿按需加载完整正文，可选为初稿技能且不自动设为默认", async () => {
+  const dir = testDir("science-draft");
+  const science = "write-science-narration";
+  const app = await createApplication(root, dir);
+  try {
+    const { capabilities } = (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] };
+    expect(capabilities.filter(item => item.slug === science)).toMatchObject([{ name: "科普视频文稿", kind: "skill" }]);
+    const preferences = async () => (await app.call("getPreferences", {})).data;
+    expect(await preferences()).toMatchObject({ preferences: { default_rewrite_skill: null } });
+    await app.call("updatePreferences", { patch: { default_rewrite_skill: science } });
+    expect(await preferences()).toMatchObject({ preferences: { default_rewrite_skill: science } });
+    const skills = await resolveTextAssistSkills([science], capabilities, resolve(dir, "user-skills"), root);
+    const guidance = readFileSync(resolve(root, ".agents/skills", science, "SKILL.md"), "utf8").trim();
+    expect(guidance).toContain("只要诊断就不返回改稿");
+    expect(skills).toMatchObject([{ slug: science, source: "installed", guidance }]);
+  } finally {
+    app.reader.raw.close();
+    app.raw.close();
   }
 });

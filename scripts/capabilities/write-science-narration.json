@@ -1,0 +1,17 @@
+{
+  "slug": "write-science-narration",
+  "name": "科普视频文稿",
+  "kind": "skill",
+  "version": "1.1.0",
+  "description": "从眼前的现象讲清原因，用想象实验和首尾呼应改善仓促的结尾。可写科普初稿、诊断选段或局部改写，检查因果跳步、类比边界、数字依据和图文重复，保留无旁白形式。",
+  "repo_url": "",
+  "license": "",
+  "attribution": "导演台项目原创",
+  "interfaces": [{ "face": "skill", "note": "项目内 .agents/skills/write-science-narration/SKILL.md。可设为初稿默认，或在文案编辑时按需追加。离线本地规则不加载此 Skill。" }],
+  "inputs": "科普主题与材料，或现有文稿与选段，可附受众、声轨形式、时长与画面约束",
+  "outputs": "按需提供可录旁白、无声片屏幕文稿、选段诊断或局部改写",
+  "checks": ["选诊断只给依据与建议", "保留关键条件和数字口径", "补全解释所需的中间步骤", "区分屏幕与旁白信息", "检查结尾是否回应开头并带来新理解"],
+  "triggers": [],
+  "status": "registered-manual",
+  "notes": "随项目登记一次。保留用户的初稿默认选择。"
+}

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export async function installBundledSkill(slug: "rewrite-video-draft" | "the-master-prompt", root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
+export const bundledSkillSlugs = ["rewrite-video-draft", "the-master-prompt", "write-science-narration"] as const;
+
+export async function installBundledSkill(slug: (typeof bundledSkillSlugs)[number], root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
   const marker = resolve(dataDirectory, `capability-${slug}-v1.json`);
   if (existsSync(marker)) return;
   const manifest = resolve(root, `scripts/capabilities/${slug}.json`);

@@ -1,4 +1,4 @@
-import { installBundledSkill } from "./bundled-draft-skill";
+import { bundledSkillSlugs, installBundledSkill } from "./bundled-draft-skill";
 import { installBundledAura } from "./bundled-aura";
 import { installBundledHardlight } from "./bundled-hardlight";
 import { installBundledLessons } from "./bundled-lessons";
@@ -155,7 +155,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   if (restore) {
     try { await installBundledLessons(root, dataDirectory, call); }
     catch (error) { console.warn("内置经验包尚未导入，下次启动会重试：", error); }
-    for (const slug of ["rewrite-video-draft", "the-master-prompt"] as const) {
+    for (const slug of bundledSkillSlugs) {
       try { await installBundledSkill(slug, root, dataDirectory, call); }
       catch (error) { console.warn(slug, "尚未登记，下次启动会重试", error); }
     }

@@ -1,3 +1,4 @@
+import { bundledSkillSlugs } from "./bundled-draft-skill";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { builtInSkillKind, builtInUnitRef, registeredSkillKind } from "../shared/skill-kind";
@@ -40,7 +41,7 @@ export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssi
       const guidance = unit && systemsDir ? await readBuiltInSkillGuidance(systemsDir, unit) : "";
       return guidance ? { ...shared, source: "builtin", guidance } : null;
     }
-    const bundled = projectRoot && (entry.slug === "rewrite-video-draft" || entry.slug === "the-master-prompt")
+    const bundled = projectRoot && bundledSkillSlugs.some(slug => slug === entry.slug)
       ? await installedGuidance(resolve(projectRoot, ".agents", "skills"), entry.slug) : "";
     const installed = bundled || await installedGuidance(skillRoot, entry.slug);
     return {
