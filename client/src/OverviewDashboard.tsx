@@ -257,7 +257,7 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
     {step.tool ? <p className="goal-tool">工具 · {step.tool}</p> : null}
     {step.note || (attention && latest?.note) ? <p className="goal-result">{step.note || latest?.note}</p> : null}
     {attention && latest?.evidence ? <p className="goal-evidence"><strong>最近一条证据：</strong>{latest.evidence}</p> : null}
-    {step.usage?.length ? <details className="goal-use-details" key={step.key}><summary>已记录使用 · {step.usage.length} 项</summary>
+    {step.usage?.length ? <details className="goal-use-details" key={`usage:${step.key}`}><summary>已记录使用 · {step.usage.length} 项</summary>
       <ul>{step.usage.map((item, index) => <li key={`${item.kind}:${item.slug}:${item.version}:${item.at}:${index}`}>
         {useLabel(item.kind)} · {item.name} <small>{item.slug}{item.version ? ` · ${item.version}` : ""} · {clock(item.at)}</small>
         {item.evidence ? <p className="goal-evidence">{item.evidence}</p> : null}
@@ -265,7 +265,7 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
     </details> : null}
       {!terminal && leaf ? <StepCapabilities key={`${runId}:${step.key}`} runId={runId} step={step} /> : null}
       {stepPools(step).map(record => <PoolDetails key={record.activation.pool} id={poolDetailId(runId, step.key, record.activation.pool)} record={record} />)}
-      {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates" key={step.key}>
+      {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates" key={`updates:${step.key}`}>
         <summary>操作明细{step.updates.length || step.omitted_updates ? ` · ${step.updates.length + step.omitted_updates} 次更新` : ""}{step.decisions?.length ? ` · ${step.decisions.length} 项决定` : ""}</summary>
         {step.omitted_updates > 0 ? <p className="goal-evidence">保留最近 {step.updates.length} 次；另有 {step.omitted_updates} 次较早更新已滚动省略。</p> : null}
         {step.updates.length ? <ol>{step.updates.map((update, i) => <li key={`${update.at}-${i}`}>
@@ -282,6 +282,29 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
         </li>)}</ul> : null}
         {!terminal && leaf ? <DecisionForm runId={runId} stepKey={step.key} /> : null}
       </details> : null}
+  </div>;
+}
+
+function AnnotationQueue({runs, kind}: {runs: ProcessingRun[]; kind: "pending" | "awaiting"}) {
+  const pending = kind === "pending";
+  const relevant = runs.filter(run => pending
+    ? (run.status === "running" || run.status === "claimed") && run.blocking_annotation_count
+    : run.addressed_annotation_count);
+  return <section className="annotation-queue" aria-label={pending ? "待处理批注" : "待确认批注"}>
+    {relevant.length ? relevant.map(run => <RunNotes key={run.id} run={run} pending={pending} />)
+      : <p>暂无{pending ? "待处理" : "待确认"}批注</p>}
+    <a href="?module=mailbox">查看批注信箱 ↗</a>
+  </section>;
+}
+
+function RunNotes({run, pending}: {run: ProcessingRun; pending: boolean}) {
+  const result = useQuery({queryKey:["annotations",run.id],queryFn:() => api.listAnnotations({run_id:run.id})});
+  const notes = result.data?.annotations.filter(note => pending ? note.blocking : note.status === "addressed");
+  return <div>
+    <strong>{run.project_name} · {run.title}</strong>
+    {result.isPending ? "读取中…" : notes?.length ? notes.map(note =>
+      <a key={note.id} href={`?module=runs&run=${run.id}&annotation=${note.id}`}>{note.text || note.prompt || "打开批注"} ↗</a>)
+      : <a href={`?module=runs&run=${run.id}`}>打开执行单 ↗</a>}
   </div>;
 }
 
@@ -302,6 +325,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
     refetchInterval: 15_000,
     gcTime: 0,
   });
+  const [queue,setQueue] = useState<"pending"|"awaiting"|null>(null);
   const [now, setNow] = useState(Date.now());
   const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: false | RunPool["activation"]["pool"] }>();
   const inspector = useRef<HTMLDivElement>(null);
@@ -390,23 +414,21 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
 
   return <div className="dashboard dashboard-focus">
     <header className="page-heading dashboard-heading">
-      <div><span className="page-eyebrow">DIRECTOR DESK</span><h1>创作总览</h1></div>
+      <div><h1>创作总览</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
     </header>
-    <div className="dashboard-top-actions">
-      <RunIntentToggle />
-    </div>
+
     {index.isError || runs.isError || historic.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
       <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>
-      <button type="button" onClick={() => onNavigate("runs")}><strong>{pending}</strong> 条待处理批注</button>
-      <button type="button" onClick={() => onNavigate("runs")}><strong>{awaiting}</strong> 条待确认批注</button>
+      <button type="button" aria-expanded={queue==="pending"} onClick={() => setQueue(queue==="pending" ? null : "pending")}><strong>{pending}</strong> 条待处理批注</button>
+      <button type="button" aria-expanded={queue==="awaiting"} onClick={() => setQueue(queue==="awaiting" ? null : "awaiting")}><strong>{awaiting}</strong> 条待确认批注</button>
     </div>
-    <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
+    {queue && <AnnotationQueue runs={allRuns} kind={queue} />}
     <section className="execution-panel" aria-labelledby="execution-title">
-      <div className="execution-heading"><div><span className="page-eyebrow">AI WORKFLOW</span><h2 id="execution-title">AI 工作流程</h2></div>
+      <div className="execution-heading"><div><h2 id="execution-title">AI 工作流程</h2></div>
         {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{selected && !recentRuns.some(run => run.id === selected.id) ? <option hidden value={selected.id}>{selected.title}（历史）</option> : null}{recentRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
       </div>
       {selected ? <>
@@ -454,6 +476,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
         </>}
       </div>}
     </section>
+    <div className="dashboard-top-actions"><RunIntentToggle /></div>
+    <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
     <div className="dashboard-compact-grid">
       <section className="dashboard-card"><div className="dashboard-card-heading"><h2>最近项目</h2><button type="button" onClick={() => onNavigate("projects")}>全部项目 ↗</button></div>
         <div className="compact-project-list">{projects?.entities.slice(0, 3).map(project => <button type="button" key={project.ref} onClick={() => onProject(Number(project.ref))}><span className="project-monogram" aria-hidden="true">{project.name.slice(0, 1)}</span><strong>{project.name}</strong><span aria-hidden="true">↗</span></button>)}{!index.isPending && !projects?.entities.length ? <p className="settings-note">暂无项目</p> : null}</div>

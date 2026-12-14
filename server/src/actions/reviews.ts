@@ -74,6 +74,7 @@ export const reviewActions = {
           run_title:
             r.runId != null ? (runTitleById.get(r.runId) ?? null) : null,
           scene_label: r.sceneLabel,
+          next_scene_id: r.nextSceneId,
           moment: r.moment,
           moment_resolved: parseMomentSnapshot(r.momentResolved),
           criterion: r.criterion,
@@ -92,20 +93,21 @@ export const reviewActions = {
 
   createReview: defineAction({
     description:
-      "新增一条评价：定位到场景与时刻地址，三维评分（视觉/表达/工程），问题/需要修改/必须保留三项必填；可选关联本项目一张已完成的执行单（run_id），不选也能存。时刻地址可解析时把解析结论快照一并存入（不可解析不拦截、快照为空）；criterion 入参可选——若评价场景属于某个对比，服务端取该对比的 criterion 存入，否则存入参值。shots 为锚定图引用列表 [{label, ref}]（引用式锚定，与执行单 outputs 同口径，不存二进制），整表可为空；每条 label 与 ref 都必填，缺任一拒绝并点名第几条。",
+      "新增一条评价：定位到场景与时刻地址，需要修改必填，三维评分可选，评分时需补全问题和保留项。apply_next 为真时将唯一匹配的场景要求带入下一张画面制作单一次；可选关联本项目一张已完成的执行单（run_id），不选也能存。时刻地址可解析时把解析结论快照一并存入（不可解析不拦截、快照为空）；criterion 入参可选——若评价场景属于某个对比，服务端取该对比的 criterion 存入，否则存入参值。shots 为锚定图引用列表 [{label, ref}]（引用式锚定，与执行单 outputs 同口径，不存二进制），整表可为空；每条 label 与 ref 都必填，缺任一拒绝并点名第几条。",
     request: z.object({
       project_id: z.number().int().positive(),
       run_id: z.number().int().positive().nullable().optional(),
       scene_label: z.string(),
+      apply_next: z.boolean().optional(),
       moment: z.string(),
       criterion: z.string().default(""),
       shots: z.array(shotSchema).default([]),
-      score_visual: z.number().min(1).max(5),
-      score_expression: z.number().min(1).max(5),
-      score_engineering: z.number().min(1).max(5),
-      problem: z.string(),
+      score_visual: z.number().min(1).max(5).optional(),
+      score_expression: z.number().min(1).max(5).optional(),
+      score_engineering: z.number().min(1).max(5).optional(),
+      problem: z.string().default(""),
       change_needed: z.string(),
-      keep: z.string(),
+      keep: z.string().default(""),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -121,11 +123,13 @@ export const reviewActions = {
         },
         async () => {
           if (!args.scene_label.trim()) throw new Error("评价必须填写场景");
-          if (!args.problem.trim()) throw new Error("评价必须填写「问题在哪」");
+          const rated = [args.score_visual, args.score_expression, args.score_engineering].filter(v => v != null).length;
+          if (rated && rated !== 3) throw new Error("请同时填写三项评分，或全部留空");
+          if (rated && !args.problem.trim()) throw new Error("评价必须填写「问题在哪」");
           if (!args.change_needed.trim()) {
             throw new Error("评价必须填写「改什么」");
           }
-          if (!args.keep.trim()) throw new Error("评价必须填写「保留什么」");
+          if (rated && !args.keep.trim()) throw new Error("评价必须填写「保留什么」");
           // 锚定图逐条校验：label 与 ref 都必填，缺任一拒绝并点名第几条缺哪项
           shots = args.shots.map((s, i) => {
             const label = s.label.trim();
@@ -183,15 +187,23 @@ export const reviewActions = {
           // criterion 取值：评价场景（按 slug 或标题匹配）属于某个对比时取该对比的
           // criterion（取包含该场景的最新一个对比）；否则用入参值（默认空，旧行为不变）
           let criterion = args.criterion;
+          let nextSceneId: number | null = null;
           {
             const label = args.scene_label.trim();
             const projScenes = await db
               .select()
               .from(schema.scenes)
               .where(eq(schema.scenes.projectId, args.project_id));
-            const matched = projScenes.find(
+            const matches = projScenes.filter(
               (s) => s.slug === label || s.title === label,
             );
+            const [matched] = matches;
+            if (args.apply_next) {
+              if (!matched || matches.length !== 1) throw new Error("请指定唯一的场景编号，或取消带入下一单");
+              if (momentExpr && parseMomentSnapshot(momentResolved)?.scene_slug !== matched.slug)
+                throw new Error("时刻无法定位到该场景，请核对或留空");
+              nextSceneId = matched.id;
+            }
             if (matched) {
               const links = await db
                 .select()
@@ -214,14 +226,15 @@ export const reviewActions = {
             .values({
               projectId: args.project_id,
               runId,
+              nextSceneId,
               sceneLabel: args.scene_label,
               moment: args.moment,
               momentResolved,
               criterion,
               shotsJson: JSON.stringify(shots),
-              scoreVisual: args.score_visual,
-              scoreExpression: args.score_expression,
-              scoreEngineering: args.score_engineering,
+              scoreVisual: args.score_visual ?? 0,
+              scoreExpression: args.score_expression ?? 0,
+              scoreEngineering: args.score_engineering ?? 0,
               problem: args.problem,
               changeNeeded: args.change_needed,
               keep: args.keep,

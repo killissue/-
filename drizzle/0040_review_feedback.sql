@@ -1,0 +1,1 @@
+ALTER TABLE reviews ADD COLUMN next_scene_id INTEGER REFERENCES scenes(id) ON DELETE SET NULL;

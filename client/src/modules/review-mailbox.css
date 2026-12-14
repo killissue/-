@@ -88,3 +88,25 @@
 @media (pointer: coarse) {
   .review-mailbox-link { min-block-size: 44px; }
 }
+
+.review-mailbox { max-inline-size:1240px; container:mail / inline-size; }
+.mailbox-search { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:18px 0; }
+.mailbox-search :is(input,select) { min-height:42px; max-width:100%; min-width:0; padding:8px 12px; font-size:14px; }
+.mailbox-search input { flex:1 1 230px; }
+.review-mailbox-item:has(.mailbox-detail) { background:var(--button-selected-fill); }
+.mailbox-detail {
+  display:grid; gap:8px; width:100%; min-width:0; padding-top:10px; border-top:1px solid var(--border);
+  overflow-wrap:anywhere; font-size:14px; white-space:pre-wrap;
+}
+.review-mailbox-item:not(:has(.mailbox-detail)) .review-mailbox-body {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+@container mail (width < 620px) {
+  .mailbox-search select { flex:1; }
+  .review-mailbox-copy { flex-basis:100%; }
+}
+.mailbox-search :is(input,select) {
+  border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text);
+}
+.mailbox-search input::placeholder { color:var(--dim); }
+.mailbox-detail { max-height:72dvh; overflow:auto; }

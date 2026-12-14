@@ -1036,3 +1036,32 @@ body {
   .app-shell :is(.app-primary-solid,.app-nav-item,.app-menu-toggle),
   .app-shell .workspace-section-nav > a { min-block-size:44px; }
 }
+
+/* Shared controls for alternate views and contextual panels. */
+.desk-switch {
+  display:inline-flex; align-items:center; flex-wrap:wrap; gap:3px; padding:3px;
+  max-inline-size:100%; background:var(--surface2); border:1px solid var(--border); border-radius:11px;
+}
+.desk-switch > button {
+  color:var(--dim); background:transparent; border:1px solid transparent; border-radius:8px;
+  padding:5px 12px; min-height:32px; font-size:13px; line-height:1.5; cursor:pointer; overflow-wrap:anywhere;
+}
+.desk-switch > button:hover { color:var(--text); }
+.desk-switch > button[aria-pressed=true] {
+  color:var(--text); background:var(--surface); border-color:var(--border);
+  box-shadow:0 2px 4px #10182a12; font-weight:650;
+}
+.desk-caption { color:var(--dim); font:600 13px/1.55 system-ui,sans-serif; letter-spacing:.025em; }
+@media(pointer:coarse) { .desk-switch > button { min-height:44px; } }
+
+.project-desk-heading {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px;
+  padding:16px 18px; background:var(--surface); border:1px solid var(--border); border-radius:14px;
+  box-shadow:var(--card-shadow); overflow-wrap:anywhere;
+}
+.project-desk-heading > :first-child { flex:1 1 300px; min-width:0; }
+.project-desk-heading h2 { font-size:21px; font-weight:650; }
+.project-jumps { display:flex; gap:6px; overflow:auto; margin:8px 0 16px; border-bottom:1px solid var(--border); }
+.project-jumps button { flex:none; font-size:14px; padding:8px 12px; color:var(--dim); cursor:pointer; }
+.project-jumps button:is(:hover,:focus-visible) { background:var(--surface2); color:var(--text); }
+.project-desk [data-project-section] { scroll-margin-top:14px; }

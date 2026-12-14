@@ -123,7 +123,7 @@ export type StudioTool = "plan" | "design" | "sketch" | "evaluation" | "compare"
 
 export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
-  run: Run; onTool?: (tool: StudioTool, initialFrame?: number, timelineOpen?: SketchTimelineOpen) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
+  run: Run; onTool?: (tool: StudioTool, initialFrame?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { preferences } = usePreferences();
@@ -371,7 +371,39 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     {status:fallbackAudio.data===false ? "silent" : fallbackAudio.isError || /^https?:/i.test(asset.ref) ? "unavailable" : "loading",tracks:[],cues:[]};
   const canExtendEdit = editableThrough + sketchExtensionSeconds * timeline.fps <= maxSketchFrames;
   const inReserve = frame >= renderedThrough && frame < editableThrough && (!sketchVideo || duration !== undefined);
+  // Layout presets are temporary. Keep the user's panel preferences and mounted player.
+  const nearbyCut = draft && !draft.audioAnchor && timeline.scenes.slice(1)
+    .find(scene => Math.abs(scene.start - draft.frame) <= 3);
   const workbenchActions = <>
+    {!editingVideo && !audioFocused && <select className="review-layout-select" aria-label="审片布局"
+      value="" onChange={event => {
+        const layout = event.currentTarget.value;
+        if (!layout) return;
+        if (layout === "evaluation" || layout === "compare") { void openViewerTool(layout); return; }
+        if (layout === "dual") { setCompare(true); setPlaying(false); return; }
+        setShowLibrary(false);
+        setShowCompactOptions(layout === "frames");
+        setShowInspector(layout === "notes");
+        const preview = workspace.current?.querySelector<HTMLDetailsElement>(".review-frame-preview");
+        if (preview) preview.open = layout === "frames";
+        if (layout === "frames") {
+          setPlaying(false);
+          setMarkMode(null);
+          requestAnimationFrame(() => {
+            const input = workspace.current?.querySelector<HTMLInputElement>(".review-frame-input input");
+            input?.focus({preventScroll:true});
+            (preview ?? input)?.scrollIntoView({block:"nearest"});
+          });
+        }
+      }}>
+      <option value="" disabled>审片布局</option>
+      <option value="watch">专注观看</option>
+      <option value="notes">审片批注</option>
+      <option value="frames">逐帧检查</option>
+      {compareAssets.length > 1 && <option value="dual">双画面对照</option>}
+      {onTool && <option value="compare">方案对比</option>}
+      {onTool && <option value="evaluation">评价与复盘</option>}
+    </select>}
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
     {!editingVideo && <button className="app-button" type="button" aria-haspopup="dialog"
@@ -501,7 +533,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setPlaying(false);
     try {
       if (document.fullscreenElement === workspace.current) await document.exitFullscreen();
-      onTool?.(tool, initialFrame, timelineOpen);
+      const scene = tool === "evaluation" && timeline.scenes.find(s => frame >= s.start && frame < s.start + s.dur);
+      onTool?.(tool, initialFrame, timelineOpen, scene ? { scene_label: scene.id, moment: "f" + frame } : undefined);
     } catch (error) { onError(error); }
   }
   const accept = useMutation({
@@ -1364,6 +1397,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 />
               </label>
               {draft.assetKey ? <CreativeSuggestions projectId={run.project_id} label="审片核对建议" collapsible
+                checkpoint={nearbyCut ? { title: "靠近分镜切点",
+                  text: `批注在第 ${draft.frame} 帧，规划中「${nearbyCut.title}」从第 ${nearbyCut.start} 帧开始。请逐帧核对切点前后的主体位置和动作衔接。` } : undefined}
                 input={creativeContext("review", `${draft.audioAnchor ? audioLabel(draft.audioAnchor,draft.batchId) : draft.label || "当前画面"} · ${timecode(draft.frame, timeline.fps)}`,
                   `${draft.audioAnchor ? "音频批注" : draft.anchor ? "已有画面位置标记" : "已按时间定位"}。侧重${KIND[draftKind]}。`)}
                 onChoose={option => setDraftText(current => appendCreativeNote(current, option.text))} /> : null}

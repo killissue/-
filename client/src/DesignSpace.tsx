@@ -46,7 +46,10 @@ function Lamp({ status }: { status: DesignStatus }) {
 function posterFor(option: Candidate) {
   const stills = option.visual?.stills;
   const poster = stills?.[1] ?? stills?.[0];
-  return poster ? mediaHref(poster.ref,location.origin) ?? undefined : undefined;
+  if (poster) return mediaHref(poster.ref, location.origin) ?? undefined;
+  const ref = option.preview?.ref;
+  return ref && /^(?:deliverables|viz3d-run)\/.+\.(?:png|jpe?g|webp)$/i.test(ref)
+    ? mediaHref(ref, location.origin) ?? undefined : undefined;
 }
 
 function Preview({ option, videoRef }: { option: Candidate; videoRef?: (video: HTMLVideoElement | null) => void }) {
@@ -294,8 +297,12 @@ function CandidatePanel({ segment, save, pending }: { segment: Segment; save: (o
   return <>
     {shown.length ? <div className="cds-candidates">{shown.map(card)}</div> : <p className="cds-muted">还没有候选。可记录设计表达，或引用项目里的现有审片批次。</p>}
     {archived.length ? <details className="cds-fold"><summary>候选历史版本 · {archived.length}</summary><div className="cds-candidates">{archived.map(card)}</div></details> : null}
-    {primary && secondary ? <button type="button" className="app-button" aria-expanded={compare} onClick={() => setCompare(!compare)}>并排对照</button> : null}
-    {compare && primary && secondary ? <section className="cds-fold" aria-label="候选对照">
+    {primary && secondary ? <button type="button" className="app-button" aria-expanded={compare} onClick={event => {
+      const trigger = event.currentTarget;
+      setCompare(!compare);
+      if (!compare) requestAnimationFrame(() => trigger.scrollIntoView({block:"start"}));
+    }}>并排对照</button> : null}
+    {compare && primary && secondary ? <section className="cds-fold cds-comparison" aria-label="候选对照">
       <div className="cds-actions"><label>对照方案<select value={candidateKey(secondary)} onChange={e=>setAlternative(e.target.value)}>{segment.candidates.filter(option=>option!==primary).map(option=><option key={candidateKey(option)} value={candidateKey(option)}>{option.title} v{option.revision}</option>)}</select></label>
         <button type="button" className="app-button" onClick={() => compareMedia(videos.current,true)}>同步播放</button><button type="button" className="app-button" onClick={() => compareMedia(videos.current,false)}>暂停并定位</button></div>
       <div className="cds-candidates">{[primary,secondary].map((option,index)=><article key={candidateKey(option)}><h4>{option.title} · v{option.revision}</h4><Preview option={option} videoRef={video=>{videos.current[index]=video;}} />
@@ -476,7 +483,25 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
       </div></div>
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
     {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId} runId={runId}/></Suspense>
-      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame} timelineOpen={timelineOpen}/>:<><div className="cds-layout">
+      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame} timelineOpen={timelineOpen}/>:<div className="cds-layout" data-directory={groups.size > 0 || undefined}>
+    {groups.size ? <aside className="cds-status" aria-label="段落状态带">
+      <div className="cds-actions"><h3>段落状态</h3><label className="cds-inline"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>只看待处理</label></div>
+      <div className="cds-groups">{[...groups].map(([id,group])=>{
+        const listed=group.segments.filter(part=>!pendingOnly||statuses.get(part.id)?.status!=="green");
+        if (!listed.length) return null;
+        const severity=order.find(test=>listed.some(part=>statuses.get(part.id)?.status===test))??"gray";
+        const yellow=new Map<string,Segment[]>();
+        for(const part of listed) { const entry=statuses.get(part.id)!; if(entry.status==="yellow"){ const reason=entry.reasons.join("、"); yellow.set(reason,[...(yellow.get(reason)??[]),part]); } }
+        return <details key={id} open={groups.size===1 || group.segments.some(part=>part.id===current?.id)}>
+          <summary>{group.name} · {listed.length} 段 <Lamp status={severity}/></summary>
+          <div className="cds-segments">{listed.map(part=><button key={part.id} type="button" className="app-button" aria-current={current?.id===part.id?"step":undefined} onClick={()=>{
+            go(part.id);
+            requestAnimationFrame(()=>shell.current?.querySelector<HTMLElement>(".cds-stage")?.focus());
+          }}><Lamp status={statuses.get(part.id)!.status}/> {part.title}</button>)}</div>
+          {[...yellow].map(([reason,parts])=><div key={reason} className="cds-actions cds-bulk"><span>{reason} · {parts.length} 段</span><button type="button" className="app-button" disabled={run.isPending} onClick={()=>save({kind:"review_many",segment_ids:parts.map(part=>part.id)})}>保持这组原方案</button></div>)}
+        </details>;
+      })}</div>
+    </aside>:null}
       <Rules view={view} segment={current} save={save} />
       <section className="cds-stage" aria-label="逐段设计" tabIndex={-1}>
         {!current && !view.state.archived.length ? <div className="cds-empty"><h3>导入段落</h3><p>用现有场景或最新文案作为设计起点。</p><div className="cds-actions"><button type="button" className="app-button is-primary" disabled={!view.scenes.length} onClick={()=>save({kind:"initialize",from:"scenes"})}>导入项目场景</button><button type="button" className="app-button" onClick={()=>save({kind:"initialize",from:"script"})}>导入最新文案</button></div></div> : null}
@@ -516,25 +541,7 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
             {item.revision<view.revision?<button type="button" className="app-button" disabled={run.isPending} onClick={()=>save({kind:"restore",revision:item.revision})}>恢复此修订</button>:null}</li>)}</ul>
         </details>:null}
       </section>
-    </div>
-    {groups.size ? <footer className="cds-status" aria-label="段落状态带">
-      <div className="cds-actions"><h3>段落状态</h3><label className="cds-inline"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>只看待处理</label></div>
-      <div className="cds-groups">{[...groups].map(([id,group])=>{
-        const listed=group.segments.filter(part=>!pendingOnly||statuses.get(part.id)?.status!=="green");
-        if (!listed.length) return null;
-        const severity=order.find(test=>listed.some(part=>statuses.get(part.id)?.status===test))??"gray";
-        const yellow=new Map<string,Segment[]>();
-        for(const part of listed) { const entry=statuses.get(part.id)!; if(entry.status==="yellow"){ const reason=entry.reasons.join("、"); yellow.set(reason,[...(yellow.get(reason)??[]),part]); } }
-        return <details key={id} open={groups.size===1 || group.segments.some(part=>part.id===current?.id)}>
-          <summary>{group.name} · {listed.length} 段 <Lamp status={severity}/></summary>
-          <div className="cds-segments">{listed.map(part=><button key={part.id} type="button" className="app-button" aria-current={current?.id===part.id?"step":undefined} onClick={()=>{
-            go(part.id);
-            requestAnimationFrame(()=>shell.current?.querySelector<HTMLElement>(".cds-stage")?.focus());
-          }}><Lamp status={statuses.get(part.id)!.status}/> {part.title}</button>)}</div>
-          {[...yellow].map(([reason,parts])=><div key={reason} className="cds-actions cds-bulk"><span>{reason} · {parts.length} 段</span><button type="button" className="app-button" disabled={run.isPending} onClick={()=>save({kind:"review_many",segment_ids:parts.map(part=>part.id)})}>保持这组原方案</button></div>)}
-        </details>;
-      })}</div>
-    </footer>:null}</>}
+    </div>}
   </div>;
 }
 

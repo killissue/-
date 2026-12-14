@@ -22,7 +22,7 @@ const controlSections = [
 
 export function RunCard({ run, onTool, onDelete, visible = true, actionHost, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
-  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => void; visible?: boolean; actionHost?: HTMLElement | null;
+  run: Run; onTool?: (tool: StudioTool, projectId: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => void; visible?: boolean; actionHost?: HTMLElement | null;
   onDelete?: () => void;
 }) {
   const invalidate = useInvalidate();
@@ -119,7 +119,7 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
     setSection(kind === "intent" ? "intent" : "mode");
     controlDialog.current?.showModal();
   }, [visible, humanFocus]);
-  const review = <ReviewWorkspace humanFocus={humanFocus} run={run} visible={visible} onTool={onTool ? (tool, initialFrame, timelineOpen) => onTool(tool, run.project_id, initialFrame, run.id, timelineOpen) : undefined} actionHost={actionHost}
+  const review = <ReviewWorkspace humanFocus={humanFocus} run={run} visible={visible} onTool={onTool ? (tool, initialFrame, timelineOpen, reviewAt) => onTool(tool, run.project_id, initialFrame, run.id, timelineOpen, reviewAt) : undefined} actionHost={actionHost}
     onExecutionControls={() => {
       setControlsLoaded(true);
       controlDialog.current?.showModal();

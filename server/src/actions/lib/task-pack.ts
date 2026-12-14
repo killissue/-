@@ -7,7 +7,7 @@ import { processingOrder } from "../../../../shared/processing-priority";
 import basicElementMotion from "../../../../shared/basic-element-motion-default.json";
 import { builtInUnitRef, isBuiltInUnitKind } from "../../../../shared/skill-kind";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { type Ctx } from "../../../../runtime/actions";
 import { findScriptStyle } from "../../../../shared/script-styles";
 import { readDesignContracts } from "../../design-space";
@@ -20,13 +20,13 @@ import { parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { currentSceneResourceUnits, frozenSceneResources, isCurrentSceneResource, readResourceWorkflow, readSceneResourcePlans } from "./scene-resources";
 import { recipeRowHash } from "./hash";
-import { normalizeTriggers, parseStringArray } from "./parse";
+import { asRecord, normalizeTriggers, parseStringArray } from "./parse";
 import { parseGuideIds } from "./project";
 import { parseRecipeJson, validateRecipe3d } from "./recipe3d";
 import { checkContinuity } from "./continuity";
 import { buildCreativeBrief } from "./creative-brief";
 import { designSystemsDir, loadDesignUnits } from "./design-unit-lookup";
-import { carryIsEmpty, computeSceneEvents, ensureSceneSlugs, normAnim, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
+import { buildResolveScenes, resolveMomentAddress, carryIsEmpty, computeSceneEvents, ensureSceneSlugs, normAnim, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneAddresses } from "./scene";
 import { parseSceneTransitions } from "./scene-transitions";
 
 /** 本项目时刻验证收据汇总：总数、按场景（时刻地址首段）计数、最近一次执行时间与验证状态 */
@@ -65,6 +65,10 @@ export async function receiptsSummary(ctx: Ctx, projectId: number) {
 }
 
 export type TaskPackObject = {
+  review_feedback?: Array<{
+    review_id: number; scene_id: string; moment: string; problem: string;
+    change_needed: string; keep: string; verify: string;
+  }>;
   title: string;
   scenes: unknown[];
   checks: string[];
@@ -77,6 +81,13 @@ export type TaskPackObject = {
     tokens: string;
   };
 } & Record<string, unknown>;
+
+/** Keep the short brief and the CLI's focused handoff consistent, even with more than three open notes. */
+export function sceneWithFeedback(pack: Record<string, unknown> | null, plan: Record<string, unknown>) {
+  const feedback = Array.isArray(pack?.review_feedback)
+    ? pack.review_feedback.filter(item => asRecord(item)?.scene_id === plan.id) : [];
+  return feedback.length ? { ...plan, review_feedback: feedback } : plan;
+}
 
 export type MatchedVerifiedLesson = {
   id: number;
@@ -199,6 +210,24 @@ export async function buildPackObject(
   }
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
   const resourceWorkflow = await readResourceWorkflow(ctx, projectId);
+  const pending = await db.select().from(schema.reviews)
+    .where(and(eq(schema.reviews.projectId, projectId), isNotNull(schema.reviews.nextSceneId)))
+    .orderBy(asc(schema.reviews.id));
+  const timing = pending.length ? buildResolveScenes(sceneRows, p.fps, parseFormats(p.formatsJson)) : [];
+  const reviewFeedback = pending.flatMap(review => {
+    const scene = sceneRows.find(s => s.id === review.nextSceneId);
+    if (!scene) return [];
+    // A cut or reorder can move an absolute frame to another scene after the review.
+    let moment = review.moment.trim();
+    if (moment) {
+      try {
+        if (resolveMomentAddress(timing, p.fps, moment).scene_slug !== scene.slug) moment = "";
+      } catch { moment = ""; }
+    }
+    return [{ review_id: review.id, scene_id: scene.slug, moment,
+      problem: review.problem, change_needed: review.changeNeeded, keep: review.keep,
+      verify: review.criterion.trim() || "对照修改前后的同一画面，核对改动和保留项" }];
+  });
   const sceneResourcePlans = resourceWorkflow ? undefined : await readSceneResourcePlans(ctx, sceneRows);
   const resourceUnits = sceneResourcePlans && [...sceneResourcePlans.values()].some(plan => plan.selected.length)
     ? await currentSceneResourceUnits(ctx, p) : undefined;
@@ -274,6 +303,7 @@ export async function buildPackObject(
     format: "creative-harness/mograph-pack@1",
     model:
       "图层地址 <scene>.<layer>.<路径>，派生时刻 <layer>In/Settled/Out，时间轴与声音使用结构化数据",
+    ...(reviewFeedback.length ? { review_feedback: reviewFeedback } : {}),
     generated_at: new Date().toISOString(),
     processing_order: processingOrder,
     master_review: masterPolicy,

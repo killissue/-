@@ -27,7 +27,7 @@ export function RunsModule({
 }: {
   humanFocus?: HumanTaskFocus | null;
   focus?: { runId: number; nonce: number } | null; embedded?: boolean;
-  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => void;
+  onTool?: (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => void;
   projectId: number | null; projects: Project[]; loadingProject: boolean; projectError: boolean;
   onSelectProject: (id: number) => void;
   runId: number | null; onSelectRun: (id: number | null, replace?: boolean) => void; visible?: boolean;

@@ -60,6 +60,13 @@ export function addressFrame(
   address: string,
   timeline: Timeline,
 ): number | null {
+  // Match review form addresses accepted by resolveMomentAddress.
+  const absolute = /^f(\d+)$/.exec(address);
+  const seconds = /^(\d+(?:\.\d+)?)s$/.exec(address);
+  if (absolute || seconds) {
+    const frame = absolute ? Number(absolute[1]) : Math.round(Number(seconds?.[1]) * timeline.fps);
+    return frame < timeline.total ? frame : null;
+  }
   for (const scene of timeline.scenes) {
     if (address === scene.id) return scene.start;
     if (!address.startsWith(`${scene.id}.`)) continue;

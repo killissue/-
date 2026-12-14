@@ -106,6 +106,7 @@ export function App() {
   const [reviewPrefill, setReviewPrefill] = useState<{
     project_id: number;
     scene_label: string;
+    moment?: string;
     nonce: number;
   } | null>(null);
   const [studioTimelineOpen, setStudioTimelineOpen] = useState<SketchTimelineOpen>();
@@ -250,10 +251,10 @@ export function App() {
   };
 
   const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "画面时刻验证记录" };
-  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen) => {
+  const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => {
     setStudioProjectId(projectId ?? null);
     setStudioRunId(runId);
-    setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", nonce: Date.now() } : null);
+    setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", ...reviewAt, nonce: Date.now() } : null);
     setStudioTimelineOpen(tool === "sketch" ? timelineOpen : undefined);
     setStudioInitialFrame(tool === "sketch" ? initialFrame : undefined);
     setStudioTool(tool);
@@ -407,7 +408,7 @@ export function App() {
           </div> : null}
         </main>
         <dialog className="studio-tool-dialog" data-stable-content={studioTool !== null && ["design", "sketch", "evaluation", "compare", "capabilities"].includes(studioTool) || undefined} ref={toolDialog} aria-labelledby="studio-tool-title" onClose={closeStudioTool}>
-          <header><div><span>WORKSPACE TOOL</span><h2 id="studio-tool-title">{studioTool ? toolTitles[studioTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
+          <header><div><h2 id="studio-tool-title">{studioTool ? toolTitles[studioTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
           <div className="studio-tool-content">
             {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
             {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<StudioToolLoading label={toolTitles[studioTool]} />}>

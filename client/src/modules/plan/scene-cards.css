@@ -59,3 +59,74 @@
   from { opacity: .72; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
 }
+
+.scene-card-grid[data-compact] { grid-template-columns:minmax(0,1fr); gap:12px; }
+.scene-card-grid[data-compact] .plan-scene-card > summary {
+  min-height:0; aspect-ratio:auto; display:grid; grid-template-columns:1fr 2fr 2fr; align-items:center; padding:12px 16px;
+}
+.scene-card-grid[data-compact] .scene-card-intent { display:none; }
+.scene-card-grid[data-compact] .scene-card-footer { margin:0; }
+.scene-desk { margin-top:20px; container:scene-editor / inline-size; }
+.scene-columns { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:14px; }
+.scene-columns > * {
+  min-width:0; padding:16px; border:1px solid var(--border); border-radius:14px;
+  background:var(--surface); box-shadow:var(--card-shadow); overflow-wrap:anywhere;
+}
+.scene-index > div { display:flex; gap:5px; margin-top:10px; overflow:auto; }
+.scene-index button {
+  flex:none; display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 9px; text-align:left;
+  align-items:baseline; padding:9px; color:var(--text); border-radius:8px; font-size:14px;
+  border:1px solid transparent; cursor:pointer; max-width:100%;
+}
+.scene-index button:hover { background:var(--surface2); }
+.scene-index :is(span,small) { color:var(--dim); font-size:12px; font-variant-numeric:tabular-nums; }
+.scene-index b { font-weight:550; }
+.scene-index small { grid-column:2; }
+.scene-index button[aria-current] { background:var(--button-selected-fill); border-color:var(--button-selected-edge); }
+.scene-index button[aria-current] span { color:var(--accent); }
+.scene-copy > .grid > *, .scene-properties .grid > * { min-width:0; }
+.scene-copy > .grid:has(textarea) > :first-child { grid-column:1/-1; }
+.scene-properties .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)); }
+.scene-properties .grid > * { grid-column:auto; }
+.scene-properties .grid > :has(textarea) { grid-column:1/-1; }
+.scene-properties button { flex-shrink:0; }
+.scene-tabs { margin-bottom:10px; }
+.scene-save {
+  position:sticky; bottom:0; z-index:4; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center;
+  padding:12px 16px max(12px,env(safe-area-inset-bottom)); margin-top:12px; border:1px solid var(--border);
+  border-radius:12px; background:var(--surface); box-shadow:0 -6px 20px #15203512; font-size:13px;
+}
+.scene-save strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:36%; }
+.scene-save > div { margin-left:auto; }
+.scene-save :is(span,p) { color:var(--danger); margin:0; overflow-wrap:anywhere; }
+.scene-desk :is(input,textarea,select,button,summary) { scroll-margin-block:80px; }
+@container scene-editor (min-width:790px) {
+  .scene-columns { grid-template-columns:minmax(0,1.16fr) minmax(0,1fr); }
+  .scene-index { grid-column:1/-1; }
+}
+@container scene-editor (min-width:1020px) {
+  .scene-columns { grid-template-columns:17% minmax(0,1.15fr) minmax(0,1fr); }
+  .scene-index { grid-column:auto; padding:12px; position:sticky; top:12px; }
+  .scene-index > div { display:grid; grid-template-columns:minmax(0,1fr); max-height:66dvh; }
+}
+@container scene-editor (max-width:789px) {
+  .scene-columns > * { padding:12px; }
+  .scene-save strong { display:none; }
+  .scene-save { padding:9px; }
+}
+@media (max-width:700px) {
+  .scene-card-grid[data-compact] .plan-scene-card > summary { display:flex; align-items:stretch; gap:6px; }
+}
+.scene-properties .scene-layer-id { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.scene-properties .grid, .scene-copy > .grid { align-items:end; }
+.scene-desk .scene-jumps { display:none; margin:0; }
+@container scene-editor (max-width:789px) {
+  .scene-desk .scene-jumps { display:flex; gap:10px; }
+  .scene-jumps button { color:var(--accent); cursor:pointer; min-height:44px; }
+  .scene-save { gap:6px; }
+  .scene-save > div:last-child button { min-height:44px; }
+}
+
+.scene-index button:focus-visible { outline-offset:-3px; }
+.scene-desk :is(.scene-copy,.scene-properties):focus { outline:none; }
+.scene-columns .scene-properties button { max-inline-size:100%; overflow-wrap:anywhere; }

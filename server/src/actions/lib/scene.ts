@@ -671,6 +671,7 @@ export function resolveMomentAddress(
     // 字面名优先：派生时刻与自定义标记先于保留名与偏移读法
     const literal = sc.events.get(name);
     if (literal !== undefined) return literal;
+    if (name === "start") return 0;
     if (name === "mid") return Math.floor(sc.durFrames / 2);
     if (name === "end") return sc.durFrames;
     if (name === "settled") {

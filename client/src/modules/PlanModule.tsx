@@ -135,6 +135,13 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
   const [form, setForm] = useState<SceneFormState>(emptySceneForm);
   const editBase = useRef<SceneFormState | null>(null);
+  const sceneIndex = useRef<HTMLElement>(null);
+  const sceneCopy = useRef<HTMLElement>(null);
+  const sceneProperties = useRef<HTMLElement>(null);
+  const [showCards, setShowCards] = useState(false);
+  useEffect(() => setShowCards(false), [editing]);
+  const [compactScenes, setCompactScenes] = useState(false);
+  const [layerIndex, setLayerIndex] = useState(0);
   const [formErr, setFormErr] = useState("");
   // 渐进折叠状态（不持久化，默认收起）：每图层「高级时序」按下标、场景级「高级细项」一个开关
   const [layerAdvOpen, setLayerAdvOpen] = useState<Record<number, boolean>>({});
@@ -321,7 +328,12 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   });
 
   const startEdit = (s: Scene, trigger: HTMLButtonElement) => {
+    if (guideBusy) return;
+    const baseline = editing === "new" ? emptySceneForm : editBase.current;
+    if (editing !== null && editing !== s.id && JSON.stringify(form) !== JSON.stringify(baseline)
+      && !window.confirm("切换场景会放弃未保存的修改，继续切换吗？")) return;
     if (!openEditor(s.id, trigger)) return;
+    setLayerIndex(0);
     setFormErr("");
     setLayerAdvOpen({});
     setDetailOpen(false);
@@ -427,6 +439,12 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           }}>
             <div className="scene-plan-heading">
               <h2 className="font-display text-lg font-bold">场景规划</h2>
+              <div className="desk-switch" role="group" aria-label="场景排列">
+                {editing !== null && <button type="button" aria-expanded={showCards}
+                  onClick={() => setShowCards(value => !value)}>{showCards ? "收起场景" : "展开场景"}</button>}
+                <button type="button" aria-pressed={!compactScenes} onClick={() => { setShowCards(true); setCompactScenes(false); }}>卡片</button>
+                <button type="button" aria-pressed={compactScenes} onClick={() => { setShowCards(true); setCompactScenes(true); }}>目录</button>
+              </div>
               {transitions.control}
             </div>
             {transitions.feedback}
@@ -441,7 +459,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             }} />
             <span ref={guideDrop.ghost} className="scene-transition-ghost scene-guide-ghost"
               aria-hidden="true" hidden={!guideDrop.dragged}>{guideDrop.dragged?.title}</span>
-            <div className="scene-card-grid" ref={sceneGrid}>
+            <div className="scene-card-grid"
+              style={editing !== null && !showCards && !guideDrop.activeGuide && !guideChange.isSuccess ? { display: "none" } : undefined}
+              data-compact={compactScenes || undefined} ref={sceneGrid}>
             {sceneList.map((s, index) => {
               const next = sceneList[index + 1];
               const detachingHere = guideChange.variables?.kind === "detach" && guideChange.variables.sceneId === s.id;
@@ -652,6 +672,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               <PrimaryButton
                 onClick={() => {
                   openEditor("new");
+                  setLayerIndex(0);
                   setFormErr("");
                   setForm({ ...emptySceneForm });
                   setLayerAdvOpen({});
@@ -663,9 +684,21 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             </div>
           ) : (
             <div
-              className="mt-4 rounded-lg border p-4"
-              style={{ background: "var(--surface)", borderColor: "var(--accent-dim)" }}
+              className="scene-desk"
             >
+              <div className="scene-columns">
+              <nav ref={sceneIndex} className="scene-index" aria-label="切换编辑场景">
+                <h4 className="desk-caption">场景目录 · {sceneList.length}</h4>
+                <div>
+                  {sceneList.map((scene, index) => <button type="button" key={scene.id} aria-current={editing === scene.id ? "step" : undefined}
+                    disabled={guideBusy} onClick={event => startEdit(scene, event.currentTarget)}>
+                    <span>{String(index+1).padStart(2,"0")}</span>
+                    <b>{scene.title}</b><small>{scene.dur_frames || "–"} 帧</small>
+                  </button>)}
+                  {editing === "new" && <button type="button" aria-current="step" disabled>新场景</button>}
+                </div>
+              </nav>
+              <section ref={sceneCopy} tabIndex={-1} className="scene-copy" aria-label="场景内容">
               <h3 ref={editorHeading} tabIndex={-1} className="font-display mb-3 scroll-mt-4 text-lg font-bold">
                 {editing === "new" ? "新增场景卡" : "编辑场景卡"}
               </h3>
@@ -827,8 +860,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   onRemove={slug => setForm(current => ({ ...current, marks: current.marks.filter(mark => !isStartSkill(mark) || mark.skillId !== slug) }))} />
               </div>
 
-              {/* 图层编辑 */}
-              <div className="mt-5">
+              </section>
+              <aside ref={sceneProperties} tabIndex={-1} className="scene-properties" aria-label="图层与时序">
+              <div>
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-sm font-semibold">
                     图层
@@ -837,7 +871,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     </span>
                   </p>
                   <GhostButton
-                    onClick={() =>
+                    onClick={() => {
+                      setLayerIndex(form.layers.length);
                       setForm((f) => ({
                         ...f,
                         layers: [
@@ -850,8 +885,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                             ),
                           },
                         ],
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     ＋ 加图层
                   </GhostButton>
@@ -861,14 +896,19 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     图层 id 在同一场景内不能重复。
                   </p>
                 ) : null}
-                <div className="space-y-3">
+                {form.layers.length > 1 && <div className="desk-switch scene-tabs" role="group" aria-label="选择图层">
+                  {form.layers.map((layer,i) => <button key={i} type="button" aria-pressed={i === layerIndex}
+                    onClick={() => setLayerIndex(i)}>{layer.id.trim() || "未命名"}{!layer.id.trim() ||
+                    layerIds.filter(id => id === layer.id.trim()).length > 1 ? " ⚠" : ""}</button>)}
+                </div>}
+                <div>
                   {form.layers.map((l, i) => (
                     <div
-                      key={i}
+                      key={i} hidden={i !== layerIndex}
                       className="rounded-md border p-3"
                       style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
                     >
-                      <div className="grid gap-2 sm:grid-cols-4">
+                      <div className="grid gap-2 scene-layer-id">
                         <Field label="图层 id">
                           <TextInput
                             aria-label={`图层${i + 1} id`}
@@ -1147,12 +1187,11 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                         </span>
                         <GhostButton
                           danger
-                          onClick={() =>
-                            setForm((f) => ({
-                              ...f,
-                              layers: f.layers.filter((_, j) => j !== i),
-                            }))
-                          }
+                          onClick={() => {
+                            setLayerIndex(Math.max(0, i-1));
+                            setLayerAdvOpen({});
+                            setForm(f => ({ ...f, layers: f.layers.filter((_, j) => j !== i) }));
+                          }}
                         >
                           删除图层
                         </GhostButton>
@@ -1423,6 +1462,22 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               </div>
               </AdvancedFold>
 
+              </aside>
+              </div>
+              <footer className="scene-save">
+              <strong>{form.title || "新场景"}</strong>
+              <div className="scene-jumps" role="group" aria-label="编辑区定位">
+                <button type="button" onClick={() => {
+                  const index = sceneIndex.current;
+                  index?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({preventScroll:true});
+                  index?.scrollIntoView({block:"start"});
+                }} aria-label="定位场景目录">目录</button>
+                <button type="button" onClick={() => sceneCopy.current?.focus()}>内容</button>
+                <button type="button" onClick={() => {
+                  sceneProperties.current?.focus({preventScroll:true});
+                  sceneProperties.current?.scrollIntoView({block:"start"});
+                }}>图层 · {form.layers.length}</button>
+              </div>
               {!detailOpen && (markDup || markClash || cueDup) ? (
                 <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>
                   「高级细项」里有重复或冲突的名称，展开该区检查后再保存。
@@ -1431,7 +1486,11 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               {formErr ? (
                 <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{formErr}</p>
               ) : null}
-              <div className="mt-4 flex gap-2">
+              {formInvalid && <span role="status">{slugBad || slugTaken ? "请检查场景地址" :
+                layerDup || form.layers.some(l => !l.id.trim()) ? "请检查图层名称" :
+                (editing === "new" ? !form.intent.trim() : !form.title.trim()) ? (editing === "new" ? "请填写表达意图" : "请填写场景标题") :
+                "请检查标记与声音"}</span>}
+              <div className="flex gap-2">
                 <PrimaryButton
                   disabled={formInvalid || guideBusy}
                   onClick={() => upsert.mutate()}
@@ -1440,6 +1499,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 </PrimaryButton>
                 <GhostButton onClick={closeEditor}>取消</GhostButton>
               </div>
+              </footer>
             </div>
           )}
         </>

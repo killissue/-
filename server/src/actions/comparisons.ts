@@ -134,7 +134,7 @@ export const comparisonActions = {
           .orderBy(desc(schema.reviews.id));
         const latest =
           reviewRows.find(
-            (r) => r.sceneLabel === sc.slug || r.sceneLabel === sc.title,
+            (r) => r.scoreVisual > 0 && (r.sceneLabel === sc.slug || r.sceneLabel === sc.title),
           ) ?? null;
         scenes.push({
           link_id: link.id,

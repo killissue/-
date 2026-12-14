@@ -37,6 +37,7 @@ export function ProjectDetail({
   const project = detail.data?.project ?? null;
   const versions = detail.data?.versions ?? [];
 
+  const detailRoot = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [metaDirty, setMetaDirty] = useState(false);
@@ -64,15 +65,26 @@ export function ProjectDetail({
   const scriptStyle = findScriptStyle(project.script_style ?? "");
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+    <div ref={detailRoot} className="project-desk">
+      <div className="project-desk-heading">
+        <h2>{project.name}</h2>
+        <div className="flex flex-wrap items-center gap-2">
         <GhostButton onClick={onBack}>← 全部项目</GhostButton>
         <PrimaryButton onClick={() => onOpenPlan(projectId)}>
           去视觉规划 →
         </PrimaryButton>
         <button type="button" className="app-button" aria-haspopup="dialog" onClick={() => onOpenDesign(projectId)}>设计画布</button>
         {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}
+        </div>
       </div>
+      <nav className="project-jumps" aria-label="项目分区">
+        {["文案与版本","项目信息","片型","设计系统","色板","执行单","下一步建议"].map(label =>
+          <button key={label} type="button" onClick={() => {
+            const section = detailRoot.current?.querySelector<HTMLElement>(`[data-project-section="${label}"]`);
+            section?.scrollIntoView({block:"start"});
+            section?.focus({preventScroll:true});
+          }}>{label}</button>)}
+      </nav>
 
       {project.project_mode==="reverse" && <ReverseEngineering projectId={projectId} title={project.name} onOpenPlan={()=>onOpenPlan(projectId)} />}
       {scriptStyle ? (
@@ -81,11 +93,13 @@ export function ProjectDetail({
           <span style={{ color: "var(--dim)" }}>{scriptStyle.description}</span>
         </p>
       ) : null}
+      <div data-project-section="文案与版本" tabIndex={-1}>
       <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
-        <ProjectTextEditor title={project.name} key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
+        <ProjectTextEditor title="文案与版本" key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
       </Suspense>
+      </div>
 
-      <div
+      <div data-project-section="项目信息" tabIndex={-1}
         className="rounded-lg border p-4"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
       >
@@ -121,25 +135,25 @@ export function ProjectDetail({
           {msg ? <p role="status" className="mt-2 text-sm">{msg}</p> : null}
         </div>
         <div
-          className="mt-4 border-t pt-4"
+          data-project-section="片型" tabIndex={-1} className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
         >
           <FilmTypePanel projectId={projectId} current={project.film_type} />
         </div>
         <div
-          className="mt-4 border-t pt-4"
+          data-project-section="设计系统" tabIndex={-1} className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
         >
           <DesignStackPanel projectId={projectId} />
         </div>
         <div
-          className="mt-4 border-t pt-4"
+          data-project-section="色板" tabIndex={-1} className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
         >
           <ColorSchemesSection projectId={projectId} />
         </div>
         <div
-          className="mt-4 border-t pt-4"
+          data-project-section="执行单" tabIndex={-1} className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
         >
           <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>
@@ -181,7 +195,7 @@ export function ProjectDetail({
         </div>
       </div>
 
-      <h3 className="font-display mt-8 mb-3 text-xl font-bold">下一步建议</h3>
+      <h3 data-project-section="下一步建议" tabIndex={-1} className="font-display mt-8 mb-3 text-xl font-bold">下一步建议</h3>
       <div
         className="rounded-lg border p-4"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
