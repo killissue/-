@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import {
-  maxReviewClips, maxReviewUpload, reviewClipLength, reviewEditFrames, reviewUploadChunk,
+  maxReviewClips, maxReviewUpload, reviewClipLength, reviewEditFrames, reviewEditSampleTime, reviewUploadChunk,
   sliceReviewClips, spliceReviewClips, type ReviewEditClip, type ReviewEditAsset, type ReviewEditRange,
 } from "../../../shared/review-video-edit";
 import { timecode } from "./model";
@@ -119,7 +119,7 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
   }, []);
 
   const applyPosition = useCallback((video: HTMLVideoElement, frame: number) => {
-    video.currentTime = Math.max(0, Math.min(video.duration-.001, frame/fps));
+    video.currentTime = Math.max(0, Math.min(video.duration-.001, reviewEditSampleTime(frame,fps)));
     if (playSequence.current && video.paused) {
       void video.play().catch(() => {
         if (!playSequence.current || video!==player.current) return;

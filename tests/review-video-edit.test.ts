@@ -7,7 +7,7 @@ import { createApplication } from "../runtime/application";
 import { localReviewMedia, renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { projectReviewEditRange, reviewEditFrames, sliceReviewClips, spliceReviewClips } from "../shared/review-video-edit";
 import { parseTimeline } from "../shared/review-timeline";
-import { runFfmpeg } from "../scripts/lib/video-output.mjs";
+import { mediaTool, runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { sha256 } from "../scripts/review-revision.mjs";
 
 const root = resolve(import.meta.dir, "..");
@@ -53,7 +53,7 @@ test("渲染裁剪和插入，补静音并原样保留原批次", async () => {
     const insert=resolve(fixture,"insert.webm");
     await runFfmpeg(["-v","error","-f","lavfi","-i","testsrc2=s=160x90:r=30:d=2","-f","lavfi","-i","sine=d=2",
       "-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortest",baseFile]);
-    await runFfmpeg(["-v","error","-f","lavfi","-i","color=c=blue:s=96x96:r=24:d=1","-c:v","libvpx-vp9",insert]);
+    await runFfmpeg(["-v","error","-f","lavfi","-i","nullsrc=s=96x96:r=24:d=1,geq=lum=32+7*N:cb=128:cr=128","-c:v","libvpx-vp9",insert]);
     const original=await readFile(baseFile);
     const p=(await call("createProject",{name:"剪辑验证",script:"",goal:""})) as { id:number };
     const source=(await call("createRun",{project_id:p.id})) as { id:number };
@@ -84,6 +84,20 @@ test("渲染裁剪和插入，补静音并原样保留原批次", async () => {
     await expect(renderReviewEdit({...request,base:{...base,batch_id:"wrong"}},ctx)).rejects.toThrow("指定批次");
     const saved=await renderReviewEdit(request,ctx) as { run_id:number; ref:string };
     expect(saved.run_id).not.toBe(source.id);
+    const luma=(path:string,width:number,height:number)=>{
+      const decoded=Bun.spawnSync([mediaTool("ffmpeg"),"-v","error","-i",path,"-map","0:v:0",
+        "-pix_fmt","yuv420p","-f","rawvideo","pipe:1"]);
+      expect(decoded.exitCode).toBe(0);
+      const pixels=width*height, stride=pixels*3/2, center=(height>>1)*width+(width>>1);
+      return Array.from({length:decoded.stdout.length/stride},(_,i)=>decoded.stdout[i*stride+center]!);
+    };
+    const imported=luma(insert,96,96), rendered=luma(await localReviewMedia(saved.ref,ctx),160,90);
+    // The old nearest-PTS filter showed the next source frame at these cuts.
+    for(const frame of [6,11,16]) {
+      const expected=imported[Math.floor(frame*24/30)]!;
+      expect(Math.abs(rendered[15+frame-5]!-expected)).toBeLessThan(3);
+    }
+
     expect(await renderReviewEdit(request,ctx)).toEqual(saved);
     const result=await call("listRuns",{run_id:saved.run_id}) as { runs:[{title:string;status:string;task_pack_json:string;batches:{id:string;outputs:unknown[]}[]}] };
     const [run]=result.runs;

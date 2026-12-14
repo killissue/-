@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 import type { RulerEdit } from "./TimelineStrip";
 import { timecode } from "./model";
+import { reviewEditSampleTime } from "../../../shared/review-video-edit";
 
 // One muted decoder per timeline, independent of the visible player. Sample
 // the edited timebase so repeated, trimmed and inserted sources stay in order.
@@ -23,7 +24,7 @@ function Frames({clips, total, fps, width}: Pick<RulerEdit,"clips"|"total"|"fps"
       const frame = Math.floor((index+.5)*total/count);
       const clip = clips.find(c => frame < c.offset+c.end-c.start);
       if (!clip) return;
-      seekTo = (clip.start+frame-clip.offset+.25)/fps;
+      seekTo = reviewEditSampleTime(clip.start+frame-clip.offset,fps);
       if (src !== clip.href) {
         src = clip.href;
         video.src = src;

@@ -17,7 +17,7 @@ import { ManuscriptIcon as Icon } from "./ManuscriptIcon";
 import "./text-editor.css";
 import "./manuscript-layout.css";
 import { ScriptProgram } from "./ScriptProgram";
-import { programSchema, resolveProgram, overlap, type Instruction, type Row } from "./script-program";
+import { programSchema, resolveProgram, rebaseProgram, overlap, type Instruction, type Row } from "./script-program";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
@@ -262,7 +262,12 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     goToPart(part.start,false);
     requestAnimationFrame(() => editor.current?.focus());
   }
+  const storeProgram = (items:Instruction[]) => {
+    setProgram(items);setProgramIssue(!writeLocal(key+".program",items));
+  };
   const edit = (script: string, reason: string) => {
+    const rebased=rebaseProgram(program,text,script);
+    if(rebased!==program)storeProgram(rebased);
     const base = draft ? draft.base : versionId;
     storeDraft(script === saved && !reason && base === versionId ? null : {base,script,reason});
     setDiscardArmed(false);
@@ -521,7 +526,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     <ScriptProgram graph={directionGraph} graphReady={!!relationGraph.data?.graph} paragraphs={paragraphs}
       footer={saveControls} editor={editor} text={text} range={{start:selectionStart,end:selectionEnd}} rows={programRows}
       disabled={busy||conflict} storageIssue={programIssue}
-      onChange={items=>{setProgram(items);setProgramIssue(!writeLocal(key+".program",items));}}
+      onChange={storeProgram}
       onLocate={s=>{
         if (!editor.current) return;
         selectText(editor.current,s.start,s.end);
