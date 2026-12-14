@@ -4,7 +4,9 @@ import { projectReviewEditRange, type ReviewEditRange } from "../../../shared/re
 import { AudioTrackRows, type AudioRowModel, type PickedAudio } from "./AudioTrackRows";
 import { coverSpan, timecode, type Batch, type Timeline } from "./model";
 
-type RulerClip = ReviewEditRange & { offset: number; label: string; base: boolean; batchId?: string };
+import { CutTrack } from "./CutTrack";
+
+type RulerClip = ReviewEditRange & { href: string; offset: number; label: string; base: boolean; batchId?: string };
 export type RulerEdit = {
   fps: number;
   total: number;
@@ -15,6 +17,9 @@ export type RulerEdit = {
   busy: boolean;
   seek: (frame: number) => void;
   selectRange: (range: ReviewEditRange | null, frame: number) => void;
+  boundary: (kind:"start"|"end", value:number) => void;
+  dirty:boolean;
+  playing:boolean;
   pause: () => void;
 };
 
@@ -69,10 +74,11 @@ export function TimelineStrip({
   clipNotes:ReadonlyMap<string,number>;
   linkedAudioClip?:string;
 }) {
+  const [details,setDetails] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [dragging, setDragging] = useState(false);
   const cutDrag = useRef<{ pointer: number; x: number; start: number } | null>(null);
-  const [dragSelection, setDragSelection] = useState<ReviewEditRange | null>(null);
+  useEffect(()=>{if(!editing) setDetails(false)},[editing]);
   const [selection, setSelection] = useState<{asset:string; item:PickedAudio}|null>(null);
   const picked=selection?.asset===audioKey && mode==="audio" ? selection.item : null;
   const preview = useRef<HTMLAudioElement>(null);
@@ -108,7 +114,7 @@ export function TimelineStrip({
   const position = rulerEdit?.head ?? frame;
   const maxFrame = rulerEdit?.total ?? total - 1;
   const rulerLocked = editing && (!rulerEdit || rulerEdit.locked || !rulerEdit.total);
-  const shownSelection = editing ? dragSelection ?? rulerEdit?.selection : null;
+  const shownSelection = editing ? rulerEdit?.selection : null;
   const pct = (value: number) => `${(value / total) * 100}%`;
   const clipSpan = (clip: RulerClip): ReviewEditRange => ({ start: clip.offset, end: clip.offset + clip.end - clip.start });
   const sourceFrame = (value: number) => Math.round((value - editSourceStart) * fps / timeline.fps);
@@ -180,6 +186,24 @@ export function TimelineStrip({
     }
   }, [annotationJump, editing]);
 
+  const zoomAnchor=useRef<number|null>(null);
+  const changeZoom=(next:number)=>{
+    if (editing) zoomAnchor.current=position/total;
+    setZoom(next);
+  };
+  useLayoutEffect(()=>{
+    const anchor=zoomAnchor.current;
+    zoomAnchor.current=null;
+    const v=timelineViewport();
+    if(v && anchor!==null) v.viewport.scrollLeft+=v.bounds.left+anchor*v.bounds.width-v.left-v.width/2;
+  },[zoom]);
+  useLayoutEffect(()=>{
+    if (!rulerEdit?.playing || zoom===1) return;
+    const view=timelineViewport();
+    if (!view) return;
+    const x=view.bounds.left+position/total*view.bounds.width-view.left;
+    if (x<0 || x>view.width) view.viewport.scrollLeft+=x-view.width*.15;
+  },[rulerEdit?.playing,position,total,zoom]);
   const frameAt = (event: PointerEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(maxFrame, Math.round((event.clientX - bounds.left) * total / Math.max(1, bounds.width))));
@@ -188,7 +212,6 @@ export function TimelineStrip({
     end === drag.start || Math.abs(event.clientX - drag.x) < 4 ? null : { start: Math.min(drag.start, end), end: Math.max(drag.start, end) };
   const resetDrag = () => {
     cutDrag.current = null;
-    setDragSelection(null);
     setDragging(false);
   };
   const groups = new Map<number, typeof markers>();
@@ -204,23 +227,24 @@ export function TimelineStrip({
   }
   const selected = markers.find(marker => marker.id === selectedAnnotationId);
   return (
-    <div className="review-timeline">
+    <div className={"review-timeline"+(editing?" cut-active":"")}>
       <div className="review-timeline-heading">
-        <h4>时间轴</h4>
+        <h4>{editing?"剪辑":"时间轴"}</h4>
         <span>
           {fps} fps · {referenceDuration!==undefined ? `原片 ${+referenceDuration.toFixed(2)}` : rulerEdit ? `草稿 ${+(rulerEdit.total / fps).toFixed(2)}` : `成片 ${+(renderedThrough / fps).toFixed(2)}`} 秒
           {!editing && editableThrough > renderedThrough ? ` · 可编辑到 ${+(editableThrough / fps).toFixed(2)} 秒` : ""}
         </span>
-        {referenceDuration===undefined && <div className="review-time-views" role="group" aria-label="时间轴视图">
+        {editing && <button type="button" className="cut-details" aria-expanded={details} onClick={()=>setDetails(v=>!v)}>辅助轨道 {details?"−":"＋"}</button>}
+        {!editing && referenceDuration===undefined && <div className="review-time-views" role="group" aria-label="时间轴视图">
           <button type="button" aria-pressed={mode==="picture"} onClick={event => switchView("picture", event.detail > 0)}>画面</button>
           <button type="button" aria-pressed={mode==="audio"} disabled={editing} onClick={event => switchView("audio", event.detail > 0)}>音频</button>
         </div>}
         {mode==="picture" && onEditVideo && <button type="button" className="app-button review-scissors" onClick={onEditVideo}
-          aria-label="剪刀：编辑视频" aria-pressed={!!editing} disabled={rulerEdit?.busy} title="在时间标尺上拖选并编辑片段">
+          aria-label={editing?"剪刀：退出剪辑":"剪刀：编辑视频"} aria-pressed={!!editing} disabled={rulerEdit?.busy} title={editing?"退出剪辑":"在时间标尺上拖选并编辑片段"}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="m8.2 8.2 12.3 12.3M8.3 15.7 20.5 3.5" />
           </svg>
-          剪刀
+          {editing?"退出剪辑":"剪刀"}
         </button>}
         {editOriginHref && !editing && <a className="review-edit-source" href={editOriginHref}>打开原片</a>}
         <div className="review-zoom">
@@ -228,7 +252,7 @@ export function TimelineStrip({
             type="button"
             aria-label="缩小时间轴"
             disabled={zoom === 1}
-            onClick={() => setZoom(Math.max(1, zoom / 2))}
+            onClick={() => changeZoom(Math.max(1, zoom / 2))}
           >
             −
           </button>
@@ -237,7 +261,7 @@ export function TimelineStrip({
             type="button"
             aria-label="放大时间轴"
             disabled={zoom === 8}
-            onClick={() => setZoom(Math.min(8, zoom * 2))}
+            onClick={() => changeZoom(Math.min(8, zoom * 2))}
           >
             ＋
           </button>
@@ -252,6 +276,7 @@ export function TimelineStrip({
             <span className="review-track-label">时间</span>
             <div
               className={`review-ruler${dragging ? " is-dragging" : ""}${editing ? " is-cutting" : ""}`}
+              style={editing && zoom>1 ? {touchAction:"pan-x"} : undefined}
               ref={ruler}
               role="slider"
               tabIndex={0}
@@ -275,7 +300,10 @@ export function TimelineStrip({
                 if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
                 const end = frameAt(event);
                 const drag = cutDrag.current;
-                if (drag?.pointer === event.pointerId) setDragSelection(rangeAt(event, drag, end));
+                if (drag?.pointer === event.pointerId && rulerEdit && !rulerLocked) {
+                  const range=rangeAt(event, drag, end);
+                  if(range) rulerEdit.selectRange(range, end===range.end ? end-1 : end);
+                }
                 else if (!editing) onSeek(end);
               }}
               onPointerUp={(event) => {
@@ -283,7 +311,9 @@ export function TimelineStrip({
                 const drag = cutDrag.current;
                 if (rulerEdit && !rulerLocked && drag?.pointer === event.pointerId) {
                   const end = frameAt(event);
-                  rulerEdit.selectRange(rangeAt(event, drag, end), end);
+                  const range=rangeAt(event,drag,end);
+                  if (range) rulerEdit.selectRange(range,end===range.end ? end-1 : end);
+                  else rulerEdit.seek(end);
                 }
                 event.currentTarget.releasePointerCapture(event.pointerId);
                 resetDrag();
@@ -329,7 +359,8 @@ export function TimelineStrip({
               />
             </div>
           </div>
-          {(referenceDuration===undefined || displayedScenes.length>0) && <div className="review-track-row">
+          {!!rulerEdit?.total && <CutTrack edit={rulerEdit} width={trackWidth}/>}
+          {(!editing || details) && (referenceDuration===undefined || displayedScenes.length>0) && <div className="review-track-row">
             <span className="review-track-label">{referenceDuration!==undefined?"片段":"场景"}</span>
             <div className="review-scene-track">
               {displayedScenes.map((scene, index) => (
@@ -350,7 +381,7 @@ export function TimelineStrip({
           </div>}
           {mode==="audio" ? <AudioTrackRows model={audio} fps={timeline.fps} total={total} frame={frame}
             selected={picked?.key??null} linked={linkedAudioClip} clipNotes={clipNotes} pick={onPick}/> : null}
-          {mode==="picture" && batches.filter(batch => showAllBatches || batch.id === activeBatchId).map((batch) => {
+          {(!editing || details) && mode==="picture" && batches.filter(batch => showAllBatches || batch.id === activeBatchId).map((batch) => {
             const index = batches.findIndex(item => item.id === batch.id);
             const covers = batch.covers.flatMap(cover => {
               const span = coverSpan(cover, timeline);
@@ -397,7 +428,7 @@ export function TimelineStrip({
               </div>
             </div>
           );})}
-          {mode==="picture" || markers.length ? <div className="review-track-row">
+          {(!editing || details) && (mode==="picture" || markers.length) ? <div className="review-track-row">
             <span className="review-track-label">{mode==="audio" ? "音频批注" : "批注"}</span>
             <div className="review-marker-track">
               {[...groups].map(([position, group]) => {
@@ -453,10 +484,9 @@ export function TimelineStrip({
       <span className="sr-only" role="status">
         {selected ? `已选第 ${selected.frame} 帧批注 #${selected.id}` : ""}
       </span>
-      <div className="review-timeline-foot">
+      {!editing && <div className="review-timeline-foot">
       <p className="review-timeline-help">
-        {editing ? "在「时间」标尺上拖动选段，单击定位。可用选段起止滑块逐帧微调。"
-          : mode==="audio" ? "拖动标尺定位；同一时刻叠加的声音各占一层。点片段跳到起点。"
+        {mode==="audio" ? "拖动标尺定位；同一时刻叠加的声音各占一层。点片段跳到起点。"
           : referenceDuration!==undefined ? "拖动时间轴定位，点击标记回看原片。"
           : "拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。"}
         {!editing && mode==="picture" && [...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
@@ -464,7 +494,7 @@ export function TimelineStrip({
         {!editing && mode==="picture" && onExtend ? <button type="button" className="app-button" aria-label="增加 5 秒编辑空间"
           title="只扩展画布编辑范围，不改变当前批次"
           onClick={onExtend}>&gt;&gt;</button> : null}
-      </div>
+      </div>}
     </div>
   );
 }

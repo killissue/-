@@ -899,6 +899,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     <div
       ref={workspace}
       className="review-workspace"
+      data-cutting={editingVideo ? "true" : undefined}
       data-audio-focus={audioFocused ? "true" : undefined}
       data-picture-focus={pictureFocused || undefined}
       role="group"
@@ -1137,6 +1138,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             onEditVideo={editAsset ? () => {
               if (editingVideo) {
                 editTimeline?.pause();
+                if (editTimeline?.dirty && !window.confirm('剪辑还没有另存。退出会丢弃这次修改，确定退出吗？')) return;
                 closeVideoEditor();
               } else {
                 setPlaying(false);
@@ -1150,7 +1152,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             editControls={editingVideo && <ReviewVideoEditor
               runId={run.id} base={editingVideo} sources={editorAssets} fps={editorFps} previewHost={editPreviewHost} muted={muted}
               initialFrame={Math.max(0, Math.round((frame - (asset?.start ?? 0)) * editorFps / timeline.fps))}
-              onTimelineChange={setEditTimeline} onClose={closeVideoEditor}
+              onTimelineChange={setEditTimeline}
             />}
             audio={audioModel} audioKey={asset?.key??""}
             playing={playing} pause={()=>setPlaying(false)}

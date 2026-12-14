@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   maxReviewClips, maxReviewUpload, reviewClipLength, reviewEditFrames, reviewUploadChunk,
@@ -57,7 +57,7 @@ function layout(clips: Clip[]): TimelineClip[] {
   });
 }
 
-export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, previewHost, muted, onTimelineChange, onClose }: {
+export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, previewHost, muted, onTimelineChange }: {
   runId: number;
   base: EditorAsset;
   sources: EditorAsset[];
@@ -66,7 +66,6 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
   previewHost: HTMLElement | null;
   muted: boolean;
   onTimelineChange: (state: RulerEdit) => void;
-  onClose: () => void;
 }) {
   const [original] = useState(() => assetSource(base));
   const [clips, setClips] = useState<Clip[]>([]);
@@ -88,13 +87,15 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
   const pending = useRef({ href: original.href, frame: initialFrame });
   const objectUrls = useRef(new Set<string>());
   const requestId = useRef<{ body: string; id: string } | null>(null);
-  const label = useId();
+  const [future,setFuture] = useState<EditSnapshot[]>([]);
+  const [more,setMore] = useState(false);
+  const previewEnd = useRef<number|null>(null);
   const parts = useMemo(() => layout(clips), [clips]);
   const trackClips = useMemo(() => parts.map(({ clip, offset }) => {
     const input = clip.source.input;
     const batchId = input.kind === "asset" ? input.batch_id : undefined;
     return {
-      start: clip.start, end: clip.end, offset, batchId, label: clip.source.label,
+      href: clip.source.href, start: clip.start, end: clip.end, offset, batchId, label: clip.source.label,
       base: input.kind === "asset" && input.ref === base.ref && batchId === base.batch_id,
     };
   }), [parts, base]);
@@ -111,6 +112,7 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
   }, []);
 
   const stop = useCallback(() => {
+    previewEnd.current = null;
     playSequence.current = false;
     player.current?.pause();
     setPlaying(false);
@@ -120,6 +122,7 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
     video.currentTime = Math.max(0, Math.min(video.duration-.001, frame/fps));
     if (playSequence.current && video.paused) {
       void video.play().catch(() => {
+        if (!playSequence.current || video!==player.current) return;
         stop();
         setError("浏览器暂时无法播放这段预览");
       });
@@ -148,16 +151,31 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
   const selectRange = useCallback((range: ReviewEditRange | null, frame: number) => {
     setSelection(range);
     setMode(null);
-    seekWhilePaused(range?.start ?? frame);
+    seekWhilePaused(frame);
   }, [seekWhilePaused]);
+
+  const boundary=useCallback((side:"start"|"end",value:number)=>{
+    const start=side==="start" ? Math.min(total-1,Math.max(0,value)) :
+      selection && selection.start<value ? selection.start : 0;
+    const end=side==="end" ? Math.max(1,Math.min(total,value)) :
+      selection && selection.end>start ? selection.end : total;
+    selectRange({start,end},side==="start"?start:end-1);
+  },[selection,total,selectRange]);
+  const dirty=Boolean(duration && !unchanged && !saved);
+  useEffect(()=>{
+    if (!dirty) return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
 
   const controlsLocked = Boolean(busy) || !duration;
   useLayoutEffect(() => {
     onTimelineChange({
       fps, total, head, selection, locked: controlsLocked, busy: Boolean(busy), clips: trackClips,
-      seek: seekWhilePaused, selectRange, pause: stop,
+      seek: seekWhilePaused, selectRange, pause: stop, boundary, dirty, playing,
     });
-  }, [onTimelineChange, fps, total, head, selection, controlsLocked, busy, trackClips, seekWhilePaused, selectRange, stop]);
+  }, [onTimelineChange, fps, total, head, selection, controlsLocked, busy, trackClips, seekWhilePaused, selectRange, stop, boundary, dirty, playing]);
 
   function commit(next: Clip[], position: number, range: ReviewEditRange | null = null) {
     if (next.length > maxReviewClips) { setError("剪辑最多包含 64 个片段"); return false; }
@@ -165,6 +183,8 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
     setError("");
     setSaved(null);
     setMode(null);
+    setFuture([]);
+    setMore(false);
     setHistory(items => [...items.slice(-29), { clips, head, selection }]);
     setClips(next);
     setSelection(range);
@@ -172,25 +192,20 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
     return true;
   }
 
-  function undo() {
-    const previous = history.at(-1);
+  function undo(redo=false) {
+    const previous = (redo?future:history).at(-1);
     if (!previous) return;
     stop();
     setSaved(null);
     setError("");
     setMode(null);
-    setHistory(history.slice(0,-1));
+    setMore(false);
+    const snapshot={clips,head,selection};
+    setHistory(redo?[...history,snapshot]:history.slice(0,-1));
+    setFuture(redo?future.slice(0,-1):[...future,snapshot]);
     setClips(previous.clips);
     setSelection(previous.selection);
     seek(previous.head, layout(previous.clips));
-  }
-
-  function setBoundary(kind: "start" | "end", value: number) {
-    stop();
-    setMode(null);
-    setSelection(kind === "start"
-      ? { start:value, end:selection?.end ?? Math.max(value+1,head) }
-      : { start:selection?.start ?? Math.min(value-1,head), end:value });
   }
 
   function add(source: Source, seconds: number) {
@@ -267,7 +282,17 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
     finally { setBusy(""); }
   }
 
+  function finishRange() {
+    const end=previewEnd.current;
+    if(end==null) return;
+    stop();
+    seek(end-1);
+  }
+
   function advance() {
+    if (previewEnd.current!=null && current && current.end>=previewEnd.current) {
+      finishRange(); return;
+    }
     const next = parts[viewPart+1];
     if (next) seek(next.offset);
     else {
@@ -276,13 +301,14 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
     }
   }
 
-  function togglePreview() {
+  function togglePreview(rangeOnly=false) {
     if (playing) { stop(); return; }
     if (!total) return;
     setError("");
+    previewEnd.current=rangeOnly && selection ? selection.end : null;
     playSequence.current = true;
     setPlaying(true);
-    seek(head >= total ? 0 : head);
+    seek(rangeOnly && selection ? selection.start : head >= total ? 0 : head);
   }
 
   useEffect(() => {
@@ -291,6 +317,10 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
     const check = () => {
       const video = player.current;
       if (video && !video.seeking && video.readyState >= 2 && playSequence.current) {
+        const cursor=current.offset+video.currentTime*fps-current.clip.start;
+        if (previewEnd.current!=null && current.end>=previewEnd.current && cursor>=previewEnd.current) {
+          finishRange();return;
+        }
         if (video.currentTime*fps >= current.clip.end) {
           advance();
           return;
@@ -305,17 +335,45 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
   }, [playing, viewPart, clips, fps]);
 
   const canSplit = parts.some(part => head > part.offset && head < part.end);
-  const range = (title: string, value: number, onChange: (frame: number) => void, min = 0, max = total) =>
-    <div className="review-edit-range">
-      <label htmlFor={`${label}-${title}`}>{title}<span aria-hidden="true">{at(value)}</span></label>
-      <input type="range" id={`${label}-${title}`} min={min} max={max} value={value}
-        aria-valuetext={seconds(value)} disabled={controlsLocked || min === max}
-        onChange={event=>onChange(Number(event.target.value))} />
-    </div>;
+  const split=()=>{if (canSplit) commit(spliceReviewClips(clips,{start:head,end:head}),head);};
+  const remove=()=>{if(selection) commit(spliceReviewClips(clips,selection),selection.start);};
+  const markStart=()=>boundary("start",head);
+  const markEnd=()=>boundary("end",head+1);
+  useEffect(()=>{
+    const host=previewHost?.closest<HTMLElement>(".review-workspace");
+    if(!host) return;
+    const keydown=(e:KeyboardEvent)=>{
+      if (controlsLocked || e.isComposing || e.defaultPrevented || e.altKey ||
+        (e.target as HTMLElement).closest("textarea,select,input:not([type=range]),[contenteditable=true],dialog")) return;
+      const key=e.key.toLowerCase();
+      if(e.metaKey || e.ctrlKey){
+        if(key==="z" || key==="y") {e.preventDefault();undo(e.shiftKey || key==="y");}
+        return;
+      }
+      if(key==="escape") {
+        if(mode) setMode(null);
+        else if(more) setMore(false);
+        else if(selection) selectRange(null,head);
+        else stop();
+      } else if(!total) return;
+      else if(key===" " && !(e.target as HTMLElement).closest("button,a")) {
+        if(!e.repeat) togglePreview();
+      } else if(key==="i") markStart();
+      else if(key==="o") markEnd();
+      else if(key==="s" && !e.repeat) split();
+      else if(key==="delete" && selection && !e.repeat) remove();
+      else if((key==="arrowleft" || key==="arrowright") && !(e.target as HTMLElement).closest("[role=slider],input")){
+        seekWhilePaused(head+(key==="arrowleft"?-1:1)*(e.shiftKey?10:1));
+      } else return;
+      e.preventDefault();
+    };
+    host.addEventListener("keydown",keydown);
+    return ()=>host.removeEventListener("keydown",keydown);
+  });
 
   return <>
     {previewHost && createPortal(<><video key={displayed.href} ref={player} src={displayed.href} data-source={displayed.href}
-      className="review-edit-video" aria-label="剪辑预览视频" preload="metadata" muted={muted} playsInline
+      onClick={()=>{if(!controlsLocked) togglePreview();}} className="review-edit-video" aria-label="剪辑预览视频" preload="metadata" muted={muted} playsInline
       hidden={!!duration && !total}
       onError={()=>{stop();setError("当前素材无法在浏览器中预览");}}
       onLoadedMetadata={event=>{
@@ -334,33 +392,49 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
       {!!duration && !total && <p className="review-edit-empty">没有可预览的片段</p>}
     </>, previewHost)}
     <section className="review-inline-cut" aria-label="时间轴剪辑">
-      <header className="review-edit-header review-edit-actions">
-        <h5>剪辑</h5>
-        <span>{clips.length} 段 · {seconds(total)} · {fps} fps</span>
-        <span>播放头 {at(head)}</span>
-        <button type="button" className="app-button review-edit-exit" disabled={Boolean(busy)} onClick={()=>{stop();onClose();}}>退出剪辑</button>
-      </header>
-      {!duration && !error && <p className="review-edit-hint">正在读取原片…</p>}
-      {duration > 0 && !total && <p className="review-edit-hint">时间轴为空，可以插入视频片段。</p>}
-      {total > 0 && <div className="review-edit-ranges">
-        {range("选段开始",selection?.start ?? Math.min(head,total-1),value=>setBoundary("start",value),0,(selection?.end ?? total)-1)}
-        {range("选段结束",selection?.end ?? Math.max(head,1),value=>setBoundary("end",value),(selection?.start ?? 0)+1)}
-      </div>}
-      <div className="review-edit-actions">
-        <button type="button" className="app-button" disabled={controlsLocked||!total} onClick={togglePreview}>{playing ? "暂停剪辑预览" : "播放剪辑预览"}</button>
-        <button type="button" className="app-button" disabled={controlsLocked||!canSplit} onClick={()=>{
-          commit(spliceReviewClips(clips,{start:head,end:head}),head);
-        }}>在播放头分割</button>
-        <button type="button" className="app-button" disabled={controlsLocked||!selection}
-          onClick={()=>selection&&commit(sliceReviewClips(clips,selection),0)}>只保留选段</button>
-        <button type="button" className="app-button is-danger" disabled={controlsLocked||!selection}
-          onClick={()=>selection&&commit(spliceReviewClips(clips,selection),selection.start)}>删除选段</button>
-        <button type="button" className="app-button" disabled={controlsLocked||!selection} aria-expanded={mode==="replace"}
-          onClick={()=>{stop();setMode(mode==="replace"?null:"replace");}}>替换选段</button>
-        <button type="button" className="app-button" disabled={controlsLocked} aria-expanded={mode==="insert"}
-          onClick={()=>{stop();setMode(mode==="insert"?null:"insert");}}>在播放头插入</button>
-        <button type="button" className="app-button" disabled={Boolean(busy)||!history.length} onClick={undo}>撤销</button>
+      <div className="review-edit-actions cut-toolbar">
+        <div className="cut-group cut-transport">
+          <button type="button" className="cut-play" aria-label={playing?"暂停剪辑预览":"播放剪辑预览"} disabled={controlsLocked||!total}
+            title="播放 / 暂停 · 空格" onClick={()=>togglePreview()}>{playing?"Ⅱ 暂停":"▶ 播放"}</button>
+          <button type="button" aria-label="剪辑后退一帧" disabled={controlsLocked||!head} onClick={()=>seekWhilePaused(head-1)}>‹</button>
+          <output className="cut-time" aria-live="off">{at(head)}</output>
+          <button type="button" aria-label="剪辑前进一帧" disabled={controlsLocked||head>=total} onClick={()=>seekWhilePaused(head+1)}>›</button>
+        </div>
+        <div className="cut-group">
+          <button type="button" title="将当前帧作为第一帧 · I" disabled={controlsLocked||!total} onClick={markStart}>设起点</button>
+          <button type="button" title="包含当前帧 · O" disabled={controlsLocked||!total} onClick={markEnd}>设终点</button>
+          <button type="button" aria-label="在播放头分割" title="在当前帧前分割 · S" disabled={controlsLocked||!canSplit} onClick={split}>分割</button>
+        </div>
+        <div className="cut-group cut-history">
+          <button type="button" title="撤销 · Ctrl+Z" aria-label="撤销" disabled={controlsLocked||!history.length} onClick={()=>undo()}>↶</button>
+          <button type="button" title="重做 · Ctrl+Y" aria-label="重做" disabled={controlsLocked||!future.length} onClick={()=>undo(true)}>↷</button>
+        </div>
+        <button type="button" aria-expanded={more} disabled={controlsLocked} onClick={()=>{setMore(!more);setMode(null);}}>{more?"收起":"更多"}</button>
+        {saved
+          ? <a className="app-button is-primary cut-save" href={`?module=runs&run=${saved.run_id}&project=${saved.project_id}`}>打开剪辑版 #{saved.run_id}</a>
+          : <button type="button" className="app-button is-primary cut-save" disabled={!total||unchanged||Boolean(busy)} onClick={()=>void save()}>另存剪辑版</button>}
       </div>
+      <div className="cut-status review-edit-actions">
+        <span className="cut-meta">{clips.length} 段 · {seconds(total)} · {fps} fps</span>
+        <p role="status">{busy || (saved ? "已另存剪辑版" : !duration ? "正在读取原片…" : !total ? "时间轴为空，点「更多」插入视频或撤销。"
+          : selection ? `已选 ${at(selection.start)} 至 ${at(selection.end)} · ${seconds(reviewClipLength(selection))}`
+          : clips.length>1?"点片段选中，拖动可跨段选择。":"拖动缩略图选段，或在播放时设置起点和终点。")}</p>
+        {selection && <div className="cut-group cut-choices">
+          <button type="button" className="cut-watch" disabled={controlsLocked||playing} onClick={()=>togglePreview(true)}>试看选段</button>
+          <button type="button" disabled={controlsLocked||reviewClipLength(selection)===total}
+            onClick={()=>commit(sliceReviewClips(clips,selection),0)}>只保留选段</button>
+          <button type="button" className="is-danger" disabled={controlsLocked} onClick={remove}>删除选段</button>
+          <button type="button" disabled={controlsLocked} aria-label="取消选段" title="取消选段 · Esc" onClick={()=>selectRange(null,head)}>×</button>
+        </div>}
+      </div>
+      {more && <div className="review-edit-actions cut-more">
+        <button type="button" disabled={controlsLocked} aria-expanded={mode==="insert"}
+          onClick={()=>{stop();setMode(mode==="insert"?null:"insert");}}>在播放头插入</button>
+        <button type="button" disabled={controlsLocked||!selection} aria-expanded={mode==="replace"}
+          onClick={()=>{stop();setMode(mode==="replace"?null:"replace");}}>替换选段</button>
+        <span>空格 播放 · I 起点 · O 终点 · S 分割 · 选区两端用方向键微调 · Esc 取消</span>
+      </div>}
+      {error && <p role="alert">{error}</p>}
       {mode && <div className="review-edit-material review-edit-actions">
         <label className="review-edit-label">{mode==="replace" ? "替换素材" : "插入素材"}
           <select value={assetKey} disabled={Boolean(busy)} onChange={event=>setAssetKey(event.target.value)}>
@@ -376,15 +450,6 @@ export function ReviewVideoEditor({ runId, base, sources, fps, initialFrame, pre
         </button>
         <input ref={upload} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" hidden onChange={event=>void addFile(event)} />
       </div>}
-      <footer className="review-edit-actions review-edit-footer">
-        <p role="status">{busy || (saved ? "已另存剪辑版" : selection
-          ? `已选 ${at(selection.start)} 至 ${at(selection.end)} · ${seconds(reviewClipLength(selection))}`
-          : "")}</p>
-        {error && <p role="alert">{error}</p>}
-        {saved
-          ? <a className="app-button is-primary" href={`?module=runs&run=${saved.run_id}&project=${saved.project_id}`}>打开剪辑版 #{saved.run_id}</a>
-          : <button type="button" className="app-button is-primary" disabled={!total||unchanged||Boolean(busy)} onClick={()=>void save()}>另存剪辑版</button>}
-      </footer>
     </section>
   </>;
 }
