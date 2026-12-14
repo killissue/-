@@ -2,24 +2,12 @@
   container-type: inline-size;
   min-inline-size: 0;
   margin-block-end: 20px;
-  padding: clamp(10px, 2vw, 20px);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-}
-.text-editor-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 5px 16px;
-  padding-block-end: 12px;
 }
 .text-editor h3 { font-size: 1.25rem; font-weight: 650; }
 .text-editor h4 { font-size: .94rem; font-weight: 650; }
 .text-editor-muted { color: var(--dim); font-size: .82rem; }
-.text-editor-toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:9px; margin-block-end:12px; }
-.text-editor-assist { display:grid; gap:6px; margin-block-end:12px; }
+.text-editor-assist { display:grid; }
 .text-editor-assist > [role="status"]:empty { margin:0; }
 .text-editor-assist-result { display:grid; gap:9px; min-inline-size:0; padding:12px; border:1px solid var(--border); border-radius:7px; background:var(--surface2); }
 .text-editor-assist-result ul { display:grid; gap:7px; padding-inline-start:1.4rem; list-style:disc; overflow-wrap:anywhere; }
@@ -36,8 +24,7 @@
 .text-editor-views label { display:block; position:relative; cursor:pointer; }
 .text-editor-views label > span { display:block; padding:7px 14px; border-radius:5px; white-space:nowrap; }
 .text-editor-views input:checked + span {
-  color:var(--text); background:var(--surface); box-shadow:var(--card-shadow);
-  text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px;
+  box-shadow:var(--card-shadow);
 }
 .text-editor-views input:focus-visible + span { outline:2px solid var(--accent); outline-offset:-2px; }
 .text-editor-spread { display:grid; grid-template-columns:minmax(0,11rem) minmax(0,1fr); align-items:start; gap:clamp(10px,2.2cqi,23px); }
@@ -93,7 +80,6 @@
 .text-editor-edit-part:is(:hover,:focus-visible) { color:var(--text); background:var(--surface2); }
 .text-editor-part-edit { grid-column:1/-1; display:grid; gap:8px; }
 .text-editor-part-edit .text-editor-body { min-block-size:4.5rem; }
-.text-editor-save { display:grid; gap:8px; border-block-start:1px solid var(--border); padding-block-start:10px; }
 .text-editor-form { display: grid; gap: 9px; min-inline-size: 0; }
 .text-editor label { display: grid; gap: 5px; min-inline-size: 0; font-size: .83rem; }
 .text-editor :is(textarea,input,select) {
