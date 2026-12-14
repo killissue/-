@@ -95,15 +95,11 @@
 .mailbox-search input { flex:1 1 230px; }
 .review-mailbox-item:has(.mailbox-detail) { background:var(--button-selected-fill); }
 .mailbox-detail {
-  display:grid; gap:12px; width:100%; min-width:0; padding:18px; background:var(--surface); border:1px solid var(--border);
-  border-radius:12px; box-shadow:var(--card-shadow); overflow-wrap:anywhere; font-size:14px; white-space:pre-wrap;
+  display:grid; gap:8px; width:100%; min-width:0; padding-top:10px; border-top:1px solid var(--border);
+  overflow-wrap:anywhere; font-size:14px; white-space:pre-wrap;
 }
-.mailbox-detail h3 { font-size:18px; font-weight:650; }
-.mailbox-detail blockquote { padding:12px; border-left:3px solid var(--accent); background:var(--surface2); }
-@container mail (width >= 940px) {
-  .mailbox-columns[data-selected] { position:relative; padding-right:35%; min-height:72dvh; }
-  .mailbox-columns[data-selected] > div { max-height:72dvh; overflow:auto; }
-  .mailbox-detail { position:absolute; inset:0 0 auto auto; width:33%; }
+.review-mailbox-item:not(:has(.mailbox-detail)) .review-mailbox-body {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 @container mail (width < 620px) {
   .mailbox-search select { flex:1; }

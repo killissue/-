@@ -1,3 +1,4 @@
+import { sceneWithFeedback } from "./lib/task-pack";
 import { directionFor, directionSchema } from "./lib/visual-intent";
 import { masterReview } from "../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
@@ -179,7 +180,7 @@ export const runFocusActions = {
         source, target, discussion, skill, missing, more,
         ...(render&&{render_relations:render}),
         ...(performanceHandoff && { performance_handoff: performanceHandoff }),
-        ...(args.scene_id && selected && {scene_plan:{formats: Array.isArray(pack?.formats) ? pack.formats.filter((v):v is string=>typeof v==="string") : [],plan:selected.plan}}) };
+        ...(args.scene_id && selected && {scene_plan:{formats: Array.isArray(pack?.formats) ? pack.formats.filter((v):v is string=>typeof v==="string") : [],plan:sceneWithFeedback(pack, selected.plan)}}) };
     },
   }),
 } satisfies ActionsModule;

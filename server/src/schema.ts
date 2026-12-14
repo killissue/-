@@ -283,6 +283,7 @@ export const reviews = sqliteTable("reviews", {
     .references(() => projects.id),
   // 可选关联：本项目一张已完成的执行单（runs）
   runId: integer("run_id").references(() => runs.id),
+  nextSceneId: integer("next_scene_id").references(() => scenes.id, { onDelete: "set null" }),
   sceneLabel: text("scene_label").notNull(),
   moment: text("moment").notNull().default(""),
   scoreVisual: real("score_visual").notNull(),

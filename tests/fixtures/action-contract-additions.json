@@ -12,6 +12,9 @@
     "reviewRenderRelationAttempt"
   ],
   "changed": [
+    "createReview",
+    "listReviews",
+    "getRunStepCapabilities",
     "createAnnotation",
     "createRun",
     "getRunExecutionPlan",

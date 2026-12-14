@@ -258,6 +258,7 @@ export const dataActions = {
           project_id: r.projectId,
           run_id: r.runId ?? null,
           scene_label: r.sceneLabel,
+          next_scene_id: r.nextSceneId,
           moment: r.moment,
           moment_resolved: parseMomentSnapshot(r.momentResolved),
           criterion: r.criterion,
@@ -818,6 +819,7 @@ export const dataActions = {
                 ? rawRunId
                 : null,
             sceneLabel: str(r, "scene_label"),
+            nextSceneId: typeof r.next_scene_id === "number" && importedSceneIds.has(r.next_scene_id) ? r.next_scene_id : null,
             moment: str(r, "moment"),
             momentResolved:
               r["moment_resolved"] && typeof r["moment_resolved"] === "object"

@@ -45,7 +45,7 @@ export function ScorePicker({
 export function ReviewsModule({
   prefill,
 }: {
-  prefill: { project_id: number; scene_label: string; nonce: number } | null;
+  prefill: { project_id: number; scene_label: string; moment?: string; nonce: number } | null;
 }) {
   const invalidate = useInvalidate();
   const projects = useQuery({
@@ -64,6 +64,14 @@ export function ReviewsModule({
   const [showForm, setShowForm] = useState(false);
   const [projectId, setProjectId] = useState<number>(0);
   const [sceneLabel, setSceneLabel] = useState("");
+  const [rated, setRated] = useState(false);
+  const [applyNext, setApplyNext] = useState(true);
+  const scenes = useQuery({
+    queryKey: ["scenes", projectId],
+    queryFn: () => api.listScenes({ project_id: projectId }),
+    enabled: showForm && projectId > 0,
+  });
+  const matches = (scenes.data?.scenes ?? []).filter(s => s.title === sceneLabel.trim() || s.slug === sceneLabel.trim());
   const [moment, setMoment] = useState("");
   const [criterion, setCriterion] = useState("");
   const [resolveState, setResolveState] = useState<{
@@ -93,6 +101,7 @@ export function ReviewsModule({
     setProjectId(prefill.project_id);
     setFilter(prefill.project_id);
     setSceneLabel(prefill.scene_label);
+    setMoment(prefill.moment ?? "");
     setShowForm(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.nonce]);
@@ -111,7 +120,7 @@ export function ReviewsModule({
   const addrBook = useQuery({
     queryKey: ["addresses", projectId],
     queryFn: () => api.listProjectAddresses({ project_id: projectId }),
-    enabled: projectId > 0,
+    enabled: showForm && projectId > 0,
   });
   const addrOptions: string[] = addrBook.data?.addresses ?? [];
   const momentOptions: string[] = addrBook.data?.moments ?? [];
@@ -121,7 +130,7 @@ export function ReviewsModule({
   const doneRuns = useQuery({
     queryKey: ["runs", projectId, "done"],
     queryFn: () => api.listRuns({ project_id: projectId, status: "done", purpose: "production" }),
-    enabled: projectId > 0,
+    enabled: showForm && projectId > 0,
   });
   const doneRunList: Run[] = doneRuns.data?.runs ?? [];
 
@@ -133,16 +142,19 @@ export function ReviewsModule({
         scene_label: sceneLabel.trim(),
         moment: moment.trim(),
         criterion: criterion.trim(),
-        score_visual: sv,
-        score_expression: se,
-        score_engineering: sg,
+        apply_next: applyNext && matches.length === 1,
+        ...(rated ? { score_visual: sv, score_expression: se, score_engineering: sg } : {}),
         problem: problem.trim(),
         change_needed: change.trim(),
         keep: keep.trim(),
         shots: shots.filter((s) => s.label.trim() || s.ref.trim()),
       }),
     onSuccess: () => {
+      setFilter(projectId);
       setShowForm(false);
+      setSv(3); setSe(3); setSg(3);
+      setRated(false);
+      setApplyNext(true);
       setSceneLabel("");
       setMoment("");
       setCriterion("");
@@ -165,9 +177,9 @@ export function ReviewsModule({
   const canSubmit =
     projectId > 0 &&
     sceneLabel.trim() &&
-    problem.trim() &&
     change.trim() &&
-    keep.trim() &&
+    (!rated || (problem.trim() && keep.trim())) &&
+    !scenes.isLoading &&
     shots.every(
       (s) =>
         (s.label.trim() !== "" && s.ref.trim() !== "") ||
@@ -183,7 +195,7 @@ export function ReviewsModule({
           </PrimaryButton>
         }
       >
-        评价与复盘
+        {showForm ? "记录修改要求" : "评价记录"}
       </SectionTitle>
 
       {showForm ? (
@@ -197,6 +209,9 @@ export function ReviewsModule({
                 aria-label="评价所属项目"
                 value={projectId}
                 onChange={(e) => {
+                  setResolveState(null);
+                  setSceneLabel("");
+                  setMoment("");
                   setProjectId(Number(e.target.value));
                   setRunId("");
                 }}
@@ -208,29 +223,15 @@ export function ReviewsModule({
                 ))}
               </Select>
             </Field>
-            <Field label="关联已完成的执行单（可选）">
-              <Select
-                aria-label="关联已完成的执行单"
-                value={runId}
-                onChange={(e) =>
-                  setRunId(e.target.value === "" ? "" : Number(e.target.value))
-                }
-              >
-                <option value="">不关联</option>
-                {doneRunList.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="场景（必填）">
+            <Field label="场景（必填）" hint={matches[0]?.title}>
               <TextInput
                 aria-label="评价场景"
-                placeholder="如 scene-2"
+                placeholder="选择场景或输入标题" list="review-scenes"
                 value={sceneLabel}
                 onChange={(e) => setSceneLabel(e.target.value)}
               />
+              <datalist id="review-scenes">{scenes.data?.scenes.map(scene =>
+                <option key={scene.id} value={scene.slug}>{scene.title}</option>)}</datalist>
             </Field>
             <Field label="时刻地址" hint="可从该项目的地址/标记选取，也可手填">
               <TextInput
@@ -239,7 +240,8 @@ export function ReviewsModule({
                 value={moment}
                 onChange={(e) => setMoment(e.target.value)}
               />
-              <div className="mt-2">
+              <details className="mt-2">
+                <summary className="cursor-pointer">选择或验证时刻</summary>
                 <Select
                   aria-label="从地址与标记中选取时刻"
                   value=""
@@ -263,8 +265,6 @@ export function ReviewsModule({
                     </optgroup>
                   ) : null}
                 </Select>
-              </div>
-              <div className="mt-2">
                 <GhostButton
                   ariaLabel="解析时刻地址"
                   disabled={projectId <= 0 || !moment.trim() || resolve.isPending}
@@ -272,7 +272,7 @@ export function ReviewsModule({
                 >
                   {resolve.isPending ? "解析中…" : "解析"}
                 </GhostButton>
-              </div>
+              </details>
               {resolveState && resolveState.expr === moment.trim() ? (
                 <p
                   className="mt-2 font-mono2 text-xs leading-relaxed"
@@ -285,95 +285,123 @@ export function ReviewsModule({
                 </p>
               ) : null}
             </Field>
-            <Field
-              label="评价标准（可选）"
-              hint="场景在某个对比中时，保存时自动取该对比的标准"
-            >
-              <TextInput
-                aria-label="评价标准"
-                placeholder="如 第一次尝试最好的版本"
-                value={criterion}
-                onChange={(e) => setCriterion(e.target.value)}
-              />
-            </Field>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-6">
-            <ScorePicker label="视觉" value={sv} onChange={setSv} />
-            <ScorePicker label="表达" value={se} onChange={setSe} />
-            <ScorePicker label="工程" value={sg} onChange={setSg} />
           </div>
           <div className="mt-4 grid gap-3">
-            <Field label="问题在哪（必填）">
-              <TextArea aria-label="评价问题" rows={2} value={problem} onChange={(e) => setProblem(e.target.value)} />
-            </Field>
             <Field label="需要修改（必填）">
-              <TextArea aria-label="评价需要修改" rows={2} value={change} onChange={(e) => setChange(e.target.value)} />
+              <TextArea aria-label="评价需要修改" rows={2} placeholder="例如，降低光核亮度 17%，保持暗蓝背景" value={change} onChange={(e) => setChange(e.target.value)} />
             </Field>
-            <Field label="必须保留（必填）">
-              <TextArea aria-label="评价必须保留" rows={2} value={keep} onChange={(e) => setKeep(e.target.value)} />
-            </Field>
-          </div>
-          <div className="mt-4">
-            <p className="text-sm font-semibold">
-              锚定图（可选）
-              <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
-                引用式锚定：填截图的标签与工作区相对路径 / 文件名，不上传图片本身
-              </span>
-            </p>
-            {shots.length > 0 ? (
-              <div className="mt-2 space-y-2">
-                {shots.map((s, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2">
-                    <div className="min-w-36 flex-1">
-                      <TextInput
-                        aria-label={`锚定图 ${i + 1} 标签`}
-                        placeholder="标签，如 三机位审核图"
-                        value={s.label}
-                        onChange={(e) =>
-                          setShots((prev) =>
-                            prev.map((p, j) =>
-                              j === i ? { ...p, label: e.target.value } : p,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="min-w-52 flex-[2]">
-                      <TextInput
-                        aria-label={`锚定图 ${i + 1} 引用路径`}
-                        placeholder="引用路径，如 viz3d-run/e2e/review.png"
-                        value={s.ref}
-                        onChange={(e) =>
-                          setShots((prev) =>
-                            prev.map((p, j) =>
-                              j === i ? { ...p, ref: e.target.value } : p,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <GhostButton
-                      danger
-                      ariaLabel={`删除锚定图 ${i + 1}`}
-                      onClick={() =>
-                        setShots((prev) => prev.filter((_, j) => j !== i))
-                      }
-                    >
-                      删除
-                    </GhostButton>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            <div className="mt-2">
-              <GhostButton
-                ariaLabel="添加锚定图"
-                onClick={() => setShots((prev) => [...prev, { label: "", ref: "" }])}
-              >
-                ＋ 添加锚定图
-              </GhostButton>
+            <label><input type="checkbox" checked={applyNext && matches.length === 1}
+              disabled={matches.length !== 1} onChange={e => setApplyNext(e.target.checked)} /> 带入下一张画面制作单
+              <small> · {matches.length !== 1 ? "选择唯一场景后可用，当前仅存档" : applyNext ? "仅一次，结单前需回应批注" : "仅存档"}</small>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={rated ? "问题在哪（必填）" : "问题在哪（可选）"}>
+                <TextArea aria-label="评价问题" rows={2} value={problem} onChange={(e) => setProblem(e.target.value)} />
+              </Field>
+              <Field label={rated ? "必须保留（必填）" : "必须保留（可选）"}>
+                <TextArea aria-label="评价必须保留" rows={2} value={keep} onChange={(e) => setKeep(e.target.value)} />
+              </Field>
             </div>
+            <label><input type="checkbox" checked={rated} onChange={e => setRated(e.target.checked)} /> 添加三项评分</label>
+            {rated && <div className="flex flex-wrap gap-6">
+              <ScorePicker label="视觉" value={sv} onChange={setSv} />
+              <ScorePicker label="表达" value={se} onChange={setSe} />
+              <ScorePicker label="工程" value={sg} onChange={setSg} />
+            </div>}
           </div>
+          <details className="mt-4">
+            <summary className="cursor-pointer">关联执行单、评价标准和锚定图{shots.length ? " · " + shots.length + " 张" : ""}</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field label="关联已完成的执行单（可选）">
+                <Select
+                  aria-label="关联已完成的执行单"
+                  value={runId}
+                  onChange={(e) =>
+                    setRunId(e.target.value === "" ? "" : Number(e.target.value))
+                  }
+                >
+                  <option value="">不关联</option>
+                  {doneRunList.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.title}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label="评价标准（可选）"
+                hint="场景在某个对比中时，保存时自动取该对比的标准"
+              >
+                <TextInput
+                  aria-label="评价标准"
+                  placeholder="如 第一次尝试最好的版本"
+                  value={criterion}
+                  onChange={(e) => setCriterion(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="mt-4">
+              <p className="text-sm font-semibold">
+                锚定图（可选）
+                <span className="ml-2 text-xs font-normal" style={{ color: "var(--dim)" }}>
+                  引用式锚定：填截图的标签与工作区相对路径 / 文件名，不上传图片本身
+                </span>
+              </p>
+              {shots.length > 0 ? (
+                <div className="mt-2 space-y-2">
+                  {shots.map((s, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2">
+                      <div className="min-w-36 flex-1">
+                        <TextInput
+                          aria-label={`锚定图 ${i + 1} 标签`}
+                          placeholder="标签，如 三机位审核图"
+                          value={s.label}
+                          onChange={(e) =>
+                            setShots((prev) =>
+                              prev.map((p, j) =>
+                                j === i ? { ...p, label: e.target.value } : p,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="min-w-52 flex-[2]">
+                        <TextInput
+                          aria-label={`锚定图 ${i + 1} 引用路径`}
+                          placeholder="引用路径，如 viz3d-run/e2e/review.png"
+                          value={s.ref}
+                          onChange={(e) =>
+                            setShots((prev) =>
+                              prev.map((p, j) =>
+                                j === i ? { ...p, ref: e.target.value } : p,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <GhostButton
+                        danger
+                        ariaLabel={`删除锚定图 ${i + 1}`}
+                        onClick={() =>
+                          setShots((prev) => prev.filter((_, j) => j !== i))
+                        }
+                      >
+                        删除
+                      </GhostButton>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <div className="mt-2">
+                <GhostButton
+                  ariaLabel="添加锚定图"
+                  onClick={() => setShots((prev) => [...prev, { label: "", ref: "" }])}
+                >
+                  ＋ 添加锚定图
+                </GhostButton>
+              </div>
+            </div>
+          </details>
           {err ? (
             <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{err}</p>
           ) : null}
@@ -434,11 +462,12 @@ export function ReviewsModule({
                 ) : null}
                 <span style={{ color: "var(--dim)" }}>{fmtDate(r.created_at)}</span>
               </div>
-              <div className="mt-2 flex flex-wrap gap-4 text-sm">
+              {r.next_scene_id && <Badge tone="ok">待带入下一单</Badge>}
+              {r.score_visual > 0 && <div className="mt-2 flex flex-wrap gap-4 text-sm">
                 <ScoreDots label="视觉" value={r.score_visual} />
                 <ScoreDots label="表达" value={r.score_expression} />
                 <ScoreDots label="工程" value={r.score_engineering} />
-              </div>
+              </div>}
               {r.moment_resolved ? (
                 <p
                   className="mt-2 font-mono2 text-xs leading-relaxed"
@@ -450,7 +479,7 @@ export function ReviewsModule({
               <dl className="mt-3 space-y-1.5 text-sm">
                 <div className="flex gap-2">
                   <dt className="shrink-0 font-semibold" style={{ color: "var(--danger)" }}>问题</dt>
-                  <dd className="whitespace-pre-wrap">{r.problem}</dd>
+                  <dd className="whitespace-pre-wrap">{r.problem || "未填写"}</dd>
                 </div>
                 <div className="flex gap-2">
                   <dt className="shrink-0 font-semibold" style={{ color: "var(--accent)" }}>修改</dt>
@@ -458,7 +487,7 @@ export function ReviewsModule({
                 </div>
                 <div className="flex gap-2">
                   <dt className="shrink-0 font-semibold" style={{ color: "var(--ok)" }}>保留</dt>
-                  <dd className="whitespace-pre-wrap">{r.keep}</dd>
+                  <dd className="whitespace-pre-wrap">{r.keep || "未填写"}</dd>
                 </div>
               </dl>
               {r.shots.length > 0 ? (

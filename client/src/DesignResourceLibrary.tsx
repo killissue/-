@@ -119,7 +119,8 @@ export default function DesignResourceLibrary() {
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [layout,setLayout] = useState<"tiles"|"large"|"list">("tiles");
+  const [layout,setLayout] = useState<"tiles"|"list">("tiles");
+  const [tileSize, setTileSize] = useState(20);
   const [adding, setAdding] = useState(false);
   const [sortBy, setSortBy] = useState<"default" | "usage">("default");
   const catalog = useDesignResourceCatalog(!mine);
@@ -192,9 +193,11 @@ export default function DesignResourceLibrary() {
     {sortBy === "usage" && usage.isError ? <p role="alert" className="motion-resource-meta">{usage.error.message}</p> : null}
     <div className="motion-resource-toolbar motion-resource-result-tools">
       <div className="desk-switch" role="group" aria-label="资源排列">
-        {([["tiles","网格"],["large","大图"],["list","列表"]] as const).map(([value,label]) =>
+        {([["tiles","网格"],["list","列表"]] as const).map(([value,label]) =>
           <button key={value} type="button" aria-pressed={layout === value} onClick={() => setLayout(value)}>{label}</button>)}
       </div>
+      {layout === "tiles" && <label className="motion-resource-meta">大小 <input aria-label="网格大小" type="range" min={14} max={28}
+        value={tileSize} onChange={event => setTileSize(Number(event.target.value))} /></label>}
       <button type="button" className="app-button" aria-pressed={onlyFavorites}
         onClick={() => { setOnlyFavorites(value => !value); setPage(0); }}>已收藏资料</button>
       {catalog.isPending || (onlyFavorites && favorites.isPending) ? <p role="status">正在读取列表…</p> : catalog.isError ? (
@@ -207,7 +210,8 @@ export default function DesignResourceLibrary() {
         <button type="button" className="app-button" disabled={shownPage + 1 >= pages} onClick={() => setPage(shownPage + 1)}>下一页</button>
       </nav> : null}
     </div>
-    <ul className="motion-resource-results" data-layout={layout}>
+    <ul className="motion-resource-results" data-layout={layout}
+      style={layout === "tiles" ? { gridTemplateColumns: `repeat(auto-fill,minmax(min(100%,${tileSize}rem),1fr))` } : undefined}>
       {catalog.data && results.slice(shownPage * pageSize, (shownPage + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
     </ul>
     </>}

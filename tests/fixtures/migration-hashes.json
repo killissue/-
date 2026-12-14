@@ -39,6 +39,7 @@
     "0036_project_palettes.sql": "77592c81a3df1157f59d2b1a7f07de3a0fca910ed77a60b72195a2d61043d437",
     "0037_scene_resource_plans.sql": "df7f3a5e414d562f5ed71673856423c2c6a97911d3ff52fcadc0b5aeb5b83e57",
     "0038_normalize_review_edit_titles.sql": "a442d3947973aec418f5f0a15eda278518d5d30872a61c3af98ab8db094968ed",
-    "0039_lessons_style_stage.sql": "80576433e7952b00f14b5a8ebd7358c54b7a644d7d73894d8ec1fc024f9c2697"
+    "0039_lessons_style_stage.sql": "80576433e7952b00f14b5a8ebd7358c54b7a644d7d73894d8ec1fc024f9c2697",
+    "0040_review_feedback.sql": "fb12f1505afaf4c008387c4e1da47ef41b6d2b3f2feb50576f9da28d2314d296"
   }
 }

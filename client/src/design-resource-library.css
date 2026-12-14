@@ -265,7 +265,6 @@
 }
 .motion-resource-filter .motion-resource-field { min-width:0; font-size:13px; }
 .motion-resource-filter :is(input,select) { min-block-size:40px; font-size:14px; }
-.motion-resource-results[data-layout=large] { grid-template-columns:repeat(auto-fill,minmax(min(100%,28rem),1fr)); }
 .motion-resource-results[data-layout=list] { grid-template-columns:minmax(0,1fr); }
 .motion-resource-results .resource-thumb { width:100%; aspect-ratio:16/9; object-fit:contain; border-radius:6px; background:var(--surface2); margin-bottom:10px; }
 .motion-resource-results[data-layout=list] .resource-thumb,.motion-resource-card[open] .resource-thumb { display:none; }

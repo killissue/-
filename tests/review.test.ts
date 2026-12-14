@@ -197,6 +197,9 @@ test("named events win over offsets and frame addresses round-trip", () => {
     }),
   );
   expect(addressFrame("scene.event+4", timeline)).toBe(99);
+  expect(addressFrame("f12", timeline)).toBe(12);
+  expect(addressFrame("0.4s", timeline)).toBe(12);
+  expect(addressFrame("f300", timeline)).toBeNull();
   for (const frame of [0, 10, 30, 99, 239])
     expect(addressFrame(frameAddress(frame, timeline), timeline)).toBe(frame);
 });

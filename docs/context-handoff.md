@@ -25,6 +25,10 @@ node scripts/director.mjs inbox --projects
 
 两种 `context` 输出均不推进批注游标。默认摘要中的 `truncated` 或 `omitted_annotations` 表示有额外内容。对草图输出任务，用 `sketch_requests` 找小目标 key，再用 `getSketchRenderRequest` 取提交时的版本。详见 [连续设计空间](连续设计空间.md)。
 
+审片时从「审片布局」打开「评价与复盘」，会预填当前场景和全片帧号。选中唯一场景后，勾选「带入下一张画面制作单」并填写「需要修改」即可。可补充问题、保留项和复核标准。评分是可选的，未评分的评价不参与方案比较。仅存档时取消勾选。通过接口提交时显式传 `apply_next: true` 才会带入。
+
+预览、旧单和配音单不会领取待办。下一张画面单在创建时冻结 `review_feedback`，逐条生成待回应批注。若分镜调整使原时刻不再属于该场景，批注回到场景起点。用 `context --scene` 看本场的原始要求，用 `context --full` 看全部。后续修订以批注最新版本为准，按原批注流程回应。领取后即使该单取消也不会自动重复带入。
+
 开做小目标前，可用 `getRunStepCapabilities` 按执行单、目标 key 和可选的冻结场景查看触发词命中及人工选用。选用可随任务调整。实际运行工具或采用 Skill 后，再通过 `recordRunStepCapability` 提交采用说明或产物路径，也可以继续用 `updateRunStep` 的 `usage` 一并回报。能力登记分别统计已结束的工具调用和记录了实际使用的小目标数。
 
 在设计画布点「预览动画」可播放 PixiJS 预览。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用 PixiJS 绘制冻结关键帧，用 Remotion 逐帧导出，并用 FFmpeg 和 FFprobe 校验成片。依赖分属 `Core`、`Media` 和 `Experiments`。
@@ -45,7 +49,9 @@ node scripts/director.mjs inbox --projects
 
 ## 在任务导图记录实际使用的 Skill 与能力
 
-实际使用后，给 `updateRunStep` 增加 `usage`，例如 `[{"slug":"my-skill","kind":"skill"},{"slug":"my-renderer","kind":"capability"}]`。`slug` 来自能力登记；Skill 需要已标为 Skill／Skill 包或有 Skill 接口。命中关键词、预填工具和待开始状态都不算使用。系统保存当时的登记名称、版本与上报时间。`execute-goal.mjs` 的执行规格也接受同名字段，在成功并通过既有产物检查后随结果写入。没有上报的外部调用不会自动被识别。
+实际使用后，给 `updateRunStep` 增加 `usage`，例如 `[{"slug":"my-skill","kind":"skill"},{"slug":"my-renderer","kind":"capability"}]`。`slug` 来自能力登记；Skill 需要已标为 Skill／Skill 包或有 Skill 接口。命中关键词、预填工具和待开始状态都不算使用。系统保存当时的登记名称、版本与上报时间。`execute-goal.mjs` 的执行规格也接受同名字段，在成功并通过既有产物检查后随结果写入。若省略 `usage`，直接调用已接通的同名工具或已登记的 FFmpeg、67js、Piper，并通过 `evidence_file` 新产物检查后，会自动记录实际使用和产物文件名。传 `usage: []` 可关闭本次推断。脚本内间接调用、手工创意方法和 Skill 仍需主动登记。
+
+能力建议先看收藏、已选和触发词命中数。同等命中的候选再参考最近 512 条诊断事件中可配对的实时执行结果，排除已知版本冲突。至少 3 次完整执行后才用平滑成功率辅助排序。这里的成功只说明调用通过了执行检查，画面质量仍需对照作品验收。
 
 ## 返工底稿与新产物
 

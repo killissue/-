@@ -799,6 +799,13 @@ try {
       const add = library.getByRole("button", { name: "新增本地资料", exact: true });
       await add.waitFor();
       await library.locator(".motion-resource-result").first().waitFor();
+      assert.equal(await page.locator('[aria-label="能力登记记录"],[aria-label="Skill 记录"]').count(), 0);
+      const size = library.getByRole("slider", { name: "网格大小" });
+      await size.press("End");
+      assert.equal(await size.inputValue(), "28");
+      await library.getByRole("button", { name: "列表", exact: true }).click();
+      await library.getByRole("button", { name: "网格", exact: true }).click();
+      assert.equal(await size.inputValue(), "28");
       assert.ok(await library.locator(".motion-resource-result").evaluateAll(rows =>
         rows.every(row => row.querySelector(".resource-purpose[data-purpose] .resource-purpose-label")?.textContent?.trim())));
       const [directoryBox, addBox] = await Promise.all([directory.boundingBox(), add.boundingBox()]);

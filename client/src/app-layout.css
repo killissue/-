@@ -1061,7 +1061,6 @@ body {
 }
 .project-desk-heading > :first-child { flex:1 1 300px; min-width:0; }
 .project-desk-heading h2 { font-size:21px; font-weight:650; }
-.project-desk-heading p { color:var(--dim); font-size:13px; margin-top:4px; }
 .project-jumps { display:flex; gap:6px; overflow:auto; margin:8px 0 16px; border-bottom:1px solid var(--border); }
 .project-jumps button { flex:none; font-size:14px; padding:8px 12px; color:var(--dim); cursor:pointer; }
 .project-jumps button:is(:hover,:focus-visible) { background:var(--surface2); color:var(--text); }

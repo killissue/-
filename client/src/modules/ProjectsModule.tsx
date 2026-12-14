@@ -67,7 +67,7 @@ export function ProjectDetail({
   return (
     <div ref={detailRoot} className="project-desk">
       <div className="project-desk-heading">
-        <div><h2>{project.name}</h2><p>{project.goal}</p></div>
+        <h2>{project.name}</h2>
         <div className="flex flex-wrap items-center gap-2">
         <GhostButton onClick={onBack}>← 全部项目</GhostButton>
         <PrimaryButton onClick={() => onOpenPlan(projectId)}>
@@ -95,7 +95,7 @@ export function ProjectDetail({
       ) : null}
       <div data-project-section="文案与版本" tabIndex={-1}>
       <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
-        <ProjectTextEditor title={project.name} key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
+        <ProjectTextEditor title="文案与版本" key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
       </Suspense>
       </div>
 

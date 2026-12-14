@@ -257,7 +257,7 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
     {step.tool ? <p className="goal-tool">工具 · {step.tool}</p> : null}
     {step.note || (attention && latest?.note) ? <p className="goal-result">{step.note || latest?.note}</p> : null}
     {attention && latest?.evidence ? <p className="goal-evidence"><strong>最近一条证据：</strong>{latest.evidence}</p> : null}
-    {step.usage?.length ? <details className="goal-use-details" key={step.key}><summary>已记录使用 · {step.usage.length} 项</summary>
+    {step.usage?.length ? <details className="goal-use-details" key={`usage:${step.key}`}><summary>已记录使用 · {step.usage.length} 项</summary>
       <ul>{step.usage.map((item, index) => <li key={`${item.kind}:${item.slug}:${item.version}:${item.at}:${index}`}>
         {useLabel(item.kind)} · {item.name} <small>{item.slug}{item.version ? ` · ${item.version}` : ""} · {clock(item.at)}</small>
         {item.evidence ? <p className="goal-evidence">{item.evidence}</p> : null}
@@ -265,7 +265,7 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
     </details> : null}
       {!terminal && leaf ? <StepCapabilities key={`${runId}:${step.key}`} runId={runId} step={step} /> : null}
       {stepPools(step).map(record => <PoolDetails key={record.activation.pool} id={poolDetailId(runId, step.key, record.activation.pool)} record={record} />)}
-      {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates" key={step.key}>
+      {step.updates.length || step.omitted_updates || step.decisions?.length || (!terminal && leaf) ? <details className="goal-updates" key={`updates:${step.key}`}>
         <summary>操作明细{step.updates.length || step.omitted_updates ? ` · ${step.updates.length + step.omitted_updates} 次更新` : ""}{step.decisions?.length ? ` · ${step.decisions.length} 项决定` : ""}</summary>
         {step.omitted_updates > 0 ? <p className="goal-evidence">保留最近 {step.updates.length} 次；另有 {step.omitted_updates} 次较早更新已滚动省略。</p> : null}
         {step.updates.length ? <ol>{step.updates.map((update, i) => <li key={`${update.at}-${i}`}>
@@ -414,7 +414,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
 
   return <div className="dashboard dashboard-focus">
     <header className="page-heading dashboard-heading">
-      <div><span className="page-eyebrow">DIRECTOR DESK</span><h1>创作总览</h1></div>
+      <div><h1>创作总览</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
@@ -428,7 +428,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
     </div>
     {queue && <AnnotationQueue runs={allRuns} kind={queue} />}
     <section className="execution-panel" aria-labelledby="execution-title">
-      <div className="execution-heading"><div><span className="page-eyebrow">AI WORKFLOW</span><h2 id="execution-title">AI 工作流程</h2></div>
+      <div className="execution-heading"><div><h2 id="execution-title">AI 工作流程</h2></div>
         {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{selected && !recentRuns.some(run => run.id === selected.id) ? <option hidden value={selected.id}>{selected.title}（历史）</option> : null}{recentRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
       </div>
       {selected ? <>

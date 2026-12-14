@@ -54,7 +54,9 @@ export function buildRunContext(run, annotations, base) {
     workflow: run.workflow,
     handoff: { next: run.workflow?.label, owner: run.workflow?.actor,
       decisions, revision_plan: !terminal && revisions.length ? { action: "getRunRevisionPlan", args: { run_id: run.id, annotation_ids: revisions.slice(0, 100) } } : null },
-    frozen_plan: pack ? { generated_at: pack.generated_at, drift: run.drift,
+    frozen_plan: pack ? {
+      ...(pack.review_feedback?.length ? { review_feedback: pack.review_feedback } : {}),
+      generated_at: pack.generated_at, drift: run.drift,
       note: "执行单创建时冻结任务包的摘要；省略图层、时刻、声音 cue 等细节，全文见 read_more.execution。",
       drift_scope: "比较目标、脚本及版本、fps/formats、设计、完整场景规划、配方引用哈希、能力与 checks、命中经验；排除生成时间和执行收据。same 不表示未带哈希的外部文件内容或当前工具、进程现场也一致。",
       goal: pack.project?.goal, script: pack.project?.script,

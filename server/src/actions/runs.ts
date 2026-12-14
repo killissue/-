@@ -1,3 +1,5 @@
+import { toolSlugs } from "../../../shared/capability-tools.mjs";
+import { registeredSkillKind } from "../../../shared/skill-kind";
 import { frozenTells } from "./lib/continuity";
 import { compareDirections, directionSchema, splitIntent } from "./lib/visual-intent";
 import { fixedRegionSchema } from "../../../shared/style-observation";
@@ -35,7 +37,7 @@ import { packFingerprint, stableStringify } from "./lib/hash";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord, okResponse } from "./lib/parse";
 import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
-import { buildPackObject, type TaskPackObject } from "./lib/task-pack";
+import { buildPackObject, sceneWithFeedback, type TaskPackObject } from "./lib/task-pack";
 
 import { frozenChecks, newSelfChecks, requireSelfCheck, selfCheckProfile } from "./lib/self-check";
 
@@ -151,6 +153,7 @@ export const runActions = {
             pack.voice_version_id = version.id;
             pack.project = { ...asRecord(basePack.project), version: version.versionNo, script: version.script };
             pack.scenes = [];
+            delete pack.review_feedback;
             pack.index = { ...asRecord(pack.index), scenes: [] };
           }
           if(args.voice_version_id===undefined&&pack.scenes.length){
@@ -164,49 +167,67 @@ export const runActions = {
             .where(and(eq(schema.runs.projectId, args.project_id), sql`not (${isSketchRun})`));
           const productionCount = existing?.count ?? 0;
           const title = args.title.trim() || `${pack.title} · 执行单 #${productionCount + 1}`;
-          const [row] = await db
-            .insert(schema.runs)
-            .values({
-              projectId: args.project_id,
-              title,
-              taskPackJson: JSON.stringify(pack),
-              status: "pending",
-            })
-            .returning({ id: schema.runs.id });
-          if (!row) throw new Error("createRun: insert returned no rows");
-          // 标记载荷转预置批注：遍历快照全部场景 marks，带 prompt 或 skillId 的各生成一条
-          //（address=场景.标记名、text=标记备注、kind=change、status=open、origin=preset、sourceMark=标记名）；
-          // 两个字段都没带的普通标记不生成批注
-          let presetCount = 0;
-          for (const scRaw of pack.scenes) {
-            const sc = asRecord(scRaw);
-            if (!sc || typeof sc.id !== "string") continue;
-            const marksArr = Array.isArray(sc.marks) ? sc.marks : [];
-            for (const mRaw of marksArr) {
-              const m = asRecord(mRaw);
-              if (!m || typeof m.name !== "string") continue;
-              const prompt = typeof m.prompt === "string" ? m.prompt : "";
-              const skillId = typeof m.skillId === "string" ? m.skillId : "";
-              if (!prompt && !skillId) continue;
-              await db.insert(schema.annotations).values({
+          // 冻结要求、领取一次性评价和生成批注必须同时成功。
+          const { row, presetCount } = db.transaction(tx => {
+            const row = tx
+              .insert(schema.runs)
+              .values({
                 projectId: args.project_id,
-                runId: row.id,
-                batchId: null,
-                outputLabel: "",
-                address: `${sc.id}.${m.name}`,
-                kind: "change",
-                text: typeof m.note === "string" ? m.note : "",
-                prompt,
-                skillId,
-                origin: "preset",
-                sourceMark: m.name,
-                status: "open",
-                reqVersion: 1,
-                handledReqVersion: 0,
-              });
-              presetCount += 1;
+                title,
+                taskPackJson: JSON.stringify(pack),
+                status: "pending",
+              })
+              .returning({ id: schema.runs.id }).get();
+            if (!row) throw new Error("createRun: insert returned no rows");
+            // 标记载荷转预置批注：遍历快照全部场景 marks，带 prompt 或 skillId 的各生成一条
+            //（address=场景.标记名、text=标记备注、kind=change、status=open、origin=preset、sourceMark=标记名）；
+            // 两个字段都没带的普通标记不生成批注
+            let presetCount = 0;
+            for (const scRaw of pack.scenes) {
+              const sc = asRecord(scRaw);
+              if (!sc || typeof sc.id !== "string") continue;
+              const marksArr = Array.isArray(sc.marks) ? sc.marks : [];
+              for (const mRaw of marksArr) {
+                const m = asRecord(mRaw);
+                if (!m || typeof m.name !== "string") continue;
+                const prompt = typeof m.prompt === "string" ? m.prompt : "";
+                const skillId = typeof m.skillId === "string" ? m.skillId : "";
+                if (!prompt && !skillId) continue;
+                tx.insert(schema.annotations).values({
+                  projectId: args.project_id,
+                  runId: row.id,
+                  batchId: null,
+                  outputLabel: "",
+                  address: `${sc.id}.${m.name}`,
+                  kind: "change",
+                  text: typeof m.note === "string" ? m.note : "",
+                  prompt,
+                  skillId,
+                  origin: "preset",
+                  sourceMark: m.name,
+                  status: "open",
+                  reqVersion: 1,
+                  handledReqVersion: 0,
+                }).run();
+                presetCount += 1;
+              }
             }
-          }
+            for (const item of pack.review_feedback ?? []) {
+              const claimed = tx.update(schema.reviews).set({ nextSceneId: null })
+                .where(and(eq(schema.reviews.id, item.review_id), eq(schema.reviews.projectId, args.project_id),
+                  sql`${schema.reviews.nextSceneId} IS NOT NULL`)).returning({ id: schema.reviews.id }).get();
+              if (!claimed) throw new Error("评价已更新，请刷新后再创建制作单");
+              tx.insert(schema.annotations).values({
+                projectId: args.project_id, runId: row.id, batchId: null, outputLabel: "",
+                address: item.moment || item.scene_id, kind: "change", text: item.change_needed,
+                prompt: [item.problem && "问题：" + item.problem, item.keep && "保留：" + item.keep,
+                  "复核：" + item.verify].filter(Boolean).join("\n"),
+                skillId: "", origin: "preset", sourceMark: "review-" + item.review_id,
+                status: "open", reqVersion: 1, handledReqVersion: 0,
+              }).run();
+            }
+            return { row, presetCount };
+          });
           ctx.invalidateQueries();
           return { id: row.id, title, pack, presetCount };
         },
@@ -445,7 +466,11 @@ export const runActions = {
         let start = 0;
         for (const item of Array.isArray(pack?.scenes) ? pack.scenes : []) {
           const plan = asRecord(item);
-          if (plan?.id === args.scene_id) { scene = { first_frame: start, fps: typeof pack?.fps === "number" ? pack.fps : 30, plan }; break; }
+          if (plan?.id === args.scene_id) {
+            scene = { first_frame: start, fps: typeof pack?.fps === "number" ? pack.fps : 30,
+              plan: sceneWithFeedback(pack, plan) };
+            break;
+          }
           if (typeof plan?.dur === "number") start += plan.dur;
         }
         if (!scene) throw new Error(`执行单没有场景「${args.scene_id}」`);
@@ -476,7 +501,9 @@ export const runActions = {
         })),
         annotations: [...blocking, ...unresolved.filter(row => !annotationBlocking(row))].slice(0, 3).map(row => ({
           id: row.id, req_version: row.reqVersion, status: row.status, address: row.address,
-          frame: parsedAudioAnchor(row.anchorJson)?.frame ?? parsedAnchor(row.anchorJson)?.frame ?? null, text: (row.text || row.prompt).slice(0, 240),
+          frame: parsedAudioAnchor(row.anchorJson)?.frame ?? parsedAnchor(row.anchorJson)?.frame ?? null,
+          text: (row.origin === "preset" && row.sourceMark.startsWith("review-")
+            ? [row.text, row.prompt].join("\n") : row.text || row.prompt).slice(0, 240),
           design_resources: parsedAnnotationResources(row.designResourcesJson),
           truncated: Math.max(row.text.length, row.prompt.length) > 240 || !!(row.text && row.prompt && row.text !== row.prompt),
         })), omitted_annotations: Math.max(0, unresolved.length - 3), ...(scene ? { scene } : {}),
@@ -576,7 +603,7 @@ export const runActions = {
 
   updateRunStep: defineAction({
     description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。",
-    request: z.object({ run_id: z.number().int().positive(), key: z.string(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
+    request: z.object({ run_id: z.number().int().positive(), key: z.string(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional(), executed_tool: z.string().trim().min(1).max(120).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
     response: okResponse.extend({ claimed_at: z.iso.datetime().nullable() }),
     async handler(ctx, args) {
       return audited(ctx, { module: "run", action: "推进执行小目标", targetType: "run", targetId: args.run_id }, async () => {
@@ -601,12 +628,24 @@ export const runActions = {
         if (args.status === "running" && target.status !== "running") delete target.progress;
         if (args.progress) target.progress = args.progress;
         const now = new Date().toISOString();
-        if (args.usage?.length) {
+        // Never infer usage from choices, a display label, or a failed operation.
+        let usage = args.usage;
+        if (usage === undefined && args.status === "completed" && args.executed_tool) {
+          const names = toolSlugs(args.executed_tool);
+          const matches = await ctx.db<typeof schema>().select().from(schema.capabilities)
+            .where(inArray(schema.capabilities.slug, names));
+          const cap = names.map(name => matches.find(c => c.slug === name)).find(Boolean);
+          if (cap && !registeredSkillKind(cap.kind)
+              && (cap.status === "wired" || names.length > 1)) {
+            usage = [{ kind: "capability", slug: cap.slug }];
+          }
+        }
+        if (usage?.length) {
           if (args.status === "pending") throw new Error("待开始状态不能记录实际使用");
           const caps = await ctx.db<typeof schema>().select().from(schema.capabilities)
-            .where(inArray(schema.capabilities.slug, [...new Set(args.usage.map(item => item.slug))]));
+            .where(inArray(schema.capabilities.slug, [...new Set(usage.map(item => item.slug))]));
           const records = [...(target.usage ?? [])];
-          for (const item of args.usage) {
+          for (const item of usage) {
             const cap = caps.find(row => row.slug === item.slug);
             if (!cap) throw new Error(`能力未登记：${item.slug}`);
             if (item.kind === "skill" && !["skill", "skill-pack"].includes(cap.kind.trim().toLowerCase())
@@ -614,7 +653,8 @@ export const runActions = {
               throw new Error(`未登记 Skill 类型或接口：${item.slug}`);
             }
             if (!records.some(row => row.slug === item.slug && row.kind === item.kind && row.version === cap.version)) {
-              records.push({ ...item, name: cap.name, version: cap.version, at: now });
+              records.push({ ...item, name: cap.name, version: cap.version, at: now,
+                ...(args.usage === undefined && args.evidence?.trim() ? { evidence: args.evidence.trim() } : {}) });
             }
           }
           target.usage = records.slice(-30);

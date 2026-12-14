@@ -57,7 +57,7 @@ export function ReviewMailboxModule() {
         <input aria-label="搜索批注" type="search" placeholder="搜索批注、原文或回复" value={query} onChange={event => setQuery(event.target.value)} />
       </search>}
       {projects.length > 0 && !groups.length && <p role="status">没有匹配的批注</p>}
-      <div className="mailbox-columns" data-selected={!!focused || undefined}>
+      <div className="mailbox-columns">
       <div>
       {groups.map(project => (
         <section className="review-mailbox-project" key={project.project_id}>
@@ -89,15 +89,9 @@ export function ReviewMailboxModule() {
                   <a className="app-button review-mailbox-link" href={item.href}
                     aria-label={linkLabel + " · " + project.name + " · 批注 " + item.id}>{linkLabel}</a>
                   {focused===item && <aside className="mailbox-detail" aria-label="批注详情">
-                    <h3>{project.name}</h3>
-                    <p className="desk-caption">{video ? "审片" : "文案"} · 第 {item.version} 版</p>
-                    <blockquote>{location}</blockquote>
-                    <p>{item.text}</p>
-                    {video && item.prompt && item.text !== item.prompt && <p>{item.prompt}</p>}
-                    {video && item.frame !== null && <p>第 {item.frame} 帧</p>}
+                    <p className="desk-caption">第 {item.version} 版{video && item.frame !== null ? " · 第 " + item.frame + " 帧" : ""}</p>
+                    {video && item.prompt && item.text && item.text !== item.prompt && <p>{item.prompt}</p>}
                     {video && item.design_resources.map(resource => <p key={resource.id}>{resource.title}</p>)}
-                    {item.reply && <p>{item.reply.author} · {item.reply.body}</p>}
-                    <a className="app-button is-primary" href={item.href}>{video ? "定位审片批注" : "定位文稿选段"} ↗</a>
                   </aside>}
                 </li>
               );

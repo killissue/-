@@ -1,6 +1,6 @@
 // 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
 import { DesignSystemSkills } from "./DesignSystemSkills";
-import { LciDiagnostics } from "../LciDiagnostics";
+import { usePreferences } from "../preferences";
 import { api } from "../api";
 import { useInlineEditor } from "../app/useInlineEditor";
 import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
@@ -49,39 +49,48 @@ export const emptyCapForm: CapFormState = {
   faces: {},
 };
 
+const LciDiagnostics = lazy(() => import("../LciDiagnostics").then(m => ({ default: m.LciDiagnostics })));
+
 export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
-  const [view, setView] = useState<"registry" | "skills" | "diagnostics" | "design">(openResources ? "design" : "registry");
+  const [view, setView] = useState<"registry" | "skills" | "design">(openResources ? "design" : "registry");
+  const { preferences } = usePreferences();
+  const [debug, setDebug] = useState(preferences.default_run_intent === "pretrain" && !openResources);
+  const [visited, setVisited] = useState(() => new Set([view]));
   useEffect(() => { if (openResources) setView("design"); }, [openResources]);
   return <div className="min-w-0">
     <div className="mb-4 desk-switch" role="group" aria-label="能力与资料视图">
-      {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "diagnostics", label: "贡献诊断" }, { key: "design", label: "设计资料库" }] as const).map(item => (
+      {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "design", label: "设计资料库" }] as const).map(item => (
         <button key={item.key} type="button" className="app-button"
-          aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
+          aria-pressed={view === item.key} onClick={() => { setVisited(prev => new Set(prev).add(item.key)); setView(item.key); }}>{item.label}</button>
       ))}
     </div>
+    <details className="mb-4" open={debug} onToggle={e => setDebug(e.currentTarget.open)}>
+      <summary className="cursor-pointer">调试工具 · 贡献诊断</summary>
+      {debug && <Suspense fallback={<p role="status">正在读取执行记录…</p>}><LciDiagnostics /></Suspense>}
+    </details>
     {/* 登记新能力按钮留在各自的 CapabilityRegistry 内部渲染（不挪到顶栏），
        因为按钮要跟它创建记录所属的那个列表绑在同一个区域内，见下方说明。 */}
-    <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry /></section>
-    <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry skillsOnly showDesignSkills={view === "skills"} /></section>
-    {view === "diagnostics" ? <LciDiagnostics /> : null}
+    {visited.has("registry") && <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry active={view === "registry"} /></section>}
+    {visited.has("skills") && <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry active={view === "skills"} skillsOnly showDesignSkills={view === "skills"} /></section>}
     {view === "design" ? <Suspense fallback={<p role="status">正在打开设计资料库…</p>}>
       <DesignResourceLibrary />
     </Suspense> : null}
   </div>;
 }
 
-export function CapabilityRegistry({ skillsOnly = false, showDesignSkills = false }: { skillsOnly?: boolean; showDesignSkills?: boolean }) {
+export function CapabilityRegistry({ active = true, skillsOnly = false, showDesignSkills = false }: { active?: boolean; skillsOnly?: boolean; showDesignSkills?: boolean }) {
   const invalidate = useInvalidate();
   const formId = useId();
   const [query, setQuery] = useState("");
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const list = useQuery({
+    enabled: active,
     queryKey: ["capabilities", query],
     queryFn: () => api.listCapabilities({ query }),
   });
   const allCaps: Capability[] = list.data?.capabilities ?? [];
-  const favorites = useLibraryFavorites();
-  const { stats: usageBySlug, compare } = useCapabilityUsage();
+  const favorites = useLibraryFavorites(active);
+  const { stats: usageBySlug, compare } = useCapabilityUsage(active);
   const isFavorite = (item: Capability) => favorites.capabilities.has(item.id);
   const caps = favoriteFirst(allCaps.filter(item => (!skillsOnly || registeredSkillKind(item.kind)) &&
     (!onlyFavorites || isFavorite(item))), isFavorite, compare);

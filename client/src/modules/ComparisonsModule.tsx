@@ -381,7 +381,7 @@ export function ComparisonsModule({
                               {col.latest_review.avg}
                             </span>
                             <span className="text-sm" style={{ color: "var(--dim)" }}>
-                              最新评价平均分
+                              最近一次评分均值
                             </span>
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -404,7 +404,7 @@ export function ComparisonsModule({
                         </div>
                       ) : (
                         <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>
-                          暂无评价
+                          暂无评分
                         </p>
                       )}
                       <div className="mt-auto flex gap-2 pt-4">

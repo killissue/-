@@ -1,4 +1,5 @@
-import { eq, sql } from "drizzle-orm";
+import { toolSlugs } from "../../../shared/capability-tools.mjs";
+import { desc, eq, sql } from "drizzle-orm";
 import { defineAction, type ActionsModule, type Ctx, z } from "../../../runtime/actions";
 import { parseRunSteps, runStepsSchema, stepPlanSchema, stepUseInputSchema } from "../../../shared/execution";
 import { favoriteFirst } from "../../../shared/library-ranking.mjs";
@@ -17,6 +18,7 @@ const queries = ["runs", "run-mode", "step-capabilities", "logs"] as const;
 const scenesSchema = z.object({ id: z.string(), title: z.string() });
 const optionSchema = z.object({
   slug, name: z.string(), status: z.enum(["registered-manual", "wired", "removed"]), version: z.string(), chosen: z.boolean(),
+  recent: z.object({ successful: z.number(), finished: z.number() }).optional(),
   used: z.boolean(), matched: z.array(z.string()),
 });
 const usageSchema = z.object({
@@ -50,11 +52,34 @@ function sceneText(scene: Record<string, unknown>) {
     .filter(value => typeof value === "string").join("\n");
 }
 
-const toolAlias: Readonly<Record<string, string>> = {
-  "67js": "viz3d",
-  "ffmpeg": "ffmpeg-editing",
-  "piper": "piper-voice",
-};
+type History = { successful: number; finished: number };
+function reliability(option: z.output<typeof optionSchema>) {
+  const row = option.recent;
+  // No evidence of creative quality. Only break equally relevant ties with operational reliability.
+  return option.matched.length && row && row.finished >= 3 ? (row.successful + 2) / (row.finished + 4) : 0.5;
+}
+
+async function recentHistory(ctx: Ctx, catalogue: { slug: string; version: string }[]) {
+  const lci = schema.lciEvents;
+  const records = await ctx.db<typeof schema>().select({ payloadJson: lci.payloadJson }).from(lci)
+    .orderBy(desc(lci.at), desc(lci.id)).limit(512);
+  const versions = new Map(catalogue.map(c => [c.slug, c.version]));
+  const history = new Map<string, History>();
+  const observations = records.flatMap(record => {
+    const event = lciEventSchema.safeParse(parseObject(record.payloadJson));
+    return event.success ? [event.data] : [];
+  });
+  for (const { start, finish } of materializeLciTraces(observations)) {
+    if (!finish || start.source !== "live") continue;
+    const slug = toolSlugs(start.tool).find(key => versions.has(key));
+    if (!slug || (start.version && versions.get(slug) && start.version !== versions.get(slug))) continue;
+    const row = history.get(slug) ?? { successful: 0, finished: 0 };
+    row.finished++;
+    if (finish.result === "success") row.successful++;
+    history.set(slug, row);
+  }
+  return history;
+}
 
 export const workflowCapabilityActions = {
   getRunStepCapabilities: defineAction({
@@ -73,10 +98,12 @@ export const workflowCapabilityActions = {
       if (args.scene_id && !scenes.some(scene => scene.id === args.scene_id)) throw new Error("此场景不在当前执行单的冻结计划里");
       const corpus = normalize([step.title, ...scenes.filter(scene => !args.scene_id || scene.id === args.scene_id).map(scene => scene.text)].join("\n"));
       const catalogue = await ctx.db<typeof schema>().select().from(schema.capabilities);
+      const history = await recentHistory(ctx, catalogue);
       const choices = new Set(step.capability_choices ?? []);
       const used = new Set((step.usage ?? []).map(item => item.slug));
       const options: z.output<typeof optionSchema>[] = catalogue.map(capability => ({
         slug: capability.slug, name: capability.name, status: capability.status, version: capability.version,
+        recent: history.get(capability.slug),
         chosen: choices.has(capability.slug), used: used.has(capability.slug),
         matched: [...new Set(parseStringArray(capability.triggersJson).map(text => text.trim()))]
           .filter(text => text && corpus.includes(normalize(text))),
@@ -90,7 +117,8 @@ export const workflowCapabilityActions = {
       return {
         scenes: scenes.map(({ id, title }) => ({ id, title })),
         options: favoriteFirst(options, item => favorites.has(item.slug),
-          (a, b) => Number(b.chosen) - Number(a.chosen) || b.matched.length - a.matched.length || a.slug.localeCompare(b.slug)),
+          (a, b) => Number(b.chosen) - Number(a.chosen) || b.matched.length - a.matched.length ||
+            reliability(b) - reliability(a) || a.slug.localeCompare(b.slug)),
       };
     },
   }),
@@ -171,7 +199,7 @@ export const workflowCapabilityActions = {
       });
       for (const { start, finish } of materializeLciTraces(observations)) {
         if (!finish) continue;
-        const row = rows.get(start.tool) ?? (Object.hasOwn(toolAlias, start.tool) ? rows.get(toolAlias[start.tool]!) : undefined);
+        const row = toolSlugs(start.tool).map(key => rows.get(key)).find(Boolean);
         if (!row) continue;
         row.finished++;
         if (finish.result === "success") row.successful++;

@@ -1,4 +1,0 @@
-.focus-extras[data-active="false"], .focus-extras[data-active="false"] > .focus-extras-content { display:contents; }
-.focus-extras[data-active="true"] { display:flex; flex-wrap:wrap; align-items:start; gap:6px; min-inline-size:0; }
-.focus-extras[data-active="true"] > .focus-extras-content:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.focus-extras-content[hidden] { display:none; }

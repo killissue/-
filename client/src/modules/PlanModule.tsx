@@ -138,6 +138,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
   const sceneIndex = useRef<HTMLElement>(null);
   const sceneCopy = useRef<HTMLElement>(null);
   const sceneProperties = useRef<HTMLElement>(null);
+  const [showCards, setShowCards] = useState(false);
+  useEffect(() => setShowCards(false), [editing]);
   const [compactScenes, setCompactScenes] = useState(false);
   const [layerIndex, setLayerIndex] = useState(0);
   const [formErr, setFormErr] = useState("");
@@ -438,8 +440,10 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             <div className="scene-plan-heading">
               <h2 className="font-display text-lg font-bold">场景规划</h2>
               <div className="desk-switch" role="group" aria-label="场景排列">
-                <button type="button" aria-pressed={!compactScenes} onClick={() => setCompactScenes(false)}>卡片</button>
-                <button type="button" aria-pressed={compactScenes} onClick={() => setCompactScenes(true)}>目录</button>
+                {editing !== null && <button type="button" aria-expanded={showCards}
+                  onClick={() => setShowCards(value => !value)}>{showCards ? "收起场景" : "展开场景"}</button>}
+                <button type="button" aria-pressed={!compactScenes} onClick={() => { setShowCards(true); setCompactScenes(false); }}>卡片</button>
+                <button type="button" aria-pressed={compactScenes} onClick={() => { setShowCards(true); setCompactScenes(true); }}>目录</button>
               </div>
               {transitions.control}
             </div>
@@ -455,7 +459,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             }} />
             <span ref={guideDrop.ghost} className="scene-transition-ghost scene-guide-ghost"
               aria-hidden="true" hidden={!guideDrop.dragged}>{guideDrop.dragged?.title}</span>
-            <div className="scene-card-grid" data-compact={compactScenes || undefined} ref={sceneGrid}>
+            <div className="scene-card-grid"
+              style={editing !== null && !showCards && !guideDrop.activeGuide && !guideChange.isSuccess ? { display: "none" } : undefined}
+              data-compact={compactScenes || undefined} ref={sceneGrid}>
             {sceneList.map((s, index) => {
               const next = sceneList[index + 1];
               const detachingHere = guideChange.variables?.kind === "detach" && guideChange.variables.sceneId === s.id;

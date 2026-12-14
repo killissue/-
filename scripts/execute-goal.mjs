@@ -1,10 +1,11 @@
 // Run one concrete operation and report its real outcome to the goal tree.
 // Usage: node scripts/execute-goal.mjs <JSON specification>
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { z } from "zod";
 import { protectRenderCommand } from "./render-command.mjs";
+import { toolSlugs } from "../shared/capability-tools.mjs";
 import { lciTool } from "../shared/lci-event.mjs";
 import { artifactStat, isVideoOutput, verifyVideoOutput } from "./lib/video-output.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
@@ -26,11 +27,15 @@ if (spec.video_output && (!evidencePath || !isVideoOutput(evidencePath))) throw 
 if (evidencePath && artifactStat(evidencePath)) throw new Error("预期产物执行前已存在，请用新路径，禁止把旧文件当成新交付");
 const base = new URL(process.env.DIRECTOR_URL || "http://127.0.0.1:18735");
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal updates require the local Director Desk");
+// Only infer from the executable that produced a checked artifact, never from a proposed tool.
+const executable = basename(protectedCommand[0]).replace(/\.exe$/i, "");
+const completedUsage = spec.usage !== undefined ? { usage: spec.usage }
+  : evidencePath && /^[a-zA-Z0-9_.-]{1,120}$/.test(executable) ? { executed_tool: executable } : {};
 let claimedAt = spec.expected_claimed_at;
 async function sendUpdate(status, note) {
   const response = await fetch(new URL("/actions", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(claimedAt ? { expected_claimed_at: claimedAt } : {}), ...(status !== "failed" && spec.contact_input_key ? { contact_input_key: spec.contact_input_key } : {}), ...(status === "completed" && spec.usage?.length ? { usage: spec.usage } : {}), ...(status === "completed" ? { evidence: spec.evidence } : {}) } }),
+    body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(claimedAt ? { expected_claimed_at: claimedAt } : {}), ...(status !== "failed" && spec.contact_input_key ? { contact_input_key: spec.contact_input_key } : {}), ...(status === "completed" ? completedUsage : {}), ...(status === "completed" ? { evidence: spec.evidence || (completedUsage.executed_tool ? basename(evidencePath) : "") } : {}) } }),
     signal: AbortSignal.timeout(10000),
   });
   const payload = await response.json();
@@ -45,7 +50,9 @@ function update(status, note) {
   return request;
 }
 await update("running", spec.note);
-const trace = spec.diagnostic ? traceLciTool(spec.run_id, { ...spec.diagnostic, timing: "adapter" }, base.href) : undefined;
+const diagnostic = spec.diagnostic ?? (completedUsage.executed_tool && toolSlugs(executable).length > 1
+  ? { tool: executable, version: null, task_type: "execute-goal", environment: process.platform } : undefined);
+const trace = diagnostic ? traceLciTool(spec.run_id, { ...diagnostic, timing: "adapter" }, base.href) : undefined;
 let errorCode = "process_start";
 let traced = false;
 const heartbeat = setInterval(() => { void update("running", spec.note).catch(error => process.stderr.write(`Goal heartbeat: ${error.message}\n`)); }, 30000);

@@ -1,5 +1,4 @@
-import { favoriteFirst } from "../../shared/library-ranking.mjs";
-import { useCapabilityUsage, useLibraryFavorites } from "./library-favorites";
+import { useLibraryFavorites } from "./library-favorites";
 import { useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RunStep } from "../../shared/execution";
@@ -29,11 +28,10 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
     },
   });
   const favorites = useLibraryFavorites(open);
-  const { compare } = useCapabilityUsage(open);
   const registry = useQuery({ queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}), enabled: open });
   const favoriteSlugs = new Set(registry.data?.capabilities.filter(item => favorites.capabilities.has(item.id)).map(item => item.slug));
   const isFavorite = (item: { slug: string }) => favoriteSlugs.has(item.slug);
-  const available = favoriteFirst(options.data?.options ?? [], isFavorite, compare);
+  const available = options.data?.options ?? [];
   const recordable = available.filter(item => item.status !== "removed");
   const visible = showAll ? available : available.filter(item => item.matched.length || item.chosen || item.used || isFavorite(item));
   function record(event: FormEvent<HTMLFormElement>) {
@@ -68,7 +66,8 @@ export function StepCapabilities({ runId, step }: { runId: number; step: RunStep
               <span>{isFavorite(item) ? "★ " : ""}{item.name}</span>
             </label>
             <small>{item.status === "wired" ? "工具已接通" : item.status === "removed" ? "已移除" : "手动调用"}{item.used ? " · 已有使用记录" : ""}
-              {item.matched.length ? " · 命中 " + item.matched.join("、") : ""}</small>
+              {item.matched.length ? " · 命中 " + item.matched.join("、") : ""}
+              {item.recent ? " · 近期执行成功 " + item.recent.successful + "/" + item.recent.finished : ""}</small>
           </li>;
         })}</ul>
       </fieldset> : null}

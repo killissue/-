@@ -155,7 +155,7 @@ export const lciActions = {
       }
       if (inserts.length) {
         await db.insert(schema.lciEvents).values(inserts);
-        ctx.invalidateQueries(["lci", "lci-trace", ...(inserts.some(event => event.kind === "tool_finished") ? ["capability-usage"] : [])]);
+        ctx.invalidateQueries(["lci", "lci-trace", ...(inserts.some(event => event.kind === "tool_finished") ? ["capability-usage", "step-capabilities"] : [])]);
       }
       return { enabled, inserted: inserts.length };
     },
