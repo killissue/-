@@ -1,3 +1,4 @@
+import { ReverseEngineering } from "./projects/ReverseEngineering";
 import type { SketchTimelineOpen } from "../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
@@ -64,7 +65,9 @@ export function RunsModule({
     gcTime: 0,
   });
   const historicRun = historic.data?.runs[0];
-  const activeRun = runId !== null
+  const reverse=projects.find(p=>p.id===projectId)?.project_mode==="reverse";
+  const reference=reverse && runId===null;
+  const activeRun = reference ? undefined : runId !== null
     ? pick ?? (historicRun?.project_id === projectId && (statusFilter === "all" || historicRun.status === statusFilter) ? historicRun : undefined)
     : recentRuns.find(run => run.purpose === "production") ?? recentRuns[0];
   const loading = loadingProject || (projectId !== null && runs.isPending) || (historicalRunId !== null && historic.isPending);
@@ -98,12 +101,12 @@ export function RunsModule({
   }
 
   useEffect(() => { setStatusFilter("all"); }, [focus]);
-  useEffect(() => { if (visible && !runs.isPending && !runId && activeRun) onSelectRun(activeRun.id, true); }, [visible, runs.isPending, runId, activeRun?.id, onSelectRun]);
+  useEffect(() => { if (visible && !loadingProject && !runs.isPending && !runId && activeRun) onSelectRun(activeRun.id, true); }, [visible, loadingProject, runs.isPending, runId, activeRun?.id, onSelectRun]);
   useEffect(() => { if (!visible) deleteDialog.current?.close(); }, [visible]);
 
   return (
     <div className="runs-module">
-      {visible && actionHost && onTool && projectId && !loading && !activeRun ? createPortal(
+      {visible && actionHost && onTool && projectId && !loading && !activeRun && !reference ? createPortal(
         <button type="button" className="app-button" aria-haspopup="dialog"
           onClick={() => onTool("sketch", projectId)}>设计画布</button>,
         actionHost,
@@ -121,20 +124,21 @@ export function RunsModule({
             {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           </Select>
         </label>
-        <div className="runs-current-picker">
-          <label><span>执行单</span>
-            <Select aria-label="当前审片执行单" value={activeRun?.id ?? ""} disabled={!runList.length}
-              onChange={event => onSelectRun(Number(event.target.value))}>
-              {!activeRun ? <option value="" disabled>{loading ? "读取执行单…" : runList.length ? "选择执行单" : "暂无执行单"}</option> : null}
+        {(!reference || runList.length>0) && <div className="runs-current-picker">
+          <label><span>{reverse?"审片来源":"执行单"}</span>
+            <Select aria-label="当前审片执行单" value={activeRun?.id ?? ""} disabled={!reverse && !runList.length}
+              onChange={event => onSelectRun(event.target.value ? Number(event.target.value) : null)}>
+              {reverse && <option value="">参考原片 · 逆向</option>}
+              {!reverse && !activeRun ? <option value="" disabled>{loading ? "读取执行单…" : runList.length ? "选择执行单" : "暂无执行单"}</option> : null}
               {activeRun && !recentRuns.some(run => run.id === activeRun.id) ? <option hidden value={activeRun.id}>{activeRun.title}（历史）</option> : null}
               {recentRuns.map(run => <option key={run.id} value={run.id}>{run.title}</option>)}
             </Select>
           </label>
           {activeRun && <button type="button" className="app-button is-danger runs-delete"
             aria-label={`删除执行单 #${activeRun.id}`} aria-haspopup="dialog" title="删除当前执行单" onClick={requestDelete}>×</button>}
-        </div>
-        {embedded && visible ? <a className="app-button review-mailbox-link" href="/?module=mailbox">批注信箱</a> : null}
-        <details className="runs-filter"><summary>筛选{statusFilter !== "all" ? " · 已应用" : ""}</summary>
+        </div>}
+        {!reference && embedded && visible ? <a className="app-button review-mailbox-link" href="/?module=mailbox">批注信箱</a> : null}
+        {!reference && <details className="runs-filter"><summary>筛选{statusFilter !== "all" ? " · 已应用" : ""}</summary>
           <div className="runs-filter-options">
         <Field label="按状态筛选">
           <Select
@@ -151,7 +155,7 @@ export function RunsModule({
           </Select>
         </Field>
           </div>
-        </details>
+        </details>}
         <div className="workbench-topbar workbench-actions" ref={setActionHost} hidden={!visible} />
       </div>
 
@@ -179,7 +183,11 @@ export function RunsModule({
         </p>
       ) : null}
 
-      {failed ? (
+      {reference && projectId ? (
+        <div className="runs-active">
+          <div className="run-editor-card"><ReverseEngineering key={projectId} projectId={projectId} visible={visible} actionHost={actionHost}/></div>
+        </div>
+      ) : failed ? (
         <p role="alert">读取项目执行单失败，请刷新重试。</p>
       ) : loading ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
@@ -195,7 +203,7 @@ export function RunsModule({
         </div>
       )}
 
-      {!activeRun && projectId ? <details className="runs-receipts"><summary>画面时刻验证记录</summary><RunReceipts key={projectId} projectId={projectId} /></details> : null}
+      {!reference && !activeRun && projectId ? <details className="runs-receipts"><summary>画面时刻验证记录</summary><RunReceipts key={projectId} projectId={projectId} /></details> : null}
     </div>
   );
 }

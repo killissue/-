@@ -30,6 +30,7 @@ const projectTabsByCategory = {
   共享资料: MODULES.filter(({ key }) => key === "capabilities" || key === "systems" || key === "lessons"),
 };
 const projectTabs = Object.values(projectTabsByCategory).flat();
+const reverseTabs = [{key:"projects",label:"逆向项目"},{key:"plan",label:"片段与任务"}] as const;
 const isProjectModule = (module: ModuleKey) => projectModules.some(key => key === module);
 const currentProjectKey = "director.current-project";
 
@@ -124,6 +125,8 @@ export function App() {
   });
   const linkedProjectId = linkedRun.data?.runs[0]?.project_id;
   const projectList = projects.data?.projects;
+  const reverseProject = (module==="projects" || module==="plan") &&
+    projectList?.some(project=>project.id===openProjectId && project.project_mode==="reverse");
   const resolvingRunProject = linkedRunId !== null && linkedRun.isPending;
   const resolvingProject = resolvingRunProject || (!linkedProjectId && projects.isPending);
   const executionProjectId = resolvingRunProject ? null : linkedProjectId ?? (
@@ -250,7 +253,7 @@ export function App() {
     }
   };
 
-  const toolTitles: Record<StudioTool, string> = { plan: "视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "画面时刻验证记录" };
+  const toolTitles: Record<StudioTool, string> = { plan: projectList?.some(p=>p.id===studioProjectId && p.project_mode==="reverse")?"片段与任务":"视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "画面时刻验证记录" };
   const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => {
     setStudioProjectId(projectId ?? null);
     setStudioRunId(runId);
@@ -363,7 +366,7 @@ export function App() {
         </nav>
 
         <main ref={main} id="app-main" tabIndex={-1} className="app-content">
-          {isProjectModule(module) ? <ModuleNavigation label="项目子选项" items={projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule}
+          {isProjectModule(module) && !(reverseProject && module==="projects") ? <ModuleNavigation label="项目子选项" items={reverseProject ? reverseTabs : projectTabs} active={module} projectId={openProjectId} onSelect={navigateModule}
             actionsRef={setHeaderActionsEl}
           /> : null}
           {module === "overview" ? (
@@ -376,6 +379,11 @@ export function App() {
               headerActions={headerActionsEl}
               onOpenDesign={id => openStudioTool("sketch", id)}
               onOpenPlan={openPlan}
+              onReference={id=>{
+                openProject(id);
+                setRunsFocus(null);
+                openExecution("review",null);
+              }}
               onSuggest={handleSuggest}
             />
           ) : null}

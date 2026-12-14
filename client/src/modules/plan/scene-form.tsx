@@ -41,7 +41,7 @@ export type LayerForm = {
   fmtOv: Record<string, { inAt: string; inDur: string; outAt: string }>;
 };
 
-export type MarkForm = { name: string; frame: string; note: string; prompt: string; skillId: string };
+export type MarkForm = { source_mark?: Scene['marks'][number]['source_mark']; name: string; frame: string; note: string; prompt: string; skillId: string };
 
 export type CueForm = {
   id: string;

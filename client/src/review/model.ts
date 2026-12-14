@@ -78,6 +78,20 @@ export function assetsFor(
   );
 }
 
+// Standalone deliveries may have no planned scenes. Scope the measured length
+// to the selected full video, without changing the frozen plan or clip bounds.
+export function reviewExtent(
+  timeline: Timeline, asset: Asset | null, batch: Batch | undefined, seconds: number | undefined,
+) {
+  if (timeline.total !== 0 || asset?.type !== "video" || asset.start !== 0 ||
+      (batch && !batch.full_timeline && batch.covers.length > 0) ||
+      seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    return { timeline, asset };
+  }
+  const total = Math.ceil(seconds * timeline.fps);
+  return { timeline: { ...timeline, total }, asset: { ...asset, end: total } };
+}
+
 export function mediaHref(reference: string, origin: string): string | null {
   const local = reference
     .replace(/^(?:~|\/home\/hatch)?\/workspace\/creative-harness\//, "")

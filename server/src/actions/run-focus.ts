@@ -2,7 +2,7 @@ import { sceneWithFeedback } from "./lib/task-pack";
 import { directionFor, directionSchema } from "./lib/visual-intent";
 import { masterReview } from "../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
-import { reverseSourceSchema, sourceMarkSchema } from "../../../shared/reverse-engineering";
+import { reverseSourceSchema, sourceMarkSchema, roiFormat } from "../../../shared/reverse-engineering";
 import { stageSummary } from "../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleRuleSchema, stageStyleSnapshotSchema, styleStageSchema } from "../../../shared/stage-style";
 import { briefStyleCardSchema } from "../../../shared/film-types";
@@ -49,7 +49,7 @@ export const runFocusActions = {
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
         truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), audio_anchor:audioAnchorSchema.optional(), design_resources: annotationDesignResourcesSchema,
         omitted_design_resources: z.number() }).nullable(),
-      reference_clip: z.object({source:reverseSourceSchema, marks:z.array(z.object({name:z.string(),source_mark:sourceMarkSchema}))}).optional(),
+      reference_clip: z.object({source:reverseSourceSchema, roi_format:z.string().optional(), marks:z.array(z.object({name:z.string(),note:z.string().optional(),prompt:z.string().optional(),skillId:z.string().optional(),source_mark:sourceMarkSchema}))}).optional(),
       source: revisionSourceSchema.nullable(),
       target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
       performance_handoff: z.object({
@@ -159,9 +159,13 @@ export const runFocusActions = {
         avoid:String(constraintsForShot?.avoid ?? ""),
       }]) : undefined;
       const reverseSource = reverseSourceSchema.safeParse(selected?.plan.reverse_source).data;
-      const referenceMarks = z.array(z.object({name:z.string(),source_mark:sourceMarkSchema.optional()}))
-        .safeParse(selected?.plan.marks).data?.flatMap(mark=>mark.source_mark ? [{name:mark.name,source_mark:mark.source_mark}] : []) ?? [];
-      return { ...(reverseSource && {reference_clip:{source:reverseSource,marks:referenceMarks}}), run_id: run.id, project_id: run.projectId, status: run.status,
+      const referenceMarks = z.array(z.object({name:z.string(),note:z.string().optional(),prompt:z.string().optional(),skillId:z.string().optional(),source_mark:sourceMarkSchema.optional()}))
+        .safeParse(selected?.plan.marks).data?.flatMap(mark=>mark.source_mark ? [{
+          name:mark.name,source_mark:mark.source_mark,
+          ...(mark.source_mark.roi && {note:mark.note,prompt:mark.prompt,...(mark.skillId && {skillId:mark.skillId})}),
+        }] : []) ?? [];
+      return { ...(reverseSource && {reference_clip:{source:reverseSource,marks:referenceMarks,
+          ...(referenceMarks.some(mark=>mark.source_mark.roi) && {roi_format:roiFormat})}}), run_id: run.id, project_id: run.projectId, status: run.status,
         ...(localDirection && {visual_direction:localDirection}),
         ...(selected && typeStyle && {type_style:typeStyle}),
         ...stageSummary(pack),

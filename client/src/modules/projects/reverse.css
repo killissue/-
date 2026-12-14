@@ -1,0 +1,47 @@
+.reverse-prefix, .reverse-work .review-inspector :is(p,small,summary) { color:var(--dim); }
+.project-jumps button[aria-pressed=true] { color:var(--accent); font-weight:650; box-shadow:inset 0 -2px var(--accent); }
+.reverse-link { color:var(--accent); overflow-wrap:anywhere; }
+.reverse-work [hidden] { display:none; }
+.reverse-work .review-inspector { display:flex; flex-direction:column; gap:12px; font-size:13px; }
+.reverse-work .review-inspector > * { flex:none; min-inline-size:0; }
+.reverse-work .review-inspector :is(p,button,label) { overflow-wrap:anywhere; }
+.reverse-work .review-inspector :is(input,select,textarea) { min-inline-size:0; max-inline-size:100%; }
+.reverse-work .review-inspector [role=alert] { color:var(--danger); }
+.reverse-work .reverse-form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:0; padding:0; border:0; }
+.reverse-work .review-asset-select { flex:1 1 12rem; min-inline-size:0; }
+.reverse-work .review-asset-select select { min-inline-size:0; max-inline-size:100%; }
+.reverse-work .review-inspector summary { cursor:pointer; }
+.reverse-work .review-inspector h3 { font-weight:650; }
+.reverse-work .focus-row button:first-child :is(span,strong) { display:block; }
+.focus-list { max-block-size:40dvh; overflow:auto; scrollbar-gutter:stable; }
+.focus-row { display:flex; gap:6px; align-items:center; padding:4px; border-bottom:1px solid var(--border); }
+.focus-row:is(:hover,[data-current=true]) { background:var(--accent-soft); }
+.focus-row button:first-child { flex:1; min-inline-size:0; text-align:start; font-size:13px; padding:6px 3px; }
+.focus-row button span { color:var(--accent); font-variant-numeric:tabular-nums; }
+.focus-row small { display:block; margin-block-start:3px; font-size:12px; }
+
+.reverse-work .review-tool-shelf > button { min-block-size:34px; padding:5px 10px; }
+.reverse-work .review-inspector h3 { font-size:14px; }
+.reverse-work .focus-row button:first-child { background:transparent; box-shadow:none; border:0; }
+.reverse-work .review-inspector .focus-row button:first-child { display:grid; gap:3px; justify-items:start; }
+.reverse-work .focus-row strong { font-weight:600; }
+.reverse-form label { display:grid; gap:5px; font-size:13px; }
+.reverse-form input, .reverse-form textarea { width:100%; }
+.reverse-work .review-topline { grid-template-columns:minmax(0,1fr); }
+.reverse-work .review-asset-select select { flex:1; }
+.reverse-work .reverse-title { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.reverse-work .review-viewers figcaption span:last-child { flex-shrink:0; }
+.reverse-work .review-transport .reverse-mark { margin-inline-start:auto; padding-inline:14px; }
+.reverse-shapes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.reverse-work .reverse-shapes button { padding-inline:2px; min-height:36px; font-size:13px; }
+.reverse-work .reverse-shapes button[aria-pressed=true] { background:var(--accent); color:var(--surface); }
+@media (width <= 959px) {
+  .reverse-work .reverse-timeline[inert] { display:none; }
+  .reverse-work .review-transport .reverse-mark { margin:0; width:100%; grid-column:1/-1; min-height:42px; }
+}
+@media (width <= 680px) {
+  .is-studio .runs-module:has(.reverse-work) .runs-selector-row .workbench-topbar {
+    grid-area:1/2; justify-content:end;
+  }
+  .is-studio .runs-module:has(.reverse-work) .runs-current-picker { grid-column:1/-1; }
+}

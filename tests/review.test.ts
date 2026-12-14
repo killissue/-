@@ -7,6 +7,8 @@ import { openHistoricalFixture } from "./fixtures/historical-backup";
 import { byteRange } from "../runtime/file-response";
 import {
   addressFrame,
+  assetsFor,
+  reviewExtent,
   frameAddress,
   parseTimeline,
   containedRect,
@@ -14,6 +16,25 @@ import {
 } from "../client/src/review/model";
 
 const root = resolve(import.meta.dir, "..");
+test("无场景的整片按各自媒体时长播放，不改动原计划、局部批次或静帧", () => {
+  const empty = parseTimeline('{"fps":30,"scenes":[]}');
+  const batch = {id:"b", note:"", covers:[], responds_to:[], full_timeline:true as const,
+    outputs:[{label:"整片",ref:"deliverables/movie.mp4"}]};
+  const video = assetsFor([batch], [], empty)[0]!;
+  for (const value of [undefined, 0, NaN, Infinity]) {
+    expect(reviewExtent(empty,video,batch,value).timeline.total).toBe(0);
+  }
+  const measured = reviewExtent(empty,video,batch,72);
+  expect(measured.timeline.total).toBe(2160);
+  expect(measured.asset?.end).toBe(2160);
+  expect(reviewExtent(empty,video,undefined,1.01).timeline.total).toBe(31);
+  expect(reviewExtent(empty,video,{...batch,full_timeline:undefined,covers:["part"]},72).timeline).toBe(empty);
+  expect(reviewExtent(empty,{...video,type:"image"},batch,72).timeline).toBe(empty);
+  const planned = parseTimeline('{"fps":30,"scenes":[{"dur":180}]}');
+  expect(reviewExtent(planned,video,batch,72).timeline).toBe(planned);
+  expect(empty.total).toBe(0);
+  expect(video.end).toBe(0);
+});
 // 本地设计资料目录会随用户在界面里增删资料变化，写死一个具体资源 id 迟早会失效；
 // 改为在运行时从真实目录里挑一个仍然存在、且不是 public-sign-figure 的资源。
 function pickDesignResourceId(exclude: string[]): string {

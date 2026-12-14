@@ -77,6 +77,12 @@ export function AnnotationOutline({ geometry, size, state = "saved" }: {
   );
 }
 
+export const markInstructions: Record<AnnotationMode, string> = {
+  point: "点击画面标记位置，或用方向键移动十字，再按回车。",
+  stroke: "在画面上拖动划线，箭头指向终点。也可点选两点，或用方向键和回车确定起点和终点。",
+  rectangle: "从选区的一角拖到对角。也可点选两个角，或用方向键移动十字、回车确认两角。",
+};
+
 const surfaceLabels: Record<AnnotationMode, string> = {
   point: "在画面标记位置，方向键移动，回车确认",
   stroke: "在画面划线",

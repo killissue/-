@@ -19,7 +19,7 @@ export type RulerEdit = {
 };
 
 export function TimelineStrip({
-  timeline,
+  timeline, referenceDuration,
   batches,
   frame,
   onSeek,
@@ -38,6 +38,7 @@ export function TimelineStrip({
   mode, onMode, audio, audioKey, playing, pause, onMarkAudioTime, onMarkAudioClip, clipNotes, linkedAudioClip,
 }: {
   timeline: Timeline;
+  referenceDuration?:number;
   batches: Batch[];
   frame: number;
   onSeek: (frame: number) => void;
@@ -207,13 +208,13 @@ export function TimelineStrip({
       <div className="review-timeline-heading">
         <h4>时间轴</h4>
         <span>
-          {fps} fps · {rulerEdit ? `草稿 ${+(rulerEdit.total / fps).toFixed(2)}` : `成片 ${+(renderedThrough / fps).toFixed(2)}`} 秒
+          {fps} fps · {referenceDuration!==undefined ? `原片 ${+referenceDuration.toFixed(2)}` : rulerEdit ? `草稿 ${+(rulerEdit.total / fps).toFixed(2)}` : `成片 ${+(renderedThrough / fps).toFixed(2)}`} 秒
           {!editing && editableThrough > renderedThrough ? ` · 可编辑到 ${+(editableThrough / fps).toFixed(2)} 秒` : ""}
         </span>
-        <div className="review-time-views" role="group" aria-label="时间轴视图">
+        {referenceDuration===undefined && <div className="review-time-views" role="group" aria-label="时间轴视图">
           <button type="button" aria-pressed={mode==="picture"} onClick={event => switchView("picture", event.detail > 0)}>画面</button>
           <button type="button" aria-pressed={mode==="audio"} disabled={editing} onClick={event => switchView("audio", event.detail > 0)}>音频</button>
-        </div>
+        </div>}
         {mode==="picture" && onEditVideo && <button type="button" className="app-button review-scissors" onClick={onEditVideo}
           aria-label="剪刀：编辑视频" aria-pressed={!!editing} disabled={rulerEdit?.busy} title="在时间标尺上拖选并编辑片段">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
@@ -328,8 +329,8 @@ export function TimelineStrip({
               />
             </div>
           </div>
-          <div className="review-track-row">
-            <span className="review-track-label">场景</span>
+          {(referenceDuration===undefined || displayedScenes.length>0) && <div className="review-track-row">
+            <span className="review-track-label">{referenceDuration!==undefined?"片段":"场景"}</span>
             <div className="review-scene-track">
               {displayedScenes.map((scene, index) => (
                 <button
@@ -342,11 +343,11 @@ export function TimelineStrip({
                   onClick={() => seekTrack(scene.start)}
                   aria-label={`定位场景 ${scene.title}`}
                 >
-                  {scene.id}
+                  {referenceDuration!==undefined ? index+1 : scene.id}
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           {mode==="audio" ? <AudioTrackRows model={audio} fps={timeline.fps} total={total} frame={frame}
             selected={picked?.key??null} linked={linkedAudioClip} clipNotes={clipNotes} pick={onPick}/> : null}
           {mode==="picture" && batches.filter(batch => showAllBatches || batch.id === activeBatchId).map((batch) => {
@@ -456,6 +457,7 @@ export function TimelineStrip({
       <p className="review-timeline-help">
         {editing ? "在「时间」标尺上拖动选段，单击定位。可用选段起止滑块逐帧微调。"
           : mode==="audio" ? "拖动标尺定位；同一时刻叠加的声音各占一层。点片段跳到起点。"
+          : referenceDuration!==undefined ? "拖动时间轴定位，点击标记回看原片。"
           : "拖动标尺定位。方向键逐帧，Shift＋方向键移动 10 帧。色带表示批次声明的交付范围。"}
         {!editing && mode==="picture" && [...groups.values()].some(group => group.length > 1) ? " 同帧有多条批注时，点按标记可轮换。" : null}
       </p>

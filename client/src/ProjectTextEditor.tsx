@@ -144,7 +144,8 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
   </article>;
 }
 
-export default function ProjectTextEditor({ title, projectId, projectKey, versions, scriptStyle }: {
+export default function ProjectTextEditor({ title, projectId, projectKey, versions, scriptStyle, reference = false }: {
+  reference?:boolean;
   title:string; projectId:number; projectKey:string; versions:Version[]; scriptStyle:TextAssistRequest["style"];
 }) {
   const client = useQueryClient();
@@ -184,7 +185,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   const chosenRewriteSlug = rewriteOverride ?? defaultRewriteSlug ?? "";
   const rewriteCatalog = useQuery({
     queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}),
-    enabled: rewritePickerOpen || Boolean(chosenRewriteSlug || defaultRewriteSlug),
+    enabled: !reference && (rewritePickerOpen || Boolean(chosenRewriteSlug || defaultRewriteSlug)),
   });
   const rewriteChoices = rewriteCatalog.data?.capabilities.filter(item => registeredSkillKind(item.kind) && item.slug.length <= 256) ?? [];
   const defaultRewriteSkill = rewriteChoices.find(item => item.slug === defaultRewriteSlug);
@@ -198,7 +199,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   const noteBody = noteDraft?.body ?? "";
   const latest = versions[0];
   const relationGraph=useQuery({queryKey:["script-relation-graph",projectId,latest?.version_no],
-    queryFn:()=>api.getScriptRelationGraph({project_id:projectId}), enabled:!!latest});
+    queryFn:()=>api.getScriptRelationGraph({project_id:projectId}), enabled:!!latest && !reference});
 
   const versionId = latest?.id ?? null;
   const saved = normalizeScript(latest?.script ?? "");
@@ -516,7 +517,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     error={generateGraph.error?.message??(relationGraph.isError?"暂时无法读取已有图谱。":undefined)}
     onGenerate={()=>generateGraph.mutate()}/>;
   const fullEdit = mode==="edit" && !localEdit;
-  const editBody=localEdit ? <label>本段正文{inputBody}</label> :
+  const editBody=localEdit ? <label>本段正文{inputBody}</label> : reference ? <>{inputBody}{saveControls}</> :
     <ScriptProgram graph={directionGraph} graphReady={!!relationGraph.data?.graph} paragraphs={paragraphs}
       footer={saveControls} editor={editor} text={text} range={{start:selectionStart,end:selectionEnd}} rows={programRows}
       disabled={busy||conflict} storageIssue={programIssue}
@@ -534,7 +535,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     disabled={!canAttach} aria-label="批注所选文字"><Icon name="note"/>
     <span className="ms-wide">批注所选文字</span><span className="ms-brief">批注</span>
   </button>;
-  return <section className="text-editor" data-view={mode} data-text-focus={contextual || undefined} aria-label="文案编辑">
+  return <section className="text-editor" data-view={mode} data-text-focus={(!reference && contextual) || undefined} aria-label="文案编辑">
     <header className="text-editor-header">
       <div className="ms-identity">
         <span className="ms-symbol"><Icon name="page"/></span>
@@ -551,6 +552,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       </fieldset>
       <div className="ms-links">
         {mode !== "compare" && <>
+          {reference && selectionSize>0 && noteButton}
           <button type="button" className="app-button" id={group+"-review-button"} aria-expanded={reviewOpen} aria-controls={group+"-review"}
             onClick={() => {
               showReview(!reviewOpen);
@@ -564,7 +566,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       </div>
       <span className="ms-notice" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
     </header>
-    {mode !== "compare" ? <div className="text-editor-assist">
+    {!reference && mode !== "compare" ? <div className="text-editor-assist">
       <div className="ms-tools">
         <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
           <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")} aria-label="诊断选段"><Icon name="scan"/><span className="ms-wide">诊断选段</span><span className="ms-brief">诊断</span></button>
@@ -669,7 +671,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
               {restoreArmed ? "确认以 v"+history.version_no+" 创建新版本" : "恢复为新版本"}
             </button>
           </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
-      </section> : <div className={fullEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
+      </section> : <div className={reference?"m-3 min-w-0":fullEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
         <div className="text-editor-main">{mode==="edit" && !localEdit ? editBody
         : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
           {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
@@ -682,7 +684,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
           <article className="text-editor-manuscript" ref={manuscript} aria-label="读稿正文">
             {visible.map(part => {
               const count = marks.get(part.start) ?? 0;
-              const scriptMark = scriptMarks.get(part.start);
+              const scriptMark = reference ? undefined : scriptMarks.get(part.start);
               const change = scriptMark && (scriptMark[0] === "+" ? "new" : "rewrite");
               const application = scriptMark && (scriptMark[1] === "!" ? "pending" : "applied");
               const markDescription = scriptMark
@@ -712,7 +714,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
             {!visible.length ? <p className="text-editor-muted">还没有正文。切换到「改稿」开始写作。</p> : null}
           </article>
         </div>}</div>
-        {!fullEdit && directionGraph}
+        {!reference && !fullEdit && directionGraph}
       </div>}
       {localEdit || (mode==="compare" && !!draft) ? saveControls : null}
       {save.error || restore.error ? <p role="alert">{(save.error ?? restore.error)?.message}</p> : null}

@@ -1,9 +1,18 @@
+import { SkillExport } from "./ReversePackage";
+import { api } from "../../api";
+import { clipScenes, clipMarks, contains, decodeMark, encodeMark, gapSource, writeFocus, type Draft, type Focus } from "./ReferenceFocus";
+import "./reverse.css";
+
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import type { motionKit } from "../../../../server/src/motion-kit";
-import type { ReverseSource } from "../../../../shared/reverse-engineering";
+import { useRef, useState, useCallback, useEffect, useId, useMemo } from "react";
+import { createPortal } from "react-dom";
+import { MediaStage } from "../../review/MediaStage";
+import { ReviewTransport } from "../../review/ReviewTransport";
+import type { AnnotationTool } from "../../review/ReviewAnnotationTools";
+import { markInstructions, type AnnotationMode } from "../../review/AnnotationSurface";
+import { TimelineStrip } from "../../review/TimelineStrip";
 import type { ReverseClip } from "../../../../server/src/reverse-video";
-import { GhostButton, copyText, downloadText, useInvalidate } from "../../app/shared";
+import { GhostButton, useInvalidate } from "../../app/shared";
 
 async function request<T>(url:string, init?:RequestInit):Promise<T> {
   const response=await fetch(url,init);
@@ -12,209 +21,263 @@ async function request<T>(url:string, init?:RequestInit):Promise<T> {
   return body.data as T;
 }
 
-export function ReverseEngineering({projectId,title,onOpenPlan}:{projectId:number;title:string;onOpenPlan:()=>void}) {
-  const url=`/api/reverse-video?project=${projectId}`;
+export function ReverseEngineering({projectId,visible,actionHost}:{
+  projectId:number; visible:boolean; actionHost:HTMLDivElement|null;
+}) {
+  const url="/api/reverse-video?project="+projectId;
   const list=useQuery({queryKey:["reverse-reference",projectId],queryFn:()=>request<ReverseClip[]>(url)});
-  const [selected,setSelected]=useState("");
-  const [time,setTime]=useState(0);
-  const [copied,setCopied]=useState(false);
-  const [start,setStart]=useState("0");
-  const [end,setEnd]=useState<string|null>(null);
-  const invalidate=useInvalidate();
-  const segment=useMutation({mutationFn:(source:{id:string;start:number;end:number})=>request<{id:number}>(
-    `/api/reverse-video/segment?project=${projectId}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source})}),
-    onSuccess:()=>invalidate()});
-  const download=useMutation({mutationFn:()=>request<unknown>(`/api/reverse-video/export?project=${projectId}`),
-    onSuccess:data=>downloadText(`蒸馏草稿-${projectId}.json`,JSON.stringify(data,null,2))});
+  const [entry]=useState(()=>new URLSearchParams(location.search));
+  const [selected,setSelected]=useState(entry.get("clip") ?? "");
+  const [editing,setEditing]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
-  const upload=useMutation({mutationFn:(file:File)=>{
+  const upload=useMutation({mutationFn:async(file:File)=>{
+    if(file.size>12*1024*1024) throw Error("文件超过 12 MiB，请先压缩或截取片段再导入。");
     const body=new FormData();body.append("file",file);
     return request<ReverseClip>(url,{method:"POST",body});
-  },onSuccess:async clip=>{setSelected(clip.id);setTime(0);setStart("0");setEnd(null);segment.reset();await list.refetch();}});
+  },onSuccess:async clip=>{await list.refetch();setSelected(clip.id)}});
   const clips=list.data ?? [];
   const clip=clips.find(item=>item.id===selected) ?? clips[0];
-  const marker=clip && `逆向项目 #${projectId} · ${clip.title} · ${time.toFixed(2)}s · 参考 ${clip.id.slice(0,12)}`;
-  const stop=end===null ? clip?.duration ?? 0 : Number(end);
-  return <section className="mb-4 grid gap-4" aria-label="视频逆向工程">
-    <header>
-      <p className="review-eyebrow">视频逆向工程</p>
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="text-sm" style={{color:"var(--dim)"}}>先看片和定位证据，再拆解能迁移的做法。这里的参考片不是成片，不会自动改任何项目风格。</p>
-    </header>
-    <section className="grid gap-3 rounded-lg border p-4" aria-label="逆向工程参考片">
-      <h3 className="text-base font-semibold">导入参考视频</h3>
-      <input ref={fileInput} type="file" accept=".mp4,.webm,video/mp4,video/webm" hidden aria-label="选择参考视频文件"
-        onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if (file) upload.mutate(file);}} />
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="app-button is-primary" disabled={upload.isPending} onClick={()=>fileInput.current?.click()}>
-          {upload.isPending?"正在核验参考片…":"选择参考视频"}
-        </button>
-        <span className="text-xs" style={{color:"var(--dim)"}}>MP4 / WebM · 最多 12 MiB，最长 3 分钟 · 只存工作台本地</span>
-      </div>
-      {(upload.isError||list.isError) && <p role="alert">{upload.error?.message ?? list.error?.message}</p>}
-      {clip && <>
-        <label className="grid gap-1 text-sm">参考片
-          <select className="max-w-full" aria-label="当前参考片" value={clip.id} onChange={event=>{setSelected(event.target.value);setTime(0);setCopied(false);setStart("0");setEnd(null);segment.reset();}}>
-            {clips.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
-          </select>
-        </label>
-        <ReferencePlayer key={projectId+clip.id} projectId={projectId} clip={clip} onTime={setTime}/>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>{time.toFixed(2)} / {clip.duration.toFixed(2)} 秒 · {clip.width} × {clip.height}</span>
-          <GhostButton onClick={async()=>{if(marker){setCopied(await copyText(marker));}}}>复制证据时刻</GhostButton>
-          {copied && <span role="status">已复制</span>}
-        </div>
-        <div className="grid gap-2 rounded border p-3">
-          <p className="text-sm font-semibold">分段写入视觉规划</p>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1 text-xs">片段起点（秒）<input className="w-24" aria-label="片段起点（秒）" type="number" min="0" step=".01" value={start} onChange={e=>setStart(e.target.value)}/></label>
-            <GhostButton onClick={()=>setStart(String(Math.floor(time*100)/100))}>设当前为起点</GhostButton>
-            <label className="grid gap-1 text-xs">片段终点（秒）<input className="w-24" aria-label="片段终点（秒）" type="number" min="0" step=".01" value={end??Math.floor(clip.duration*100)/100} onChange={e=>setEnd(e.target.value)}/></label>
-            <GhostButton onClick={()=>setEnd(String(Math.floor(time*100)/100))}>设当前为终点</GhostButton>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <GhostButton disabled={segment.isPending||!start||end===""||Number(start)<0||stop>clip.duration||stop-Number(start)<.1}
-              onClick={()=>segment.mutate({id:clip.id,start:Number(start),end:stop})}>加入视觉规划</GhostButton>
-            <GhostButton onClick={onOpenPlan}>打开视觉规划</GhostButton>
-          </div>
-          {segment.isSuccess&&<p role="status">已创建场景卡。用场景标记指出要着重分析的位置。</p>}
-          {segment.isError&&<p role="alert">{segment.error.message}</p>}
-        </div>
-        <MotionStudy key={JSON.stringify([projectId,clip.id,start,end])} projectId={projectId}
-          source={{id:clip.id,start:Number(start),end:stop}} valid={!!start && stop<=clip.duration && Number(start)>=0}/>
-      </>}
-    </section>
-    <div className="flex flex-wrap items-center gap-2">
-      <GhostButton disabled={download.isPending||!clips.length} onClick={()=>download.mutate()}>导出蒸馏草稿</GhostButton>
-      <span className="text-xs" style={{color:"var(--dim)"}}>收集下方文稿、片段、阶段观察和标记；不导出原视频，也不自动入库。</span>
-      {download.isError&&<p role="alert">{download.error.message}</p>}
-    </div>
+  const workbench=useRef<HTMLElement>(null);
+  return <section ref={workbench} className="review-workspace reverse-work" data-picture-focus="true" aria-label="视频逆向工程">
+    {!clip && <input ref={fileInput} type="file" accept=".mp4,.webm,video/mp4,video/webm" hidden aria-label="选择参考视频文件"
+      onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file) upload.mutate(file)}} />}
+    {clip && actionHost && visible && createPortal(
+      <SkillExport projectId={projectId} disabled={editing || upload.isPending} beforeOpen={()=>workbench.current?.querySelector("video")?.pause()}/>,actionHost)}
+    {clips.length>1 && clip && <div className="review-topline">
+      <label className="review-asset-select">参考片<select aria-label="当前参考片" value={clip.id} disabled={editing || upload.isPending}
+        onChange={e=>setSelected(e.target.value)}>
+        {clips.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
+      </select></label>
+    </div>}
+    {(upload.isError||list.isError) && <p role="alert">{upload.error?.message ?? list.error?.message}</p>}
+    {!clip && <div className="review-stage"><div className="review-stage-empty">
+      <strong>导入参考片，标出希望 AI 分析的画面</strong>
+      <button type="button" className="app-button is-primary" disabled={list.isPending || upload.isPending}
+        onClick={()=>fileInput.current?.click()}>{list.isPending?"读取中…":upload.isPending?"导入中…":"选择参考视频"}</button>
+      <span>MP4 或 WebM · 最多 12 MiB，最长 3 分钟</span></div></div>}
+    {clip && <ReferencePlayer visible={visible} key={clip.id} projectId={projectId} clip={clip} entry={entry} setEditing={setEditing} uploading={upload.isPending}/>}
   </section>;
 }
 
 type Format="mp4"|"webm";
-function ReferencePlayer({projectId,clip,onTime}:{projectId:number;clip:ReverseClip;onTime:(seconds:number)=>void}) {
+function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
+  projectId:number;clip:ReverseClip;entry:URLSearchParams;setEditing:(v:boolean)=>void;uploading:boolean;visible:boolean;
+}) {
+  const linked=entry.get("clip")===clip.id;
+  const initial=linked? Math.min(clip.duration,Math.max(0,Number(entry.get("second"))||0)):0;
+  const [time,setTime]=useState(initial);
+  const [sceneId,setSceneId]=useState(linked?Number(entry.get("scene")):0);
+  const [draft,setDraft]=useState<Draft>();
+  const [ready,setReady]=useState(false);
+  const invalidate=useInvalidate();
+  const list=useQuery({queryKey:["scenes",projectId],queryFn:()=>api.listScenes({project_id:projectId})});
+  const refresh=async()=>{invalidate();await list.refetch()};
+  const scenes=useMemo(()=>clipScenes(list.data?.scenes ?? [],clip.id),[list.data,clip.id]);
+  const marks=useMemo(()=>clipMarks(scenes),[scenes]);
+  const areas=marks.filter(m=>m.region);
+  const moments=marks.filter(m=>!m.region);
+  const t=draft?.second ?? time;
+  const matches=scenes.filter(s=>contains(s.carry.reverse_source!,t));
+  const scene=matches.find(s=>s.id===(draft?.sceneId ?? sceneId)) ?? matches[0];
+  const save=useMutation({
+    mutationFn:({data,remove}:{data:Draft;remove:boolean})=>writeFocus(projectId,data,remove),
+    onSuccess:async result=>{setSceneId(result.id);await refresh();setDraft(undefined);setMode(null);setEditing(false)},
+    onError:()=>{void list.refetch()},
+  });
   const [format,setFormat]=useState<Format|null>(null);
   const [failed,setFailed]=useState(false);
-  const player=useRef<HTMLVideoElement>(null);
-  const cursor=useRef(0);
-  const resume=useRef(false);
-  const pending=useRef(false);
+  const [playing,setPlaying]=useState(false);
+  const [muted,setMuted]=useState(false);
+  const [rate,setRate]=useState(1);
+  const [options,setOptions]=useState(false);
+  const [mode,setMode]=useState<AnnotationMode|null>(null);
+  const [selection,setSelection]=useState("");
+  const [jump,setJump]=useState(0);
+  const [inspector,setInspector]=useState(true);
+  const root=useRef<HTMLDivElement>(null);
+  const descriptionId=useId();
+  const fps=list.data?.fps ?? 30;
+  const total=Math.max(1,Math.ceil(clip.duration*fps));
+  const toFrame=(seconds:number)=>Math.min(total-1,Math.max(0,Math.floor(seconds*fps+.00001)));
+  const frame=toFrame(t);
+  const asset=useMemo(()=>({
+    key:clip.id+":"+format,type:"video" as const,label:"参考视频预览",start:0,end:total,
+  }),[clip.id,format,total]);
+  const onFrame=useCallback((n:number,second?:number)=>setTime(Math.min(clip.duration-.00001,second ?? n/fps)),[fps,clip.duration]);
+  const timeline={fps,total,scenes:scenes.map(s=>{
+    const part=s.carry.reverse_source!;
+    const start=toFrame(part.start);
+    return {id:s.slug,title:s.title,start,dur:Math.max(1,Math.ceil(part.end*fps)-start),moments:{}};
+  })};
   const preview=useMutation({
-    mutationFn:(target:Format)=>request<{format:Format}>(`/api/reverse-video/preview?project=${projectId}`,{
+    mutationFn:(target:Format)=>request<{format:Format}>("/api/reverse-video/preview?project="+projectId,{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:clip.id,format:target})}),
-    onSuccess:data=>{setFailed(false);setFormat(data.format)},
-    onSettled:()=>{pending.current=false}
+    onSuccess:data=>{setFailed(false);setReady(false);setFormat(data.format)},
   });
-  function convert() {
-    const video=player.current;
-    if (!video || pending.current) return;
-    pending.current=true;
-    resume.current=!video.paused;
-    video.pause();
-    const preferMp4=video.canPlayType('video/mp4; codecs="avc1.42E01E"');
+  function convert(video?:HTMLVideoElement) {
+    if(preview.isPending || draft) return;
+    setPlaying(false);
+    const preferMp4=(video ?? document.createElement("video")).canPlayType('video/mp4; codecs="avc1.42E01E"');
     preview.mutate(format==="mp4"||(!format&&!preferMp4)?"webm":"mp4");
   }
-  function unavailable() {
-    if(format) setFailed(true);
-    else if(!preview.isError) convert();
+  const locked=!ready || preview.isPending || save.isPending || uploading;
+  const keyOf=(m:Focus)=>m.scene.id+":"+m.mark.name;
+  const selected=marks.findIndex(m=>keyOf(m)===selection);
+  const pins=marks.flatMap((m,i)=>{
+    if(draft || toFrame(m.second)!==frame) return [];
+    const mark=decodeMark(m.region,m.mark.source_mark?.drawing);
+    return mark?[{...mark,id:i+1,status:"open",text:m.mark.note,selected:i===selected}]:[];
+  });
+  function seek(second:number,id=0) {
+    if(draft) return;
+    setPlaying(false);setSelection("");setSceneId(id);save.reset();
+    setTime(Math.max(0,Math.min(second,clip.duration-.00001)));
   }
-  const src=`/api/reverse-video/file?project=${projectId}&id=${clip.id}`+(format?"&preview="+format:"");
+  function seekFrame(n:number) {
+    const target=Math.max(0,Math.min(total-1,Math.floor(n)));
+    seek(target/fps);
+  }
+  function jumpTo(id:number) {
+    const focus=marks[id-1];
+    if(!focus || draft) return;
+    seek(focus.second,focus.scene.id);setSelection(keyOf(focus));setJump(j=>j+1);
+    setInspector(true);
+  }
+  function togglePlayback(){
+    if(locked || draft) return;
+    if(!playing && frame===total-1) {
+      seek(0);
+      const video=root.current?.querySelector("video");
+      if(video) video.currentTime=0;
+    }
+    setPlaying(!playing);setSelection("");
+  }
+  function cancel() {
+    setMode(null);setDraft(undefined);setEditing(false);save.reset();
+  }
+  function begin(tool:AnnotationTool|null,focus?:Focus) {
+    if(locked || !list.data) return;
+    const second=focus?.second ?? t;
+    const target=focus?.scene ?? scene;
+    const next=draft ?? {second,source:target?.carry.reverse_source ?? gapSource(scenes,clip.id,clip.duration,second),
+      sceneId:target?.id ?? 0,note:focus?.mark.note ?? "",prompt:focus?.mark.prompt ?? "",
+      region:focus?.region,original:focus,drawing:focus?.mark.source_mark?.drawing};
+    if(!draft) seek(second,target?.id);
+    setPlaying(false);setInspector(true);setEditing(true);
+    setDraft(tool==="frame"?{...next,region:[0,0,1,1],drawing:{kind:"frame"}}:next);
+    setMode(tool==="frame"?null:tool);
+  }
+  useEffect(()=>{if(!visible) setPlaying(false)},[visible]);
+  useEffect(()=>{
+    if(mode) root.current?.querySelector<HTMLButtonElement>(".review-hit-surface")?.focus({preventScroll:true});
+  },[mode]);
+  useEffect(()=>{
+    if(selection) root.current?.querySelector<HTMLElement>(".focus-row[data-current=true]")?.scrollIntoView({block:"nearest"});
+  },[jump,selection]);
+  function markRows(rows:Focus[]) {
+    return <div className="focus-list">{rows.map(m=>{
+      const id=m.id;
+      const shape=m.mark.source_mark?.drawing?.kind;
+      return <div className="focus-row" key={keyOf(m)} data-current={selection===keyOf(m)}>
+        <button type="button" disabled={locked} onClick={()=>jumpTo(id)}>
+          <span>#{id} · {m.second.toFixed(2)}s · {shape==="point"?"点位":shape==="stroke"?"划线":shape==="frame"?"整帧":m.region?"选区":"时刻"}</span>
+          <strong>{m.mark.note || m.mark.prompt || m.mark.name}</strong>
+          {m.mark.note && m.mark.prompt && <small>{m.mark.prompt}</small>}
+        </button>
+        <GhostButton disabled={locked} onClick={()=>begin(m.region?null:"rectangle",m)}>{m.region?"编辑":"补框"}</GhostButton>
+      </div>;
+    })}</div>;
+  }
   return <>
-    <video key={src} ref={player} className="w-full rounded-md" aria-label="参考视频预览" src={src}
-      style={{display:"block",maxHeight:"55vh",minHeight:150,objectFit:"contain",background:"#161616"}}
-      controls preload="auto" playsInline onError={unavailable}
-      onLoadedMetadata={event=>{
-        const video=event.currentTarget;
-        if(!video.videoWidth||!video.videoHeight) return unavailable();
-        if(cursor.current>0) video.currentTime=Math.min(cursor.current,clip.duration);
-        if(resume.current) void video.play().catch(()=>{});
-      }}
-      onTimeUpdate={event=>{
-        const video=event.currentTarget;
-        if(video.videoWidth && !pending.current){cursor.current=video.currentTime;onTime(video.currentTime)}
-      }}/>
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <GhostButton disabled={preview.isPending} onClick={convert}>{format?"换一种兼容格式":"切换兼容播放"}</GhostButton>
-      {format&&<GhostButton disabled={preview.isPending} onClick={()=>{resume.current=false;setFormat(null);setFailed(false);preview.reset()}}>返回原片</GhostButton>}
-      {preview.isPending?<span role="status">正在本地生成兼容预览…</span>
-        :preview.isError?<span role="alert">{preview.error.message}</span>
-        :failed?<span role="alert">浏览器无法显示该格式，请换一种兼容格式。</span>
-        :format?<span role="status">兼容播放 · {format.toUpperCase()}，分析仍用原片</span>
-        :<span>黑屏或只有声音时可切换，保留原片。</span>}
-    </div>
-  </>;
-}
-
-type Kit=ReturnType<typeof motionKit>;
-async function downloadKit(kit:Kit) {
-  const {ZipWriter,BlobWriter,TextReader}=await import("@zip.js/zip.js");
-  const writer=new ZipWriter(new BlobWriter("application/zip"),{useWebWorkers:false});
-  for (const [path,text] of Object.entries(kit.files))
-    await writer.add(kit.slug+"/"+path,new TextReader(text));
-  const url=URL.createObjectURL(await writer.close());
-  const a=document.createElement("a");
-  a.href=url;
-  a.download=kit.slug+"-draft.zip";
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-
-function MotionStudy({projectId,source,valid}:{projectId:number;source:ReverseSource;valid:boolean}) {
-  const [region,setRegion]=useState([0,0,100,100]);
-  const [caseId,setCaseId]=useState("");
-  const [license,setLicense]=useState("");
-  const [copied,setCopied]=useState(false);
-  const post=<T,>(proposal?:unknown)=>request<T>(`/api/reverse-video/motion?project=${projectId}`,{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source,region,proposal})});
-  const study=useMutation({mutationFn:()=>post<{key:string;preview:string;kit:Kit|null}>(),gcTime:0});
-  const proposal=useMutation({mutationFn:()=>post<{id:number}>({key:study.data?.key,caseId:Number(caseId),license})});
-  const download=useMutation({mutationFn:downloadKit});
-  const kit=study.data?.kit;
-  const length=source.end-source.start;
-  const [x,y,w,h]=region;
-  const allowed=valid&&length>=.5&&length<=3.000001;
-  const inFrame=x!>=0&&y!>=0&&w!>=5&&h!>=5&&x!+w!<=100&&y!+h!<=100;
-  function reset(){study.reset();proposal.reset();download.reset();setCopied(false)}
-  return <section className="grid min-w-0 gap-3 rounded border p-3" aria-label="轨迹复演">
-    <h3 className="font-semibold">轨迹复演</h3>
-    <p className="text-sm">沿用上方起止时间，选取 0.5–3 秒。适合纯色背景上的单个主体，观察框需包住完整路径，边缘留白。</p>
-    <div className="flex flex-wrap items-end gap-3">
-      {["左","上","宽","高"].map((name,i)=><label key={name} className="grid gap-1 text-xs">{name}（%）
-        <input type="number" min={i<2?0:5} max="100" className="w-20" value={region[i]} disabled={study.isPending}
-          onChange={e=>{reset();setRegion(region.map((n,j)=>j===i?Number(e.target.value):n))}}/>
-      </label>)}
-      <GhostButton disabled={!allowed||!inFrame||study.isPending||proposal.isPending}
-        onClick={()=>{reset();study.mutate()}}>{study.isPending?"正在追踪…":"重建并对照"}</GhostButton>
-    </div>
-    {!allowed&&<p className="text-xs">请把片段长度调到 0.5–3 秒以内。</p>}
-    {!inFrame&&<p role="alert">观察框不能越界，宽高至少为 5%。</p>}
-    {study.isError&&<p role="alert">{study.error.message}</p>}
-    {study.data&&<>
-      <iframe className="w-full rounded" style={{height:520}} sandbox="allow-scripts" title="原片、重建与迁移同步试演" srcDoc={study.data.preview}/>
-      {!kit?<p role="alert">留出帧均方根误差超过 1.5 px 或最大误差超过 3 px。请调整观察框或缩短片段后重试。</p>:<>
-        <div className="flex flex-wrap items-center gap-2">
-          <GhostButton disabled={download.isPending} onClick={()=>download.mutate(kit)}>导出动作草稿 ZIP</GhostButton>
-          <span className="text-xs">含轨迹、源码、离线预览和测试，不含原片。通过误差检查后仍需独立迁移验收。</span>
+    <div ref={root} className="review-body" data-library="hidden" data-inspector={inspector?"visible":"hidden"}
+      onKeyDown={e=>{
+        if(e.key==="Escape" && mode) {e.preventDefault();setMode(null);if(!draft?.region && !draft?.note && !draft?.prompt) cancel();return}
+        if(draft || (e.target as HTMLElement).closest("button,select,input,textarea,[role=slider],summary,a")) return;
+        if(e.key===" "){e.preventDefault();togglePlayback()}
+        if(e.key==="ArrowLeft" || e.key==="ArrowRight"){e.preventDefault();seekFrame(frame+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?10:1))}
+      }}>
+      <div className="review-viewer-column" tabIndex={0}>
+        <div className="review-corner-actions" role="group" aria-label="预览窗口角标入口">
+          {document.fullscreenEnabled && <button type="button" className="review-corner review-corner--expand"
+            aria-label="切换全屏" title="切换全屏" onClick={()=>{
+              const element=root.current?.closest<HTMLElement>(".review-workspace");
+              void (document.fullscreenElement?document.exitFullscreen():element?.requestFullscreen())?.catch(()=>{});
+            }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg>
+          </button>}
+          <button type="button" className="review-corner review-corner--inspector" aria-label="批注面板"
+            aria-expanded={inspector} disabled={!!draft} onClick={()=>setInspector(v=>!v)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h5"/>
+            </svg>
+          </button>
         </div>
-        {download.isError&&<p role="alert">{download.error.message}</p>}
-        <details>
-          <summary>关联已确认的优势案件，提交入库建议</summary>
-          <div className="mt-2 grid gap-2 text-sm">
-            <p>用下方编号作为试验变量，完成同片段原题与异题的四份对照。两份候选均需人工保留并确认案件。</p>
-            <code className="break-all text-xs">{kit.variable}</code>
-            <div className="flex flex-wrap items-end gap-2">
-              <GhostButton onClick={async()=>setCopied(await copyText(kit.variable))}>{copied?"已复制":"复制试验变量"}</GhostButton>
-              <label className="grid gap-1">案件编号<input type="number" className="w-24" min="1" value={caseId} onChange={e=>setCaseId(e.target.value)}/></label>
-              <label className="grid gap-1">来源许可<input maxLength={200} value={license} onChange={e=>setLicense(e.target.value)}/></label>
-              <GhostButton disabled={!license.trim()||!(Number(caseId)>0)||proposal.isPending||proposal.isSuccess}
-                onClick={()=>proposal.mutate()}>提交入库建议</GhostButton>
+        <div className="review-viewers"><figure>
+          <figcaption><span className="reverse-title" title={clip.title}>原片 · {clip.title}</span><span>{t.toFixed(2)} 秒</span></figcaption>
+          <MediaStage asset={asset} frame={frame} fps={fps} total={total} playing={playing && visible} muted={muted} rate={rate} primary
+            reference={{projectId,clipId:clip.id,format,second:t,onReady:()=>setReady(true),
+              onError:video=>{setReady(false);if(format) setFailed(true);else if(!preview.isError) convert(video)}}}
+            annotationMode={mode} annotationDescriptionId={descriptionId} pins={pins} onPin={jumpTo}
+            pending={draft && !mode ? decodeMark(draft.region,draft.drawing):null}
+            onFrame={onFrame} onPlaying={setPlaying}
+            onMark={mark=>{setDraft(d=>d?{...d,...encodeMark(mark)}:d);setMode(null)}}/>
+        </figure></div>
+        <ReviewTransport frame={frame} fps={fps} editableThrough={draft?0:total} seek={seekFrame}
+          playing={playing} togglePlayback={togglePlayback} video canPlay={!locked && !draft} frameLabel="原片当前帧"
+          rate={rate} setRate={setRate} muted={muted} setMuted={setMuted} showCompactOptions={options} setShowCompactOptions={setOptions}>
+          {!draft && <button type="button" className="review-primary reverse-mark" disabled={locked || !list.data}
+            onClick={()=>begin("rectangle")}>＋ 标注画面</button>}
+        </ReviewTransport>
+        {mode && <p className="review-instruction" id={descriptionId}>{markInstructions[mode]} 按 Esc 退出绘制。</p>}
+        <div className="reverse-timeline" inert={!!draft}>
+          <TimelineStrip timeline={timeline} referenceDuration={clip.duration} batches={[]} frame={frame}
+            onSeek={seekFrame} onBatch={()=>{}} markers={marks.map((m,i)=>({id:i+1,frame:toFrame(m.second),status:"open"}))}
+            onMarker={jumpTo} selectedAnnotationId={selected<0?null:selected+1} annotationJump={jump}
+            mode="picture" onMode={()=>{}} audio={{status:"empty",tracks:[],cues:[]}} audioKey={clip.id}
+            playing={playing} pause={()=>setPlaying(false)} clipNotes={new Map()}/>
+        </div>
+        {scene && <p className="review-current-address">{scene.title}</p>}
+      </div>
+      {inspector && <aside className="review-inspector" aria-label="画面标注">
+        {list.isError && <p role="alert">{list.error.message}</p>}
+        {draft ?
+          <fieldset className="review-draft reverse-form" disabled={save.isPending}>
+            <h3>画面标注 · {draft.second.toFixed(2)} 秒</h3>
+            <div className="reverse-shapes" role="group" aria-label="标注方式">
+              {(["rectangle","point","stroke","frame"] as const).map((tool,i)=>
+                <button type="button" key={tool} aria-pressed={(mode ?? draft.drawing?.kind ?? (draft.region?"rectangle":null))===tool}
+                  onClick={()=>begin(tool)}>{["框选","点选","箭头","整帧"][i]}</button>)}
             </div>
-            {proposal.isError&&<p role="alert">{proposal.error.message}</p>}
-            {proposal.data&&<p role="status">建议 #{proposal.data.id} 已提交，等待审核。</p>}
-          </div>
-        </details>
+            {!mode && draft.region && draft.drawing?.kind!=="frame" &&
+              <GhostButton onClick={()=>begin(draft.drawing?.kind ?? "rectangle")}>重新标注</GhostButton>}
+            <label>希望 AI 重点分析什么？<textarea rows={3} placeholder="例如，卫星是怎么转向并停下来的？" value={draft.prompt}
+              onChange={e=>setDraft({...draft,prompt:e.target.value})}/></label>
+            <label>元素名称（选填）<input placeholder="例如，卫星" value={draft.note}
+              onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
+            <div className="flex flex-wrap gap-2">
+              <button className="app-button is-primary" type="button"
+                disabled={!!mode || !draft.region || !draft.prompt.trim() || save.isPending}
+                onClick={()=>save.mutate({data:draft,remove:false})}>{save.isPending?"保存中…":"保存标注"}</button>
+              <GhostButton onClick={cancel}>取消</GhostButton>
+              {draft.original?.region && <GhostButton onClick={()=>{
+                if(window.confirm("删除这条画面标注和分析要求？")) save.mutate({data:draft,remove:true});
+              }}>删除标注</GhostButton>}
+            </div>
+          </fieldset>
+          : <>
+            <h3>画面标注{areas.length ? " · "+areas.length : ""}</h3>
+            {areas.length ? markRows(areas) : <p>点击「标注画面」，圈出重点，写下希望 AI 分析的内容。</p>}
+            {!!moments.length && <details key={selection} open={selected>=0 && !marks[selected]?.region || undefined}><summary>原片时间标记 · {moments.length}</summary>{markRows(moments)}</details>}
+          </>}
+        {save.isError && <p role="alert">{save.error.message}</p>}
+        {save.isSuccess && <p role="status">{save.variables.remove?"已删除标注":"标注已保存"}</p>}
+      </aside>}
+    </div>
+    {(preview.isPending || preview.isError || failed) && <footer className="review-tool-shelf">
+      {preview.isPending ? <span role="status">正在准备播放…</span> : <>
+        <span role="alert">{preview.error?.message ?? "当前视频无法播放。"}</span>
+        <GhostButton disabled={!!draft} onClick={()=>convert()}>重新加载视频</GhostButton>
       </>}
-    </>}
-  </section>;
+    </footer>}
+  </>;
 }

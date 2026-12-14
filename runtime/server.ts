@@ -1,6 +1,8 @@
+import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
+import { installRequest, installReverseSkill } from "./reverse-skill-install";
 import { motionRequest } from "../server/src/motion-kit";
 import { type ReviewCaseRecord, reviewCaseRecordSchema } from "../shared/review-case";
-import { reverseSourceSchema, sourceMarkSchema } from "../shared/reverse-engineering";
+import { reverseSourceSchema, sourceMarkSchema, roiFormat } from "../shared/reverse-engineering";
 import { prepareReversePreview, previewName, getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
 import { clientReadiness, clientUnavailable } from "./client-readiness";
 import { previewRevision } from "./live-preview";
@@ -100,6 +102,52 @@ const keepAlive = setInterval(() => {
 }, 20_000);
 keepAlive.unref();
 
+async function readReversePacket(project_id:number,folder:string) {
+  const projectInfo=await editContext.call("getProject",{id:project_id,include_history_body:false}) as {project:{name:string},versions:{script?:string;version_no:number}[]};
+  const layout=await editContext.call("listScenes",{project_id}) as {fps:number;scenes:any[]};
+  const refs=await listReverseVideos(folder);
+  const direction=await editContext.call("getScriptRelationGraph",{project_id});
+  const textNotes=await editContext.call("getProjectTextReview",{project_id}) as {notes:unknown[];paragraph_marks:unknown[]};
+  const review=await editContext.call("listAnnotations",{project_id}) as {annotations:unknown[]};
+  const cases: {id:number;status:string;title:string}[]=[];
+  for (let offset=0;;offset+=100) {
+    const page=await editContext.call("listReviewCases",{kind:"strength",project_id,limit:100,offset}) as {total:number;cases:typeof cases};
+    cases.push(...page.cases);
+    if (cases.length>=page.total || !page.cases.length) break;
+  }
+  const studies: {record:ReviewCaseRecord;evidence?:{available:boolean;issue?:string}}[]=[];
+  for (const item of cases) {
+    const data=await editContext.call("getReviewCase",{id:item.id,verify_reverse_evidence:true}) as {case:unknown;reverse_evidence?:{available:boolean;issue?:string}};
+    const record=reviewCaseRecordSchema.parse(data.case);
+    if (record.reverse_trial || record.observations.length) studies.push({record,evidence:data.reverse_evidence});
+  }
+  const transferScenes=new Set(studies.flatMap(({record})=>record.reverse_trial ? [record.reverse_trial.trial.transfer_scene_id] : []));
+  const versions=[...projectInfo.versions].sort((a,b)=>b.version_no-a.version_no);
+  return {
+    schema:"director-reverse-distillation/v1" as const, roi_format:roiFormat, title:projectInfo.project.name,
+    styles:await readStyleProfiles(folder),
+    status:"draft", script:versions[0]?.script ?? "", direction,
+    script_focus:textNotes.notes, paragraph_marks:textNotes.paragraph_marks, review_focus:review.annotations,
+    references:refs.map(({id,title,duration})=>({id,title,duration})),
+    studies:studies.map(({record,evidence})=>({id:record.id,title:record.title,observations:record.observations,
+      causes:record.candidate_causes, experiments:record.experiments, strengths:record.strength_profile,
+      trial:record.reverse_trial, evidence,
+      status:!evidence?.available ? "draft" : record.resolution?.decision==="confirm" ? "verified" : "draft"} as const)),
+    scenes:layout.scenes.filter(s=>s.carry?.reverse_source || transferScenes.has(s.slug)).map(s=>{
+      const source=reverseSourceSchema.safeParse(s.carry?.reverse_source).data ?? null;
+      return {id:s.slug,title:s.title,source,style_goals:{intent:s.intent,style:s.style,camera:s.camera,
+        material:s.material,keep:s.keep,avoid:s.avoid},production:{motion:s.motion,sound:s.sound},
+        focus:s.marks.map((m:{name:string;frame:number;note:string;prompt:string;skillId?:string;source_mark?:unknown})=>{
+          const anchor=sourceMarkSchema.safeParse(m.source_mark).data;
+          return {name:m.name,frame:m.frame,source_second:anchor?.second ?? null,
+            in_source_range:Boolean(source && anchor && anchor.id===source.id && anchor.second>=source.start && anchor.second<source.end),
+            ...(anchor && {source_mark:anchor}), note:m.note,prompt:m.prompt,...(m.skillId && {skillId:m.skillId})};
+        })};
+    }),
+    note:"导出是研究记录：单条方法的状态看 studies.status。原片标记不是用户验收，未确认或证据缺失的条目仍是草稿。",
+  };
+}
+
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
@@ -126,50 +174,7 @@ const server = Bun.serve({
           return file ? serveFile(folder,file,request) : json({ok:false,error:"参考片不存在"},404);
         }
         if (url.pathname.endsWith("/export")) {
-          const project_id=Number(url.searchParams.get("project"));
-          const projectInfo=await editContext.call("getProject",{id:project_id,include_history_body:false}) as {project:{name:string},versions:{script?:string;version_no:number}[]};
-          const layout=await editContext.call("listScenes",{project_id}) as {fps:number;scenes:any[]};
-          const refs=await listReverseVideos(folder);
-          const direction=await editContext.call("getScriptRelationGraph",{project_id});
-          const textNotes=await editContext.call("getProjectTextReview",{project_id}) as {notes:unknown[];paragraph_marks:unknown[]};
-          const review=await editContext.call("listAnnotations",{project_id}) as {annotations:unknown[]};
-          const cases: {id:number;status:string;title:string}[]=[];
-          for (let offset=0;;offset+=100) {
-            const page=await editContext.call("listReviewCases",{kind:"strength",project_id,limit:100,offset}) as {total:number;cases:typeof cases};
-            cases.push(...page.cases);
-            if (cases.length>=page.total || !page.cases.length) break;
-          }
-          const studies: {record:ReviewCaseRecord;evidence?:{available:boolean;issue?:string}}[]=[];
-          for (const item of cases) {
-            const data=await editContext.call("getReviewCase",{id:item.id,verify_reverse_evidence:true}) as {case:unknown;reverse_evidence?:{available:boolean;issue?:string}};
-            const record=reviewCaseRecordSchema.parse(data.case);
-            if (record.reverse_trial || record.observations.length) studies.push({record,evidence:data.reverse_evidence});
-          }
-          const transferScenes=new Set(studies.flatMap(({record})=>record.reverse_trial ? [record.reverse_trial.trial.transfer_scene_id] : []));
-          const versions=[...projectInfo.versions].sort((a,b)=>b.version_no-a.version_no);
-          const distilled={
-            schema:"director-reverse-distillation/v1", title:projectInfo.project.name,
-            status:"draft", script:versions[0]?.script ?? "", direction,
-            script_focus:textNotes.notes, paragraph_marks:textNotes.paragraph_marks, review_focus:review.annotations,
-            references:refs.map(({id,title,duration})=>({id,title,duration})),
-            studies:studies.map(({record,evidence})=>({id:record.id,title:record.title,observations:record.observations,
-              causes:record.candidate_causes, experiments:record.experiments, strengths:record.strength_profile,
-              trial:record.reverse_trial, evidence,
-              status:!evidence?.available ? "draft" : record.resolution?.decision==="confirm" ? "verified" : "draft"})),
-            scenes:layout.scenes.filter(s=>s.carry?.reverse_source || transferScenes.has(s.slug)).map(s=>{
-              const source=reverseSourceSchema.safeParse(s.carry?.reverse_source).data ?? null;
-              return {id:s.slug,title:s.title,source,style_goals:{intent:s.intent,style:s.style,camera:s.camera,
-                material:s.material,keep:s.keep,avoid:s.avoid},production:{motion:s.motion,sound:s.sound},
-                focus:s.marks.map((m:{name:string;frame:number;note:string;prompt:string;source_mark?:unknown})=>{
-                  const anchor=sourceMarkSchema.safeParse(m.source_mark).data;
-                  return {name:m.name,frame:m.frame,source_second:anchor?.second ?? null,
-                    in_source_range:Boolean(source && anchor && anchor.id===source.id && anchor.second>=source.start && anchor.second<source.end),
-                    ...(anchor && {source_mark:anchor}), note:m.note,prompt:m.prompt};
-                })};
-            }),
-            note:"导出是研究记录：单条方法的状态看 studies.status。原片标记不是用户验收，未确认或证据缺失的条目仍是草稿。",
-          };
-          return json({ok:true,data:distilled});
+          return json({ok:true,data:await readReversePacket(Number(url.searchParams.get("project")),folder)});
         }
         return json({ok:true,data:await listReverseVideos(folder)});
       }
@@ -184,6 +189,19 @@ const server = Bun.serve({
           const file=(await request.formData()).get("file");
           if (!(file instanceof File)) return json({ok:false,error:"请选择本地参考视频"},400);
           return json({ok:true,data:await importReverseVideo(folder,file)});
+        }
+        if (url.pathname === "/api/reverse-video/style") {
+          if(!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"风格请求须为 JSON"},415);
+          const result=await saveStyleProfile(reverseFolder(),await request.json());
+          broadcastUpdate({keys:["reverse-package"]});
+          return json({ok:true,data:result});
+        }
+        if (url.pathname === "/api/reverse-video/install-skill") {
+          if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机导演台安装"},403);
+          if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"安装请求须为 JSON"},415);
+          const input=installRequest.parse(await request.json());
+          const packet=await readReversePacket(Number(url.searchParams.get("project")),reverseFolder());
+          return json({ok:true,data:await installReverseSkill(packet,input)});
         }
         if (url.pathname === "/api/reverse-video/segment") {
           const folder=reverseFolder();

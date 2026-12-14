@@ -130,3 +130,8 @@
 .scene-index button:focus-visible { outline-offset:-3px; }
 .scene-desk :is(.scene-copy,.scene-properties):focus { outline:none; }
 .scene-columns .scene-properties button { max-inline-size:100%; overflow-wrap:anywhere; }
+
+.scene-columns[data-reference] { grid-template-columns:minmax(0,1fr); }
+@container scene-editor (min-width:1020px) {
+  .scene-columns[data-reference] { grid-template-columns:22% minmax(0,1fr); }
+}

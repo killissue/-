@@ -133,3 +133,30 @@ test("a frozen source and its accepted, distinct A/B pairs survive handoff and c
     await expect(call("setLessonStatus",{id:lessonId,status:"verified"})).rejects.toThrow("内容重复");
   } finally { app.raw.close(); rmSync(outputDir,{recursive:true,force:true}); }
 },20_000);
+
+test("area instructions are frozen with the original media time and scene for AI",async()=>{
+  const dir=testDir("reverse-area");
+  const app=await createApplication(root,dir,false);
+  const call=async (name:string,args:unknown)=>(await app.call(name,args)).data as any;
+  try {
+    const {id:project_id}=await call("createProject",{name:"选区",goal:"分析卫星轨迹",script:"",project_mode:"reverse"});
+    const created=Number((app.raw.query("select created_at from projects where id=?").get(project_id) as {created_at:number}).created_at);
+    const path=resolve(dir,"area.mp4");
+    await runFfmpeg(["-v","error","-f","lavfi","-i","color=c=navy:s=96x64:r=10","-t","1","-c:v","libx264","-pix_fmt","yuv420p",path]);
+    const clip=await importReverseVideo(reverseVideoDir(dir,project_id,created),new File([await Bun.file(path).arrayBuffer()],"area.mp4"));
+    const source={id:clip.id,start:0,end:1};
+    const source_mark={id:clip.id,second:.42,basis:"media",roi:[.1,.2,.3,.4]};
+    const focus={name:"focus-a",source_mark,note:"卫星",prompt:"分析入画时的减速过程"};
+    const {id}=await call("upsertScene",{project_id,slug:"orbit",intent:"观察运动",dur_frames:30,
+      carry:{reverse_source:source},marks:[{...focus,frame:13}]});
+    const read=async()=> (await call("listScenes",{project_id})).scenes[0].marks;
+    expect((await read())[0]).toMatchObject(focus);
+    await expect(call("upsertScene",{id,project_id,marks:[{...focus,frame:13,source_mark:{...source_mark,roi:[.8,0,.5,.2]}}]})).rejects.toThrow();
+    const {id:run_id}=await call("createRun",{project_id});
+    await call("upsertScene",{id,project_id,marks:[]});
+    expect(await read()).toEqual([]);
+    const context=await call("getRunFocus",{run_id,scene_id:"orbit"});
+    expect(context.reference_clip).toMatchObject({source,marks:[focus]});
+    expect(context.reference_clip.roi_format).toContain("左、上、宽、高");
+  } finally {app.raw.close()}
+});

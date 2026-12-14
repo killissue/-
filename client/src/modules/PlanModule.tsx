@@ -57,8 +57,8 @@ export function PlanModule({ projectId, setProjectId, focus }: {
         </Select>
       </Field>
     </div> : null}
-    {project ? <ProjectPlan key={project.id} activeId={project.id} focus={focus} /> : <>
-      <SceneGuideDirectory />
+    {project ? <ProjectPlan key={project.id} reverse={project.project_mode==="reverse"} activeId={project.id} focus={focus} /> : <>
+      {!projects.isPending && <SceneGuideDirectory />}
       {projects.isPending ? <p role="status">正在读取项目…</p>
         : projects.isError ? <p role="alert">无法读取项目列表。</p>
         : projectId !== null ? <EmptyNote>该项目不存在或已删除，请选择一个项目。</EmptyNote>
@@ -94,13 +94,18 @@ function ReverseScenePreview({scene,projectId,fps}:{scene:Scene;projectId:number
     <div><GhostButton disabled={save.isPending || position===null || position<source.start || position>=source.end}
       onClick={()=>{const second=media.current?.currentTime;if(second!==undefined&&second>=source.start&&second<source.end)save.mutate(second);}}>
         标记原片此刻
-      </GhostButton></div>
-    {save.isSuccess && <p role="status">原片时刻已记入本场景标记，可在编辑场景里补观察。</p>}
+      </GhostButton>
+      <a className="app-button" href={`?module=runs&project=${projectId}&clip=${source.id}&scene=${scene.id}&second=${position!==null && position>=source.start && position<source.end ? position : source.start}`}>在原片上标注</a></div>
+    {scene.marks.filter(m=>m.source_mark).map(m=>
+      <a key={m.name} className="reverse-link" href={`?module=runs&project=${projectId}&clip=${source.id}&scene=${scene.id}&second=${m.source_mark!.second}`}>
+        {m.source_mark!.roi?"▣":"◷"} {m.source_mark!.second.toFixed(2)}s · {m.note} {m.prompt && " — "+m.prompt}
+      </a>)}
+    {save.isSuccess && <p role="status">时刻已保存，点上方时间可回到工作台补充标注。</p>}
     {save.isError && <p role="alert">{save.error.message}</p>}
   </div>;
 }
 
-function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus }) {
+function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: PlanFocus; reverse:boolean }) {
   const invalidate = useInvalidate();
   const scenes = useQuery({
     queryKey: ["scenes", activeId],
@@ -115,16 +120,16 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
     return () => cancelAnimationFrame(frame);
   }, [focus, scenes.isPending]);
   const sceneList: Scene[] = scenes.data?.scenes ?? [];
-  const sceneResources = useSceneResources(activeId, sceneList.length > 0);
+  const sceneResources = useSceneResources(activeId, !reverse && sceneList.length > 0);
   const sceneGrid = useSceneGapLayout(sceneList.map(scene => scene.id).join(","));
   const transitions = useSceneTransitions(activeId, sceneList);
   const fps = scenes.data?.fps ?? 30;
   // 能力列表（标记载荷的着重技能下拉用，与批注表单同口径：按 slug 引用）
   const planCaps = useQuery({
-    queryKey: ["capabilities", ""],
+    queryKey: ["capabilities", ""], enabled:!reverse,
     queryFn: () => api.listCapabilities({}),
   });
-  const planCapList: Capability[] = useRankedCapabilities(planCaps.data?.capabilities);
+  const planCapList: Capability[] = useRankedCapabilities(planCaps.data?.capabilities,!reverse);
 
   const [fpsDraft, setFpsDraft] = useState<string | null>(null);
   const fpsText = fpsDraft ?? String(fps);
@@ -211,6 +216,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           note: m.note,
           prompt: m.prompt.trim(),
           skillId: m.skillId.trim(),
+          ...(m.source_mark?.roi && {source_mark:m.source_mark}),
         })),
         cues: form.cues.map((c) => ({
           id: c.id.trim(),
@@ -356,6 +362,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
         note: m.note,
         prompt: m.prompt ?? "",
         skillId: m.skillId ?? "",
+        source_mark:m.source_mark,
       })),
       cues: s.cues.map((c) => ({
         id: c.id,
@@ -438,15 +445,16 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             }
           }}>
             <div className="scene-plan-heading">
-              <h2 className="font-display text-lg font-bold">场景规划</h2>
+              <h2 className="font-display text-lg font-bold">{reverse?"原片片段":"场景规划"}</h2>
               <div className="desk-switch" role="group" aria-label="场景排列">
                 {editing !== null && <button type="button" aria-expanded={showCards}
                   onClick={() => setShowCards(value => !value)}>{showCards ? "收起场景" : "展开场景"}</button>}
                 <button type="button" aria-pressed={!compactScenes} onClick={() => { setShowCards(true); setCompactScenes(false); }}>卡片</button>
                 <button type="button" aria-pressed={compactScenes} onClick={() => { setShowCards(true); setCompactScenes(true); }}>目录</button>
               </div>
-              {transitions.control}
+              {!reverse && transitions.control}
             </div>
+            {!reverse && <>
             {transitions.feedback}
             {sceneResources.controls}
             <SceneGuideDirectory mount={{
@@ -459,6 +467,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             }} />
             <span ref={guideDrop.ghost} className="scene-transition-ghost scene-guide-ghost"
               aria-hidden="true" hidden={!guideDrop.dragged}>{guideDrop.dragged?.title}</span>
+            </>}
             <div className="scene-card-grid"
               style={editing !== null && !showCards && !guideDrop.activeGuide && !guideChange.isSuccess ? { display: "none" } : undefined}
               data-compact={compactScenes || undefined} ref={sceneGrid}>
@@ -485,7 +494,8 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   <span className="scene-card-title">{s.title}</span>
                   <span className="scene-card-intent">{s.intent.trim() || "还没有填写画面意图"}</span>
                   <span className="scene-card-footer">
-                    <span>{s.layers.length} 层 · {s.marks.length} 个标记{s.guides.length ? ` · ${s.guides.length} 篇指南` : ""}</span>
+                    {reverse ? <span>{s.marks.filter(m=>m.source_mark).length} 个标记</span>
+                      : <span>{s.layers.length} 层 · {s.marks.length} 个标记{s.guides.length ? ` · ${s.guides.length} 篇指南` : ""}</span>}
                     <span className="scene-card-toggle" aria-hidden="true">
                       <span className="scene-card-collapsed">展开</span><span className="scene-card-expanded">收起</span>
                       <span className="scene-card-chevron" />
@@ -495,7 +505,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 <div className="scene-card-body">
                   <div className="scene-card-actions">
                     <span className="scene-card-address">
-                      <code>{s.slug}</code>{s.dur_frames > 0 && ` · ${s.dur_frames} 帧`}{s.carry.performance_handoff ? " · 表演交接" : ""}
+                      {reverse ? "片段 "+(index+1) : <><code>{s.slug}</code>{s.dur_frames > 0 && ` · ${s.dur_frames} 帧`}{s.carry.performance_handoff ? " · 表演交接" : ""}</>}
                     </span>
                     <div className="flex flex-wrap gap-2">
                       <GhostButton onClick={event => startEdit(s, event.currentTarget)}>编辑场景</GhostButton>
@@ -505,7 +515,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 {s.carry.reverse_source && <ReverseScenePreview key={s.carry.reverse_source.id+":"+s.carry.reverse_source.start+":"+s.carry.reverse_source.end}
                   scene={s} projectId={activeId} fps={scenes.data?.fps ?? 30}/> }
                 <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                  {SCENE_FIELDS.map((f) => (
+                  {SCENE_FIELDS.filter(f=>!reverse || s[f.key]?.trim()).map((f) => (
                     <div key={f.key} className="flex gap-2">
                       <dt className="shrink-0" style={{ color: "var(--dim)" }}>
                         {s.carry.performance_handoff && f.key === "intent" ? "观众读出什么" : s.carry.performance_handoff && f.key === "motion" ? "靠什么动作看出来" : f.label}
@@ -517,6 +527,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   ))}
                 </dl>
 
+                {!reverse && <>
                 {s.layers.length > 0 ? (
                   <div className="mt-4">
                     <p className="mb-2 text-sm font-semibold">图层</p>
@@ -655,19 +666,20 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                 </div>
                 <p className="scene-card-hint" role="status">{detachingHere && guideChange.isSuccess ? "已取消挂载指南" : ""}</p>
                 {detachingHere && guideChange.error && <p role="alert">{guideChange.error.message}</p>}
+                </>}
                 </div>
               </details>
-              {next ? transitions.gap(s, next) : null}
+              {!reverse && next ? transitions.gap(s, next) : null}
               </Fragment>;
             })}
             </div>
             {sceneList.length === 0 ? (
-              <EmptyNote>这个项目还没有场景卡。点下方「＋ 新增场景」添加第一张。</EmptyNote>
+              <EmptyNote>{reverse?"还没有片段。在工作台导入参考片后，标注画面或选择片段。":"这个项目还没有场景卡。点下方「＋ 新增场景」添加第一张。"}</EmptyNote>
             ) : null}
           </div>
 
-          {transitions.typeDialog}
-          {editing === null ? (
+          {!reverse && transitions.typeDialog}
+          {editing === null ? reverse ? null : (
             <div className="mt-4">
               <PrimaryButton
                 onClick={() => {
@@ -686,7 +698,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             <div
               className="scene-desk"
             >
-              <div className="scene-columns">
+              <div className="scene-columns" data-reference={reverse || undefined}>
               <nav ref={sceneIndex} className="scene-index" aria-label="切换编辑场景">
                 <h4 className="desk-caption">场景目录 · {sceneList.length}</h4>
                 <div>
@@ -702,7 +714,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               <h3 ref={editorHeading} tabIndex={-1} className="font-display mb-3 scroll-mt-4 text-lg font-bold">
                 {editing === "new" ? "新增场景卡" : "编辑场景卡"}
               </h3>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className={reverse?"grid gap-3":"grid gap-3 sm:grid-cols-3"}>
                 <Field
                   label={
                     editing === "new"
@@ -716,6 +728,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
                   />
                 </Field>
+                {!reverse && <>
                 <Field
                   label="场景地址 id"
                   hint="留空自动生成 scene-序号；稳定地址，可改，同项目内唯一"
@@ -739,6 +752,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                     onChange={(e) => setForm({ ...form, durFrames: e.target.value })}
                   />
                 </Field>
+              </>}
               </div>
               {slugBad ? (
                 <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
@@ -750,6 +764,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   地址「{slugVal}」已被同项目其他场景占用。
                 </p>
               ) : null}
+              {!reverse && <>
               <div className="mt-3 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={form.performanceHandoff}
@@ -760,6 +775,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   沿用本卡意图、运动、衔接三项；建单后冻结，AI 可只读这一镜。最后一镜写收束画面。
                 </p> : null}
               </div>
+              </>}
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {SCENE_FIELDS.filter(field => (form.performanceHandoff ? ["intent", "motion", "keep", "avoid"] : ["intent", "keep", "avoid"]).includes(field.key)).map((f) => (
                   <Field
@@ -812,6 +828,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               </div>
 
               </details>
+              {!reverse && <>
               <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
                 <summary className="cursor-pointer text-sm font-semibold">
                   场景衔接与停顿{(form.carryIn.trim() || form.carryOut.trim() || Number(form.holdFrames) > 0) ? " · 已填写" : ""}
@@ -860,7 +877,9 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   onRemove={slug => setForm(current => ({ ...current, marks: current.marks.filter(mark => !isStartSkill(mark) || mark.skillId !== slug) }))} />
               </div>
 
+              </>}
               </section>
+              {!reverse && <>
               <aside ref={sceneProperties} tabIndex={-1} className="scene-properties" aria-label="图层与时序">
               <div>
                 <div className="mb-2 flex items-center justify-between">
@@ -1463,6 +1482,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
               </AdvancedFold>
 
               </aside>
+              </>}
               </div>
               <footer className="scene-save">
               <strong>{form.title || "新场景"}</strong>
@@ -1473,10 +1493,12 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
                   index?.scrollIntoView({block:"start"});
                 }} aria-label="定位场景目录">目录</button>
                 <button type="button" onClick={() => sceneCopy.current?.focus()}>内容</button>
+                {!reverse && <>
                 <button type="button" onClick={() => {
                   sceneProperties.current?.focus({preventScroll:true});
                   sceneProperties.current?.scrollIntoView({block:"start"});
                 }}>图层 · {form.layers.length}</button>
+              </>}
               </div>
               {!detailOpen && (markDup || markClash || cueDup) ? (
                 <p className="mt-3 text-sm" style={{ color: "var(--danger)" }}>
@@ -1504,6 +1526,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           )}
         </>
       )}
+      {!reverse && <>
       <ContinuityPanel projectId={activeId} />
       {scenes.isError && <SceneGuideDirectory mount={{ drop: guideDrop, hasScenes: false, busy: false,
         message: "", unavailable: "场景读取失败，请刷新后重试。" }} />}
@@ -1512,14 +1535,15 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
 
       <Recipes3dSection projectId={activeId} />
 
+      </>}
       <div
         id="plan-taskpack"
         className="mt-6 rounded-lg border p-4"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
       >
-        <h2 className="text-base font-semibold">验收与执行</h2>
+        <h2 className="text-base font-semibold">{reverse?"逆向分析任务":"验收与执行"}</h2>
         <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
-          创建任务时会冻结已保存的场景规划和本次验收项。
+          {reverse?"新任务会记录已保存的片段、画面标注和分析要求。":"创建任务时会冻结已保存的场景规划和本次验收项。"}
         </p>
         <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
           <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length || watchRegion ? " · 已填写" : ""}</summary>
@@ -1539,6 +1563,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
             aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
         </Field></div>
+        {!reverse && <>
         <label className="mt-3 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={watchRegion} onChange={event=>setWatchRegion(event.target.checked)} />
           逐帧检查固定区域
@@ -1558,23 +1583,25 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           </div>
           {invalidRegion && <p role="status">请先保存分镜，选取 2 至 3000 帧，并填入画面内宽高大于 0 的区域。</p>}
         </fieldset>}
+        </>}
         </details>
         <div className="mt-3 text-sm" role="region" aria-label="建单摘要">
-          <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length + Number(watchRegion)} 条本次验收项</p>
-          {sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>
+          {reverse ? <p>{sceneList.length} 个片段 · {sceneList.reduce((n,s)=>n+s.marks.filter(m=>m.source_mark).length,0)} 个原片标记</p>
+            : <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length + Number(watchRegion)} 条本次验收项</p>}
+          {!reverse && sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>
             <ul>{sceneList.map(scene => <li key={scene.id}>{scene.title} · {scene.dur_frames} 帧</li>)}</ul>
           </details> : null}
         </div>
         <div className="mt-3">
           <PrimaryButton
-            disabled={invalidRegion || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
+            disabled={(reverse && !sceneList.length) || invalidRegion || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
-            创建制作任务
+            {reverse?"创建执行单":"创建制作任务"}
           </PrimaryButton>
-          <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>等待 AI 领取，不会立即渲染。</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>{reverse?"保存后等待 AI 领取任务。":"等待 AI 领取，不会立即渲染。"}</p>
         </div>
-        {createRun.isError ? <p role="alert" className="settings-error">创建制作任务失败。{String(createRun.error)}</p> : null}
+        {createRun.isError ? <p role="alert" className="settings-error">创建任务失败。{String(createRun.error)}</p> : null}
         {newRun?.projectId === activeId ? (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <p role="status">已创建「{newRun.title}」，等待 AI 领取。</p>
@@ -1582,7 +1609,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
           </div>
         ) : null}
       </div>
-      <details className="mt-4 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
+      {!reverse && <details className="mt-4 rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
         <summary className="cursor-pointer text-sm font-semibold">高级操作</summary>
         <div className="mt-3">
           <p className="mb-2 text-sm" style={{ color:"var(--dim)" }}>快照预览供查看、导出和排查，包含能力库的参考检查。制作任务通过上方按钮单独创建。</p>
@@ -1656,7 +1683,7 @@ function ProjectPlan({ activeId, focus }: { activeId: number; focus?: PlanFocus 
             </div>
           </div>
         ) : null}
-      </details>
+      </details>}
     </div>
   );
 }

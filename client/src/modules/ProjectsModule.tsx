@@ -1,4 +1,4 @@
-import { ReverseEngineering } from "./projects/ReverseEngineering";
+import { ReverseMindMap } from "./projects/ReversePackage";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
@@ -21,12 +21,14 @@ export function ProjectDetail({
   onBack,
   onOpenDesign,
   onOpenPlan,
+  onReference,
   onSuggest,
 }: {
   projectId: number;
   onBack: () => void;
   onOpenDesign: (id: number) => void;
   onOpenPlan: (id: number) => void;
+  onReference: (id: number) => void;
   onSuggest: (projectId: number, s: Suggestion) => void;
 }) {
   const invalidate = useInvalidate();
@@ -37,6 +39,7 @@ export function ProjectDetail({
   const project = detail.data?.project ?? null;
   const versions = detail.data?.versions ?? [];
 
+  const [panel,setPanel] = useState("项目信息");
   const detailRoot = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
@@ -62,47 +65,9 @@ export function ProjectDetail({
   if (detail.isPending) return <p style={{ color: "var(--dim)" }}>加载中…</p>;
   if (!project) return <EmptyNote>项目不存在或已被删除。</EmptyNote>;
   const suggestions: Suggestion[] = detail.data?.suggestions ?? [];
+  const reverse = project.project_mode === "reverse";
   const scriptStyle = findScriptStyle(project.script_style ?? "");
-
-  return (
-    <div ref={detailRoot} className="project-desk">
-      <div className="project-desk-heading">
-        <h2>{project.name}</h2>
-        <div className="flex flex-wrap items-center gap-2">
-        <GhostButton onClick={onBack}>← 全部项目</GhostButton>
-        <PrimaryButton onClick={() => onOpenPlan(projectId)}>
-          去视觉规划 →
-        </PrimaryButton>
-        <button type="button" className="app-button" aria-haspopup="dialog" onClick={() => onOpenDesign(projectId)}>设计画布</button>
-        {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}
-        </div>
-      </div>
-      <nav className="project-jumps" aria-label="项目分区">
-        {["文案与版本","项目信息","片型","设计系统","色板","执行单","下一步建议"].map(label =>
-          <button key={label} type="button" onClick={() => {
-            const section = detailRoot.current?.querySelector<HTMLElement>(`[data-project-section="${label}"]`);
-            section?.scrollIntoView({block:"start"});
-            section?.focus({preventScroll:true});
-          }}>{label}</button>)}
-      </nav>
-
-      {project.project_mode==="reverse" && <ReverseEngineering projectId={projectId} title={project.name} onOpenPlan={()=>onOpenPlan(projectId)} />}
-      {scriptStyle ? (
-        <p className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-          <span className="font-semibold">文稿风格 · {scriptStyle.label}</span>
-          <span style={{ color: "var(--dim)" }}>{scriptStyle.description}</span>
-        </p>
-      ) : null}
-      <div data-project-section="文案与版本" tabIndex={-1}>
-      <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
-        <ProjectTextEditor title="文案与版本" key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
-      </Suspense>
-      </div>
-
-      <div data-project-section="项目信息" tabIndex={-1}
-        className="rounded-lg border p-4"
-        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-      >
+  const metadata = <>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="项目名称">
             <TextInput
@@ -114,9 +79,9 @@ export function ProjectDetail({
               }}
             />
           </Field>
-          <Field label="创作目标">
+          <Field label={reverse?"分析目标":"创作目标"}>
             <TextInput
-              aria-label="创作目标"
+              aria-label={reverse?"分析目标":"创作目标"}
               value={goal}
               onChange={(e) => {
                 setGoal(e.target.value);
@@ -134,6 +99,58 @@ export function ProjectDetail({
           </PrimaryButton>
           {msg ? <p role="status" className="mt-2 text-sm">{msg}</p> : null}
         </div>
+  </>;
+
+  return (
+    <div ref={detailRoot} className="project-desk">
+      <div className="project-desk-heading">
+        <h2>{reverse && <span className="reverse-prefix">逆向工程 / </span>}{project.name}</h2>
+        <div className="flex flex-wrap items-center gap-2">
+        <GhostButton onClick={onBack}>← 全部项目</GhostButton>
+        {reverse ? <>
+          <PrimaryButton onClick={()=>onReference(projectId)}>在工作台逆向</PrimaryButton>
+        </> : <PrimaryButton onClick={() => onOpenPlan(projectId)}>去视觉规划 →</PrimaryButton>}
+        {!reverse && <><button type="button" className="app-button" aria-haspopup="dialog" onClick={() => onOpenDesign(projectId)}>设计画布</button>
+        {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}</>}
+        </div>
+      </div>
+      {reverse ? <nav className="project-jumps" aria-label="逆向工程分区">
+        {["项目信息","原片文稿"].map(name=>
+          <button key={name} type="button" aria-pressed={panel===name} onClick={()=>setPanel(name)}>{name}</button>)}
+      </nav> : <nav className="project-jumps" aria-label="项目分区">
+        {["文案与版本","项目信息","片型","设计系统","色板","执行单","下一步建议"].map(label =>
+          <button key={label} type="button" onClick={() => {
+            const section = detailRoot.current?.querySelector<HTMLElement>(`[data-project-section="${label}"]`);
+            section?.scrollIntoView({block:"start"});
+            section?.focus({preventScroll:true});
+          }}>{label}</button>)}
+      </nav>}
+
+      <div hidden={reverse && panel!=="原片文稿"}>
+      {!reverse && scriptStyle ? (
+        <p className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+          <span className="font-semibold">文稿风格 · {scriptStyle.label}</span>
+          <span style={{ color: "var(--dim)" }}>{scriptStyle.description}</span>
+        </p>
+      ) : null}
+      <div data-project-section="文案与版本" tabIndex={-1}>
+      <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
+        <ProjectTextEditor reference={reverse} title={reverse?"原片文稿":"文案与版本"} key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
+      </Suspense>
+      </div>
+
+      </div>
+      <div hidden={reverse && panel!=="项目信息"}>
+      <div data-project-section="项目信息" tabIndex={-1}
+        className="rounded-lg border p-4"
+        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+      >
+        {reverse && <ReverseMindMap projectId={projectId} active={panel==="项目信息"}/>}
+        {reverse ? <details className="mt-4">
+          <summary className="cursor-pointer text-sm">编辑项目名称与分析目标</summary>
+          <div className="mt-3">{metadata}</div>
+        </details> : metadata}
+        {!reverse && <>
         <div
           data-project-section="片型" tabIndex={-1} className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
@@ -152,7 +169,8 @@ export function ProjectDetail({
         >
           <ColorSchemesSection projectId={projectId} />
         </div>
-        <div
+        </>}
+        {!reverse && <div
           data-project-section="执行单" tabIndex={-1} className="mt-4 border-t pt-4"
           style={{ borderColor: "var(--border)" }}
         >
@@ -192,9 +210,10 @@ export function ProjectDetail({
               还没有制作任务。可在视觉规划里点「创建制作任务」。
             </p>
           )}
-        </div>
+        </div>}
       </div>
 
+      {!reverse && <>
       <h3 data-project-section="下一步建议" tabIndex={-1} className="font-display mt-8 mb-3 text-xl font-bold">下一步建议</h3>
       <div
         className="rounded-lg border p-4"
@@ -229,7 +248,8 @@ export function ProjectDetail({
           </ul>
         )}
       </div>
-
+      </>}
+      </div>
     </div>
   );
 }
@@ -240,6 +260,7 @@ export function ProjectsModule({
   headerActions,
   onOpenDesign,
   onOpenPlan,
+  onReference,
   onSuggest,
 }: {
   openId: number | null;
@@ -247,6 +268,7 @@ export function ProjectsModule({
   headerActions: HTMLDivElement | null;
   onOpenDesign: (id: number) => void;
   onOpenPlan: (id: number) => void;
+  onReference: (id: number) => void;
   onSuggest: (projectId: number, s: Suggestion) => void;
 }) {
   const invalidate = useInvalidate();
@@ -302,7 +324,8 @@ export function ProjectsModule({
     mutationFn: (_openDesign: boolean) =>
       api.createProject({ name: name.trim(), goal, script:projectMode==="reverse"?"":script,
         ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId}) }),
-    onSuccess: (r, openDesign) => {
+    onSuccess: async (r, openDesign) => {
+      if(projectMode==="reverse") await list.refetch();
       setShowNew(false);
       setProjectMode("production");
       setName("");
@@ -312,6 +335,7 @@ export function ProjectsModule({
       setUseDefaultSkill(true);
       setDraftNotice(null);
       invalidate();
+      if(projectMode==="reverse"){onReference(r.id);return;}
       setOpenId(r.id);
       if (openDesign) onOpenDesign(r.id);
     },
@@ -333,6 +357,7 @@ export function ProjectsModule({
         onBack={() => setOpenId(null)}
         onOpenDesign={onOpenDesign}
         onOpenPlan={onOpenPlan}
+        onReference={onReference}
         onSuggest={onSuggest}
       />
     );
@@ -388,9 +413,9 @@ export function ProjectsModule({
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field label="创作目标">
+            <Field label={projectMode==="reverse"?"分析目标":"创作目标"}>
               <TextInput
-                aria-label="新项目创作目标"
+                aria-label={projectMode==="reverse"?"新项目分析目标":"新项目创作目标"}
                       disabled={draftPending}
                 name="goal"
                 value={goal}
@@ -459,7 +484,7 @@ export function ProjectsModule({
           </div>
           {draftPending ? <p role="status" className="text-sm">正在写初稿…</p> : null}
           {draftNotice ? <p role={draftNotice.error ? "alert" : "status"} className="text-sm">{draftNotice.text}</p> : null}
-          </> : <p className="mt-3 text-sm">创建后直接进入参考视频导入，不用先写剧本。</p>}
+          </> : <p className="mt-3 text-sm">创建后可在工作台导入原片、划分片段并标注分析重点。</p>}
           <div className="mt-3">
             <div className="flex flex-wrap gap-2">
               <button type="submit" className="app-button is-primary" disabled={create.isPending || draftPending}>
@@ -500,8 +525,10 @@ export function ProjectsModule({
                     {fmtDate(p.updated_at)}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <PrimaryButton onClick={() => setOpenId(p.id)}>打开</PrimaryButton>
+                <div className="flex flex-wrap gap-2">
+                  {p.project_mode==="reverse" && <PrimaryButton onClick={()=>onReference(p.id)}>在工作台逆向</PrimaryButton>}
+                  {p.project_mode==="reverse" ? <GhostButton onClick={()=>setOpenId(p.id)}>项目信息</GhostButton>
+                    : <PrimaryButton onClick={() => setOpenId(p.id)}>打开</PrimaryButton>}
                   {confirmDelete === p.id ? (
                     <>
                       <GhostButton danger onClick={() => del.mutate(p.id)}>

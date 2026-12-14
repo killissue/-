@@ -1,3 +1,5 @@
+import { ReviewTransport } from "./ReviewTransport";
+import { markInstructions } from "./AnnotationSurface";
 import { FramePreviewPanel } from "./FramePreviewPanel";
 import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 import { maxSketchFrames, sketchExtensionSeconds, type SketchTimelineOpen } from "../../../shared/design-sketch";
@@ -51,6 +53,7 @@ import { DesignResourcePicker, DesignResourceReferences } from "../DesignResourc
 import {
   addressFrame,
   assetsFor,
+  reviewExtent,
   clampFrame,
   frameAddress,
   mediaHref,
@@ -103,11 +106,6 @@ type Draft = {
   audioAnchor?: ReviewAudioAnchor;
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
-const markInstructions: Record<AnnotationMode, string> = {
-  point: "点击画面标记位置，或用方向键移动十字，再按回车。",
-  stroke: "在画面上拖动划线，箭头指向终点。也可点选两点，或用方向键和回车确定起点和终点。",
-  rectangle: "从选区的一角拖到对角。也可点选两个角，或用方向键移动十字、回车确认两角。",
-};
 const shapeLabels = { stroke: "划线", rectangle: "选区" };
 const dateText = (value: string) =>
   new Intl.DateTimeFormat("zh-CN", {
@@ -128,13 +126,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const queryClient = useQueryClient();
   const { preferences } = usePreferences();
   const preferenceChange = usePreferenceMutation();
-  const timeline = useMemo(
+  const planned = useMemo(
     () => parseTimeline(run.task_pack_json),
     [run.task_pack_json],
   );
   const assets = useMemo(
-    () => assetsFor(run.batches, run.outputs, timeline),
-    [run.batches, run.outputs, timeline],
+    () => assetsFor(run.batches, run.outputs, planned),
+    [run.batches, run.outputs, planned],
   );
   const [liveOpen,setLiveOpen] = useState(false);
   const sketchStep = run.steps.find(step => step.sketch_request);
@@ -142,7 +140,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const sketchId = sketchRequest?.sketch_id;
   const frozenSketch = sketchStep && sketchRequest
     ? { runId: run.id, key: sketchStep.key, revision: sketchRequest.design_revision } : undefined;
-  const reserveKey = `director.review-edit-through.${run.id}.${timeline.fps}.${timeline.total}`;
+  const reserveKey = `director.review-edit-through.${run.id}.${planned.fps}.${planned.total}`;
   const [addedThrough, setAddedThrough] = useState(() => {
     try { return Math.min(maxSketchFrames, Math.max(0, parseInt(sessionStorage.getItem(reserveKey) ?? "", 10) || 0)); }
     catch { return 0; }
@@ -159,8 +157,15 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     const requested=Number(params.get("run"))===run.id&&params.get("fx")==="1"?params.get("fxBatch"):null;
     return assets.find(item=>item.batchId===requested&&item.type==="video")?.key??latestAsset?.key??"";
   });
-  const asset =
+  const selectedAsset =
     assets.find((item) => item.key === assetKey) ?? latestAsset ?? null;
+  const selectedBatch = run.batches.find(item => item.id === selectedAsset?.batchId);
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  const duration = selectedAsset ? durations[selectedAsset.key] : undefined;
+  const { timeline, asset } = useMemo(
+    () => reviewExtent(planned, selectedAsset, selectedBatch, duration),
+    [planned, selectedAsset, selectedBatch, duration],
+  );
   const exportVideo = asset?.type === "video" ? asset : assets.find(item => item.batchId === asset?.batchId && item.type === "video");
   const exportHref = exportVideo ? mediaHref(exportVideo.ref, location.origin) : null;
   const canExport = exportHref && new URL(exportHref).origin === location.origin && /^\/(?:deliverables|viz3d-run)\//.test(new URL(exportHref).pathname);
@@ -212,14 +217,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     originAsset ??
     assets.find((item) => item.batchId !== asset?.batchId) ??
     null;
-  const [compactTransport, setCompactTransport] = useState(() => matchMedia("(max-width: 620px)").matches);
   const [showCompactOptions, setShowCompactOptions] = useState(false);
-  useEffect(() => {
-    const media=matchMedia("(max-width: 620px)");
-    const change=()=>setCompactTransport(media.matches);
-    media.addEventListener("change",change);
-    return ()=>media.removeEventListener("change",change);
-  },[]);
+
   const [frame, setFrame] = useState(
     () => asset?.stillFrame ?? asset?.start ?? 0,
   );
@@ -247,7 +246,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const [muted, setMuted] = useState(preferences.review_muted);
   const [rate, setRate] = useState<number>(preferences.review_rate);
   const [showMarkers, setShowMarkers] = useState(preferences.show_markers);
-  const [durations, setDurations] = useState<Record<string, number>>({});
   const [markMode, setMarkMode] = useState<AnnotationMode | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [annotationJump, setAnnotationJump] = useState(0);
@@ -293,7 +291,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const latest = useRef(assets.at(-1)?.key);
   const canWrite = run.status === "claimed" || run.status === "running";
   const canCreateNote = canCreateReviewAnnotation(run.status);
-  const selectedBatch = run.batches.find(item => item.id === asset?.batchId);
   const assembly = selectedBatch?.scene_assemblies?.find(item=>item.output.ref===asset?.ref);
   const beatRows = useMemo(() => asset?.type === "video"
     ? beatsForVideo(run.batches, asset.batchIndex, asset.ref, timeline, !!assembly)
@@ -352,7 +349,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     !run.blocking_annotation_count && !run.addressed_annotation_count &&
     (run.status === "done" || run.steps.every(step => step.status === "completed" || run.steps.some(child => child.parent_key === step.key))) &&
     (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
-  const duration = asset ? durations[asset.key] : undefined;
   const mediaEnd = asset && duration !== undefined ? asset.start + Math.ceil(duration * timeline.fps) : undefined;
   const sketchVideo = !!sketchRequest && asset?.type === "video" && asset.start === 0 &&
     (!selectedBatch || selectedBatch.full_timeline || !selectedBatch.covers.length);
@@ -1072,86 +1068,16 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             ) : null}
           </div>
           {!editingVideo && <>
-          <div className="review-transport">
-            <div className="review-transport-main" role="group" aria-label="播放与逐帧">
-            <button
-              type="button"
-              aria-label="后退一帧"
-              disabled={!editableThrough || frame === 0}
-              onClick={() => seek(frame - 1)}
-            >
-              ‹ 帧
-            </button>
-            <button
-              type="button"
-              className="review-primary"
-              aria-label={playing ? "暂停预览" : "播放预览"}
-              disabled={inReserve || asset?.type !== "video"}
-              onClick={togglePlayback}
-            >
-              {playing ? "Ⅱ 暂停" : "▶ 播放"}
-            </button>
-            <button
-              type="button"
-              aria-label="前进一帧"
-              disabled={!editableThrough || frame >= editableThrough - 1}
-              onClick={() => seek(frame + 1)}
-            >
-              帧 ›
-            </button>
-            <output className="review-timecode" data-testid="review-timecode">
-              {timecode(frame, timeline.fps)}
-            </output>
-            </div>
-            <details className="review-playback-options" open={!compactTransport || showCompactOptions}
-              onToggle={event=>{if(compactTransport) setShowCompactOptions(event.currentTarget.open);}}>
-              <summary>播放设置</summary>
-              <div>
-            <label className="review-speed">
-              速度
-              <select
-                aria-label="审片播放速度"
-                value={rate}
-                onChange={(event) => setRate(Number(event.target.value))}
-              >
-                {[0.5, 1, 1.5, 2].map((value) => (
-                  <option key={value} value={value}>
-                    {value}×
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="review-frame-input">
-              帧
-              <input
-                aria-label={`执行单${run.id}当前帧`}
-                type="number"
-                min={0}
-                max={Math.max(0, editableThrough - 1)}
-                value={frame}
-                onChange={(event) => seek(Number(event.target.value) || 0)}
-              />
-            </label>
-            {asset?.type === "video" ? (
-              <button
-                type="button"
-                aria-pressed={muted}
-                onClick={() => setMuted((value) => !value)}
-              >
-                {muted ? "静音" : "有声"}
-              </button>
-            ) : (
-              <span className="review-static-note">
-                静帧画面固定，时间轴用于定位批注
-              </span>
-            )}
-              </div>
-            </details>
+          <ReviewTransport frame={frame} fps={timeline.fps} editableThrough={editableThrough}
+            seek={seek} playing={playing} togglePlayback={togglePlayback} video={asset?.type==="video"}
+            canPlay={!inReserve && asset?.type==="video"} frameLabel={`执行单${run.id}当前帧`}
+            rate={rate} setRate={setRate} muted={muted} setMuted={setMuted}
+            showCompactOptions={showCompactOptions} setShowCompactOptions={setShowCompactOptions}>
             {!audioFocused && (timelineMode === "picture" || onTool) ? <div className="review-annotation-actions" role="group" aria-label="批注操作">
               {timelineMode==="picture" ? <ReviewAnnotationTools disabled={!canAnnotate} active={activeMarkMode} focused={pictureFocused} trigger={annotationTrigger} onSelect={selectAnnotationTool} /> : null}
               {!pictureFocused ? sketchButton : null}
             </div> : null}
-          </div>
+          </ReviewTransport>
           {inReserve ? <p className="review-instruction">当前是编辑预留区，原批次没有这帧。打开设计画布继续制作。
             {!sketchId ? " 已交付视频不能拆成可编辑元素；原视频仍保留在本批次。" : ""}
           </p> : null}

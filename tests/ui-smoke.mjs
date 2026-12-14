@@ -19,7 +19,7 @@ const base = `http://127.0.0.1:${port}`;
 let logs = "";
 const service = spawn(process.platform==="win32" ? resolve(root, "node_modules/bun/bin/bun.exe") : "bun", ["runtime/server.ts"], {
   cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
+  env: { ...process.env, CODEX_HOME: resolve(fixture,"codex-test"), DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
 });
 mkdirSync(resolve(fixture, "deliverables"), { recursive: true });
 service.stdout.on("data", chunk => { logs += chunk; });
@@ -1867,13 +1867,27 @@ try {
 
   await step("声画时间轴连续、触屏拖放和工具窗口冷启动", () => checkWorkspaceTransitions(browser, base, call, fixture));
 
-  await step("参考片自动兼容播放、轨迹复演、选段失效",async()=>{
+  await step("参考片兼容播放、画面标注与导出、精简操作、后台轨迹分析",async()=>{
+    await page.setViewportSize({width:1560,height:1100});
     const {id}=await call("createProject",{name:"位移测试",goal:"检查运动",script:"",project_mode:"reverse"});
     const path=resolve(fixture,"motion.mp4");
     await runFfmpeg(["-v","error","-f","lavfi","-i","color=navy:s=320x180:r=24:d=1",
       "-f","lavfi","-i","color=yellow:s=24x24:r=24:d=1","-filter_complex",
       "overlay=x='32+192*t':y=60:shortest=1","-c:v","libx264","-pix_fmt","yuv420p",path]);
     await page.goto(`${base}/?module=projects&project=${id}`,{waitUntil:"domcontentloaded"});
+    await page.getByRole("button",{name:"原片文稿",exact:true}).click();
+    const editor=page.getByLabel("文案编辑",{exact:true});
+    await editor.getByText("改稿",{exact:true}).click();
+    await editor.getByLabel("文案正文").fill("开头出现一个移动的黄色方块。");
+    await editor.getByLabel("修改原因").fill("记录参考片");
+    assert.equal(await editor.locator(".script-direction-graph,.skill-picker,.sp,.text-editor-assist").count(),0);
+    assert.equal(await page.locator(".project-desk [data-project-section=设计系统]").count(),0);
+    assert.equal(await page.getByRole("navigation",{name:"项目子选项"}).count(),0);
+    await editor.getByRole("button",{name:"保存为新版本"}).click();
+    await editor.getByText(/v1 ·/).first().waitFor();
+    await page.getByRole("button",{name:"在工作台逆向"}).click();
+    await page.locator(".runs-module .review-workspace").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("module"),"runs");
     // Simulate a browser unable to decode the original container, but keep the real file for FFmpeg.
     const original=url=>url.pathname==="/api/reverse-video/file"&&!url.searchParams.has("preview");
     await page.route(original,route=>route.fulfill({body:"unsupported",contentType:"video/mp4"}));
@@ -1881,16 +1895,235 @@ try {
       await page.getByLabel("选择参考视频文件").setInputFiles(path);
       const video=page.getByLabel("参考视频预览");
       await waitFor(()=>video.evaluate(v=>v.currentSrc.includes("preview=")&&v.videoWidth===320&&v.readyState>=2),"兼容视频可显示");
-      await video.evaluate(v=>{v.currentTime=.5});
+      await page.getByRole("button",{name:"播放预览"}).click();
+      await waitFor(()=>video.evaluate(v=>v.currentTime>.05),"工作台播放");
+      await page.getByRole("button",{name:"暂停预览"}).click();
+      await page.getByLabel("原片当前帧").fill("14");
+      await page.getByRole("button",{name:"前进一帧",exact:true}).click();
       await waitFor(()=>video.evaluate(v=>!v.seeking&&Math.abs(v.currentTime-.5)<.05),"兼容播放定位");
-      await page.getByRole("button",{name:"重建并对照"}).click();
-      const preview=page.frameLocator('iframe[title="原片、重建与迁移同步试演"]');
-      await preview.locator("#next").click();
-      assert.equal(await preview.locator("#frame").inputValue(),"1");
-      await page.getByRole("button",{name:"导出动作草稿 ZIP"}).waitFor();
-      await page.getByLabel("片段终点（秒）").fill("0.8");
-      await page.locator('iframe[title="原片、重建与迁移同步试演"]').waitFor({state:"detached"});
+      const button=name=>page.getByRole("button",{name,exact:true});
+      for (const label of ["查看逆向结果","导入参考片","轨迹复演","片段与任务","切换兼容播放","复制证据时刻","片段管理","导出分析草稿","重建并对照"]) {
+        assert.equal(await button(label).count(),0);
+      }
+      await button("＋ 标注画面").click();
+      assert(await button("导出 Skill").isDisabled());
+      assert.equal(await page.locator(".workbench-actions > button").count(),1);
+      assert.equal(await page.getByText("微调选区（%）").count(),0);
+      assert.equal(await page.locator(".review-mailbox-link,.runs-filter,.review-inspector .skill-picker").count(),0);
+      const canvas=page.getByLabel("在画面框选");
+      await canvas.scrollIntoViewIfNeeded();
+      const box=await canvas.boundingBox();
+      assert(box);
+      await page.mouse.move(box.x+box.width*.6,box.y+box.height*.7);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.2,box.y+box.height*.3,{steps:5});
+      await page.mouse.up();
+      await page.getByLabel("元素名称").fill("黄色方块");
+      await page.getByLabel("希望 AI 重点分析什么？").fill("提取方块的运动曲线");
+      await button("保存标注").click();
+      await page.getByText("标注已保存",{exact:true}).waitFor();
+      const read=async()=> (await call("listScenes",{project_id:id})).scenes;
+      const [scene]=await read();
+      assert.equal(scene.marks.length,1);
+      const mark=scene.marks[0];
+      assert.equal(mark.note,"黄色方块");
+      assert.equal(mark.prompt,"提取方块的运动曲线");
+      assert(Math.abs(mark.source_mark.second-.5)<.05);
+      assert(mark.source_mark.roi.every((n,i)=>Math.abs(n-[.2,.3,.4,.4][i])<.01));
+      const exported=await (await fetch(base+"/api/reverse-video/export?project="+id)).json();
+      assert.deepEqual(exported.data.scenes[0].focus[0].source_mark,mark.source_mark);
+      assert.equal(exported.data.scenes[0].focus[0].prompt,mark.prompt);
+      const saveStyle=async(kind,title,end)=>fetch(base+"/api/reverse-video/style?project="+id,{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+          clipId:scene.carry.reverse_source.id,kind,name:title,description:"跨题材",rules:[
+            {group:"风格测试",title,when:"对比",apply:"试用",avoid:"重复",check:"对照",times:[[0,end]]}]
+        })
+      });
+      assert.equal((await saveStyle("visual","越界",5)).status,400);
+      assert((await saveStyle("visual","明暗层次",.5)).ok);
+      assert((await saveStyle("script","语速停顿",.7)).ok);
+      await button("导出 Skill").click();
+      const skillDialog=page.getByRole("dialog",{name:"导出 Skill"});
+      await skillDialog.getByText("导出选项").waitFor();
+      assert(await button("下载 Skill ZIP").isEnabled());
+      await skillDialog.getByText("导出选项").click();
+      await skillDialog.getByLabel("Skill 名称").fill("../invalid");
+      assert(await button("下载 Skill ZIP").isDisabled());
+      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement");
+      const waitZip=page.waitForEvent("download");
+      await button("下载 Skill ZIP").click();
+      const archive=await waitZip;
+      assert.equal(archive.suggestedFilename(),"yellow-block-movement.zip");
+      const {readFile}=await import("node:fs/promises");
+      const reader=new ZipReader(new BlobReader(new Blob([await readFile(await archive.path())])));
+      const entries=await reader.getEntries();
+      assert.deepEqual(entries.map(e=>e.filename).sort(),["SKILL.md","references/evidence.json","references/methods.md","references/skill-map.html"].map(v=>"yellow-block-movement/"+v));
+      const evidence=JSON.parse(await entries.find(e=>e.filename.endsWith("evidence.json")).getData(new TextWriter()));
+      const diagram=await entries.find(e=>e.filename.endsWith("skill-map.html")).getData(new TextWriter());
+      assert(diagram.includes("$yellow-block-movement"));
+      assert(!diagram.includes("开头出现一个移动的黄色方块"));
+      assert.equal(evidence.script,undefined);
+      assert.equal(evidence.kind,"visual");
+      assert.equal(evidence.rules[0].title,"明暗层次");
+      assert(!diagram.includes("语速停顿"));
+      await button("安装 Skill").click();
+      await skillDialog.getByText(/安装成功/).waitFor();
+      for(const entry of entries) {
+        const installed=resolve(fixture,"codex-test","skills",entry.filename);
+        assert.equal(await readFile(installed,"utf8"),await entry.getData(new TextWriter()));
+      }
+      await reader.close();
+      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement-2");
+      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement");
+      await skillDialog.getByRole("button",{name:"剧本风格"}).click();
+      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement");
+      await button("安装 Skill").click();
+      await skillDialog.getByText(/同名 Skill 已存在/).waitFor();
+      const previous=JSON.parse(await readFile(resolve(fixture,"codex-test","skills","yellow-block-movement","references","evidence.json"),"utf8"));
+      assert.equal(previous.kind,"visual");
+      await skillDialog.getByRole("button",{name:"关闭",exact:true}).click();
+      await page.reload({waitUntil:"domcontentloaded"});
+      const row=page.locator(".focus-row").filter({hasText:"黄色方块"});
+      await row.locator("button").first().click();
+      await page.locator(".review-mark-outline").waitFor();
+      await page.setViewportSize({width:390,height:844});
+      await row.getByRole("button",{name:"编辑"}).click();
+      await page.getByLabel("希望 AI 重点分析什么？").fill("检查方向");
+      assert(await page.locator(".reverse-work").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await button("保存标注").click();
+      await row.getByText("检查方向").waitFor();
+      assert.equal((await read())[0].marks[0].name,mark.name);
+      await row.getByRole("button",{name:"编辑"}).click();
+      page.once("dialog",dialog=>dialog.accept());
+      await button("删除标注").click();
+      await page.getByText("已删除标注",{exact:true}).waitFor();
+      assert.equal((await read())[0].marks.length,0);
+      await page.setViewportSize({width:1560,height:1100});
+      // The motion study stays callable without a user-facing control.
+      const result=await (await fetch(base+"/api/reverse-video/motion?project="+id,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({source:scene.carry.reverse_source,region:[0,0,100,100]})
+      })).json();
+      assert(result.ok,result.error);
+      assert(result.data.kit.files["SKILL.md"]);
+      assert(result.data.preview.includes('id="next"'));
     } finally {await page.unroute(original)}
+    // A portrait source with an existing time mark must keep its scene, identity and media timestamp.
+    const portrait=resolve(fixture,"portrait.mp4");
+    await runFfmpeg(["-v","error","-f","lavfi","-i","color=navy:s=180x320:r=24:d=1","-c:v","libx264","-pix_fmt","yuv420p",portrait]);
+    assert.equal(await page.getByLabel("选择参考视频文件").count(),0);
+    const form=new FormData();
+    const {readFileSync}=await import("node:fs");
+    form.append("file",new Blob([readFileSync(portrait)],{type:"video/mp4"}),"portrait.mp4");
+    const added=await (await fetch(base+"/api/reverse-video?project="+id,{method:"POST",body:form})).json();
+    assert(added.ok,added.error);
+    await page.goto(base+"/?module=runs&project="+id+"&clip="+added.data.id);
+    await waitFor(()=>page.getByLabel("参考视频预览").evaluate(v=>v.videoWidth===180 && v.readyState>=2),"竖屏预览");
+    const clipId=await page.getByLabel("当前参考片").inputValue();
+    const source_mark={id:clipId,second:.3,basis:"media"};
+    const {id:portraitScene}=await call("upsertScene",{project_id:id,intent:"保留旧时刻",dur_frames:30,
+      carry:{reverse_source:{id:clipId,start:0,end:1}},marks:[{name:"existing",frame:9,note:"原有元素",source_mark}]});
+    await page.goto(base+"/?module=runs&project="+id+"&clip="+clipId+"&scene="+portraitScene+"&second=0.3");
+    await page.getByText("原片时间标记 · 1").click();
+    await page.getByRole("button",{name:"补框",exact:true}).click();
+    const surface=page.getByLabel("在画面框选");
+    const size=await surface.boundingBox();
+    assert(Math.abs(size.width/size.height-180/320)<.01);
+    await surface.click({position:{x:size.width*.4,y:size.height*.4}});
+    await surface.click({position:{x:size.width*.6,y:size.height*.6}});
+    await page.getByLabel("希望 AI 重点分析什么？").fill("留意构图");
+    await page.getByRole("button",{name:"保存标注",exact:true}).click();
+    await page.getByText("标注已保存",{exact:true}).waitFor();
+    const scenes=(await call("listScenes",{project_id:id})).scenes;
+    assert.equal(scenes.length,2);
+    const saved=scenes.find(s=>s.id===portraitScene).marks;
+    assert.equal(saved.length,1);
+    assert.equal(saved[0].name,"existing");
+    assert.equal(saved[0].note,"原有元素");
+    assert.equal(saved[0].source_mark.second,.3);
+    assert(Math.abs(saved[0].source_mark.roi[0]-.4)<.01);
+
+    await page.locator('[data-nav="projects"]').click();
+    const results=page.getByRole("region",{name:"逆向资料包思维导图"});
+    const diagram=page.frameLocator('iframe[title="Skill 思维导图"]');
+    await diagram.getByText("调用示例").click();
+    await diagram.getByText("$director-visual-"+id,{exact:false}).last().waitFor();
+    await results.getByRole("button",{name:"剧本风格"}).click();
+    await diagram.getByText("语速停顿",{exact:true}).click();
+    await results.getByRole("button",{name:"导出 Skill"}).click();
+    const dialog=page.getByRole("dialog",{name:"导出 Skill"});
+    await dialog.getByText("$director-script-"+id).waitFor();
+    await dialog.getByRole("button",{name:"安装 Skill"}).click();
+    await dialog.getByText(/安装成功/).waitFor();
+    await dialog.getByRole("button",{name:"关闭"}).click();
+    await results.getByRole("button",{name:"逆向资料导图"}).click();
+    await results.getByRole("button",{name:/标注证据/}).click();
+    await results.getByText(/留意构图/).waitFor();
+    await results.getByRole("link",{name:/0.30 秒/}).click();
+    await page.getByLabel("参考视频预览").waitFor();
+    await page.setViewportSize({width:1366,height:768});
+    const pickTool=name=>page.getByRole("button",{name,exact:true}).click();
+    for (const [tool,kind] of [["点选","point"],["箭头","stroke"],["整帧","frame"]]) {
+      await pickTool("＋ 标注画面");
+      await pickTool(tool);
+      const draw=page.locator(".review-hit-surface");
+      if(kind==="point") await draw.click();
+      if(kind==="stroke"){
+        const bounds=await draw.boundingBox();
+        await draw.click({position:{x:20,y:20}});
+        await draw.click({position:{x:bounds.width*.7,y:bounds.height*.7}});
+      }
+      if(kind!=="frame") await page.getByLabel("元素名称").fill(tool);
+      await page.getByLabel("希望 AI 重点分析什么？").fill("分析"+kind);
+      await pickTool("保存标注");
+      await page.getByText("标注已保存",{exact:true}).waitFor();
+    }
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.locator(".review-mark-arrow").waitFor();
+    const focusMarks=(await call("listScenes",{project_id:id})).scenes.find(s=>s.id===portraitScene).marks;
+    assert.deepEqual(focusMarks.slice(1).map(m=>m.source_mark.drawing.kind),["point","stroke","frame"]);
+    await page.locator(".review-time-marker").first().click();
+    await page.locator(".focus-row[data-current=true]").first().waitFor();
+    const {id:run_id}=await call("createRun",{project_id:id});
+    const context=await call("getRunFocus",{run_id,scene_id:scenes.find(s=>s.id===portraitScene).slug});
+    assert.deepEqual(context.reference_clip.marks.map(m=>m.source_mark),focusMarks.map(m=>m.source_mark));
+    await page.reload({waitUntil:"domcontentloaded"});
+    const picker=page.getByLabel("当前审片执行单");
+    await picker.selectOption(String(run_id));
+    await page.getByText("审片与批注（尚未交付媒体）",{exact:true}).click();
+    await page.getByTestId("review-workspace-"+run_id).waitFor();
+    await picker.selectOption("");
+    await page.getByLabel("参考视频预览").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("run"),null);
+    await page.goto(base+"/?module=projects&project="+id);
+    const map=page.getByRole("region",{name:"逆向资料包思维导图"});
+    await map.getByRole("button",{name:"逆向资料导图"}).click();
+    await map.getByRole("button",{name:/标注证据/}).click();
+    await map.getByText("分析要求　分析stroke").waitFor();
+    await map.getByRole("button",{name:/验证记录/}).click();
+    await map.getByText(/尚无验证记录/).waitFor();
+    await map.getByRole("button",{name:"导出 Skill"}).click();
+    await page.getByText("导出选项",{exact:true}).click();
+    assert.equal(await page.getByLabel("Skill 名称").inputValue(),"director-visual-"+id);
+    await page.getByRole("dialog",{name:"导出 Skill"}).getByRole("button",{name:"关闭"}).click();
+    await page.goto(base+"/?module=projects");
+    await page.getByRole("button",{name:"＋ 新建项目"}).click();
+    await page.getByRole("radio",{name:"视频逆向工程"}).check();
+    await page.getByLabel("新项目名称").fill("无执行单的参考工程");
+    await page.getByRole("button",{name:"创建并进入逆向工程"}).click();
+    await page.getByRole("button",{name:"选择参考视频",exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("module"),"runs");
+    assert.equal(await page.locator(".runs-project-picker option:checked").textContent(),"无执行单的参考工程");
+    const production=(await call("createProject",{name:"普通制作界面",goal:"检查编辑器",script:"原文"})).id;
+    await page.goto(base+"/?module=projects&project="+production);
+    await page.locator(".script-direction-graph").waitFor();
+    assert.equal(await page.locator(".reverse-map").count(),0);
+    await page.locator(".text-editor-assist .skill-picker").first().waitFor();
+    await page.getByRole("link",{name:"视觉规划",exact:true}).click();
+    await page.getByRole("button",{name:"＋ 新增场景",exact:true}).click();
+    await page.locator(".scene-properties").waitFor();
+    await page.locator(".scene-copy .skill-picker").waitFor();
+    await page.setViewportSize({width:1560,height:1100});
   });
 
   if (problems.length) throw new Error(problems.join("\n"));

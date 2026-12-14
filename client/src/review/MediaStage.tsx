@@ -11,6 +11,7 @@ export type Pin = AnnotationMark & {
 
 export function MediaStage({
   asset,
+  reference,
   reserved = false,
   frame,
   fps,
@@ -30,7 +31,11 @@ export function MediaStage({
   onPin,
   onMetadata,
 }: {
-  asset: Asset | null;
+  asset: Asset | Pick<Asset,"key"|"type"|"label"|"start"|"end"> | null;
+  reference?: {
+    projectId:number; clipId:string; format:"webm"|"mp4"|null; second:number;
+    onReady:()=>void; onError:(video:HTMLVideoElement)=>void;
+  };
   reserved?: boolean;
   frame: number;
   fps: number;
@@ -43,7 +48,7 @@ export function MediaStage({
   annotationDescriptionId?: string;
   pins?: Pin[];
   pending?: AnnotationMark | null;
-  onFrame: (frame: number) => void;
+  onFrame: (frame: number, mediaTime?: number) => void;
   onPlaying: (playing: boolean) => void;
   onMark?: (mark: AnnotationMark, mediaTime: number | null) => void;
   onPin?: (id: number) => void;
@@ -66,7 +71,10 @@ export function MediaStage({
     intrinsic.width,
     intrinsic.height,
   );
-  const href = asset ? mediaHref(asset.ref, window.location.origin) : null;
+  const href = reference
+    ? "/api/reverse-video/file?"+new URLSearchParams({project:String(reference.projectId),id:reference.clipId,
+        ...(reference.format ? {preview:reference.format} : {})})
+    : asset && "ref" in asset ? mediaHref(asset.ref, window.location.origin) : null;
   const missingFrame =
     asset?.type === "video" &&
     duration > 0 &&
@@ -100,14 +108,14 @@ export function MediaStage({
     if (!element || !asset || element.readyState < 1) return;
     const target = Math.min(
       Math.max(0, element.duration - 0.00001),
-      Math.max(0, (frame - asset.start) / fps),
+      Math.max(0, reference?.second ?? (frame - asset.start) / fps),
     );
     if (
-      (!playing && Math.abs(element.currentTime - target) > 0.3 / fps) ||
+      (!playing && Math.abs(element.currentTime - target) > (reference ? .0001 : 0.3 / fps)) ||
       (playing && !primary && Math.abs(element.currentTime - target) > 0.12)
     )
       element.currentTime = target;
-  }, [frame, asset, fps, playing, primary]);
+  }, [frame, asset, fps, playing, primary, reference?.second]);
 
   useEffect(() => {
     const element = video.current;
@@ -139,6 +147,7 @@ export function MediaStage({
             Math.max(0, total - 1),
             asset.start + Math.floor(time * fps + 0.0001),
           ),
+          time,
         );
     };
     if (typeof element.requestVideoFrameCallback === "function") {
@@ -199,12 +208,15 @@ export function MediaStage({
                 key={asset.key}
                 ref={video}
                 src={href}
-                preload="metadata"
+                preload={reference ? "auto" : "metadata"}
+                onLoadedData={reference?.onReady}
+                onPause={reference ? ()=>onPlaying(false) : undefined}
                 playsInline
                 muted={muted}
                 aria-label={asset.label}
                 onLoadedMetadata={(event) => {
                   const element = event.currentTarget;
+                  if(reference && (!element.videoWidth || !element.videoHeight)) return reference.onError(element);
                   setIntrinsic({
                     width: element.videoWidth || 16,
                     height: element.videoHeight || 9,
@@ -213,7 +225,7 @@ export function MediaStage({
                   onMetadata?.(asset.key, element.duration);
                   element.currentTime = Math.min(
                     Math.max(0, element.duration - 0.00001),
-                    Math.max(0, (frameRef.current - asset.start) / fps),
+                    Math.max(0, reference?.second ?? (frameRef.current - asset.start) / fps),
                   );
                 }}
                 onEnded={(event) => {
@@ -231,7 +243,8 @@ export function MediaStage({
                     onPlaying(false);
                   }
                 }}
-                onError={() => {
+                onError={event => {
+                  if(reference) {onPlaying(false);reference.onError(event.currentTarget);return}
                   setError(
                     "视频无法解码或文件不存在，可更换为 MP4 / WebM 文件。",
                   );
@@ -308,8 +321,7 @@ export function MediaStage({
             </div>
           ) : null}
           <div className="review-stage-label">
-            {asset.type === "image" ? "静帧" : "视频"} · 第{" "}
-            {asset.batchIndex + 1} 批
+            {"batchIndex" in asset ? (asset.type === "image" ? "静帧" : "视频")+" · 第 "+(asset.batchIndex+1)+" 批" : "参考原片"}
           </div>
         </>
       )}
