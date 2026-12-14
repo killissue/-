@@ -49,6 +49,11 @@ export function reviewEditFrames(seconds: number, fps: number) {
   return Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds * fps + .001) : 0;
 }
 
+// Both the playhead and thumbnails sample the frame visible at this boundary.
+export function reviewEditSampleTime(frame:number,fps:number) {
+  return frame/fps;
+}
+
 export type ReviewEditRange = { start: number; end: number };
 
 export function reviewClipLength(clip: ReviewEditRange) {

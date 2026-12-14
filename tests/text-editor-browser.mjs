@@ -8,7 +8,7 @@ import { directorCall } from "../scripts/67js.mjs";
 
 const base = "http://127.0.0.1:18744";
 const fixture = await mkdtemp(resolve("work/text-editor-browser-"));
-const service = spawn(resolve("node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], {
+const service = spawn(process.env.DIRECTOR_TEST_BUN || resolve("node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], {
   env: { ...process.env, DIRECTOR_PORT:"18744", DIRECTOR_DATA_DIR:resolve(fixture,"data") },
   windowsHide:true, stdio:["ignore","pipe","pipe"],
 });
@@ -27,10 +27,37 @@ try {
     await delay(180);
   }
   assert.ok(ready,logs);
-  const script = "第一幕\n\n小镇的人点亮灯塔。\n\n第二幕\n\n船只从海面归来。";
-  const {id} = await call("createProject",{name:"文本编辑验收",goal:"审阅并改写文字",script});
+  const repeated="甲说：信号还在。乙问：信号还在？";
+  const changed="甲说：已经收到。乙问：信号还在？";
+  const repeatedProject=await call("createProject",{name:"重句指令验收",goal:"不把保护指令绑到另一句",script:repeated});
   const executablePath=process.env.DIRECTOR_COLLECTION_BROWSER;
   browser = await chromium.launch(executablePath?{executablePath,args:["--no-sandbox"]}:{channel:"msedge",headless:true});
+  const programPage=await browser.newPage();
+  try {
+    await programPage.goto(`${base}/?module=projects&project=${repeatedProject.id}`);
+    await programPage.getByText("改稿",{exact:true}).and(programPage.locator(".text-editor-views span")).click();
+    const body=programPage.getByRole("textbox",{name:"文案正文",exact:true});
+    const selectSpan=async(start,end)=>body.evaluate((node,[a,b])=>{
+      node.focus();node.setSelectionRange(a,b);node.dispatchEvent(new Event("select",{bubbles:true}));
+    },[start,end]);
+    await selectSpan(3,7);
+    await programPage.getByRole("button",{name:"@保留 保护",exact:true}).click();
+    await programPage.getByRole("button",{name:"添加",exact:true}).click();
+    const card=programPage.locator(".sp-item").filter({hasText:"@保留"});
+    await card.getByText(/L1/).waitFor();
+    await body.fill(changed);
+    await card.getByText("待重新关联",{exact:true}).waitFor();
+    await programPage.reload();
+    await card.getByText("待重新关联",{exact:true}).waitFor();
+    assert.equal(await programPage.locator(".sp-copy [data-ink]").count(),0);
+    const kept=changed.indexOf("信号还在");
+    await card.getByRole("button",{name:/@保留/}).click();
+    await selectSpan(kept,kept+4);
+    await card.getByRole("button",{name:"绑定当前选区",exact:true}).click();
+    await card.getByText(/L1/).waitFor();
+  } finally { await programPage.close(); }
+  const script = "第一幕\n\n小镇的人点亮灯塔。\n\n第二幕\n\n船只从海面归来。";
+  const {id} = await call("createProject",{name:"文本编辑验收",goal:"审阅并改写文字",script});
   page = await browser.newPage({viewport:{width:1440,height:960}});
   page.setDefaultTimeout(9000);
   const errors = [];
@@ -201,7 +228,7 @@ try {
   await switchView("改稿");
   assert.equal(await editor.inputValue(),script);
   assert.deepEqual(errors,[]);
-  const report = {passed:true,fixture,project:id,verified:["默认窄栏读稿与目录定位","单段编辑共享正文","相隔改动分块显示","草稿跨模块与刷新恢复","读稿选区批注与定位","版本差异与历史恢复","跨版本重定位","失联保留与重新挂接","并发改稿冲突保留草稿","390px 窄屏布局","全文目录跳转与指令草稿保留","切换辅助面板、专注模式保留选区和修改原因"],errors};
+  const report = {passed:true,fixture,project:id,verified:["重句改写后保留待关联，刷新后可手动重绑","默认窄栏读稿与目录定位","单段编辑共享正文","相隔改动分块显示","草稿跨模块与刷新恢复","读稿选区批注与定位","版本差异与历史恢复","跨版本重定位","失联保留与重新挂接","并发改稿冲突保留草稿","390px 窄屏布局","全文目录跳转与指令草稿保留","切换辅助面板、专注模式保留选区和修改原因"],errors};
   await writeFile(resolve(fixture,"report.json"),JSON.stringify(report,null,2));
   console.log(JSON.stringify(report));
 } catch (error) {

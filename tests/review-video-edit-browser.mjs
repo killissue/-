@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
-import { runFfmpeg } from "../scripts/lib/video-output.mjs";
+import { mediaTool, runFfmpeg } from "../scripts/lib/video-output.mjs";
 
 const root=process.cwd();
 const fixture=mkdtempSync(resolve(root,"work/review-video-edit-browser-"));
@@ -15,9 +15,9 @@ const insert=resolve(fixture,"added.webm");
 await runFfmpeg(["-v","error","-f","lavfi","-i","testsrc2=s=320x180:r=30:d=2","-f","lavfi","-i","sine=d=2",
   "-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortest",original]);
 await runFfmpeg(["-v","error","-f","lavfi","-i","color=c=maroon:s=320x180:r=30:d=2","-c:v","libx264","-pix_fmt","yuv420p",newer]);
-await runFfmpeg(["-v","error","-f","lavfi","-i","color=c=blue:s=180x180:r=24:d=1","-c:v","libvpx-vp9",insert]);
+await runFfmpeg(["-v","error","-f","lavfi","-i","nullsrc=s=180x180:r=24:d=1,geq=lum=32+7*N:cb=128:cr=128","-c:v","libvpx-vp9",insert]);
 const port="18747", base=`http://127.0.0.1:${port}`;
-const service=spawn(resolve(root,"node_modules/bun/bin/bun.exe"),["runtime/server.ts"],{
+const service=spawn(process.env.DIRECTOR_TEST_BUN||resolve(root,"node_modules/bun/bin/bun.exe"),["runtime/server.ts"],{
   cwd:root,windowsHide:true, stdio:["ignore","pipe","pipe"],
   env:{...process.env,DIRECTOR_PORT:port,DIRECTOR_DATA_DIR:resolve(fixture,"data"),DIRECTOR_DELIVERABLES_DIR:deliverables},
 });
@@ -53,7 +53,8 @@ try {
   }
   const originalRun=(await call("listRuns",{run_id:run})).runs[0];
 
-  browser=await chromium.launch({channel:"msedge",headless:true});
+  const executablePath=process.env.DIRECTOR_TEST_BROWSER;
+  browser=await chromium.launch(executablePath?{executablePath,headless:true,args:["--no-sandbox"]}:{channel:"msedge",headless:true});
   const page=await browser.newPage({viewport:{width:1360,height:820}});
   const errors=[];
   page.on("pageerror",error=>errors.push(String(error)));
@@ -143,6 +144,23 @@ try {
   await editor.getByRole("button",{name:"播放剪辑预览"}).click();
   await page.waitForFunction(() => document.querySelector(".review-edit-preview video")?.currentSrc.startsWith("blob:"));
   await page.waitForFunction(() => document.querySelector(".review-edit-preview video")?.currentSrc.endsWith("original.mp4"));
+  await page.waitForFunction(() => document.querySelector(".review-edit-preview video")?.paused);
+  const decodedPreview=[];
+  for(const frame of [6,11,16,21,26,31]) {
+    await select(frame,frame,60);
+    await page.waitForFunction(time=>{
+      const v=document.querySelector(".review-edit-preview video");
+      return v?.currentSrc.startsWith("blob:") && !v.seeking && v.readyState>=2 && Math.abs(v.currentTime-time)<.001;
+    },(frame-5)/30);
+    const light=await video.evaluate(v=>{
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=1;
+      const ctx=canvas.getContext("2d");
+      ctx.drawImage(v,0,0,1,1);
+      return ctx.getImageData(0,0,1,1).data[0];
+    });
+    decodedPreview.push({frame,light});
+  }
   await page.screenshot({path:resolve(fixture,"cut-editor.png")});
   await editor.getByRole("button",{name:"另存剪辑版"}).click();
   const link=editor.getByRole("link",{name:/打开剪辑版/});
@@ -158,6 +176,12 @@ try {
   assert.deepEqual(pack.review_edit.clips.map(item=>[item.start,item.end]),[[0,5],[0,30],[35,60]]);
   assert.deepEqual(pack.review_edit.origin,{run_id:run,batch_id:batch,ref});
   assert.equal(revised.batches[0].outputs.length,1);
+  const exported=resolve(fixture,revised.batches[0].outputs[0].ref);
+  const pixels=execFileSync(mediaTool("ffmpeg"),["-v","error","-i",exported,"-vf","crop=2:2","-pix_fmt","rgb24","-f","rawvideo","pipe:1"]);
+  for(const {frame,light} of decodedPreview) {
+    assert.ok(Math.abs(pixels[frame*12]-light)<=3,`preview and MP4 disagree at ${frame}: ${light}/${pixels[frame*12]}`);
+  }
+
   assert.deepEqual((await call("listRuns",{run_id:run})).runs[0],originalRun);
   await page.getByRole("link",{name:"打开原片"}).click();
   await page.waitForFunction(() => [...document.querySelectorAll("video")].some(v=>v.currentSrc.endsWith("/original.mp4") && v.readyState>=1));
@@ -183,7 +207,7 @@ try {
   assert.equal(await ruler.locator(".review-edit-selection").count(),0);
   await timeline.getByRole("button",{name:/定位第 15 帧批注/}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({passed:["手柄拖动、单帧微调、选段试看和退出保护","原时间标尺拖选、单击、缩放和键盘定位","场景、批次和批注映射","分割和删段撤销","跨两个片段替换","原播放器跨素材预览","另存剪辑版","回到原批次和原时间轴"],fixture}));
+  console.log(JSON.stringify({passed:["手柄拖动、单帧微调、选段试看和退出保护","原时间标尺拖选、单击、缩放和键盘定位","场景、批次和批注映射","分割和删段撤销","跨两个片段替换","原播放器跨素材预览","24→30 fps 六处预览与导出同帧","另存剪辑版","回到原批次和原时间轴"],fixture}));
 } catch (error) {
   console.error(logs);
   throw error;

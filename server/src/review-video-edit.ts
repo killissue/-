@@ -260,7 +260,9 @@ export async function renderReviewEdit(input: unknown, ctx: ReviewVideoContext) 
       const frames = clip.end - clip.start;
       const firstSample = Math.round(clip.start * 48000 / fps);
       const finalSample = Math.round(clip.end * 48000 / fps);
-      filters.push(`[${inputIndex}:v:0]fps=${fps}:start_time=0,tpad=stop_mode=clone:stop_duration=${2/fps},` +
+      // A frame must not appear before its source timestamp. Quantize its PTS
+      // forward to the first output boundary, just as the browser seeks by time.
+      filters.push(`[${inputIndex}:v:0]fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop_duration=${2/fps},` +
         `trim=start_frame=${clip.start}:end_frame=${clip.end},setpts=PTS-STARTPTS,` +
         `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
         `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v${index}]`);
