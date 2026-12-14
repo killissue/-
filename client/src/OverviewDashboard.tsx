@@ -285,6 +285,29 @@ function GoalInspector({ step, steps, runId, terminal, panel, onBack }: {
   </div>;
 }
 
+function AnnotationQueue({runs, kind}: {runs: ProcessingRun[]; kind: "pending" | "awaiting"}) {
+  const pending = kind === "pending";
+  const relevant = runs.filter(run => pending
+    ? (run.status === "running" || run.status === "claimed") && run.blocking_annotation_count
+    : run.addressed_annotation_count);
+  return <section className="annotation-queue" aria-label={pending ? "待处理批注" : "待确认批注"}>
+    {relevant.length ? relevant.map(run => <RunNotes key={run.id} run={run} pending={pending} />)
+      : <p>暂无{pending ? "待处理" : "待确认"}批注</p>}
+    <a href="?module=mailbox">查看批注信箱 ↗</a>
+  </section>;
+}
+
+function RunNotes({run, pending}: {run: ProcessingRun; pending: boolean}) {
+  const result = useQuery({queryKey:["annotations",run.id],queryFn:() => api.listAnnotations({run_id:run.id})});
+  const notes = result.data?.annotations.filter(note => pending ? note.blocking : note.status === "addressed");
+  return <div>
+    <strong>{run.project_name} · {run.title}</strong>
+    {result.isPending ? "读取中…" : notes?.length ? notes.map(note =>
+      <a key={note.id} href={`?module=runs&run=${run.id}&annotation=${note.id}`}>{note.text || note.prompt || "打开批注"} ↗</a>)
+      : <a href={`?module=runs&run=${run.id}`}>打开执行单 ↗</a>}
+  </div>;
+}
+
 export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, resolvingProject, runId, onSelectRun, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
   onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
@@ -302,6 +325,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
     refetchInterval: 15_000,
     gcTime: 0,
   });
+  const [queue,setQueue] = useState<"pending"|"awaiting"|null>(null);
   const [now, setNow] = useState(Date.now());
   const [nodeChoice, setNodeChoice] = useState<{ runId: number; key: string; pool: false | RunPool["activation"]["pool"] }>();
   const inspector = useRef<HTMLDivElement>(null);
@@ -395,16 +419,14 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
     </header>
-    <div className="dashboard-top-actions">
-      <RunIntentToggle />
-    </div>
+
     {index.isError || runs.isError || historic.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
       <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>
-      <button type="button" onClick={() => onNavigate("runs")}><strong>{pending}</strong> 条待处理批注</button>
-      <button type="button" onClick={() => onNavigate("runs")}><strong>{awaiting}</strong> 条待确认批注</button>
+      <button type="button" aria-expanded={queue==="pending"} onClick={() => setQueue(queue==="pending" ? null : "pending")}><strong>{pending}</strong> 条待处理批注</button>
+      <button type="button" aria-expanded={queue==="awaiting"} onClick={() => setQueue(queue==="awaiting" ? null : "awaiting")}><strong>{awaiting}</strong> 条待确认批注</button>
     </div>
-    <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
+    {queue && <AnnotationQueue runs={allRuns} kind={queue} />}
     <section className="execution-panel" aria-labelledby="execution-title">
       <div className="execution-heading"><div><span className="page-eyebrow">AI WORKFLOW</span><h2 id="execution-title">AI 工作流程</h2></div>
         {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{selected && !recentRuns.some(run => run.id === selected.id) ? <option hidden value={selected.id}>{selected.title}（历史）</option> : null}{recentRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}
@@ -454,6 +476,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
         </>}
       </div>}
     </section>
+    <div className="dashboard-top-actions"><RunIntentToggle /></div>
+    <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
     <div className="dashboard-compact-grid">
       <section className="dashboard-card"><div className="dashboard-card-heading"><h2>最近项目</h2><button type="button" onClick={() => onNavigate("projects")}>全部项目 ↗</button></div>
         <div className="compact-project-list">{projects?.entities.slice(0, 3).map(project => <button type="button" key={project.ref} onClick={() => onProject(Number(project.ref))}><span className="project-monogram" aria-hidden="true">{project.name.slice(0, 1)}</span><strong>{project.name}</strong><span aria-hidden="true">↗</span></button>)}{!index.isPending && !projects?.entities.length ? <p className="settings-note">暂无项目</p> : null}</div>

@@ -377,7 +377,7 @@
   background: var(--button-selected-fill);
 }
 .workbench-topbar { flex-wrap:wrap; justify-content:flex-end; }
-.workbench-actions { display:flex; align-items:center; gap:6px; margin-inline-start:auto; }
+.workbench-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-inline-start:auto; }
 .workbench-topbar[hidden],.workbench-topbar:empty { display:none; }
 .workbench-actions > :is(button,a) { display:inline-flex; align-items:center; justify-content:center; min-block-size:36px; padding:6px 12px; white-space:nowrap; font-size:12px; text-decoration:none; }
 .workbench-actions .workbench-export { font-weight:600; }
@@ -616,4 +616,32 @@
   .review-workspace .review-viewers figcaption select {
     min-block-size:44px; min-inline-size:44px;
   }
+}
+
+.review-layout-select { font-size:13px; padding:5px 8px; min-height:36px; }
+.review-workspace .review-transport :is(button,input,select) { font-size:12px; }
+.review-workspace .review-transport .review-timecode { font-size:12px; font-variant-numeric:tabular-nums; }
+@media(pointer:coarse) { .review-layout-select { min-height:44px; } }
+@media(width <= 680px) {
+  .is-studio .runs-selector-row {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px;
+  }
+  .runs-selector-row .runs-current-picker { grid-area:2/1; }
+  .runs-selector-row .workbench-topbar { grid-column:1/-1; margin:0; justify-content:space-between; }
+  .runs-selector-row .runs-filter > summary { text-align:center; }
+  .is-studio .runs-selector-row :is(.runs-project-picker,.runs-current-picker) { max-width:none; }
+  .is-studio .runs-selector-row :is(.runs-project-picker,.runs-current-picker > label) > span { min-width:48px; font-size:12px; }
+  .is-studio .runs-selector-row select { min-height:42px; }
+}
+
+@media(width <= 540px) {
+  .module-view-navigation-row { gap:6px; }
+  .module-view-navigation-actions:empty { display:none; }
+  .module-view-navigation {
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:0; width:100%;
+    --tab-skew:5px; --tab-footer-gap:0px;
+  }
+  .module-view-navigation a { display:grid; place-items:center; text-align:center; font-size:12px; padding:4px; }
+  .project-jumps { flex-wrap:wrap; gap:2px; }
+  .project-jumps button { font-size:13px; padding:6px 9px; min-height:40px; }
 }

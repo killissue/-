@@ -88,3 +88,29 @@
 @media (pointer: coarse) {
   .review-mailbox-link { min-block-size: 44px; }
 }
+
+.review-mailbox { max-inline-size:1240px; container:mail / inline-size; }
+.mailbox-search { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:18px 0; }
+.mailbox-search :is(input,select) { min-height:42px; max-width:100%; min-width:0; padding:8px 12px; font-size:14px; }
+.mailbox-search input { flex:1 1 230px; }
+.review-mailbox-item:has(.mailbox-detail) { background:var(--button-selected-fill); }
+.mailbox-detail {
+  display:grid; gap:12px; width:100%; min-width:0; padding:18px; background:var(--surface); border:1px solid var(--border);
+  border-radius:12px; box-shadow:var(--card-shadow); overflow-wrap:anywhere; font-size:14px; white-space:pre-wrap;
+}
+.mailbox-detail h3 { font-size:18px; font-weight:650; }
+.mailbox-detail blockquote { padding:12px; border-left:3px solid var(--accent); background:var(--surface2); }
+@container mail (width >= 940px) {
+  .mailbox-columns[data-selected] { position:relative; padding-right:35%; min-height:72dvh; }
+  .mailbox-columns[data-selected] > div { max-height:72dvh; overflow:auto; }
+  .mailbox-detail { position:absolute; inset:0 0 auto auto; width:33%; }
+}
+@container mail (width < 620px) {
+  .mailbox-search select { flex:1; }
+  .review-mailbox-copy { flex-basis:100%; }
+}
+.mailbox-search :is(input,select) {
+  border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text);
+}
+.mailbox-search input::placeholder { color:var(--dim); }
+.mailbox-detail { max-height:72dvh; overflow:auto; }

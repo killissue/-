@@ -257,3 +257,33 @@
   .motion-sound-previews li {grid-template-columns:minmax(0,1fr) auto; }
   .motion-sound-previews audio {grid-column:1/-1; grid-row:2;}
 }
+
+.motion-resource-library { container:catalog / inline-size; }
+.motion-resource-library .motion-resource-filter {
+  grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);
+  padding:12px; background:var(--surface2); border:1px solid var(--border); border-radius:12px; z-index:2;
+}
+.motion-resource-filter .motion-resource-field { min-width:0; font-size:13px; }
+.motion-resource-filter :is(input,select) { min-block-size:40px; font-size:14px; }
+.motion-resource-results[data-layout=large] { grid-template-columns:repeat(auto-fill,minmax(min(100%,28rem),1fr)); }
+.motion-resource-results[data-layout=list] { grid-template-columns:minmax(0,1fr); }
+.motion-resource-results .resource-thumb { width:100%; aspect-ratio:16/9; object-fit:contain; border-radius:6px; background:var(--surface2); margin-bottom:10px; }
+.motion-resource-results[data-layout=list] .resource-thumb,.motion-resource-card[open] .resource-thumb { display:none; }
+.motion-resource-card { box-shadow:var(--card-shadow); }
+.motion-resource-card[open] { border-color:var(--accent); }
+.motion-resource-management { margin-left:auto; }
+@container catalog (width >= 720px) {
+  .motion-resource-results[data-layout=list] .motion-resource-summary { display:inline-flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  .motion-resource-result:has(details[open]) { grid-column:1/-1; }
+  .motion-resource-content:has(> :is(video,img)) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .motion-resource-content > :is(video,img) { grid-row:1/4; }
+  .motion-resource-content > :is(.motion-resource-links,form,[role=alert]) { grid-column:1/-1; }
+}
+@container catalog (width < 650px) {
+  .motion-resource-library .motion-resource-filter { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .motion-resource-filter > :first-child { grid-column:1/-1; }
+}
+@media (height > 740px) and (width >= 900px) {
+  .motion-resource-library .motion-resource-filter { position:sticky; top:4px; }
+  .motion-resource-card { scroll-margin-top:120px; }
+}

@@ -129,6 +129,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
   const [error,setError] = useState("");
   const [browseCollection,setBrowseCollection]=useState(false);
   const [playingPreview,setPlayingPreview]=useState(false);
+  const [canvasFocus,setCanvasFocus]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [keyframesOpen,setKeyframesOpen]=useState(!!timelineOpen||initialFrame!==undefined);
   const settingsId=useId();
@@ -456,7 +457,10 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
       </div>
       {selectedIds.length ? <div className="sketch-tools sketch-focus-actions" role="group" aria-label="所选元素快捷操作">
         {shape ? <>
-          <button type="button" className="app-button" onClick={() => positionControls.current?.querySelector("input")?.focus()}>调整位置</button>
+          <button type="button" className="app-button" onClick={() => {
+          setCanvasFocus(false);
+          requestAnimationFrame(() => positionControls.current?.querySelector("input")?.focus());
+        }}>调整位置</button>
           <button type="button" className="app-button" onClick={() => {setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}>编辑关键帧</button>
         </> : <>
           <button type="button" className="app-button" disabled={playingPreview || !!work || conflict || !canEditFrame}
@@ -468,6 +472,9 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
         <button type="button" className="app-button" aria-expanded={showPalette} onClick={() => setFocusPalette(value => !value)}>添加元素</button>
       </div> : null}
       <div className="sketch-tools sketch-utilities" role="group" aria-label="草图操作">
+        <button type="button" className="app-button" aria-pressed={canvasFocus} onClick={() => setCanvasFocus(!canvasFocus)}>
+          {canvasFocus ? "显示面板" : "专注画布"}
+        </button>
         <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode} disabled={playingPreview}
           onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="画布设置" aria-controls={settingsId} aria-expanded={settingsOpen}
@@ -527,7 +534,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
       <label className="sketch-check"><input type="checkbox" checked={frame.lockBackground} onChange={e=>changeFrame({lockBackground:e.target.checked})} />保留背景色</label>
     </div>
     </div>
-    <div className="sketch-body">
+    <div className="sketch-body" data-focus={canvasFocus || drawing || undefined} data-properties={!!shape || undefined}>
       <div className="sketch-stage" data-aspect={drawingAspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
         if(!canEditFrame||playingPreview||work||conflict)return;
         if(event.dataTransfer.types.includes(sketchShapeDrag)||event.dataTransfer.types.includes(sketchCollectionDrag)){
@@ -541,7 +548,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
           rotate={(event,item)=>begin(event,item,"rotate")}
           keyShape={keyShape} move={move} finish={finish} clear={startBox} />}
       </div>
-      <aside className="sketch-inspector" aria-label="元素与标注">
+      <aside className="sketch-layers" hidden={canvasFocus || drawing} aria-label="图层与关系">
+        <h4 className="desk-caption">图层 · {frame.shapes.length}</h4>
         {frame.shapes.length ? <div className="sketch-layer-list" aria-label="画布元素">
           {[...frame.shapes].reverse().map(item=><button key={item.id} type="button" className="app-button"
             aria-pressed={selectedIds.includes(item.id)} onClick={event=>event.shiftKey||boxMode?toggleSelection(item.id):setSelection([item.id])}>{item.name}</button>)}
@@ -560,6 +568,9 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
           })}</ul>
         </details>:null}
         {selectedIds.length>1?<p className="cds-muted">已选 {selectedIds.length} 个元素，可在下方收藏为一组。</p>:null}
+      </aside>
+      <aside className="sketch-inspector" hidden={canvasFocus || !shape} aria-label="元素与标注">
+        <h4 className="desk-caption">元素属性</h4>
         {shape ? <div className="sketch-fields">
           <label>元素名称<input key={shape.id+shape.name} defaultValue={shape.name} maxLength={80} onBlur={e=>{if(e.target.value.trim()&&e.target.value.trim()!==shape.name) patchShape({name:e.target.value.trim()});}} /></label>
           <div className="sketch-position" ref={positionControls}>

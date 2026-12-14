@@ -53,7 +53,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
   const [view, setView] = useState<"registry" | "skills" | "diagnostics" | "design">(openResources ? "design" : "registry");
   useEffect(() => { if (openResources) setView("design"); }, [openResources]);
   return <div className="min-w-0">
-    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="能力与资料视图">
+    <div className="mb-4 desk-switch" role="group" aria-label="能力与资料视图">
       {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "diagnostics", label: "贡献诊断" }, { key: "design", label: "设计资料库" }] as const).map(item => (
         <button key={item.key} type="button" className="app-button"
           aria-pressed={view === item.key} onClick={() => setView(item.key)}>{item.label}</button>
