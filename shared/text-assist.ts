@@ -17,6 +17,10 @@ export const textAssistRequestSchema = z.object({
   skill_slugs: textAssistSkillSlugsSchema.optional(),
   selection_skill_slugs: textAssistSkillSlugsSchema.optional(),
   manuscript: z.string().optional(),
+  direction: z.object({
+    instruction: z.string().trim().min(1).max(1000),
+    materials: z.array(z.string().max(1000)).max(8),
+  }).optional(),
 });
 
 export function textAssistSkillOrder(script: string, version: number | null, range: ScriptSpan,

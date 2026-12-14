@@ -94,6 +94,12 @@ export function locateTextAnchor(anchor: TextAnchor, script: string, versionId: 
   const at = (status: "anchored" | "relocated", start: number) => ({ status, start, end: start + anchor.quote.length });
   if (versionId === anchor.version_id && script.slice(anchor.start, anchor.end) === anchor.quote) return at("anchored", anchor.start);
 
+  return locateQuote(anchor,script);
+}
+
+// Draft annotations have no persisted version id. Reuse the same ambiguity checks.
+export function locateQuote(anchor:Pick<TextAnchor,"quote"|"before"|"after">,script:string) {
+  if(!anchor.quote)return {status:"orphaned" as const,start:null,end:null};
   let best = -1;
   let score = -1;
   let tied = false;
@@ -109,7 +115,7 @@ export function locateTextAnchor(anchor: TextAnchor, script: string, versionId: 
     if (strength > score) { best = start; score = strength; tied = false; }
     else if (strength === score) tied = true;
   }
-  if (best >= 0 && (matches === 1 || (!tied && score >= 2))) return at("relocated", best);
+  if (best >= 0 && (matches === 1 || (!tied && score >= 2))) return { status:"relocated" as const, start:best, end:best+anchor.quote.length };
   return { status: "orphaned" as const, start: null, end: null };
 }
 

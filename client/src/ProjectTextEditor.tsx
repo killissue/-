@@ -14,12 +14,14 @@ import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSel
   type ReferenceChoices } from "./TextSelectionReferences";
 import {ScriptDirectionGraph} from "./ScriptDirectionGraph";
 import "./text-editor.css";
+import { ScriptProgram } from "./ScriptProgram";
+import { programSchema, resolveProgram, overlap, type Instruction, type Row } from "./script-program";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
 type Position = { start: number; end: number; scroll: number };
 type ReferenceDraft = ScriptSpan & { quote: string; script: string; version: number | null; choices: ReferenceChoices; existing?: TextNote };
-type AssistTarget = ScriptSpan & { script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"]; skills: ReturnType<typeof textAssistSkillOrder> };
+type AssistTarget = ScriptSpan & { program:Instruction[]; script: string; version: number | null; style: TextAssistRequest["style"]; mode: TextAssistRequest["mode"]; skills: ReturnType<typeof textAssistSkillOrder> };
 type Assistance = { target: AssistTarget } & (
   { status: "pending" } | { status: "ready"; result: TextAssistResult } | { status: "error"; message: string }
 );
@@ -200,6 +202,9 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const saved = normalizeScript(latest?.script ?? "");
   const text = draft?.script ?? saved;
   const reason = draft?.reason ?? "";
+  const [program,setProgram]=useState<Instruction[]>(()=>programSchema.safeParse(readLocal(key+".program")).data??[]);
+  const [programIssue,setProgramIssue]=useState(false);
+  const programRows=useMemo(()=>resolveProgram(program,text),[program,text]);
   const conflict = draft !== null && draft.base !== versionId;
   const changed = text !== saved;
   const generateGraph=useMutation({
@@ -325,20 +330,24 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const contextual = mode !== "compare" && (selectionSize > 0 && selection.version === versionId || Boolean(assistance || noteDraft || referenceDraft));
   const canAssist = mode !== "compare" && !busy && !conflict && panel.isSuccess && !tooManySkills && selection.version === versionId &&
     selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
-  const canRewrite = canAssist && !rewriteOverLimit && !rewriteLoading && !saveRewriteDefault.isPending;
-  const assistStale = assistance !== null && (assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle ||
+  const protectedRange=programRows.some(r=>r.action==="protect" && r.span && overlap({start:selectionStart,end:selectionEnd},r.span));
+  const canRewrite = !protectedRange && canAssist && !rewriteOverLimit && !rewriteLoading && !saveRewriteDefault.isPending;
+  const assistStale = assistance !== null && (assistance.target.program !== program || assistance.target.script !== text || assistance.target.version !== versionId || assistance.target.style !== scriptStyle ||
     JSON.stringify(assistance.target.skills) !== JSON.stringify(assistance.target.mode === "rewrite" ? rewriteSkills : assistSkills));
 
-  async function assistSelection(mode: TextAssistRequest["mode"]) {
+  async function assistSelection(mode: TextAssistRequest["mode"], row?:Row) {
     if (!(mode === "rewrite" ? canRewrite : canAssist) || assistRequest.current) return;
     const start = selectionStart;
     const end = selectionEnd;
-    const target = { start, end, script: text, version: versionId, style: scriptStyle, mode, skills: mode === "rewrite" ? rewriteSkills : assistSkills };
+    const target = { program, start, end, script: text, version: versionId, style: scriptStyle, mode, skills: mode === "rewrite" ? rewriteSkills : assistSkills };
     const controller = new AbortController();
     assistRequest.current = controller;
     setAssistance({ target, status: "pending" });
+    if(row)requestAnimationFrame(()=>document.getElementById(group+"-result")?.scrollIntoView({block:"nearest"}));
     try {
-      const result = await requestTextAssist({ mode, selected: text.slice(start, end),
+      const result = await requestTextAssist({ mode,
+        ...(row ? {direction:{instruction:row.message,materials:row.refs}} : {}),
+        selected: text.slice(start, end),
         before: text.slice(Math.max(0, start - textAssistLimits.context), start),
         after: text.slice(end, end + textAssistLimits.context), style: scriptStyle,
         ...(target.skills.manuscript.length ? { skill_slugs: target.skills.manuscript, manuscript: text } : {}),
@@ -478,7 +487,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
   const canSave = !busy && !conflict && changed && !!text.trim() && !!reason.trim();
   const compareWithDraft = compareDraft || !history;
   const openCompare = (withDraft: boolean) => { setCompareDraft(withDraft);showMode("compare"); };
-  const editBody = <label>{localEdit ? "本段正文" : "文案正文"}<textarea ref={editor} className="text-editor-body" aria-label={localEdit ? "本段正文" : "文案正文"}
+  const inputBody = <textarea ref={editor} className="text-editor-body" aria-label={localEdit ? "本段正文" : "文案正文"}
     rows={localEdit ? Math.min(9,Math.max(3,Math.ceil((localEdit.end-localEdit.start)/35))) : 14}
     value={localEdit ? text.slice(localEdit.start,localEdit.end) : text} readOnly={busy}
     onChange={event => {
@@ -488,7 +497,15 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         setEditRange({start:localEdit.start,end:localEdit.start+body.length});
       } else edit(body,reason);
       recordPosition();
-    }} onSelect={recordPosition} onScroll={recordPosition} onBlur={recordPosition} /></label>;
+    }} onSelect={recordPosition} onScroll={recordPosition} onBlur={recordPosition} />;
+  const editBody=localEdit ? <label>本段正文{inputBody}</label> :
+    <ScriptProgram editor={editor} text={text} range={{start:selectionStart,end:selectionEnd}} rows={programRows}
+      disabled={busy||conflict} storageIssue={programIssue}
+      onChange={items=>{setProgram(items);setProgramIssue(!writeLocal(key+".program",items));}}
+      onLocate={s=>{if(editor.current){selectText(editor.current,s.start,s.end);recordPosition();}}}
+      canRun={r=>!!r.span && selectionStart===r.span.start && selectionEnd===r.span.end && (r.action==="rewrite"?canRewrite:canAssist)}
+      onRun={r=>{if(r.action==="rewrite"||r.action==="diagnose")void assistSelection(r.action,r);}}
+    >{inputBody}</ScriptProgram>;
   const noteButton = <button type="button" className="app-button text-focus-action" onClick={startNote} disabled={!canAttach}>批注所选文字</button>;
   const saveControls = <div className="text-editor-save">
     <label>修改原因<input aria-label="修改原因" value={reason} readOnly={busy} onChange={event => edit(text,event.target.value)} /></label>
@@ -531,6 +548,8 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")}>诊断选段</button>
         <button type="button" className="app-button text-focus-action" disabled={!canRewrite} onClick={() => void assistSelection("rewrite")}>生成改写草稿</button>
       </div>
+      {protectedRange&&selectionSize>0?<p role="status">选区含 @保留 范围，已禁止 AI 改写。可在全文改稿中调整。</p>:null}
+      {mode==="edit"&&!localEdit?<p className="text-editor-muted">运行彩色指令会额外发送该条要求及引用的材料。指令随标签页暂存，不写入版本。</p>:null}
       <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
         `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : tooManySkills ?
         `整稿和局部各支持 ${textAssistLimits.skills} 个 Skill，请减少关联项。` : panel.isError ?
@@ -568,7 +587,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         description="先确立整稿要求，再按已挂接的段落或选段 Skill 细化。选择随当前标签页暂存。"
         onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
       {assistSkills.excerpt.length ? <p className="text-editor-muted">当前选段关联 {assistSkills.excerpt.length} 个局部 Skill。</p> : null}
-      {assistance ? <section className="text-editor-assist-result" aria-label="选段处理结果">
+      {assistance ? <section id={group+"-result"} className="text-editor-assist-result" aria-label="选段处理结果">
         <div className="text-editor-row">
           {assistance.status === "pending" ? <><progress aria-label="正在处理选段" /> <span>正在处理选段</span></> : <h4>选段处理结果</h4>}
           <button type="button" className="app-button" onClick={closeAssistance}>{assistance.status === "pending" ? "取消处理" : "关闭结果"}</button>
@@ -576,7 +595,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
         {assistance.status === "error" ? <p role="alert">{assistance.message}</p> : null}
         {assistance.status === "ready" ? <>
           <p className="text-editor-muted" role="status">{assistStale ?
-            "正文、版本、风格或追加 Skill 已有更新，请重新处理选段。" : "选段处理完成。"}</p>
+            "正文、指令、版本、风格或追加 Skill 已有更新，请重新处理选段。" : "选段处理完成。"}</p>
           <p className="text-editor-muted">{assistance.result.source === "model" ? "Codex · 叙事语义网络" : "本地文稿规则"}</p>
           {assistance.result.skill_references?.length ? <p className="text-editor-muted">
             追加参考 · {assistance.result.skill_references.map(skill => `${skill.name}（${skill.source === "builtin" ? "内置 Skill 节选" : skill.source === "installed" ? "本机指南节选" : "登记说明"}）`).join("、")}
@@ -585,7 +604,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
           <h4>原选段</h4>
           <blockquote>{assistance.target.script.slice(assistance.target.start, assistance.target.end)}</blockquote>
           {assistance.result.findings.length ? <ul>{assistance.result.findings.map(({ dimension, quote, suggestion }, index) =>
-            <li key={index}><strong>{dimension}</strong>{quote ? <> · <q>{quote}</q></> : null}<p>{suggestion}</p></li>)}</ul> : <p>未发现需要单独指出的问题。</p>}
+            <li key={index}><strong>{dimension}</strong>{quote ? <> · <q>{quote}</q></> : null}<p>{suggestion}</p></li>)}</ul> : assistance.result.notice && assistance.result.source==="local" ? null : <p>未发现需要单独指出的问题。</p>}
           {assistance.result.rewrite ? <>
             <h4>改写草稿</h4>
             <pre>{assistance.result.rewrite}</pre>
@@ -624,7 +643,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
               {restoreArmed ? "确认以 v"+history.version_no+" 创建新版本" : "恢复为新版本"}
             </button>
           </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
-      </section> : <div className="text-editor-with-graph">
+      </section> : <div className={mode==="edit"&&!localEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
         <div className="text-editor-main">{mode==="edit" && !localEdit ? editBody
         : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
           {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
