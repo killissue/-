@@ -125,6 +125,29 @@ try {
   assert.equal(await reason.inputValue(),"新增序章");
   assert.deepEqual(await editor.evaluate(node=>[node.selectionStart,node.selectionEnd]),selectionBefore);
   assert.ok((await button("生成改写草稿").boundingBox()).height>=44);
+  const entry = page.getByRole("textbox",{name:"文案指令",exact:true});
+  const partial = "@改 给出两种说法";
+  await entry.fill(partial);
+  const selection = () => editor.evaluate(node=>[node.selectionStart,node.selectionEnd]);
+  await button("编导图谱").click();
+  await page.getByRole("complementary",{name:"编导图谱"}).waitFor();
+  await button("指令与资料").click();
+  assert.equal(await entry.inputValue(),partial);
+  await button("专注正文").click();
+  assert.equal(await entry.isVisible(),false);
+  assert.equal(await reason.isVisible(),true);
+  await button("展开指令").click();
+  assert.deepEqual(await selection(),selectionBefore);
+  assert.equal(await entry.inputValue(),partial);
+  await button("段落目录").click();
+  await page.getByRole("navigation",{name:"全文段落"}).getByRole("button",{name:/船只从海面归来/}).click();
+  assert.deepEqual(await selection(),[draft.indexOf("船只从海面归来"),draft.indexOf("船只从海面归来")]);
+  await button("指令与资料").click();
+  assert.equal(await entry.inputValue(),partial);
+  await entry.press("Escape");
+  await select("点亮灯塔");
+  assert.equal(await reason.inputValue(),"新增序章");
+  assert.equal(await editor.inputValue(),draft);
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.setViewportSize({width:1440,height:960});
@@ -178,7 +201,7 @@ try {
   await switchView("改稿");
   assert.equal(await editor.inputValue(),script);
   assert.deepEqual(errors,[]);
-  const report = {passed:true,fixture,project:id,verified:["默认窄栏读稿与目录定位","单段编辑共享正文","相隔改动分块显示","草稿跨模块与刷新恢复","读稿选区批注与定位","版本差异与历史恢复","跨版本重定位","失联保留与重新挂接","并发改稿冲突保留草稿","390px 窄屏布局"],errors};
+  const report = {passed:true,fixture,project:id,verified:["默认窄栏读稿与目录定位","单段编辑共享正文","相隔改动分块显示","草稿跨模块与刷新恢复","读稿选区批注与定位","版本差异与历史恢复","跨版本重定位","失联保留与重新挂接","并发改稿冲突保留草稿","390px 窄屏布局","全文目录跳转与指令草稿保留","切换辅助面板、专注模式保留选区和修改原因"],errors};
   await writeFile(resolve(fixture,"report.json"),JSON.stringify(report,null,2));
   console.log(JSON.stringify(report));
 } catch (error) {

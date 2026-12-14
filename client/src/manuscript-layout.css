@@ -1,0 +1,109 @@
+/* Shared chrome across reading, editing and revision comparison. */
+.text-editor {
+  --ms-paper:color-mix(in srgb,var(--surface) 36%,var(--ceramic-rim));
+  --ms-rail:color-mix(in srgb,var(--surface2) 42%,var(--surface));
+  --ms-line:color-mix(in srgb,var(--border) 72%,var(--surface));
+  --ms-active:var(--accent);
+  --ms-on-active:var(--surface);
+  padding:0;
+  overflow-wrap:anywhere;
+  border-radius:15px;
+  background:var(--ms-paper);
+  box-shadow:0 6px 24px var(--ceramic-shadow);
+}
+.text-editor .text-editor-header {
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center; gap:6px 15px; padding:16px 22px;
+  border-bottom:1px solid var(--ms-line);
+}
+.ms-identity,.ms-symbol,.ms-links,.ms-tools,.ms-tools .text-editor-row,
+.text-editor .app-button:has(svg) {display:flex;align-items:center;gap:7px}
+.ms-identity {gap:12px}
+.ms-identity>div {min-width:0}
+.ms-identity h3 {font-size:19px;line-height:1.5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ms-identity .text-editor-muted {font-size:12px;font-variant-numeric:tabular-nums}
+.ms-symbol {width:41px;height:43px;border-radius:12px;color:var(--ms-on-active);background:var(--ms-active);justify-content:center;flex-shrink:0}
+.ms-symbol svg {width:23px;height:23px}
+.ms-links {justify-content:end;flex-wrap:wrap;min-width:0}
+.ms-notice {grid-column:1/-1;color:var(--accent);font-size:12px}
+.ms-notice:empty {display:none}
+.ms-notice:not(:empty) {padding-inline-start:4px}
+.text-editor .text-editor-views {justify-self:center;border:0;padding:4px;border-radius:10px}
+.text-editor .text-editor-views label>span {text-align:center;min-width:68px;border-radius:7px;font-size:14px;color:var(--dim)}
+.text-editor .text-editor-views input:checked+span {background:var(--ms-active);color:var(--ms-on-active);text-decoration:none}
+.text-editor .text-editor-assist {margin:0;padding:5px 17px 10px;gap:2px}
+.ms-tools {flex-wrap:wrap;min-width:0;gap:4px 8px}
+.ms-tools .text-editor-row {gap:4px;margin-right:auto}
+.text-editor :is(.ms-tools>.text-editor-row,.ms-links) .app-button,
+.text-editor .ms-tools details {background:transparent;border:1px solid transparent;border-radius:7px;box-shadow:none;font-size:13px;
+  color:var(--text);padding:0 10px;min-block-size:38px;justify-content:center}
+.text-editor .ms-tools>.text-editor-row .app-button {min-block-size:44px}
+.text-editor .ms-tools details {min-block-size:auto;padding:0}
+.text-editor .ms-tools details summary {color:var(--dim);padding:8px 10px;font-size:13px}
+.ms-tools details[open] {order:3;flex:1 0 100%;min-width:0}
+.ms-tools .skill-picker-fields {background:var(--ms-rail);border:1px solid var(--ms-line);padding:14px;border-radius:8px}
+.text-editor :is(.ms-tools>.text-editor-row,.ms-links) .app-button:enabled:is(:hover,[aria-expanded=true]),
+.ms-tools details summary:hover {background:var(--accent-soft);border-radius:7px;color:var(--accent)}
+.ms-tools svg,.ms-links svg {color:var(--accent);flex-shrink:0}
+.text-editor .ms-links .app-button {border-color:var(--ms-line);background:var(--ms-paper)}
+.text-editor .text-editor-assist>p {font-size:12px;line-height:1.6;padding-inline:10px}
+.text-editor-assist-result {margin:9px 0 5px}
+.text-editor :is(.text-editor-review,.text-editor-alert) {margin:12px}
+.text-editor>.text-editor-form {gap:0}
+.text-editor-form>.text-editor-history,.text-editor-with-graph:not(.has-program),.text-editor>.text-editor-form>p {margin:14px}
+.text-editor .text-editor-save {display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;background:var(--ms-paper);
+  border-top:1px solid var(--ms-line);border-radius:0 0 14px 14px}
+.text-editor .text-editor-save label {flex:1 1 200px;display:flex;align-items:center;gap:9px}
+.text-editor .text-editor-save label span {white-space:nowrap;color:var(--dim);font-size:13px}
+.text-editor .text-editor-save input {flex:1;background:var(--ms-paper);padding:9px 12px;min-height:40px;border-radius:8px;border-color:var(--border);font-size:14px}
+.text-editor .text-editor-save .app-button {min-height:40px;box-shadow:none;border-radius:8px;font-size:13px}
+.text-editor .text-editor-save .is-primary {background:var(--ms-active);color:var(--ms-on-active);border:1px solid transparent}
+.text-editor .text-editor-save .is-primary:disabled {opacity:.55}
+.text-editor .text-editor-save .is-primary:hover:enabled {filter:brightness(1.1)}
+.text-editor .text-editor-save .is-danger {border:0;background:transparent}
+.text-editor .text-editor-manuscript {background:var(--ms-paper);box-shadow:none;border:1px solid var(--ms-line)}
+.text-editor .text-editor-paragraph>p {font-size:17px;line-height:1.95;max-inline-size:38em}
+.text-editor .text-editor-paragraph+.text-editor-paragraph {border-color:var(--ms-line)}
+.text-editor .text-editor-part-edit .text-editor-body {font-size:17px;line-height:1.95}
+.ms-brief {display:none}
+@container (width < 720px){
+  .text-editor .text-editor-header {grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px}
+  .text-editor .text-editor-views {grid-row:2;grid-column:1/-1;width:100%}
+  .text-editor .text-editor-views label {flex:1}
+  .text-editor .text-editor-views label>span {min-width:0}
+  .ms-links {max-width:230px}
+  .text-editor .text-editor-assist {padding:5px 9px 8px}
+  .ms-tools>.text-editor-row {flex-basis:100%}
+  .ms-tools .text-editor-row .app-button {flex:auto}
+  .text-editor .ms-tools details {flex:1}
+  .text-editor .ms-tools details[open] {flex-basis:100%}
+  .text-editor .ms-tools details summary {background:var(--ms-rail);border-radius:6px;text-align:center}
+  .text-editor .text-editor-assist>p {padding:2px 4px}
+}
+@container (width < 560px){
+  .ms-links{max-width:112px;gap:3px}
+  .text-editor .ms-links .app-button {padding:0 5px}
+  .text-editor .ms-links .app-button:not(:first-child) {font-size:12px;min-height:30px}
+  .ms-identity{gap:8px}
+  .ms-identity h3{font-size:17px}
+  .ms-symbol{width:32px;height:36px;border-radius:8px}
+  .ms-wide {display:none}
+  .ms-brief {display:inline}
+  .text-editor .ms-tools>.text-editor-row {flex-wrap:nowrap;gap:2px;width:100%}
+  .text-editor .ms-tools>.text-editor-row .app-button {min-block-size:44px;padding:0 3px;justify-content:center;gap:4px}
+  .text-editor .text-editor-save {padding:10px;gap:7px}
+  .text-editor .text-editor-save label {flex:1 1 125px}
+  .text-editor .text-editor-save input {font-size:16px;padding:8px}
+  .text-editor .text-editor-save label span,.text-editor .text-editor-save svg {display:none}
+  .text-editor .text-editor-save .text-editor-row {gap:2px}
+  .text-editor .text-editor-save .app-button {padding:7px;font-size:12px}
+  .text-editor .text-editor-save:has(.is-danger) label {flex-basis:100%}
+  .text-editor .text-editor-save:has(.is-danger) .text-editor-row {width:100%;justify-content:space-between}
+}
+
+/* Keep all modes and save controls available while the writing surface is expanded. */
+.text-editor:has(.sp-grid[data-solo]) .text-editor-assist:not(:has(.text-editor-assist-result,[role="alert"])) {display:none}
+@container (width < 325px){
+  .ms-tools>.text-editor-row .app-button svg{display:none}
+  .ms-symbol {display:none}
+}

@@ -13,7 +13,9 @@ import { SkillPicker } from "./SkillPicker";
 import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
   type ReferenceChoices } from "./TextSelectionReferences";
 import {ScriptDirectionGraph} from "./ScriptDirectionGraph";
+import { ManuscriptIcon as Icon } from "./ManuscriptIcon";
 import "./text-editor.css";
+import "./manuscript-layout.css";
 import { ScriptProgram } from "./ScriptProgram";
 import { programSchema, resolveProgram, overlap, type Instruction, type Row } from "./script-program";
 
@@ -142,8 +144,8 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
   </article>;
 }
 
-export default function ProjectTextEditor({ projectId, projectKey, versions, scriptStyle }: {
-  projectId:number; projectKey:string; versions:Version[]; scriptStyle:TextAssistRequest["style"];
+export default function ProjectTextEditor({ title, projectId, projectKey, versions, scriptStyle }: {
+  title:string; projectId:number; projectKey:string; versions:Version[]; scriptStyle:TextAssistRequest["style"];
 }) {
   const client = useQueryClient();
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -498,19 +500,10 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
       } else edit(body,reason);
       recordPosition();
     }} onSelect={recordPosition} onScroll={recordPosition} onBlur={recordPosition} />;
-  const editBody=localEdit ? <label>本段正文{inputBody}</label> :
-    <ScriptProgram editor={editor} text={text} range={{start:selectionStart,end:selectionEnd}} rows={programRows}
-      disabled={busy||conflict} storageIssue={programIssue}
-      onChange={items=>{setProgram(items);setProgramIssue(!writeLocal(key+".program",items));}}
-      onLocate={s=>{if(editor.current){selectText(editor.current,s.start,s.end);recordPosition();}}}
-      canRun={r=>!!r.span && selectionStart===r.span.start && selectionEnd===r.span.end && (r.action==="rewrite"?canRewrite:canAssist)}
-      onRun={r=>{if(r.action==="rewrite"||r.action==="diagnose")void assistSelection(r.action,r);}}
-    >{inputBody}</ScriptProgram>;
-  const noteButton = <button type="button" className="app-button text-focus-action" onClick={startNote} disabled={!canAttach}>批注所选文字</button>;
   const saveControls = <div className="text-editor-save">
-    <label>修改原因<input aria-label="修改原因" value={reason} readOnly={busy} onChange={event => edit(text,event.target.value)} /></label>
+    <label><span>修改原因</span><input placeholder="写下本次修改的原因" aria-label="修改原因" value={reason} readOnly={busy} onChange={event => edit(text,event.target.value)} /></label>
     <div className="text-editor-row">
-      <button type="submit" className="app-button is-primary" disabled={!canSave}>保存为新版本</button>
+      <button type="submit" className="app-button is-primary" disabled={!canSave}><Icon name="save"/>保存为新版本</button>
       {draft ? <button type="button" className="app-button is-danger" disabled={busy} onClick={() => {
         if (!discardArmed) {setDiscardArmed(true);return;}
         storeDraft(null);showMode("edit");setDiscardArmed(false);setNotice("已返回当前保存版本");
@@ -518,12 +511,37 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
     </div>
   </div>;
 
-  return <section className="text-editor" data-text-focus={contextual || undefined} aria-label="文案编辑">
+  const directionGraph = <ScriptDirectionGraph graph={relationGraph.data?.graph} status={relationGraph.data?.status}
+    version={latest?.version_no??null} changed={changed} pending={generateGraph.isPending}
+    error={generateGraph.error?.message??(relationGraph.isError?"暂时无法读取已有图谱。":undefined)}
+    onGenerate={()=>generateGraph.mutate()}/>;
+  const fullEdit = mode==="edit" && !localEdit;
+  const editBody=localEdit ? <label>本段正文{inputBody}</label> :
+    <ScriptProgram graph={directionGraph} graphReady={!!relationGraph.data?.graph} paragraphs={paragraphs}
+      footer={saveControls} editor={editor} text={text} range={{start:selectionStart,end:selectionEnd}} rows={programRows}
+      disabled={busy||conflict} storageIssue={programIssue}
+      onChange={items=>{setProgram(items);setProgramIssue(!writeLocal(key+".program",items));}}
+      onLocate={s=>{
+        if (!editor.current) return;
+        selectText(editor.current,s.start,s.end);
+        recordPosition();
+        editor.current.scrollIntoView({block:"nearest"});
+      }}
+      canRun={r=>!!r.span && selectionStart===r.span.start && selectionEnd===r.span.end && (r.action==="rewrite"?canRewrite:canAssist)}
+      onRun={r=>{if(r.action==="rewrite"||r.action==="diagnose")void assistSelection(r.action,r);}}
+    >{inputBody}</ScriptProgram>;
+  const noteButton = <button type="button" className="app-button text-focus-action" onClick={startNote}
+    disabled={!canAttach} aria-label="批注所选文字"><Icon name="note"/>
+    <span className="ms-wide">批注所选文字</span><span className="ms-brief">批注</span>
+  </button>;
+  return <section className="text-editor" data-view={mode} data-text-focus={contextual || undefined} aria-label="文案编辑">
     <header className="text-editor-header">
-      <div><h3>文案</h3><p className="text-editor-muted">{latest ? "当前 v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p></div>
-      <span className="text-editor-muted" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
-    </header>
-    <div className="text-editor-toolbar">
+      <div className="ms-identity">
+        <span className="ms-symbol"><Icon name="page"/></span>
+        <div><h3 title={title}>{title || "文案"}</h3>
+          <p className="text-editor-muted">{latest ? "v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p>
+        </div>
+      </div>
       <fieldset className="text-editor-views">
         <legend className="text-editor-sr-only">文案视图</legend>
         {(Object.keys(views) as View[]).map(view => <label key={view}>
@@ -531,61 +549,69 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
           <span>{views[view]}</span>
         </label>)}
       </fieldset>
-      {mode !== "compare" ? <div className="text-editor-row">
-        {noteButton}
-        <button type="button" className="app-button" aria-expanded={reviewOpen} aria-controls={group+"-review"}
-          onClick={() => showReview(!reviewOpen)}>文字批注{mode==="read" && notes.length ? " · "+notes.filter(note=>!note.resolved).length : ""}</button>
-        {canAssociate || referenceDraft ? <button type="button" className="app-button" disabled={!canAssociate}
-          aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onMouseDown={event=>event.preventDefault()} onClick={startAssociation}>挂参考</button> : null}
-        {mode === "edit" && changed ? <button type="button" className="app-button"
-          onClick={() => openCompare(true)}>对照编辑稿</button> : null}
-        {paragraphs.length && (mode === "read" || localEdit) ? <button type="button" className="app-button"
-          aria-expanded={showOutline} aria-controls={group+"-outline"} onClick={() => setShowOutline(open => !open)}>段落目录</button> : null}
-      </div> : null}
-    </div>
+      <div className="ms-links">
+        {mode !== "compare" && <>
+          <button type="button" className="app-button" id={group+"-review-button"} aria-expanded={reviewOpen} aria-controls={group+"-review"}
+            onClick={() => {
+              showReview(!reviewOpen);
+              if (!reviewOpen) requestAnimationFrame(()=>document.getElementById(group+"-review-title")?.focus());
+            }}><Icon name="review"/>文字批注{mode==="read" && notes.length ? " · "+notes.filter(note=>!note.resolved).length : ""}</button>
+          {mode === "edit" && changed ? <button type="button" className="app-button"
+            onClick={() => openCompare(true)}>对照编辑稿</button> : null}
+          {paragraphs.length && (mode === "read" || localEdit) ? <button type="button" className="app-button"
+            aria-expanded={showOutline} aria-controls={group+"-outline"} onClick={() => setShowOutline(open => !open)}><Icon name="outline"/>段落目录</button> : null}
+        </>}
+      </div>
+      <span className="ms-notice" role="status">{draft ? (storageIssue ? "草稿保留在当前页面会话" : "草稿已暂存") : notice}</span>
+    </header>
     {mode !== "compare" ? <div className="text-editor-assist">
-      <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
-        <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")}>诊断选段</button>
-        <button type="button" className="app-button text-focus-action" disabled={!canRewrite} onClick={() => void assistSelection("rewrite")}>生成改写草稿</button>
+      <div className="ms-tools">
+        <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
+          <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")} aria-label="诊断选段"><Icon name="scan"/><span className="ms-wide">诊断选段</span><span className="ms-brief">诊断</span></button>
+          <button type="button" className="app-button text-focus-action" disabled={!canRewrite} onClick={() => void assistSelection("rewrite")} aria-label="生成改写草稿"><Icon name="edit"/><span className="ms-wide">生成改写草稿</span><span className="ms-brief">改写</span></button>
+          {noteButton}
+          {canAssociate || referenceDraft ? <button type="button" className="app-button" disabled={!canAssociate}
+            aria-expanded={reviewOpen && referenceDraft !== null} aria-controls={group+"-review"} onMouseDown={event=>event.preventDefault()} onClick={startAssociation} aria-label="挂参考"><Icon name="link"/><span className="ms-wide">挂参考</span><span className="ms-brief">挂参考</span></button> : null}
+        </div>
+        <details className="rewrite-skill-picker" onToggle={event => setRewritePickerOpen(event.currentTarget.open)}>
+          <summary>改写 Skill{defaultRewriteSkill ? ` · 默认：${defaultRewriteSkill.name}` : defaultRewriteSlug ? " · 已设默认" : ""}</summary>
+          <div className="skill-picker-fields">
+            <p className="skill-picker-hint">默认 Skill 只用于改写选段。整稿 Skill 和已挂接的参考保持不变。</p>
+            <label htmlFor={group+"-rewrite-skill"}>本次改写 Skill</label>
+            <div className="skill-picker-row">
+              <select id={group+"-rewrite-skill"} value={rewriteOverride ?? ":default"}
+                disabled={saveRewriteDefault.isPending || assistance?.status === "pending"}
+                onChange={event => { saveRewriteDefault.reset(); setRewriteOverride(event.target.value === ":default" ? null : event.target.value); }}>
+                <option value=":default">使用默认{defaultRewriteSkill ? ` · ${defaultRewriteSkill.name}` : " · 未选用可用 Skill"}</option>
+                <option value="">本次不追加</option>
+                {rewriteOverride && rewriteCatalog.isSuccess && !chosenRewriteSkill ? <option value={rewriteOverride}>此 Skill 已不可用</option> : null}
+                {rewriteChoices.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+              </select>
+              <button type="button" className="app-button" disabled={!preferences.isSuccess || rewriteOverride === null ||
+                Boolean(rewriteOverride && !chosenRewriteSkill) || (rewriteOverride || null) === defaultRewriteSlug ||
+                saveRewriteDefault.isPending || assistance?.status === "pending"}
+                onClick={() => saveRewriteDefault.mutate({ default_rewrite_skill: rewriteOverride || null }, { onSuccess: () => setRewriteOverride(null) })}>
+                {saveRewriteDefault.isPending ? "正在保存…" : rewriteOverride === "" ? "清除默认" : "设为默认"}
+              </button>
+            </div>
+            {rewriteCatalog.isError || preferences.isError ? <p role="alert">暂时无法读取改写设置。<button type="button" className="app-button"
+              onClick={() => { void preferences.refetch(); void rewriteCatalog.refetch(); }}>重试</button></p> : null}
+            {saveRewriteDefault.isError ? <p role="alert">{saveRewriteDefault.error.message}</p> : null}
+          </div>
+        </details>
+        <SkillPicker label="整稿 Skill" selected={skillSlugs} maximum={textAssistLimits.skills}
+          description="先确立整稿要求，再按已挂接的段落或选段 Skill 细化。选择随当前标签页暂存。"
+          onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
       </div>
       {protectedRange&&selectionSize>0?<p role="status">选区含 @保留 范围，已禁止 AI 改写。可在全文改稿中调整。</p>:null}
-      {mode==="edit"&&!localEdit?<p className="text-editor-muted">运行彩色指令会额外发送该条要求及引用的材料。指令随标签页暂存，不写入版本。</p>:null}
       <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
         `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : tooManySkills ?
         `整稿和局部各支持 ${textAssistLimits.skills} 个 Skill，请减少关联项。` : panel.isError ?
         "暂时无法读取已挂接的 Skill，请刷新后重试。" : assistSkills.manuscript.length ?
-        "在线处理会把整稿发给 Codex，先按整稿 Skill 提取要求，再处理选段。" : "先选中正文。在线处理会将选段及相邻文字发送给 Codex。"}</p>
-      <details className="rewrite-skill-picker" onToggle={event => setRewritePickerOpen(event.currentTarget.open)}>
-        <summary>改写 Skill{defaultRewriteSkill ? ` · 默认：${defaultRewriteSkill.name}` : defaultRewriteSlug ? " · 已设默认" : ""}</summary>
-        <div className="skill-picker-fields">
-          <p className="skill-picker-hint">默认 Skill 只用于改写选段。整稿 Skill 和已挂接的参考保持不变。</p>
-          <label htmlFor={group+"-rewrite-skill"}>本次改写 Skill</label>
-          <div className="skill-picker-row">
-            <select id={group+"-rewrite-skill"} value={rewriteOverride ?? ":default"}
-              disabled={saveRewriteDefault.isPending || assistance?.status === "pending"}
-              onChange={event => { saveRewriteDefault.reset(); setRewriteOverride(event.target.value === ":default" ? null : event.target.value); }}>
-              <option value=":default">使用默认{defaultRewriteSkill ? ` · ${defaultRewriteSkill.name}` : " · 未选用可用 Skill"}</option>
-              <option value="">本次不追加</option>
-              {rewriteOverride && rewriteCatalog.isSuccess && !chosenRewriteSkill ? <option value={rewriteOverride}>此 Skill 已不可用</option> : null}
-              {rewriteChoices.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
-            </select>
-            <button type="button" className="app-button" disabled={!preferences.isSuccess || rewriteOverride === null ||
-              Boolean(rewriteOverride && !chosenRewriteSkill) || (rewriteOverride || null) === defaultRewriteSlug ||
-              saveRewriteDefault.isPending || assistance?.status === "pending"}
-              onClick={() => saveRewriteDefault.mutate({ default_rewrite_skill: rewriteOverride || null }, { onSuccess: () => setRewriteOverride(null) })}>
-              {saveRewriteDefault.isPending ? "正在保存…" : rewriteOverride === "" ? "清除默认" : "设为默认"}
-            </button>
-          </div>
-          {rewriteCatalog.isError || preferences.isError ? <p role="alert">暂时无法读取改写设置。<button type="button" className="app-button"
-            onClick={() => { void preferences.refetch(); void rewriteCatalog.refetch(); }}>重试</button></p> : null}
-          {saveRewriteDefault.isError ? <p role="alert">{saveRewriteDefault.error.message}</p> : null}
-        </div>
-      </details>
+        "已选整稿 Skill，在线处理会将全文发送给 Codex。" : "在线处理会将选段及相邻文字发送给 Codex。"}
+        {fullEdit && " 运行指令还会发送该条要求与引用材料。"}</p>
       {rewriteUnavailable ? <p className="text-editor-muted" role="status">所选改写 Skill 已不可用，本次会跳过它。</p> : null}
       {rewriteOverLimit && !tooManySkills ? <p className="text-editor-muted" role="status">选段 Skill 已满，请选择「本次不追加」或减少关联项。</p> : null}
-      <SkillPicker label="整稿 Skill" selected={skillSlugs} maximum={textAssistLimits.skills}
-        description="先确立整稿要求，再按已挂接的段落或选段 Skill 细化。选择随当前标签页暂存。"
-        onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
       {assistSkills.excerpt.length ? <p className="text-editor-muted">当前选段关联 {assistSkills.excerpt.length} 个局部 Skill。</p> : null}
       {assistance ? <section id={group+"-result"} className="text-editor-assist-result" aria-label="选段处理结果">
         <div className="text-editor-row">
@@ -643,7 +669,7 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
               {restoreArmed ? "确认以 v"+history.version_no+" 创建新版本" : "恢复为新版本"}
             </button>
           </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
-      </section> : <div className={mode==="edit"&&!localEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
+      </section> : <div className={fullEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
         <div className="text-editor-main">{mode==="edit" && !localEdit ? editBody
         : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
           {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
@@ -686,19 +712,19 @@ export default function ProjectTextEditor({ projectId, projectKey, versions, scr
             {!visible.length ? <p className="text-editor-muted">还没有正文。切换到「改稿」开始写作。</p> : null}
           </article>
         </div>}</div>
-        <ScriptDirectionGraph graph={relationGraph.data?.graph} status={relationGraph.data?.status}
-          version={latest?.version_no??null} changed={changed} pending={generateGraph.isPending}
-          error={generateGraph.error?.message??(relationGraph.isError?"暂时无法读取已有图谱。":undefined)}
-          onGenerate={()=>generateGraph.mutate()}/>
+        {!fullEdit && directionGraph}
       </div>}
-      {mode==="edit" || (mode==="compare" && !!draft) ? saveControls : null}
+      {localEdit || (mode==="compare" && !!draft) ? saveControls : null}
       {save.error || restore.error ? <p role="alert">{(save.error ?? restore.error)?.message}</p> : null}
     </form>
 
     <aside id={group+"-review"} className="text-editor-review" aria-label="文字批注" hidden={!reviewOpen || mode==="compare"}>
       <div className="text-editor-row"><h4 id={group+"-review-title"} tabIndex={-1}>{noteScope && !changed ? "本段批注" : "文字批注"}</h4>
         {noteScope && !changed ? <button type="button" className="app-button" onClick={() => showReview(true)}>查看全部批注</button> : null}
-        <button type="button" className="app-button" onClick={() => showReview(false)}>收起批注</button>
+        <button type="button" className="app-button" onClick={() => {
+            showReview(false);
+            requestAnimationFrame(()=>document.getElementById(group+"-review-button")?.focus());
+          }}>收起批注</button>
       </div>
       {referenceDraft && mode !== "compare" ? <form className="text-editor-form text-editor-association"
         aria-labelledby={group+"-associate-title"} onSubmit={event=>{
