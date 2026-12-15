@@ -38,8 +38,9 @@ function Images({a,b}:{a:string;b:string}) {
 }
 
 export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
-  const b=videos.find(x=>x.key===asset?.key)??videos.at(-1);
-  const [before,selectBefore]=useState([...videos].reverse().find(x=>x.key!==b?.key)?.key??b?.key??"");
+  const ordered=[...videos].sort((a,b)=>a.batchIndex-b.batchIndex);
+  const b=ordered.find(x=>x.key===asset?.key && ordered.some(v=>v.batchIndex<x.batchIndex))??ordered.at(-1);
+  const [before,selectBefore]=useState(ordered.reverse().find(x=>x.ref!==b?.ref && x.batchIndex<=(b?.batchIndex??0))?.key??b?.key??"");
   const [after,selectAfter]=useState(b?.key??"");
   const [earlier,selectEarlier]=useState("");
   const {fps,total}=sketch??timeline;
@@ -53,7 +54,6 @@ export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
   const [error,setError]=useState(""),[busy,setBusy]=useState(false);
   const task=useRef<AbortController|null>(null);
   const pinned=useRef<{key:string;data:FramePreview}|null>(null);
-  useEffect(()=>()=>task.current?.abort(),[]);
   function video(key:string):Source {
     const v=videos.find(x=>x.key===key);
     if(!v) throw new Error("请选择已登记的 MP4");
@@ -72,6 +72,7 @@ export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
       return result.data;
     };
     try {
+      if(!sketch && videos.find(x=>x.key===before)?.ref===videos.find(x=>x.key===after)?.ref) throw Error("请选择两份不同的视频");
       const draft=sketch?{kind:"sketch" as const,project_id:sketch.projectId,sketch_id:sketch.id}:undefined;
       const src=draft?{...draft,...(earlier?{revision:Number(earlier)}:{})}:video(before);
       const key=JSON.stringify([clip,src]);
@@ -86,27 +87,31 @@ export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
     } catch(e) {if(!signal.aborted) setError((e as Error).message);}
     finally {if(!signal.aborted) setBusy(false);}
   }
+  useEffect(()=>{
+    if(!sketch)void capture(span);
+    return ()=>task.current?.abort();
+  },[]);
   const options=videos.map(v=><option key={v.key} value={v.key}>第 {v.batchIndex+1} 批 · {v.label}</option>);
   return <>
-    <p>{sketch?"锁定一次草图画面后，修改设计画布，再重抓当前修订。使用草图局部帧。":"使用已登记 MP4 的原始帧。选择同一镜头内的区间，保留左侧基准后可换批次。"}</p>
+    <p>{sketch?"填写旧修订号，与当前草图同步对照。":"左右画面同步播放，区间需在同一镜头内。"}</p>
     <fieldset className="lp-stack" disabled={busy}>
       <div className="lp-row">
         {sketch?<label>基准草图修订 <input type="number" min={1} placeholder="当前" value={earlier}
           onChange={e=>{selectEarlier(e.target.value);setPair(null);}}/></label>:<>
-          <label>基准 <select value={before} onChange={e=>{selectBefore(e.target.value);setPair(null);}}>{options}</select></label>
-          <label>当前 <select value={after} onChange={e=>{selectAfter(e.target.value);setPair(null);}}>{options}</select></label>
+          <label>修改前 <select value={before} onChange={e=>{selectBefore(e.target.value);setPair(null);setError('');}}>{options}</select></label>
+          <label>修改后 <select value={after} onChange={e=>{selectAfter(e.target.value);setPair(null);setError('');}}>{options}</select></label>
         </>}
       </div>
       <RangeEditor span={span} total={total} fps={fps} change={next=>{setSpan(next);void capture(next);}}/>
       <div className="lp-row">
-        <button type="button" className="lp-action" onClick={()=>void capture(span)}>{pinned.current?"重抓右侧":"锁定并对照"} · {span.start}–{span.end-1} 帧</button>
-        {pinned.current&&<button type="button" onClick={()=>{pinned.current=null;setPair(null);setError("");selectBefore(after);}}>清除基准</button>}
+        <button type="button" className="lp-action" onClick={()=>void capture(span)}>{sketch?(pinned.current?"刷新当前草图":"对照草图"):"更新对照"} · {span.start}–{span.end-1} 帧</button>
+        {sketch&&pinned.current&&<button type="button" onClick={()=>{pinned.current=null;setPair(null);setError("");selectEarlier("");}}>清除基准</button>}
       </div>
     </fieldset>
     {busy&&<p role="status">正在核对原始帧和时间戳…</p>}
     {error&&<p role="alert">{error}</p>}
     {pair&&<PairPlayer span={span} fps={fps} initial={frame} display={{
-      a:pair[0].version,b:pair[1].version,
+      a:"修改前 · "+pair[0].version,b:"修改后 · "+pair[1].version,
       draw:t=><Images a={pair[0].stills[t-span.start]!.image} b={pair[1].stills[t-span.start]!.image}/>
     }}/>}
   </>;

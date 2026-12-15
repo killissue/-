@@ -14,6 +14,14 @@ export const sketchPoseFiles = {
   standing: "/guides/design-assets/public-sign-figure/standing.svg",
   walking: "/guides/design-assets/public-sign-figure/walking.svg",
 } as const;
+const unit=z.number().min(0).max(1);
+export const sketchMotionSchema=z.object({
+  kind:z.enum(["tween","fall","arc"]),
+  curve:z.tuple([unit,unit,unit,unit]),
+  gravity:z.number().min(.1).max(40),
+  bounce:z.number().min(0).max(.85),
+});
+export type SketchMotion=z.infer<typeof sketchMotionSchema>;
 export const sketchShapeSchema = z.object({
   id, kind: sketchKindSchema, name: z.string().trim().min(1).max(80),
   x: percent, y: percent, w: percent.min(2), h: percent.min(2),
@@ -21,6 +29,8 @@ export const sketchShapeSchema = z.object({
   border: z.boolean(), shadow: z.boolean(), opacity: percent,
   text: z.string().max(150), note: z.string().max(500),
   pose: sketchPoseSchema.optional(),
+  // Describes the incoming interval for the same element in the same section.
+  motion: sketchMotionSchema.optional(),
   references: z.object({
     resources: annotationDesignResourcesSchema.max(8).refine(items => new Set(items.map(item => item.id)).size === items.length),
     skills: z.array(z.string().trim().min(1).max(256)).max(8).refine(items => new Set(items).size === items.length),
@@ -75,6 +85,16 @@ export const sketchSubmissionSchema = z.object({
   design_revision: z.number().int().positive(),
   keyframe_count: z.number().int().min(1).max(24),
 });
+export const motionPointerSchema=z.object({
+  sketch_id:id,design_revision:z.number().int().positive(),end_id:id,shape_id:id,
+});
+export const motionReferenceSchema=motionPointerSchema.extend({
+  title:sketchDocumentSchema.shape.title,aspect:sketchAspectSchema,fps:sketchDocumentSchema.shape.fps,
+  start:z.number().int().nonnegative(),end:z.number().int().positive(),
+  from:sketchShapeSchema,to:sketchShapeSchema,background:color,
+}).refine(r=>r.start<r.end && r.end<14400 && r.from.id===r.shape_id && r.to.id===r.shape_id && r.from.kind===r.to.kind);
+export type MotionPointer=z.infer<typeof motionPointerSchema>;
+export type MotionReference=z.infer<typeof motionReferenceSchema>;
 export const sketchLiveSchema=z.object({
   session:id,
   status:z.enum(["drawing","completed","stopped"]),count:z.number().int().min(0).max(48),

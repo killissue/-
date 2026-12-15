@@ -71,6 +71,7 @@ try {
   await canvas.getByText("可编辑到 10 秒 · 成片到 5 秒",{exact:true}).waitFor();
   assert.equal(await canvas.locator(".sketch-layer-list button").count(),0);
   await screenshot("empty-at-eight");
+    await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
   await canvas.getByRole("group",{name:"添加元素"}).getByRole("button",{name:"圆形",exact:true}).click();
   await canvas.getByRole("button",{name:"复制并延长片段",exact:true}).click();
   assert.equal(await position.inputValue(),"9");
@@ -81,7 +82,8 @@ try {
   await x.press("Enter");
   await canvas.getByText("可编辑到 10 秒 · 成片到 9 秒",{exact:true}).waitFor();
   await screenshot("nine-second-draft");
-  await canvas.locator(".sketch-more > summary").click();
+  await canvas.getByRole("button",{name:"画布设置",exact:true}).click();
+  await canvas.getByText("后台渲染",{exact:true}).click();
   await canvas.getByRole("button",{name:"提交草图预演任务",exact:true}).click();
   await canvas.getByText("草图预演任务已提交，等待 Codex 领取。",{exact:true}).waitFor();
 

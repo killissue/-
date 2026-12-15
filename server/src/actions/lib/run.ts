@@ -1,3 +1,4 @@
+import {motionReferenceSchema} from "../../../../shared/design-sketch";
 import { narrationBeatsSchema } from "../../../../shared/review-beats";
 import { sceneAssemblySchema } from "../../../../shared/scene-assembly.mjs";
 import { contactAudioReceiptSchema } from "../../../../shared/contact-audio";
@@ -176,6 +177,7 @@ export const visualAnchorSchema = z.object({
   output_ref: z.string().min(1),
   media_time: z.number().nonnegative().nullable().default(null),
   geometry: reviewGeometrySchema.optional(),
+  motion_reference:motionReferenceSchema.optional(),
 });
 
 export const annotationCommentSchema = z.object({

@@ -1,6 +1,4 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Editor, sceneNames } from "./Editor";
+import { Component, useState, type ReactNode } from "react";
 import { Recorded, type Sources } from "./Recorded";
 import "./live-preview.css";
 
@@ -9,32 +7,23 @@ class Guard extends Component<{children:ReactNode},{error:string}> {
   static getDerivedStateFromError(e:Error) {return {error:e.message};}
   override render() {return this.state.error?<p role="alert">{this.state.error}</p>:this.props.children;}
 }
-export default function LivePreview(props:Sources&{close:()=>void}) {
-  const {close,runId,videos,sketch}=props;
-  const dialog=useRef<HTMLDialogElement>(null);
-  const [source,choose]=useState(sketch?"@sketch":videos.length?"@video":"fiber");
-  useEffect(()=>{
-    const el=dialog.current!;
-    el.showModal();
-    return ()=>el.close();
-  },[]);
-  return createPortal(<dialog ref={dialog} aria-label="局部试演" className="lp-dialog"
-    onKeyDown={e=>e.stopPropagation()} onPointerDown={e=>e.stopPropagation()}
-    onCancel={e=>{e.preventDefault();close();}}>
+
+// Render inside the review player's slot. Keep the main player mounted and paused.
+export default function RevisionComparison(props:Sources&{close:()=>void}) {
+  const {close,videos,sketch}=props;
+  const [useSketch,setSketch]=useState(videos.length<2);
+  const draft=useSketch?sketch:undefined;
+  return <section aria-label="修改前后对照" className="review-viewer-column lp-dialog"
+    onKeyDown={e=>{e.stopPropagation();if(e.key==="Escape")close();}}>
     <div className="lp-stack">
       <header className="lp-row">
-        <strong>局部试演</strong>
-        <select value={source} aria-label="试演来源" onChange={e=>choose(e.target.value)}>
-          {sketch&&<option value="@sketch">草图修订</option>}
-          {videos.length>0&&<option value="@video">视频批次</option>}
-          {sceneNames.map(s=><option key={s} value={s}>{s==="fiber"?"示例 · 棉线断裂":"可编辑 · "+s}</option>)}
-        </select>
-        <span>执行单 #{runId} · 不影响验收</span>
-        <button type="button" onClick={close}>关闭试演</button>
+        <strong>修改前后</strong>
+        {sketch && videos.length>1 && <select value={useSketch?"sketch":"video"} aria-label="对照来源" onChange={e=>setSketch(e.target.value==="sketch")}>
+          <option value="video">视频批次</option><option value="sketch">草图修订</option>
+        </select>}
+        <button type="button" autoFocus onClick={close}>返回预览</button>
       </header>
-      <Guard key={source}>
-        {source.startsWith("@")?<Recorded {...props} sketch={source==="@sketch"?sketch:undefined}/>:<Editor name={source} runId={runId}/>}
-      </Guard>
+      <Guard key={draft?"sketch":"video"}><Recorded {...props} sketch={draft}/></Guard>
     </div>
-  </dialog>,document.fullscreenElement??document.body);
+  </section>;
 }

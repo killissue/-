@@ -11,9 +11,9 @@
 - 接手、规划、工具选型、方案变化与排错时用 `node scripts/director.mjs lessons --query "具体问题"` 查全部经验。按状态、来源和匹配依据判断，必要时用 `lessons --id <编号>` 补读。采用时在小目标写经验编号和理由。已验证和失败经验按场景触发词进入新任务包，候选供主动检索。详见 [经验检索](经验资源库检索.md)。
 - 工具选择由任务和用户要求驱动，适用的专用插件或 API 优先。实际运行后再回写证据和能力状态。设计资料用 `resources --query` 搜索，基础人物为 `public-sign-figure`。分别见 [资料库](../library/00-资料包说明.md) 和 [架构参考库](../handover/architecture/INDEX.md)。
 - 用户要求复用收藏的成片、静帧或图形组时，按名称、标签或用途用 `listCollections` 检索，拿到 ID 后可用 `getCollection` 读取参数和来源。保留收藏与原交付的独立性，使用哪份素材由当前任务决定。
-- 需要拆解收藏视频的动作时，用 `probeCollectionMotion` 核对时长，按区间和百分比观察框调用 `analyzeCollectionMotion`。再读 `getCollectionMotion` 或已挂接段落的 `getDesignCandidateContext`。把像素变化作为动作参考，在审片验证候选时间点及实际表现。详见 [收藏动作参考](连续设计空间.md#收藏动作参考)。
-- 要使用段落的音乐节拍时，先从 `getDesignCandidateContext` 读用户选定的点和用途，需核对候选再用 `getMusicAnalysis`。拟案与成片检查可在双池按任务召回编排和动效审查问题，结合已确认的视觉经验与实际画面帧。详见 [音乐节拍](连续设计空间.md#音乐节拍)。
-- 本机特效调参只在有相应配方的镜头出现。制作返工时从 `getDesignCandidateContext` 查 `effect_tuning` 及来源批次。使用 three.quarks 做有粒子需求的 Three.js 镜头，react-postprocessing 用于 R3F 镜头，试调通过 Tweakpane 确认后写入设计修订。详见 [特效调参](连续设计空间.md#特效调参)。
+- 需要拆解收藏视频的动作时，用 `probeCollectionMotion` 核对时长，按区间和百分比观察框调用 `analyzeCollectionMotion`。再读 `getCollectionMotion` 或已挂接段落的 `getDesignCandidateContext`。把像素变化作为动作参考，在审片验证候选时间点及实际表现。详见 [收藏动作参考](设计空间.md#收藏动作参考)。
+- 要使用段落的音乐节拍时，先从 `getDesignCandidateContext` 读用户选定的点和用途，需核对候选再用 `getMusicAnalysis`。拟案与成片检查可在双池按任务召回编排和动效审查问题，结合已确认的视觉经验与实际画面帧。详见 [音乐节拍](设计空间.md#音乐节拍)。
+- 本机特效调参只在有相应配方的镜头出现。制作返工时从 `getDesignCandidateContext` 查 `effect_tuning` 及来源批次。使用 three.quarks 做有粒子需求的 Three.js 镜头，react-postprocessing 用于 R3F 镜头，试调通过 Tweakpane 确认后写入设计修订。详见 [特效调参](设计空间.md#特效调参)。
 
 ## 意图契约与受控修改
 
@@ -42,7 +42,7 @@
 - 交付可解码的 MP4 / WebM，核对时长、帧率和帧数，并在真实审片窗验证播放、暂停、定位和逐帧。静帧和网页预览可并列作为参考。每次交付使用新文件和批次。
 - 审片批注保留批次、媒体引用、全片帧和画面相对坐标。修改要求通过 `updateAnnotationRequirement` 携带 `expected_req_version`，跟进讨论用 `addAnnotationComment`。用 `addRunBatch` 回应时提交当前要求版本，例如 `responds_to:[5]` 与 `response_versions:{"5":2}`。要求变更后重新读取并实际处理。确认解决也要带当前版本。结单后新增修改需另开执行单。
 - 草图画布独立于成片，默认无参考位置，可选项目帧或段落。收到草图输出任务后用 `context` 查 `sketch_requests`，用 `getSketchRenderRequest` 读冻结草图。遵守每帧标注和保留项。用 `node scripts/render-sketch.mjs <执行单编号> <目标key>` 可生成基础预演。草图输出使用自己的批次和批注，审片操作只作用于该执行单。
-- 在「方案与规则」拟案前用 `getDesignCandidateContext` 查看可复用候选。用户确认后，有效设计契约随新任务包冻结。详见 [连续设计空间](连续设计空间.md)。
+- 在「方案与规则」拟案前用 `getDesignCandidateContext` 查看可复用候选。用户确认后，有效设计契约随新任务包冻结。详见 [设计空间](设计空间.md)。
 - 文案版本通过 `getProject`、`getProjectTextReview` 读取，`saveVersion` 或 `restoreVersion` 提交当前 `expected_version_id`。文字批注锚在已保存正文，定位不确定时保留引用供人工重新挂接。
 
 ### 动作短样检查

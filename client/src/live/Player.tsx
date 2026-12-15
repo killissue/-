@@ -56,7 +56,7 @@ export function PairPlayer({span,fps,initial,display}:{span:Span;fps:number;init
       }}>
       {display.draw(frame)}
     </div>
-    <input className="lp-scrub" type="range" aria-label="试演帧" min={span.start} max={span.end-1}
+    <input className="lp-scrub" type="range" aria-label="对照帧" min={span.start} max={span.end-1}
       value={frame} onChange={e=>move(e.target.valueAsNumber)}/>
     <div className="lp-row">
       <button type="button" className="lp-action" onClick={()=>setPlaying(!playing)}>{playing?"暂停循环":"循环播放"}</button>

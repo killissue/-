@@ -110,6 +110,7 @@ try {
     await canvas.getByText(/已停止作画/).waitFor();
     await assert.rejects(stroke("late", 40, { updates: [{ id: other.id, changes: { y: 55 } }] }), /没有正在作画/);
     assert.equal(await svg.getAttribute("data-qa"), "shared");
+    await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
     await canvas.getByRole("group", { name: "添加元素" }).getByRole("button", { name: "圆形", exact: true }).click();
     await canvas.getByRole("button", { name: "保存草图" }).click();
     await canvas.getByText("草图已保存", { exact: true }).waitFor();

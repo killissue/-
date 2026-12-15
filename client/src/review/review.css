@@ -970,3 +970,12 @@
 .review-stage .review-media-error { color:#c8d6d1; line-height:1.55; }
 .review-stage .review-stage-empty strong { color:#f2faf6; font-weight:650; }
 .review-stage .review-media-error a { color:#bfe8df; }
+.review-motion { min-width:0; max-width:100%; border-block:1px solid var(--review-line); padding-block:7px; overflow-wrap:anywhere }
+.review-motion summary { cursor:pointer; font-weight:600; font-size:.85rem }
+.review-motion select { width:100%; max-width:100%; min-width:0; margin-top:8px; text-overflow:ellipsis }
+.review-motion-sample { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; padding-block:8px; font-size:.8rem }
+.review-motion .motion-replay { min-width:0; width:100% }
+.review-motion .motion-replay svg { width:100%; max-height:22vh; display:block; pointer-events:none; border-radius:7px }
+.review-motion .sketch-playback { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding-block:6px }
+.review-motion .sketch-playback input { min-width:0; width:70px; flex:1 }
+.review-motion .sketch-playback output { font-variant-numeric:tabular-nums }

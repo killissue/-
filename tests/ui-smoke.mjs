@@ -236,12 +236,13 @@ try {
     assert.equal(plain.versions[0].version_no, 1);
     const designDialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     const canvas = designDialog.getByRole("region", { name: "关键帧草图", exact: true });
+    await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
     const addTools = canvas.getByRole("group", { name: "添加元素" });
     await addTools.getByRole("button",{name:"矩形",exact:true}).waitFor();
     const basics = await addTools.getByRole("button").all();
     assert.equal(basics.length,6);
     for(const item of basics) {
-      assert.equal((await item.textContent()).trim(),"");
+      assert.equal((await item.textContent()).trim(),await item.getAttribute("aria-label"));
       assert.equal(await item.locator("svg").count(),1);
       assert.ok(await item.getAttribute("aria-label"));
     }
@@ -271,6 +272,7 @@ try {
     await canvas.getByRole("button",{name:"画布设置",exact:true}).click();
     await canvas.getByRole("combobox", { name: "参考位置" }).selectOption("frame");
     await canvas.getByRole("button",{name:"画布设置",exact:true}).click();
+    await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
     await canvas.getByRole("group", { name: "添加元素" }).getByRole("button", { name: "矩形", exact: true }).click();
     const properties = canvas.getByRole("complementary", { name: "元素与标注" });
     await properties.waitFor();
@@ -283,15 +285,14 @@ try {
     const { state } = await call("getDesignSpace", { project_id: plainId });
     assert.deepEqual(state.sketches[0].sketch.anchor, { kind: "frame", frame: 0 });
     assert.equal(state.sketches[0].sketch.keyframes[0].shapes[0].kind, "rect");
-    const more = canvas.locator(".sketch-more > summary");
-    await more.click();
+    assert.equal(await canvas.getByRole("button",{name:"提交草图预演任务"}).count(),0);
     await canvas.getByRole("button", { name: "预览动画", exact: true }).click();
     await canvas.getByRole("img", { name: "草图动画画面" }).locator("canvas").waitFor();
     const progress = canvas.getByRole("slider", { name: "草图播放进度" });
     await progress.focus();
     await progress.press("End");
     assert.equal(await progress.inputValue(), String(state.sketches[0].sketch.frames - 1));
-    await more.click();
+    assert.equal(await properties.isVisible(),false);
     await canvas.getByRole("button", { name: "结束预览", exact: true }).click();
     await canvas.getByRole("group", { name: "关键帧画布" }).waitFor();
     await designDialog.getByRole("button", { name: /返回项目/ }).click();
@@ -1402,6 +1403,7 @@ try {
     const options = dialog.getByRole("button", { name: "方案与规则", exact: true });
     await openDesign.click();
     const canvas = dialog.getByRole("region", { name: "关键帧草图", exact: true });
+    await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
     await canvas.getByRole("group", { name: "添加元素" }).getByRole("button", { name: "圆形", exact: true }).click();
     await canvas.getByRole("button", { name: "保存草图", exact: true }).click();
     await canvas.getByText("草图已保存", { exact: true }).waitFor();

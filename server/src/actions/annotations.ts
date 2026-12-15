@@ -1,3 +1,6 @@
+import {readDesignSketch} from "../design-space";
+import {motionPointerSchema} from "../../../shared/design-sketch";
+import {motionReferences} from "../../../shared/sketch-motion";
 import { audioAnchorSchema, findAudioClip } from "../../../shared/review-audio";
 import { contiguousReviewSpan, frameAddress, parseTimeline } from "../../../shared/review-timeline";
 import { reviewVideoAudioInfo } from "../review-audio-probe";
@@ -49,7 +52,8 @@ export const annotationActions = {
       batch_id: z.string().nullable().optional(),
       output_label: z.string().default(""),
       address: z.string().default(""),
-      anchor: visualAnchorSchema.nullable().optional(),
+      anchor: visualAnchorSchema.omit({motion_reference:true}).nullable().optional(),
+      motion_source:motionPointerSchema.optional(),
       audio_anchor:audioAnchorSchema.optional(),
       kind: z.enum(["problem", "change", "keep"]),
       text: z.string(),
@@ -150,6 +154,15 @@ export const annotationActions = {
             }
             skillName = cap.name;
           }
+          let anchor=args.anchor as z.infer<typeof visualAnchorSchema>|null|undefined;
+          if(args.motion_source){
+            if(!anchor||args.audio_anchor)throw Error("运动参考需要标记画面位置");
+            const {sketch_id,design_revision,shape_id,end_id}=args.motion_source;
+            const {sketch}=await readDesignSketch(ctx,args.project_id,sketch_id,design_revision);
+            const reference=motionReferences(sketch,sketch_id,design_revision).find(m=>m.shape_id===shape_id&&m.end_id===end_id);
+            if(!reference)throw Error("找不到该元素的运动区间，请重新选择");
+            anchor={...anchor,motion_reference:reference};
+          }
           const resources = resolveAnnotationResources(ctx.paths.library, args.design_resource_ids ?? []);
           const [ins] = await db
             .insert(schema.annotations)
@@ -158,7 +171,7 @@ export const annotationActions = {
               runId: args.run_id,
               batchId,
               outputLabel: args.output_label.trim(),
-              anchorJson: args.audio_anchor || args.anchor ? JSON.stringify(args.audio_anchor ?? args.anchor) : "",
+              anchorJson: args.audio_anchor || anchor ? JSON.stringify(args.audio_anchor ?? anchor) : "",
               address,
               kind: args.kind,
               text: args.text.trim(),

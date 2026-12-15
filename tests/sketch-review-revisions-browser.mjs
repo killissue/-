@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { createRequire } from "node:module";
+import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { directorCall } from "../scripts/67js.mjs";
@@ -98,9 +98,8 @@ try {
   await versions.getByRole("button",{name:"查看 v1（只读）",exact:true}).click();
   await frozen.getByRole("heading",{name:"旧版矩形 · v1"}).waitFor();
 
-  const ffmpeg = createRequire(resolve("integrations/67js/package.json"))("ffmpeg-static");
-  execFileSync(ffmpeg, ["-v","error","-f","lavfi","-i","color=c=navy:s=160x90:r=30:d=15",
-    "-c:v","libx264","-pix_fmt","yuv420p",resolve(deliveries,"extended.mp4")], { windowsHide:true,timeout:30000 });
+  await runFfmpeg(["-v","error","-f","lavfi","-i","color=c=navy:s=160x90:r=30:d=15",
+    "-c:v","libx264","-pix_fmt","yuv420p",resolve(deliveries,"extended.mp4")]);
   const output = {label:"延长后的草图",ref:"deliverables/extended.mp4"};
   const delivery = await call("addRunBatch", { run_id:queued.run_id, outputs:[output] });
   await page.goto(base+`/?module=runs&run=${queued.run_id}`);
@@ -121,6 +120,7 @@ try {
     output_label:output.label,address:`sketch.start+${position}`,kind:"change",text:"检查延长段",
     anchor:{frame:position,output_ref:output.ref,x:0.5,y:0.5,media_time:position/30}});
   const note = await mark(300);
+  assert.ok((await mark(449)).id > 0);
   await assert.rejects(mark(450),/超出审片范围/);
   const plan = await call("getRunRevisionPlan",{run_id:queued.run_id,annotation_ids:[note.id]});
   assert.equal(plan.total_frames,450);

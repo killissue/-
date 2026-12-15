@@ -1,14 +1,21 @@
 import type { SketchDocument, SketchKeyframe, SketchShape } from "./design-sketch";
 
+import {progressAt,verticalPosition} from "./sketch-motion";
+
 const mix = (a:number,b:number,t:number) => a+(b-a)*t;
 function mixColor(a:string,b:string,t:number,interpolate:typeof mix) {
   return "#"+[1,3,5].map(index=>Math.round(interpolate(Number.parseInt(a.slice(index,index+2),16),
     Number.parseInt(b.slice(index,index+2),16),t)).toString(16).padStart(2,"0")).join("");
 }
 
-function blendShape(from: SketchShape, to: SketchShape, progress:number, interpolate:typeof mix): SketchShape {
-  return {...from,x:interpolate(from.x,to.x,progress),y:interpolate(from.y,to.y,progress),
-    w:interpolate(from.w,to.w,progress),h:interpolate(from.h,to.h,progress),rotation:interpolate(from.rotation,to.rotation,progress),
+export function blendShape(from:SketchShape,to:SketchShape,t:number,seconds:number,interpolate:typeof mix=mix):SketchShape {
+  if(t<=0)return from;
+  if(t>=1)return to;
+  const progress=to.motion?progressAt(t,to.motion.curve):t;
+  const h=interpolate(from.h,to.h,progress);
+  const y=to.motion?verticalPosition(from,to,t,seconds,h,progress):interpolate(from.y,to.y,progress);
+  return {...from,x:interpolate(from.x,to.x,progress),y,
+    w:interpolate(from.w,to.w,progress),h,rotation:interpolate(from.rotation,to.rotation,progress),
     fill:mixColor(from.fill,to.fill,progress,interpolate),stroke:mixColor(from.stroke,to.stroke,progress,interpolate),
     opacity:interpolate(from.opacity,to.opacity,progress)};
 }
@@ -45,7 +52,7 @@ export function sketchFrameAt(doc:SketchDocument,time:number,interpolate:typeof 
   const previous=new Set(from.shapes.map(shape=>shape.id));
   const shapes=from.shapes.map(shape=>{
     const match=to.shapes.find(item=>item.id===shape.id && item.kind===shape.kind);
-    return match ? blendShape(shape,match,progress,interpolate) : {...shape,opacity:interpolate(shape.opacity,0,progress)};
+    return match ? blendShape(shape,match,progress,(to.frame-from.frame)/doc.fps,interpolate) : {...shape,opacity:interpolate(shape.opacity,0,progress)};
   });
   for(const shape of to.shapes) if(!previous.has(shape.id)) shapes.push({...shape,opacity:interpolate(0,shape.opacity,progress)});
   return {...from,background:mixColor(from.background,to.background,progress,interpolate),shapes};

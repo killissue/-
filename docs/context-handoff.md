@@ -23,7 +23,7 @@ node scripts/director.mjs inbox --projects
 | `inbox --all` | 从头读取当前未解决的要求。若 `has_more=true`，下一页去掉 `--all` |
 | `inbox --projects` | 读取工作台当前的批注信箱，返回各项目待处理的审片和文案批注及定位 |
 
-两种 `context` 输出均不推进批注游标。默认摘要中的 `truncated` 或 `omitted_annotations` 表示有额外内容。对草图输出任务，用 `sketch_requests` 找小目标 key，再用 `getSketchRenderRequest` 取提交时的版本。详见 [连续设计空间](连续设计空间.md)。
+两种 `context` 输出均不推进批注游标。默认摘要中的 `truncated` 或 `omitted_annotations` 表示有额外内容。对草图输出任务，用 `sketch_requests` 找小目标 key，再用 `getSketchRenderRequest` 取提交时的版本。详见 [设计空间](设计空间.md)。
 
 审片时从「审片布局」打开「评价与复盘」，会预填当前场景和全片帧号。选中唯一场景后，勾选「带入下一张画面制作单」并填写「需要修改」即可。可补充问题、保留项和复核标准。评分是可选的，未评分的评价不参与方案比较。仅存档时取消勾选。通过接口提交时显式传 `apply_next: true` 才会带入。
 
@@ -53,6 +53,12 @@ node scripts/director.mjs search --scope skills --query "图墙卷曲"
 - search 统一查找资料、已安装的逆向风格、已登记的 Skill、能力、经验、指南、设计系统单元和项目名称及目标。--scope 支持 resources、skills、capabilities、lessons、guides、units、projects 和 all。项目资料按原有权限和引用机制使用，工程缓存和长期资料均可检索。一个来源失败时查看 issues 和各分组的 error。使用结果中的 read_more.argv 补读原文。
 - `node scripts/director.mjs resources --audit` 通过本地 HEAD 请求检查资料库引用的文件是否存在或为空，按已登记的归档哈希列出重复组。跳过站外链接，不下载附件，不改动目录。项目接手只检查明确关联的资料，不做全库检查。
 - 项目摘要最多列出六项候选。匹配不会改变收藏、验证状态、实际使用次数或工程选用。已指定整套工作流时不再推荐单场素材。阶段和关键词匹配可能不准确，可指定 --stage 或 --query。
+
+## 局部调整
+
+画面批注可携带运动参考。通过 `getRunFocus` 读取 `annotation.anchor.motion_reference`，用画面锚点定位需要调整的对象。以引用内的 `from`、`to`、`to.motion` 和 `(end-start)/fps` 复核动作，草图帧号是参考时间轴，不能直接当作成片帧号。按 `shared/sketch-playback.ts` 和 `shared/sketch-motion.ts` 的规则还原曲线、有效重力和回弹，保留批注绑定的版本。草图中的示意形状和背景无需照搬，除非批注明确要求。
+
+对已接入的可编辑场景，按[局部验证说明](局部试演.md)使用 `scripts/live-preview.mjs` 在独立工作目录比较短片。先看逐帧重算结果和实际发生变化的区间，再判断运动质量。不要把内部测试写入设计空间、交付批次或验收。仅有 MP4 时使用已登记素材对照或取帧，参数调整需要原工程。
 
 ## 本地制作和交付
 

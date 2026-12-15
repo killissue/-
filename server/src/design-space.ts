@@ -202,7 +202,7 @@ export const designActions = {
   }),
 
   getDesignSpace: defineAction({
-    description: "读取项目的连续设计空间、依赖指纹、状态灯、场景和候选。",
+    description: "读取项目的设计空间、依赖指纹、状态灯、场景和候选。",
     request: getProjectArgs, response: designViewSchema,
     async handler(ctx, args) {
       const [latest, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
@@ -210,7 +210,7 @@ export const designActions = {
     },
   }),
   listDesignSources: defineAction({
-    description: "列出项目已有执行批次中的候选预览与原审片批注，供连续设计空间引用。",
+    description: "列出项目已有执行批次中的候选预览与原审片批注，供设计空间引用。",
     request: getProjectArgs.extend({ run_id: projectId.optional() }),
     response: z.object({ assets: z.array(mediaRef.extend({ label: z.string() })),
       annotations: z.array(z.object({ id: z.number(), run_id: z.number(), req_version: z.number(), title: z.string() })) }),

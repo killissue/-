@@ -1,3 +1,6 @@
+import {MotionReferencePicker,LinkedMotion} from "./MotionReferencePicker";
+import {motionSummary} from "../../../shared/sketch-motion";
+import type {MotionReference} from "../../../shared/design-sketch";
 import { ReviewTransport } from "./ReviewTransport";
 import { markInstructions } from "./AnnotationSurface";
 import { contactAudioReview } from "../../../shared/contact-audio.mjs";
@@ -65,7 +68,7 @@ import "./studio.css";
 import "./audio-timeline.css";
 
 const CeramicReview = lazy(() => import("./CeramicReview"));
-const LivePreview = lazy(() => import("../live/LivePreview"));
+const RevisionComparison = lazy(() => import("../live/LivePreview"));
 const EffectTuning = lazy(() => import("./EffectTuning"));
 const ceramicRecipePath = /^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.interaction\.json$/i;
 
@@ -103,6 +106,7 @@ type Draft = {
   frame: number;
   anchor: Anchor | null;
   audioAnchor?: ReviewAudioAnchor;
+  motion?:MotionReference;
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
 const shapeLabels = { stroke: "划线", rectangle: "选区" };
@@ -133,7 +137,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     () => assetsFor(run.batches, run.outputs, planned),
     [run.batches, run.outputs, planned],
   );
-  const [liveOpen,setLiveOpen] = useState(false);
+  const [revisionOpen,setRevisionOpen] = useState(false);
   const sketchStep = run.steps.find(step => step.sketch_request);
   const sketchRequest = sketchStep?.sketch_request;
   const sketchId = sketchRequest?.sketch_id;
@@ -369,11 +373,18 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   // Layout presets are temporary. Keep the user's panel preferences and mounted player.
   const nearbyCut = draft && !draft.audioAnchor && timeline.scenes.slice(1)
     .find(scene => Math.abs(scene.start - draft.frame) <= 3);
+  const revisions=assets.filter(a=>a.type==="video"&&/^(?:deliverables|viz3d-run)\/.+\.mp4$/i.test(a.ref));
+  const canReviewChanges=Boolean(sketchId)||new Set(revisions.map(a=>a.ref)).size>1;
+  const reviewingChanges=revisionOpen && visible && !editingVideo && !audioFocused && canReviewChanges;
+  useEffect(()=>setRevisionOpen(false),[run.id,asset?.key,editingVideo,audioFocused,visible,canReviewChanges]);
+  useEffect(()=>{if(playing)setRevisionOpen(false);},[playing]);
   const workbenchActions = <>
     {!editingVideo && !audioFocused && <select className="review-layout-select" aria-label="审片布局"
       value="" onChange={event => {
         const layout = event.currentTarget.value;
         if (!layout) return;
+        setRevisionOpen(layout==="changes");
+        if(layout==="changes"){setPlaying(false);setCompare(false);return;}
         if (layout === "evaluation" || layout === "compare") { void openViewerTool(layout); return; }
         if (layout === "dual") { setCompare(true); setPlaying(false); return; }
         setShowLibrary(false);
@@ -383,14 +394,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       <option value="" disabled>审片布局</option>
       <option value="watch">专注观看</option>
       <option value="notes">审片批注</option>
+      {canReviewChanges && <option value="changes">修改前后对照</option>}
       {compareAssets.length > 1 && <option value="dual">双画面对照</option>}
       {onTool && <option value="compare">方案对比</option>}
       {onTool && <option value="evaluation">评价与复盘</option>}
     </select>}
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
-    {!editingVideo && <button className="app-button" type="button" aria-haspopup="dialog"
-      onClick={()=>{setPlaying(false);setLiveOpen(true);}}>局部试演</button>}
     {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>下载当前批次视频</a>
       : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可下载的视频">下载当前批次视频</button>}
   </>;
@@ -525,6 +535,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     onSuccess: async () => { setNotice(exportVideo ? "本批视频已验收。" : "本批交付已验收。"); setError(""); await refresh(); },
     onError,
   });
+  const linkedMotion = draft?.anchor && !draft.audioAnchor ? draft.motion : undefined;
+  const annotationText = draftText.trim() || (linkedMotion
+    ? `运动参考「${linkedMotion.to.name}」· ${motionSummary(linkedMotion)}` : "");
   const create = useMutation({
     mutationFn: async () => {
       if (!draft) throw new Error("先选择批注的画面或时刻");
@@ -535,8 +548,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         output_label: draft.label,
         address: draft.address.trim(),
         anchor: draft.anchor,
+        ...(draft.anchor&&draft.motion?{motion_source:{sketch_id:draft.motion.sketch_id,design_revision:draft.motion.design_revision,
+          end_id:draft.motion.end_id,shape_id:draft.motion.shape_id}}:{}),
         ...(draft.audioAnchor ? {audio_anchor:draft.audioAnchor} : {}),
-        text: draftText.trim(),
+        text: annotationText,
         kind: draftKind,
         prompt: draftPrompt,
         skill_id: draftSkill,
@@ -785,6 +800,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     setPlaying(value => !value);
   };
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if(reviewingChanges){if(event.key==="Escape")setRevisionOpen(false);return;}
     if (editingVideo) return;
     if (event.key === "Escape" && !audioFocused && markMode) {
       setMarkMode(null);
@@ -874,7 +890,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     (selected ? addressFrame(selected.address, timeline) : null);
 
   const compareButton = compareAssets.length > 1 ? <button type="button" aria-pressed={compare}
-    onClick={() => { setCompare(value => !value); setPlaying(false); }}>双画面对照</button> : null;
+    onClick={() => { setRevisionOpen(false); setCompare(value => !value); setPlaying(false); }}>双画面对照</button> : null;
   const sketchButton = onTool ? <button type="button" aria-haspopup="dialog"
     onClick={() => void openViewerTool("sketch", sketchId || inReserve ? frame : Math.max(0, frame - (asset?.start ?? 0)), {
       fps: timeline.fps,
@@ -904,12 +920,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       }}
     >
       {visible ? actionHost ? createPortal(workbenchActions, actionHost) : <div className="workbench-actions review-local-actions">{workbenchActions}</div> : null}
-      {visible && liveOpen && <Suspense fallback={<span role="status">载入试演…</span>}>
-        <LivePreview key={run.id} runId={run.id} frame={frame} asset={asset} timeline={timeline}
-          videos={assets.filter(a=>a.type==="video"&&/^(?:deliverables|viz3d-run)\/.+\.mp4$/i.test(a.ref))}
-          sketch={sketchId?{id:sketchId,projectId:run.project_id,fps:timeline.fps,total:timeline.total}:undefined}
-          close={()=>setLiveOpen(false)}/>
-      </Suspense>}
       <div className="review-topline">
       <header className="review-header">
         <div>
@@ -961,7 +971,12 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       </div>
       <div className="review-body" data-library={libraryVisible ? "visible" : "hidden"} data-inspector={inspectorVisible ? "visible" : "hidden"}>
         {showLibrary || focusLibraryOpen ? <ReviewLibrary assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
-        <div className="review-viewer-column">
+        {reviewingChanges && <Suspense fallback={<span role="status">载入对照…</span>}>
+          <RevisionComparison key={run.id} runId={run.id} frame={frame} asset={asset} timeline={timeline} videos={revisions}
+            sketch={sketchId?{id:sketchId,projectId:run.project_id,fps:timeline.fps,total:timeline.total}:undefined}
+            close={()=>setRevisionOpen(false)}/>
+        </Suspense>}
+        <div className="review-viewer-column" style={reviewingChanges?{display:"none"}:undefined}>
           {!editingVideo && <div className="review-corner-actions" role="group" aria-label="预览窗口角标入口">
             <button type="button" className="review-corner review-corner--library" aria-label="批次与素材" aria-expanded={libraryVisible} aria-controls={`review-library-${run.id}`} title={libraryVisible ? "收起批次与素材" : "打开批次与素材"} onClick={toggleLibrary}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" /></svg>
@@ -1303,10 +1318,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   ref={textArea}
                   aria-label={`执行单${run.id}${draft.audioAnchor ? "音频" : draft.assetKey ? "画面" : ""}批注内容`}
                   rows={3}
-                  required
+                  required={!linkedMotion}
                   value={draftText}
                   onChange={(event) => setDraftText(event.target.value)}
-                  placeholder="这里需要怎么调整？"
+                  placeholder={linkedMotion ? "已关联运动，可直接保存或补充说明" : "这里需要怎么调整？"}
                 />
               </label>
               {draft.assetKey ? <CreativeSuggestions projectId={run.project_id} label="审片核对建议" collapsible
@@ -1340,13 +1355,15 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   </select>
                 </label>
               </details>
+              {draft.anchor&&!draft.audioAnchor?<MotionReferencePicker projectId={run.project_id} selected={draft.motion}
+                onChange={motion=>setDraft(prev=>prev?{...prev,motion}:null)}/>:null}
               <DesignResourcePicker key={draft.audioAnchor ? "audio" : "visual"} resources={draftResources} onChange={setDraftResources}
                 {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用音效包"} : {})}/>
               <div className="review-action-row">
                 <button
                   type="submit"
                   className="review-primary"
-                  disabled={busy || !draftText.trim()}
+                  disabled={busy || !annotationText}
                 >
                   保存批注
                 </button>
@@ -1396,6 +1413,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 try { await navigator.clipboard.writeText(command); setNotice("已复制这条批注的精简交接命令"); }
                 catch { setNotice(command); }
               }}>复制精简交接</button>
+              {selected.anchor?.motion_reference?<LinkedMotion key={selected.id} reference={selected.anchor.motion_reference}/>:null}
               <DesignResourceReferences resources={selected.design_resources} />
               {selected.prompt ? (
                 <details>

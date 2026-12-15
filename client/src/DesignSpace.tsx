@@ -373,13 +373,13 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
         <button type="button" className="app-button" aria-pressed={mode === "draft" && !!current} disabled={!current}
           onClick={() => setMode("draft")}>{current ? `继续编辑 v${current.revision}` : "没有可编辑草稿"}</button>
       </div>
-    </section> : <div className="sketch-switcher">
+    </section> : drafts.length ? <div className="sketch-switcher">
       <label>当前草图<select value={sketchId} onChange={event=>setSketchId(event.target.value)}>
         {!current ? <option value={sketchId}>未保存草图</option> : null}
         {drafts.map(draft=><option key={draft.id} value={draft.id}>{draft.sketch.title}</option>)}
       </select></label>
       <button type="button" className="app-button" disabled={!current} onClick={()=>setSketchId(crypto.randomUUID())}>新建草图</button>
-    </div>}
+    </div>:null}
     {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
     {linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
     {canEdit ? <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} live={current?.live} liveRevision={current?.revision}
@@ -402,7 +402,7 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
         return result;
       }}/> : null}
     {canEdit && outputs.isError ? <p role="alert">草图输出记录暂时无法读取。</p> : null}
-    {canEdit && !!outputs.data?.renders.length ? <details className="cds-fold" open><summary>草图输出 · {outputs.data.renders.length}</summary>
+    {canEdit && !!outputs.data?.renders.length ? <details className="cds-fold"><summary>草图输出 · {outputs.data.renders.length}</summary>
       <ul className="cds-history">{outputs.data.renders.map(render=><li key={render.run_id}>
         <span>草图修订 {render.revision} · {render.output ? "已有预演" : {pending:"等待渲染",running:"渲染中",completed:"已完成",waiting:"等待确认",failed:"渲染遇阻"}[render.status]}</span>
         <a className="app-button" href={`/?module=${render.output ? "runs" : "overview"}&run=${render.run_id}`}>{render.output ? "审看片段" : "查看渲染进度"}</a>
@@ -410,7 +410,7 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
   </section>;
 }
 
-function DesignProject({ projectId, runId, startInSketch, initialFrame, timelineOpen }: { projectId:number; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
+function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame, timelineOpen }: { projectId:number; embedded:boolean; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
@@ -474,7 +474,7 @@ function DesignProject({ projectId, runId, startInSketch, initialFrame, timeline
   }
   const showingSketch = mode === "sketch";
   return <div ref={shell} className="cds-shell">
-    <div className="cds-header cds-actions"><div><h2>连续设计空间</h2>{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
+    <div className="cds-header cds-actions"><div>{!embedded && <h2>设计空间</h2>}{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
         <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>设计画布</button>
         <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
@@ -553,5 +553,5 @@ export default function DesignSpace({ projectId, runId, startInSketch, initialFr
   const [requestedOverride, setRequestedOverride] = useState(Number.isSafeInteger(requested) && requested > 0 ? requested : 0);
   const id = projectId ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
   if (!id) return <p role={list.isError ? "alert" : "status"}>{list.isError ? String(list.error) : list.isPending ? "正在读取项目…" : "先创建一个项目。"}</p>;
-  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame} timelineOpen={timelineOpen}/></div>;
+  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} embedded={projectId !== undefined} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame} timelineOpen={timelineOpen}/></div>;
 }

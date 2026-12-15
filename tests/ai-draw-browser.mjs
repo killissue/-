@@ -65,6 +65,7 @@ try{
  await assert.rejects(send({...spec.strokes[2],phase:"stroke",step_id:"blocked"}),/没有正在作画/);
  assert.equal(await svg.getAttribute("data-qa"),"same-original-canvas");
  const circle=canvas.getByRole("group",{name:"添加元素"}).getByRole("button",{name:"圆形",exact:true});
+    await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
  await circle.click();
  await canvas.locator(".sketch-layer-list").getByRole("button",{name:"圆形",exact:true}).waitFor();
  await canvas.getByRole("button",{name:"保存草图"}).click();

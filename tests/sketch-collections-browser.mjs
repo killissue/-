@@ -55,7 +55,19 @@ try {
   const current=async id=>(await call("getDesignSpace",{project_id:id})).state.sketches.at(-1).sketch;
   await open(from);
   assert.equal(await button("画布专注布局").count(),0);
+  assert.equal(await palette.isVisible(),false);
+  await button("插入元素").click();
   assert.equal(await palette.isVisible(),true);
+  for (const width of [390,836,1500]) {
+    await page.setViewportSize({width,height:width===1500?1020:780});
+    await button("插入元素").scrollIntoViewIfNeeded();
+    const popup=await palette.boundingBox();
+    assert.ok(popup.x>=0&&popup.x+popup.width<=width+1);
+    if(process.env.DIRECTOR_TOOLS_PROOF)await page.screenshot({path:resolve(process.env.DIRECTOR_TOOLS_PROOF,"insert-"+width+".png")});
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await palette.isVisible(),false);
+  await button("插入元素").click();
   await dropAt(palette.getByRole("button",{name:"矩形",exact:true}),.28,.26);
   await layers.getByRole("button",{name:"矩形",exact:true}).waitFor();
   assert.equal(await palette.isVisible(),false);
@@ -64,13 +76,17 @@ try {
   await button("编辑关键帧").click();
   assert.equal(await canvas.locator(".sketch-keyframes").evaluate(node=>node.open),true);
   await canvas.locator(".sketch-keyframes > summary").click();
+  assert.equal(await canvas.getByText("绑定设计资源",{exact:true}).isVisible(),false);
+  await canvas.getByText("制作参考",{exact:true}).click();
   await canvas.getByText("绑定设计资源",{exact:true}).click();
   await canvas.getByRole("searchbox",{name:"搜索设计资源"}).fill("公共标志小人");
   await canvas.getByRole("checkbox",{name:/公共标志小人/}).check();
   await canvas.getByText("绑定设计资源 · 1",{exact:true}).waitFor();
-  await button("添加元素").click();
+  await button("插入元素").click();
   await dropAt(palette.getByRole("button",{name:"圆形",exact:true}),.7,.61);
   await layers.getByRole("button",{name:"圆形",exact:true}).waitFor();
+  assert.equal(await canvas.getByText("绑定 Skill",{exact:true}).isVisible(),false);
+  await canvas.getByText("制作参考",{exact:true}).click();
   await canvas.getByText("绑定 Skill",{exact:true}).click();
   await canvas.getByRole("combobox",{name:"已登记 Skill"}).selectOption(slug);
   await button("追加").click();
@@ -89,17 +105,18 @@ try {
   await button("顶对齐").click();
   await canvas.getByText("所选元素已顶对齐",{exact:true}).waitFor();
   for (let i=0;i<2;i++) {
-    await canvas.locator(".sketch-more > summary").click();
     await button("撤销").click();
   }
-  await button("收藏为组合").click();
+  await button("收藏").click();
   const collectedElements=canvas.getByRole("group",{name:"要收录的元素"}).getByRole("checkbox",{checked:true});
   await collectedElements.last().waitFor();
   assert.equal(await collectedElements.count(),2);
   await canvas.getByRole("textbox",{name:"收藏名称"}).fill("逐元素收藏验证");
-  await button("添加元素").click();
+  await button("插入元素").click();
+  await button("收藏").click();
   assert.equal(await collectedElements.count(),2);
   assert.equal(await canvas.getByRole("textbox",{name:"收藏名称"}).inputValue(),"逐元素收藏验证");
+  if(process.env.DIRECTOR_TOOLS_PROOF)await page.screenshot({path:resolve(process.env.DIRECTOR_TOOLS_PROOF,"favorites.png")});
   await button("确认收录").click();
   await canvas.getByText("已收录到媒体与草图收藏",{exact:true}).waitFor();
   await button("保存草图").click();
@@ -114,7 +131,7 @@ try {
   assert.deepEqual(originals[0].design.shapes,original);
 
   await open(to);
-  await canvas.getByText("插入收藏的图形组",{exact:true}).click();
+  await button("收藏").click();
   await canvas.getByText("逐元素收藏验证",{exact:true}).click();
   // Keep the collection control and the canvas onscreen together for native drag.
   await page.setViewportSize({width:1500,height:1400});
@@ -126,7 +143,8 @@ try {
   await page.mouse.move(dropBounds.x+dropBounds.width*.76,dropBounds.y+dropBounds.height*.90,{steps:18});
   await page.mouse.up();
   await canvas.getByText(/已选 2 个元素/).waitFor();
-  await canvas.locator(".sketch-more > summary").click();
+  await canvas.getByRole("button",{name:"画布设置",exact:true}).click();
+  await canvas.getByText("后台渲染",{exact:true}).click();
   await button("提交草图预演任务").click();
   await canvas.getByText(/草图预演任务已提交/).waitFor();
   const state=(await call("getDesignSpace",{project_id:to})).state;

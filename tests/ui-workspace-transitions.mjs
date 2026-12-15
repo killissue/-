@@ -79,12 +79,28 @@ export async function checkWorkspaceTransitions(browser, base, call, fixture) {
       const header = dialog.locator(":scope > header");
       const before = await header.boundingBox();
       release();
-      await dialog.getByRole("heading", { name: "连续设计空间" }).waitFor();
+      await dialog.getByRole("group", { name: "设计空间视图", exact: true }).waitFor();
       const ready = await header.boundingBox();
       assert.ok(Math.abs(before.y - ready.y) <= 1 && Math.abs(before.height - ready.height) <= 1, "加载前后工具标题不能跳动");
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
     } finally { release(); await page.unroute(chunk, delayDesignChunk); }
+
+    const tools = page.locator(".review-more-tools");
+    if (!await tools.evaluate(node => node.open)) await tools.locator(":scope > summary").click();
+    await tools.getByRole("button", { name: /^设计空间/ }).click();
+    const design = page.getByRole("dialog", { name: "设计空间", exact: true });
+    await design.getByRole("group", { name: "设计空间视图", exact: true }).waitFor();
+    assert.equal(await design.getByRole("heading", { name: "设计空间", exact: true }).count(), 1);
+    assert.equal(await design.locator(".cds-header h2").count(), 0);
+    await page.keyboard.press("Escape");
+    await design.waitFor({ state: "hidden" });
+    await page.goto(`${base}/?module=design&project=${project}`);
+    await page.locator(".cds-header").getByRole("heading", { name: "设计空间", exact: true }).waitFor();
+    const views = page.getByRole("group", { name: "设计空间视图", exact: true });
+    for (const name of ["设计画布", "方案与规则", "3D 影棚"]) {
+      await views.getByRole("button", { name, exact: true }).waitFor();
+    }
   } finally { await desktop.close(); }
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

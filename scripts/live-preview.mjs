@@ -18,7 +18,7 @@ const spec=z.strictObject({
   base:params.optional(),trials:z.array(params).min(1).max(5),
   run_id:z.number().int().positive().optional(),
   save:z.strictObject({trial:z.number().int().min(1),expected:z.number().int().nonnegative()}).optional(),
-  verify:z.boolean().default(false),
+  verify:z.boolean().default(true),
 }).parse(JSON.parse(await readFile(file,"utf8")));
 const output=resolve(folder);
 const scenePath=join(root,"client/src/live/scenes",spec.scene+".live.ts");
@@ -102,23 +102,27 @@ try {
       }
       const stats=await page.evaluate(()=>({a:window.live.left.stats,b:window.live.right.stats}));
       const render_ms=Math.round(performance.now()-time);
-      if(spec.verify) await page.evaluate(({start,end,values})=>{
+      const difference=spec.verify ? await page.evaluate(({start,end,values})=>{
         const {create,Sampler}=window.SceneAPI;
         const cold=new Sampler(create());
         cold.update(values);
+        const changed=[];
         // Independent forward replay, including the unrendered lead-in.
         for(let t=0;t<end;t++) {
           const expected=cold.at(t);
-          if(t>=start&&expected.toDataURL()!==window.live.right.at(t).toDataURL())
-            throw new Error("局部与顺序重算结果不同，帧 "+t);
+          if(t<start)continue;
+          const actual=expected.toDataURL();
+          if(actual!==window.live.right.at(t).toDataURL())throw new Error("局部与顺序重算结果不同，帧 "+t);
+          if(actual!==window.live.left.at(t).toDataURL())changed.push(t);
         }
         cold.dispose();
-      },{start,end,values});
+        return {frames:changed.length,first:changed[0]??null,last:changed.at(-1)??null};
+      },{start,end,values}):null;
       const video=join(output,prefix+".mp4");
       await runFfmpeg(["-nostdin","-loglevel","error","-n","-framerate",String(info.fps),"-i",join(scratch,"%d.jpg"),
         "-c:v","libx264","-crf","16","-pix_fmt","yuv420p","-movflags","+faststart",video]);
       const media=await verifyVideoOutput(video,{fps:info.fps,frames:end-start,width:info.width,height:info.height});
-      reports.push({trial:index+1,values,render_ms,media,stats,verified:spec.verify,video:prefix+".mp4"});
+      reports.push({trial:index+1,values,render_ms,media,stats,difference,verified:spec.verify,video:prefix+".mp4"});
     } finally {await rm(scratch,{recursive:true,force:true});}
   }
   const report={scene:spec.scene,run_id:spec.run_id,baseline_revision:previous?.latest,hash,start,end,...info,reports};

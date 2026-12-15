@@ -17,8 +17,10 @@ export function localMediaTool(root: string, name: "ffmpeg" | "ffprobe") {
   const binary = name === "ffmpeg" ? `ffmpeg-static/ffmpeg${suffix}`
     : `ffprobe-static/bin/${process.platform}/${process.arch}/ffprobe${suffix}`;
   const path = resolve(root, "integrations/67js/node_modules", binary);
-  if (!existsSync(path)) throw new Error(`缺少本机 ${name}`);
-  return path;
+  if (existsSync(path)) return path;
+  const local = resolve(root, "work/tools/media", name + suffix);
+  if (existsSync(local)) return local;
+  throw new Error(`缺少本机 ${name}`);
 }
 
 export async function probeMotionVideo(root: string, file: string) {

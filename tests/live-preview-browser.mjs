@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir,readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { testDir } from "../scripts/lib/test-work.mjs";
@@ -37,86 +37,21 @@ try {
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("response",r=>{if(!r.ok()&&r.url().includes("/api/")) console.log(r.url(),r.status());});
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(15000);
   const button=name=>page.getByRole("button",{name,exact:true});
   const input=(name)=>page.getByLabel(name,{exact:true});
-  const a=input("试演基准"),b=input("试演当前");
+
   const png=el=>el.evaluate(canvas=>canvas.toDataURL());
-  const set=async (name,value)=>input(name).evaluate((el,n)=>{
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,n);
-    el.dispatchEvent(new Event("input",{bubbles:true}));
-  },value);
   const goto=async()=>{
     await page.goto(base+"/?module=runs&run="+run_id,{waitUntil:"domcontentloaded"});
-    await button("局部试演").click();
+    const layout=input("审片布局");
+    await layout.waitFor();
+    assert.equal(await button("局部试演").count(),0);
+    return layout;
   };
   try {
-    await goto();
-    await page.locator("canvas[data-frame='74']").first().waitFor();
-    const original=await png(a);
-    assert.equal(await png(b),original);
-    await set("断裂伸长",80);
-    const changed=await png(b);
-    assert.notEqual(changed,original);
-    assert.equal(await png(a),original);
-    assert.equal(await a.getAttribute("data-draws"),"1");
-    if(process.env.DIRECTOR_LIVE_SHOT) await page.screenshot({path:process.env.DIRECTOR_LIVE_SHOT});
-    await button("恢复基准").click();
-    assert.equal(await png(b),original);
-    await input("试验参数").selectOption("threshold");
-    await button("生成候选").click();
-    await button("断裂伸长 76").click();
-    await set("断裂伸长",80);
-    assert.equal(await input("起帧").count(),1);
-    assert.equal(await input("末帧").count(),1);
-    // Two full passes at the maximum supported span, without timing-sensitive playback.
-    await input("起帧").fill("40");
-    await input("末帧").fill("111");
-    await button("应用区间").click();
-    const pass=async()=>{
-      for(let t=40;t<=111;t++) await set("试演帧",t);
-      assert.equal(await a.getAttribute("data-frame"),"111");
-      assert.equal(await b.getAttribute("data-frame"),"111");
-      return Promise.all([a,b].map(async c=>Number(await c.getAttribute("data-draws"))));
-    };
-    const first=await pass();
-    assert.equal(first[0],72);
-    assert.ok(first[1]>=72);
-    assert.deepEqual(await pass(),first);
-    await input("起帧").fill("68");
-    await input("末帧").fill("81");
-    await button("应用区间").click();
-    await button("半速").click();
-    await button("循环播放").click();
-    await page.waitForFunction(()=>Number(document.querySelector(".lp-pair canvas").dataset.frame)!==74);
-    await button("暂停循环").click();
-    assert.equal(await a.getAttribute("data-frame"),await b.getAttribute("data-frame"));
-    await set("试演帧",74);
-    assert.equal(await png(b),changed);
-    assert.ok(Number(await b.getAttribute("data-hits"))>0);
-    await button("另存试演").click();
-    await page.getByText(/已另存试演 v1/).waitFor();
-    await button("关闭试演").click();
-    await page.setViewportSize({width:390,height:844});
-    await goto();
-    await page.getByText("已恢复试演 v1").waitFor();
-    assert.equal(await png(b),changed);
-    assert.equal(await input("起帧").inputValue(),"68");
-    assert.ok(await page.locator(".lp-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    const downloaded=page.waitForEvent("download");
-    await button("导出源码与参数").click();
-    const receipt=JSON.parse(await readFile(await (await downloaded).path(),"utf8"));
-    assert.equal(receipt.values.threshold,80);
-    assert.ok(receipt.source.includes("function create"));
-    const response=await page.request.post(base+"/api/live-preview",{data:{
-      action:"save",scene:"fiber",run_id,expected:1,receipt:{...receipt,values:{...receipt.values,threshold:124}}
-    }});
-    assert.equal(response.status(),200);
-    await button("载入新试演").waitFor();
-    assert.equal(await png(b),changed);
-    await button("载入新试演").click();
-    assert.equal(await png(b),original);
-    await button("关闭试演").click();
+    const layout=await goto();
+    assert.equal(await layout.locator("option[value=changes]").count(),0);
     assert.equal((await call("listRuns",{run_id})).runs[0].batches.length,0);
     await call("claimRun",{id:run_id,claimed_by:"local"});
     await call("startRun",{id:run_id});
@@ -125,14 +60,34 @@ try {
       await runFfmpeg(["-v","error","-f","lavfi","-i","color=c="+color+":s=160x90:r=30:d=2","-c:v","libx264",resolve(dir,name)]);
       await call("addRunBatch",{run_id,full_timeline:true,outputs:[{label:color,ref:"deliverables/"+name}]});
     }
+
     await goto();
-    await page.getByRole("button",{name:/锁定并对照/}).click();
+    await layout.selectOption("changes");
+    const region=page.getByRole("region",{name:"修改前后对照"});
+    await region.waitFor();
+    assert.equal(await page.getByRole("dialog",{name:"局部试演"}).count(),0);
     await page.waitForFunction(()=>[...document.querySelectorAll(".lp-pair canvas")].filter(c=>c.width===512).length===2);
     assert.notEqual(await png(input("基准取帧")),await png(input("当前取帧")));
+    await region.getByRole("button",{name:"半速"}).click();
+    await region.getByRole("button",{name:"循环播放"}).click();
+    await page.waitForFunction(()=>Number(document.querySelector(".lp-scrub").value)>0);
+    await region.getByRole("button",{name:"暂停循环"}).click();
+    await input("起帧").fill("8");
+    await input("末帧").fill("16");
+    await button("应用区间").click();
+    await page.waitForFunction(()=>document.querySelector(".lp-scrub")?.max==="16");
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await button("返回预览").click();
+    await region.waitFor({state:"detached"});
+    await page.setViewportSize({width:1400,height:1000});
+    await layout.selectOption("changes");
+    await region.waitFor();
     await page.keyboard.press("Escape");
-    await page.locator(".lp-dialog").waitFor({state:"detached"});
+    await region.waitFor({state:"detached"});
+    assert.equal((await call("listRuns",{run_id})).runs[0].batches.length,2);
     assert.deepEqual(errors,[]);
-    console.log("PASS: real slider, cached A/B, exact restore, loop, version, mobile, source and MP4");
+    console.log("PASS: conditional inline comparison, MP4, loop, range, mobile, escape and preserved batches");
   } catch(error) {
     console.error(log,errors,await page.locator("body").innerText().then(s=>s.slice(-900)));
     if(process.env.DIRECTOR_LIVE_SHOT) await page.screenshot({path:process.env.DIRECTOR_LIVE_SHOT+".failure.png"});

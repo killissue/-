@@ -55,11 +55,12 @@ try {
   await media.waitFor();
   const previousSrc = await media.evaluate(video => video.currentSrc);
   assert.ok(previousSrc);
-  await review.locator(".review-more-tools summary").click();
+  await review.locator(".review-more-tools > summary").click();
   const openDesign = review.getByRole("button", { name: /^设计空间/ });
   await openDesign.click();
   const design = page.getByRole("dialog");
-  await design.getByRole("heading", { name: "连续设计空间", exact: true }).waitFor();
+  await design.getByRole("group", { name: "设计空间视图", exact: true }).waitFor();
+  assert.equal(await design.getByRole("heading", { name: "设计空间", exact: true }).count(), 1);
   await design.getByRole("button", { name: "方案与规则", exact: true }).click();
   const ribbonGroup = design.locator(".cds-groups > details").filter({ hasText: "丝带摆动" });
   await ribbonGroup.locator("summary").click();
