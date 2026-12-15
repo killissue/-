@@ -108,3 +108,7 @@
  .sp .sp-actions button{padding-inline:6px}
  .sp-status{font-size:11px}
 }
+
+/* Reuse the stock color on the editable sheet; leave the caret and existing
+   color-coded command layer untouched. */
+.sp-paper { background-color:var(--ms-stock,var(--paper)); }

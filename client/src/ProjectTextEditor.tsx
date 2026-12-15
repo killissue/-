@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { manuscriptUnitGroups } from "./manuscript-typesetting";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeScript, type ParagraphMark, type TextNote, type TextNoteOperation, type TextRange } from "../../shared/text-review";
 import { api, requestTextAssist, type ApiResponse } from "./api";
@@ -93,10 +94,24 @@ function readerOffset(container: HTMLElement, node: Node, offset: number) {
   return Number(content.dataset.textStart) + range.toString().length;
 }
 
-function highlighted(paragraph: ScriptParagraph, focus: ScriptSpan | null) {
-  if (!focus || focus.end <= paragraph.start || focus.start >= paragraph.end) return paragraph.text;
-  const start = Math.max(0, focus.start - paragraph.start), end = focus.end - paragraph.start;
-  return <>{paragraph.text.slice(0, start)}<mark>{paragraph.text.slice(start, end)}</mark>{paragraph.text.slice(end)}</>;
+function highlighted(paragraph: ScriptParagraph, focus: ScriptSpan | null, units:ReadonlyArray<ScriptSpan> = []) {
+  const {text}=paragraph;
+  const markStart=focus ? Math.max(0,focus.start-paragraph.start) : text.length;
+  const markEnd=focus ? Math.min(text.length,focus.end-paragraph.start) : 0;
+  const segment=(start:number,end:number)=>{
+    const left=Math.max(start,markStart),right=Math.min(end,markEnd);
+    if(left>=right)return text.slice(start,end);
+    // Keep one pixel of padding per real highlight end, not per visual group.
+    return <>{text.slice(start,left)}<mark
+      data-inner-start={left>markStart||undefined}
+      data-inner-end={right<markEnd||undefined}>{text.slice(left,right)}</mark>{text.slice(right,end)}</>;
+  };
+  if(!units.length)return segment(0,text.length);
+  let end=0;
+  return <>{units.map(unit=>{
+    const before=segment(end,unit.start);end=unit.end;
+    return <Fragment key={unit.start}>{before}<span className="text-editor-unit">{segment(unit.start,unit.end)}</span></Fragment>;
+  })}{segment(end,text.length)}</>;
 }
 
 function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
@@ -158,6 +173,8 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   const [showOutline, setShowOutline] = useState(true);
   const [editRange, setEditRange] = useState<ScriptSpan|null>(null);
   const [activePart, setActivePart] = useState<number|null>(null);
+  const [savedPaperPart,setSavedPaperPart]=useState<number|null>(null);
+  const paperPlace=useRef<{ start:number; top:number }|null>(null);
   const [located, setLocated] = useState<(ScriptSpan & {version:number|null})|null>(null);
   const [noteScope, setNoteScope] = useState<ScriptSpan|null>(null);
   const [reviewOpen, setReviewOpen] = useState(() => Boolean(readLocal(key+".note") ?? readLocal(key+".review")));
@@ -221,7 +238,20 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     },
     onSuccess:(result)=>{client.setQueryData(["script-relation-graph",projectId,result.script_version],result);},
   });
-  const paragraphs = useMemo(() => scriptParagraphs(text), [text]);
+  // A working copy and its saved baseline get their own sheets. Reference-only
+  // editors keep the existing behavior; their text is not a working manuscript.
+  const reviewingBaseline = !reference && mode === "read" && changed;
+  const paperText = reviewingBaseline ? saved : text;
+  const paragraphs = useMemo(() => scriptParagraphs(paperText), [paperText]);
+  const typographyGroups = useMemo(() => {
+    const result=new Map<number,ScriptSpan[]>();
+    if(mode==="read") for(const part of paragraphs) {
+      const units=manuscriptUnitGroups(part.text);
+      if(units.length)result.set(part.start,units);
+    }
+    return result;
+  },[mode,paragraphs]);
+  const [keepUnits,setKeepUnits]=useState(false);
   const localEdit = mode === "edit" && editRange;
   const visible = localEdit ? [...scriptParagraphs(text.slice(0,localEdit.start)),
     { ...localEdit, text:text.slice(localEdit.start,localEdit.end), title:"当前段落" },
@@ -257,10 +287,40 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       if (focus) target?.focus({preventScroll:true});
     });
   }
+  function paperNode(start:number) {
+    return manuscript.current?.querySelector<HTMLElement>(`[data-paragraph="${start}"]`);
+  }
+  function holdPaperPlace(start:number) {
+    const target=paperNode(start);
+    if(!target)return;
+    const rect=target.getBoundingClientRect();
+    if(rect.top<window.innerHeight&&rect.bottom>0)paperPlace.current={start,top:rect.top};
+  }
+  useLayoutEffect(()=>{
+    const pending=paperPlace.current;
+    paperPlace.current=null;
+    if(!pending)return;
+    const target=paperNode(pending.start);
+    if(!target)return;
+    const delta=target.getBoundingClientRect().top-pending.top;
+    if(Math.abs(delta)<1)return;
+    let scroller=target.parentElement;
+    while(scroller && !(["auto","scroll"].includes(getComputedStyle(scroller).overflowY)&&scroller.scrollHeight>scroller.clientHeight))
+      scroller=scroller.parentElement;
+    (scroller??document.scrollingElement)?.scrollBy({top:delta,behavior:"instant"});
+  },[mode,editRange?.start]);
   function editPart(part: ScriptSpan) {
+    holdPaperPlace(part.start);
+    setActivePart(part.start);
     showMode("edit", {start:part.start,end:part.end});
-    goToPart(part.start,false);
-    requestAnimationFrame(() => editor.current?.focus());
+    requestAnimationFrame(() => editor.current?.focus({preventScroll:true}));
+  }
+  function backToPaper(start:number, saved = false) {
+    holdPaperPlace(start);
+    if(saved)setSavedPaperPart(start);
+    setActivePart(start);
+    showMode("read");
+    requestAnimationFrame(()=>paperNode(start)?.focus({preventScroll:true}));
   }
   const storeProgram = (items:Instruction[]) => {
     setProgram(items);setProgramIssue(!writeLocal(key+".program",items));
@@ -276,7 +336,8 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     mutationFn: () => api.saveVersion({project_id:projectId,script:text,change_reason:reason.trim(),expected_version_id:draft?.base ?? versionId}),
     onSuccess: async result => {
       await refresh();storeDraft(null);setNotice(`已保存为 v${result.version_no}`);
-      if (mode === "compare") showMode("edit");
+      if (localEdit) backToPaper(localEdit.start,true);
+      else if (mode === "compare") showMode("edit");
     },
   });
   const restore = useMutation({
@@ -336,7 +397,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     Boolean(chosenRewriteSlug && !rewriteCatalog.isSuccess);
   const rewriteUnavailable = Boolean(chosenRewriteSlug && rewriteCatalog.isSuccess && !chosenRewriteSkill);
   const contextual = mode !== "compare" && (selectionSize > 0 && selection.version === versionId || Boolean(assistance || noteDraft || referenceDraft));
-  const canAssist = mode !== "compare" && !busy && !conflict && panel.isSuccess && !tooManySkills && selection.version === versionId &&
+  const canAssist = mode !== "compare" && !reviewingBaseline && !busy && !conflict && panel.isSuccess && !tooManySkills && selection.version === versionId &&
     selectionSize > 0 && selectionSize <= textAssistLimits.selection && assistance?.status !== "pending";
   const protectedRange=programRows.some(r=>r.action==="protect" && r.span && overlap({start:selectionStart,end:selectionEnd},r.span));
   const canRewrite = !protectedRange && canAssist && !rewriteOverLimit && !rewriteLoading && !saveRewriteDefault.isPending;
@@ -401,7 +462,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
 
   const marks = useMemo(() => {
     const byParagraph = new Map<number,number>();
-    if (changed || panel.data?.version?.id !== versionId) return byParagraph;
+    if ((changed && !reviewingBaseline) || panel.data?.version?.id !== versionId) return byParagraph;
     for (const note of panel.data?.notes ?? []) {
       const {start,end} = note.location;
       if (note.resolved || start === null || end === null) continue;
@@ -409,16 +470,16 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       if (part) byParagraph.set(part.start,(byParagraph.get(part.start) ?? 0)+1);
     }
     return byParagraph;
-  },[changed,panel.data,versionId,paragraphs]);
+  },[changed,reviewingBaseline,panel.data,versionId,paragraphs]);
   // 文案段落变更与应用状态（界面只用颜色提示，不显示特征符）：只在查看已保存的当前版本时生效，
   // 本地编辑草稿期间段落边界可能和已保存版本不一致，不强行套用标记。
   const scriptMarks = useMemo(() => {
     const byParagraph = new Map<number, ParagraphMark["mark"]>();
-    if (changed || panel.data?.version?.id !== versionId) return byParagraph;
+    if ((changed && !reviewingBaseline) || panel.data?.version?.id !== versionId) return byParagraph;
     for (const { start, mark } of panel.data?.paragraph_marks ?? []) byParagraph.set(start, mark);
     return byParagraph;
-  },[changed,panel.data,versionId]);
-  const visibleNotes = noteScope && !changed ? notes.filter(note => note.location.start !== null && note.location.end !== null &&
+  },[changed,reviewingBaseline,panel.data,versionId]);
+  const visibleNotes = noteScope && (!changed || reviewingBaseline) ? notes.filter(note => note.location.start !== null && note.location.end !== null &&
     note.location.start < noteScope.end && note.location.end > noteScope.start) : notes;
   const startNote = () => {
     storeNoteDraft({range:{...currentRange(),quote:selectedText},body:noteBody});
@@ -465,7 +526,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   },[mode,editRange?.start,versionId]);
 
   useEffect(() => {
-    if (mode !== "read") return;
+    if (mode !== "read" || reviewingBaseline) return;
     const readSelection = () => {
       const host = manuscript.current, range = window.getSelection();
       if (!host || !range?.rangeCount) return;
@@ -475,7 +536,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     };
     document.addEventListener("selectionchange",readSelection);
     return () => document.removeEventListener("selectionchange",readSelection);
-  },[mode,versionId]);
+  },[mode,versionId,reviewingBaseline]);
 
   function locate(note:TextNote) {
     const { start, end } = note.location;
@@ -540,12 +601,33 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     disabled={!canAttach} aria-label="批注所选文字"><Icon name="note"/>
     <span className="ms-wide">批注所选文字</span><span className="ms-brief">批注</span>
   </button>;
+  const paperSurface = (manuscriptSurface:ReactNode) => reference ? manuscriptSurface : <div className="manuscript-stack" aria-label="叠放稿纸" data-front={mode}>
+    {(["read","edit"] as const).map(sheet => {
+      const front = mode === sheet;
+      const name = sheet === "read" ? (latest && latest.version_no > 1 ? "原稿" : "初稿") : "改稿";
+      const status = sheet === "read" ? (latest ? "已保存 · V"+latest.version_no : "尚未保存")
+        : (draft ? "未提交" : "工作稿");
+      const preview = sheet === "read" ? saved : text;
+      return <section key={sheet} className="manuscript-sheet" data-sheet={sheet} data-front={front} aria-label={front ? name : undefined}>
+        {front ? <header className="manuscript-sheet-edge">
+          <strong>{name}</strong><small>{status}</small>
+        </header> : <button type="button" className="manuscript-sheet-edge" aria-label={"翻到"+name}
+          onClick={() => {
+            showMode(sheet);
+            requestAnimationFrame(() => document.getElementById(group+"-front-paper")?.focus({preventScroll:true}));
+          }}><strong>{name}</strong><small>{status}</small><span aria-hidden="true">↗</span></button>}
+        {front ? <div id={group+"-front-paper"} className="manuscript-sheet-content" tabIndex={-1}>
+          {manuscriptSurface}
+        </div> : <div className="manuscript-sheet-preview" aria-hidden="true" inert>{preview.slice(0,360)}</div>}
+      </section>;
+    })}
+  </div>;
   return <section className="text-editor" data-view={mode} data-text-focus={(!reference && contextual) || undefined} aria-label="文案编辑">
     <header className="text-editor-header">
       <div className="ms-identity">
         <span className="ms-symbol"><Icon name="page"/></span>
         <div><h3 title={title}>{title || "文案"}</h3>
-          <p className="text-editor-muted">{latest ? "v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(text).length} 字符</p>
+          <p className="text-editor-muted">{latest ? "v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(paperText).length} 字符</p>
         </div>
       </div>
       <fieldset className="text-editor-views">
@@ -655,6 +737,12 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       {mode==="compare" && compareWithDraft ? <button type="button" className="app-button" onClick={() => storeDraft({base:versionId,script:text,reason})}>保留草稿并采用当前版本为基准</button> : null}</div>
     </div> : null}
 
+    {mode==="read" && typographyGroups.size>0 ? <div className="text-editor-typesetting" role="group" aria-label="排版试演">
+      <span className="text-editor-typesetting-title">排版试演</span>
+      <button type="button" aria-pressed={!keepUnits} onClick={()=>setKeepUnits(false)}>原排版</button>
+      <button type="button" aria-pressed={keepUnits} onClick={()=>setKeepUnits(true)}>数字与单位同行</button>
+      <small>只改读稿换行，正文和批注不变。</small>
+    </div> : null}
     <form className="text-editor-form" onSubmit={event => {event.preventDefault();if (canSave) save.mutate();}}
       onKeyDown={event => {if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && !event.nativeEvent.isComposing) {event.preventDefault();if (canSave) save.mutate();}}}>
       {mode==="compare" ? <section className="text-editor-history" aria-label="文案版本对照">
@@ -676,7 +764,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
               {restoreArmed ? "确认以 v"+history.version_no+" 创建新版本" : "恢复为新版本"}
             </button>
           </> : <p className="text-editor-muted">保存新版本后可查看两版改动。</p>}
-      </section> : <div className={reference?"m-3 min-w-0":fullEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
+      </section> : paperSurface(<div className={reference?"m-3 min-w-0":fullEdit?"text-editor-with-graph has-program":"text-editor-with-graph"}>
         <div className="text-editor-main">{mode==="edit" && !localEdit ? editBody
         : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
           {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
@@ -687,6 +775,10 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
             </li>)}</ol></nav>
           </details> : null}
           <article className="text-editor-manuscript" ref={manuscript} aria-label="读稿正文">
+            {(reference || localEdit) && <div className="manuscript-paper-tab" aria-hidden="true">
+              <span>{reference ? "参考稿" : localEdit ? "改稿 · 本段" : latest?.version_no === 1 ? "初稿 · 正文" : "读稿 · 已保存正文"}</span>
+              <span>{latest ? "V"+latest.version_no : "纸稿"}</span>
+            </div>}
             {visible.map(part => {
               const count = marks.get(part.start) ?? 0;
               const scriptMark = reference ? undefined : scriptMarks.get(part.start);
@@ -697,22 +789,25 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
                 : undefined;
               const editing = localEdit && part.start===localEdit.start;
               return <section key={part.start} className="text-editor-paragraph" data-paragraph={part.start} data-active={activePart===part.start}
-                data-change={change} data-apply={application}
+                data-change={change} data-apply={application} data-paper-edited={savedPaperPart===part.start || undefined}
                 aria-description={markDescription} title={markDescription}
                 tabIndex={-1}>
                 {editing ? <div className="text-editor-part-edit">
                   {editBody}<div className="text-editor-row">
-                    <button type="button" className="app-button" onClick={() => {showMode("read");goToPart(part.start);}}>返回读稿</button>
+                    <button type="button" className="app-button" onClick={() => backToPaper(part.start)}>返回读稿</button>
                     <button type="button" className="app-button" onClick={() => {showMode("edit");requestAnimationFrame(()=>editor.current?.focus());}}>编辑全文</button>
                   </div></div>
-                  : <><p data-text-start={part.start}>{highlighted(part, !changed && located?.version===versionId ? located : null)}</p>
+                  : <><p data-text-start={part.start} onDoubleClick={event=>{
+                      // Preserve normal double-click text selection for annotation/copy.
+                      if(mode==="read"&&!reviewingBaseline&&event.altKey){event.preventDefault();editPart(part);}
+                    }}>{highlighted(part, (!changed || reviewingBaseline) && located?.version===versionId ? located : null, keepUnits ? typographyGroups.get(part.start) : undefined)}</p>
                     <div className="text-editor-margin">
                       {count ? <button type="button" className="text-editor-pin" aria-label={"查看本段 "+count+" 条批注"} title="查看本段批注"
                         onClick={() => {
                           showReview(true,part);setActivePart(part.start);
                           requestAnimationFrame(() => document.getElementById(group+"-review-title")?.focus());
                         }}>{count}</button> : null}
-                      <button type="button" className="text-editor-edit-part" title="编辑本段" onClick={() => editPart(part)}>编辑本段</button>
+                      {!reviewingBaseline && <button type="button" className="text-editor-edit-part" title="编辑本段（正文 Alt+双击也可）" onClick={() => editPart(part)}>编辑本段</button>}
                     </div></>}
               </section>;
             })}
@@ -720,7 +815,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
           </article>
         </div>}</div>
         {!reference && !fullEdit && directionGraph}
-      </div>}
+      </div>)}
       {localEdit || (mode==="compare" && !!draft) ? saveControls : null}
       {save.error || restore.error ? <p role="alert">{(save.error ?? restore.error)?.message}</p> : null}
     </form>

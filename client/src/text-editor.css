@@ -183,3 +183,18 @@
 .script-direction-line { display:flex; flex-wrap:wrap; gap:3px 6px; align-items:baseline; font-size:.84rem; }
 .script-direction-line > span { color:var(--dim); font-weight:550; font-size:.74rem; }
 .script-direction-groups li p { color:var(--dim); font-size:.75rem; margin-block-start:4px; }
+
+/* A short group behaves as one inline box; if the group itself is wider than
+   the viewport (e.g. large type zoom) it can still wrap instead of clipping. */
+.text-editor-unit { display:inline-block; max-inline-size:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
+.text-editor-paragraph mark[data-inner-start="true"] { padding-inline-start:0; }
+.text-editor-paragraph mark[data-inner-end="true"] { padding-inline-end:0; }
+.text-editor-typesetting {
+  margin:0 14px; padding:7px 10px; display:flex; flex-wrap:wrap; align-items:center; gap:5px;
+  color:var(--muted); border-block-end:1px solid var(--ms-line,var(--border)); font-size:.78rem;
+}
+.text-editor-typesetting-title { margin-inline-end:5px; color:var(--ms-ink,var(--foreground)); font-weight:600; }
+.text-editor-typesetting button { border:1px solid transparent; border-radius:6px; padding:5px 8px; min-block-size:32px; color:inherit; background:transparent; }
+.text-editor-typesetting button:hover { border-color:var(--ms-line,var(--border)); }
+.text-editor-typesetting button[aria-pressed="true"] { background:var(--ms-active,var(--accent)); color:var(--ms-on-active,#fff); }
+.text-editor-typesetting small { margin-inline-start:4px; font-size:inherit; }
