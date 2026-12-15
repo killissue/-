@@ -1,4 +1,4 @@
-import { resourceKinds } from "../shared/design-resources.mjs";
+import { isProjectCache, resourceKinds } from "../shared/design-resources.mjs";
 import { keywordPosition, normalizeKeywordText as normalize, retrievalTerms } from "../shared/retrieval-keywords.mjs";
 
 const compact = (text = "", max = 160) => {
@@ -60,6 +60,8 @@ function rank(records, query, limit, describe) {
 export function searchResources(records, query, limit) {
   return rank(records, query, limit, entry => ({
     id: entry.id, label: entry.title, kind: resourceKinds[entry.kind], summary: entry.summary, source: entry.source,
+    storage: isProjectCache(entry) ? "project_cache" : "long_term",
+    ...(entry.reverse_skill && {reverse_kind:entry.reverse_skill.kind}),
     author: entry.author ? compact(entry.author, 80) : undefined,
     read_more: { argv: ["resources", "--id", entry.id] },
     fields: [["id", entry.id, 9], ["title", entry.title, 8], ["keywords", entry.keywords.join("、"), 7], ["summary", entry.summary, 4],
@@ -78,6 +80,11 @@ export function searchCapabilities(records, query, limit) {
 
 export function searchSkills(records, query, limit) {
   return rank(records.filter(entry => entry.status !== "deprecated"), query, limit, entry => {
+    if (entry.reverse_skill) return {
+      id:entry.id, label:entry.title, kind:"逆向 Skill", reverse_kind:entry.reverse_skill.kind, status:"candidate",
+      source:entry.source, summary:entry.summary, read_more:{argv:["resources","--id",entry.id]},
+      fields:[["id",entry.id,9],["title",entry.title,8],["keywords",entry.keywords.join("、"),7],["summary",entry.summary,4]],
+    };
     if (entry.slug) return {
       id: entry.slug, label: entry.name, kind: entry.kind === "skill-pack" ? "完整 Skill 包" : "Skill",
       status: entry.status, version: entry.version, source: entry.repo_url, summary: entry.description,
@@ -95,7 +102,7 @@ export function searchSkills(records, query, limit) {
 }
 
 export async function searchDirector({ query, scope, limit }, load) {
-  const sources = scope === "all" ? ["lessons", "resources", "capabilities", "skills"] : [scope];
+  const sources = scope === "all" ? ["lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].filter(key=>load[key]) : [scope];
   const operations = {
     lessons: async () => {
       const page = await load.lessons(query, limit);
@@ -105,6 +112,21 @@ export async function searchDirector({ query, scope, limit }, load) {
         read_more: { argv: ["lessons", "--id", String(lesson.id)] },
       })) };
     },
+    guides: async () => rank(await load.guides(),query,limit,g=>({
+      id:g.id,label:g.title,kind:g.category,summary:g.summary,source:"指南库",
+      read_more:{argv:["read","/guides/"+g.id+".md"]},
+      fields:[["id",g.id,9],["title",g.title,8],["category",g.category,6],["summary",g.summary,4]],
+    })),
+    projects: async () => rank(await load.projects(),query,limit,p=>({
+      id:String(p.id),label:p.name,kind:p.project_mode??"production",summary:p.goal,source:"本地项目",
+      read_more:{argv:["context","--project",String(p.id)]},
+      fields:[["id",String(p.id),9],["title",p.name,8],["goal",p.goal,5]],
+    })),
+    units: async () => rank(await load.units(),query,limit,u=>({
+      id:u.id,label:u.name,kind:u.kind,status:u.status,source:u.ref,system_id:u.system_id,summary:u.tags.join("、"),
+      read_more:{argv:["call","getDesignUnit","--json",JSON.stringify({id:u.id,system_id:u.system_id})]},
+      fields:[["id",u.id,9],["title",u.name,8],["triggers",u.triggers.join("、"),7],["tags",u.tags.join("、"),6]],
+    })),
     resources: async () => searchResources(await load.resources(), query, limit),
     capabilities: async () => searchCapabilities(await load.capabilities(), query, limit),
     skills: async () => searchSkills(await load.skills(), query, limit),

@@ -163,6 +163,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   changeSceneTransition: { module: "scene", action: "调整场景转场" },
   setProjectFormats: { module: "project", action: "设置格式列表" },
   setProjectFps: { module: "project", action: "设置帧率" },
+  syncProjectStoryboard: { module: "scene", action: "同步项目分镜" },
   importRunStoryboard: { module: "scene", action: "导入分镜表" },
   upsertScene: { module: "scene", action: "新建/更新场景" },
   attachSceneGuide: { module: "guide", action: "挂载场景指南" },

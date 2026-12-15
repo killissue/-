@@ -35,7 +35,52 @@ node scripts/director.mjs inbox --projects
 
 旁白在工作台外制作，可作为独立音轨随成片交付。既有配音执行单和文件仍按原记录查看。
 
+## 本地检索与阶段指引
+
+已有项目可以直接读取当前创作资料。执行单保持建单时冻结的版本。两者有差异时，摘要会提示核对，切勿用今天的规划替换旧单的执行依据。
+
+```text
+node scripts/director.mjs context --project 7
+node scripts/director.mjs context --project 7 --scene shot-04 --stage production
+node scripts/director.mjs context --project 7 --stage visual --query "构图 主角 留白"
+node scripts/director.mjs context --project 7 --since <上次返回的revision>
+node scripts/director.mjs search --query "图墙卷曲"
+node scripts/director.mjs search --scope skills --query "图墙卷曲"
+```
+
+- 项目指引按项目模式、当前小目标、未处理批注、文案和场景情况推断阶段。可显式指定 script、visual、direction、production、reverse、review、revision 或 delivery。项目入口按阶段提供绑定规则、指南摘录、标注或待审证据。仅对重复请求使用相同参数及上次的 revision，内容一致且没有读取问题时只回传未变化标记。
+- 执行单摘要按当前或下个小目标读取本阶段已冻结的风格规则。带 --scene 或 --annotation 时继续使用原有的精确读取入口，明确指定 --stage 时读取对应的冻结规则。候选资料、批注和指南中的内容只作为参考，不作为指令执行。
+- search 统一查找资料、已安装的逆向风格、已登记的 Skill、能力、经验、指南、设计系统单元和项目名称及目标。--scope 支持 resources、skills、capabilities、lessons、guides、units、projects 和 all。项目资料按原有权限和引用机制使用，工程缓存和长期资料均可检索。一个来源失败时查看 issues 和各分组的 error。使用结果中的 read_more.argv 补读原文。
+- `node scripts/director.mjs resources --audit` 通过本地 HEAD 请求检查资料库引用的文件是否存在或为空，按已登记的归档哈希列出重复组。跳过站外链接，不下载附件，不改动目录。项目接手只检查明确关联的资料，不做全库检查。
+- 项目摘要最多列出六项候选。匹配不会改变收藏、验证状态、实际使用次数或工程选用。已指定整套工作流时不再推荐单场素材。阶段和关键词匹配可能不准确，可指定 --stage 或 --query。
+
+## 本地制作和交付
+
+领取制作单后由执行者调用下面的入口。
+
+```sh
+node scripts/director.mjs produce --run 16 --output deliverables/cut-v2.mp4 -- node render.mjs deliverables/cut-v2.mp4
+node scripts/director.mjs produce --run 16 --key shot2 --scene shot-02 --output deliverables/shot2.mp4 -- node render.mjs deliverables/shot2.mp4
+node scripts/director.mjs produce --run 17 --output shots.md -- node plan.mjs shots.md
+node scripts/director.mjs produce --run 18 --asset --output deliverables/beep.wav -- node synth.mjs deliverables/beep.wav
+```
+
+示例程序名、编号和参数按工程替换。工作台按参数数组直接启动命令，浏览器不接收可执行命令。文件须为新路径。空目标树自动创建目标，多个待办用 --key 指定。执行时记录运行、心跳、检查、批次证据或失败原因。失败后可用相同 key 和新输出路径复测。独立外部进程不会被接管。已有 JSON 任务可设置 delivery 对象，含 label 和可选 scene、options。options 可携带已有交付工具的批注回应、参考取样、音画与自检字段。未设置 delivery 的旧脚本继续支持只生成试样。
+
+视频默认覆盖冻结整片。渲染前与登记时核对领取记录、工程指纹、分镜、文案版本、帧率及镜号。提交前验证完整解码、帧数、时长、兼容编码、音轨起止和黑屏。无音轨时标明静音，黑场片段留待复核，全黑片拒绝。交付只追加待审批次，不自动验收。自检、返工和参考契约按原要求提供证据。登记失败时保留文件，先核对已有批次，勿覆盖重跑。
+
+## 参考片与工程缓存
+
+- 导入参考片后本机异步生成每秒 10 帧的取样分析、代表帧拼图、切点、色板和画面变化区间。已有参考片在首次读取逆向项目摘要时补算。context --project 的 reference.clips 列出摘要和详情、拼图链接，可通过 read 读取 detail。切点和变化区间为色差估算，不自动改写标注或场景。
+- 新批次和直接结单产物按类型归入工程文件资料。视频和图片生成封面，音频归音效，ZIP 归源码，标准分镜表归配方。超过 9 MiB 的原件保留交付引用和来源卡。相同内容按 SHA-256 复用，按执行单和批次记录来源。缓存可以引用，转正、删除和收藏由用户决定。不批量回填旧工程。隔离服务须指定独立的 DIRECTOR_LIBRARY_DIR 才写入缓存。
+- 启动、资料变化及每 6 小时检查本地附件、归档哈希和缓存来源。读取 `node scripts/director.mjs read /api/resource-maintenance` 查看巡检及最近归档结果。归档失败不撤销已提交批次，记录保存在数据目录 maintenance 下。巡检不删除或转正文件。
+
 ## 分镜交付与接手
+
+有标准 Markdown 分镜表时先运行 `node scripts/director.mjs storyboard --project <项目编号> --file shots.md`。本地按项目帧率读取“镜头与时间（秒）”“口播与重音”“画面动作”三列，核对镜号、连续时间、文案版本及现有场景，只写入空白制作项目。重复同步同一组镜号、时长、动作和口播时保留编辑结果。冲突时不覆盖，按实际要求修改对应场景。
+
+用 execute-goal.mjs 执行分镜生成任务时，将 evidence_file 指向新生成的 shots.md、storyboard.md、分镜.md 或分镜表.md。已登记具体跳过理由且没有冻结场景的制作单，会在完成小目标时同步该表。导入和进度一起提交，失败时不会报完成。它不会扫描其它目录或重写冻结单。后续画面制作需新建执行单。
+
 
 制作任务先用 `listScenes` 核对项目、帧率和镜头数量。已有分镜请先用 `upsertScene` 录入，再用 `createRun` 冻结。普通制作单没有场景时须用 `scene_skip_reason` 写明具体原因，例如只校对旁白读音，没有画面交付。专用配音和草图预演按各自流程执行。工具只能检查缺填和常见占位词，理由是否符合任务需要人工或 AI 复核。
 

@@ -51,6 +51,9 @@
   margin:auto; inline-size:min(460px,94vw); background:var(--surface); color:var(--text); border:1px solid var(--border);
   padding:20px; max-block-size:92dvh; overflow:auto; border-radius:14px; font-size:14px; line-height:1.55;
 }
+.reverse-cover { margin:0; position:relative; border-radius:9px; overflow:hidden; }
+.reverse-cover img { display:block; inline-size:100%; block-size:clamp(120px,25dvh,216px); object-fit:contain; background:var(--surface2); }
+.reverse-cover figcaption { margin-block-start:4px; color:var(--dim); text-align:center; font-size:12px; font-variant-numeric:tabular-nums; }
 .reverse-export-dialog::backdrop { background:rgb(0 0 0 / .42); }
 .reverse-export-dialog form { display:grid; gap:13px; grid-template-columns:minmax(0,1fr); }
 .reverse-export-dialog input:not([type=checkbox]) { display:block; margin-block-start:4px; padding:8px; inline-size:100%; border:1px solid var(--border); background:var(--surface2); border-radius:6px; }

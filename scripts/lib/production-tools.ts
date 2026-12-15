@@ -9,12 +9,15 @@ import { lciArtifactSchema } from "../../shared/lci-event.mjs";
 import { compareReferenceMeasurements, measureReferenceSamples, referenceMeasurementSchema, referenceObservationsSchema, validateReferenceSamples } from "../../shared/reference-measurement";
 import { traceLciTool } from "../lci-trace.mjs";
 import { createRevisionMediaInspection, prepareRevision, refPath, sha256, verifyRevision } from "../review-revision.mjs";
-import { assertFrozenVideoCoverage, ffmpegVersion, inspectDeliveryVideo, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
+import {renderPlan} from "./auto-production.mjs";
+import { playbackChecks, assertFrozenVideoCoverage, ffmpegVersion, inspectDeliveryVideo, isVideoOutput, verifyVideoOutput } from "./video-output.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const id = z.number().int().positive();
 const prepareInput = z.object({ run_id: id, annotation_id: id });
 const publishInput = z.object({
+  auto_guard:z.object({claim:z.iso.datetime(),scene:z.string().min(1).optional(),
+    expected:z.object({width:id,height:id,fps:z.number().positive(),frames:id}).optional()}).optional(),
   batch: batchActions.addRunBatch.request,
   self_check: z.object({ wav_ref:z.string().min(1).max(500), visual:visualInput }).optional(),
   reference_observations: referenceObservationsSchema.default([]),
@@ -82,7 +85,7 @@ function readFrozenReferenceMeasurements(pack?: string) {
 }
 
 export async function publishVerifiedVideo(input: unknown, context: ToolContext) {
-  const { batch, revision_plans, revision_policy, reference_observations, self_check } = publishInput.parse(input);
+  const { auto_guard, batch, revision_plans, revision_policy, reference_observations, self_check } = publishInput.parse(input);
   const { run_id } = batch;
   const run = await runFor(context.call, run_id);
   if (run.status !== "running" && run.status !== "claimed") throw new Error("只有已领取或执行中的执行单可追加批次");
@@ -139,6 +142,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   const evidence = folder.ref + "/verification.json";
   const finish = trace(context, run_id, "ffmpeg-editing", await ffmpegVersion().catch(() => null), "video-delivery-check");
   const inspection = { ...createRevisionMediaInspection(), video: inspectDeliveryVideo };
+  const playback=[];
   const verified: { media: Awaited<ReturnType<typeof verifyVideoOutput>>; output: Awaited<ReturnType<typeof artifact>>; path: string }[] = [];
   try {
     for (const video of videos) {
@@ -146,9 +150,19 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
       const output = await artifact(video.ref, path);
       const media = await inspectDeliveryVideo(path, output.sha256);
       if (batch.full_timeline) assertFrozenVideoCoverage(JSON.parse(run.task_pack_json ?? "{}"), media);
+      if(auto_guard){
+        const plan=await renderPlan(context.call,run_id,auto_guard.scene,auto_guard.claim);
+        if(plan.frames!==media.frames||plan.fps!==media.fps||Math.abs(media.duration_seconds-plan.frames/plan.fps)>.002||
+          Math.abs(media.start_seconds??0)>.01||JSON.stringify(batch.covers)!==JSON.stringify(plan.covers)||
+          (!auto_guard.scene&&!batch.full_timeline)||videos.length!==1)
+          throw Error("交付视频的镜号、帧率、帧数或时长与分镜不一致");
+        if(auto_guard.expected&&Object.entries(auto_guard.expected).some(([k,x])=>media[k as keyof typeof media]!==x))
+          throw Error("成片与指定输出规格不一致");
+        playback.push(await playbackChecks(path,media));
+      }
       verified.push({ media, output, path });
     }
-    await writeEvidence(evidence, { files: verified.map(item => ({ ...item.media, ref: item.output.ref, sha256: item.output.sha256 })) });
+    await writeEvidence(evidence, { ...(auto_guard&&{playback}), files: verified.map(item => ({ ...item.media, ref: item.output.ref, sha256: item.output.sha256 })) });
     const report = await artifact(evidence, await refPath(evidence, "existing"));
     const tracedVideos = verified.map(item => item.output).filter(item => lciArtifactSchema.safeParse(item).success).slice(0, 19);
     await finish("success", { evidence, artifacts: [...tracedVideos, report] });
@@ -159,6 +173,11 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
 
   const checks: Check[] = [...(batch.checks ?? []), { check: "FFmpeg 完整解码", result: "pass",
     note: "已核验视频实际尺寸、帧率、帧数和时长，并完整解码。", evidence }];
+  for(const p of playback){
+    checks.push({check:"播放编码与音画时长",result:"pass",note:p.codec+" · "+(p.tracks.length?p.tracks.length+" 条音轨":"无音轨"),evidence});
+    checks.push({check:"黑屏检测",result:p.black.length?"manual":"pass",note:p.black.length?
+      "检测到 "+p.black.length+" 段黑场，首处 "+p.black[0]!.start+" 秒，请核对是否有意留黑":"未检出黑场",evidence});
+  }
   const outputs = [...batch.outputs, { label: "视频校验证据", ref: evidence }];
   const eligible = frozen.filter(item => batch.full_timeline || (item.reference_scene_slug && batch.covers.some(cover => cover.trim() === item.reference_scene_slug))
     || reference_observations.some(observation => observation.contract_id === item.id));
@@ -229,6 +248,7 @@ export async function publishVerifiedVideo(input: unknown, context: ToolContext)
   }
   const publication = trace(context, run_id, "muse-file-distribution", "local-1", "video-publication");
   try {
+    if(auto_guard)await renderPlan(context.call,run_id,auto_guard.scene,auto_guard.claim);
     const result = await context.call("addRunBatch", { ...batch, contact_audio:contactAudio, outputs, checks, covers: [...covers], full_timeline: fullTimeline,
       response_discussion_heads:discussionHeads, expected_previous_batch_id: previous });
     await publication("success", { evidence });

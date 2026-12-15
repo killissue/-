@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildReverseSkill, packageSummary, validSkillName, type ReversePacket } from "../shared/reverse-package";
+import { buildReverseSkill, skillCover, packageSummary, validSkillName, type ReversePacket } from "../shared/reverse-package";
 
 const source={id:"f".repeat(64),start:0,end:2};
 const mark={id:source.id,basis:"media" as const,second:1};
@@ -45,6 +45,22 @@ test("剧本和画面的导出彼此隔离，原片语句、标注和镜头顺�
     expect(files["references/methods.md"]).toContain(p.styles[kind]!.name);
     expect(JSON.parse(files["references/evidence.json"]).rules[0].ranges).toEqual([[0,1]]);
   }
+});
+
+test("封面选取本片证据中的有效标注，缺少标注时使用手法区间中点",()=>{
+  const p=packet();
+  p.styles={visual:{kind:"visual",clipId:source.id,name:"试验",description:"片段",rules:[{
+    group:"画面",title:"明暗",when:"开头",apply:"显形",avoid:"重复",check:"色差",times:[[.2,1.6]]
+  }]}};
+  const focus=p.scenes[0]!.focus;
+  const marked={...focus[0]!,source_mark:{...mark,roi:[0,0,1,1] as [number,number,number,number]}};
+  focus.push(marked,{...marked,source_mark:{...marked.source_mark,second:.9,id:"0".repeat(64)}},
+    {...marked,in_source_range:false,source_mark:{...marked.source_mark,second:.9}});
+  expect(skillCover(p,"visual")?.second).toBe(1);
+  expect(skillCover(p,"script")).toBeUndefined();
+  p.scenes=[];
+  expect(skillCover(p,"visual")?.second).toBeCloseTo(.9);
+  expect(buildReverseSkill(p,"demo","visual",true).files["SKILL.md"]).not.toContain("preview.jpg");
 });
 
 test("只有已确认、有对照试验且证据可核对的研究可标为已验证",()=>{

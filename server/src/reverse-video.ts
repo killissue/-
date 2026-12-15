@@ -83,6 +83,29 @@ export function previewName(id:string,format:string) {
   if (!idPattern.test(id) || (format!=="mp4" && format!=="webm")) throw Error("兼容预览参数无效");
   return `preview-v1-${id}.${format}`;
 }
+// Read one clean source frame, without player controls, annotations or source metadata.
+export async function reverseSkillPoster(folder:string,id:string,second:number) {
+  const clip=await getReverseClip(folder,id);
+  if(!clip || !Number.isFinite(second) || second<0 || second>=clip.duration)
+    throw Error("请检查参考片和取帧时间。");
+  const source=resolve(folder,id+"."+clip.format);
+  if(createHash("sha256").update(await readFile(source)).digest("hex")!==id)
+    throw Error("原片已更换，请重新导入。");
+  try {
+    // Decode a short lead-in and hold the final frame for timestamps just beyond its PTS.
+    const start=Math.max(0,second-1);
+    const {stdout}=await exec(mediaTool("ffmpeg"),["-nostdin","-v","error","-protocol_whitelist","file,pipe",
+      "-threads","2","-ss",String(start),"-f",clip.format==="mp4"?"mov":"matroska","-i",source,
+      "-map","0:V:0","-map_metadata","-1","-an","-sn","-dn","-frames:v","1","-filter_threads","1",
+      "-vf","tpad=stop_mode=clone:stop_duration=1,trim=start="+(second-start).toFixed(6)+
+        ",scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      "-threads","1","-c:v","mjpeg","-q:v","3","-f","image2pipe","pipe:1"],
+      {encoding:"buffer",timeout:12000,maxBuffer:3*1024*1024,windowsHide:true});
+    if(stdout.length) return stdout;
+  } catch { throw Error("无法从参考片取帧，请检查 FFmpeg 和原片后重试。"); }
+  throw Error("参考片中没有可读取的画面。");
+}
+
 export async function prepareReversePreview(folder:string,id:string,format:PreviewFormat) {
   const output=resolve(folder,previewName(id,format));
   const active=converting.get(output);

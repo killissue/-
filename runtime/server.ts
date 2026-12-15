@@ -3,7 +3,7 @@ import { installRequest, installReverseSkill } from "./reverse-skill-install";
 import { motionRequest } from "../server/src/motion-kit";
 import { type ReviewCaseRecord, reviewCaseRecordSchema } from "../shared/review-case";
 import { reverseSourceSchema, sourceMarkSchema, roiFormat } from "../shared/reverse-engineering";
-import { prepareReversePreview, previewName, getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
+import { reverseSkillPoster, prepareReversePreview, previewName, getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
 import { clientReadiness, clientUnavailable } from "./client-readiness";
 import { previewRevision } from "./live-preview";
 import { JointDebugLoop } from "./joint-debug-loop";
@@ -38,15 +38,26 @@ import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-
 import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEntry } from "./text-assist-skills";
 
+import {reverseAnalysis,sheetName} from "../server/src/reverse-analysis";
+import {resourceMaintenance} from "./resource-maintenance";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
-const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"));
+const libraryDir = resolve(root, process.env["DIRECTOR_LIBRARY_DIR"] || "library");
+const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"), true, { libraryDir });
+const maintenance=resourceMaintenance(dirname(app.databasePath),libraryDir,async(name,args)=>(await app.call(name,args)).data);
+const isolatedWithoutLibrary=Boolean(process.env["DIRECTOR_DATA_DIR"] && !process.env["DIRECTOR_LIBRARY_DIR"] &&
+  resolve(root,process.env["DIRECTOR_DATA_DIR"])!==resolve(root,"data"));
+async function managedAction(name:string,args:unknown){
+  const result=await app.call(name,args);
+  if(!isolatedWithoutLibrary)maintenance.after(name,args,result.data);
+  return result;
+}
 const editContext = {
   data: dirname(app.databasePath),
   deliverables: resolve(root, process.env["DIRECTOR_DELIVERABLES_DIR"] || "deliverables"),
   viz3d: resolve(root, "library/试跑证据"),
-  call: async (name: string, args: unknown) => (await app.call(name, args)).data,
+  call: async (name: string, args: unknown) => (await managedAction(name, args)).data,
 };
 const jointLoop = new JointDebugLoop({
   root, data:editContext.data,
@@ -101,6 +112,7 @@ const keepAlive = setInterval(() => {
   }
 }, 20_000);
 keepAlive.unref();
+maintenance.start();
 
 async function readReversePacket(project_id:number,folder:string) {
   const projectInfo=await editContext.call("getProject",{id:project_id,include_history_body:false}) as {project:{name:string},versions:{script?:string;version_no:number}[]};
@@ -157,6 +169,7 @@ const server = Bun.serve({
     const url = new URL(request.url);
     try {
       if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
+      if(request.method==="GET" && url.pathname==="/api/resource-maintenance")return json({ok:true,data:maintenance.status()});
       const reversePath = url.pathname === "/api/reverse-video" || url.pathname === "/api/reverse-video/file" || url.pathname === "/api/reverse-video/export";
       const reverseFolder = () => {
         const projectId=Number(url.searchParams.get("project"));
@@ -167,6 +180,12 @@ const server = Bun.serve({
       };
       if (reversePath && (request.method==="GET" || request.method==="HEAD")) {
         const folder=reverseFolder();
+        if(url.pathname==="/api/reverse-video" && url.searchParams.has("analysis")){
+          const id=url.searchParams.get("analysis")!;
+          const report=await reverseAnalysis(folder,id);
+          if(url.searchParams.get("sheet")==="1")return serveFile(folder,sheetName(id),request);
+          return json({ok:true,data:report});
+        }
         if(url.pathname.endsWith("/file")) {
           const file=await reverseVideoFile(folder,url.searchParams.get("id") ?? "");
           const preview=url.searchParams.get("preview");
@@ -176,7 +195,19 @@ const server = Bun.serve({
         if (url.pathname.endsWith("/export")) {
           return json({ok:true,data:await readReversePacket(Number(url.searchParams.get("project")),folder)});
         }
-        return json({ok:true,data:await listReverseVideos(folder)});
+        const clips=await listReverseVideos(folder);
+        if(url.searchParams.get("summary")==="1"){
+          const data=[];
+          for(const clip of clips){
+            try{
+              const report=await reverseAnalysis(folder,clip.id);
+              data.push({...clip,analysis:{frames:report.frames,shots:report.shots.length,palette:report.palette,
+                cuts:report.shots.slice(1,9).map(s=>s.start),changes:report.changes.slice(0,6)}});
+            }catch{data.push({...clip,analysis:{error:"自动分析未完成，可重新请求原片分析"}})}
+          }
+          return json({ok:true,data});
+        }
+        return json({ok:true,data:clips});
       }
       if (request.method === "POST") {
         const origin = request.headers.get("origin");
@@ -188,7 +219,10 @@ const server = Bun.serve({
           if (!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地参考视频"},415);
           const file=(await request.formData()).get("file");
           if (!(file instanceof File)) return json({ok:false,error:"请选择本地参考视频"},400);
-          return json({ok:true,data:await importReverseVideo(folder,file)});
+          const clip=await importReverseVideo(folder,file);
+          void reverseAnalysis(folder,clip.id).then(()=>broadcastUpdate({keys:["reverse-package"]}))
+            .catch(e=>console.warn("参考片预处理失败",clip.id,e.message));
+          return json({ok:true,data:clip});
         }
         if (url.pathname === "/api/reverse-video/style") {
           if(!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"风格请求须为 JSON"},415);
@@ -196,12 +230,20 @@ const server = Bun.serve({
           broadcastUpdate({keys:["reverse-package"]});
           return json({ok:true,data:result});
         }
+        if (url.pathname === "/api/reverse-video/skill-poster") {
+          if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机导演台预览"},403);
+          const {id,second}=z.strictObject({id:z.string().regex(/^[a-f0-9]{64}$/),second:z.number().nonnegative()}).parse(await request.json());
+          const image=await reverseSkillPoster(reverseFolder(),id,second);
+          return json({ok:true,data:image.toString("base64")});
+        }
         if (url.pathname === "/api/reverse-video/install-skill") {
           if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机导演台安装"},403);
           if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"安装请求须为 JSON"},415);
           const input=installRequest.parse(await request.json());
-          const packet=await readReversePacket(Number(url.searchParams.get("project")),reverseFolder());
-          return json({ok:true,data:await installReverseSkill(packet,input)});
+          const projectId = Number(url.searchParams.get("project"));
+          const folder=reverseFolder();
+          const packet = await readReversePacket(projectId, folder);
+          return json({ok:true,data:await installReverseSkill(packet, input, projectId, editContext.call, folder)});
         }
         if (url.pathname === "/api/reverse-video/segment") {
           const folder=reverseFolder();
@@ -272,7 +314,7 @@ const server = Bun.serve({
           server.timeout(request, 300);
           const input: unknown = await request.json();
           const context = { endpoint: `http://127.0.0.1:${port}`,
-            call: async (name: string, args: unknown) => (await app.call(name, args)).data };
+            call: editContext.call };
           const handler = url.pathname === "/api/prepare-video-revision" ? prepareVideoRevision : publishVerifiedVideo;
           return json({ ok: true, data: await handler(input, context) });
         }
@@ -364,7 +406,7 @@ const server = Bun.serve({
         }
         if (url.pathname === "/actions" || url.pathname === "/api/actions") {
           const body = z.object({ action: z.string().min(1), args: z.unknown().optional() }).parse(await request.json());
-          return json({ ok: true, ...await app.call(body.action, body.args ?? {}) });
+          return json({ ok: true, ...await managedAction(body.action, body.args ?? {}) });
         }
         if (url.pathname === "/api/backup") return json({ ok: true, ...app.backup() });
         return json({ ok: false, error: "接口不存在" }, 404);
@@ -429,8 +471,8 @@ const server = Bun.serve({
         return serveFile(musicDirectory(dirname(app.databasePath)),`${key}.m4a`,request);
       }
       const mounts: [string, string][] = [
-        ["/design-systems/", "library/design-systems"],
-        ["/guides/", "library/guides"],
+        ["/design-systems/", resolve(libraryDir, "design-systems")],
+        ["/guides/", resolve(libraryDir, "guides")],
         ["/viz3d-run/", "library/试跑证据"],
         ["/architecture/", "handover/architecture"],
         ["/handover/", "handover"],
@@ -465,6 +507,7 @@ async function shutdown() {
   clearInterval(keepAlive);
   for (const client of eventClients) { try { client.close(); } catch { /* disconnected */ } }
   await jointLoop.close();
+  await maintenance.idle();
   app.raw.close();
   await studioRenderer.close();
   if (existsSync(statePath)) {

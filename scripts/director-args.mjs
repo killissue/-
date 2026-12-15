@@ -1,5 +1,5 @@
 import { styleStages } from "../shared/stage-summary.mjs";
-const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -34,6 +34,7 @@ export function parseDirectorArgs(argv) {
   }
   if (command === "resources") {
     if (!args.length) return { command, query: "" };
+    if(args.length===1 && args[0]==="--audit") return {command,audit:true};
     const [option, value, ...extra] = args;
     if (extra.length || !value?.trim() || value.startsWith("--") || value.length > 150) fail("resources 需要一个资源 ID 或搜索词");
     if (option === "--id" && /^[a-z0-9][a-z0-9_.-]*$/.test(value)) return { command, id: value };
@@ -49,7 +50,7 @@ export function parseDirectorArgs(argv) {
       values.set(flag, value);
     }
     const scope = values.get("--scope") ?? "all";
-    if (!["all", "lessons", "resources", "capabilities", "skills"].includes(scope)) fail("--scope 需要 all、lessons、resources、capabilities 或 skills");
+    if (!["all", "lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].includes(scope)) fail("--scope 需要 all、lessons、resources、capabilities、skills、guides、projects 或 units");
     if (values.has("--id")) {
       if (scope !== "capabilities" || values.size !== 2) fail("search --id 只用于按能力编号读详情");
       return { command, scope, id: integerOption(values.get("--id"), "--id", 1) };
@@ -94,6 +95,25 @@ export function parseDirectorArgs(argv) {
       fail("请用 inbox --projects 查看工作台信箱");
     }
     return { command, projects: true };
+  }
+  if (command === "storyboard" || (command === "context" && args.includes("--project"))) {
+    const values=new Map();
+    const flags=command==="storyboard" ? ["--project","--file"] : ["--project","--scene","--stage","--query","--since"];
+    for(let i=0;i<args.length;i+=2) {
+      const key=args[i], value=args[i+1]?.trim();
+      if(!flags.includes(key) || values.has(key) || !value || value.startsWith("--")) fail("无效或重复的项目参数 "+key);
+      values.set(key,value);
+    }
+    const projectId=integerOption(values.get("--project"),"--project",1);
+    if(command==="storyboard") {
+      if(!values.has("--file")) fail("请指定分镜文件 --file");
+      return {command,projectId,file:values.get("--file")};
+    }
+    const stage=values.get("--stage"), since=values.get("--since"), query=values.get("--query");
+    if(stage && ![...styleStages,"reverse","revision","delivery","review"].includes(stage)) fail("未知创作阶段");
+    if(since && !/^[a-f0-9]{20}$/.test(since)) fail("请传入上次返回的 revision");
+    if(query?.length>500) fail("检索词最多 500 字符");
+    return {command,projectId,stage,sceneId:values.get("--scene"),query,since};
   }
   if (command === "context" || command === "inbox") {
     let runId;

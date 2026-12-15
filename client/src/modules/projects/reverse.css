@@ -12,19 +12,76 @@
 .reverse-work .review-asset-select select { min-inline-size:0; max-inline-size:100%; }
 .reverse-work .review-inspector summary { cursor:pointer; }
 .reverse-work .review-inspector h3 { font-weight:650; }
-.reverse-work .focus-row button:first-child :is(span,strong) { display:block; }
-.focus-list { max-block-size:40dvh; overflow:auto; scrollbar-gutter:stable; }
-.focus-row { display:flex; gap:6px; align-items:center; padding:4px; border-bottom:1px solid var(--border); }
-.focus-row:is(:hover,[data-current=true]) { background:var(--accent-soft); }
-.focus-row button:first-child { flex:1; min-inline-size:0; text-align:start; font-size:13px; padding:6px 3px; }
-.focus-row button span { color:var(--accent); font-variant-numeric:tabular-nums; }
-.focus-row small { display:block; margin-block-start:3px; font-size:12px; }
+/* Keep the center of the wheel aligned with the full inspector, including its heading. */
+.review-workspace.reverse-work .review-body .review-inspector[data-wheel=true] {
+  --rail-edge:40px;
+  position:relative; display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr);
+  align-self:stretch; padding:0; gap:0; overflow:hidden; scrollbar-gutter:auto;
+  min-block-size:290px; max-block-size:none;
+}
+.reverse-work .review-inspector .focus-heading {
+  position:absolute; inset:0 0 auto; z-index:2; block-size:var(--rail-edge);
+  display:flex; align-items:center; justify-content:space-between;
+  padding-inline:15px; background:var(--review-panel); border-bottom:1px solid var(--review-line);
+}
+.focus-heading span { color:var(--review-accent); font-size:12px; font-variant-numeric:tabular-nums; }
+.reverse-work .review-inspector[data-wheel=true] > :is(.focus-moments,p) {
+  position:absolute; inset:auto 10px 4px; z-index:2; background:var(--review-panel);
+  text-align:center; margin:0; padding-block:5px; font-size:12px;
+}
+.reverse-work .review-inspector[data-wheel=true] > p { pointer-events:none; }
+.reverse-work .focus-list {
+  position:absolute; inset:var(--rail-edge) 0; overflow:auto; overflow-anchor:none;
+  overscroll-behavior:contain; scrollbar-width:thin; padding-inline:10px; container-type:size;
+  mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);
+}
+.reverse-work .focus-list::before,.reverse-work .focus-list::after { content:""; display:block; height:50%; }
+.reverse-work .focus-row {
+  position:relative; margin-block:5px; border:1px solid transparent; border-radius:12px;
+  transform:perspective(550px) rotateX(var(--tilt)) scale(calc(1 - var(--depth) * .12));
+  opacity:calc(1 - var(--depth) * .52);
+}
+.reverse-work .focus-row[data-current=true] {
+  z-index:1; background:color-mix(in srgb,var(--review-accent) 10%,var(--review-panel));
+  border-color:color-mix(in srgb,var(--review-accent) 64%,transparent);
+  box-shadow:inset 3px 0 var(--review-accent),0 5px 16px #0002;
+}
+.reverse-work .focus-row:is(:hover,:focus-within) { opacity:1; }
+.reverse-work .focus-row[data-current=false]:is(:hover,:focus-within) { background:var(--accent-soft); }
+.reverse-work .review-inspector .focus-row button:first-child {
+  display:block; width:100%; padding:9px 11px 11px; text-align:start; font-size:13px;
+  line-height:1.45; background:transparent; box-shadow:none; border:0; color:inherit; white-space:normal;
+}
+.reverse-work .review-inspector .focus-row[data-current=true] button:first-child {
+  max-block-size:74cqh; overflow:auto; scrollbar-width:thin;
+}
+.reverse-work .focus-row button:first-child span {
+  display:block; padding-inline-end:40px; color:var(--review-accent); font-size:12px; font-variant-numeric:tabular-nums;
+}
+.reverse-work .focus-row strong { display:block; font-weight:600; margin-block-start:7px; }
+.reverse-work .focus-row small { display:block; margin-block-start:4px; font-size:12px; }
+.reverse-work .review-inspector .focus-row button:last-child {
+  position:absolute; inset:3px 5px auto auto; padding:2px 6px; min-block-size:28px;
+  font-size:12px; background:transparent; border-color:transparent; box-shadow:none;
+}
+.reverse-work .focus-row[data-current=false] :is(strong,small) {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .reverse-work .focus-row { transition:opacity .16s,transform .18s ease-out,background-color .14s; }
+}
+@container review (inline-size >= 640px) and (inline-size < 1080px) {
+  .reverse-work .review-body[data-library=hidden][data-inspector=visible] {
+    grid-template-columns:minmax(0,1fr) clamp(214px,30cqi,270px);
+  }
+  .reverse-work .review-inspector { grid-column:auto; border-inline-start:1px solid var(--review-line); }
+}
+@container review (inline-size < 640px) {
+  .review-workspace.reverse-work .review-body .review-inspector[data-wheel=true] { block-size:clamp(320px,52dvh,470px); }
+}
 
 .reverse-work .review-tool-shelf > button { min-block-size:34px; padding:5px 10px; }
 .reverse-work .review-inspector h3 { font-size:14px; }
-.reverse-work .focus-row button:first-child { background:transparent; box-shadow:none; border:0; }
-.reverse-work .review-inspector .focus-row button:first-child { display:grid; gap:3px; justify-items:start; }
-.reverse-work .focus-row strong { font-weight:600; }
 .reverse-form label { display:grid; gap:5px; font-size:13px; }
 .reverse-form input, .reverse-form textarea { width:100%; }
 .reverse-work .review-topline { grid-template-columns:minmax(0,1fr); }

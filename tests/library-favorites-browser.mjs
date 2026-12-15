@@ -86,8 +86,9 @@ try {
   await page.getByRole("region", { name: "媒体与草图收藏", exact: true }).waitFor();
   assert.equal(await star(preferredResource.title).count(), 0);
 
-  await page.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "Skill", exact: true }).click();
-  const skills = page.getByRole("region", { name: "Skill 记录" });
+  await page.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "能力登记", exact: true }).click();
+  await page.getByRole("combobox", {name:"能力分类"}).selectOption("skill");
+  const skills = page.getByRole("region", { name: "能力登记记录" });
   const designSkills = skills.getByRole("region", { name: "设计系统 Skill", exact: true });
   const vfx = designSkills.getByRole("listitem").filter({ hasText: "视频特效构建" });
   const skillSearch = skills.getByRole("textbox", { name: "按关键词搜索能力" });
@@ -109,7 +110,7 @@ try {
 
   await page.goto(base + `/?module=projects&project=${project_id}`);
   const editor = page.getByRole("region", { name: "文案编辑", exact: true });
-  await editor.getByText("改稿", { exact: true }).click();
+  await editor.locator("fieldset").getByText("改稿", { exact: true }).click();
   const area = editor.getByRole("textbox", { name: "文案正文", exact: true });
   await area.fill(original + "镜头推进。");
   await area.press("End");
@@ -134,7 +135,10 @@ try {
   const lookup = await cli("resources");
   assert.equal(lookup.results[0].id, preferredResource.id);
   assert.equal(lookup.results[0].favorite, true);
-  assert.deepEqual((await cli("resources", "--query", commonResource.id)).results.map(item => item.id), [commonResource.id]);
+  // 其他资料的说明也可能提到这个标识。
+  const matches = (await cli("resources", "--query", commonResource.id)).results;
+  assert.equal(matches[0].id, commonResource.id);
+  assert.equal(matches.some(item => item.id === preferredResource.id), false);
 
   const manager = await context.newPage();
   await manager.goto(base + `/?module=overview&run=${run_id}`);
@@ -149,8 +153,9 @@ try {
   await manager.getByRole("button", { name: "已收藏资料", exact: true }).click();
   await manager.getByRole("button", { name: "收藏 " + preferredResource.title, exact: true, pressed: true }).click();
   await resourcePicker.first().and(page.locator(`input[value="${commonResource.id}"]`)).waitFor();
-  await manager.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "Skill", exact: true }).click();
-  await manager.getByRole("region", { name: "Skill 记录" }).getByRole("button", { name: "收藏 验证技能 C", exact: true, pressed: true }).click();
+  await manager.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "能力登记", exact: true }).click();
+  await manager.getByRole("combobox", {name:"能力分类"}).selectOption("skill");
+  await manager.getByRole("region", { name: "能力登记记录" }).getByRole("button", { name: "收藏 验证技能 C", exact: true, pressed: true }).click();
   for (let i = 0; i < 24 && (await capOptions())[0] !== "favorite-fixture-a"; i++) await delay(150);
   assert.deepEqual(await capOptions(), ["favorite-fixture-a", "favorite-fixture-b", "favorite-fixture-c"]);
   assert.deepEqual(await call("getLibraryFavorites"), {

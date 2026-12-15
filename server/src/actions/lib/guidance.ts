@@ -2,7 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "../../../../runtime/actions";
 import { findGuide } from "../../guides";
-import { availableDesignResources } from "../design-library";
+import { availableDesignResources, installedStyleGuides } from "../design-library";
 
 export const guidanceSchema=z.object({
   path:z.string(), source:z.literal("current_library"), excerpt:z.string(), truncated:z.boolean(),
@@ -10,9 +10,12 @@ export const guidanceSchema=z.object({
 });
 export async function focusGuidance(library:string, guides:unknown, assets:{id:string}[]) {
   const paths=new Set<string>();
-  const catalog=assets.length ? availableDesignResources(library) : null;
+  const catalog = assets.some(a => a.id.startsWith("code-animation-")) ? availableDesignResources(library) : null;
+  const styles = assets.length ? installedStyleGuides(library) : null;
   for (const {id} of assets) {
-    if (/^code-animation-[a-z0-9_-]+$/.test(id) && catalog?.has(id))
+    if (/^[a-z0-9][a-z0-9-]*$/.test(id) && styles?.has(id))
+      paths.add("guides/design-assets/"+id+"/methods.md");
+    else if (/^code-animation-[a-z0-9_-]+$/.test(id) && catalog?.has(id))
       paths.add("guides/design-assets/"+id+"/prompt.md");
   }
   for (const entry of Array.isArray(guides)?guides:[]) {

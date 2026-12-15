@@ -1,4 +1,4 @@
-import { prepareStoryboard, insertStoryboard } from "./storyboard";
+import { boardText, parseStoryboard, syncStoryboard, prepareStoryboard, insertStoryboard } from "./storyboard";
 import { toolSlugs } from "../../../shared/capability-tools.mjs";
 import { registeredSkillKind } from "../../../shared/skill-kind";
 import { frozenTells } from "./lib/continuity";
@@ -9,8 +9,9 @@ import { attemptState } from "../../../shared/run-mode";
 import { masterReview, masterPolicy, hasMasterReview } from "../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
 import { loadRecord } from "./run-mode";
+import { runStage } from "../../../scripts/local-assist.mjs";
 import { stageSummary } from "../../../shared/stage-summary.mjs";
-import { styleSummarySchema, stageStyleDraftSchema } from "../../../shared/stage-style";
+import { styleSummarySchema, stageStyleDraftSchema, stageStyleSnapshotSchema, styleStageSchema, stageStyleRuleSchema } from "../../../shared/stage-style";
 import { buildStageStyleDraft } from "./lib/stage-style";
 import { batchCloseout } from "../../../shared/run-closeout";
 import { requireRunAcceptance } from "./lib/run-acceptance";
@@ -435,11 +436,13 @@ export const runActions = {
 
   getRunBrief: defineAction({
     description: "只返回接手执行单所需的当前目标、谁来推进、最新批次、决定摘要与批注要求版本。指定 scene_id 时按需读取该场的冻结规划。不会推进批注游标。",
-    request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional() }),
+    request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
+      inferred_stage:z.string().optional(),
+      stage_style:z.object({stage:styleStageSchema,rules:z.array(stageStyleRuleSchema)}).optional(),
       planning: z.object({
-        frozen_scenes:z.number(), current_scenes:z.number(), skip_reason:z.string().optional(),
+        frozen_scenes:z.number(), current_scenes:z.number(), changed:z.boolean().optional(), skip_reason:z.string().optional(),
         first_scene:z.string().optional(), scene_guides:z.number(), script_references:z.number(),
         next:z.string(),
       }),
@@ -496,17 +499,25 @@ export const runActions = {
         leaves.find(step => effectiveStepStatus(step, steps) === "pending" && motionHandoff(step, steps)?.state !== "blocked") : undefined;
       const resultCount = (result: "pass" | "manual" | "fail") => batch?.checks?.filter(check => check.result === result).length ?? 0;
       const frozen=Array.isArray(pack?.scenes)?pack.scenes:[];
-      const currentScenes=db.select({n:sql<number>`count(*)`}).from(schema.scenes).where(eq(schema.scenes.projectId,run.projectId)).get()?.n??0;
+      const s=schema.scenes;
+      const sceneRows=db.select({id:s.slug,dur:s.durFrames,title:s.title,why:s.intent,motion:s.motion,
+        sound:s.sound,camera:s.camera,style:s.style,material:s.material}).from(s)
+        .where(eq(s.projectId,run.projectId)).orderBy(asc(s.sortOrder),asc(s.id)).all();
+      const currentScenes=sceneRows.length;
+      // Only flag observed differences. A partial match is not proof of complete equivalence.
+      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (currentScenes!==frozen.length ||
+        sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>asRecord(frozen[i])?.[key]!==value)));
       const firstScene=asRecord(frozen[0])?.id;
       const references=asRecord(pack?.script_layout)?.references;
       const skip=typeof pack?.scene_skip_reason==="string" ? pack.scene_skip_reason : undefined;
       const planning={
-        frozen_scenes:frozen.length,current_scenes:currentScenes,
+        frozen_scenes:frozen.length,current_scenes:currentScenes,...(changed && {changed:true}),
         ...(skip && {skip_reason:skip}),
         ...(typeof firstScene==="string" && {first_scene:firstScene}),
         scene_guides:frozen.reduce((n,s)=>n+(Array.isArray(s?.guides)?s.guides.length:0),0),
         script_references:Array.isArray(references)?references.length:0,
         next:pack?.voice_version_id?"配音单按指定文案处理":pack?.purpose==="sketch"?"按冻结草图预演":
+          changed && frozen.length?"项目分镜已变化。旧单仍用冻结场景，按新规划制作需重新建单。":
           frozen.length?"用 context --run "+run.id+" --scene <场景ID> 读该镜意图与指南，--full 查看文案挂载。":
           currentScenes?"原执行单没有冻结场景，当前规划已补录。用 listScenes 查看，后续制作请重新建单。":
           skip?"按已登记的跳过理由执行。若已有分镜，请在交付时附 shots.md。":
@@ -519,7 +530,13 @@ export const runActions = {
       if (args.contact_goal && !contactGoal) throw new Error("该目标未绑定动作触地帧");
       const contact_handoff = contactGoal && motionHandoff(contactGoal, steps);
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
-      return { run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
+      const inferred_stage=args.auto_guidance ? runStage({
+        workflow,progress:{current:active,next},annotations:unresolved,latest_batch:batch,
+      }) : undefined;
+      const phase=styleStageSchema.safeParse(inferred_stage).data;
+      const rules=phase && stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[phase];
+      return { ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
+        run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         ...stageSummary(pack), ...masterReview(pack, batch, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
@@ -635,7 +652,7 @@ export const runActions = {
 
   updateRunStep: defineAction({
     description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。",
-    request: z.object({ run_id: z.number().int().positive(), key: z.string(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional(), executed_tool: z.string().trim().min(1).max(120).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
+    request: z.object({ run_id: z.number().int().positive(), key: z.string(), storyboard:boardText.optional(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional(), executed_tool: z.string().trim().min(1).max(120).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
     response: okResponse.extend({ claimed_at: z.iso.datetime().nullable() }),
     async handler(ctx, args) {
       return audited(ctx, { module: "run", action: "推进执行小目标", targetType: "run", targetId: args.run_id }, async () => {
@@ -709,7 +726,18 @@ export const runActions = {
         target.updated_at = now;
         runStepsSchema.parse(steps);
         const db = ctx.db<typeof schema>();
-        await db.update(schema.runs).set({ stepsJson: JSON.stringify(steps), updatedAt: new Date() }).where(eq(schema.runs.id, args.run_id));
+        const persist={stepsJson:JSON.stringify(steps),updatedAt:new Date()};
+        if(args.storyboard!==undefined) {
+          const pack=JSON.parse(row.taskPackJson);
+          if(args.status!=="completed" || pack.purpose==="sketch" || pack.voice_version_id || !Array.isArray(pack.scenes) || pack.scenes.length)
+            throw Error("仅无冻结场景的画面单可在完成小目标时同步分镜");
+          const board=parseStoryboard(args.storyboard,pack.fps);
+          db.transaction(tx=>{
+            syncStoryboard(tx,row.projectId,pack.project.version,board);
+            tx.update(schema.runs).set(persist).where(eq(schema.runs.id,args.run_id)).run();
+          });
+          ctx.invalidateQueries(["scenes","projects"]);
+        } else await db.update(schema.runs).set(persist).where(eq(schema.runs.id,args.run_id));
         const nextUses = new Set(target.usage?.map(item => item.slug));
         const usageChanged = beforeUses.size !== nextUses.size || [...nextUses].some(slug => !beforeUses.has(slug));
         ctx.invalidateQueries([...runProgressQueries, ...(waiting ? ["human-tasks"] : []), ...(usageChanged ? ["capability-usage"] : [])]);

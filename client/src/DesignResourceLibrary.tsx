@@ -30,6 +30,7 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
   });
   const deletedFileCount = remove.data?.removed_files.filter(ref => !ref.endsWith("/")).length ?? 0;
   const brief = designResourceBrief(entry);
+  const skillMap = entry.reverse_skill && entry.files?.find(file => file.ref === "/guides/design-assets/" + entry.id + "/skill-map.html");
   const layer = getResourceLayer(entry.kind);
   const soundFiles = entry.kind === "sound" ? (entry.files ?? []).filter(file => isLocalSoundFile(file.ref)) : [];
   const localPreview = entry.preview?.startsWith("/guides/design-assets/") ? entry.preview : undefined;
@@ -50,7 +51,7 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
         <span className="motion-resource-summary">
           {entry.poster && <img className="resource-thumb" loading="lazy" alt="" src={entry.poster} />}
           <span className="resource-purpose-heading">
-            <ResourcePurpose kind={designPurpose(entry)} />
+            <ResourcePurpose kind={entry.reverse_skill ? "skill" : designPurpose(entry)} />
             <span className="motion-resource-title">{entry.title}</span>
           </span>
           <span className="motion-resource-meta motion-resource-attributes">
@@ -83,11 +84,15 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
           {entry.replace ? <div><dt>替换</dt><dd>{entry.replace}</dd></div> : null}
           {entry.note ? <div><dt>使用范围</dt><dd>{entry.note}</dd></div> : null}
         </dl> : null}
+        {skillMap && <details className="resource-skill-map" open={initiallyOpen}>
+          <summary>Skill 思维导图</summary>
+          <iframe title="Skill 思维导图" sandbox="" loading="lazy" src={skillMap.ref} />
+        </details>}
         <div className="motion-resource-links motion-resource-card-actions" role="group" aria-label="资料操作">
-          {entry.archive ? <a href={entry.archive} download className="app-button">下载本地源码</a> : null}
+          {entry.archive ? <a href={entry.archive} download className="app-button">{entry.reverse_skill ? "下载 Skill ZIP" : "下载本地源码"}</a> : null}
           {entry.files?.filter(file=>!soundFiles.includes(file)).map(file => <a key={file.ref} href={file.ref} download className="app-button">{file.label}</a>)}
           {entry.preview && !localPreview ? <a href={entry.preview} target="_blank" rel="noreferrer" className="app-button">观看预览 ↗</a> : null}
-          {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">阅读制作资料</a> : null}
+          {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">{entry.reverse_skill ? "阅读手法表" : "阅读制作资料"}</a> : null}
           {entry.original ? <a href={entry.original} target="_blank" rel="noreferrer" className="app-button">查看原作</a> : null}
           <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
           {!batch && <div className="motion-resource-management" role="group" aria-label="管理资料">
@@ -114,6 +119,8 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
   </li>;
 }
 
+type LibraryCategory = "cache" | "long" | "reverse";
+
 export default function DesignResourceLibrary() {
   const heading = useId();
   const queryId = useId();
@@ -131,12 +138,17 @@ export default function DesignResourceLibrary() {
   const [sortBy, setSortBy] = useState<"default" | "usage">("default");
   const catalog = useDesignResourceCatalog(!mine);
   const allEntries = catalog.data?.resources ?? [];
-  const [storage, setStorage] = useState<"cache" | "long" | undefined>(() =>
-    new URLSearchParams(window.location.search).get("storage") === "cache" ? "cache" : undefined);
+  const [category, setCategory] = useState<LibraryCategory | undefined>(() => {
+    const value = new URLSearchParams(window.location.search).get("storage");
+    return value === "cache" || value === "reverse" || value === "long" ? value : undefined;
+  });
   const target = allEntries.find(item => item.id === requested);
-  const cache = storage ? storage === "cache" : Boolean(target && isProjectCache(target));
+  const active = category ?? (target?.reverse_skill ? "reverse" : target && isProjectCache(target) ? "cache" : "long");
+  const cache = active === "cache";
   const cachedCount = allEntries.filter(isProjectCache).length;
-  const entries = allEntries.filter(item => isProjectCache(item) === cache);
+  // A shortcut to existing resources, independent of cache/promote status.
+  const reverseSkills = allEntries.filter(item => item.reverse_skill);
+  const entries = active === "reverse" ? reverseSkills : allEntries.filter(item => isProjectCache(item) === cache);
   const [batch, setBatch] = useState(false);
   const [picked, setPicked] = useState<MotionResource[]>([]);
   const [confirm, setConfirm] = useState(false);
@@ -159,8 +171,8 @@ export default function DesignResourceLibrary() {
   function resetSelection() {
     setPicked([]); setConfirm(false); setFeedback(""); manage.reset();
   }
-  function switchStorage(next: "cache" | "long") {
-    resetSelection(); setBatch(false); setStorage(next); setPage(0); setAdding(false);
+  function switchCategory(next: LibraryCategory) {
+    resetSelection(); setBatch(false); setCategory(next); setPage(0); setAdding(false);
     setQuery(""); setKind(""); setOnlyFavorites(false);
   }
   const favorites = useLibraryFavorites(!mine);
@@ -183,44 +195,37 @@ export default function DesignResourceLibrary() {
   const pageIds = new Set(visible.map(item => item.id));
 
   return <section className="motion-resource-library" aria-labelledby={heading}>
-    <header className="motion-resource-heading">
-      <div>
-        <h2 id={heading}>设计资料库</h2>
-        <p>查找可引用的素材或配方，包括基础人物、音效和动效源码。</p>
-      </div>
-    </header>
-    <div className="motion-resource-toolbar">
+    <h2 className="sr-only" id={heading}>设计资料库</h2>
+    <div className="motion-resource-toolbar resource-directory-actions">
       <div className="motion-resource-links" role="group" aria-label="资料库视图">
         <button type="button" className="app-button" aria-pressed={!mine} onClick={() => setMine(false)}>资源目录</button>
         <button type="button" className="app-button" aria-pressed={mine} onClick={() => { resetSelection(); setBatch(false); setMine(true); }}>媒体与草图收藏</button>
       </div>
-      {!mine ? <button type="button" className="app-button is-primary" aria-expanded={adding}
+      {!mine && active !== "reverse" ? <button type="button" className="app-button is-primary" aria-expanded={adding}
         disabled={batch} onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
+      {!mine && <button type="button" className="app-button" disabled={manage.isPending} aria-pressed={batch}
+        onClick={() => { resetSelection(); setAdding(false); setBatch(!batch); }}>{batch ? "退出批量管理" : "批量管理"}</button>}
     </div>
     {mine ? <CollectionLibrary /> : <>
-    <div className="motion-resource-toolbar">
+    <div className="motion-resource-toolbar resource-directory-categories">
       <div className="desk-switch" role="group" aria-label="资料分类">
-        <button type="button" aria-pressed={!cache} onClick={() => switchStorage("long")}>长期资料（{allEntries.length - cachedCount}）</button>
-        <button type="button" aria-pressed={cache} onClick={() => switchStorage("cache")}>工程文件资料（{cachedCount}）</button>
+        <button type="button" aria-pressed={active === "long"} onClick={() => switchCategory("long")}>长期资料（{allEntries.length - cachedCount}）</button>
+        <button type="button" aria-pressed={cache} onClick={() => switchCategory("cache")}>工程文件资料（{cachedCount}）</button>
+        <button type="button" aria-pressed={active === "reverse"} onClick={() => switchCategory("reverse")}>逆向 Skill（{reverseSkills.length}）</button>
       </div>
-      <button type="button" className="app-button" disabled={manage.isPending} aria-pressed={batch}
-        onClick={() => { resetSelection(); setAdding(false); setBatch(!batch); }}>{batch ? "退出批量管理" : "批量管理"}</button>
-    </div>
-    {cache && <p className="motion-resource-meta">工程中保存的可复用资源归为缓存。缓存和长期资料都可引用，转正不移动文件。</p>}
-    {adding ? <DesignResourceEditor entry={null} initialCache={cache} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
-    <div className="motion-resource-guide">
-      <ul className="motion-resource-layer-legend" aria-label="适用范围，由通用到具体">
+      <ul className="motion-resource-layer-legend" title="色边表示资源用途，与评级和验证状态无关" aria-label="适用范围，由通用到具体">
         {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
           <li key={level} data-resource-layer={level}><span className="motion-resource-layer-tag">{resourceLayers[level]}</span></li>
         ))}
       </ul>
-      <p className="motion-resource-meta">色边只区分资源用途，不代表评级或验证状态。</p>
     </div>
+    {cache && <p className="motion-resource-meta">工程中保存的可复用资源归为缓存。缓存和长期资料都可引用，转正不移动文件。</p>}
+    {adding ? <DesignResourceEditor entry={null} initialCache={cache} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
     <search className="motion-resource-filter" aria-label="搜索设计资料">
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
         <input id={queryId} type="search" value={query} maxLength={150} autoComplete="off" spellCheck={false}
-          placeholder="基础人物、音效、缓动、字幕…" onChange={event => { resetSelection(); setQuery(event.target.value); setPage(0); }} />
+          placeholder={active === "reverse" ? "风格名称、画面手法、剧本节奏…" : "基础人物、音效、缓动、字幕…"} onChange={event => { resetSelection(); setQuery(event.target.value); setPage(0); }} />
       </div>
       <div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>
@@ -254,15 +259,15 @@ export default function DesignResourceLibrary() {
       {catalog.isPending || (onlyFavorites && favorites.isPending) ? <p role="status">正在读取列表…</p> : catalog.isError ? (
         <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
       ) : <p role="status" className="motion-resource-meta">
-        {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (shownPage + 1) + " / " + pages + " 页" : "") : onlyFavorites ? "没有符合条件的已收藏资料。点资料卡的星标即可收藏。" : "没有匹配的资源。"}
+        {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (shownPage + 1) + " / " + pages + " 页" : "") : active === "reverse" && !entries.length ? "暂无逆向 Skill。在逆向工程中点击「导出 Skill」，选择「安装到设计资料库」即可在这里查看。" : onlyFavorites ? "没有符合条件的已收藏资料。点资料卡的星标即可收藏。" : "没有匹配的资源。"}
       </p>}
       {!catalog.isError && pages > 1 ? <nav className="motion-resource-links" aria-label="资源分页">
         <button type="button" className="app-button" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>上一页</button>
         <button type="button" className="app-button" disabled={shownPage + 1 >= pages} onClick={() => setPage(shownPage + 1)}>下一页</button>
       </nav> : null}
     </div>
-    {batch && <fieldset className="resource-batch" disabled={manage.isPending}>
-      <legend>已选 {picked.length} 条，最多 100 条</legend>
+    {batch && <fieldset className="resource-batch" aria-label="批量管理资料" disabled={manage.isPending}>
+      <div className="resource-batch-count" role="status">已选 {picked.length} 条，最多 100 条</div>
       {confirm ? <div role="group" aria-label="确认批量删除">
         <p>确定移除这 {picked.length} 条资料吗？删除本地文件可能影响已有工程。共享文件和未登记文件会保留。</p>
         <ul>{picked.map(item => <li key={item.id}>{item.title}</li>)}</ul>

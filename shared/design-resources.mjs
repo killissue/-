@@ -7,6 +7,7 @@ export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
  *   source: string, author?: string, duration?: number, width?: number, height?: number,
  *   original?: string, preview?: string, guide?: string, archive?: string, poster?: string,
  *   keep?: string, replace?: string, note?: string, origin?: "local-design", sha256?: string,
+ *   reverse_skill?: { kind: "visual" | "script", signature: string },
  *   storage?: "project_cache" | "long_term", project_id?: number,
  *   files?: { label: string, ref: string }[]
  * }} MotionResource

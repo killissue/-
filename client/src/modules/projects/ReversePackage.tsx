@@ -1,7 +1,8 @@
+import { designResourceHref } from "../../../../shared/annotation-resources";
 import { styleLabels,type StyleKind } from "../../../../shared/reverse-style";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { buildReverseSkill, defaultSkillName, reverseSkillDigest, reverseSkillMap, methodTime, packageSummary, validSkillName,
+import { archiveReverseSkill, skillCover, buildReverseSkill, defaultSkillName, reverseSkillDigest, reverseSkillMap, methodTime, packageSummary, validSkillName,
   type Method, type ReferenceScene, type ReversePacket } from "../../../../shared/reverse-package";
 import "./reverse-package.css";
 
@@ -17,12 +18,9 @@ function usePacket(projectId:number,enabled:boolean) {
     queryFn:({signal})=>loadPacket(projectId,signal)});
 }
 
-async function downloadArchive(kit:{slug:string;files:Record<string,string>}) {
-  const {ZipWriter,BlobWriter,TextReader}=await import("@zip.js/zip.js");
-  const writer=new ZipWriter(new BlobWriter("application/zip"),{useWebWorkers:false});
-  for (const [path,text] of Object.entries(kit.files))
-    await writer.add(kit.slug+"/"+path,new TextReader(text));
-  const url=URL.createObjectURL(await writer.close());
+async function downloadArchive(kit:ReturnType<typeof buildReverseSkill>,jpeg?:string) {
+  const bytes=await archiveReverseSkill(kit,jpeg ? Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0)) : undefined);
+  const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"application/zip"}));
   const a=document.createElement("a");
   a.href=url;
   a.download=kit.slug+".zip";
@@ -46,24 +44,40 @@ export function SkillExport({projectId,disabled,beforeOpen,initialKind="visual"}
   const [name,setName]=useState(defaultSkillName(projectId,initialKind));
   const packet=usePacket(projectId,open);
   const profile=packet.data?.styles?.[kind];
+  const [omitCover,setOmitCover]=useState(false);
+  const cover=useMemo(()=>packet.data && skillCover(packet.data,kind),[packet.data,kind]);
+  const poster=useQuery({
+    queryKey:["reverse-skill-poster",projectId,cover?.id,cover?.second],
+    enabled:open && !!cover && !omitCover && !packet.isFetching,
+    staleTime:Infinity, retry:false,
+    queryFn:async({signal}):Promise<string>=>{
+      const res=await fetch("/api/reverse-video/skill-poster?project="+projectId,{
+        method:"POST",headers:{"Content-Type":"application/json"},signal,
+        body:JSON.stringify({id:cover!.id,second:cover!.second}),
+      });
+      const body=await res.json();
+      if(!res.ok || !body.ok) throw Error(body.error || "参考图读取失败。");
+      return body.data;
+    },
+  });
   const action=useMutation({mutationFn:async(operation:"download"|"install")=>{
     if(!packet.data || packet.isError || packet.isFetching) throw Error("请等资料读取完成。");
-    const kit=buildReverseSkill(packet.data,name,kind);
+    const kit=buildReverseSkill(packet.data,name,kind,omitCover);
     if(operation==="download") {
-      await downloadArchive(kit);
-      return {kind:operation};
+      await downloadArchive(kit,kit.cover ? poster.data : undefined);
+      return {kind:"download" as const};
     }
     const response=await fetch("/api/reverse-video/install-skill?project="+projectId,{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({slug:name,kind,digest:await reverseSkillDigest(kit)}),
+      body:JSON.stringify({slug:name,kind,omitCover,digest:await reverseSkillDigest(kit)}),
     });
     const body=await response.json();
     if(!response.ok || !body.ok) throw Error(body.error || "安装失败，请重试。");
-    return {kind:operation,path:body.data.path as string};
+    return {kind:"install" as const, id:body.data.id as string, reused:Boolean(body.data.reused)};
   }});
-  const blocked=packet.isFetching || packet.isError || !profile || !validSkillName(name) || action.isPending;
+  const blocked=!!cover && !omitCover && !poster.data || packet.isFetching || packet.isError || !profile || !validSkillName(name) || action.isPending;
   const choose=(next:StyleKind)=>{
-    action.reset();setKind(next);setName(defaultSkillName(projectId,next));
+    action.reset();setOmitCover(false);setKind(next);setName(defaultSkillName(projectId,next));
   };
   useEffect(()=>{if(open) dialog.current?.showModal()},[open]);
   return <>
@@ -72,7 +86,7 @@ export function SkillExport({projectId,disabled,beforeOpen,initialKind="visual"}
     }}>导出 Skill</button>
     {open && <dialog className="reverse-export-dialog" ref={dialog} aria-labelledby={titleId}
       onClose={()=>setOpen(false)} onCancel={e=>{if(action.isPending)e.preventDefault()}}>
-      <form onSubmit={e=>{e.preventDefault();if(!action.isPending)action.mutate("download")}}>
+      <form onSubmit={e=>{e.preventDefault();if(!blocked)action.mutate("download")}}>
         <h2 id={titleId}>导出 Skill</h2>
         <div className="rm-switch" role="group" aria-label="导出风格">
           {(["visual","script"] as const).map(key=><button type="button" key={key} disabled={action.isPending} aria-pressed={kind===key}
@@ -83,8 +97,17 @@ export function SkillExport({projectId,disabled,beforeOpen,initialKind="visual"}
           : !profile ? <StylePending kind={kind}/> : <>
           <p><strong>{profile.name}</strong> · {profile.rules.length} 条候选规律</p>
           <p>{profile.description}</p>
-          <p>只打包{styleLabels[kind]}、思维导图和证据时间，不含原片、剧情或原稿。</p>
-          <p>安装到本机 Codex 后可用 <code>${name}</code> 调用。已有同名技能会保留。</p>
+          {cover && !omitCover && <figure className="reverse-cover">
+            {poster.data ? <>
+              <img src={"data:image/jpeg;base64,"+poster.data} alt={profile.name+"参考画面"} />
+              <figcaption>展示参考图 · {cover.second.toFixed(2)} 秒</figcaption>
+            </> : poster.isError ? <p role="alert">{poster.error.message}{" "}
+              <button type="button" className="app-button" onClick={()=>void poster.refetch()}>重试</button>{" "}
+              <button type="button" className="app-button" onClick={()=>setOmitCover(true)}>不带图继续</button>
+            </p> : <p role="status">正在提取参考画面…</p>}
+          </figure>}
+          <p>包含{styleLabels[kind]}、思维导图、证据时间{cover && !omitCover ? "和上方参考图" : ""}，不附原视频和原稿。</p>
+          <p>安装后可在「设计资料库 → 逆向 Skill」查看和引用。</p>
           <details className="reverse-options">
           <summary>导出选项</summary>
           <label>Skill 名称<input aria-label="Skill 名称" required maxLength={63} readOnly={action.isPending} value={name}
@@ -92,13 +115,14 @@ export function SkillExport({projectId,disabled,beforeOpen,initialKind="visual"}
           {!validSkillName(name) && <p role="alert">请用小写字母、数字和单个连字符，首尾用字母或数字，避开系统保留名。</p>}
           </details>
           {action.data?.kind==="download" && <p role="status">已生成 {name}.zip。</p>}
-          {action.data?.kind==="install" && <p role="status">安装成功。下一轮可用 <code>${name}</code> 调用。<br/>{action.data.path}</p>}
+          {action.data?.kind==="install" && <p role="status">{action.data.reused ? "相同内容已在设计资料库。" : "已安装到设计资料库。"}{" "}
+            <a className="underline" href={designResourceHref(action.data.id)}>查看设计资料</a></p>}
           {action.isError && <p role="alert">{action.error.message}</p>}
         </>}
         <div className="reverse-export-actions">
           <button type="button" className="app-button" disabled={action.isPending} onClick={()=>dialog.current?.close()}>关闭</button>
           <button type="button" className="app-button" disabled={blocked || action.data?.kind==="install"}
-            onClick={()=>action.mutate("install")}>{action.isPending && action.variables==="install"?"安装中…":"安装 Skill"}</button>
+            onClick={()=>action.mutate("install")}>{action.isPending && action.variables==="install"?"安装中…":"安装到设计资料库"}</button>
           <button type="submit" className="app-button is-primary" disabled={blocked}>
             {action.isPending && action.variables==="download"?"打包中…":"下载 Skill ZIP"}</button>
         </div>

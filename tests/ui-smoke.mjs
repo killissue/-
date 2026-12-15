@@ -6,20 +6,30 @@ import { chromium } from "playwright";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { checkInteractionMotion } from "./ui-interaction-motion.mjs";
 import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
-import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
+import { BlobReader, BlobWriter, TextReader, TextWriter, Uint8ArrayWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = process.cwd();
 const fixture = testDir("ui-smoke");
+// 安装测试写入独立目录，避免改动正式资料库。
+const libraryDir = resolve(fixture, "library");
+cpSync(resolve(root, "library/design-systems"), resolve(libraryDir, "design-systems"), { recursive: true });
+const assets = resolve(libraryDir, "guides/design-assets");
+cpSync(resolve(root, "library/guides"), resolve(libraryDir, "guides"), {
+  recursive: true, filter: path => path !== resolve(root, "library/guides/design-assets"),
+});
+mkdirSync(assets, { recursive: true });
+cpSync(resolve(root, "library/guides/design-assets/public-sign-figure"), resolve(assets, "public-sign-figure"), { recursive: true });
+copyFileSync(resolve(root, "library/guides/design-assets/catalog.json"), resolve(assets, "catalog.json"));
 const port = "18737";
 const base = `http://127.0.0.1:${port}`;
 let logs = "";
 const service = spawn(process.platform==="win32" ? resolve(root, "node_modules/bun/bin/bun.exe") : "bun", ["runtime/server.ts"], {
   cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, CODEX_HOME: resolve(fixture,"codex-test"), DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
+  env: { ...process.env, CODEX_HOME: resolve(fixture,"codex-test"), DIRECTOR_LIBRARY_DIR: libraryDir, DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
 });
 mkdirSync(resolve(fixture, "deliverables"), { recursive: true });
 service.stdout.on("data", chunk => { logs += chunk; });
@@ -840,6 +850,28 @@ try {
       await library.getByText("缓存样例0", { exact: true }).waitFor();
       await press("工程文件资料（13）");
       await press("批量管理");
+      const panel = library.getByRole("group", { name: "批量管理资料" });
+      for (const [width, height] of [[836, 686], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        const [box, count, firstButton] = await Promise.all([
+          panel.boundingBox(), panel.getByRole("status").boundingBox(),
+          panel.getByRole("button", { name: "全选本页" }).boundingBox(),
+        ]);
+        assert.ok(box && count && firstButton && count.y >= box.y + 8 &&
+          count.x >= box.x + 8 && count.x + count.width <= box.x + box.width - 8 &&
+          firstButton.y >= count.y + count.height + 6, width + "px 批量计数应在面板内，且与操作按钮分行");
+        if (width === 836) {
+          const [tabs, debug, results] = await Promise.all([
+            page.getByRole("group", { name: "能力与资料视图" }).boundingBox(),
+            page.getByRole("button", { name: "调试工具 · 贡献诊断" }).boundingBox(),
+            library.locator(".motion-resource-results").boundingBox(),
+          ]);
+          assert.ok(tabs && debug && debug.x >= tabs.x + tabs.width && Math.abs(debug.y - tabs.y) < 8,
+            "调试工具应在视图切换按钮右侧");
+          assert.ok(results && results.y + 60 <= height, "批量管理模式首屏应能看到资料卡");
+        }
+      }
+      await page.setViewportSize({ width: 1560, height: 1100 });
       await press("全选本页");
       await press("下一页");
       await library.getByRole("checkbox", { name: "选择 缓存样例13" }).check();
@@ -1592,7 +1624,7 @@ try {
     await page.setViewportSize({width:1560,height:1100});
   });
 
-  await step("Skill 分页、搜索和登记草稿独立", async () => {
+  await step("能力分类筛选 Skill，保留独立搜索和登记草稿", async () => {
     for (const [suffix, name, kind, interfaces] of [
       ["skill", "独立 Skill 验证", "skill", []],
       ["pack", "Skill 包验证", "skill-pack", []],
@@ -1604,10 +1636,11 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/?module=capabilities`, { waitUntil: "domcontentloaded" });
     const menus = page.getByRole("group", { name: "能力与资料视图" });
-    const skills = menus.getByRole("button", { name: "Skill", exact: true });
-    const registry = menus.getByRole("button", { name: "能力登记", exact: true });
-    const registryRecords = page.getByRole("region", { name: "能力登记记录", exact: true });
-    const skillRecords = page.getByRole("region", { name: "Skill 记录", exact: true });
+    await menus.waitFor();
+    assert.deepEqual(await menus.getByRole("button").allTextContents(), ["能力登记", "设计资料库"]);
+    const category = page.getByRole("combobox", { name: "能力分类" });
+    const registryRecords = page.getByRole("region", { name: "能力登记记录", exact: true }).locator(":scope > div:visible");
+    const skillRecords = registryRecords;
     const faceName = "提供 Skill 接口的工具";
     await registryRecords.getByText("普通命令行工具验证", { exact: true }).waitFor();
     const faceCard = registryRecords.locator(".space-y-3 > div").filter({ has: page.getByText(faceName, { exact: true }) });
@@ -1634,8 +1667,11 @@ try {
     await registryName.fill("普通能力的未保存草稿");
     await edit.click();
     assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
-    await skills.click();
-    assert.equal(await skills.getAttribute("aria-pressed"), "true");
+    await category.selectOption("other");
+    await registryRecords.getByText(faceName, { exact: true }).waitFor();
+    assert.equal(await registryRecords.getByText("独立 Skill 验证", { exact: true }).count(), 0);
+    await category.selectOption("skill");
+    assert.equal(await category.inputValue(), "skill");
     await skillRecords.getByRole("region", { name: "设计系统 Skill" }).getByText(/可由 AI 升格为内置 Skill/).waitFor();
     for (const name of ["独立 Skill 验证", "Skill 包验证", "文案初稿改写 · 情绪提取"]) {
       await skillRecords.getByText(name, { exact: true }).waitFor();
@@ -1646,7 +1682,7 @@ try {
     const search = skillRecords.getByRole("textbox", { name: "按关键词搜索能力" });
     await search.fill("verify-cap-face");
     await skillRecords.getByText("没有匹配的已登记 Skill。", { exact: true }).waitFor();
-    await registry.click();
+    await category.selectOption("all");
     assert.equal(await registryName.inputValue(), "普通能力的未保存草稿");
     assert.equal(await registryRecords.getByRole("textbox", { name: "按关键词搜索能力" }).inputValue(), "");
     await registryRecords.getByText(faceName, { exact: true }).waitFor();
@@ -1655,7 +1691,7 @@ try {
     await registryRecords.getByRole("button", { name: "保存能力记录", exact: true }).click();
     await faceCard.getByText("verify-cap-face · v2", { exact: true }).waitFor();
     assert.equal((await call("listCapabilities", { query: "verify-cap-face" })).capabilities[0].version, "v2");
-    await skills.click();
+    await category.selectOption("skill");
     assert.equal(await search.inputValue(), "verify-cap-face");
     await search.clear();
     await skillRecords.getByRole("button", { name: /登记新能力/ }).click();
@@ -2019,6 +2055,10 @@ try {
       await button("导出 Skill").click();
       const skillDialog=page.getByRole("dialog",{name:"导出 Skill"});
       await skillDialog.getByText("导出选项").waitFor();
+      const picture=skillDialog.getByRole("img",{name:"明暗层次参考画面"});
+      await picture.waitFor();
+      const jpeg=Buffer.from((await picture.getAttribute("src")).split(",")[1],"base64");
+      assert.equal(await picture.evaluate(async img=>{await img.decode();return img.naturalWidth}),320);
       assert(await button("下载 Skill ZIP").isEnabled());
       await skillDialog.getByText("导出选项").click();
       await skillDialog.getByLabel("Skill 名称").fill("../invalid");
@@ -2031,30 +2071,49 @@ try {
       const {readFile}=await import("node:fs/promises");
       const reader=new ZipReader(new BlobReader(new Blob([await readFile(await archive.path())])));
       const entries=await reader.getEntries();
-      assert.deepEqual(entries.map(e=>e.filename).sort(),["SKILL.md","references/evidence.json","references/methods.md","references/skill-map.html"].map(v=>"yellow-block-movement/"+v));
+      assert.deepEqual(entries.map(e=>e.filename).sort(),["SKILL.md","references/evidence.json","references/methods.md","references/preview.jpg","references/skill-map.html"].map(v=>"yellow-block-movement/"+v));
       const evidence=JSON.parse(await entries.find(e=>e.filename.endsWith("evidence.json")).getData(new TextWriter()));
       const diagram=await entries.find(e=>e.filename.endsWith("skill-map.html")).getData(new TextWriter());
       assert(diagram.includes("$yellow-block-movement"));
       assert(!diagram.includes("开头出现一个移动的黄色方块"));
       assert.equal(evidence.script,undefined);
       assert.equal(evidence.kind,"visual");
+      assert.equal(evidence.preview.path,"references/preview.jpg");
+      assert.deepEqual(Buffer.from(await entries.find(e=>e.filename.endsWith("preview.jpg")).getData(new Uint8ArrayWriter())),jpeg);
+      assert.match(await entries.find(e=>e.filename.endsWith("SKILL.md")).getData(new TextWriter()),/references\/preview\.jpg/);
       assert.equal(evidence.rules[0].title,"明暗层次");
       assert(!diagram.includes("语速停顿"));
-      await button("安装 Skill").click();
-      await skillDialog.getByText(/安装成功/).waitFor();
-      for(const entry of entries) {
-        const installed=resolve(fixture,"codex-test","skills",entry.filename);
-        assert.equal(await readFile(installed,"utf8"),await entry.getData(new TextWriter()));
+      await button("安装到设计资料库").click();
+      await skillDialog.getByText(/已安装到设计资料库/).waitFor();
+      const link = skillDialog.getByRole("link",{name:"查看设计资料"});
+      assert.match(await link.getAttribute("href"), /asset=yellow-block-movement$/);
+      assert(!existsSync(resolve(fixture,"codex-test","skills","yellow-block-movement")));
+      const installedCatalog = async () => (await (await fetch(base+"/guides/design-assets/catalog.json")).json()).resources;
+      const installed = (await installedCatalog()).find(row => row.id==="yellow-block-movement");
+      assert.equal(installed.reverse_skill.kind,"visual");
+      assert.equal(installed.storage,"long_term");
+      assert.deepEqual(Buffer.from(await (await fetch(base+installed.poster)).arrayBuffer()),jpeg);
+      const savedZip = new ZipReader(new BlobReader(await (await fetch(base+installed.archive)).blob()));
+      const files = await savedZip.getEntries();
+      for (const entry of entries) {
+        assert.deepEqual(await files.find(f => f.filename===entry.filename).getData(new Uint8ArrayWriter()), await entry.getData(new Uint8ArrayWriter()));
       }
+      await savedZip.close();
       await reader.close();
-      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement-2");
-      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement");
+      const rename = async name => {
+        const input = skillDialog.getByLabel("Skill 名称");
+        if (!await input.isVisible()) await skillDialog.getByText("导出选项").click();
+        await input.fill(name);
+      };
+      await rename("yellow-block-movement-2");
+      await button("安装到设计资料库").click();
+      await skillDialog.getByText(/相同内容已在设计资料库/).waitFor();
+      assert(!(await installedCatalog()).some(row => row.id==="yellow-block-movement-2"));
       await skillDialog.getByRole("button",{name:"剧本风格"}).click();
-      await skillDialog.getByLabel("Skill 名称").fill("yellow-block-movement");
-      await button("安装 Skill").click();
-      await skillDialog.getByText(/同名 Skill 已存在/).waitFor();
-      const previous=JSON.parse(await readFile(resolve(fixture,"codex-test","skills","yellow-block-movement","references","evidence.json"),"utf8"));
-      assert.equal(previous.kind,"visual");
+      await rename("yellow-block-movement");
+      await button("安装到设计资料库").click();
+      await skillDialog.getByText(/同名资料或文件夹已存在/).waitFor();
+      assert.equal((await installedCatalog()).find(row=>row.id===installed.id).reverse_skill.kind,"visual");
       await skillDialog.getByRole("button",{name:"关闭",exact:true}).click();
       await page.reload({waitUntil:"domcontentloaded"});
       const row=page.locator(".focus-row").filter({hasText:"黄色方块"});
@@ -2081,6 +2140,37 @@ try {
       assert(result.ok,result.error);
       assert(result.data.kit.files["SKILL.md"]);
       assert(result.data.preview.includes('id="next"'));
+      // A real playback, a seek and an explicit choice at the same time must all center the right row.
+      const points = [0,.2,.4,.4,.6,.8,.9];
+      await call("upsertScene", {project_id:id,id:scene.id,marks:points.map((second,i)=>({
+        ...mark, name:"wheel-"+i, note:"轮盘标注"+i, frame:Math.round(second*30),
+        source_mark:{...mark.source_mark,second},
+      }))});
+      await page.goto(base+"/?module=runs&project="+id);
+      const wheel = page.locator(".reverse-work .review-inspector");
+      const centered = async i => {
+        const active = wheel.locator('.focus-row[data-current=true]');
+        await active.getByText("轮盘标注"+i,{exact:true}).waitFor();
+        await waitFor(async()=>{
+          const box=await active.boundingBox(), panel=await wheel.boundingBox();
+          return box && panel && Math.abs(box.y+box.height/2-panel.y-panel.height/2)<2;
+        },"第 "+i+" 条标注居中");
+      };
+      await centered(0);
+      await button("播放预览").click();
+      await centered(6);
+      await button("播放预览").waitFor();
+      await page.getByLabel("原片当前帧").fill("12");
+      await centered(2);
+      await wheel.getByText("轮盘标注3",{exact:true}).click();
+      await centered(3);
+      await page.setViewportSize({width:836,height:686});
+      await centered(3);
+      const viewer=await page.locator(".reverse-work .review-viewer-column").boundingBox();
+      const panel=await wheel.boundingBox();
+      assert(panel.x>=viewer.x+viewer.width-1 && Math.abs(panel.height-viewer.height)<2);
+      await page.setViewportSize({width:1560,height:1100});
+      await call("upsertScene",{project_id:id,id:scene.id,marks:[]});
     } finally {await page.unroute(original)}
     // A portrait source with an existing time mark must keep its scene, identity and media timestamp.
     const portrait=resolve(fixture,"portrait.mp4");
@@ -2126,9 +2216,27 @@ try {
     await diagram.getByText("语速停顿",{exact:true}).click();
     await results.getByRole("button",{name:"导出 Skill"}).click();
     const dialog=page.getByRole("dialog",{name:"导出 Skill"});
-    await dialog.getByText("$director-script-"+id).waitFor();
-    await dialog.getByRole("button",{name:"安装 Skill"}).click();
-    await dialog.getByText(/安装成功/).waitFor();
+    await dialog.getByRole("button",{name:"安装到设计资料库"}).click();
+    await dialog.getByText(/已安装到设计资料库/).waitFor();
+    const href = await dialog.getByRole("link", {name:"查看设计资料"}).getAttribute("href");
+    assert.ok(href.endsWith("asset=director-script-"+id));
+    const libraryPage=await page.context().newPage();
+    try {
+      await libraryPage.goto(base+href);
+      const reverseTab=libraryPage.getByRole("button",{name:/^逆向 Skill（/});
+      await reverseTab.waitFor();
+      await libraryPage.locator(".motion-resource-card[open] .motion-resource-content > img").evaluate(img=>img.decode());
+      assert.equal(await reverseTab.getAttribute("aria-pressed"),"true");
+      await libraryPage.getByRole("button",{name:/^长期资料（/}).click();
+      await reverseTab.click();
+      await libraryPage.getByLabel("关键词",{exact:true}).fill("yellow-block-movement");
+      await libraryPage.locator(".motion-resource-results .resource-thumb").evaluate(img=>img.decode());
+      assert.equal(await libraryPage.locator(".motion-resource-card").count(),1);
+      await libraryPage.getByLabel("关键词",{exact:true}).fill("director-script-"+id);
+      await libraryPage.getByText(/语速停顿 · 剧本风格 Skill/).waitFor();
+      await libraryPage.setViewportSize({width:390,height:844});
+      assert(await libraryPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    } finally { await libraryPage.close(); }
     await dialog.getByRole("button",{name:"关闭"}).click();
     await results.getByRole("button",{name:"逆向资料导图"}).click();
     await results.getByRole("button",{name:/标注证据/}).click();

@@ -39,6 +39,8 @@
 
 ```text
 node scripts/director.mjs index
+node scripts/director.mjs context --project <项目编号>
+node scripts/director.mjs search --query "动作节奏"
 node scripts/director.mjs context --run <执行单编号>
 node scripts/director.mjs inbox --run <执行单编号>
 node scripts/director.mjs actions --name <动作名>
@@ -47,6 +49,10 @@ node scripts/director.mjs resources --query "素材或工具"
 ```
 
 `context` 读取已保存的目标、工具及结果，`inbox` 读取新增或改版的批注。执行单编号和工具可用状态以本机查询为准。查运行状态用 `node scripts/director.mjs health`。
+
+建单前用 `context --project` 获取本地整理的创作阶段、规划差异、资料和当前指引。只看某场可加 `--scene 场景ID`。已有分镜表用 `storyboard --project 项目编号 --file shots.md` 先同步，再建单。见[接手与自动同步](docs/context-handoff.md)。
+
+领取执行单后优先使用 `node scripts/director.mjs produce --run 编号 --output deliverables/新文件.mp4 -- 渲染程序 参数`。程序须写入同一新路径。单镜加 `--scene 镜号`。制作入口核对工程、记录执行结果、登记技术检查和待审批次。导入参考片后后台分析画面，交付的可复用产物归入工程缓存，索引中的 maintenance 提示巡检结果。
 
 在「能力与资料」的设计资料库或 Skill 列表点星标可收藏，再用「已收藏资料」或「仅看已收藏 Skill」查看。资料和能力选择器优先显示符合当前筛选的收藏，组内保留使用次数排序。收藏保存在本机，不会自动选用资源或增加使用次数，也不与审片媒体收藏混在一起。
 

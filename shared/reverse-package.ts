@@ -76,15 +76,35 @@ export function reverseSkillMap(profile:StyleProfile,slug:string) {
   return skillMapDocument(profile,slug);
 }
 
-export function buildReverseSkill(packet:ReversePacket,slug:string,kind:StyleKind) {
+// Prefer a marked frame within this style's evidence, away from opening/closing frames.
+export function skillCover(packet:ReversePacket,kind:StyleKind) {
+  const profile=packet.styles?.[kind];
+  if(!profile) return;
+  const clip=packet.references.find(ref=>ref.id===profile.clipId);
+  if(!clip) return;
+  const ranges=profile.rules.flatMap(rule=>rule.times).filter(([start,end])=>start<clip.duration && end>start);
+  if(!ranges.length) return;
+  const middle=(Math.min(...ranges.map(([a])=>a))+Math.min(clip.duration,Math.max(...ranges.map(([,b])=>b))))/2;
+  const marks=packet.scenes.flatMap(scene=>scene.focus.flatMap(({source_mark:m,in_source_range})=>
+    in_source_range && m?.id===clip.id && m.roi && m.second<clip.duration &&
+    ranges.some(([start,end])=>start<=m.second && m.second<end) ? [m.second] : []));
+  const candidates=marks.length ? marks : ranges.map(([a,b])=>(a+Math.min(clip.duration,b))/2);
+  const second=candidates.reduce((best,value)=>Math.abs(value-middle)<Math.abs(best-middle)?value:best);
+  return {id:clip.id,second,path:"references/preview.jpg"};
+}
+
+export function buildReverseSkill(packet:ReversePacket,slug:string,kind:StyleKind,omitCover=false) {
   if(!validSkillName(slug)) throw Error("Skill 名称无效。");
   const profile=packet.styles?.[kind];
   if(!profile || profile.kind!==kind) throw Error("请先单独提炼"+styleLabels[kind]+"。");
+  const cover=omitCover ? undefined : skillCover(packet,kind);
   const guide=instructions[kind];
   const description="用户指定「"+plain(profile.name)+"」"+styleLabels[kind]+"时，用于"+guide.output+"。"+plain(profile.description);
   const lines=[
     "---","name: "+JSON.stringify(slug),"description: "+JSON.stringify(description),"---","",
     "# "+styleLabels[kind]+" · "+plain(profile.name),"",plain(profile.description),"",
+    ...(cover ? ["![参考画面]("+cover.path+")","",
+      "参考片 "+cover.second.toFixed(2)+" 秒的画面仅供展示，不沿用图中的主体、文字或情节。",""] : []),
     "## 使用原则","",
     "执行前阅读 [风格手法表](references/methods.md)。先理解每条规则解决的问题，按当前任务挑选。表中编号只用于检索，不代表段落或镜头顺序。",
     "题材、主体、场景、比喻、情节和事实都来自新任务。不可从参考片推断新主题的参数，不沿用原片的事件链、句子、时长或段数。",
@@ -102,14 +122,27 @@ export function buildReverseSkill(packet:ReversePacket,slug:string,kind:StyleKin
   }
   const evidence={
     schema:"director-style-evidence/v1",kind,source:profile.clipId,unit:"seconds",
+    ...(cover && {preview:{path:cover.path,second:cover.second}}),
     rules:profile.rules.map((r,i)=>({index:i+1,title:r.title,status:"candidate",ranges:r.times})),
   };
-  return {slug,files:{
+  return {slug,cover,files:{
     "SKILL.md":lines.join("\n"),
     "references/skill-map.html":reverseSkillMap(profile,slug),
     "references/methods.md":methods.join("\n"),
     "references/evidence.json":JSON.stringify(evidence,null,2),
   }};
+}
+
+export async function archiveReverseSkill(kit:ReturnType<typeof buildReverseSkill>,image?:Uint8Array) {
+  const {TextReader,Uint8ArrayReader,Uint8ArrayWriter,ZipWriter}=await import("@zip.js/zip.js");
+  const writer=new ZipWriter(new Uint8ArrayWriter(),{useWebWorkers:false});
+  for(const [path,text] of Object.entries(kit.files))
+    await writer.add(kit.slug+"/"+path,new TextReader(text));
+  if(kit.cover) {
+    if(!image?.length) throw Error("参考画面未生成，请重试。");
+    await writer.add(kit.slug+"/"+kit.cover.path,new Uint8ArrayReader(image),{level:0});
+  }
+  return writer.close();
 }
 
 export async function reverseSkillDigest(kit:ReturnType<typeof buildReverseSkill>) {

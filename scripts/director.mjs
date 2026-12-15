@@ -2,6 +2,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput } from "./director-args.mjs";
 import { localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
@@ -21,12 +22,33 @@ async function post(path, body) {
   return result;
 }
 try {
+  if(process.argv[2]==="produce") await import("./execute-goal.mjs");
+  else await main();
+} catch (error) {
+  console.error(JSON.stringify({ ok: false, error: error.message }));
+  process.exitCode = 1;
+}
+async function main(){
   const options = parseDirectorArgs(process.argv.slice(2));
   const { command } = options;
   let result;
-  if (command === "index") result = (await post("/actions", { action: "getIndex", args: {} })).data;
+  const action = async (name, args = {}) => (await post("/actions", { action: name, args })).data;
+  const probe=async path=>{
+    const response=await fetch(new URL(path,base),{method:"HEAD",redirect:"error",signal:AbortSignal.timeout(5000)});
+    if(!response.ok) return "HTTP "+response.status;
+    return response.headers.get("content-length")==="0" ? "empty" : "ok";
+  };
+  const sources=localSources(action,get,probe);
+  if (command === "index") {
+    result=await action("getIndex");
+    result.automation="制作时用 node scripts/execute-goal.mjs 运行任务或 node scripts/director.mjs produce --run 编号 --output 文件 -- 命令。工程缓存和巡检见 /api/resource-maintenance。";
+    const maintenance=await get("/api/resource-maintenance").then(r=>r.json()).then(r=>r.data).catch(()=>null);
+    const report=maintenance?.report;
+    if(report) result.maintenance={state:report.state,checked:report.at,broken:(report.issues?.length??0)+(report.changed?.length??0),
+      duplicates:report.same_archive_hash?.length,archive_errors:maintenance.recent.filter(r=>r.error).length,read:["read","/api/resource-maintenance"]};
+    result.project_context="context --project <项目编号> 获取当前阶段、规划差异、相关资料和批注。执行时以 context --run 的冻结版本为准。";
+  }
   else if (command === "search") {
-    const action = async (name, args = {}) => (await post("/actions", { action: name, args })).data;
     if (options.id !== undefined) {
       const { capabilities } = await action("listCapabilities");
       const capability = capabilities.find(item => item.id === options.id);
@@ -34,26 +56,16 @@ try {
       result = { capability };
     } else {
       const { searchDirector } = await import("./ai-search.mjs");
-      let capabilityRequest;
-      const capabilities = () => capabilityRequest ??= action("listCapabilities").then(value => value.capabilities);
-      result = await searchDirector(options, {
-        lessons: (query, limit) => action("searchLessons", { query, limit }),
-        resources: async () => (await (await get(localDesignCatalogPath)).json()).resources,
-        capabilities,
-        skills: async () => {
-          const skills = [];
-          let total = 0;
-          do {
-            const page = await action("listDesignUnits", { kind: "skill", limit: 200, offset: skills.length });
-            skills.push(...page.units);
-            total = page.total;
-            if (!page.units.length) break;
-          } while (skills.length < total);
-          const registered = (await capabilities().catch(() => [])).filter(item => ["skill", "skill-pack"].includes(item.kind.toLowerCase()));
-          return [...skills, ...registered];
-        },
-      });
+      result=await searchDirector(options,sources);
+      if(sources.issues.length) result.issues=sources.issues;
     }
+  }
+  else if (command==="context" && options.projectId) result=await projectAssist(options,sources);
+  else if (command==="storyboard") {
+    const project=(await sources.projects()).find(p=>p.id===options.projectId);
+    if(!project) throw Error("项目不存在");
+    result=await action("syncProjectStoryboard",{project_id:project.id,fps:project.fps,version_no:project.latest_version_no,
+      markdown:await readFile(options.file,"utf8")});
   }
   else if (command === "lessons") result = (await post("/actions", options.lessonId !== undefined
     ? { action: "getLesson", args: { id: options.lessonId } }
@@ -78,8 +90,8 @@ try {
         read_ms: Math.round(performance.now() - began) };
     } else if (!options.full) {
       try {
-        const brief = await post("/actions", { action: "getRunBrief", args: { run_id: runId, ...(options.sceneId ? { scene_id: options.sceneId } : {}) } });
-        result = { ...brief.data,
+        const brief = await post("/actions", { action: "getRunBrief", args: { run_id: runId, auto_guidance:true } });
+        result = { ...brief.data, local_assist:runAssist(brief.data),
           review_url: new URL(`/?module=runs&run=${runId}`, base).href,
           more: `context --run ${runId} --full`, read_ms: Math.round(performance.now() - began) };
       } catch (error) {
@@ -124,11 +136,13 @@ try {
   else if (command === "resources") {
     const load = async (path) => (await get(path)).json();
     const { resources } = await load(localDesignCatalogPath);
-    if (options.id) {
+    if(options.audit) result=await auditResources(resources,probe);
+    else if (options.id) {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
       result = { catalog: localDesignCatalogPath, resource };
-      const localGuide = /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
+      const localGuide = resource.reverse_skill && /^[a-z0-9][a-z0-9-]*$/.test(resource.id) ? "methods.md"
+        : /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
         : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
       if (localGuide && resource.guide === "/guides/design-assets/"+resource.id+"/"+localGuide) {
         const source=(await (await get(resource.guide)).text()).trim();
@@ -168,7 +182,4 @@ try {
     result = (await post("/actions", { action: options.action, args: input })).data;
   }
   console.log(JSON.stringify(result, null, 2));
-} catch (error) {
-  console.error(JSON.stringify({ ok: false, error: error.message }));
-  process.exitCode = 1;
 }

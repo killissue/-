@@ -4,7 +4,7 @@ import { clipScenes, clipMarks, contains, decodeMark, encodeMark, gapSource, wri
 import "./reverse.css";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState, useCallback, useEffect, useId, useMemo } from "react";
+import { useRef, useState, useCallback, useEffect, useId, useLayoutEffect, useMemo, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { MediaStage } from "../../review/MediaStage";
 import { ReviewTransport } from "../../review/ReviewTransport";
@@ -59,6 +59,68 @@ export function ReverseEngineering({projectId,visible,actionHost}:{
   </section>;
 }
 
+const keyOf=(m:Focus)=>m.scene.id+":"+m.mark.name;
+
+// Keep the scroll local to the inspector. The first and last rows have a half-viewport
+// spacer so even a single annotation can sit on the center line.
+function FocusWheel({marks,current,time,locked,jump,playing,onJump,onEdit}:{
+  marks:Focus[]; current:Focus; time:number; locked:boolean; jump:number; playing:boolean;
+  onJump:(id:number)=>void; onEdit:(m:Focus)=>void;
+}) {
+  const list=useRef<HTMLDivElement>(null);
+  const previous=useRef(current.id);
+  const moments=marks.filter(m=>!m.region);
+  useLayoutEffect(()=>{
+    const viewport=list.current!;
+    const row=viewport.querySelector<HTMLElement>("[data-current=true]")!;
+    const center=()=>{
+      viewport.scrollTop=row.offsetTop+(row.offsetHeight-viewport.clientHeight)/2;
+    };
+    const before=viewport.scrollTop;
+    center();
+    const delta=viewport.scrollTop-before;
+    const animations:Animation[]=[];
+    // The focus stays fixed. Only its neighbors roll into their new positions.
+    if(Math.abs(current.id-previous.current)===1 && Math.abs(delta)>1 &&
+       !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for(const sibling of viewport.querySelectorAll<HTMLElement>('[data-near="true"]')) {
+        animations.push(sibling.animate([{translate:"0 "+Math.sign(delta)*42+"px"},{translate:"0 0"}],
+          {duration:155,easing:"cubic-bezier(.2,.7,.2,1)"}));
+      }
+    }
+    previous.current=current.id;
+    const resize=new ResizeObserver(center);
+    resize.observe(viewport);
+    resize.observe(row);
+    return ()=>{resize.disconnect();animations.forEach(animation=>animation.cancel())};
+  },[current,jump,playing]);
+  return <>
+    <header className="focus-heading">
+      <h3>画面标注</h3><span>{current.id} / {marks.length}</span>
+    </header>
+    <div ref={list} className="focus-list" aria-label="按时间排列的标注" role="group">
+      {marks.map(m=>{
+        const shape=m.mark.source_mark?.drawing?.kind;
+        const offset=m.id-current.id;
+        const distance=Math.abs(offset);
+        const active=offset===0;
+        const depth=active?0:Math.min(1,.24*distance+.34*Math.min(1,Math.abs(m.second-time)));
+        return <div className="focus-row" key={keyOf(m)} data-current={active} data-near={distance>0 && distance<=4}
+          style={{"--depth":depth,"--tilt":(-Math.sign(offset)*depth*26)+"deg"} as CSSProperties}>
+          <button type="button" disabled={locked} onClick={()=>onJump(m.id)} aria-current={active?"time":undefined}>
+            <span>#{m.id} · {m.second.toFixed(2)}s · {shape==="point"?"点位":shape==="stroke"?"划线":shape==="frame"?"整帧":m.region?"选区":"时刻"}</span>
+            <strong>{m.mark.note || m.mark.prompt || m.mark.name}</strong>
+            {m.mark.note && m.mark.prompt && <small>{m.mark.prompt}</small>}
+          </button>
+          <GhostButton disabled={locked} onClick={()=>onEdit(m)}>{m.region?"编辑":"补框"}</GhostButton>
+        </div>;
+      })}
+    </div>
+    {moments.length>0 && <button type="button" className="focus-moments" disabled={locked}
+      onClick={()=>onJump((moments.find(m=>m.id>current.id) ?? moments[0]!).id)}>原片时间标记 · {moments.length}</button>}
+  </>;
+}
+
 type Format="mp4"|"webm";
 function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
   projectId:number;clip:ReverseClip;entry:URLSearchParams;setEditing:(v:boolean)=>void;uploading:boolean;visible:boolean;
@@ -74,8 +136,6 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
   const refresh=async()=>{invalidate();await list.refetch()};
   const scenes=useMemo(()=>clipScenes(list.data?.scenes ?? [],clip.id),[list.data,clip.id]);
   const marks=useMemo(()=>clipMarks(scenes),[scenes]);
-  const areas=marks.filter(m=>m.region);
-  const moments=marks.filter(m=>!m.region);
   const t=draft?.second ?? time;
   const matches=scenes.filter(s=>contains(s.carry.reverse_source!,t));
   const scene=matches.find(s=>s.id===(draft?.sceneId ?? sceneId)) ?? matches[0];
@@ -121,8 +181,15 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
     preview.mutate(format==="mp4"||(!format&&!preferMp4)?"webm":"mp4");
   }
   const locked=!ready || preview.isPending || save.isPending || uploading;
-  const keyOf=(m:Focus)=>m.scene.id+":"+m.mark.name;
-  const selected=marks.findIndex(m=>keyOf(m)===selection);
+  // Explicit choices disambiguate multiple marks on one frame. Between marks
+  // the rail follows the closest timestamp, but overlays only exist on the exact frame.
+  const current=marks.find(m=>keyOf(m)===selection) ?? marks.reduce<Focus|undefined>((best,m)=>{
+    if(!best) return m;
+    const exact=toFrame(m.second)===frame;
+    if(exact!==(toFrame(best.second)===frame)) return exact?m:best;
+    return Math.abs(m.second-t)<Math.abs(best.second-t)?m:best;
+  },undefined);
+  const selected=current && toFrame(current.second)===frame ? current.id-1 : -1;
   const pins=marks.flatMap((m,i)=>{
     if(draft || toFrame(m.second)!==frame) return [];
     const mark=decodeMark(m.region,m.mark.source_mark?.drawing);
@@ -171,23 +238,6 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
   useEffect(()=>{
     if(mode) root.current?.querySelector<HTMLButtonElement>(".review-hit-surface")?.focus({preventScroll:true});
   },[mode]);
-  useEffect(()=>{
-    if(selection) root.current?.querySelector<HTMLElement>(".focus-row[data-current=true]")?.scrollIntoView({block:"nearest"});
-  },[jump,selection]);
-  function markRows(rows:Focus[]) {
-    return <div className="focus-list">{rows.map(m=>{
-      const id=m.id;
-      const shape=m.mark.source_mark?.drawing?.kind;
-      return <div className="focus-row" key={keyOf(m)} data-current={selection===keyOf(m)}>
-        <button type="button" disabled={locked} onClick={()=>jumpTo(id)}>
-          <span>#{id} · {m.second.toFixed(2)}s · {shape==="point"?"点位":shape==="stroke"?"划线":shape==="frame"?"整帧":m.region?"选区":"时刻"}</span>
-          <strong>{m.mark.note || m.mark.prompt || m.mark.name}</strong>
-          {m.mark.note && m.mark.prompt && <small>{m.mark.prompt}</small>}
-        </button>
-        <GhostButton disabled={locked} onClick={()=>begin(m.region?null:"rectangle",m)}>{m.region?"编辑":"补框"}</GhostButton>
-      </div>;
-    })}</div>;
-  }
   return <>
     <div ref={root} className="review-body" data-library="hidden" data-inspector={inspector?"visible":"hidden"}
       onKeyDown={e=>{
@@ -238,7 +288,7 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
         </div>
         {scene && <p className="review-current-address">{scene.title}</p>}
       </div>
-      {inspector && <aside className="review-inspector" aria-label="画面标注">
+      {inspector && <aside className="review-inspector" data-wheel={!!current && !draft} aria-label="画面标注">
         {list.isError && <p role="alert">{list.error.message}</p>}
         {draft ?
           <fieldset className="review-draft reverse-form" disabled={save.isPending}>
@@ -264,11 +314,9 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
               }}>删除标注</GhostButton>}
             </div>
           </fieldset>
-          : <>
-            <h3>画面标注{areas.length ? " · "+areas.length : ""}</h3>
-            {areas.length ? markRows(areas) : <p>点击「标注画面」，圈出重点，写下希望 AI 分析的内容。</p>}
-            {!!moments.length && <details key={selection} open={selected>=0 && !marks[selected]?.region || undefined}><summary>原片时间标记 · {moments.length}</summary>{markRows(moments)}</details>}
-          </>}
+          : current ? <FocusWheel marks={marks} current={current} time={t} locked={locked} playing={playing} jump={jump}
+              onJump={jumpTo} onEdit={m=>begin(m.region?null:"rectangle",m)} />
+          : <><h3>画面标注</h3><p>点击「标注画面」，圈出重点，写下希望 AI 分析的内容。</p></>}
         {save.isError && <p role="alert">{save.error.message}</p>}
         {save.isSuccess && <p role="status">{save.variables.remove?"已删除标注":"标注已保存"}</p>}
       </aside>}

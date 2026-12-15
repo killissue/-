@@ -10,6 +10,7 @@
     "runSelfCheck",
     "getScriptRelationGraph",
     "reviewRenderRelationAttempt",
+    "syncProjectStoryboard",
     "importRunStoryboard",
     "manageDesignResources"
   ],

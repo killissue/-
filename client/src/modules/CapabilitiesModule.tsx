@@ -51,34 +51,51 @@ export const emptyCapForm: CapFormState = {
 
 const LciDiagnostics = lazy(() => import("../LciDiagnostics").then(m => ({ default: m.LciDiagnostics })));
 
+type CapabilityCategory = "all" | "skill" | "other";
+
 export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
-  const [view, setView] = useState<"registry" | "skills" | "design">(openResources ? "design" : "registry");
+  const [view, setView] = useState<"registry" | "design">(openResources ? "design" : "registry");
   const { preferences } = usePreferences();
   const [debug, setDebug] = useState(preferences.default_run_intent === "pretrain" && !openResources);
-  const [visited, setVisited] = useState(() => new Set([view]));
+  const [category, setCategory] = useState<CapabilityCategory>("all");
+  const [visited, setVisited] = useState(() => new Set<CapabilityCategory>(openResources ? [] : ["all"]));
+  function selectCategory(next: CapabilityCategory) {
+    setVisited(previous => new Set(previous).add(next));
+    setCategory(next);
+  }
   useEffect(() => { if (openResources) setView("design"); }, [openResources]);
   return <div className="min-w-0">
-    <div className="mb-4 desk-switch" role="group" aria-label="能力与资料视图">
-      {([{ key: "registry", label: "能力登记" }, { key: "skills", label: "Skill" }, { key: "design", label: "设计资料库" }] as const).map(item => (
-        <button key={item.key} type="button" className="app-button"
-          aria-pressed={view === item.key} onClick={() => { setVisited(prev => new Set(prev).add(item.key)); setView(item.key); }}>{item.label}</button>
-      ))}
+    <div className="capability-view-bar">
+      <div className="desk-switch" role="group" aria-label="能力与资料视图">
+        {([{ key: "registry", label: "能力登记" }, { key: "design", label: "设计资料库" }] as const).map(item => (
+          <button key={item.key} type="button" className="app-button"
+            aria-pressed={view === item.key} onClick={() => { if (item.key === "registry") selectCategory(category); setView(item.key); }}>{item.label}</button>
+        ))}
+      </div>
+      <button type="button" className="capability-diagnostics-toggle" aria-expanded={debug} aria-label="调试工具 · 贡献诊断"
+        aria-controls="capability-diagnostics" onClick={() => setDebug(!debug)}>
+        <span aria-hidden="true">{debug ? "▾" : "▸"}</span> 调试工具<span className="diagnostics-label"> · 贡献诊断</span>
+      </button>
     </div>
-    <details className="mb-4" open={debug} onToggle={e => setDebug(e.currentTarget.open)}>
-      <summary className="cursor-pointer">调试工具 · 贡献诊断</summary>
+    <div id="capability-diagnostics" hidden={!debug} className="mb-4">
       {debug && <Suspense fallback={<p role="status">正在读取执行记录…</p>}><LciDiagnostics /></Suspense>}
-    </details>
-    {/* 登记新能力按钮留在各自的 CapabilityRegistry 内部渲染（不挪到顶栏），
-       因为按钮要跟它创建记录所属的那个列表绑在同一个区域内，见下方说明。 */}
-    {visited.has("registry") && <section aria-label="能力登记记录" hidden={view !== "registry"}><CapabilityRegistry active={view === "registry"} /></section>}
-    {visited.has("skills") && <section aria-label="Skill 记录" hidden={view !== "skills"}><CapabilityRegistry active={view === "skills"} skillsOnly showDesignSkills={view === "skills"} /></section>}
+    </div>
+    {visited.size > 0 && <section aria-label="能力登记记录" hidden={view !== "registry"}>
+      {/* 各分类保留各自的搜索词和未保存的登记草稿。 */}
+      {[...visited].map(key => <div key={key} hidden={category !== key}>
+        <CapabilityRegistry active={view === "registry" && category === key} category={key} onCategory={selectCategory} />
+      </div>)}
+    </section>}
     {view === "design" ? <Suspense fallback={<p role="status">正在打开设计资料库…</p>}>
       <DesignResourceLibrary />
     </Suspense> : null}
   </div>;
 }
 
-export function CapabilityRegistry({ active = true, skillsOnly = false, showDesignSkills = false }: { active?: boolean; skillsOnly?: boolean; showDesignSkills?: boolean }) {
+function CapabilityRegistry({ active, category, onCategory }: {
+  active: boolean; category: CapabilityCategory; onCategory: (next: CapabilityCategory) => void;
+}) {
+  const skillsOnly = category === "skill";
   const invalidate = useInvalidate();
   const formId = useId();
   const [query, setQuery] = useState("");
@@ -92,7 +109,7 @@ export function CapabilityRegistry({ active = true, skillsOnly = false, showDesi
   const favorites = useLibraryFavorites(active);
   const { stats: usageBySlug, compare } = useCapabilityUsage(active);
   const isFavorite = (item: Capability) => favorites.capabilities.has(item.id);
-  const caps = favoriteFirst(allCaps.filter(item => (!skillsOnly || registeredSkillKind(item.kind)) &&
+  const caps = favoriteFirst(allCaps.filter(item => (category === "all" || Boolean(registeredSkillKind(item.kind)) === skillsOnly) &&
     (!onlyFavorites || isFavorite(item))), isFavorite, compare);
 
   const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
@@ -161,15 +178,17 @@ export function CapabilityRegistry({ active = true, skillsOnly = false, showDesi
 
   return (
     <div>
-      {/* 视觉上不再重复显示“能力登记”/“Skill”（和这份记录对应的子标签已经在上一层
-         视图切换按钮组里显示），但页面语义标题（heading 角色）必须保留，用 sr-only
-         只隐藏视觉呈现；两个实例一直挂载，但各自父级 <section> 用 hidden 属性互斥
-         显示，hidden 元素本就退出无障碍树，所以同一时刻只有一个标题会被读到/测到。
-         “登记新能力”按钮没有挪到顶栏：这里和“创作项目”不一样——能力登记/Skill是
-         两个并存的列表，按钮要跟它创建记录所对应的那个列表绑在一起（同一区域内），
-         挪出去会让按钮脱离它所属的记录区域，所以保留原地渲染。 */}
-      <h2 className="sr-only">{skillsOnly ? "Skill" : "能力登记"}</h2>
-      <div className="mb-3 flex justify-end">
+      <h2 className="sr-only">能力登记</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <span className="shrink-0">分类</span>
+          <Select aria-label="能力分类" value={category}
+            onChange={event => onCategory(event.target.value as CapabilityCategory)}>
+            <option value="all">全部能力</option>
+            <option value="skill">Skill</option>
+            <option value="other">其他能力</option>
+          </Select>
+        </label>
         <PrimaryButton
           onClick={() => {
             openEditor("new");
@@ -182,7 +201,7 @@ export function CapabilityRegistry({ active = true, skillsOnly = false, showDesi
       </div>
 
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
-        显示已登记的 Skill 和设计系统里的 Skill；只收藏已登记记录，登记也不会自动安装到 Agent。
+        这里列出已登记的 Skill 和设计系统 Skill。逆向安装的风格可在设计资料库中查看。
       </p> : null}
       <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>已结束的工具调用和记录了实际使用的小目标分开统计。</p>
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -444,7 +463,7 @@ export function CapabilityRegistry({ active = true, skillsOnly = false, showDesi
           })}
         </div>
       )}
-      {showDesignSkills && !onlyFavorites ? <DesignSystemSkills key={query.trim()} query={query.trim().slice(0, 200)} /> : null}
+      {skillsOnly && active && !onlyFavorites ? <DesignSystemSkills key={query.trim()} query={query.trim().slice(0, 200)} /> : null}
     </div>
   );
 }

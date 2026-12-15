@@ -58,10 +58,12 @@ test("AI CLI uses the existing read paths and can execute the returned exact loo
     }
     const input = await req.json() as {action:string;args:{query?:string;limit?:number}};
     requests.push(input.action);
+    if (input.action === "listProjects") return Response.json({ok:true,data:{projects:[{id:7,name:"瀑布",goal:"水流"}]}});
+    if (input.action === "listGuides") return Response.json({ok:true,data:{guides:[{id:"scene/flow",title:"瀑布",category:"水流"}]}});
     if (input.action === "searchLessons") return Response.json({ok:true,data:searchLessonResources([lessons(1,"Vork 瀑布")],{query:input.args.query ?? "",limit:input.args.limit})});
     if (input.action === "listCapabilities") return Response.json({ok:true,data:{capabilities:[capability]}});
     if (input.action === "listDesignUnits") return Response.json({ok:true,data:{total:1,units:[{
-      id:"skills/diorama", name:"瀑布分层 Skill", system_id:"test", status:"verified", version:"1.0.0",
+      id:"skills/diorama", kind:"skill", name:"瀑布分层 Skill", system_id:"test", status:"verified", version:"1.0.0",
       ref:"library/design-systems/test/unit.json", triggers:["瀑布"], tags:[],
     }]}});
     if (input.action === "getDesignUnit") return Response.json({ok:true,data:{unit:{id:"skills/diorama",...input.args}}});
@@ -75,7 +77,7 @@ test("AI CLI uses the existing read paths and can execute the returned exact loo
   }
   try {
     const found = await cli(["search","--query","Vork 瀑布","--limit","1"]);
-    expect([...requests].sort()).toEqual(["/guides/design-assets/catalog.json","listCapabilities","listDesignUnits","searchLessons"]);
+    expect([...requests].sort()).toEqual(["/guides/design-assets/catalog.json","listCapabilities","listDesignUnits","listGuides","listProjects","searchLessons"]);
     const resource = found.sections.resources.results[0];
     expect((await cli(resource.read_more.argv)).resource.id).toBe(resource.id);
     expect((await cli(found.sections.capabilities.results[0].read_more.argv)).capability.slug).toBe("vork");

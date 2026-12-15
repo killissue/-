@@ -30,6 +30,37 @@ async function invoke(name, args, timeout = 15 * 60_000) {
   }
 }
 
+// Additional checks for automatic workbench playback. Preserve intentional fades as review notes.
+export async function playbackChecks(path,media) {
+  const {streams}=await probeStreams(path);
+  const v=streams.find(s=>s.codec_type==="video"),audio=streams.filter(s=>s.codec_type==="audio");
+  const mp4=/\.mp4$/i.test(path);
+  if(!v || (mp4?v.codec_name!=="h264"||!["yuv420p","yuvj420p"].includes(v.pix_fmt)||audio.some(s=>s.codec_name!=="aac")
+      :!["vp8","vp9","av1"].includes(v.codec_name)||audio.some(s=>!["opus","vorbis"].includes(s.codec_name))))
+    throw Error("播放器兼容性检查失败，请使用 H.264 yuv420p / AAC 或 WebM VP8、VP9、AV1 / Opus、Vorbis");
+  const tracks=[];
+  for(const [i,s] of audio.entries()){
+    let seconds=Number(s.duration);
+    if(!Number.isFinite(seconds)){
+      const {stdout}=await invoke("ffmpeg",["-v","error","-nostdin","-i",path,"-map","0:a:"+i,
+        "-progress","pipe:1","-nostats","-f","null","-"]);
+      seconds=Number([...stdout.matchAll(/^out_time_us=(\d+)/gm)].at(-1)?.[1])/1e6;
+    }
+    const offset=Number(s.start_time??0)-(media.start_seconds??0);
+    const tolerance=Math.max(.1,2/media.fps);
+    if(!(seconds>0)||!Number.isFinite(offset)||Math.abs(offset)>tolerance||Math.abs(seconds+offset-media.duration_seconds)>tolerance)
+      throw Error("音画起点或结束时间不一致，音轨 "+(i+1)+" 为 "+seconds+" 秒");
+    tracks.push({codec:s.codec_name,seconds,offset});
+  }
+  const {stderr}=await invoke("ffmpeg",["-v","info","-nostdin","-nostats","-i",path,"-map","0:v:0","-an",
+    "-vf","scale=160:-2,blackdetect=d=0:pix_th=0.06:pic_th=0.99","-f","null","-"]);
+  const black=[...stderr.matchAll(/black_start:([\d.]+) black_end:([\d.]+) black_duration:([\d.]+)/g)]
+    .map(m=>({start:Number(m[1]),end:Number(m[2]),seconds:Number(m[3])}));
+  if(black.some(b=>b.start<=.001 && b.end>=media.duration_seconds-1.01/media.fps))
+    throw Error("检测到整片黑屏，请核对渲染结果");
+  return {codec:v.codec_name,tracks,black,review:black.filter(b=>b.seconds>=.25)};
+}
+
 export async function probeStreams(path, timeout) {
   const {stdout,stderr} = await invoke("ffprobe", ["-v","error","-show_entries",
     "stream=codec_type,codec_name,profile,level,pix_fmt,width,height,time_base,avg_frame_rate,nb_frames,start_time,duration,field_order,sample_aspect_ratio,color_space,color_transfer,color_primaries,color_range:format=duration","-of","json",path], timeout);

@@ -1038,6 +1038,21 @@ body {
 }
 
 /* Shared controls for alternate views and contextual panels. */
+.capability-view-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: .25rem .75rem; margin-block-end: .625rem;
+}
+.capability-diagnostics-toggle {
+  font-size: .8125rem; color: var(--text); cursor: pointer;
+  min-block-size: 2.25rem; padding-inline: .375rem; border-radius: .5rem;
+}
+.capability-diagnostics-toggle:is(:hover, [aria-expanded=true]) { background: var(--surface2); }
+@media (max-width: 480px) {
+  .capability-diagnostics-toggle .diagnostics-label { display: none; }
+  .capability-view-bar .desk-switch > button { padding-inline: .5rem; }
+  .capability-view-bar { column-gap: .25rem; }
+}
+
 .desk-switch {
   display:inline-flex; align-items:center; flex-wrap:wrap; gap:3px; padding:3px;
   max-inline-size:100%; background:var(--surface2); border:1px solid var(--border); border-radius:11px;

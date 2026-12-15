@@ -1,3 +1,6 @@
+import { installReverseSkill } from "../runtime/reverse-skill-install";
+import { buildReverseSkill, reverseSkillDigest, type ReversePacket } from "../shared/reverse-package";
+import { focusGuidance } from "../server/src/actions/lib/guidance";
 import { isProjectCache } from "../shared/design-resources.mjs";
 import { catalogUnits } from "../server/src/design-catalogs";
 import { resolveAnnotationResources } from "../server/src/actions/design-library";
@@ -188,4 +191,29 @@ test("batch removal validates every snapshot first and keeps shared or unregiste
   const retained=entry("design-assets","keep-common");
   await app.call("manageDesignResources",{items:[{id:retained.id,expected:retained}],operation:{kind:"delete"}});
   expect(existsSync(file(first.poster))).toBe(true);
+});
+
+test("reverse styles install once as permanent resources and supply guidance for annotations", async () => {
+  const packet: ReversePacket = {
+    schema: "director-reverse-distillation/v1", title: "测试", script: "私有原稿", roi_format: "",
+    references: [], scenes: [], studies: [],
+    styles: { visual: {
+      kind: "visual", clipId: "a".repeat(64), name: "分区显色", description: "随节奏改变色块",
+      rules: [{ group: "揭示", title: "逐格显色", when: "开场", apply: "依次照亮", avoid: "全亮", check: "色差", times: [[0,1]] }],
+    } },
+  };
+  const save = async (name: string, args: unknown) => (await app.call(name, args)).data;
+  const id = "reverse-demo";
+  const input = async (slug: string) => ({ slug, kind: "visual" as const,
+    digest: await reverseSkillDigest(buildReverseSkill(packet, slug, "visual")) });
+  await expect(installReverseSkill(packet, {slug: id, kind: "visual", digest: "0".repeat(64)}, 9, save, lib)).rejects.toThrow("已变化");
+  expect(entry("design-assets", id)).toBeUndefined();
+  expect(await installReverseSkill(packet, await input(id), 9, save, lib)).toEqual({ id, reused: false });
+  expect(await installReverseSkill(packet, await input("second-name"), 9, save, lib)).toEqual({ id, reused: true });
+  expect(entry("design-assets", "second-name")).toBeUndefined();
+  expect(entry("design-assets", id)).toMatchObject({ storage: "long_term", kind: "recipe", project_id: 9 });
+  expect(resolveAnnotationResources(lib, [id])).toHaveLength(1);
+  const guide = (await focusGuidance(lib, [], [{id}])).items[0]!;
+  expect(guide.excerpt).toContain("逐格显色");
+  expect(guide.excerpt).not.toContain("私有原稿");
 });

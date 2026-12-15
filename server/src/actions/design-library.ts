@@ -32,6 +32,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const entryInputSchema = z.object({
   kind: designResourceKindSchema,
+  reverse_skill: z.object({ kind: z.enum(["visual","script"]), signature: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
   storage: z.enum(["project_cache", "long_term"]).optional().describe("工程产出存为 project_cache，资料库长期文件用 long_term。两类均能引用，编辑省略则保留。"),
   project_id: z.number().int().positive().optional().describe("从工程保存可复用资源时传来源项目编号，默认归入工程文件资料。"),
   complete_workflow: z.boolean().optional().describe("作为完整工作流供用户显式指定，不参加单场景自动匹配。省略时保留原设置。"),
@@ -73,6 +74,15 @@ function readCatalog(library: string, name: CatalogName): Catalog {
   const data = JSON.parse(raw) as Catalog["data"];
   if (!data || !Array.isArray(data.resources)) throw new BusinessError(`${CATALOGS[name].label}的目录格式无效`);
   return { data, compact: !raw.startsWith("{\n"), file };
+}
+
+export function installedStyleGuides(library: string) {
+  const ids = new Set<string>();
+  if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return ids;
+  for (const entry of readCatalog(library, "design-assets").data.resources) {
+    if (entry["reverse_skill"] && entry["guide"] === "/guides/design-assets/" + entry.id + "/methods.md") ids.add(entry.id);
+  }
+  return ids;
 }
 
 export function availableDesignResources(library: string): Map<string, AnnotationDesignResource> {
@@ -235,7 +245,7 @@ export const designLibraryActions = {
       entry: entryInputSchema,
       files: z.array(fileInputSchema).max(10).default([]),
     }),
-    response: z.object({ id: z.string(), entry: entryRecordSchema, removed_files: z.array(z.string()) }),
+    response: z.object({ id: z.string(), entry: entryRecordSchema, reused: z.boolean().optional(), removed_files: z.array(z.string()) }),
     async handler(ctx, args) {
       return audited(ctx, { module: "library", action: args.expected ? "编辑设计资料" : "新增设计资料", targetType: "design_resource", targetLabel: `${args.catalog}/${args.id}` }, async () => {
         const library = ctx.paths.library;
@@ -244,6 +254,16 @@ export const designLibraryActions = {
         let index = -1;
         let current: Entry | null = null;
         if (args.expected === null) {
+          const skill = args.entry.reverse_skill;
+          if (skill) {
+            const existing = resources.find(entry =>
+              (entry["reverse_skill"] as typeof skill | undefined)?.signature === skill.signature);
+            if (existing) return { id: existing.id, entry: existing, removed_files: [] as string[], reused: true };
+            if (resources.some(entry => entry.id === args.id) ||
+                existsSync(resolve(library, CATALOGS[args.catalog].dir, args.id))) {
+              throw new BusinessError("同名资料或文件夹已存在，请在导出选项中更换 Skill 名称。");
+            }
+          }
           if (resources.some(entry => entry.id === args.id)) throw new BusinessError(`标识「${args.id}」已被本地设计资料使用`);
         } else {
           ({ index, current } = findEntry(catalog, args.id, args.expected));
@@ -256,6 +276,7 @@ export const designLibraryActions = {
         if (new Set(roles).size !== roles.length) throw new BusinessError("一次只能上传一张海报和一个源码包");
 
         const next: Entry = current ? { ...current } : { id: args.id, origin: "local-design" };
+        if (!current && args.entry.reverse_skill) next["reverse_skill"] = args.entry.reverse_skill;
         if (args.entry.complete_workflow !== undefined) {
           if (args.entry.complete_workflow) next["complete_workflow"] = true;
           else delete next["complete_workflow"];

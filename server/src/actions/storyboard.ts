@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { type Ctx, type LocalDatabase, defineAction, z } from "../../../runtime/actions";
 import { probeStreams } from "../../../scripts/lib/video-output.mjs";
 import * as schema from "../schema";
@@ -71,7 +71,40 @@ export function insertStoryboard(tx:Database,projectId:number,board:ReturnType<t
   for (const shot of board.shots) tx.insert(schema.scenes).values({...shot,projectId}).run();
 }
 
+export const boardText=z.string().min(1).max(512*1024);
+export function syncStoryboard(tx:Database,projectId:number,version:number|null,board:ReturnType<typeof parseStoryboard>) {
+  const project=tx.select().from(schema.projects).where(eq(schema.projects.id,projectId)).get();
+  if(!project || project.projectMode!=="production" || project.fps!==board.fps)
+    throw new BusinessError("项目类型或帧率与分镜不匹配");
+  const v=schema.projectVersions;
+  const latest=tx.select({no:v.versionNo}).from(v).where(eq(v.projectId,projectId)).orderBy(desc(v.versionNo)).limit(1).get();
+  if((latest?.no??null)!==version) throw new BusinessError("文案版本已变化，请重新核对分镜");
+  const s=schema.scenes;
+  const rows=tx.select({slug:s.slug,dur:s.durFrames,motion:s.motion,sound:s.sound}).from(s)
+    .where(eq(s.projectId,projectId)).orderBy(asc(s.sortOrder),asc(s.id)).all();
+  if(rows.length) {
+    if(rows.length!==board.shots.length || rows.some((row,i)=>{
+      const shot=board.shots[i]!;
+      return row.slug!==shot.slug || row.dur!==shot.durFrames || row.motion!==shot.motion || row.sound!==shot.sound;
+    })) throw new BusinessError("分镜与已有场景不一致，未覆盖现有规划。请核对镜号、时长、画面和声音。");
+  } else insertStoryboard(tx,projectId,board);
+  return {project_id:projectId,created:!rows.length,count:board.shots.length,frames:board.frames,fps:board.fps};
+}
+
 export const storyboardActions={
+  syncProjectStoryboard:defineAction({
+    description:"建单前校验分镜并同步到空白项目。已同步的分镜只核对，不覆盖人工调整。",
+    request:z.object({project_id:z.number().int().positive(),fps:z.number().int().positive(),version_no:z.number().int().positive().nullable(),markdown:boardText}),
+    response:z.object({project_id:z.number(),created:z.boolean(),count:z.number(),frames:z.number(),fps:z.number()}),
+    async handler(ctx,args) {
+      return audited(ctx,{module:"scene",action:"同步项目分镜",targetType:"project",targetId:args.project_id},async()=>{
+        const board=parseStoryboard(args.markdown,args.fps);
+        const result=ctx.db<typeof schema>().transaction(tx=>syncStoryboard(tx,args.project_id,args.version_no,board));
+        if(result.created) ctx.invalidateQueries();
+        return result;
+      },result=>({detail:(result.created?"已导入":"已核对")+result.count+" 镜"}));
+    },
+  }),
   importRunStoryboard:defineAction({
     description:"将旧执行单已登记的 shots.md、storyboard.md 或分镜.md 同步到空白项目规划，不改冻结任务包。可按镜号补充标题与意图。",
     request:z.object({run_id:z.number().int().positive(),batch_id:z.string().min(1),
