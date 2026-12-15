@@ -4,7 +4,7 @@ import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api } from "./api";
 import { useLibraryFavorites } from "./library-favorites";
 import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
-import { findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
+import { isProjectCache, findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
 import "./design-resource-references.css";
@@ -90,7 +90,7 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
                   ? onChange([...resources, { id: resource.id, title: resource.title }])
                   : remove(resource.id)} />
               <span><ResourcePurpose kind={designPurpose(resource)} />{" "}
-                {favorites.resources.has(resource.id) ? "★ " : ""}{resource.title}<small>{resourceKinds[resource.kind]}</small></span>
+                {favorites.resources.has(resource.id) ? "★ " : ""}{resource.title}<small>{resourceKinds[resource.kind]}{isProjectCache(resource) && " · 工程缓存"}</small></span>
             </label>
           </li>)}
         </ul> : null}

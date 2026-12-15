@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
-import { isLocalSoundFile } from "../../../shared/design-resources.mjs";
+import { isLocalSoundFile, isProjectCache } from "../../../shared/design-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
 import * as schema from "../schema";
@@ -32,6 +32,8 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const entryInputSchema = z.object({
   kind: designResourceKindSchema,
+  storage: z.enum(["project_cache", "long_term"]).optional().describe("工程产出存为 project_cache，资料库长期文件用 long_term。两类均能引用，编辑省略则保留。"),
+  project_id: z.number().int().positive().optional().describe("从工程保存可复用资源时传来源项目编号，默认归入工程文件资料。"),
   complete_workflow: z.boolean().optional().describe("作为完整工作流供用户显式指定，不参加单场景自动匹配。省略时保留原设置。"),
   title: text(160),
   summary: text(2000),
@@ -201,6 +203,26 @@ function afterWrite(ctx: Ctx) {
   ctx.invalidateQueries();
 }
 
+// 所有版本都匹配后才改写一次目录，按剩余条目保护共享文件。
+function deleteEntries(library: string, catalog: Catalog, entries: Entry[], deleteFiles: boolean) {
+  const targets = new Set(entries);
+  catalog.data.resources = catalog.data.resources.filter(item => !targets.has(item));
+  writeCatalog(catalog);
+  const removed: string[] = [];
+  if (!deleteFiles) return removed;
+  const base = resolve(library, CATALOGS["design-assets"].dir);
+  const retained = retainedFiles(library, catalog);
+  for (const current of entries) {
+    const owner = resolve(base, current.id);
+    if (!ownedPath(library, base) || !ownedPath(base, owner)) continue;
+    const cleanup = cleanOwnedFiles(library, owner, entryRefs(current), retained);
+    removed.push(...cleanup.removed);
+    for (const folder of [...cleanup.parents].sort((a, b) => b.length - a.length)) removeEmptyFolder(folder);
+    if (removeEmptyFolder(owner)) removed.push("/guides/design-assets/" + current.id + "/");
+  }
+  return removed;
+}
+
 const entryRecordSchema = z.record(z.string(), z.unknown());
 
 export const designLibraryActions = {
@@ -249,6 +271,11 @@ export const designLibraryActions = {
         }
         if (!next["source"]) next["source"] = "用户提供";
 
+        if (args.entry.project_id !== undefined) next["project_id"] = args.entry.project_id;
+        if (args.entry.storage) next["storage"] = args.entry.storage;
+        else if (current && !current["storage"] && isProjectCache(current)) next["storage"] = "project_cache";
+        else if (!next["storage"] && isProjectCache(next)) next["storage"] = "project_cache";
+
         if (args.entry.kind === "sound") {
           const refs = Array.isArray(next["files"]) ? next["files"].map(file => (file as {ref:string}).ref) : [];
           if (![...refs,...uploads.filter(file=>file.role==="file").map(file=>`/guides/design-assets/${args.id}/${file.name}`)]
@@ -296,24 +323,10 @@ export const designLibraryActions = {
       return audited(ctx, { module: "library", action: "删除设计资料", targetType: "design_resource", targetLabel: `${args.catalog}/${args.id}` }, async () => {
         const library = ctx.paths.library;
         const catalog = readCatalog(library, args.catalog);
-        const { index, current } = findEntry(catalog, args.id, args.expected);
-        catalog.data.resources.splice(index, 1);
-        writeCatalog(catalog);
-        let removed: string[] = [];
-        if (args.delete_files) {
-          const base = resolve(library, CATALOGS[args.catalog].dir);
-          const owner = resolve(base, args.id);
-          const retained = retainedFiles(library, catalog);
-          if (ownedPath(library, base) && ownedPath(base, owner)) {
-            const cleanup = cleanOwnedFiles(library, owner, entryRefs(current), retained);
-            removed = cleanup.removed;
-            // 不递归扫目录，只向上收拾本次清理涉及的空目录。
-            for (const folder of [...cleanup.parents].sort((a, b) => b.length - a.length)) removeEmptyFolder(folder);
-            if (removeEmptyFolder(owner)) removed.push(`/guides/design-assets/${args.id}/`);
-          }
-        }
+        const { current } = findEntry(catalog, args.id, args.expected);
+        const removed_files = deleteEntries(library, catalog, [current], args.delete_files);
         afterWrite(ctx);
-        return { removed_files: removed };
+        return { removed_files };
       }, result => ({ detail: args.delete_files ? `删除文件 ${result.removed_files.length} 个` : "只移出目录，保留文件" }));
     },
   }),
@@ -331,6 +344,40 @@ export const designLibraryActions = {
       for (const row of await db.select({ json: schema.annotations.designResourcesJson }).from(schema.annotations).where(ne(schema.annotations.designResourcesJson, "[]"))) tally(row.json);
       for (const row of await db.select({ json: schema.annotationComments.designResourcesJson }).from(schema.annotationComments).where(ne(schema.annotationComments.designResourcesJson, "[]"))) tally(row.json);
       return { counts };
+    },
+  }),
+} satisfies ActionsModule;
+
+export const designResourceManagementActions = {
+  manageDesignResources: defineAction({
+    description: "转正工程缓存为长期资料，或批量删除选定资料。转正只改保存分类，两类均可引用。删除默认只移出目录。任何条目已变更时整批取消。",
+    request: z.object({
+      items: z.array(z.object({ id: idSchema, expected: expectedSchema })).min(1).max(100),
+      operation: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("promote") }),
+        z.object({ kind: z.literal("delete"), delete_files: z.boolean().default(false) }),
+      ]),
+    }),
+    response: z.object({ count: z.number().int(), removed_files: z.array(z.string()) }),
+    async handler(ctx, { items, operation }) {
+      const ids = items.map(item => item.id);
+      return audited(ctx, { module: "library", action: operation.kind === "promote" ? "转正设计资料" : "批量删除设计资料",
+        targetType: "design_resource", targetLabel: ids.join(", ").slice(0, 200) }, async () => {
+        if (new Set(ids).size !== ids.length) throw new BusinessError("选择的资料重复");
+        const library = ctx.paths.library;
+        const catalog = readCatalog(library, "design-assets");
+        const entries = items.map(item => findEntry(catalog, item.id, item.expected).current);
+        let removed_files: string[] = [];
+        if (operation.kind === "promote") {
+          if (!entries.every(isProjectCache)) throw new BusinessError("仅工程缓存可以转正，请刷新后重新选择");
+          for (const entry of entries) entry["storage"] = "long_term";
+          writeCatalog(catalog);
+        } else {
+          removed_files = deleteEntries(library, catalog, entries, operation.delete_files);
+        }
+        afterWrite(ctx);
+        return { count: entries.length, removed_files };
+      }, result => ({ detail: result.count + " 条资料，移除文件 " + result.removed_files.filter(ref => !ref.endsWith("/")).length + " 个" }));
     },
   }),
 } satisfies ActionsModule;

@@ -1,3 +1,6 @@
+import { isProjectCache } from "../shared/design-resources.mjs";
+import { catalogUnits } from "../server/src/design-catalogs";
+import { resolveAnnotationResources } from "../server/src/actions/design-library";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -32,7 +35,7 @@ beforeAll(async () => {
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 
-const base = { kind: "design", title: "陶瓷按钮", summary: "按压反馈组件", keywords: ["按钮", "按钮", "交互"] };
+const base = { source: "用户提供", kind: "design", title: "陶瓷按钮", summary: "按压反馈组件", keywords: ["按钮", "按钮", "交互"] };
 
 test("local design resources can be created with uploaded files, edited with an up-to-date copy and have replaced files cleaned up", async () => {
   const archive = Buffer.from("zip-bytes");
@@ -142,4 +145,47 @@ test("a stale unreadable external file is not read by the local delete flow", as
   } finally {
     put("guides/openmotion/catalog.json", JSON.stringify(upstream));
   }
+});
+
+test("project cache and permanent resources keep identical references and content hashes", async () => {
+  expect(isProjectCache({ source: "工作台项目《春天》" })).toBe(true);
+  expect(isProjectCache({ source: "用户提供的工程文件" })).toBe(false);
+  const id = "cached-waves";
+  const saved = (await app.call("saveDesignResource", { catalog:"design-assets", id, expected:null,
+    entry:{ ...base, project_id: 7 }, files:[{ role:"poster", name:"image.png", data_base64:png }] })).data as { entry: Entry };
+  expect(saved.entry).toMatchObject({storage:"project_cache",project_id:7});
+  const hash = () => catalogUnits("design-assets",lib).units.find(item => item.manifest.id === "templates/assets." + id)!.content_hash;
+  const previous = hash();
+  const references = resolveAnnotationResources(lib,[id]);
+  expect(references[0]?.id).toBe(id);
+  const args = {items:[{id,expected:saved.entry}],operation:{kind:"promote"}};
+  await app.call("manageDesignResources",args);
+  expect(entry("design-assets",id)).toEqual({...saved.entry,storage:"long_term"});
+  expect(hash()).toBe(previous);
+  expect(resolveAnnotationResources(lib,[id])).toEqual(references);
+  expect(existsSync(file(saved.entry.poster!))).toBe(true);
+  await expect(app.call("manageDesignResources",args)).rejects.toThrow("已被修改");
+});
+
+test("batch removal validates every snapshot first and keeps shared or unregistered files", async () => {
+  const local=catalog("design-assets");
+  const first={...base,id:"first-cache",poster:"/guides/design-assets/first-cache/common.png"};
+  const second={...base,id:"second-cache",poster:"/guides/design-assets/second-cache/remove.png"};
+  const keep="/guides/design-assets/second-cache/unlisted.png";
+  for(const url of [first.poster,second.poster,keep]) put(url.slice(1),"sample");
+  local.resources.push(first,second,{...base,id:"keep-common",poster:first.poster});
+  put("guides/design-assets/catalog.json",JSON.stringify(local));
+  const items=[first,second].map(expected=>({id:expected.id,expected}));
+  const operation={kind:"delete",delete_files:true};
+  await expect(app.call("manageDesignResources",{items:[items[0],{id:second.id,expected:{}}],operation})).rejects.toThrow("已被修改");
+  expect(catalog("design-assets")).toEqual(local);
+  await expect(app.call("manageDesignResources",{items:[items[0],items[0]],operation})).rejects.toThrow("重复");
+  expect(existsSync(file(second.poster))).toBe(true);
+  expect((await app.call("manageDesignResources",{items,operation})).data).toEqual({count:2,removed_files:[second.poster]});
+  expect(existsSync(file(second.poster))).toBe(false);
+  expect(existsSync(file(first.poster))).toBe(true);
+  expect(existsSync(file(keep))).toBe(true);
+  const retained=entry("design-assets","keep-common");
+  await app.call("manageDesignResources",{items:[{id:retained.id,expected:retained}],operation:{kind:"delete"}});
+  expect(existsSync(file(first.poster))).toBe(true);
 });

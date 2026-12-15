@@ -286,3 +286,13 @@
   .motion-resource-library .motion-resource-filter { position:sticky; top:4px; }
   .motion-resource-card { scroll-margin-top:120px; }
 }
+
+.resource-batch {
+  min-inline-size: 0; padding: .75rem; border: 1px solid var(--border);
+  background: var(--surface2); border-radius: 12px;
+}
+.resource-batch legend { padding-inline: .4rem; font-size: .875rem; }
+.resource-batch ul { max-block-size: 9rem; overflow: auto; overflow-wrap: anywhere; }
+.resource-pick { display: flex; gap: .5rem; align-items: center; min-height: 2.5rem; cursor: pointer; }
+.resource-pick input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.motion-resource-result[data-picked=true] .motion-resource-card { outline: 2px solid var(--accent); }

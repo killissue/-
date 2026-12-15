@@ -32,7 +32,7 @@ import { reviewCaseActions } from "./review-cases";
 import { designUnitActions } from "./design-units";
 import { intentActions } from "./intent";
 import { annotationTagActions } from "./annotation-tags";
-import { designLibraryActions } from "./design-library";
+import { designLibraryActions, designResourceManagementActions } from "./design-library";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
@@ -79,6 +79,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   intent: intentActions,
   annotationTags: annotationTagActions,
   designLibrary: designLibraryActions,
+  designResourceManagement: designResourceManagementActions,
   runMode: runModeActions,
   designAuthoring: designAuthoringActions,
   designStack: designStackActions,
@@ -210,6 +211,7 @@ const actionsImpl = {
   ...scriptRelationGraphActions,
   ...relationDebugActions,
   ...storyboardActions,
+  ...designResourceManagementActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

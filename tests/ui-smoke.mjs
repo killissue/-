@@ -808,6 +808,56 @@ try {
     }
   });
 
+  await step("工程缓存可引用、转正和批量移除确认", async () => {
+    let resources = Array.from({ length: 14 }, (_, i) => ({
+      id: "ui-cache-" + i, title: "缓存样例" + i, kind: "design", summary: "动效", source: "工程中保存", keywords: [],
+    }));
+    const catalogPath = "**/guides/design-assets/catalog.json";
+    const interceptCatalog = route => route.fulfill({ json: { resources } });
+    const operations = [];
+    const interceptManagement = async route => {
+      const request = route.request().postDataJSON();
+      if (request.action !== "manageDesignResources") return route.fallback();
+      const { operation, items } = request.args;
+      operations.push(operation);
+      const ids = new Set(items.map(item => item.id));
+      resources = operation.kind === "delete" ? resources.filter(item => !ids.has(item.id))
+        : resources.map(item => ids.has(item.id) ? { ...item, storage: "long_term" } : item);
+      return route.fulfill({ json: { ok: true, data: { count: ids.size, removed_files: [] } } });
+    };
+    await page.route(catalogPath, interceptCatalog);
+    await page.route("**/actions", interceptManagement);
+    try {
+      await page.goto(base + "/?module=capabilities&resource=design&storage=cache");
+      const library = page.getByRole("region", { name: "设计资料库" });
+      const press = name => library.getByRole("button", { name, exact: true }).click();
+      const first = library.locator(".motion-resource-card").first();
+      await first.locator("summary").click();
+      await first.getByRole("button", { name: "复制创作引用" }).waitFor();
+      await press("转为长期资料");
+      await library.getByText("已将 1 条工程缓存转为长期资料。").waitFor();
+      await press("长期资料（1）");
+      await library.getByText("缓存样例0", { exact: true }).waitFor();
+      await press("工程文件资料（13）");
+      await press("批量管理");
+      await press("全选本页");
+      await press("下一页");
+      await library.getByRole("checkbox", { name: "选择 缓存样例13" }).check();
+      await press("批量删除");
+      assert.equal(await library.getByRole("group", { name: "确认批量删除" }).getByRole("listitem").count(), 13);
+      await press("取消");
+      assert.equal(operations.length, 1);
+      await press("批量删除");
+      await press("只从目录移除，保留文件");
+      await library.getByText("已移除 13 条资料，本地文件已保留。").waitFor();
+      assert.deepEqual(operations, [{kind:"promote"}, {kind:"delete",delete_files:false}]);
+      assert.equal(resources.length, 1);
+    } finally {
+      await page.unroute(catalogPath, interceptCatalog);
+      await page.unroute("**/actions", interceptManagement);
+    }
+  });
+
   await step("资源目录紧凑工具栏", async () => {
     for (const width of [1560, 390]) {
       await page.setViewportSize({ width, height: 1100 });

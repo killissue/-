@@ -1,7 +1,7 @@
 // 设计资料库条目的新增与编辑表单。本地设计资料可上传海报、源码包和附件。
 import { useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { resourceKinds, type MotionResource, type ResourceKind } from "../../shared/design-resources.mjs";
+import { isProjectCache, resourceKinds, type MotionResource, type ResourceKind } from "../../shared/design-resources.mjs";
 import { api } from "./api";
 import { DesignResourceArchive, getArchiveImport } from "./DesignResourceArchive";
 
@@ -22,11 +22,12 @@ function readBase64(file: File): Promise<string> {
   });
 }
 
-export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: MotionResource | null; onClose: () => void; initialKind?:ResourceKind }) {
+export function DesignResourceEditor({ entry, onClose, initialKind, initialCache = false }: { initialCache?: boolean; entry: MotionResource | null; onClose: () => void; initialKind?:ResourceKind }) {
   const refresh = useRefreshDesignCatalog();
   const heading = useId();
   const [id, setId] = useState(entry?.id ?? "");
   const [kind, setKind] = useState<ResourceKind>(entry?.kind ?? initialKind ?? "design");
+  const [cache, setCache] = useState(entry ? isProjectCache(entry) : initialCache);
   const [title, setTitle] = useState(entry?.title ?? "");
   const [summary, setSummary] = useState(entry?.summary ?? "");
   const [keywords, setKeywords] = useState((entry?.keywords ?? []).join("、"));
@@ -57,6 +58,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: M
       return api.saveDesignResource({
         catalog: "design-assets", id: id.trim(), expected: entry ? (entry as unknown as Record<string, unknown>) : null,
         entry: {
+          storage: cache ? "project_cache" : "long_term",
           kind, title, summary, author, source, guide, keep, replace, note,
           keywords: keywords.split(/[、,，\n]/).map(word => word.trim()).filter(Boolean),
         },
@@ -111,6 +113,12 @@ export function DesignResourceEditor({ entry, onClose, initialKind }: { entry: M
     {entry ? null : <label>标识（小写字母、数字、点、下划线、连字符）
       <input value={id} required maxLength={80} pattern="[a-z0-9][a-z0-9._\-]*" autoComplete="off" spellCheck={false} onChange={event => setId(event.target.value)} />
     </label>}
+    <label>保存分类
+      <select value={cache ? "cache" : "long"} onChange={event => setCache(event.target.value === "cache")}>
+        <option value="long">长期资料</option>
+        <option value="cache">工程文件资料（缓存）</option>
+      </select>
+    </label>
     <label>资源类型
       <select value={kind} onChange={event => setKind(event.target.value as ResourceKind)}>
         {(Object.keys(resourceKinds) as ResourceKind[]).map(type => <option key={type} value={type}>{resourceKinds[type]}</option>)}

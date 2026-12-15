@@ -35,6 +35,8 @@ interface CatalogEntry {
   height?: number;
   components?: unknown[];
   complete_workflow?: boolean;
+  storage?: string;
+  project_id?: number;
 }
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -97,7 +99,7 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
 
   if (source === "design-assets") {
     const catalog = readCatalog("guides/design-assets/catalog.json");
-    for (const entry of catalog?.resources ?? []) {
+    for (const { storage, project_id, ...entry } of catalog?.resources ?? []) {
       add({
         schema: UNIT_SCHEMA, id: `templates/assets.${slug(entry.id)}`, kind: "template",
         name: clip(entry.title, 120), version: "0.0.0+local", description: clip(entry.summary, 2000),

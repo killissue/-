@@ -7,10 +7,22 @@ export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
  *   source: string, author?: string, duration?: number, width?: number, height?: number,
  *   original?: string, preview?: string, guide?: string, archive?: string, poster?: string,
  *   keep?: string, replace?: string, note?: string, origin?: "local-design", sha256?: string,
+ *   storage?: "project_cache" | "long_term", project_id?: number,
  *   files?: { label: string, ref: string }[]
  * }} MotionResource
  * @typedef {{ resources: MotionResource[] }} MotionCatalog
  */
+
+/** 老资料只根据明确的工程来源归类，手动选择的保存分类优先。
+ * @param {{id?:string, source?:unknown, storage?:unknown, project_id?:unknown}} entry
+ */
+export function isProjectCache(entry) {
+  if (entry.storage) return entry.storage === "project_cache";
+  if (typeof entry.project_id === "number") return true;
+  const source = String(entry.source ?? "").trim();
+  return !/^(用户提供|GitHub|https?:)/i.test(source)
+    && /工作台项目|导演台样片|导演台原创|导演台制作|原创试制|执行单\s*#?\d|(?:项目|工程|制作任务)\s*#\d|(?:项目|工程)(?:中)?(?:保存|导出|提取|沉淀)|《[^》]+》.*(?:制作|修订|首镜)/.test(source);
+}
 
 export const resourceKinds = /** @type {const} */ ({
   local: "本地源码",

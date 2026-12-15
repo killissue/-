@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  findDesignResources, getResourceLayer, isLocalSoundFile, designResourceBrief, resourceKinds, resourceLayers,
+  isProjectCache, findDesignResources, getResourceLayer, isLocalSoundFile, designResourceBrief, resourceKinds, resourceLayers,
   type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/design-resources.mjs";
 import { api } from "./api";
@@ -16,7 +16,8 @@ import "./design-resource-library.css";
 const pageSize = 12;
 const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
-function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesReady }: { entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
+function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
+  batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -40,7 +41,10 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
       setNotice("剪贴板不可用，可从下方创作引用中手动复制。");
     }
   }
-  return <li className="motion-resource-result">
+  return <li className="motion-resource-result" data-picked={selected}>
+    {batch && <label className="resource-pick">
+      <input type="checkbox" aria-label={"选择 " + entry.title} checked={selected} onChange={onSelect} />选择
+    </label>}
     <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined}>
       <summary>
         <span className="motion-resource-summary">
@@ -51,6 +55,7 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
           </span>
           <span className="motion-resource-meta motion-resource-attributes">
             <span className="motion-resource-layer-tag">{resourceKinds[entry.kind]}</span>
+            {isProjectCache(entry) && <span>工程缓存</span>}
             {entry.author ? <span>{entry.author}</span> : null}
             {usageCount > 0 ? <span>审片批注引用 {usageCount} 次</span> : null}
             {entry.duration ? <span>{durationFormat.format(entry.duration)} 秒</span> : null}
@@ -85,10 +90,11 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
           {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">阅读制作资料</a> : null}
           {entry.original ? <a href={entry.original} target="_blank" rel="noreferrer" className="app-button">查看原作</a> : null}
           <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
-          <div className="motion-resource-management" role="group" aria-label="管理资料">
+          {!batch && <div className="motion-resource-management" role="group" aria-label="管理资料">
+            {isProjectCache(entry) && <button type="button" className="app-button is-primary" onClick={onPromote}>转为长期资料</button>}
             <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
             {deleting || remove.isSuccess ? null : <button type="button" className="app-button is-danger" onClick={() => { remove.reset(); setDeleting(true); }}>删除</button>}
-          </div>
+          </div>}
         </div>
         {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{deletedFileCount ? "，同时删除了 " + deletedFileCount + " 个本地文件" : ""}，列表正在刷新。</p>
           : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
@@ -124,7 +130,39 @@ export default function DesignResourceLibrary() {
   const [adding, setAdding] = useState(false);
   const [sortBy, setSortBy] = useState<"default" | "usage">("default");
   const catalog = useDesignResourceCatalog(!mine);
-  const entries = catalog.data?.resources ?? [];
+  const allEntries = catalog.data?.resources ?? [];
+  const [storage, setStorage] = useState<"cache" | "long" | undefined>(() =>
+    new URLSearchParams(window.location.search).get("storage") === "cache" ? "cache" : undefined);
+  const target = allEntries.find(item => item.id === requested);
+  const cache = storage ? storage === "cache" : Boolean(target && isProjectCache(target));
+  const cachedCount = allEntries.filter(isProjectCache).length;
+  const entries = allEntries.filter(item => isProjectCache(item) === cache);
+  const [batch, setBatch] = useState(false);
+  const [picked, setPicked] = useState<MotionResource[]>([]);
+  const [confirm, setConfirm] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const refresh = useRefreshDesignCatalog();
+  const manage = useMutation({
+    mutationFn: ({ items, kind, files = false }: { items: MotionResource[]; kind: "delete" | "promote"; files?: boolean }) =>
+      api.manageDesignResources({
+        items: items.map(item => ({ id: item.id, expected: item as unknown as Record<string, unknown> })),
+        operation: kind === "delete" ? { kind, delete_files: files } : { kind },
+      }),
+    onSuccess: async (data, { kind, files }) => {
+      setFeedback(kind === "promote" ? "已将 " + data.count + " 条工程缓存转为长期资料。"
+        : "已移除 " + data.count + " 条资料" + (files ? "，删除 " + data.removed_files.filter(path => !path.endsWith("/")).length + " 个文件。" : "，本地文件已保留。"));
+      setBatch(false); setConfirm(false); setPicked([]);
+      await refresh();
+    },
+    onError: async () => { setConfirm(false); setPicked([]); await refresh(); },
+  });
+  function resetSelection() {
+    setPicked([]); setConfirm(false); setFeedback(""); manage.reset();
+  }
+  function switchStorage(next: "cache" | "long") {
+    resetSelection(); setBatch(false); setStorage(next); setPage(0); setAdding(false);
+    setQuery(""); setKind(""); setOnlyFavorites(false);
+  }
   const favorites = useLibraryFavorites(!mine);
   const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, enabled: !mine, queryFn: () => api.getDesignResourceUsage({}) });
   const usageCounts = usage.data?.counts ?? {};
@@ -139,6 +177,10 @@ export default function DesignResourceLibrary() {
   const pages = Math.ceil(results.length / pageSize);
   const shownPage = Math.min(page, Math.max(0, pages - 1));
   const sortId = useId();
+  const visible = results.slice(shownPage * pageSize, (shownPage + 1) * pageSize);
+  const pickedIds = new Set(picked.map(item => item.id));
+  const notPicked = visible.filter(item => !pickedIds.has(item.id));
+  const pageIds = new Set(visible.map(item => item.id));
 
   return <section className="motion-resource-library" aria-labelledby={heading}>
     <header className="motion-resource-heading">
@@ -150,13 +192,22 @@ export default function DesignResourceLibrary() {
     <div className="motion-resource-toolbar">
       <div className="motion-resource-links" role="group" aria-label="资料库视图">
         <button type="button" className="app-button" aria-pressed={!mine} onClick={() => setMine(false)}>资源目录</button>
-        <button type="button" className="app-button" aria-pressed={mine} onClick={() => setMine(true)}>媒体与草图收藏</button>
+        <button type="button" className="app-button" aria-pressed={mine} onClick={() => { resetSelection(); setBatch(false); setMine(true); }}>媒体与草图收藏</button>
       </div>
       {!mine ? <button type="button" className="app-button is-primary" aria-expanded={adding}
-        onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
+        disabled={batch} onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
     </div>
     {mine ? <CollectionLibrary /> : <>
-    {adding ? <DesignResourceEditor entry={null} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
+    <div className="motion-resource-toolbar">
+      <div className="desk-switch" role="group" aria-label="资料分类">
+        <button type="button" aria-pressed={!cache} onClick={() => switchStorage("long")}>长期资料（{allEntries.length - cachedCount}）</button>
+        <button type="button" aria-pressed={cache} onClick={() => switchStorage("cache")}>工程文件资料（{cachedCount}）</button>
+      </div>
+      <button type="button" className="app-button" disabled={manage.isPending} aria-pressed={batch}
+        onClick={() => { resetSelection(); setAdding(false); setBatch(!batch); }}>{batch ? "退出批量管理" : "批量管理"}</button>
+    </div>
+    {cache && <p className="motion-resource-meta">工程中保存的可复用资源归为缓存。缓存和长期资料都可引用，转正不移动文件。</p>}
+    {adding ? <DesignResourceEditor entry={null} initialCache={cache} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
     <div className="motion-resource-guide">
       <ul className="motion-resource-layer-legend" aria-label="适用范围，由通用到具体">
         {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
@@ -169,11 +220,11 @@ export default function DesignResourceLibrary() {
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
         <input id={queryId} type="search" value={query} maxLength={150} autoComplete="off" spellCheck={false}
-          placeholder="基础人物、音效、缓动、字幕…" onChange={event => { setQuery(event.target.value); setPage(0); }} />
+          placeholder="基础人物、音效、缓动、字幕…" onChange={event => { resetSelection(); setQuery(event.target.value); setPage(0); }} />
       </div>
       <div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>
-        <select id={typeId} value={kind} onChange={event => { setKind(event.target.value as ResourceKind | ""); setPage(0); }}>
+        <select id={typeId} value={kind} onChange={event => { resetSelection(); setKind(event.target.value as ResourceKind | ""); setPage(0); }}>
           <option value="">全部资源（{entries.length}）</option>
           {(Object.keys(resourceKinds) as ResourceKind[]).map(type => (
             <option key={type} value={type}>{resourceKinds[type]}（{count(type)}）</option>
@@ -199,7 +250,7 @@ export default function DesignResourceLibrary() {
       {layout === "tiles" && <label className="motion-resource-meta">大小 <input aria-label="网格大小" type="range" min={14} max={28}
         value={tileSize} onChange={event => setTileSize(Number(event.target.value))} /></label>}
       <button type="button" className="app-button" aria-pressed={onlyFavorites}
-        onClick={() => { setOnlyFavorites(value => !value); setPage(0); }}>已收藏资料</button>
+        onClick={() => { resetSelection(); setOnlyFavorites(value => !value); setPage(0); }}>已收藏资料</button>
       {catalog.isPending || (onlyFavorites && favorites.isPending) ? <p role="status">正在读取列表…</p> : catalog.isError ? (
         <p role="alert">{catalog.error.message} <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button></p>
       ) : <p role="status" className="motion-resource-meta">
@@ -210,9 +261,36 @@ export default function DesignResourceLibrary() {
         <button type="button" className="app-button" disabled={shownPage + 1 >= pages} onClick={() => setPage(shownPage + 1)}>下一页</button>
       </nav> : null}
     </div>
+    {batch && <fieldset className="resource-batch" disabled={manage.isPending}>
+      <legend>已选 {picked.length} 条，最多 100 条</legend>
+      {confirm ? <div role="group" aria-label="确认批量删除">
+        <p>确定移除这 {picked.length} 条资料吗？删除本地文件可能影响已有工程。共享文件和未登记文件会保留。</p>
+        <ul>{picked.map(item => <li key={item.id}>{item.title}</li>)}</ul>
+        <div className="motion-resource-links">
+          <button type="button" className="app-button" onClick={() => setConfirm(false)}>取消</button>
+          <button type="button" className="app-button" onClick={() => manage.mutate({ items: picked, kind: "delete" })}>只从目录移除，保留文件</button>
+          <button type="button" className="app-button is-danger" onClick={() => manage.mutate({ items: picked, kind: "delete", files: true })}>删除资料和本地文件</button>
+        </div>
+      </div> : <div className="motion-resource-links">
+        <button type="button" className="app-button" disabled={!visible.length || picked.length + notPicked.length > 100}
+          onClick={() => setPicked(notPicked.length ? [...picked, ...notPicked] : picked.filter(item => !pageIds.has(item.id)))}>
+          {visible.length && !notPicked.length ? "取消本页" : "全选本页"}</button>
+        <button type="button" className="app-button" disabled={!picked.length} onClick={resetSelection}>清空选择</button>
+        {cache && <button type="button" className="app-button" disabled={!picked.length} onClick={() => manage.mutate({ items: picked, kind: "promote" })}>批量转正</button>}
+        <button type="button" className="app-button is-danger" disabled={!picked.length} onClick={() => setConfirm(true)}>批量删除</button>
+      </div>}
+    </fieldset>}
+    {manage.error && <p role="alert">{manage.error.message}</p>}
+    {feedback && <p role="status">{feedback}</p>}
     <ul className="motion-resource-results" data-layout={layout}
       style={layout === "tiles" ? { gridTemplateColumns: `repeat(auto-fill,minmax(min(100%,${tileSize}rem),1fr))` } : undefined}>
-      {catalog.data && results.slice(shownPage * pageSize, (shownPage + 1) * pageSize).map(entry => <ResourceCard key={entry.id} entry={entry} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
+      {catalog.data && visible.map(entry => <ResourceCard key={entry.id + String(batch)}
+        batch={batch} selected={pickedIds.has(entry.id)} onSelect={() => {
+          if (manage.isPending || confirm) return;
+          if (pickedIds.has(entry.id)) setPicked(picked.filter(item => item.id !== entry.id));
+          else if (picked.length < 100) setPicked([...picked, entry]);
+        }}
+        onPromote={() => { if (!manage.isPending) manage.mutate({ items: [entry], kind: "promote" }); }} entry={entry} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
     </ul>
     </>}
   </section>;

@@ -10,7 +10,8 @@
     "runSelfCheck",
     "getScriptRelationGraph",
     "reviewRenderRelationAttempt",
-    "importRunStoryboard"
+    "importRunStoryboard",
+    "manageDesignResources"
   ],
   "changed": [
     "saveDesignResource",
