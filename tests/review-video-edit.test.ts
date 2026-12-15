@@ -56,7 +56,7 @@ test("渲染裁剪和插入，补静音并原样保留原批次", async () => {
     await runFfmpeg(["-v","error","-f","lavfi","-i","nullsrc=s=96x96:r=24:d=1,geq=lum=32+7*N:cb=128:cr=128","-c:v","libvpx-vp9",insert]);
     const original=await readFile(baseFile);
     const p=(await call("createProject",{name:"剪辑验证",script:"",goal:""})) as { id:number };
-    const source=(await call("createRun",{project_id:p.id})) as { id:number };
+    const source=(await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:p.id})) as { id:number };
     await call("claimRun",{id:source.id,claimed_by:"测试"});
     await call("startRun",{id:source.id});
     const ref="deliverables/original.mp4";
@@ -146,7 +146,7 @@ test("声音分轨另存保留原画面与场景，逐条登记音效试听", as
       `sine=frequency=712:sample_rate=48000:duration=${seconds}`, "-ac", "2", resolve(path, file)]);
     await Promise.all([tone("1", "full.wav"), tone("0.2", "click.wav")]);
     const project = await call("createProject", { name: "分轨验证", script: "", goal: "" }) as { id: number };
-    const run = await call("createRun", { project_id: project.id }) as { id: number };
+    const run = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id }) as { id: number };
     await call("claimRun", { id: run.id, claimed_by: "测试" });
     const base = { batch_id: "batch-1", ref: "deliverables/original.mp4" };
     await call("addRunBatch", { run_id: run.id, outputs: [{ label: "原片", ref: base.ref }], full_timeline: true });
@@ -191,8 +191,8 @@ test("迁移和恢复备份只缩短旧剪辑单的重复后缀", async () => {
     const base = "片头 · 剪辑版讨论";
     const expected = base + " · 剪辑版";
     const repeated = base + " · 剪辑版".repeat(9);
-    const manual = await call("createRun", { project_id: project.id, title: repeated }) as { id: number };
-    const edit = await call("createRun", { project_id: project.id, title: repeated }) as { id: number };
+    const manual = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id, title: repeated }) as { id: number };
+    const edit = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id, title: repeated }) as { id: number };
     const snapshot = JSON.stringify({ title: repeated, review_edit: { id: randomUUID(), origin: { run_id: manual.id } } });
     app.raw.query("UPDATE runs SET task_pack_json=? WHERE id=?").run(snapshot, edit.id);
     const backup = await call("exportAll", { include_logs: false }) as { json: string };

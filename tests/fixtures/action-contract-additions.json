@@ -9,9 +9,11 @@
     "handoffRun",
     "runSelfCheck",
     "getScriptRelationGraph",
-    "reviewRenderRelationAttempt"
+    "reviewRenderRelationAttempt",
+    "importRunStoryboard"
   ],
   "changed": [
+    "saveDesignResource",
     "createReview",
     "listReviews",
     "getRunStepCapabilities",

@@ -44,6 +44,7 @@ export function buildRunContext(run, annotations, base) {
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
   return {
     ...stageSummary(pack),
+    ...(pack?.resource_workflow ? {resource_workflow:pack.resource_workflow} : {}),
     ...masterReview(pack, batch, undefined, run.status),
     source: "live execution progress / data/app.db",
     read_at: new Date().toISOString(),
@@ -57,6 +58,8 @@ export function buildRunContext(run, annotations, base) {
     frozen_plan: pack ? {
       ...(pack.review_feedback?.length ? { review_feedback: pack.review_feedback } : {}),
       generated_at: pack.generated_at, drift: run.drift,
+      ...(pack.scene_skip_reason && {scene_skip_reason:pack.scene_skip_reason}),
+      ...(pack.script_layout?.references?.length && {script_references:pack.script_layout.references}),
       note: "执行单创建时冻结任务包的摘要；省略图层、时刻、声音 cue 等细节，全文见 read_more.execution。",
       drift_scope: "比较目标、脚本及版本、fps/formats、设计、完整场景规划、配方引用哈希、能力与 checks、命中经验；排除生成时间和执行收据。same 不表示未带哈希的外部文件内容或当前工具、进程现场也一致。",
       goal: pack.project?.goal, script: pack.project?.script,
@@ -64,6 +67,9 @@ export function buildRunContext(run, annotations, base) {
       ...(pack.basic_element_motion ? { basic_element_motion: pack.basic_element_motion } : {}),
       scenes: (Array.isArray(pack.scenes) ? pack.scenes : []).filter(scene => scene && typeof scene === "object").map(scene => ({ id: scene.id, title: scene.title, dur: scene.dur, why: scene.why,
         style: scene.style, camera: scene.camera, motion: scene.motion, material: scene.material, sound: scene.sound, constraints: scene.constraints,
+        ...(scene.guides?.length ? {guides:scene.guides} : {}),
+        ...(scene.marks?.some(mark=>mark.prompt||mark.skillId) ? {instructions:scene.marks.filter(mark=>mark.prompt||mark.skillId)} : {}),
+        ...(scene.resource_selection ? {resource_selection:scene.resource_selection} : {}),
         ...(scene.transition_to_next ? { transition_to_next: scene.transition_to_next } : {}) })) } : null,
     progress: { state: run.workflow?.phase ?? (terminal ? run.status : "active"), completed: leaves.filter(step => state(step) === "completed").length, total: leaves.length,
       current: terminal ? [] : leaves.filter(step => step.status === "running").map(step => step.key),

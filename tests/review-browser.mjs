@@ -46,8 +46,8 @@ try {
   await call("addRunBatch",{run_id:2,note:"Browser test fixture",outputs:[{label:"审片测试静帧（t=1.0s）",ref:"deliverables/preview.png"},{label:"测试视频",ref:"deliverables/sample.webm"}],covers:["comp"],responds_to:[]});
   const originalRun=(await call("listRuns",{run_id:2})).runs[0];
   const contextProject=await call("createProject",{name:"独立架构上下文项目",goal:"验证多项目工作台上下文",script:""});
-  const contextRun=await call("createRun",{project_id:contextProject.id,title:"独立活动执行单",acceptance_checks:["媒体校验","画面检查"]});
-  const failedRun=await call("createRun",{project_id:contextProject.id,title:"独立失败执行单"});
+  const contextRun=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:contextProject.id,title:"独立活动执行单",acceptance_checks:["媒体校验","画面检查"]});
+  const failedRun=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:contextProject.id,title:"独立失败执行单"});
   for(const id of [contextRun.id,failedRun.id]) {
     await call("planRunSteps",{run_id:id,steps:[{key:"inspect",title:"验证上下文",tool:"Playwright"}]});
     await call("claimRun",{id,claimed_by:"fixture"});await call("startRun",{id});

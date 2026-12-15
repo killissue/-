@@ -31,7 +31,7 @@ try {
   }
   assert.ok(ready,logs);
   const {id:project_id}=await call("createProject",{name:"陶瓷盲看隔离验证",goal:"复位测量与反馈",script:"同档位比较。"});
-  const {id:run_id}=await call("createRun",{project_id,title:"陶瓷交互回归"});
+  const {id:run_id}=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id,title:"陶瓷交互回归"});
   await call("claimRun",{id:run_id,claimed_by:"browser fixture"});
   await call("startRun",{id:run_id});
   const {batch_id}=await call("addRunBatch",{run_id,outputs:[

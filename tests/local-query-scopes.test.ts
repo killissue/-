@@ -35,7 +35,7 @@ test("derived notifications follow real changes, not broad refreshes or running 
       repo_url: "", license: "", attribution: "", interfaces: [], inputs: "", outputs: "", checks: [], triggers: [], notes: "",
     }, ["capability-usage"]) as { id: number };
     await change("setLibraryFavorite", { kind: "capability", id: cap.id, favorite: true }, []);
-    const run = await change("createRun", { project_id: project.id }, ["human-tasks"]) as { id: number };
+    const run = await change("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id }, ["human-tasks"]) as { id: number };
     const target = { run_id: run.id, key: "edit" };
     await change("planRunSteps", { run_id: run.id, steps: [{ key: "edit", title: "改镜头" }] }, ["human-tasks"]);
     await change("claimRun", { id: run.id, claimed_by: "test" }, ["human-tasks"]);
@@ -94,7 +94,7 @@ test("global pending projection keeps latest valid batch with legacy trailing ga
   const app = await createApplication(root, testDir("legacy-human"), false);
   try {
     const project = (await app.call("createProject", { name: "旧数据回归", goal: "", script: "" })).data as { id: number };
-    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
     const first = { id:"first", at:"2026-11-01T00:00:00.000Z", note:"第一批", outputs:[{label:"预览",ref:"deliverables/first.mp4"}] };
     const latest = { ...first, id:"latest", note:"第二批" };
     app.raw.query("UPDATE runs SET status='done', batches_json=? WHERE id=?").run(JSON.stringify([first, latest, null]), run.id);

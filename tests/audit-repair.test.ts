@@ -67,7 +67,7 @@ test("new task packs flag deleted attachments and keep previously frozen packs u
   const {id:project_id}=await call(a,"createProject",{name:"引用测试",script:"参考片段。\n\n收尾。",goal:""});
   const {version}=await call(a,"getProjectTextReview",{project_id});
   await call(a,"createTextReviewNote",{project_id,range:{version_id:version.id,start:0,end:4},references:{design_resource_ids:[f.resource.id]}});
-  const {id}=await call(a,"createRun",{project_id});
+  const {id}=await call(a,"createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id});
   const frozen=()=>a.raw.query("select task_pack_json from runs where id=?").get(id) as {task_pack_json:string};
   const previous=frozen();
   const meta={id:f.resource.id,title:f.resource.title};

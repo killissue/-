@@ -17,7 +17,7 @@ test("reconcile removes retired Xiao Ya without deleting other capabilities or h
     await call("upsertCapability", { ...capability, slug: "piper-voice", name: "Piper 小雅普通话配音" });
     await call("upsertCapability", { ...capability, slug: "custom-voice", name: "其他音频工具" });
     const { id: project_id } = await call("createProject", { name: "历史配音", goal: "保留历史音频", script: "" });
-    const { id: run_id } = await call("createRun", { project_id, title: "历史配音交付" });
+    const { id: run_id } = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id, title: "历史配音交付" });
     await call("claimRun", { id: run_id, claimed_by: "验证" });
     await call("startRun", { id: run_id });
     const outputs = [{ label: "小雅旧配音", ref: "deliverables/existing-narration/voice.wav" }];

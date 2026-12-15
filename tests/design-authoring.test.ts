@@ -73,7 +73,7 @@ test("units are taken in with licence and files, rolled back on scan problems an
 
 test("status moves to verified only with an accepted batch, production readiness needs verified, and edits demote", async () => {
   const projectId = ((await app.call("createProject", { name: "节拍", goal: "卡点", script: "" })).data as { id: number }).id;
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });
   await app.call("startRun", { id: runId });
   const batch = ((await app.call("addRunBatch", { run_id: runId, outputs: [{ label: "成片", ref: "deliverables/beat.mp4" }] })).data as { batch_id: string }).batch_id;

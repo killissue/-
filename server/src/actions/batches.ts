@@ -1,3 +1,4 @@
+import { prepareStoryboard, insertStoryboard } from "./storyboard";
 import { frozenRegion, measureRegion, regionCheck, singleMovie } from "./lib/fixed-region";
 import {revisionScope,revisionScopeSchema} from "./lib/revision-scope";
 import { requireRunAcceptance } from "./lib/run-acceptance";
@@ -14,7 +15,6 @@ import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { type BatchItem } from "drizzle-orm/batch";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { audioAnchorSchema, audioTimelineMatchesOutputs, findAudioClip, reviewAudioSchema } from "../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../shared/audio-sync";
@@ -373,43 +373,32 @@ export const batchActions = {
             ...(fullTimeline ? { full_timeline: true } : {}),
           };
           const now = new Date();
-          const stmts: BatchItem<"sqlite">[] = [
-            db
-              .update(schema.runs)
-              .set({
-                batchesJson: JSON.stringify(
-                  [...batches, batch].map(storedRunBatch),
-                ),
-                updatedAt: now,
-              })
-              .where(eq(schema.runs.id, args.run_id)),
-          ];
-          // 逐条盖版本：handled_req_version = 该批注当时的 req_version（要求后来再改版，旧处理不算数）
-          for (const aid of addressedIds) {
-            stmts.push(
-              db
-                .update(schema.annotations)
-                .set({
-                  status: "addressed",
-                  addressedAt: now,
-                  handledReqVersion: addressedVersions.get(aid) ?? 0,
-                })
-                .where(eq(schema.annotations.id, aid)),
-            );
-          }
-          const [first, ...rest] = stmts;
-          if (first) await db.batch([first, ...rest]);
+          const board=await prepareStoryboard(ctx,row,outputs,!!fullTimeline);
+          db.transaction(tx=>{
+            const saved=tx.update(schema.runs).set({
+              batchesJson:JSON.stringify([...batches,batch].map(storedRunBatch)),updatedAt:now,
+            }).where(and(eq(schema.runs.id,row.id),eq(schema.runs.batchesJson,row.batchesJson),
+              eq(schema.runs.status,row.status))).returning({id:schema.runs.id}).get();
+            if (!saved) throw new Error("执行单或批次已变化，请刷新后重试");
+            insertStoryboard(tx,row.projectId,board);
+            for (const aid of addressedIds) {
+              tx.update(schema.annotations).set({
+                status:"addressed",addressedAt:now,handledReqVersion:addressedVersions.get(aid)??0,
+              }).where(eq(schema.annotations.id,aid)).run();
+            }
+          });
           ctx.invalidateQueries();
           return {
             batch_id: batchId,
             batch_count: batches.length + 1,
             addressedIds,
             outputCount: outputs.length,
+            imported: board?.shots.length ?? 0,
           };
         },
         (r) => ({
           targetLabel: runTitle,
-          detail: `批次 ${r.batch_id}（本单第 ${r.batch_count} 批）：产物 ${r.outputCount} 项${args.note.trim() ? `；说明：${truncVal(args.note.trim())}` : ""}${r.addressedIds.length > 0 ? `；回应批注 ${r.addressedIds.map((id) => `#${id}`).join("、")} 并置为已重渲（addressed）` : ""}`,
+          detail: `批次 ${r.batch_id}（本单第 ${r.batch_count} 批）：产物 ${r.outputCount} 项${r.imported ? "；已同步场景 "+r.imported+" 个" : ""}${args.note.trim() ? `；说明：${truncVal(args.note.trim())}` : ""}${r.addressedIds.length > 0 ? `；回应批注 ${r.addressedIds.map((id) => `#${id}`).join("、")} 并置为已重渲（addressed）` : ""}`,
         }),
       ).then(({ batch_id, batch_count }) => ({ batch_id, batch_count }));
     },

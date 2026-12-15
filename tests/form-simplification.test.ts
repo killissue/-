@@ -40,7 +40,7 @@ test("closeout reuses only latest evidenced results and still enforces blocking 
   const call = async (name: string, args: unknown) => (await app.call(name, args)).data as any;
   try {
     const { id: project_id } = await call("createProject", { name:"结单减负", goal:"验收", script:"" });
-    const { id } = await call("createRun", { project_id, acceptance_checks:["检查遮挡"] });
+    const { id } = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id, acceptance_checks:["检查遮挡"] });
     await call("claimRun", { id, claimed_by:"reviewer" });
     await call("startRun", { id });
     await expect(call("completeRun", { id })).rejects.toThrow("至少回写一项产物");

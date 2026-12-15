@@ -14,7 +14,7 @@ test("AI goals advance individually, reject conflicting active goals, and surviv
   const restored = await createApplication(root, testDir("goal-restored"), false);
   try {
     const project = (await app.call("createProject", { name: "目标验收", goal: "验证逐项执行", script: "5 秒动画" })).data as { id: number };
-    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
     await expect(app.call("planRunSteps", { run_id: run.id, steps: [{ key: "a", parent_key: "b", title: "a" }, { key: "b", parent_key: "a", title: "b" }] })).rejects.toThrow("循环");
     await app.call("planRunSteps", { run_id: run.id, steps: [{ key: "film", title: "影片制作" }, { key: "draw", parent_key: "film", title: "绘制角色", tool: "SVG" }, { key: "animate", parent_key: "film", title: "动画", tool: "Remotion" }] });
     await expect(app.call("planRunSteps", { run_id: run.id, steps: [{ key: "replace", title: "覆盖结果" }] })).rejects.toThrow("不能覆盖");
@@ -86,7 +86,7 @@ test("capability suggestions use frozen scenes and choices are distinct from act
     });
     await register("viz3d", ["三维建模"]);
     await register("formula-tool", ["公式推导"]);
-    const { id: run_id } = (await app.call("createRun", { project_id })).data as { id: number };
+    const { id: run_id } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id })).data as { id: number };
     const target = { run_id, key: "scene" };
     await app.call("planRunSteps", { run_id, steps: [{ key: target.key, title: "制作镜头" }] });
     await app.call("upsertScene", { ...blank, id: scene_id, slug: "model", title: "物体", intent: "新的规划" });
@@ -129,7 +129,7 @@ test("design pools recall task-specific elements and bind findings to one run ba
   try {
     const call = (name: string, args: unknown) => app.call(name, args);
     const { id: project_id } = (await call("createProject", { name: "双池验收", goal: "验证设计", script: "" })).data as { id: number };
-    const { id: run_id } = (await call("createRun", { project_id })).data as { id: number };
+    const { id: run_id } = (await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id })).data as { id: number };
     await call("planRunSteps", { run_id, steps: [{ key: "idea", title: "设计" }, { key: "risk", title: "前置审查" }, { key: "review", title: "批次审查" }] });
     const idea = { run_id, key: "idea", pool: "imagination", task: "注意力与光标提示", prompt_budget_chars: 200 };
     await expect(call("activateRunPool", idea)).rejects.toThrow("领取");

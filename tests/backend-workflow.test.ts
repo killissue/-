@@ -10,7 +10,7 @@ type Batch = { id: string; responds_to: number[]; response_versions: Record<stri
 const runs = async (app: App, run_id: number) => ((await app.call("listRuns", { run_id })).data as { runs: { batches: Batch[]; steps: RunStep[] }[] }).runs[0]!;
 async function activeRun(app: App) {
   const project = (await app.call("createProject", { name: "isolated workflow", goal: "", script: "" })).data as { id: number };
-  const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+  const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
   await app.call("claimRun", { id: run.id, claimed_by: "test" });
   await app.call("startRun", { id: run.id });
   return { project, run };

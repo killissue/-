@@ -62,22 +62,27 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
   if(!row) throw new Error("找不到执行单");
   const timeline=parseTimeline(row.task_pack_json);
   const {fps,total,scenes}=timeline;
-  if(!Number.isSafeInteger(fps)||fps<1||fps>120||!total) throw new Error("执行单没有可核对的冻结帧时钟");
+  if(!Number.isSafeInteger(fps)||fps<1||fps>120) throw new Error("执行单没有可核对的冻结帧时钟");
   const batches=parseRunBatches(row.batches_json), batch=batches.find(x=>x.id===source.batch_id);
   const candidate=(source.batch_id==="final"?finalOnlyReviewOutputs(batches,parseRunOutputs(row.outputs_json)):batch?.outputs)
     ?.find(x=>x.ref===source.ref);
   if(!candidate || !/\.mp4$/i.test(candidate.ref)) throw new Error("只支持执行单已登记的本机 MP4");
   const center="frame" in at?at.frame:"seconds" in at?Math.round(at.seconds*fps):addressFrame(at.address,timeline);
+  // 无分镜的整片只能按帧号或秒数取样，必须有显式的冻结帧率和整片声明。
+  const unsegmented=!scenes.length && batch?.full_timeline===true;
+  if(!total) {
+    const pack=unsegmented ? JSON.parse(row.task_pack_json) : null;
+    if(!Array.isArray(pack?.scenes)||pack.scenes.length!==0||pack.fps!==fps)
+      throw new Error("执行单没有可核对的冻结帧时钟");
+  }
   const scene=scenes.find(x=>center!==null && center>=x.start && center<x.start+x.dur);
-  if(center===null||!scene||("address" in at && !(at.address===scene.id || at.address.startsWith(scene.id+"."))))
+  if(center===null||(!scene&&!unsegmented)||("address" in at && (!scene || !(at.address===scene.id || at.address.startsWith(scene.id+".")))))
     throw new Error("时刻不在指定的冻结镜头内");
   const full=batch?.full_timeline || batch?.scene_assemblies?.some(x=>x.output.ref===source.ref);
   const mapped=!full && batch?.covers.length===1 && batch.outputs.filter(out=>/\.mp4$/i.test(out.ref)).length===1
     ? coverSpan(batch.covers[0]!,timeline):null;
   const singleScene=mapped && scenes.some(s=>s.start===mapped.start&&s.start+s.dur===mapped.end) ? mapped:null;
   if(!full && batch?.covers.length && !singleScene) throw new Error("批次未声明完整时间轴，也不能唯一定位到一镜");
-  const start=singleScene?.start??0,end=singleScene?.end??total;
-  const frames=requestedFrames(center,radius,Math.max(start,scene.start),Math.min(end,scene.start+scene.dur),fps,length);
   if(running>=2) throw new Error("正在生成其他画面预览，请稍后重试");
   running++;
   let dir:string|undefined;
@@ -87,8 +92,11 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     const info=await probeStreams(file,5_000);
     const video=info.streams?.find((s:{codec_type:string})=>s.codec_type==="video");
     const [num,den]=String(video?.avg_frame_rate??"").split("/").map(Number);
-    if(!num||!den||num/den!==fps||Number(video?.nb_frames)!==end-start)
+    const count=Number(video?.nb_frames);
+    const start=singleScene?.start??0,end=unsegmented?count:(singleScene?.end??total);
+    if(!num||!den||num/den!==fps||!Number.isSafeInteger(count)||count<1||count!==end-start)
       throw new Error("视频帧率或帧数与冻结范围不匹配，不能做指定帧对照");
+    const frames=requestedFrames(center,radius,Math.max(start,scene?.start??0),scene?Math.min(end,scene.start+scene.dur):end,fps,length);
     const videoStart=Number(video?.start_time??0);
     dir=await mkdtemp(join(tmpdir(),"director-frame-"));
     const lo=frames[0]!-start,hi=frames.at(-1)!-start;
@@ -112,7 +120,8 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     }
     if(JSON.stringify(fingerprintBefore)!==JSON.stringify(await fingerprint(file))) throw new Error("预览期间原文件已变化，请重新取帧");
     return {source:"video",label:candidate.label,version:`${source.batch_id} · ${digest(fingerprintBefore).slice(0,12)}`,
-      timelineKey:digest([row.project_id,fps,scenes.map(s=>[s.id,s.start,s.dur])]),fps,center,scene:scene.title,stills};
+      timelineKey:digest([row.project_id,fps,unsegmented?{run:source.run_id,count}:scenes.map(s=>[s.id,s.start,s.dur])]),
+      fps,center,scene:scene?.title??"整片",stills};
   } finally {
     running--;
     if(dir) await rm(dir,{recursive:true,force:true,maxRetries:2}).catch(()=>{});

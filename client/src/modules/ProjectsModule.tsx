@@ -2,7 +2,7 @@ import { ReverseMindMap } from "./projects/ReversePackage";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
-import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, type Suggestion, TextArea, TextInput, useInvalidate } from "../app/shared";
+import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
@@ -16,20 +16,30 @@ const SCRIPT_STYLE_OPTIONS = [
   ...SCRIPT_STYLE_PRESETS,
 ] as const;
 
+function ProjectPopup({ title, children }: { title: string; children: React.ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  return <>
+    <button type="button" className="app-button" aria-haspopup="dialog"
+      onClick={() => dialog.current?.showModal()}>{title}</button>
+    <dialog ref={dialog} aria-labelledby={titleId} className="project-popup" closedby="any">
+      <header>
+        <h1 id={titleId}>{title}</h1>
+        <form method="dialog"><button className="app-button" aria-label={`关闭${title}`}>关闭</button></form>
+      </header>
+      <div className="project-popup-body">{children}</div>
+    </dialog>
+  </>;
+}
+
 export function ProjectDetail({
   projectId,
   onBack,
-  onOpenDesign,
-  onOpenPlan,
   onReference,
-  onSuggest,
 }: {
   projectId: number;
   onBack: () => void;
-  onOpenDesign: (id: number) => void;
-  onOpenPlan: (id: number) => void;
   onReference: (id: number) => void;
-  onSuggest: (projectId: number, s: Suggestion) => void;
 }) {
   const invalidate = useInvalidate();
   const detail = useQuery({
@@ -40,7 +50,6 @@ export function ProjectDetail({
   const versions = detail.data?.versions ?? [];
 
   const [panel,setPanel] = useState("项目信息");
-  const detailRoot = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [metaDirty, setMetaDirty] = useState(false);
@@ -64,7 +73,6 @@ export function ProjectDetail({
   });
   if (detail.isPending) return <p style={{ color: "var(--dim)" }}>加载中…</p>;
   if (!project) return <EmptyNote>项目不存在或已被删除。</EmptyNote>;
-  const suggestions: Suggestion[] = detail.data?.suggestions ?? [];
   const reverse = project.project_mode === "reverse";
   const scriptStyle = findScriptStyle(project.script_style ?? "");
   const metadata = <>
@@ -76,6 +84,7 @@ export function ProjectDetail({
               onChange={(e) => {
                 setName(e.target.value);
                 setMetaDirty(true);
+                setMsg("");
               }}
             />
           </Field>
@@ -86,6 +95,7 @@ export function ProjectDetail({
               onChange={(e) => {
                 setGoal(e.target.value);
                 setMetaDirty(true);
+                setMsg("");
               }}
             />
           </Field>
@@ -97,33 +107,70 @@ export function ProjectDetail({
           >
             保存项目信息
           </PrimaryButton>
+          {updateMeta.isError && <p role="alert">{updateMeta.error.message}</p>}
           {msg ? <p role="status" className="mt-2 text-sm">{msg}</p> : null}
         </div>
   </>;
 
   return (
-    <div ref={detailRoot} className="project-desk">
+    <div className="project-desk">
       <div className="project-desk-heading">
         <h2>{reverse && <span className="reverse-prefix">逆向工程 / </span>}{project.name}</h2>
         <div className="flex flex-wrap items-center gap-2">
-        <GhostButton onClick={onBack}>← 全部项目</GhostButton>
-        {reverse ? <>
-          <PrimaryButton onClick={()=>onReference(projectId)}>在工作台逆向</PrimaryButton>
-        </> : <PrimaryButton onClick={() => onOpenPlan(projectId)}>去视觉规划 →</PrimaryButton>}
-        {!reverse && <><button type="button" className="app-button" aria-haspopup="dialog" onClick={() => onOpenDesign(projectId)}>设计画布</button>
-        {detail.data?.runs.latest ? <a className="app-button" href={`?module=overview&run=${detail.data.runs.latest.id}`}>查看 AI 执行进度 →</a> : null}</>}
+          <GhostButton onClick={onBack}>← 全部项目</GhostButton>
+          {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
+            <ProjectPopup title="项目信息">
+              {metadata}
+              <div className="project-info-section">
+                <FilmTypePanel projectId={projectId} current={project.film_type} />
+              </div>
+              <details className="project-info-section">
+                <summary>执行单（{detail.data?.runs.counts.total ?? 0}）</summary>
+                {detail.data && detail.data.runs.counts.total > 0 ? (
+                  <div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(Object.keys(RUN_STATUS_LABEL) as RunStatus[]).map((s) => (
+                        <Chip key={s}>
+                          {RUN_STATUS_LABEL[s]} {detail.data.runs.counts[s]}
+                        </Chip>
+                      ))}
+                      <Chip accent>共 {detail.data.runs.counts.total} 张</Chip>
+                    </div>
+                    {detail.data.runs.latest ? (
+                      <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                        <span style={{ color: "var(--dim)" }}>最近一张：</span>
+                        <span className="font-semibold">
+                          {detail.data.runs.latest.title}
+                        </span>
+                        <RunStatusBadge status={detail.data.runs.latest.status} />
+                        <span style={{ color: "var(--dim)" }}>
+                          {fmtDate(detail.data.runs.latest.created_at)}
+                        </span>
+                        {detail.data.runs.latest.summary ? (
+                          <span className="w-full whitespace-pre-wrap" style={{ color: "var(--dim)" }}>
+                            {detail.data.runs.latest.summary}
+                          </span>
+                        ) : null}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="text-sm" style={{ color: "var(--dim)" }}>
+                    还没有制作任务。可在视觉规划里点「创建制作任务」。
+                  </p>
+                )}
+              </details>
+            </ProjectPopup>
+            <ProjectPopup title="设计系统">
+              <DesignStackPanel projectId={projectId} />
+            </ProjectPopup>
+            <ColorSchemesSection projectId={projectId} compact />
+          </>}
         </div>
       </div>
-      {reverse ? <nav className="project-jumps" aria-label="逆向工程分区">
+      {reverse && <nav className="project-jumps" aria-label="逆向工程分区">
         {["项目信息","原片文稿"].map(name=>
           <button key={name} type="button" aria-pressed={panel===name} onClick={()=>setPanel(name)}>{name}</button>)}
-      </nav> : <nav className="project-jumps" aria-label="项目分区">
-        {["文案与版本","项目信息","片型","设计系统","色板","执行单","下一步建议"].map(label =>
-          <button key={label} type="button" onClick={() => {
-            const section = detailRoot.current?.querySelector<HTMLElement>(`[data-project-section="${label}"]`);
-            section?.scrollIntoView({block:"start"});
-            section?.focus({preventScroll:true});
-          }}>{label}</button>)}
       </nav>}
 
       <div hidden={reverse && panel!=="原片文稿"}>
@@ -140,116 +187,16 @@ export function ProjectDetail({
       </div>
 
       </div>
-      <div hidden={reverse && panel!=="项目信息"}>
-      <div data-project-section="项目信息" tabIndex={-1}
+      {reverse && <div hidden={panel!=="项目信息"} data-project-section="项目信息" tabIndex={-1}
         className="rounded-lg border p-4"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
       >
-        {reverse && <ReverseMindMap projectId={projectId} active={panel==="项目信息"}/>}
-        {reverse ? <details className="mt-4">
+        <ReverseMindMap projectId={projectId} active={panel==="项目信息"}/>
+        <details className="mt-4">
           <summary className="cursor-pointer text-sm">编辑项目名称与分析目标</summary>
           <div className="mt-3">{metadata}</div>
-        </details> : metadata}
-        {!reverse && <>
-        <div
-          data-project-section="片型" tabIndex={-1} className="mt-4 border-t pt-4"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <FilmTypePanel projectId={projectId} current={project.film_type} />
-        </div>
-        <div
-          data-project-section="设计系统" tabIndex={-1} className="mt-4 border-t pt-4"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <DesignStackPanel projectId={projectId} />
-        </div>
-        <div
-          data-project-section="色板" tabIndex={-1} className="mt-4 border-t pt-4"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <ColorSchemesSection projectId={projectId} />
-        </div>
-        </>}
-        {!reverse && <div
-          data-project-section="执行单" tabIndex={-1} className="mt-4 border-t pt-4"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>
-            执行单（在「视觉规划」生成、在「执行与审片」领取执行）
-          </span>
-          {detail.data && detail.data.runs.counts.total > 0 ? (
-            <div>
-              <div className="flex flex-wrap gap-1.5">
-                {(Object.keys(RUN_STATUS_LABEL) as RunStatus[]).map((s) => (
-                  <Chip key={s}>
-                    {RUN_STATUS_LABEL[s]} {detail.data.runs.counts[s]}
-                  </Chip>
-                ))}
-                <Chip accent>共 {detail.data.runs.counts.total} 张</Chip>
-              </div>
-              {detail.data.runs.latest ? (
-                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                  <span style={{ color: "var(--dim)" }}>最近一张：</span>
-                  <span className="font-semibold">
-                    {detail.data.runs.latest.title}
-                  </span>
-                  <RunStatusBadge status={detail.data.runs.latest.status} />
-                  <span style={{ color: "var(--dim)" }}>
-                    {fmtDate(detail.data.runs.latest.created_at)}
-                  </span>
-                  {detail.data.runs.latest.summary ? (
-                    <span className="w-full whitespace-pre-wrap" style={{ color: "var(--dim)" }}>
-                      {detail.data.runs.latest.summary}
-                    </span>
-                  ) : null}
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-sm" style={{ color: "var(--dim)" }}>
-              还没有制作任务。可在视觉规划里点「创建制作任务」。
-            </p>
-          )}
-        </div>}
-      </div>
-
-      {!reverse && <>
-      <h3 data-project-section="下一步建议" tabIndex={-1} className="font-display mt-8 mb-3 text-xl font-bold">下一步建议</h3>
-      <div
-        className="rounded-lg border p-4"
-        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-      >
-        <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
-          按项目当前状态由服务端实时算出（场景 / 执行单 / 评价 / 收据 / 三维配方的缺口），点按钮直达对应模块处理。
-        </p>
-        {suggestions.length === 0 ? (
-          <p className="text-sm" style={{ color: "var(--dim)" }}>
-            暂无建议 — 当前状态没有触发任何待办项。
-          </p>
-        ) : (
-          <ul className="space-y-3">
-            {suggestions.map((s) => (
-              <li
-                key={s.key}
-                className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5"
-                style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
-              >
-                <div className="min-w-52 flex-1">
-                  <p className="font-semibold">{s.text}</p>
-                  <p className="mt-0.5 text-sm" style={{ color: "var(--dim)" }}>
-                    触发原因：{s.reason}
-                  </p>
-                </div>
-                <PrimaryButton onClick={() => onSuggest(projectId, s)}>
-                  去处理 →
-                </PrimaryButton>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      </>}
-      </div>
+        </details>
+      </div>}
     </div>
   );
 }
@@ -259,17 +206,13 @@ export function ProjectsModule({
   setOpenId,
   headerActions,
   onOpenDesign,
-  onOpenPlan,
   onReference,
-  onSuggest,
 }: {
   openId: number | null;
   setOpenId: (id: number | null) => void;
   headerActions: HTMLDivElement | null;
   onOpenDesign: (id: number) => void;
-  onOpenPlan: (id: number) => void;
   onReference: (id: number) => void;
-  onSuggest: (projectId: number, s: Suggestion) => void;
 }) {
   const invalidate = useInvalidate();
   const list = useQuery({
@@ -355,10 +298,7 @@ export function ProjectsModule({
         key={openId}
         projectId={openId}
         onBack={() => setOpenId(null)}
-        onOpenDesign={onOpenDesign}
-        onOpenPlan={onOpenPlan}
         onReference={onReference}
-        onSuggest={onSuggest}
       />
     );
   }

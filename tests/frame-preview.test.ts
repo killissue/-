@@ -40,6 +40,15 @@ test("真实 MP4：项目帧、视频帧、裁切端点与同帧指纹一致",as
     await expect(previewFrames({source:{...source,ref:"deliverables/elsewhere.mp4"},at:{frame:14}},ctx)).rejects.toThrow("已登记");
     row.task_pack_json=JSON.stringify({...task,fps:24});
     await expect(previewFrames({source,at:{frame:14}},ctx)).rejects.toThrow("不匹配");
+    row.task_pack_json=JSON.stringify({fps:30,scenes:[]});
+    await expect(previewFrames({source,at:{frame:14}},ctx)).rejects.toThrow("冻结帧时钟");
+    row.batches_json=JSON.stringify([{id:"batch-1",note:"整片",outputs:[candidate],covers:[],responds_to:[],full_timeline:true}]);
+    const full=await previewFrames({source,at:{frame:14},radius:6},ctx);
+    expect(full.stills.map(s=>s.frame)).toEqual(Array.from({length:13},(_,i)=>8+i));
+    expect((await previewFrames({source,at:{frame:29},radius:6},ctx)).stills.length).toBe(7);
+    await expect(previewFrames({source,at:{address:"second.action"}},ctx)).rejects.toThrow();
+    row.task_pack_json=JSON.stringify({scenes:[]});
+    await expect(previewFrames({source,at:{frame:14}},ctx)).rejects.toThrow("冻结帧时钟");
   } finally {
     if(original===undefined) delete process.env.DIRECTOR_DELIVERABLES_DIR;
     else process.env.DIRECTOR_DELIVERABLES_DIR=original;

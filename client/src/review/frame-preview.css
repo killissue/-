@@ -1,8 +1,0 @@
-.review-frame-preview{margin-block:8px;padding:8px 10px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 20%,transparent);border-radius:8px}
-.review-frame-preview summary{cursor:pointer;font-weight:600}
-.review-frame-buttons{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-block:.5rem}
-.review-frame-images{display:flex;gap:.65rem;overflow:auto;padding-block:.25rem}
-.review-frame-pair{display:grid;grid-template-columns:minmax(0,1fr);flex:0 0 min(280px,80vw);gap:.3rem}
-.review-frame-pair[data-paired="true"]{grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:min(550px,82vw)}
-.review-frame-pair img{width:100%;max-height:250px;object-fit:contain;background:#181d25}
-.review-frame-pair span{grid-column:1/-1;font-size:.8rem}

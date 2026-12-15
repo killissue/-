@@ -65,7 +65,7 @@ export async function checkWorkspaceTransitions(browser, base, call, fixture) {
     assert.ok(Math.abs((await measure()).relative - visible.relative) < .025, "可见播放头应留在尺子的同一位置附近");
 
     // Exercise a truly cold lazy import so the waiting and ready layouts can be compared.
-    await page.goto(`${base}/?module=projects&project=${project}`);
+    await page.goto(`${base}/?module=runs&project=${project}`);
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     const delayDesignChunk = async route => { await gate; await route.continue(); };

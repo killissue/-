@@ -36,7 +36,7 @@ const base = { kind: "design", title: "陶瓷按钮", summary: "按压反馈组�
 
 test("local design resources can be created with uploaded files, edited with an up-to-date copy and have replaced files cleaned up", async () => {
   const archive = Buffer.from("zip-bytes");
-  const created = (await app.call("saveDesignResource", { catalog: "design-assets", id: "ceramic-button", expected: null, entry: base,
+  const created = (await app.call("saveDesignResource", { catalog: "design-assets", id: "ceramic-button", expected: null, entry: {...base,complete_workflow:true},
     files: [{ role: "poster", name: "C:\\fakepath\\Preview Image.PNG", data_base64: png }, { role: "archive", name: "../../source.zip", data_base64: archive.toString("base64") },
       { role: "file", name: "notes.md", label: "说明", data_base64: Buffer.from("# 说明").toString("base64") }] })).data as { entry: Entry };
   expect(created.entry).toMatchObject({ id: "ceramic-button", origin: "local-design", source: "用户提供", keywords: ["按钮", "交互"],
@@ -58,6 +58,7 @@ test("local design resources can be created with uploaded files, edited with an 
   expect(updated.entry).toMatchObject({ title: "陶瓷按钮 v2", note: "仅用于交互演示", poster: "/guides/design-assets/ceramic-button/cover.webp" });
   expect(updated.removed_files).toEqual(["/guides/design-assets/ceramic-button/Preview-Image.png"]);
   expect(existsSync(file("/guides/design-assets/ceramic-button/Preview-Image.png"))).toBe(false);
+  expect(updated.entry["complete_workflow"]).toBe(true);
   expect(updated.entry["archive"]).toBe("/guides/design-assets/ceramic-button/source.zip");
 });
 

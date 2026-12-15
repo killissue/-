@@ -26,6 +26,10 @@ function createLibraryFixture(directory: string) {
       { id: "headline-layout", title: "新闻标题与来源栏", role: "typography", keywords: ["标题排版", "新闻"], file: "graphic.mjs" },
       { id: "weather-diorama", title: "大雾天气立体示意", role: "spatial", keywords: ["大雾", "能见度"], file: "dioramas.mjs" },
     ],
+  }, {
+    id: "studio", kind: "local", title: "动画制作工程", summary: "测试科普动画整套制作",
+    keywords: ["天气","新闻图解"], complete_workflow: true, source: "测试包",
+    archive: "/guides/design-assets/studio/studio.zip", guide: "/guides/design-assets/studio/guide.md",
   }] }));
   return libraryDir;
 }
@@ -102,6 +106,13 @@ test("scene selection freezes by version, persists exclusions, and yields to an 
     } finally { restored.raw.close(); }
     await update({ kind: "release_workflow" });
     expect((await list()).plans[0]!.selected).toHaveLength(2);
+    const studio = initial.workflow_options.find(item => item.ref === "library/guides/design-assets/studio/studio.zip")!;
+    await update({kind:"workflow",key:studio.key});
+    const chosen = (await call("createRun",{project_id})).id;
+    for (const data of [await call("getRunBrief",{run_id:chosen}),await call("getRunFocus",{run_id:chosen,scene_id:"weather"})]) {
+      expect(data.resource_workflow).toMatchObject({ref:studio.ref,guide:"/guides/design-assets/studio/guide.md"});
+    }
+    await update({kind:"release_workflow"});
     await call("upsertScene", { ...sceneInput, id: scene.id, intent: "改成只看天气索引" });
     expect((await list()).plans[0]!.stale).toBe(true);
     const editedTask = await task((await call("createRun", { project_id })).id);

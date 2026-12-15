@@ -33,7 +33,7 @@ test("library favorites persist, follow capability edits and do not count as usa
     const common = await call("upsertCapability", { ...base, slug: "common", name: "常用", kind: "skill", triggers: ["匹配"] }) as { id: number };
     const skill = await call("upsertCapability", { ...base, slug: "preferred", name: "收藏 Skill", kind: "skill-pack" }) as { id: number };
     const project = await call("createProject", { name: "收藏测试", goal: "测试", script: "" }) as { id: number };
-    const run = await call("createRun", { project_id: project.id }) as { id: number };
+    const run = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id }) as { id: number };
     await call("planRunSteps", { run_id: run.id, steps: [{ key: "check", title: "匹配能力" }] });
     await expect(set("resource", "not-in-catalog")).rejects.toThrow("不存在");
     await expect(set("capability", 999999)).rejects.toThrow("已移除");

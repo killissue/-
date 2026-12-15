@@ -64,7 +64,7 @@ test("只在同等匹配下参考执行记录，不把选用、失败或显式�
       slug, name: slug, version: "v1", kind: "cli", status: "registered-manual", triggers: slug === "priority" ? ["剪辑","镜头"] : ["剪辑"],
       description: "", repo_url: "", license: "", attribution: "", inputs: "", outputs: "", interfaces: [], checks: [], notes: "",
     });
-    const { id: run_id } = (await app.call("createRun", { project_id })).data as { id: number };
+    const { id: run_id } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id })).data as { id: number };
     const target = { run_id, key: "edit" };
     await app.call("planRunSteps", { run_id, steps: ["edit","manual"].map(key => ({key,title:"剪辑镜头"})) });
     await app.call("claimRun", { id: run_id, claimed_by: "test" });

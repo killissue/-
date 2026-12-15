@@ -66,7 +66,7 @@ export async function checkInteractionMotion(browser, base, call, projectId) {
     await first.click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "手机界面不能溢出");
 
-    const { id: runId } = await call("createRun", { project_id: projectId, title: "界面动效验收" });
+    const { id: runId } = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId, title: "界面动效验收" });
     await call("planRunSteps", { run_id: runId, steps: [{key: "first", title: "确认动效"}, {key: "reduced", title: "减少动态测试"}] });
     await call("claimRun", { id: runId, claimed_by: "界面冒烟" });
     await call("startRun", { id: runId });

@@ -87,7 +87,7 @@ test("saving a stack freezes its resolution into new runs, and unit changes show
   await expect(app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: layered })).rejects.toThrow("已被修改");
   expect(app.raw.query("SELECT design_system_id AS id FROM projects WHERE id = ?").get(projectId)).toEqual({ id: "primer" });
 
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   const pack = JSON.parse((app.raw.query("SELECT task_pack_json AS json FROM runs WHERE id = ?").get(runId) as { json: string }).json);
   expect(pack.designStack).toMatchObject({ version: 1, primary_system_id: "primer" });
   expect(own(pack.designStack.selected_units as { id: string }[]).map(item => item.id)).toEqual(["algorithms/beat", "templates/title-b"]);
@@ -116,7 +116,7 @@ test("design systems in use cannot be deleted, and legacy single-select preserve
   const reset = (await app.call("getProjectDesignStack", { project_id: projectId })).data as { stored: boolean; stack: { entries: { system_id: string }[] } };
   expect(reset.stored).toBe(false);
   expect(reset.stack.entries.map(entry => entry.system_id)).toEqual(["carbon"]);
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   expect((await app.call("checkRunDesignStack", { run_id: runId })).data).toMatchObject({ frozen: false });
 });
 
@@ -140,7 +140,7 @@ test("retired Material 3 references are omitted from live projects and stacks wi
   const project = (await app.call("getProject", { id: pid })).data as { project: { design_system_id: string } };
   expect(project.project.design_system_id).toBe("");
   expect((await app.call("getProjectDesignStack", { project_id: pid })).data).toMatchObject({ stored: false, stack: { entries: [] } });
-  const run = (await app.call("createRun", { project_id: pid })).data as { id: number };
+  const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: pid })).data as { id: number };
   const frozen = JSON.stringify({ designSystem: { id: "material-3" } });
   app.raw.query("UPDATE runs SET task_pack_json = ? WHERE id = ?").run(frozen, run.id);
 

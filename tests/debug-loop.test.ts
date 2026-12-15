@@ -36,7 +36,7 @@ afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 
 test("the debug loop compares a change against its snapshot, flags other parameters and unreported files, and reverts", async () => {
   const projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "阻尼感", script: "" })).data as { id: number }).id;
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   const intentId = ((await app.call("draftIntentContract", { project_id: projectId, target: "ceramic-button", purpose: "阻尼感的陶瓷按钮",
     invariants: [{ id: "colorLagsPress", text: "颜色变化滞后于按压位移" }],
     adjustable: [{ key: "colorDelay", value: "120" }, { key: "pressDepth", value: "4" }],
@@ -82,7 +82,7 @@ test("the production loop blocks unverified units, keeps baseline checks, shows 
   const projectId = ((await app.call("createProject", { name: "卡点短片", goal: "节拍卡点短片", script: "" })).data as { id: number }).id;
   await app.call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { entries: [] } });
   await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("resetPreferences", {});
   const plan = async () => (await app.call("getRunExecutionPlan", { run_id: runId })).data as Plan;
 

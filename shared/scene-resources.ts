@@ -61,5 +61,5 @@ export const projectResourceWorkflow = z.object({
 });
 
 export const frozenResourceWorkflowSummary = sceneResourceSchema.pick({
-  title: true, scope: true, version: true, ref: true, source: true, content_hash: true,
+  title: true, scope: true, version: true, ref: true, guide: true, source: true, content_hash: true,
 });

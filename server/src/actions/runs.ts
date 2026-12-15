@@ -1,3 +1,4 @@
+import { prepareStoryboard, insertStoryboard } from "./storyboard";
 import { toolSlugs } from "../../../shared/capability-tools.mjs";
 import { registeredSkillKind } from "../../../shared/skill-kind";
 import { frozenTells } from "./lib/continuity";
@@ -80,6 +81,8 @@ export const runActions = {
     request: z.object({
       project_id: z.number().int().positive(),
       title: z.string().default(""),
+      scene_skip_reason: z.string().trim().max(500).optional()
+        .describe("仅限确实无需分镜的制作。说明本次具体用途以及为什么不需要场景规划。已有分镜须先录入。"),
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
       voice_version_id: z.number().int().positive().optional(),
       self_check_profile: selfCheckProfile.optional(),
@@ -162,6 +165,12 @@ export const runActions = {
             const render=graph&&freezeRenderRelations(graph,asRecord(pack.project)?.version,pack.fps,pack.scenes);
             if(render)pack.render_relations=render;
           }
+          if (!pack.scenes.length && args.voice_version_id === undefined) {
+            const reason = args.scene_skip_reason?.trim();
+            if (!reason || !/[\p{L}\p{N}]/u.test(reason) || /^(?:无|暂无|跳过|略|不需要|跳过场景规划|无需场景规划|test|none|n\/a)$/i.test(reason))
+              throw new Error("项目还没有场景。请先录入分镜，确实无需分镜时请写明跳过场景规划的具体理由（scene_skip_reason）。");
+            pack.scene_skip_reason = reason;
+          }
           const [existing] = await db.select({ count: sql<number>`count(*)` })
             .from(schema.runs)
             .where(and(eq(schema.runs.projectId, args.project_id), sql`not (${isSketchRun})`));
@@ -235,7 +244,8 @@ export const runActions = {
           targetId: r.id,
           targetLabel: r.title,
           // 只记快照摘要与计数，任务包全文不入日志
-          detail: `任务包快照：${r.pack.scenes.length} 场景、${r.pack.checks.length} 条 checks、经验带入 ${Array.isArray(r.pack.lessons) ? r.pack.lessons.length : 0} 条、失败警告 ${Array.isArray(r.pack.knownFailures) ? r.pack.knownFailures.length : 0} 条${r.presetCount > 0 ? `、带载荷标记转预置批注 ${r.presetCount} 条` : ""}；状态：待领取`,
+          detail: `任务包快照：${r.pack.scenes.length} 场景、${r.pack.checks.length} 条 checks、经验带入 ${Array.isArray(r.pack.lessons) ? r.pack.lessons.length : 0} 条、失败警告 ${Array.isArray(r.pack.knownFailures) ? r.pack.knownFailures.length : 0} 条${r.presetCount > 0 ? `、带载荷标记转预置批注 ${r.presetCount} 条` : ""}；状态：待领取` +
+            (r.pack.scene_skip_reason ? "；跳过场景规划：" + r.pack.scene_skip_reason : ""),
         }),
       ).then(({ id, title }) => ({ id, title }));
     },
@@ -428,6 +438,11 @@ export const runActions = {
     request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
+      planning: z.object({
+        frozen_scenes:z.number(), current_scenes:z.number(), skip_reason:z.string().optional(),
+        first_scene:z.string().optional(), scene_guides:z.number(), script_references:z.number(),
+        next:z.string(),
+      }),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       style_summary: styleSummarySchema.optional(),
       master_review: masterReviewSchema.optional(),
@@ -480,6 +495,23 @@ export const runActions = {
       const next = workflow.phase === "queued" ? leaves.find(step => step.status === "pending" && step.sketch_request) ??
         leaves.find(step => effectiveStepStatus(step, steps) === "pending" && motionHandoff(step, steps)?.state !== "blocked") : undefined;
       const resultCount = (result: "pass" | "manual" | "fail") => batch?.checks?.filter(check => check.result === result).length ?? 0;
+      const frozen=Array.isArray(pack?.scenes)?pack.scenes:[];
+      const currentScenes=db.select({n:sql<number>`count(*)`}).from(schema.scenes).where(eq(schema.scenes.projectId,run.projectId)).get()?.n??0;
+      const firstScene=asRecord(frozen[0])?.id;
+      const references=asRecord(pack?.script_layout)?.references;
+      const skip=typeof pack?.scene_skip_reason==="string" ? pack.scene_skip_reason : undefined;
+      const planning={
+        frozen_scenes:frozen.length,current_scenes:currentScenes,
+        ...(skip && {skip_reason:skip}),
+        ...(typeof firstScene==="string" && {first_scene:firstScene}),
+        scene_guides:frozen.reduce((n,s)=>n+(Array.isArray(s?.guides)?s.guides.length:0),0),
+        script_references:Array.isArray(references)?references.length:0,
+        next:pack?.voice_version_id?"配音单按指定文案处理":pack?.purpose==="sketch"?"按冻结草图预演":
+          frozen.length?"用 context --run "+run.id+" --scene <场景ID> 读该镜意图与指南，--full 查看文案挂载。":
+          currentScenes?"原执行单没有冻结场景，当前规划已补录。用 listScenes 查看，后续制作请重新建单。":
+          skip?"按已登记的跳过理由执行。若已有分镜，请在交付时附 shots.md。":
+          "旧执行单没有场景或跳过理由。已有分镜文件时用 importRunStoryboard 补录。",
+      };
       const goal = asRecord(pack?.project)?.goal;
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const contactGoal = args.contact_goal ? leaves.find(step => step.key === args.contact_goal && step.motion_step_key)
@@ -488,7 +520,7 @@ export const runActions = {
       const contact_handoff = contactGoal && motionHandoff(contactGoal, steps);
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
       return { run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
-        ...stageSummary(pack), ...masterReview(pack, batch, scene?.plan, run.status), workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...stageSummary(pack), ...masterReview(pack, batch, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,
@@ -904,6 +936,7 @@ export const runActions = {
           }
           if(renderedRelations&&!finalBatch?.full_timeline)throw Error("完成被拒：编导关系回执必须与冻结全片批次一起提交");
           await requireRunAcceptance(ctx,row,finalBatch,checkResults,outputs);
+          const board=await prepareStoryboard(ctx,row,outputs,true);
           completed = { summary, outputsCount: outputs.length, pass, count: checkResults.length };
           db.transaction(tx => {
             const current = tx.select().from(schema.runs).where(eq(schema.runs.id, args.id)).get();
@@ -915,6 +948,7 @@ export const runActions = {
             if (notes.some(note => annotationStaleHandled(note) || (note.status === "open" && annotationBlocking(note)))) {
               throw new Error("结单期间出现待处理批注，请先复核");
             }
+            insertStoryboard(tx,row.projectId,board);
             tx.update(schema.runs).set({
               status: "done",
               summary,

@@ -14,7 +14,7 @@ test("explicit frozen checks cannot be replaced by a summary or bypassed by a hi
   try {
     const call = async (action: string, args: unknown) => (await app.call(action,args)).data;
     const { id: project_id } = await call("createProject", {name:"gate",goal:"gate",script:""}) as { id: number };
-    const { id: run_id } = await call("createRun",{project_id,acceptance_checks:["帧数对账"]}) as { id: number };
+    const { id: run_id } = await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id,acceptance_checks:["帧数对账"]}) as { id: number };
     await call("claimRun",{id:run_id,claimed_by:"A"});
     await call("startRun",{id:run_id});
     const outputs=[{label:"证据",ref:"deliverables/proof.json"}];
@@ -59,7 +59,7 @@ test("both pools survive restart, and handoff preserves evidence while rejecting
   try {
     const call=async (action:string,args:unknown) => (await app.call(action,args)).data;
     const {id:project_id}=await call("createProject",{name:"handoff",goal:"handoff",script:""}) as {id:number};
-    const {id:run_id}=await call("createRun",{project_id}) as {id:number};
+    const {id:run_id}=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id}) as {id:number};
     const key="work";
     await call("planRunSteps",{run_id,steps:[{key,title:"双池交接"}]});
     await call("claimRun",{id:run_id,claimed_by:"A"});

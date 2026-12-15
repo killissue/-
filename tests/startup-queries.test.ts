@@ -33,7 +33,7 @@ test("filtered run lists preserve annotation and stale request counts for each m
   try {
     const create = async (name: string) => {
       const { id: project } = (await app.call("createProject", { name, goal: "", script: "初稿" })).data as { id: number };
-      const { id: run } = (await app.call("createRun", { project_id: project })).data as { id: number };
+      const { id: run } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project })).data as { id: number };
       return { project, run };
     };
     const first = await create("当前项目");

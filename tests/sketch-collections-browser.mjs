@@ -43,7 +43,7 @@ try {
   const layers=canvas.locator(".sketch-layer-list");
   const button=name=>canvas.getByRole("button",{name,exact:true});
   const open=async id=>{
-    await page.goto(base+"/?module=projects&project="+id);
+    await page.goto(base+"/?module=runs&project="+id);
     await page.getByRole("button",{name:"设计画布",exact:true}).click();
     await picture.waitFor();
   };
@@ -118,7 +118,13 @@ try {
   await canvas.getByText("逐元素收藏验证",{exact:true}).click();
   // Keep the collection control and the canvas onscreen together for native drag.
   await page.setViewportSize({width:1500,height:1400});
-  await dropAt(button("插入本帧"),.76,.62);
+  const insertButton=button("插入本帧");
+  await insertButton.evaluate(el=>el.scrollIntoView({block:"center"}));
+  const dropBounds=await picture.boundingBox();
+  await insertButton.hover();
+  await page.mouse.down();
+  await page.mouse.move(dropBounds.x+dropBounds.width*.76,dropBounds.y+dropBounds.height*.90,{steps:18});
+  await page.mouse.up();
   await canvas.getByText(/已选 2 个元素/).waitFor();
   await canvas.locator(".sketch-more > summary").click();
   await button("提交草图预演任务").click();

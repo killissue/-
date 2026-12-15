@@ -33,7 +33,7 @@ try {
     await delay(200);
   }
   const { id: project_id } = await call("createProject", { name: "测试项目 · 潮汐观测", script: "内部样张", goal: "验证人工待办闭环" });
-  const { id: run_id } = await call("createRun", { project_id, title: "潮汐观测 · 执行单" });
+  const { id: run_id } = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id, title: "潮汐观测 · 执行单" });
   await call("claimRun", { id: run_id, claimed_by: "test" });
   await call("startRun", { id: run_id });
   await call("planRunSteps", { run_id, steps: [

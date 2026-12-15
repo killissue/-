@@ -55,27 +55,42 @@ try {
   const sample = button(/新建项目/);
   await sample.waitFor();
   const reference = await style(sample);
-  assert.equal(reference.background, "rgb(193, 124, 74)");
-  assert.equal(reference.filter, "brightness(1.18) saturate(1.1)");
-  assert.equal(reference.sheen, '""');
+  assert.equal(reference.background, "rgb(243, 173, 118)");
+  assert.equal(reference.filter, "none");
+  assert.equal(reference.sheen, 'none');
   await proof(sample, "new-project");
   await button("删除").first().waitFor();
   const danger = await style(button("删除").first());
-  assert.equal(danger.background, "rgba(0, 0, 0, 0)");
-  assert.equal(danger.color, "rgb(122, 33, 66)");
+  const expectedDanger = await page.evaluate(() => {
+    const swatch = document.createElement("span");
+    swatch.style.cssText = "color:var(--button-danger-ink);background:var(--button-danger-fill)";
+    document.body.append(swatch);
+    const { color, backgroundColor } = getComputedStyle(swatch);
+    swatch.remove();
+    return { color, backgroundColor };
+  });
+  assert.equal(danger.background, expectedDanger.backgroundColor);
+  assert.equal(danger.color, expectedDanger.color);
   await sample.click();
   assert.deepEqual(await style(button("创建项目")), reference);
   await proof(button("创建项目"), "create");
 
   await page.goto(base + `/?module=projects&project=${project.id}`);
-  for (const [name, image] of [[/去视觉规划/, "go-plan"], ["保存项目信息", "save-info"], ["启用设计系统栈", "enable-stack"], [/去处理/, "go-process"]]) {
+  for (const [panel, name, image] of [["项目信息", "保存项目信息", "save-info"], ["设计系统", "启用设计系统栈", "enable-stack"]]) {
+    await page.getByRole("button", { name: panel, exact: true }).click();
     const item = button(name).first();
     await item.waitFor();
-    assert.deepEqual(await style(item), reference, String(name));
+    assert.deepEqual(await style(item), reference, name);
     await proof(item, image);
+    await page.keyboard.press("Escape");
   }
-  await button(/去视觉规划/).click();
+  await page.getByRole("link", { name: "视觉规划", exact: true }).click();
   await page.waitForURL(url => url.searchParams.get("module") === "plan");
+  const createTask = page.getByRole("button",{name:"创建制作任务",exact:true});
+  await createTask.waitFor();
+  assert.equal(await createTask.isDisabled(),true);
+  await page.getByLabel("跳过场景规划的理由").fill("仅校对解说词的发音，不制作画面");
+  assert.equal(await createTask.isEnabled(),true);
   for (const [name, image] of [[/新增场景/, "add-scene"], ["创建制作任务", "create-run"]]) {
     const item = button(name);
     await item.waitFor();
@@ -89,18 +104,18 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   assert.deepEqual(await style(save), reference);
   await setTheme("inkroom", "dark");
-  assert.equal((await style(save)).background, "rgb(232, 163, 63)");
+  assert.equal((await style(save)).background, "rgb(255, 210, 141)");
   assert.equal((await style(save)).filter, "none");
   await setTheme("inkroom", "system");
-  assert.equal((await style(save)).background, "rgb(232, 163, 63)");
+  assert.equal((await style(save)).background, "rgb(255, 210, 141)");
   await page.emulateMedia({ colorScheme: "light" });
   assert.deepEqual(await style(save), reference);
   await setTheme("porcelain", "light");
-  assert.equal((await style(save)).background, "rgb(53, 100, 84)");
+  assert.equal((await style(save)).background, "rgb(160, 198, 178)");
   assert.equal((await style(save)).filter, "none");
 
   passed = true;
-  console.log(JSON.stringify({ passed, fixture, checks: ["创作项目与文案四个点名按钮", "创建项目", "视觉规划新增/保存/生成", "手机", "删除保留警示色", "朱墨深色与系统跟随", "瓷系不变"] }));
+  console.log(JSON.stringify({ passed, fixture, checks: ["创作项目与文案浮窗按钮", "创建项目", "视觉规划新增/保存/生成", "手机", "删除保留警示色", "朱墨深色与系统跟随", "瓷系不变"] }));
 } finally {
   if (!passed && page) await page.screenshot({ path: resolve(fixture, "failure.png") }).catch(() => {});
   await browser?.close();

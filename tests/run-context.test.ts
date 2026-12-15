@@ -12,9 +12,9 @@ test("listRuns selects one run without losing context and combines existing filt
   try {
     const project = (await app.call("createProject", { name: "接手上下文", goal: "按执行单读取进度", script: "独立测试" })).data as { id: number };
     const otherProject = (await app.call("createProject", { name: "其他项目", goal: "验证项目筛选", script: "独立测试" })).data as { id: number };
-    const target = (await app.call("createRun", { project_id: project.id, title: "需要接手的执行单" })).data as { id: number };
-    const sibling = (await app.call("createRun", { project_id: project.id, title: "同项目其他执行单" })).data as { id: number };
-    const other = (await app.call("createRun", { project_id: otherProject.id, title: "其他项目执行单" })).data as { id: number };
+    const target = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id, title: "需要接手的执行单" })).data as { id: number };
+    const sibling = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id, title: "同项目其他执行单" })).data as { id: number };
+    const other = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: otherProject.id, title: "其他项目执行单" })).data as { id: number };
     await app.call("planRunSteps", { run_id: target.id, steps: [{ key: "inspect", title: "检查产物", tool: "Codex" }] });
     await app.call("claimRun", { id: target.id, claimed_by: "Codex" });
     await app.call("startRun", { id: target.id });

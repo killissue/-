@@ -286,11 +286,28 @@ try {
     await canvas.getByRole("group", { name: "关键帧画布" }).waitFor();
     await designDialog.getByRole("button", { name: /返回项目/ }).click();
     await designDialog.waitFor({ state: "hidden" });
-    const projectCanvas = page.getByRole("button", { name: "设计画布", exact: true });
-    await projectCanvas.click();
-    await canvas.locator(".sketch-layer-list").getByRole("button", { name: "矩形" }).waitFor();
+    const heading = page.locator(".project-desk-heading");
+    const info = heading.getByRole("button", { name: "项目信息", exact: true });
+    await info.waitFor();
+    assert.doesNotMatch(await heading.textContent(), /去视觉规划|设计画布|查看 AI 执行进度|下一步建议/);
+    const popup = page.getByRole("dialog", { name: "项目信息", exact: true });
+    await info.click();
+    const goal = popup.getByLabel("创作目标", { exact: true });
+    await goal.fill("测试临时目标");
     await page.keyboard.press("Escape");
-    await designDialog.waitFor({ state: "hidden" });
+    await popup.waitFor({ state: "hidden" });
+    assert.ok(await info.evaluate(el => document.activeElement === el));
+    await info.click();
+    assert.equal(await goal.inputValue(), "测试临时目标");
+    await popup.getByRole("button", { name: "保存项目信息" }).click();
+    await popup.getByText("项目信息已保存").waitFor();
+    assert.equal((await call("getProject", { id: plainId })).project.goal, "测试临时目标");
+    await popup.getByRole("button", { name: "关闭项目信息" }).click();
+    await heading.getByRole("button", { name: "色板", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "选取色板" });
+    await picker.waitFor();
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
 
     await page.goto(`${base}/?module=runs`, { waitUntil: "domcontentloaded" });
     await page.getByText("当前项目还没有制作任务。", { exact: false }).waitFor();
@@ -307,7 +324,7 @@ try {
     const other = projects.find(project => project.id !== projectId);
     assert.ok(other);
     await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: /去视觉规划/ }).waitFor();
+    await page.locator(".project-desk-heading").waitFor();
     const nav = page.getByRole("navigation", { name: "项目子选项" });
     const planner = nav.getByRole("link", { name: "视觉规划", exact: true });
     assert.equal(await planner.getAttribute("href"), `?module=plan&project=${projectId}`);
@@ -341,14 +358,15 @@ try {
     await planner.click();
     assert.equal(await projectPicker.inputValue(), String(other.id));
     await nav.getByRole("link", { name: "创作项目", exact: true }).click();
+    await page.getByRole("button", { name: "项目信息", exact: true }).click();
     await page.getByRole("textbox", { name: "项目名称", exact: true }).waitFor();
     await waitFor(async () => await page.getByRole("textbox", { name: "项目名称", exact: true }).inputValue() === other.name, "返回正确的项目详情");
   });
 
   await step("执行单按当前项目显示，项目切换、刷新和直达链接保持正确归属", async () => {
     const { id: otherId } = await call("createProject", { name: "执行单项目隔离", goal: "", script: "" });
-    const { id: first } = await call("createRun", { project_id: otherId, title: "另一个项目第一单" });
-    const { id: second } = await call("createRun", { project_id: otherId, title: "另一个项目第二单" });
+    const { id: first } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: otherId, title: "另一个项目第一单" });
+    const { id: second } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: otherId, title: "另一个项目第二单" });
     const workbench = page.getByRole("button", { name: /^工作台/ });
     const picker = page.getByRole("combobox", { name: "当前项目", exact: true });
     const runs = page.getByRole("combobox", { name: "当前审片执行单" });
@@ -381,7 +399,7 @@ try {
 
   await step("任务拆解依据及交接只在试制与复测模式显示", async () => {
     const { id: project_id } = await call("createProject", { name: "拆解可视化验证", goal: "", script: "" });
-    const { id: run_id } = await call("createRun", { project_id });
+    const { id: run_id } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id });
     await call("planRunSteps", { run_id, steps: [
       { key: "action", title: "落脚与停顿短样" },
       { key: "sound", title: "鞋底落地音效", motion_step_key: "action" },
@@ -410,8 +428,8 @@ try {
 
   await step("执行单 × 可取消或确认，仅删除选中执行单并保留项目和交付文件", async () => {
     const { id: targetProject } = await call("createProject", { name: "删除执行单验收", goal: "", script: "" });
-    const { id: keepUntilLast } = await call("createRun", { project_id: targetProject, title: "保留到最后的执行单" });
-    const { id: target } = await call("createRun", { project_id: targetProject, title: "要删除的执行单" });
+    const { id: keepUntilLast } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: targetProject, title: "保留到最后的执行单" });
+    const { id: target } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: targetProject, title: "要删除的执行单" });
     const videoRef = "deliverables/delete-run-proof.webm";
     copyFileSync(resolve(root, "tests/fixtures/review-sample.webm"), resolve(fixture, videoRef));
     await call("claimRun", { id: target, claimed_by: "验收" });
@@ -974,7 +992,7 @@ try {
 
   await step("全局处理顺序把阻断批注排在执行单之前", async () => {
     const { id } = await call("createProject", { name: "全局优先级验证", goal: "测试待办顺序", script: "一段稿。" });
-    const { id: run } = await call("createRun", { project_id: id });
+    const { id: run } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: id });
     await call("claimRun", { id: run, claimed_by: "顺序验证" });
     await call("createAnnotation", { project_id: id, run_id: run, kind: "change", text: "结单前确认稿件" });
     try {
@@ -1004,12 +1022,15 @@ try {
   });
   await step("项目类型与设计系统栈", async () => {
     await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "项目信息", exact: true }).click();
     await page.getByLabel("项目类型").first().waitFor();
     await page.getByText(/推荐结构：/).first().waitFor();
     const trials = page.getByText("风格试样 · 同一段内容，比较三种处理", {exact:true}).first();
     await trials.click();
     await page.getByText(/保留指定风格和绑定，用同一段内容作基准/).first().waitFor();
     await trials.click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "设计系统", exact: true }).click();
     await page.getByText(/设计系统（可叠加）/).first().waitFor();
     await page.getByRole("combobox", { name: "加入设计系统" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "清空设计系统选择" }).count(), 0);
@@ -1025,6 +1046,7 @@ try {
     await page.getByRole("button",{name:"保存分阶段选择",exact:true}).click();
     await page.getByText("分阶段风格已保存").waitFor();
     await page.reload();
+    await page.getByRole("button", { name: "设计系统", exact: true }).click();
     await page.getByText("分阶段风格 · 预览与选用",{exact:true}).click();
     assert.equal(await vote.inputValue(),"more");
     await page.getByRole("button",{name:"移出",exact:true}).last().click();
@@ -1670,7 +1692,7 @@ try {
     const { id } = await call("createProject", { name: "改稿选段关联验证", goal: "按选段定位资料", script: "风吹过海面。" });
     await page.goto(`${base}/?module=projects&project=${id}`, { waitUntil: "domcontentloaded" });
     const editor = page.getByRole("region", { name: "文案编辑", exact: true });
-    await editor.getByText("改稿", { exact: true }).click();
+    await editor.locator("fieldset").getByText("改稿", { exact: true }).click();
     const area = editor.getByRole("textbox", { name: "文案正文", exact: true });
     const associate = editor.getByRole("button", { name: "挂参考", exact: true });
     assert.equal(await associate.isVisible(), false);
@@ -1841,6 +1863,7 @@ try {
     assert.equal(before[1], originalAddedColor[1]);
     assert.doesNotMatch(await reader.innerText(), /待设计空间采用|已在设计空间采用|\+!|~!/);
 
+    await page.goto(`${base}/?module=runs&project=${id}`);
     await page.getByRole("button", { name: "设计画布", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
     await dialog.getByRole("button", { name: "方案与规则", exact: true }).click();
@@ -1854,6 +1877,7 @@ try {
     await waitFor(async () => (await call("getProjectTextReview", { project_id })).paragraph_marks.map(mark => mark.mark).join(" ") === "~= +=", "两段均已采用");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
+    await page.goto(`${base}/?module=projects&project=${id}`);
     await waitFor(async () => await rewrittenRow.getAttribute("data-apply") === "applied" && await addedRow.getAttribute("data-apply") === "applied", "颜色刷新");
     assert.equal(await rewrittenRow.getAttribute("aria-description"), "改写，已在设计空间采用");
     assert.equal(await addedRow.getAttribute("title"), "新增，已在设计空间采用");
@@ -1877,7 +1901,7 @@ try {
     await page.goto(`${base}/?module=projects&project=${id}`,{waitUntil:"domcontentloaded"});
     await page.getByRole("button",{name:"原片文稿",exact:true}).click();
     const editor=page.getByLabel("文案编辑",{exact:true});
-    await editor.getByText("改稿",{exact:true}).click();
+    await editor.locator("fieldset").getByText("改稿",{exact:true}).click();
     await editor.getByLabel("文案正文").fill("开头出现一个移动的黄色方块。");
     await editor.getByLabel("修改原因").fill("记录参考片");
     assert.equal(await editor.locator(".script-direction-graph,.skill-picker,.sp,.text-editor-assist").count(),0);

@@ -306,6 +306,8 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
 
   // 以当前任务包快照生成执行单（快照冻结，之后改规划不影响它）
   const [runTitle, setRunTitle] = useState("");
+  const [skipReason, setSkipReason] = useState("");
+  useEffect(() => setSkipReason(""), [activeId, sceneList.length]);
   const [runChecks, setRunChecks] = useState("");
   const [watchRegion, setWatchRegion] = useState(false);
   const [windowFields, setWindowFields] = useState(["","","","","",""]);
@@ -321,10 +323,12 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
   const createRun = useMutation({
     mutationFn: async (projectId: number) =>
       await api.createRun({ project_id: projectId, title: runTitle,
+        ...(!sceneList.length && {scene_skip_reason:skipReason.trim()}),
         acceptance_checks: runCheckList,
         ...(watchRegion && region.success && {fixed_region:region.data}) }),
     onSuccess: (r, projectId) => {
       setRunTitle("");
+      setSkipReason("");
       setRunChecks("");
       setWatchRegion(false);
       setWindowFields(["","","","","",""]);
@@ -1586,6 +1590,10 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
         </>}
         </details>
         <div className="mt-3 text-sm" role="region" aria-label="建单摘要">
+          {!reverse && scenes.isSuccess && !sceneList.length &&
+            <Field label="跳过场景规划的理由" hint="已有分镜请先录入。仅在无需分镜时填写具体用途和原因。">
+              <TextInput aria-label="跳过场景规划的理由" maxLength={500} value={skipReason} onChange={e => setSkipReason(e.target.value)} />
+            </Field>}
           {reverse ? <p>{sceneList.length} 个片段 · {sceneList.reduce((n,s)=>n+s.marks.filter(m=>m.source_mark).length,0)} 个原片标记</p>
             : <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length + Number(watchRegion)} 条本次验收项</p>}
           {!reverse && sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>
@@ -1594,7 +1602,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
         </div>
         <div className="mt-3">
           <PrimaryButton
-            disabled={(reverse && !sceneList.length) || invalidRegion || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
+            disabled={(!sceneList.length && (reverse || !skipReason.trim())) || invalidRegion || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
             {reverse?"创建执行单":"创建制作任务"}

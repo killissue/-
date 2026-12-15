@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { mediaTool, runFfmpeg } from "../scripts/lib/video-output.mjs";
@@ -51,6 +51,15 @@ try {
       address:"original",kind:"change",text:`原片第 ${frame} 帧`,
       anchor:{frame,x:0.5,y:0.5,output_ref:ref,media_time:frame/30}});
   }
+  const note=(await call("listAnnotations",{run_id:run})).annotations.find(a=>a.anchor.frame===15);
+  const inspect=()=>JSON.parse(execFileSync(process.execPath,[resolve(root,"scripts/director.mjs"),
+    "context","--run",String(run),"--annotation",String(note.id)],
+    {cwd:fixture,env:{...process.env,DIRECTOR_URL:base},encoding:"utf8",windowsHide:true})).frame_preview;
+  const preview=inspect();
+  assert.equal(preview.status,"ready",preview.reason);
+  assert.equal(preview.original.center,15);
+  assert.equal(preview.original.frames.length,13);
+  assert.equal(preview.revised,undefined);
   const originalRun=(await call("listRuns",{run_id:run})).runs[0];
 
   const executablePath=process.env.DIRECTOR_TEST_BROWSER;
@@ -62,6 +71,7 @@ try {
   await page.goto(`${base}/?${query}`);
   const ruler=page.getByRole("slider",{name:"审片播放头",exact:true});
   await ruler.evaluate(node=>{node.dataset.originalRuler="true";});
+  assert.equal(await page.locator('.review-frame-preview,option[value="frames"]').count(),0);
   const scissors=page.getByRole("button",{name:/剪刀/});
   await scissors.click();
   const editor=page.getByRole("region",{name:"时间轴剪辑"});
@@ -207,7 +217,13 @@ try {
   assert.equal(await ruler.locator(".review-edit-selection").count(),0);
   await timeline.getByRole("button",{name:/定位第 15 帧批注/}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({passed:["手柄拖动、单帧微调、选段试看和退出保护","原时间标尺拖选、单击、缩放和键盘定位","场景、批次和批注映射","分割和删段撤销","跨两个片段替换","原播放器跨素材预览","24→30 fps 六处预览与导出同帧","另存剪辑版","回到原批次和原时间轴"],fixture}));
+  await call("addRunBatch",{run_id:run,note:"回应画面批注",responds_to:[note.id],
+    response_versions:{[note.id]:note.req_version},full_timeline:true,outputs:[{label:"对照",ref:"deliverables/newer.mp4"}]});
+  const compared=inspect();
+  assert.ok(compared.comparison,compared.comparison_error);
+  assert.deepEqual(compared.revised.frames,compared.original.frames);
+  assert.equal(readFileSync(compared.comparison,"utf8").match(/<img /g).length,26);
+  console.log(JSON.stringify({passed:["按批注取帧与同帧对照","手柄拖动、单帧微调、选段试看和退出保护","原时间标尺拖选、单击、缩放和键盘定位","场景、批次和批注映射","分割和删段撤销","跨两个片段替换","原播放器跨素材预览","24→30 fps 六处预览与导出同帧","另存剪辑版","回到原批次和原时间轴"],fixture}));
 } catch (error) {
   console.error(logs);
   throw error;

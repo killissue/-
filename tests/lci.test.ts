@@ -11,7 +11,7 @@ test("LCI preserves observed lineage and adoption, supports retry and turns off 
   const app = await createApplication(root, testDir("lci-test"), false);
   try {
     const project = (await app.call("createProject", { name: "LCI fixture", goal: "test", script: "" })).data as { id: number };
-    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
     await app.call("claimRun", { id: run.id, claimed_by: "fixture" });
     await app.call("startRun", { id: run.id });
     const at = "2026-11-19T00:00:00.000Z";

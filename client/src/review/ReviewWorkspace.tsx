@@ -1,6 +1,5 @@
 import { ReviewTransport } from "./ReviewTransport";
 import { markInstructions } from "./AnnotationSurface";
-import { FramePreviewPanel } from "./FramePreviewPanel";
 import { contactAudioReview } from "../../../shared/contact-audio.mjs";
 import { maxSketchFrames, sketchExtensionSeconds, type SketchTimelineOpen } from "../../../shared/design-sketch";
 import { useRankedCapabilities } from "../library-favorites";
@@ -378,24 +377,12 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         if (layout === "evaluation" || layout === "compare") { void openViewerTool(layout); return; }
         if (layout === "dual") { setCompare(true); setPlaying(false); return; }
         setShowLibrary(false);
-        setShowCompactOptions(layout === "frames");
+        setShowCompactOptions(false);
         setShowInspector(layout === "notes");
-        const preview = workspace.current?.querySelector<HTMLDetailsElement>(".review-frame-preview");
-        if (preview) preview.open = layout === "frames";
-        if (layout === "frames") {
-          setPlaying(false);
-          setMarkMode(null);
-          requestAnimationFrame(() => {
-            const input = workspace.current?.querySelector<HTMLInputElement>(".review-frame-input input");
-            input?.focus({preventScroll:true});
-            (preview ?? input)?.scrollIntoView({block:"nearest"});
-          });
-        }
       }}>
       <option value="" disabled>审片布局</option>
       <option value="watch">专注观看</option>
       <option value="notes">审片批注</option>
-      <option value="frames">逐帧检查</option>
       {compareAssets.length > 1 && <option value="dual">双画面对照</option>}
       {onTool && <option value="compare">方案对比</option>}
       {onTool && <option value="evaluation">评价与复盘</option>}
@@ -1083,8 +1070,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             {!sketchId ? " 已交付视频不能拆成可编辑元素；原视频仍保留在本批次。" : ""}
           </p> : null}
           {timelineMode==="picture" && preferences.studio_filmstrip ? <MediaFilmstrip asset={asset} fps={timeline.fps} total={renderedThrough} frame={frame} onSeek={seek} /> : null}
-          <div hidden={timelineMode!=="picture" || pictureFocused}><FramePreviewPanel key={run.id} runId={run.id} frame={frame} asset={asset}
-            sketch={sketchId?{id:sketchId,projectId:run.project_id}:undefined}/></div>
           {activeMarkMode ? <p id={annotationDescriptionId} className="review-instruction">{markInstructions[activeMarkMode]} 按 Esc 退出。</p> : null}
           </>}
           {!editingVideo && (contactNotice || replacementShots.length > 0 || reviewBoundaries.length > 0 || (hasPerformanceReview && boundaryQuery.isError)) ? (

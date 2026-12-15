@@ -65,7 +65,7 @@ test("a frozen source and its accepted, distinct A/B pairs survive handoff and c
       observations:[{ref:clip.id,location:"0.31s",text:"背景变，前景标题没跳"}]});
     const readCase=async()=> (await call("getReviewCase",{id:caseId,verify_reverse_evidence:true})).case;
     const opened=await readCase();
-    const alien=await call("createRun",{project_id:other});
+    const alien=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:other});
     const record=(update:Record<string,unknown>,expected_updated_at=opened.updated_at)=>call("recordReviewFinding",{id:caseId,expected_updated_at,...update});
     const begin=async()=>{
       await call("updatePreferences",{patch:{default_run_intent:"pretrain"}});

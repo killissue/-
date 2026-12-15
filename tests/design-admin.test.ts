@@ -52,8 +52,8 @@ test("the catalog lists every system with origin, unit counts, editability and t
 test("usage counts runs that froze the unit, their accepted batches, and feeds the verified evidence", async () => {
   expect((await usage()).adoption).toEqual({ runs: 0, projects: 0, runs_with_accepted: 0, acceptance_rate: null });
   const projectId = ((await app.call("listProjects", {})).data as { projects: { id: number }[] }).projects[0]!.id;
-  const first = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
-  const second = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const first = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
+  const second = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   for (const id of [first, second]) { await app.call("claimRun", { id, claimed_by: "Codex" }); await app.call("startRun", { id }); }
   const batch = ((await app.call("addRunBatch", { run_id: first, outputs: [{ label: "成片", ref: "deliverables/title.mp4" }] })).data as { batch_id: string }).batch_id;
   await app.call("addRunBatch", { run_id: second, outputs: [{ label: "样片", ref: "deliverables/title-2.mp4" }] });

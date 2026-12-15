@@ -166,7 +166,7 @@ test("normal startup registers the core review skill once and still uses the pol
     const selected=await resolveTextAssistSkills([slug],items,dir,root);
     expect(selected?.[0]?.guidance).toContain("单次只改一个因素");
     const {id:project_id}=(await app.call("createProject",{name:"审查",goal:"目标",script:""})).data as {id:number};
-    const {id:run_id}=(await app.call("createRun",{project_id})).data as {id:number};
+    const {id:run_id}=(await app.call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id})).data as {id:number};
     await app.call("deleteCapability",{id:items[0].id});
     shutdown();
     app=await createApplication(root,dir);

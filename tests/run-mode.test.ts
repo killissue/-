@@ -25,10 +25,10 @@ const step = (key: string, status: string, note: string) => app.call("updateRunS
 beforeAll(async () => {
   app = await createApplication(root, testDir("run-mode"), false);
   projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "阻尼感的按压反馈", script: "按下后颜色从中心扩散" })).data as { id: number }).id;
-  workRun = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  workRun = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
-  freshRun = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
-  runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  freshRun = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
+  runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("resetPreferences", {});
   const { id } = (await app.call("draftIntentContract", { project_id: projectId, target: "ceramic-button", purpose: "表现具有阻尼感的陶瓷按钮",
     invariants: [{ id: "colorLagsPress", text: "颜色变化滞后于按压位移" }], adjustable: [{ key: "colorDelay", value: "120" }] })).data as { id: number };

@@ -60,7 +60,7 @@ test("CDS preserves long-script IDs, limits direct invalidation and binds approv
     await mutate({kind:"review_many",segment_ids:originalIds.slice(0,8)});
     const contractResponse=(await app.call("getDesignContracts",{project_id:project})).data as {json:string};
     expect(JSON.parse(contractResponse.json).contracts.length).toBe(8);
-    const newRun=(await app.call("createRun",{project_id:project})).data as {id:number};
+    const newRun=(await app.call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:project})).data as {id:number};
     await expect(write(current.revision,{kind:"rule",rule:{scene_id:null,key:"duration",value:"2",kind:"hard"}},"ai")).rejects.toThrow("用户");
     await mutate({kind:"rule",rule:{scene_id:null,key:"duration",value:"2",kind:"hard"}});
     expect(status(first)).toBe("red");
@@ -108,7 +108,7 @@ test("visual plans attach only in-batch stills and enter new snapshots after a u
   try {
     const project = (await app.call("createProject",{name:"视觉设计校验",goal:"",script:"对照片段"})).data as { id:number };
     const project_id = project.id;
-    const run = (await app.call("createRun",{project_id})).data as { id:number };
+    const run = (await app.call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id})).data as { id:number };
     await app.call("claimRun",{id:run.id,claimed_by:"test"});
     const ref = "deliverables/test/clip.mp4";
     const still = "deliverables/test/still.png";
@@ -136,7 +136,7 @@ test("visual plans attach only in-batch stills and enter new snapshots after a u
     await write({kind:"select",segment_id,option:{id:option.id,revision:option.revision}});
     await write({kind:"confirm",segment_id});
     expect((await contracts())[0].visual).toEqual(visual);
-    const next = (await app.call("createRun",{project_id})).data as { id:number };
+    const next = (await app.call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id})).data as { id:number };
     const snapshot = async (run_id: number) => JSON.parse(((await app.call("listRuns",{run_id})).data as {runs:{task_pack_json:string}[]}).runs[0]!.task_pack_json);
     expect((await snapshot(run.id)).designContracts).toBeUndefined();
     expect((await snapshot(next.id)).designContracts[0].visual).toEqual(visual);

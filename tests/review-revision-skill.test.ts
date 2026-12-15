@@ -16,7 +16,7 @@ test("revision verification distinguishes audio loss, sample changes, and timing
 test("the optional capability registration matches a project-local Skill and has no keyword triggers", () => {
   const root = resolve(import.meta.dir, "..");
   const slug = "director-revision-check";
-  const skill = readFileSync(resolve(root, ".agents/skills", slug, "SKILL.md"), "utf8");
+  const skill = readFileSync(resolve(root, ".agents/skills", slug, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
   const record = JSON.parse(readFileSync(resolve(root, "scripts/capabilities", slug + ".json"), "utf8"));
   expect(skill).toStartWith(`---\nname: ${slug}\ndescription:`);
   expect(record).toMatchObject({ slug, kind: "skill", triggers: [], status: "registered-manual" });

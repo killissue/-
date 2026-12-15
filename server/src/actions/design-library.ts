@@ -32,6 +32,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const entryInputSchema = z.object({
   kind: designResourceKindSchema,
+  complete_workflow: z.boolean().optional().describe("作为完整工作流供用户显式指定，不参加单场景自动匹配。省略时保留原设置。"),
   title: text(160),
   summary: text(2000),
   keywords: z.array(text(60)).max(40).default([]),
@@ -233,6 +234,10 @@ export const designLibraryActions = {
         if (new Set(roles).size !== roles.length) throw new BusinessError("一次只能上传一张海报和一个源码包");
 
         const next: Entry = current ? { ...current } : { id: args.id, origin: "local-design" };
+        if (args.entry.complete_workflow !== undefined) {
+          if (args.entry.complete_workflow) next["complete_workflow"] = true;
+          else delete next["complete_workflow"];
+        }
         next["kind"] = args.entry.kind;
         next["title"] = args.entry.title;
         next["summary"] = args.entry.summary;

@@ -38,7 +38,7 @@ try{
   return h.database===resolve(folder,"db/app.db");
  },"isolated service");
  const {id:project}=await call("createProject",{name:"关节试验隔离验收",goal:"不改手腕和项目",script:""});
- const create=async(title)=>(await call("createRun",{project_id:project,title})).id;
+ const create=async(title)=>(await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:project,title})).id;
  const mode=async(run_id)=>(await call("getRunMode",{run_id})).record.mode;
  const prod=await create("工作模式验证");
  assert.equal(await mode(prod),"production");

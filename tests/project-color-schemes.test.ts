@@ -25,7 +25,7 @@ test("selecting a preset saves one project copy and does not change another proj
     const makeProject = async (name: string) => ((await app.call("createProject", { name, goal: "", script: "" })).data as { id: number }).id;
     const project_id = await makeProject("选预置");
     const other = await makeProject("保留未指定");
-    const run = ((await app.call("createRun", { project_id })).data as { id: number }).id;
+    const run = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id })).data as { id: number }).id;
     const initial = frozen(app, run);
     expect((await list(app, project_id)).schemes).toHaveLength(0);
     const chosen = { project_id, preset_id: "deep-sea" };
@@ -68,7 +68,7 @@ test("retiring the old capability on startup or restore keeps existing palettes 
     await app.call("upsertCapability", { ...capability, slug: legacySlug });
     await app.call("upsertCapability", { ...capability, slug: "unrelated-capability" });
     await app.call("importColorScheme", { project_id: id, scheme: legacy });
-    const { id: run } = (await app.call("createRun", { project_id: id })).data as { id: number };
+    const { id: run } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: id })).data as { id: number };
     const oldPack = frozen(app, run);
     const backup = (await app.call("exportAll", { include_logs: false })).data as { json: string };
     writeFileSync(resolve(directory, "capabilities-reconciled.json"), '{"version":1}');
@@ -104,7 +104,7 @@ test("version 1 roles and gradient stops survive import, selection, task freezin
       preview: "pixel-dither",
     };
     const oldId = await put(pid, legacy);
-    const { id: run } = (await app.call("createRun", { project_id: pid })).data as { id: number };
+    const { id: run } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: pid })).data as { id: number };
     const oldPack = frozen(app, run);
     const nativeId = await put(pid, palette);
     const foreignId = await put(pid2, palette);

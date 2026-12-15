@@ -120,7 +120,7 @@ try {
     browser = await chromium.launch({ executablePath: process.env.DIRECTOR_REFERENCE_TEST_BROWSER, headless: true, args: ["--no-sandbox"] });
     const page = await browser.newPage();
     page.setDefaultTimeout(12000);
-    await page.goto(`${base}/?module=projects&project=${project}`);
+    await page.goto(`${base}/?module=runs&project=${project}`);
     await page.getByRole("button",{name:"设计画布",exact:true}).click();
     const dialog = page.getByRole("dialog",{name:"设计画布",exact:true});
     await dialog.getByRole("button",{name:"方案与规则",exact:true}).click();

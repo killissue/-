@@ -82,7 +82,7 @@ test("search/get actions are read-only across every status, preserve frozen task
     const ids: number[] = [];
     for (const status of ["candidate", "verified", "failed"] as const) ids.push(((await app.call("upsertLesson", { rule: `资源 ${status}`, why: "Remotion rendering", check_text: "检查产物", triggers: ["Remotion"], status, fail_reason: status === "failed" ? "避免覆盖" : "", source_project: "检索验收" })).data as { id: number }).id);
     const project = (await app.call("createProject", { name: "frozen resource test", goal: "", script: "" })).data as { id: number };
-    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
     const before = app.raw.query("SELECT * FROM lessons ORDER BY id").all();
     const pack = app.raw.query("SELECT task_pack_json FROM runs WHERE id=?").get(run.id);
     const logs = () => (app.raw.query("SELECT count(*) AS n FROM op_logs").get() as { n: number }).n;
@@ -116,7 +116,7 @@ test("task packs recall targeted lessons from the project goal and audiovisual p
   try {
     const args = { name: "讲解片", goal: "准备普通话配音", script: "" };
     const { id: projectId } = (await app.call("createProject", args)).data as { id: number };
-    const { id: runId } = (await app.call("createRun", { project_id: projectId })).data as { id: number };
+    const { id: runId } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number };
     const storedPack = (id: number) => app.raw.query("SELECT task_pack_json FROM runs WHERE id=?").get(id) as { task_pack_json: string };
     const frozen = storedPack(runId).task_pack_json;
     const newLesson = async (phrase: string, status: "failed" | "verified" | "candidate") => {
@@ -147,7 +147,7 @@ test("task packs recall targeted lessons from the project goal and audiovisual p
       lessons: [expect.objectContaining({ id: verifiedPalette, matchedBy: ["颜色分工"] })],
     };
     expect(await freshPack()).toMatchObject(expected);
-    const { id: nextRunId } = (await app.call("createRun", { project_id: projectId })).data as { id: number };
+    const { id: nextRunId } = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number };
     expect(JSON.parse(storedPack(nextRunId).task_pack_json)).toMatchObject(expected);
     expect(storedPack(runId).task_pack_json).toBe(frozen);
   } finally {

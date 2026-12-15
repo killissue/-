@@ -17,7 +17,11 @@ async function installedGuidance(skillRoot: string, slug: string) {
     const file = await realpath(resolve(root, slug, "SKILL.md"));
     const path = relative(root, file);
     if (!path || path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path) || !(await stat(file)).isFile()) return "";
-    return (await Bun.file(file).slice(0, 9600).text()).trim().slice(0, 4200);
+    const source=Bun.file(file);
+    const head=(await source.slice(0, 16_800).text()).trim();
+    if (source.size<=16_800 && head.length<=4200) return head;
+    const tail=(await source.slice(Math.max(0,source.size-4800)).text()).trimEnd();
+    return head.slice(0,3150)+"\n[…篇幅受限，已省略中段…]\n"+tail.slice(-1000);
   } catch {
     return "";
   }

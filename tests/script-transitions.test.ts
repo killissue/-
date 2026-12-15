@@ -29,7 +29,7 @@ test("selected guides freeze into new packs and old paragraph transitions remain
   expect((await review()).transition_resources.find(r=>r.id===resource.id)?.uses).toBe(0);
   await expect(place(resource.id,0,third)).rejects.toThrow("相邻段落");
   const initial=await pack();
-  const run=((await app.call("createRun",{project_id})).data as {id:number}).id;
+  const run=((await app.call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id})).data as {id:number}).id;
   const frozen=()=>app.raw.query("SELECT task_pack_json FROM runs WHERE id=?").get(run);
   const before=frozen();
   await app.call("createTextReviewNote",{project_id,range:{version_id:v,start:0,end:3},references:{guide_ids:["characters/public-sign-figure"]}});

@@ -1,3 +1,4 @@
+import { storyboardActions } from "./storyboard";
 import { relationDebugActions } from "./relation-debug-loop";
 import {scriptRelationGraphActions} from "../design-space";
 // 导演台动作入口：合并所有动作组，做运行时重名检查，施加参数拒绝日志包装。
@@ -83,6 +84,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   designStack: designStackActions,
   debugLoop: debugLoopActions,
   relationDebug: relationDebugActions,
+  storyboard: storyboardActions,
   capabilityIntake: capabilityIntakeActions,
   unitVersions: unitVersionActions,
   designAdmin: designAdminActions,
@@ -207,6 +209,7 @@ const actionsImpl = {
   ...selfCheckActions,
   ...scriptRelationGraphActions,
   ...relationDebugActions,
+  ...storyboardActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

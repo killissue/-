@@ -51,7 +51,7 @@ test("malformed scalar and array arguments are rejected once and leave an audit 
   const app = await createApplication(root, testDir("param-audit"), false);
   try {
     const project = (await app.call("createProject", { name: "参数审计", goal: "", script: "" })).data as { id: number };
-    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
     const logs = () => (app.raw.query("SELECT count(*) AS n FROM op_logs WHERE result='rejected'").get() as { n: number }).n;
     for (const args of [null, [], 42, "text", { id: run.id }]) {
       const before = logs();

@@ -29,7 +29,7 @@ test("a production-ready resource can be promoted after acceptance and appears w
   const get = async (action: string, args: unknown) => (await app.call(action, args)).data as any;
   const system_id = "reuse-lab";
   const project = (await get("createProject", { name: "资源升格验证", goal: "提高按钮交互可读性", script: "" })).id;
-  const run = (await get("createRun", { project_id: project })).id;
+  const run = (await get("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project })).id;
   await get("claimRun", { id: run, claimed_by: "Codex" });
   await get("startRun", { id: run });
   const { batch_id } = await get("addRunBatch", { run_id: run, outputs: [{ label: "对照", ref: "deliverables/button-reuse.mp4" }] });
@@ -82,7 +82,7 @@ afterAll(() => {
 test("a debug result is proposed with evidence, confirmed by the user, and reused with a frozen version in a second task", async () => {
   const projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "陶瓷按钮的阻尼反馈", script: "" })).data as { id: number }).id;
   await app.call("updatePreferences", { patch: { default_run_intent: "pretrain" } });
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("resetPreferences", {});
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });
   await app.call("startRun", { id: runId });
@@ -118,7 +118,7 @@ test("a debug result is proposed with evidence, confirmed by the user, and reuse
   // 第二个任务：项目栈引用 brand，按触发词命中该单元，冻结 1.0.0；极速模式可用
   const second = ((await app.call("createProject", { name: "第二个按钮", goal: "做一个陶瓷按钮", script: "" })).data as { id: number }).id;
   await app.call("setProjectDesignStack", { project_id: second, expected_version: 0, stack: { entries: [{ system_id: "brand" }] } });
-  const reuseRun = ((await app.call("createRun", { project_id: second })).data as { id: number }).id;
+  const reuseRun = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: second })).data as { id: number }).id;
   const pack = JSON.parse((app.raw.query("SELECT task_pack_json AS json FROM runs WHERE id = ?").get(reuseRun) as { json: string }).json);
   const frozen = (pack.designStack.selected_units as Selected[]).find(item => item.id === "templates/ceramic-press")!;
   expect(frozen).toMatchObject({ system_id: "brand", version: "1.0.0", status: "verified", content_hash: stored.content_hash });
@@ -154,7 +154,7 @@ test("a debug result is proposed with evidence, confirmed by the user, and reuse
 
 test("rejected proposals are kept, and proposals survive export and import", async () => {
   const projectId = ((await app.call("createProject", { name: "驳回", goal: "", script: "" })).data as { id: number }).id;
-  const runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  const runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });
   await app.call("startRun", { id: runId });
   const batch = ((await app.call("addRunBatch", { run_id: runId, outputs: [{ label: "样片", ref: "deliverables/a.mp4" }] })).data as { batch_id: string }).batch_id;

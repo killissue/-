@@ -14,7 +14,7 @@ test("collection copies survive project deletion and identical media share a sin
   try {
     const call=async<T>(name:string,args:unknown={})=>(await app.call(name,args)).data as T;
     const {id:project}=await call<{id:number}>("createProject",{name:"收藏隔离测试",goal:"收藏独立于项目",script:"画面"});
-    const {id:run}=await call<{id:number}>("createRun",{project_id:project});
+    const {id:run}=await call<{id:number}>("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:project});
     await call("claimRun",{id:run,claimed_by:"fixture"});
     await call("startRun",{id:run});
     const ref="viz3d-run/trial/look-hero.png";

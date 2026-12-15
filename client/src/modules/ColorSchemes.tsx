@@ -68,7 +68,7 @@ function RoleSwatchList({ title, roles }: { title: string; roles: Record<string,
   </ul></div>;
 }
 
-export function ColorSchemesSection({ projectId }: { projectId: number }) {
+export function ColorSchemesSection({ projectId, compact = false }: { projectId: number; compact?: boolean }) {
   const invalidate = useInvalidate();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -118,7 +118,9 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
     setDraft(choice); setConfirmDelete(false); setErr("");
   }
 
-  return <section className="palette-section">
+  return <>
+    {compact ? <button type="button" className="app-button" aria-haspopup="dialog" onClick={open}
+      title={active ? "当前色板 · " + label(active) : undefined}>色板</button> : <section className="palette-section">
     <div className="palette-toolbar">
       <div><strong>项目色板</strong><p className="palette-copy">
         {active ? `已指定 · ${label(active)}` : schemes.length ? `${schemes.length} 套项目色板，尚未指定` : "可选预置色板或导入自己的色板。"}
@@ -126,9 +128,10 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
       <GhostButton onClick={open}>选取色板</GhostButton>
     </div>
     {ok && <p className="palette-copy" role="status">{ok}</p>}
+    </section>}
     <dialog ref={dialog} className="palette-dialog" aria-labelledby={titleId} onCancel={event => { if (busy) event.preventDefault(); }}>
       <div className="palette-heading">
-        <div><p className="palette-kicker">视觉规划 / 项目色板</p><h2 id={titleId}>选取色板</h2>
+        <div><p className="palette-kicker">{compact ? "项目色板" : "视觉规划 / 项目色板"}</p><h2 id={titleId}>选取色板</h2>
           <p className="palette-copy">选一张色板，再确认用于此后的任务包。列表优先显示收藏和确认切换次数较多的色板。</p></div>
         <button className="palette-close" aria-label="关闭色板选取" disabled={busy} onClick={() => dialog.current?.close()}>×</button>
       </div>
@@ -199,5 +202,5 @@ export function ColorSchemesSection({ projectId }: { projectId: number }) {
         </div>
       </div>
     </dialog>
-  </section>;
+  </>;
 }

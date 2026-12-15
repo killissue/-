@@ -66,7 +66,15 @@ try {
         ...(options.sceneId ? { scene_id: options.sceneId } : { annotation_id: options.annotationId }),
         ...(options.styleStage ? { style_stage: options.styleStage } : {}),
         ...(options.skillSlug ? { skill_slug: options.skillSlug } : {}) } });
-      result = { ...focused.data, review_url: new URL(`/?module=runs&run=${runId}`, base).href,
+      let frame_preview;
+      if (options.annotationId) {
+        const { annotationFrames } = await import("./lib/preview-frames.mjs");
+        frame_preview = await annotationFrames(focused.data, async () => {
+          const { data } = await post("/actions", { action: "listRuns", args: { run_id: runId } });
+          return data.runs.find(run => run.id === runId).batches;
+        });
+      }
+      result = { ...focused.data, frame_preview, review_url: new URL(`/?module=runs&run=${runId}`, base).href,
         read_ms: Math.round(performance.now() - began) };
     } else if (!options.full) {
       try {
@@ -120,6 +128,13 @@ try {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
       result = { catalog: localDesignCatalogPath, resource };
+      const localGuide = /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
+        : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
+      if (localGuide && resource.guide === "/guides/design-assets/"+resource.id+"/"+localGuide) {
+        const source=(await (await get(resource.guide)).text()).trim();
+        const excerpt=source.split(/^\x60\x60\x60/m)[0].trim().slice(0,1600);
+        result.guidance={excerpt,truncated:excerpt.length<source.length,path:"library"+resource.guide};
+      }
     } else if (options.query) {
       const [{ searchResources }, { data: favorites }] = await Promise.all([
         import("./ai-search.mjs"), post("/actions", { action: "getLibraryFavorites", args: {} }),

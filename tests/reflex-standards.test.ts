@@ -12,7 +12,7 @@ let runId = 0;
 beforeAll(async () => {
   app = await createApplication(root, testDir("reflex"), false);
   const projectId = ((await app.call("createProject", { name: "品牌片", goal: "发布短片", script: "" })).data as { id: number }).id;
-  runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   await app.call("claimRun", { id: runId, claimed_by: "Codex" });
   await app.call("startRun", { id: runId });
   await app.call("planRunSteps", { run_id: runId, steps: [{ key: "review", title: "批次审查" }] });

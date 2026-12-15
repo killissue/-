@@ -25,7 +25,7 @@ const read = async (id: number, on: App = app) =>
 beforeAll(async () => {
   app = await createApplication(root, testDir("intent"), false);
   projectId = ((await app.call("createProject", { name: "陶瓷按钮", goal: "阻尼感的按压反馈", script: "按下后颜色从中心扩散" })).data as { id: number }).id;
-  runId = ((await app.call("createRun", { project_id: projectId })).data as { id: number }).id;
+  runId = ((await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: projectId })).data as { id: number }).id;
   const full = testDir("intent-files");
   dir = relative(root, full).replaceAll("\\", "/");
   css = `${dir}/button.css`;

@@ -9,7 +9,7 @@ import { annotationIdFromSearch, CAPABILITIES_LABEL, EXECUTION_SECTIONS, type Ex
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
-import { MODULES, type Suggestion } from "./app/shared";
+import { MODULES } from "./app/shared";
 import { ProjectsModule } from "./modules/ProjectsModule";
 import { RunsModule } from "./modules/RunsModule";
 import { RunReceipts } from "./modules/runs/RunReceipts";
@@ -236,23 +236,6 @@ export function App() {
     openProjectModule("plan", id);
   };
 
-  // 下一步建议一键跳转：plan 带锚点（scenes/taskpack/recipes3d），reviews/runs 直达模块
-  const handleSuggest = (projectId: number, s: Suggestion) => {
-    if (s.target_module === "plan") {
-      openPlan(projectId, s.target_anchor || "scenes");
-    } else if (s.target_module === "reviews") {
-      openStudioTool("evaluation", projectId);
-    } else if (s.target_anchor === "receipts") {
-      openStudioTool("receipts", projectId);
-    } else {
-      // runs：anchor 为 run-<id> 时定位到对应执行单卡片
-      const m = /^run-(\d+)$/.exec(s.target_anchor || "");
-      const id = m ? Number(m[1]) : null;
-      if (id) setRunsFocus({ runId: id, nonce: Date.now() });
-      openExecution("review", id);
-    }
-  };
-
   const toolTitles: Record<StudioTool, string> = { plan: projectList?.some(p=>p.id===studioProjectId && p.project_mode==="reverse")?"片段与任务":"视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "画面时刻验证记录" };
   const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => {
     setStudioProjectId(projectId ?? null);
@@ -378,13 +361,11 @@ export function App() {
               setOpenId={openProject}
               headerActions={headerActionsEl}
               onOpenDesign={id => openStudioTool("sketch", id)}
-              onOpenPlan={openPlan}
               onReference={id=>{
                 openProject(id);
                 setRunsFocus(null);
                 openExecution("review",null);
               }}
-              onSuggest={handleSuggest}
             />
           ) : null}
           {module === "plan" ? (

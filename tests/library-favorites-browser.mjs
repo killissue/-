@@ -42,7 +42,7 @@ try {
   assert.ok(preferredResource);
   const original = "风吹过海面。";
   const { id: project_id } = await call("createProject", { name: "验证 · 资料和 Skill 收藏", goal: "测试收藏与频次排序", script: original });
-  const { id: run_id } = await call("createRun", { project_id, title: "验证 · 小目标候选" });
+  const { id: run_id } = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id, title: "验证 · 小目标候选" });
   await call("planRunSteps", { run_id, steps: [{ key: "a", title: "记录首轮制作" }, { key: "b", title: "测试候选顺序" }] });
   await call("claimRun", { id: run_id, claimed_by: "test" });
   await call("startRun", { id: run_id });

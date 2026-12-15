@@ -1061,6 +1061,22 @@ body {
 }
 .project-desk-heading > :first-child { flex:1 1 300px; min-width:0; }
 .project-desk-heading h2 { font-size:21px; font-weight:650; }
+.project-desk-heading + div { margin-top:16px; }
+.project-popup {
+  width:min(680px, calc(100% - 24px)); max-height:min(78dvh, 760px); margin:auto; padding:0;
+  color:var(--text); background:var(--surface); border:1px solid var(--border);
+  border-radius:16px; box-shadow:0 18px 64px #0004; overflow:auto; overscroll-behavior:contain;
+}
+.project-popup::backdrop { background:#17121c60; overflow:hidden; overscroll-behavior:contain; }
+.project-popup > header {
+  position:sticky; top:0; z-index:2; background:var(--surface); border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between; padding:12px 18px;
+}
+.project-popup h1 { font-size:18px; font-weight:650; }
+.project-popup-body { padding:18px; }
+.project-info-section { margin-top:16px; border-top:1px solid var(--border); padding-top:14px; }
+.project-info-section summary { cursor:pointer; }
+.project-info-section[open] > summary { margin-bottom:12px; }
 .project-jumps { display:flex; gap:6px; overflow:auto; margin:8px 0 16px; border-bottom:1px solid var(--border); }
 .project-jumps button { flex:none; font-size:14px; padding:8px 12px; color:var(--dim); cursor:pointer; }
 .project-jumps button:is(:hover,:focus-visible) { background:var(--surface2); color:var(--text); }

@@ -11,7 +11,7 @@ test("incremental inbox keeps unread pages, detects revisions and comments, and 
   const app = await createApplication(root, testDir("inbox-tests"), false);
   try {
     const project = (await app.call("createProject", { name: "inbox", goal: "", script: "" })).data as { id: number };
-    const run = (await app.call("createRun", { project_id: project.id })).data as { id: number };
+    const run = (await app.call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: project.id })).data as { id: number };
     await app.call("claimRun", { id: run.id, claimed_by: "test" }); await app.call("startRun", { id: run.id });
     const ids: number[] = [];
     for (let i = 0; i < 3; i++) ids.push(((await app.call("createAnnotation", { project_id: project.id, run_id: run.id, text: `requirement ${i}`, kind: "change" })).data as { id: number }).id);
@@ -44,7 +44,7 @@ test("the workbench mailbox groups current video and text notes without consumin
     const create = async (name: string) => await call("createProject", { name, goal: "", script: "开场需要更短。" }) as { id: number };
     const footage = await create("首镜样片"), script = await create("年度回顾文案");
     await create("无修改要求的项目");
-    const run = await call("createRun", { project_id: footage.id }) as { id: number };
+    const run = await call("createRun", { scene_skip_reason: "仅测试执行单流程，无需制作画面", project_id: footage.id }) as { id: number };
     await call("claimRun", { id: run.id, claimed_by: "test" });
     await call("startRun", { id: run.id });
     const read = () => readReviewMailbox(app.reader.db);
