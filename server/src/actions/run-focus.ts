@@ -1,3 +1,4 @@
+import { annotationPaperSchema } from "../../../shared/annotation-paper";
 import { focusGuidance, guidanceSchema } from "./lib/guidance";
 import { sceneWithFeedback } from "./lib/task-pack";
 import { directionFor, directionSchema } from "./lib/visual-intent";
@@ -50,7 +51,7 @@ export const runFocusActions = {
         intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
         truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), audio_anchor:audioAnchorSchema.optional(), design_resources: annotationDesignResourcesSchema,
-        omitted_design_resources: z.number() }).nullable(),
+        design_paper:annotationPaperSchema.optional(), omitted_design_resources: z.number() }).nullable(),
       reference_clip: z.object({source:reverseSourceSchema, roi_format:z.string().optional(), marks:z.array(z.object({name:z.string(),note:z.string().optional(),prompt:z.string().optional(),skillId:z.string().optional(),source_mark:sourceMarkSchema}))}).optional(),
       source: revisionSourceSchema.nullable(),
       target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
@@ -185,6 +186,7 @@ export const runFocusActions = {
         annotation: note ? { id: note.id, status: note.status, req_version: note.req_version, anchor: note.anchor, ...(note.audio_anchor ? {audio_anchor:note.audio_anchor} : {}),
           text: shorten(note.text, 600), prompt: note.prompt === note.text ? "" : shorten(note.prompt, 300),
           truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
+          design_paper: note.design_paper,
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
         source, target, discussion, skill, missing, more,
         ...(render&&{render_relations:render}),

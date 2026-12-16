@@ -1,4 +1,5 @@
-import {readDesignSketch} from "../design-space";
+import {annotationPaperPointerSchema, paperPointer, parsedAnnotationPaper} from "../../../shared/annotation-paper";
+import {readDesignSketch,resolveAnnotationPaper} from "../design-space";
 import {motionPointerSchema} from "../../../shared/design-sketch";
 import {motionReferences} from "../../../shared/sketch-motion";
 import { audioAnchorSchema, findAudioClip } from "../../../shared/review-audio";
@@ -15,7 +16,7 @@ import { sketchVideoFrames } from "./batches";
 import { audited, truncVal } from "./lib/audit";
 import { capabilityNameBySlug } from "./lib/capability";
 import { okResponse } from "./lib/parse";
-import { annotationOut, annotationOutSchema, commentOut, getRunRow, parsedAnnotationResources, reviewSourceBatches, visualAnchorSchema } from "./lib/run";
+import { annotationOut, annotationOutSchema, commentOut, getRunRow, parsedAnnotationResources, parsedAudioAnchor, reviewSourceBatches, visualAnchorSchema } from "./lib/run";
 
 export const annotationActions = {
   listAnnotations: defineAction({
@@ -60,6 +61,7 @@ export const annotationActions = {
       prompt: z.string().default(""),
       skill_id: z.string().default(""),
       design_resource_ids: annotationDesignResourceIdsSchema.optional(),
+      design_paper_source: annotationPaperPointerSchema.nullable().optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -163,6 +165,8 @@ export const annotationActions = {
             if(!reference)throw Error("找不到该元素的运动区间，请重新选择");
             anchor={...anchor,motion_reference:reference};
           }
+          if(args.design_paper_source&&args.audio_anchor)throw new Error("音频批注请引用音效包；设计稿用于画面批注。");
+          const designPaper=args.design_paper_source?await resolveAnnotationPaper(ctx,row.projectId,args.design_paper_source):undefined;
           const resources = resolveAnnotationResources(ctx.paths.library, args.design_resource_ids ?? []);
           const [ins] = await db
             .insert(schema.annotations)
@@ -178,6 +182,7 @@ export const annotationActions = {
               prompt: args.prompt.trim(),
               skillId,
               designResourcesJson: JSON.stringify(resources),
+              designPaperJson: designPaper?JSON.stringify(designPaper):"",
               status: "open",
               reqVersion: 1,
               handledReqVersion: 0,
@@ -218,13 +223,14 @@ export const annotationActions = {
 
   updateAnnotationRequirement: defineAction({
     description:
-      "修改协同批注要求。已领取或执行中的执行单可以修改要求，制作已完成的执行单可以修改待处理批注。text、prompt、skill_id 或 design_resource_ids 须有实际变化。省略设计资源字段保留原引用，传空数组移除全部引用。保存后递增 req_version、设为 open 并保留历史。非空技能与新引用须存在。",
+      "修改协同批注要求。已领取或执行中的执行单可以修改要求，制作已完成的执行单可以修改待处理批注。可修改文字、技能、资料或 design_paper_source。省略设计稿字段保留原引用，传 null 移除。须有实际变化。省略设计资源字段保留原引用，传空数组移除全部引用。保存后递增 req_version、设为 open 并保留历史。非空技能与新引用须存在。",
     request: z.object({
       id: z.number().int().positive(),
       text: z.string().optional(),
       prompt: z.string().optional(),
       skill_id: z.string().optional(),
       design_resource_ids: annotationDesignResourceIdsSchema.optional(),
+      design_paper_source: annotationPaperPointerSchema.nullable().optional(),
       expected_req_version: z.number().int().positive().optional(),
     }),
     response: z.object({ id: z.number(), req_version: z.number() }),
@@ -271,8 +277,16 @@ export const annotationActions = {
           const newResources = args.design_resource_ids === undefined
             ? previousResources
             : resolveAnnotationResources(ctx.paths.library, args.design_resource_ids, previousResources);
+          const previousPaper=parsedAnnotationPaper(ann.designPaperJson);
+          const keepPaper=args.design_paper_source===undefined||(
+            !!previousPaper&&JSON.stringify(paperPointer(previousPaper))===JSON.stringify(args.design_paper_source));
+          if(!keepPaper&&args.design_paper_source&&parsedAudioAnchor(ann.anchorJson))throw new Error("音频批注请引用音效包。");
+          const nextPaper=keepPaper?previousPaper:args.design_paper_source?
+            await resolveAnnotationPaper(ctx,run.projectId,args.design_paper_source):undefined;
+          const paperChanged=JSON.stringify(previousPaper)!==JSON.stringify(nextPaper);
           const previousIds = new Set(previousResources.map(item => item.id));
           changedFields = [];
+          if (paperChanged) changedFields.push("design_paper_source");
           if (newText !== ann.text) changedFields.push("text");
           if (newPrompt !== ann.prompt) changedFields.push("prompt");
           if (newSkillId !== ann.skillId) changedFields.push("skill_id");
@@ -304,6 +318,7 @@ export const annotationActions = {
                 prompt: newPrompt,
                 skillId: newSkillId,
                 designResourcesJson: changedFields.includes("design_resource_ids") ? JSON.stringify(newResources) : ann.designResourcesJson,
+                designPaperJson: paperChanged ? nextPaper?JSON.stringify(nextPaper):"" : ann.designPaperJson,
                 reqVersion: newVersion,
                 status: "open",
                 addressedAt: null,
@@ -314,7 +329,7 @@ export const annotationActions = {
             if (!updated) throw new Error("批注已有新版本，请刷新后再修改");
             tx.insert(schema.annotationComments).values({
               annotationId: ann.id, author: "系统", body: `${ann.text}${ann.prompt ? `\n\n修改指令：${ann.prompt}` : ""}`,
-              kind: "previous_requirement", reqVersion: ann.reqVersion, designResourcesJson: ann.designResourcesJson,
+              kind: "previous_requirement", reqVersion: ann.reqVersion, designResourcesJson: ann.designResourcesJson, designPaperJson: ann.designPaperJson,
             }).run();
           });
           ctx.invalidateQueries();

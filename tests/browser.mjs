@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 const base = process.env.DIRECTOR_URL || "http://127.0.0.1:18735";
 const output = resolve("work/director-browser-check");
 mkdirSync(output, { recursive: true });
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+const executablePath=process.env.DIRECTOR_TEST_BROWSER;
+const browser = await chromium.launch(executablePath ? { executablePath, headless:true, args:["--no-sandbox"] } : { channel:"msedge", headless:true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const errors = [];
@@ -79,7 +80,7 @@ try {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `手机总览横向溢出 ${overflow}px`);
   await page.screenshot({ path: resolve(output, "mobile.png"), fullPage: true });
-  for (const path of ["/design-systems/material-3/DESIGN.md", "/guides/accessibility/accessibility.md", "/architecture/INDEX.md", "/viz3d-run/trial/render-hero4.png", "/api/actions?schema=1"]) {
+  for (const path of ["/design-systems/open-props/DESIGN.md", "/guides/accessibility/accessibility.md", "/guides/design-assets/public-sign-figure/front.svg", "/api/actions?schema=1"]) {
     const response = await context.request.get(base + path);
     assert.equal(response.status(), 200, path);
     checked.push(path);
