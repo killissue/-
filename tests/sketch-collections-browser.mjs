@@ -73,8 +73,8 @@ try {
   await layers.getByRole("button",{name:"矩形",exact:true}).waitFor();
   assert.equal(await palette.isVisible(),false);
   await button("调整位置").click();
-  assert.equal(await canvas.getByRole("spinbutton",{name:"横向位置"}).evaluate(node=>node===document.activeElement),true);
-  await button("编辑关键帧").click();
+  assert.equal(await canvas.getByRole("spinbutton",{name:"横向位置",exact:true}).evaluate(node=>node===document.activeElement),true);
+  await button("打开时间轴").click();
   assert.equal(await canvas.locator(".sketch-keyframes").evaluate(node=>node.open),true);
   await canvas.locator(".sketch-keyframes > summary").click();
   assert.equal(await canvas.getByText("绑定设计资源",{exact:true}).isVisible(),false);

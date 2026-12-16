@@ -43,3 +43,22 @@
 @media (pointer: coarse) {
   .annotation-resource-options li > label { min-block-size: 48px; }
 }
+
+.annotation-reference-switch { display:flex; flex-wrap:wrap; gap:4px; padding-block:6px 2px; min-inline-size:0; }
+.annotation-reference-switch .app-button { min-block-size:32px; padding:3px 8px; font-size:.77rem; }
+.annotation-reference-switch .app-button[aria-pressed="true"] { border-color:var(--accent); }
+.annotation-reference-panel { min-inline-size:0; padding-block:4px 7px; }
+.annotation-reference-panel .review-motion-inline { border:0; padding:0; }
+.annotation-reference-compact .annotation-reference-switch { align-items:center; padding-block:3px; gap:4px; }
+.annotation-reference-label { font-size:.8rem; font-weight:600; margin-inline-end:4px; white-space:nowrap; }
+.annotation-reference-compact .annotation-reference-switch .app-button:is([aria-expanded="true"],[data-reference-selected="true"]) {
+  background:var(--button-selected-fill,var(--surface2)); border-color:var(--button-selected-edge,var(--accent));
+}
+.annotation-reference-compact .annotation-reference-switch small {
+  font-size:.73rem; padding-inline:4px; border-radius:7px; background:var(--button-selected-fill,var(--surface2));
+}
+.annotation-reference-compact .annotation-reference-switch .app-button { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
+.annotation-reference-panel[hidden] { display:none; }
+@media (pointer:coarse), (max-width:719px) {
+  .annotation-reference-compact .annotation-reference-switch .app-button { min-block-size:44px; }
+}

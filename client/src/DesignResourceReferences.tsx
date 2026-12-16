@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api } from "./api";
@@ -23,21 +23,29 @@ export function DesignResourceReferences({ resources }: { resources: AnnotationD
   </section>;
 }
 
-export function DesignResourcePicker({ resources, onChange, maximum, initialKind, label = "引用设计资源" }: {
+export function DesignResourcePicker({ resources, onChange, maximum, initialKind, alternatives, label = "引用设计资源" }: {
   resources: AnnotationDesignResource[];
   onChange: (resources: AnnotationDesignResource[]) => void;
   label?: string;
+  alternatives?: { id:string; label:string; count?:number; selected?:boolean; content:ReactNode }[];
   maximum?: number;
   initialKind?:ResourceKind;
 }) {
   const field = useId();
-  const [open, setOpen] = useState(false);
+  const compact=!!alternatives?.length;
+  const [tab,setTab]=useState<string|null>(null);
+  const [openDetails,setOpenDetails]=useState(false);
+  const open=compact?tab!==null:openDetails;
+  const active=tab==="resources"?undefined:alternatives?.find(item=>item.id===tab);
+  const triggers=useRef(new Map<string,HTMLButtonElement>());
+  const loadCatalog=!active;
+  const count=resources.length;
   const [query, setQuery] = useState("");
   const [kind,setKind]=useState<ResourceKind|"">(initialKind??"");
   const [limit, setLimit] = useState(pageSize);
-  const catalog = useDesignResourceCatalog(open);
-  const favorites = useLibraryFavorites(open);
-  const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, queryFn: () => api.getDesignResourceUsage({}), enabled: open });
+  const catalog = useDesignResourceCatalog(open&&loadCatalog);
+  const favorites = useLibraryFavorites(open&&loadCatalog);
+  const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, queryFn: () => api.getDesignResourceUsage({}), enabled: open&&loadCatalog });
   const counts = usage.data?.counts;
   const results = favoriteFirst(findDesignResources(catalog.data?.resources ?? [], query, kind), item => favorites.resources.has(item.id),
     (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));
@@ -45,17 +53,7 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
   const atLimit = maximum !== undefined && selected.size >= maximum;
   const remove = (id: string) => onChange(resources.filter(resource => resource.id !== id));
 
-  return <details className="annotation-resource-picker" onToggle={event => {
-    const next = event.currentTarget.open;
-    setOpen(next);
-    if (!next && initialKind) {
-      setKind(initialKind);
-      setQuery("");
-      setLimit(pageSize);
-    }
-  }}>
-    <summary>{label}{resources.length ? ` · ${resources.length}` : ""}</summary>
-    <div className="annotation-resource-fields">
+  const resourcePanel=<div className="annotation-resource-fields">
       {resources.length ? <ul className="annotation-resource-selected" aria-label="已选设计资源">
         {resources.map(resource => <li key={resource.id}>
           <span>{resource.title}</span>
@@ -96,6 +94,38 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
         </ul> : null}
         {results.length > limit ? <button type="button" className="app-button" onClick={() => setLimit(limit + pageSize)}>显示更多资源</button> : null}
       </>}
-    </div>
+    </div>;
+  if(compact) {
+    const categories=[{id:"resources",label:"设计资料",count:resources.length,selected:false},...alternatives!];
+    return <div className="annotation-resource-picker annotation-reference-compact"
+      onKeyDown={event=>{
+        if(event.key!=="Escape"||event.nativeEvent.isComposing||!tab)return;
+        event.preventDefault();event.stopPropagation();
+        triggers.current.get(tab)?.focus();
+        setTab(null);
+      }}>
+      <div className="annotation-reference-switch" role="group" aria-label="引用分类">
+        <span className="annotation-reference-label" aria-hidden="true">引用</span>
+        {categories.map(item=><button type="button" className="app-button" key={item.id}
+          ref={el=>{if(el)triggers.current.set(item.id,el);else triggers.current.delete(item.id);}}
+          aria-expanded={tab===item.id} aria-controls={field+"-panel"}
+          aria-label={item.label+(item.selected?"，已引用":item.count?`，已引用 ${item.count} 项`:"")}
+          data-reference-selected={item.selected||undefined}
+          onClick={()=>setTab(current=>current===item.id?null:item.id)}>
+          {item.label}{item.count?<small aria-hidden="true">{item.count}</small>:null}
+        </button>)}
+      </div>
+      <div id={field+"-panel"} className="annotation-reference-panel" hidden={!open}>
+        {open ? active?.content ?? resourcePanel : null}
+      </div>
+    </div>;
+  }
+  return <details className="annotation-resource-picker" onToggle={event=>{
+    const next=event.currentTarget.open;
+    setOpenDetails(next);
+    if(!next&&initialKind){setKind(initialKind);setQuery("");setLimit(pageSize);}
+  }}>
+    <summary>{label}{count?` · ${count}`:""}</summary>
+    {resourcePanel}
   </details>;
 }

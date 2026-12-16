@@ -16,7 +16,7 @@ import type { DerivedQueryScope } from "../shared/local-query-scopes";
 // 执行中若尝试写库（只读连接报错）则自动改走写入队列。参数不合法时也走队列，以保留参数拒绝日志。
 // 新增只读动作时加入此表；tests/runtime-read-bypass.test.ts 检查表内名字都是真实动作。
 export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
-  "getDesignScriptComparison", "getDesignSpace", "getScriptRelationGraph", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts",
+  "getDesignScriptComparison", "getDesignSpace", "getDesignPaperRevision", "getScriptRelationGraph", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts",
   "getLciDiagnostics", "getProjectTextReview", "getReviewInbox", "listHumanTasks", "getPreferences", "getLibraryFavorites", "getDesignResourceUsage", "getIndex", "getRunStepCapabilities", "getCapabilityUsage",
   "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
   "listScenes", "listRecipes3d", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",

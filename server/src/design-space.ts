@@ -1,3 +1,6 @@
+import { designPaperRevisionSchema, type AnnotationPaper, type AnnotationPaperPointer } from "../../shared/annotation-paper";
+import { sketchDocumentSchema } from "../../shared/design-sketch";
+import { motionReferences } from "../../shared/sketch-motion";
 import {scriptRelationGraphSchema} from "../../shared/script-relation-graph";
 import { verifyReferenceSource } from "./reference-evidence";
 import {updateDrawing} from "../../shared/draw-sketch";
@@ -60,6 +63,17 @@ export async function readDesignSketch(ctx: Ctx, projectId: number, sketchId: st
   const { sketch } = draft;
   return { sketch, sketch_id: draft.id, title: sketch.title, anchor: sketch.anchor,
     design_revision: revision, keyframe_count: sketch.keyframes.length };
+}
+
+export async function resolveAnnotationPaper(ctx:Ctx, projectId:number, pointer:AnnotationPaperPointer):Promise<AnnotationPaper> {
+  const {sketch_id,design_revision,motion}=pointer;
+  const {sketch,title}=await readDesignSketch(ctx,projectId,sketch_id,design_revision);
+  if(!motion)return {sketch_id,design_revision,title};
+  const found=motionReferences(sketch,sketch_id,design_revision).find(item=>item.shape_id===motion.shape_id&&item.end_id===motion.end_id);
+  if(!found)throw new Error("这个稿纸版本没有指定动作，请重新选择。");
+  return {sketch_id,design_revision,title,motion:{
+    shape_id:found.shape_id,end_id:found.end_id,name:found.to.name,start:found.start,end:found.end,fps:found.fps,
+  }};
 }
 
 async function readSources(ctx: Ctx, id: number) {
@@ -208,6 +222,12 @@ export const designActions = {
       const [latest, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
       return view(args.project_id, latest.revision, latest.state, sources);
     },
+  }),
+  getDesignPaperRevision: defineAction({
+    description:"只读打开项目内指定版本的设计稿，不会返回较新的版本。可按批注的 design_paper 引用读取。",
+    request:getProjectArgs.extend(designPaperRevisionSchema.shape),
+    response:designPaperRevisionSchema.extend({sketch:sketchDocumentSchema}),
+    async handler(ctx,args) { return readDesignSketch(ctx,args.project_id,args.sketch_id,args.design_revision); },
   }),
   listDesignSources: defineAction({
     description: "列出项目已有执行批次中的候选预览与原审片批注，供设计空间引用。",

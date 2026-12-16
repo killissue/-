@@ -1,0 +1,20 @@
+.review-paper-picker,.review-paper-meta,.review-paper-receipt { display:grid; gap:6px; min-inline-size:0; }
+.review-paper-picker small,.review-paper-receipt small { font-size:.76rem; color:var(--review-muted,var(--dim)); overflow-wrap:anywhere; }
+.review-paper-line { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:8px; min-inline-size:0; }
+.review-paper-line select { max-inline-size:100%; min-inline-size:0; text-overflow:ellipsis; }
+.review-paper-selected { display:grid; grid-template-columns:58px minmax(0,1fr); gap:8px; align-items:start; }
+.review-paper-thumb svg,.review-paper-receipt svg.sketch-picture { display:block; inline-size:100%; max-block-size:156px; border-radius:4px; }
+.review-paper-thumb svg { max-block-size:58px; }
+.review-paper-reference { min-inline-size:0; padding:4px 0; border-block-end:1px solid var(--review-line); }
+.review-paper-reference summary { cursor:pointer; font-size:.84rem; overflow-wrap:anywhere; }
+.review-paper-reference summary small { margin-inline-start:.45rem; font-variant-numeric:tabular-nums; }
+.review-paper-receipt { padding-block:6px; }
+.review-paper-receipt .sketch-playback { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.review-paper-receipt .sketch-playback input { min-inline-size:0; inline-size:68px; flex:1; }
+.review-paper-line input[type="range"] { width:100%; min-inline-size:0; }
+.review-paper-selected[data-thumbnail="false"] { grid-template-columns:minmax(0,1fr); }
+.review-paper-tools { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px; }
+.review-paper-tools .app-button { padding-inline:9px; }
+@media (pointer:coarse), (max-width:719px) {
+  .review-paper-line select,.review-paper-tools .app-button { min-block-size:44px; }
+}

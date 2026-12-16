@@ -899,6 +899,8 @@ try {
       const library = page.getByRole("region", { name: "设计资料库" });
       const directory = library.getByRole("button", { name: "资源目录", exact: true });
       const add = library.getByRole("button", { name: "新增本地资料", exact: true });
+      await directory.click();
+      await library.getByRole("button", { name: /^长期资料（/ }).click();
       await add.waitFor();
       await library.locator(".motion-resource-result").first().waitFor();
       assert.equal(await page.locator('[aria-label="能力登记记录"],[aria-label="Skill 记录"]').count(), 0);
@@ -1442,7 +1444,7 @@ try {
     await review.getByRole("button", { name: "当前帧批注", exact: true }).click();
     const draft = review.locator(".review-draft");
     await draft.getByRole("textbox", { name: "批注内容" }).fill("对照资料的轮廓做修改");
-    await draft.getByText("引用设计资源", { exact: true }).click();
+    await draft.getByRole("button",{name:"设计资料",exact:true}).click();
     const search = draft.getByRole("searchbox", { name: "搜索设计资源" });
     await search.fill("public-sign-figure");
     await search.press("Enter");
@@ -1459,7 +1461,7 @@ try {
     await resourceTab.close();
     await thread.getByRole("button", { name: "修改要求", exact: true }).click();
     const edit = thread.locator(".review-edit-requirement");
-    await edit.getByText("引用设计资源 · 2", { exact: true }).click();
+    await edit.getByRole("button",{name:"设计资料，已引用 2 项",exact:true}).click();
     await edit.getByRole("button", { name: "移除 公共标志小人", exact: true }).click();
     await edit.getByRole("button", { name: "保存新要求", exact: true }).click();
     await thread.getByText(/要求 v2/).first().waitFor();

@@ -1,3 +1,4 @@
+import { annotationPaperSchema, parsedAnnotationPaper } from "../../../../shared/annotation-paper";
 import {motionReferenceSchema} from "../../../../shared/design-sketch";
 import { narrationBeatsSchema } from "../../../../shared/review-beats";
 import { sceneAssemblySchema } from "../../../../shared/scene-assembly.mjs";
@@ -184,6 +185,7 @@ export const annotationCommentSchema = z.object({
   id: z.number(), annotation_id: z.number(), author: z.string(), body: z.string(),
   kind: z.enum(["note", "previous_requirement"]), req_version: z.number(), created_at: z.string(),
   design_resources: annotationDesignResourcesSchema,
+  design_paper: annotationPaperSchema.optional(),
 });
 
 export function parsedAnchor(json: string) {
@@ -204,7 +206,8 @@ export function parsedAnnotationResources(json: string) {
 export function commentOut(row: typeof schema.annotationComments.$inferSelect) {
   return { id: row.id, annotation_id: row.annotationId, author: row.author, body: row.body,
     kind: row.kind, req_version: row.reqVersion, created_at: row.createdAt.toISOString(),
-    design_resources: parsedAnnotationResources(row.designResourcesJson) };
+    design_resources: parsedAnnotationResources(row.designResourcesJson),
+    design_paper: parsedAnnotationPaper(row.designPaperJson) };
 }
 
 export const annotationOutSchema = z.object({
@@ -224,6 +227,7 @@ export const annotationOutSchema = z.object({
   skill_id: z.string(),
   skill_name: z.string().nullable(),
   design_resources: annotationDesignResourcesSchema,
+  design_paper: annotationPaperSchema.optional(),
   // 来源 live 实时 / preset 预置（规划标记转入）+ 来源标记名；blocking 为派生：open 且（实时批注 或 预置带 prompt 指令）时阻断完成
   origin: z.enum(["live", "preset"]),
   source_mark: z.string(),
@@ -273,6 +277,7 @@ export function annotationOut(row: AnnotationRow, skillName: string | null = nul
     skill_id: row.skillId,
     skill_name: row.skillId ? skillName : null,
     design_resources: parsedAnnotationResources(row.designResourcesJson),
+    design_paper: parsedAnnotationPaper(row.designPaperJson),
     origin: row.origin,
     source_mark: row.sourceMark,
     blocking: annotationBlocking(row),

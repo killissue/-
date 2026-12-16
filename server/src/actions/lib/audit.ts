@@ -137,6 +137,7 @@ export function diffSummary(
 // 在 handler 层按新建/更新分名，参数层尚分不出（参数本身可能就是错的），合并记名。
 // exportLogs / clearLogs 按既有口径自身不入日志，不在此表内。
 export const PARAM_LOG_META: Record<string, LogMeta> = {
+  getDesignPaperRevision: { module: "design", action: "读取设计稿原版本" },
   seedPresets: { module: "system", action: "写入预置数据" },
   listProjects: { module: "project", action: "查询项目列表" },
   createProject: { module: "project", action: "新建项目" },

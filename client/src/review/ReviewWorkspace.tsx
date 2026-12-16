@@ -1,3 +1,5 @@
+import {paperPointer,type AnnotationPaper} from "../../../shared/annotation-paper";
+import {DesignPaperPicker,LinkedDesignPaper} from "./DesignPaperPicker";
 import {MotionReferencePicker,LinkedMotion} from "./MotionReferencePicker";
 import {motionSummary} from "../../../shared/sketch-motion";
 import type {MotionReference} from "../../../shared/design-sketch";
@@ -107,6 +109,7 @@ type Draft = {
   anchor: Anchor | null;
   audioAnchor?: ReviewAudioAnchor;
   motion?:MotionReference;
+  paper?:AnnotationPaper;
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
 const shapeLabels = { stroke: "划线", rectangle: "选区" };
@@ -269,6 +272,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     prompt: string;
     skill: string;
     resources: Annotation["design_resources"];
+    paper?: AnnotationPaper;
   } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -556,6 +560,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         prompt: draftPrompt,
         skill_id: draftSkill,
         design_resource_ids: draftResources.map(resource => resource.id),
+        ...(draft.paper&&!draft.audioAnchor?{design_paper_source:paperPointer(draft.paper)}:{}),
       });
     },
     onSuccess: async (result) => {
@@ -566,6 +571,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       setDraftResources([]);
       setError("");
       setSelectedId(result.id);
+      if(audioFocused) setFocusInspectorOpen(true);
       setNotice(`批注 #${result.id} 已保存，等待处理。`);
       await refresh();
     },
@@ -616,6 +622,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         prompt: edit.prompt,
         skill_id: edit.skill,
         design_resource_ids: edit.resources.map(resource => resource.id),
+        design_paper_source:edit.paper?paperPointer(edit.paper):null,
         expected_req_version: edit.version,
       });
     },
@@ -1355,10 +1362,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                   </select>
                 </label>
               </details>
-              {draft.anchor&&!draft.audioAnchor?<MotionReferencePicker projectId={run.project_id} selected={draft.motion}
-                onChange={motion=>setDraft(prev=>prev?{...prev,motion}:null)}/>:null}
               <DesignResourcePicker key={draft.audioAnchor ? "audio" : "visual"} resources={draftResources} onChange={setDraftResources}
-                {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用音效包"} : {})}/>
+                {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用音效包"} : {alternatives:[
+                  {id:"paper",label:"设计稿",selected:!!draft.paper,content:<DesignPaperPicker projectId={run.project_id}
+                    selected={draft.paper} onChange={paper=>setDraft(prev=>prev?{...prev,paper}:null)}/>},
+                  ...(draft.anchor?[{id:"motion",label:"画布运动",count:draft.motion?1:0,content:<MotionReferencePicker inline projectId={run.project_id}
+                    selected={draft.motion} onChange={motion=>setDraft(prev=>prev?{...prev,motion}:null)}/>}]:[]),
+                ]})}/>
               <div className="review-action-row">
                 <button
                   type="submit"
@@ -1414,6 +1424,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 catch { setNotice(command); }
               }}>复制精简交接</button>
               {selected.anchor?.motion_reference?<LinkedMotion key={selected.id} reference={selected.anchor.motion_reference}/>:null}
+              {selected.design_paper?<LinkedDesignPaper key={`paper:${selected.id}:${selected.req_version}`} projectId={run.project_id} paper={selected.design_paper}/>:null}
               <DesignResourceReferences resources={selected.design_resources} />
               {selected.prompt ? (
                 <details>
@@ -1462,6 +1473,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       </small>
                     </div>
                     <p>{entry.body}</p>
+                    {entry.design_paper?<LinkedDesignPaper projectId={run.project_id} paper={entry.design_paper}/>:null}
                     <DesignResourceReferences resources={entry.design_resources} />
                   </li>
                 ))}
@@ -1514,6 +1526,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                           prompt: selected.prompt,
                           skill: selected.skill_id,
                           resources: selected.design_resources,
+                          paper: selected.design_paper,
                         })
                       }
                     >
@@ -1563,7 +1576,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       </label>
                       <DesignResourcePicker key={selected.id} resources={edit.resources}
                         onChange={resources => setEdit({ ...edit, resources })}
-                        {...(selected.audio_anchor ? {initialKind:"sound" as const,label:"引用音效包"} : {})} />
+                        {...(selected.audio_anchor ? {initialKind:"sound" as const,label:"引用音效包"} : {alternatives:[
+                          {id:"paper",label:"设计稿",selected:!!edit.paper,content:<DesignPaperPicker projectId={run.project_id}
+                            selected={edit.paper} onChange={paper=>setEdit({...edit,paper})}/>},
+                        ]})} />
                       <p className="review-muted">
                         保存会生成新版本并回到待处理，旧回应继续保留。
                       </p>

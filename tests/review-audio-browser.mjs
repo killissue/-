@@ -270,7 +270,7 @@ try {
   assert.equal(await filter.inputValue(),"sound");
   await packInput.check();
   await review.getByRole("button",{name:"保存批注",exact:true}).click();
-  await review.getByText("音效 · 动作音效 / 门响",{exact:false}).first().waitFor();
+  await review.getByTestId("review-thread").getByText("音效 · 动作音效 / 门响",{exact:false}).waitFor();
   const clipMarker=review.getByRole("button",{name:/定位第 24 帧音频批注 #/});
   await clipMarker.waitFor();
   const noteList=(await call("listAnnotations",{run_id})).annotations;

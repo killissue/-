@@ -1,3 +1,4 @@
+import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
 import { sourceMarkSchema } from "../../../shared/reverse-engineering";
 import { projectStageStyleRecordSchema, styleStageSchema } from "../../../shared/stage-style";
 import { customTransitionsSchema, transitionRegistryKey, transitionStatsKey, transitionStatsSchema } from "../../../shared/script-transitions";
@@ -208,6 +209,7 @@ export const dataActions = {
           prompt: a.prompt,
           skill_id: a.skillId,
           design_resources: parsedAnnotationResources(a.designResourcesJson),
+          design_paper: parsedAnnotationPaper(a.designPaperJson),
           origin: a.origin,
           source_mark: a.sourceMark,
           status: a.status,
@@ -746,6 +748,7 @@ export const dataActions = {
             prompt: str(a, "prompt"),
             skillId,
             designResourcesJson: JSON.stringify(annotationDesignResourcesSchema.default([]).parse(a["design_resources"])),
+            designPaperJson: a["design_paper"] ? JSON.stringify(annotationPaperSchema.parse(a["design_paper"])) : "",
             origin: a["origin"] === "preset" ? "preset" : "live",
             sourceMark: str(a, "source_mark"),
             status: annStatus,
@@ -764,6 +767,7 @@ export const dataActions = {
           ...(commentId > 0 ? { id: commentId } : {}), annotationId,
           author: str(comment, "author") || "用户", body: str(comment, "body"),
           designResourcesJson: JSON.stringify(annotationDesignResourcesSchema.default([]).parse(comment["design_resources"])),
+            designPaperJson: comment["design_paper"] ? JSON.stringify(annotationPaperSchema.parse(comment["design_paper"])) : "",
           kind: comment["kind"] === "previous_requirement" ? "previous_requirement" : "note",
           reqVersion: Math.max(1, num(comment, "req_version")), createdAt: importedTime(comment),
         }));

@@ -396,6 +396,7 @@ export const annotations = sqliteTable("annotations", {
   prompt: text("prompt").notNull().default(""),
   skillId: text("skill_id").notNull().default(""),
   designResourcesJson: text("design_resources_json").notNull().default("[]"),
+  designPaperJson: text("design_paper_json").notNull().default(""),
   // 来源：live = 执行中实时批注；preset = 生成执行单时由带载荷的规划标记转成的预置批注（sourceMark 为来源标记名）
   origin: text("origin", { enum: ["live", "preset"] })
     .notNull()
@@ -421,6 +422,7 @@ export const annotationComments = sqliteTable("annotation_comments", {
   author: text("author").notNull(),
   body: text("body").notNull(),
   designResourcesJson: text("design_resources_json").notNull().default("[]"),
+  designPaperJson: text("design_paper_json").notNull().default(""),
   kind: text("kind", { enum: ["note", "previous_requirement"] }).notNull().default("note"),
   reqVersion: integer("req_version").notNull(),
   createdAt: ts(),

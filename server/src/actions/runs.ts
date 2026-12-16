@@ -1,3 +1,4 @@
+import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
 import { boardText, parseStoryboard, syncStoryboard, prepareStoryboard, insertStoryboard } from "./storyboard";
 import { toolSlugs } from "../../../shared/capability-tools.mjs";
 import { registeredSkillKind } from "../../../shared/skill-kind";
@@ -461,7 +462,7 @@ export const runActions = {
         basis: z.enum(["planning", "batch"]), conclusion: z.string().optional(),
       })),
       annotations: z.array(z.object({ id: z.number(), req_version: z.number(), status: z.string(), address: z.string(), frame: z.number().nullable(),
-        text: z.string(), truncated: z.boolean(), design_resources: annotationDesignResourcesSchema })), omitted_annotations: z.number(),
+        text: z.string(), truncated: z.boolean(), design_resources: annotationDesignResourcesSchema, design_paper: annotationPaperSchema.optional() })), omitted_annotations: z.number(),
       scene: z.object({ first_frame: z.number(), fps: z.number(), plan: z.record(z.string(), z.unknown()) }).optional(),
     }),
     async handler(ctx, args) {
@@ -554,6 +555,7 @@ export const runActions = {
           text: (row.origin === "preset" && row.sourceMark.startsWith("review-")
             ? [row.text, row.prompt].join("\n") : row.text || row.prompt).slice(0, 240),
           design_resources: parsedAnnotationResources(row.designResourcesJson),
+          design_paper: parsedAnnotationPaper(row.designPaperJson),
           truncated: Math.max(row.text.length, row.prompt.length) > 240 || !!(row.text && row.prompt && row.text !== row.prompt),
         })), omitted_annotations: Math.max(0, unresolved.length - 3), ...(scene ? { scene } : {}),
       };
