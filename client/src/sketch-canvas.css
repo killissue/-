@@ -199,3 +199,20 @@
 .sketch-copy-time small { color:var(--dim); }
 .sketch-footer .app-button.sketch-paper-export { margin-inline-start:auto; }
 .sketch-footer .app-button.sketch-paper-export + .app-button { margin-inline-start:0; }
+
+.sketch-action-editor {
+  min-inline-size:0; padding:12px; border:1px solid var(--border); border-radius:10px;
+  background:#24201e; color:#f6eadd; outline-offset:3px;
+}
+.sketch-action-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; }
+.sketch-action-editor small { color:#cbbbac; }
+.sketch-action-fields { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-top:10px; }
+.sketch-action-fields label { display:grid; gap:3px; font-size:.79rem; }
+.sketch-action-fields input { width:74px; }
+.sketch-action-fields :is(input,select) {
+  min-height:34px; padding-inline:7px; border:1px solid #67574b; border-radius:6px;
+  background:#191716; color:#f6eadd;
+}
+.sketch-action-editor [role="alert"] { margin:8px 0 0; color:#ffc2a9; }
+.sketch-stage[data-action-picking] .sketch-picture,
+.sketch-stage[data-action-picking] .sketch-picture * { cursor:crosshair !important; }

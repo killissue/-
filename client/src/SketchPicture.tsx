@@ -9,6 +9,7 @@ type Props = {
   liveIds?:readonly string[];
   liveRevision?:number;
   marquee?: {x:number;y:number;w:number;h:number} | null;
+  route?: {from:{x:number;y:number};to:{x:number;y:number};lift:number};
   canvasRef?: Ref<SVGSVGElement>;
   select?: (event: PointerEvent<SVGGElement>, shape: SketchShape) => void;
   resize?: (event: PointerEvent<SVGRectElement>, shape: SketchShape) => void;
@@ -20,7 +21,7 @@ type Props = {
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
 };
 
-export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
+export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
   characterSource = pose => sketchPoseFiles[pose] }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
@@ -76,6 +77,12 @@ export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, l
       </g>;
     })}
     {selection ? <Selection shape={selection} height={height} resize={resize} rotate={rotate}/> : null}
+    {route ? <g pointerEvents="none" aria-hidden="true" data-motion-route>
+      {([["#2c211d",4],["#f8c789",2]] as const).map(([color,width])=><path key={color}
+        d={`M ${route.from.x*10} ${route.from.y*scale} Q ${(route.from.x+route.to.x)*5} ${((route.from.y+route.to.y)/2-2*route.lift)*scale} ${route.to.x*10} ${route.to.y*scale}`}
+        fill="none" stroke={color} strokeWidth={width} strokeDasharray="6 4" vectorEffect="non-scaling-stroke"/>)}
+      <circle cx={route.to.x*10} cy={route.to.y*scale} r="6" stroke="#2c211d" strokeWidth="2" fill="#f8c789"/>
+    </g>:null}
     {marquee ? <rect className="sketch-marquee" x={marquee.x*10} y={marquee.y*scale} width={marquee.w*10} height={marquee.h*scale} vectorEffect="non-scaling-stroke" pointerEvents="none" /> : null}
   </svg>;
 }

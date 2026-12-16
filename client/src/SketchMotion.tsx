@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type PointerEvent} from "react";
 import type {MotionReference,SketchDocument,SketchMotion} from "../../shared/design-sketch";
-import {fallTiming,verticalPosition,motionNames,type motionIntervals} from "../../shared/sketch-motion";
+import {fallTiming,progressAt,verticalPosition,motionNames,type motionIntervals} from "../../shared/sketch-motion";
 import {blendShape,sketchFrameAt} from "../../shared/sketch-playback";
 import {SketchPicture} from "./SketchPicture";
 
@@ -43,7 +43,7 @@ function CurveGraph({curve,set}:{curve:Curve;set:(curve:Curve,final:boolean)=>vo
 function HeightGraph({interval,motion,duration}:{interval:Interval;motion:SketchMotion;duration:number}){
   const from=interval.from,to={...interval.to,motion};
   // With zero height, verticalPosition gives the lower edge used for ground contact.
-  const samples=Array.from({length:201},(_,i)=>verticalPosition(from,to,i/200,duration,0,0));
+  const samples=Array.from({length:201},(_,i)=>verticalPosition(from,to,i/200,duration,0,progressAt(i/200,motion.curve)));
   const top=Math.min(0,...samples),bottom=Math.max(100,...samples);
   const y=(v:number)=>6+(v-top)*64/(bottom-top);
   return <figure className="motion-height">
@@ -88,19 +88,19 @@ export function MotionControls({intervals,active,fps,motion,select,update,create
       {intervals.length===1?<p>{active.start.frame} → {active.end.frame} 帧 · {duration.toFixed(2)} 秒</p>:<label>运动区间<select value={active.end.id} onChange={e=>select(e.target.value)}>
         {intervals.map(i=><option key={i.end.id} value={i.end.id}>{i.start.frame} → {i.end.frame} 帧 · {((i.end.frame-i.start.frame)/fps).toFixed(2)} 秒</option>)}
       </select></label>}
-      <label>运动方式<select value={motion.kind} onChange={e=>update({...motion,kind:e.target.value as SketchMotion["kind"]},true)}>
+      <label>运动方式<select value={motion.kind} onChange={e=>update({...motion,path_lift:undefined,kind:e.target.value as SketchMotion["kind"]},true)}>
         {Object.entries(motionNames).map(([k,v])=><option value={k} key={k}>{v}</option>)}
       </select></label>
       {motion.kind!=="tween"&&<>
-        {field("重力加速度","gravity",.1,40,.1)}
+        {motion.path_lift===undefined?field("重力加速度","gravity",.1,40,.1):<p>弧高 {motion.path_lift}% · 由动作面板控制</p>}
         {motion.kind==="fall"&&field("回弹系数","bounce",0,.85,.01)}
         {(motion.kind==="arc"||distance>0)&&<HeightGraph interval={active} motion={motion} duration={duration}/>}
         {motion.kind==="fall"?(distance>0?<p>首次触地 {(fall.impact*1000).toFixed(0)} 毫秒
           {fall.gravity>motion.gravity+.001?"。为在终点停稳，实际重力为 "+fall.gravity.toFixed(2)+" 画高/秒²。":""}</p>:
-          <p role="status">终点没有落差，暂按曲线移动。把终点移到更低处即可下落。</p>):<p>根据起点、终点和时长反算初速度，重力越大，弧顶越高。</p>}
+          <p role="status">终点没有落差，暂按曲线移动。把终点移到更低处即可下落。</p>):motion.path_lift===undefined?<p>根据起点、终点和时长反算初速度，重力越大，弧顶越高。</p>:null}
       </>}
       <strong>{motion.kind==="tween"?"变速曲线":"水平与外观变速曲线"}</strong>
-      <p>{motion.kind==="arc"||(motion.kind==="fall"&&distance>0)?"竖直运动由重力控制。":""}拖动圆点调节进度，越陡越快。</p>
+      <p>{motion.path_lift===undefined&&(motion.kind==="arc"||(motion.kind==="fall"&&distance>0))?"竖直运动由重力控制。":""}拖动圆点调节进度，越陡越快。</p>
       <CurveGraph curve={motion.curve} set={(curve,final)=>update({...motion,curve},final)}/>
       <div className="motion-presets">{Object.entries(presets).map(([name,curve])=><button key={name} type="button"
         className="app-button" aria-pressed={curve.every((v,k)=>motion.curve[k]===v)}
@@ -121,7 +121,7 @@ export function MotionControls({intervals,active,fps,motion,select,update,create
   </div>;
 }
 
-export function MotionReplay({doc,interval,reference}:{doc?:SketchDocument;interval?:Interval;reference?:MotionReference}){
+export function MotionReplay({doc,interval,reference,timeOnly}:{doc?:SketchDocument;interval?:Interval;reference?:MotionReference;timeOnly?:boolean}){
   const fps=reference?.fps??doc!.fps;
   const start=reference?.start??interval!.start.frame,end=reference?.end??interval!.end.frame;
   const [frame,setFrame]=useState(start);
@@ -148,7 +148,7 @@ export function MotionReplay({doc,interval,reference}:{doc?:SketchDocument;inter
       <button type="button" className="app-button" onClick={()=>play(!playing)}>{playing?"暂停动作":"循环动作"}</button>
       <input type="range" aria-label="动作播放头" min={start} max={end} value={frame}
         onChange={e=>{play(false);setFrame(e.target.valueAsNumber)}}/>
-      <output>{frame} 帧 · {((frame-start)/fps).toFixed(2)} 秒</output>
+      <output>{timeOnly?"":frame+" 帧 · "}{((frame-start)/fps).toFixed(2)} 秒</output>
     </div>
   </div>;
 }

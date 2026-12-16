@@ -422,7 +422,7 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen, fullscreen }:
     </div>
     {paperError ? <p className="cds-notice" role="alert">{paperError}</p> : null}
     {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
-    {linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
+    {timelineOpen && linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
     {canEdit ? <SketchCanvas key={sketchId} fullscreen={fullscreen} projectId={projectId} sketchId={sketchId} saved={current?.sketch} seed={seeds[sketchId]} live={current?.live} liveRevision={current?.revision}
       currentGraphRevision={view.state.script_relation_graph?.script_version===view.script_version?view.state.script_relation_graph?.graph_revision:undefined}
       stopDrawing={current?.live?.status==="drawing"?async()=>{

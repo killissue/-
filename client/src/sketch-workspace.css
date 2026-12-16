@@ -146,3 +146,10 @@ html.sketch-screen-open { overflow:hidden; }
 @media (max-width:719px) {
   .sketch-workspace .sketch-footer { flex-wrap:wrap; }
 }
+
+@media (min-width:900px) {
+  .sketch-workspace .sketch[data-selection-tools="single"] .sketch-artboard-viewport {
+    block-size:clamp(365px,calc(100dvh - 292px),1000px);
+  }
+}
+.sketch-workspace .sketch[data-selection-tools="single"] .sketch-footer { position:static; }
