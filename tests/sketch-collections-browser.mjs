@@ -69,6 +69,7 @@ try {
   assert.equal(await palette.isVisible(),false);
   await button("插入元素").click();
   await dropAt(palette.getByRole("button",{name:"矩形",exact:true}),.28,.26);
+  await button("图层").click();
   await layers.getByRole("button",{name:"矩形",exact:true}).waitFor();
   assert.equal(await palette.isVisible(),false);
   await button("调整位置").click();

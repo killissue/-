@@ -73,13 +73,13 @@ export async function checkWorkspaceTransitions(browser, base, call, fixture) {
     await page.route(chunk, delayDesignChunk);
     try {
       await page.getByRole("button", { name: "设计画布", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
+      const dialog = page.getByRole("region", { name: "设计画布", exact: true });
       const loading = dialog.getByText("正在打开设计画布…", { exact: true });
       await loading.waitFor();
       const header = dialog.locator(":scope > header");
       const before = await header.boundingBox();
       release();
-      await dialog.getByRole("group", { name: "设计空间视图", exact: true }).waitFor();
+      await dialog.getByRole("region", { name: "关键帧草图", exact: true }).waitFor();
       const ready = await header.boundingBox();
       assert.ok(Math.abs(before.y - ready.y) <= 1 && Math.abs(before.height - ready.height) <= 1, "加载前后工具标题不能跳动");
       await page.keyboard.press("Escape");

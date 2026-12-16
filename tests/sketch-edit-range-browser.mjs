@@ -75,6 +75,7 @@ try {
   await canvas.getByRole("group",{name:"添加元素"}).getByRole("button",{name:"圆形",exact:true}).click();
   await canvas.getByRole("button",{name:"复制并延长片段",exact:true}).click();
   assert.equal(await position.inputValue(),"9");
+  await canvas.getByRole("button",{name:"图层",exact:true}).click();
   const layer=canvas.locator(".sketch-layer-list").getByRole("button",{name:"圆形",exact:true});
   await layer.click();
   const x=canvas.getByRole("spinbutton",{name:"横向位置"});

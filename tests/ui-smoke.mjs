@@ -234,7 +234,7 @@ try {
     const plain = await call("getProject", { id: plainId });
     assert.equal(plain.project.script_style, undefined);
     assert.equal(plain.versions[0].version_no, 1);
-    const designDialog = page.getByRole("dialog", { name: "设计画布", exact: true });
+    const designDialog = page.getByRole("region", { name: "设计画布", exact: true });
     const canvas = designDialog.getByRole("region", { name: "关键帧草图", exact: true });
     await canvas.getByRole("button",{name:"插入元素",exact:true}).click();
     const addTools = canvas.getByRole("group", { name: "添加元素" });
@@ -259,7 +259,7 @@ try {
     assert.equal(await canvas.locator(".sketch-footer").getByRole("button", {name:"保存草图",exact:true}).count(),1);
     const saveInCorner = () => saveDraft.evaluate(button=>{
       const box=button.getBoundingClientRect();
-      const pane=button.closest("[role=dialog], dialog").getBoundingClientRect();
+      const pane=button.closest(".sketch-workspace").getBoundingClientRect();
       return box.bottom<=Math.min(pane.bottom,innerHeight)+1 && box.right>pane.left+pane.width/2 &&
         getComputedStyle(button.parentElement).position==="sticky";
     });
@@ -295,7 +295,7 @@ try {
     assert.equal(await properties.isVisible(),false);
     await canvas.getByRole("button", { name: "结束预览", exact: true }).click();
     await canvas.getByRole("group", { name: "关键帧画布" }).waitFor();
-    await designDialog.getByRole("button", { name: /返回项目/ }).click();
+    await page.getByRole("button", { name: "返回工作台", exact:true }).click();
     await designDialog.waitFor({ state: "hidden" });
     const heading = page.locator(".project-desk-heading");
     const info = heading.getByRole("button", { name: "项目信息", exact: true });
@@ -325,6 +325,7 @@ try {
     assert.equal(await page.getByRole("combobox", { name: "当前项目", exact: true }).inputValue(), String(plainId));
     assert.equal(await page.getByRole("combobox", { name: "当前审片执行单" }).isDisabled(), true);
     await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).click();
+    await canvas.getByRole("button", { name: "图层", exact:true }).click();
     await canvas.locator(".sketch-layer-list").getByRole("button", { name: "矩形" }).waitFor();
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1560, height: 1100 });
@@ -1399,7 +1400,7 @@ try {
     assert.equal((await frameActions.getByRole("button",{name:"标注工具",exact:true}).innerText()).trim(),"");
     assert.ok(await openDesign.isVisible());
     assert.equal(await page.locator(".workbench-topbar").getByRole("button", { name: "设计画布", exact: true }).count(), 0);
-    const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
+    const dialog = page.getByRole("region", { name: "设计画布", exact: true });
     const options = dialog.getByRole("button", { name: "方案与规则", exact: true });
     await openDesign.click();
     const canvas = dialog.getByRole("region", { name: "关键帧草图", exact: true });
@@ -1409,6 +1410,7 @@ try {
     await canvas.getByText("草图已保存", { exact: true }).waitFor();
     const design = await call("getDesignSpace", { project_id: projectId });
     assert.equal(design.state.sketches[0].sketch.keyframes.find(keyframe => keyframe.frame === anchorFrame)?.shapes[0]?.kind, "ellipse");
+    await dialog.locator(".sketch-workspace-views summary").click();
     await options.click();
     await dialog.getByRole("button", { name: "下一段", exact: true }).click();
     const section = dialog.locator(".cds-stage").getByRole("heading", { name: "落款", exact: true });
@@ -1421,7 +1423,9 @@ try {
     assert.equal(await noteButton(notes[0]).getAttribute("aria-pressed"), "true");
     assert.equal(await openDesign.evaluate(button => button === document.activeElement), true);
     await openDesign.press("Enter");
+    await canvas.getByRole("button", { name: "图层", exact:true }).click();
     await canvas.locator(".sketch-layer-list").getByRole("button", { name: "圆形" }).waitFor();
+    await dialog.locator(".sketch-workspace-views summary").click();
     await options.click();
     await section.waitFor();
     await page.goto(`${base}/?module=design&project=${projectId}&designView=sketch`, { waitUntil: "domcontentloaded" });
@@ -1953,7 +1957,8 @@ try {
 
     await page.goto(`${base}/?module=runs&project=${id}`);
     await page.getByRole("button", { name: "设计画布", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "设计画布", exact: true });
+    const dialog = page.getByRole("region", { name: "设计画布", exact: true });
+    await dialog.locator(".sketch-workspace-views summary").click();
     await dialog.getByRole("button", { name: "方案与规则", exact: true }).click();
     await dialog.locator("summary").filter({ hasText: "对照最新项目文案" }).click();
     await dialog.getByRole("button", { name: "采用这一段作为设计正文", exact: true }).click();

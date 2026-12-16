@@ -193,3 +193,9 @@
 .motion-replay { width:100%; min-width:0; text-align:center }
 .motion-replay svg.sketch-picture { display:block; width:100%; max-height:48vh; margin-inline:auto; pointer-events:none }
 .motion-replay output { font-variant-numeric:tabular-nums }
+.sketch-paper-actions { display:flex; flex-wrap:wrap; gap:5px; }
+.sketch-copy-time label { display:inline-flex; align-items:center; gap:5px; font-size:.8rem; }
+.sketch-copy-time input { width:7ch; min-width:65px; }
+.sketch-copy-time small { color:var(--dim); }
+.sketch-footer .app-button.sketch-paper-export { margin-inline-start:auto; }
+.sketch-footer .app-button.sketch-paper-export + .app-button { margin-inline-start:0; }
