@@ -20,6 +20,9 @@ export const sketchMotionSchema=z.object({
   curve:z.tuple([unit,unit,unit,unit]),
   gravity:z.number().min(.1).max(40),
   bounce:z.number().min(0).max(.85),
+  // The motion editor keeps a stable arch independently of playback speed.
+  path_lift:z.number().min(0).max(60).optional(),
+  authored:z.object({start_id:id,section_end:z.number().int().positive().optional()}).optional(),
 });
 export type SketchMotion=z.infer<typeof sketchMotionSchema>;
 export const sketchShapeSchema = z.object({

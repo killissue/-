@@ -174,8 +174,48 @@ try {
   const result=await call("getDesignSpace",{project_id});
   assert.equal(result.state.sketches.find(item=>item.id==="orbit").sketch.keyframes[0].shapes.length,5);
   assert.deepEqual(result.state.sketches.find(item=>item.id!=="orbit").sketch.keyframes.map(item=>item.frame),[0,42]);
+  // Create and revise a complete action without opening the frame editor.
+  await workspace.getByRole("button",{name:"新建稿纸",exact:true}).click();
+  await rail.getByRole("button",{name:"圆形",exact:true}).click();
+  const action=canvas.getByRole("group",{name:"设计动作",exact:true});
+  await canvas.getByRole("button",{name:"设计动作",exact:true}).click();
+  assert.equal(await canvas.locator(".sketch-keyframes").evaluate(el=>el.open),false);
+  await action.getByRole("combobox",{name:"动作路线"}).selectOption("arc");
+  await action.getByRole("combobox",{name:"动作节奏"}).selectOption("settle");
+  await action.getByRole("button",{name:"在画布点终点"}).click();
+  const imageBox=await picture.boundingBox();
+  await picture.click({position:{x:imageBox.width*.72,y:imageBox.height*.47}});
+  await picture.locator("[data-motion-route]").waitFor();
+  const x=Number(await action.getByRole("spinbutton",{name:"终点横向位置"}).inputValue());
+  assert.ok(Math.abs(x-72)<1);
+  if(process.env.DIRECTOR_SKETCH_PROOF) {
+    await action.scrollIntoViewIfNeeded();
+    await page.screenshot({path:resolve(process.env.DIRECTOR_SKETCH_PROOF,"Forma-怎么动-实测.png")});
+  }
+  await action.getByRole("button",{name:"生成动作并预览"}).click();
+  const actionPlayhead=canvas.getByRole("slider",{name:"动作播放头"});
+  await actionPlayhead.waitFor();
+  assert.equal(await actionPlayhead.getAttribute("max"),"60");
+  const sample=canvas.locator(".motion-replay [data-shape]").first();
+  const fromTransform=await sample.getAttribute("transform");
+  await actionPlayhead.focus();
+  await actionPlayhead.press("End");
+  const toTransform=await sample.getAttribute("transform");
+  assert.notEqual(fromTransform,toTransform,"the SVG preview moves the selected circle");
+  await action.getByRole("spinbutton",{name:"动作时长（秒）"}).fill("1");
+  await action.getByRole("button",{name:"更新动作并预览"}).click();
+  assert.equal(await actionPlayhead.getAttribute("max"),"30");
+  await actionPlayhead.focus();
+  await actionPlayhead.press("End");
+  assert.equal(await sample.getAttribute("transform"),toTransform,"retiming keeps the original destination");
+  await canvas.getByRole("button",{name:"保存草图",exact:true}).click();
+  await canvas.getByText("草图已保存",{exact:true}).waitFor();
+  const savedAction=(await call("getDesignSpace",{project_id})).state.sketches.find(item=>item.sketch.keyframes[1]?.shapes[0]?.motion?.authored);
+  assert.deepEqual(savedAction.sketch.keyframes.map(f=>f.frame),[0,30]);
+  assert.equal(savedAction.sketch.keyframes[1].shapes[0].motion.path_lift,12);
+  assert.equal(await canvas.locator(".sketch-keyframes").evaluate(el=>el.open),false);
   assert.deepEqual(errors,[]);
-  console.log("PASS: full-window canvas, real return thumbnail, drawing tools, zoom, draft continuity, mobile, Escape and focus, exact keyframe copy, and paper JSON round-trip");
+  console.log("PASS: full-window canvas, real return thumbnail, drawing tools, zoom, draft continuity, mobile, Escape and focus, exact keyframe copy, paper JSON round-trip, and click-to-create arc with in-place retiming");
 } finally {
   if(browser)await browser.close();
   service.kill();await stopped;

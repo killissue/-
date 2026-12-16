@@ -30,6 +30,8 @@ export function fallTiming(distance:number,seconds:number,motion:SketchMotion){
 }
 export function verticalPosition(from:SketchShape,to:SketchShape,t:number,seconds:number,height:number,progress:number){
   const m=to.motion;
+  if(m?.kind==="arc"&&m.path_lift!==undefined)
+    return from.y+from.h+(to.y+to.h-from.y-from.h)*progress-height-4*m.path_lift*progress*(1-progress);
   if(!m||m.kind==="tween")return from.y+(to.y-from.y)*progress;
   const a=from.y+from.h,b=to.y+to.h;
   if(m.kind==="arc")return a+(b-a)*t-50*m.gravity*seconds**2*t*(1-t)-height;
@@ -68,7 +70,7 @@ export function motionSummary(r:MotionReference){
   const sec=(r.end-r.start)/r.fps;
   const info=fallTiming(distance,sec,m);
   const g=m.kind==="fall"?info.gravity:m.gravity;
-  const physics=m.kind==="fall"&&distance<=0?" · 无落差，按曲线移动":m.kind==="tween"?"":" · 重力 "+Number(g.toFixed(2))+" 画高/秒²"+
+  const physics=m.kind==="fall"&&distance<=0?" · 无落差，按曲线移动":m.kind==="arc"&&m.path_lift!==undefined?" · 弧高 "+m.path_lift+"%":m.kind==="tween"?"":" · 重力 "+Number(g.toFixed(2))+" 画高/秒²"+
     (m.kind==="fall"?" · 回弹 "+Math.round(m.bounce*100)+"%":"");
   return motionNames[m.kind]+" · "+sec.toFixed(2)+" 秒"+physics;
 }
