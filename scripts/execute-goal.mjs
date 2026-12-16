@@ -29,7 +29,7 @@ const evidencePath = spec.evidence_file ? resolve(spec.cwd, spec.evidence_file) 
 if (spec.video_output && (!evidencePath || !isVideoOutput(evidencePath))) throw new Error("video_output 必须配合预期视频文件 evidence_file");
 if (evidencePath && artifactStat(evidencePath)) throw new Error("预期产物执行前已存在，请用新路径，禁止把旧文件当成新交付");
 const base = new URL(process.env.DIRECTOR_URL || "http://127.0.0.1:18735");
-if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal updates require the local Director Desk");
+if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Goal updates require the local Forma");
 // Only infer from the executable that produced a checked artifact, never from a proposed tool.
 const executable = basename(protectedCommand[0]).replace(/\.exe$/i, "");
 const completedUsage = spec.usage !== undefined ? { usage: spec.usage }

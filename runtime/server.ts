@@ -231,13 +231,13 @@ const server = Bun.serve({
           return json({ok:true,data:result});
         }
         if (url.pathname === "/api/reverse-video/skill-poster") {
-          if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机导演台预览"},403);
+          if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机 Forma 预览"},403);
           const {id,second}=z.strictObject({id:z.string().regex(/^[a-f0-9]{64}$/),second:z.number().nonnegative()}).parse(await request.json());
           const image=await reverseSkillPoster(reverseFolder(),id,second);
           return json({ok:true,data:image.toString("base64")});
         }
         if (url.pathname === "/api/reverse-video/install-skill") {
-          if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机导演台安装"},403);
+          if (!origin || !isSameOrigin(origin,url.origin)) return json({ok:false,error:"请从本机 Forma 安装"},403);
           if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"安装请求须为 JSON"},415);
           const input=installRequest.parse(await request.json());
           const projectId = Number(url.searchParams.get("project"));
@@ -499,7 +499,7 @@ const server = Bun.serve({
 
 const statePath = resolve(app.databasePath, "../server.json");
 writeFileSync(statePath, JSON.stringify({ appId: "director-desk-local", pid: process.pid, port, started_at: new Date().toISOString() }, null, 2));
-console.log(`导演台本地版已启动：http://127.0.0.1:${server.port}`);
+console.log(`Forma 本地版已启动：http://127.0.0.1:${server.port}`);
 console.log(`数据库：${app.databasePath}`);
 
 async function shutdown() {

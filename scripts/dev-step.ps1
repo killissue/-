@@ -54,5 +54,5 @@ Write-Host 'All done.' -ForegroundColor Green
 $listening = Get-NetTCPConnection -LocalPort 18735 -State Listen -ErrorAction SilentlyContinue
 if ($stages.Count -and $listening) {
   Write-Host ''
-  Write-Host 'Director desk is still running the OLD code. Restart it (stop, then start) to use the new features.' -ForegroundColor Yellow
+  Write-Host 'Forma is still running the OLD code. Restart it (stop, then start) to use the new features.' -ForegroundColor Yellow
 }

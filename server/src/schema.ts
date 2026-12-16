@@ -1,4 +1,4 @@
-// 导演台 Creative Harness — 数据模型
+// Forma — 数据模型
 // projects / project_versions（只增不改）/ scenes / capabilities / reviews / lessons
 
 import { sql } from "drizzle-orm";

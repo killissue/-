@@ -1,3 +1,4 @@
+import { productName } from "../../shared/product-name";
 import type { SketchTimelineOpen } from "../../shared/design-sketch";
 import { HumanTaskToast } from "./app/HumanTaskToast";
 import type { HumanTask, HumanTaskFocus } from "../../shared/human-tasks";
@@ -119,7 +120,7 @@ export function App() {
   } | null>(null);
   const [studioTimelineOpen, setStudioTimelineOpen] = useState<SketchTimelineOpen>();
   const [studioInitialFrame, setStudioInitialFrame] = useState<number | undefined>(undefined);
-  // 记录“点导演台进总览”之前停留的模块：已经在总览页面时再点一次导演台，
+  // 记录“点 Forma 进总览”之前停留的模块：已经在总览页面时再点一次 Forma，
   // 回到这个模块，而不是清空画面或显示空白；不是从logo进来的普通导航不会动它。
   const [lastModuleBeforeOverview, setLastModuleBeforeOverview] = useState<ModuleKey | null>(null);
   const isRunView = module === "runs" || module === "overview";
@@ -190,7 +191,7 @@ export function App() {
     window.history.replaceState(null, "", url);
     const title = module === "settings" && settingsSection !== "general" ? SETTINGS_SECTIONS.find((item) => item.key === settingsSection)?.label
       : module === "runs" && executionSection !== "review" ? EXECUTION_SECTIONS.find((item) => item.key === executionSection)?.label : MODULES.find((item) => item.key === module)?.label;
-    document.title = `${title ?? "总览"} · 导演台`;
+    document.title = `${title ?? "总览"} · ${productName}`;
   }, [module, settingsSection, executionSection, selectedRunId, openProjectId, isRunView, executionProjectId]);
 
   useEffect(() => {
@@ -371,21 +372,21 @@ export function App() {
       <div ref={workbench} inert={canvasOpen} data-canvas-preview={canvasOpen || undefined} className={`app-shell is-workbench ${module === "runs" ? "is-studio" : ""}`}>
         {/* 左侧导航（手机上转为顶部换行网格，不横滑） */}
         <nav
-          aria-label="导演台模块"
+          aria-label={productName+" 模块"}
           className="app-navigation"
         >
           <div className="app-brand">
             <a
               className="app-brand-link font-display font-black tracking-wide"
               href={progressHref}
-              aria-label="导演台 · AI 执行进度"
+              aria-label={productName+" · AI 执行进度"}
               aria-current={module === "overview" ? "page" : undefined}
               title="AI 执行进度"
               onClick={event => {
                 if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 if (module === "overview" && lastModuleBeforeOverview) {
-                  // 已经在总览页面：再次点击“导演台”回到进入总览之前停留的那个工作台界面
+                  // 已经在总览页面：再次点击“Forma”回到进入总览之前停留的那个工作台界面
                   navigateModule(lastModuleBeforeOverview);
                   setLastModuleBeforeOverview(null);
                 } else {
@@ -394,7 +395,7 @@ export function App() {
                 }
               }}
             >
-              导演台
+              {productName}
             </a>
             <p className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>CODEX · LOCAL</p>
             <button type="button" className="app-menu-toggle" aria-expanded={mobileMenu !== null} aria-controls="app-module-menu" onClick={event => {
@@ -495,7 +496,7 @@ export function App() {
         </dialog>
       </div>
       {canvasOpen ? <section className="sketch-workspace" ref={canvasWorkspace} aria-labelledby="sketch-workspace-title" tabIndex={-1}>
-        <header className="sketch-workspace-heading"><span className="sketch-workspace-brand">Forma</span><h1 id="sketch-workspace-title">设计画布</h1></header>
+        <header className="sketch-workspace-heading"><span className="sketch-workspace-brand">{productName}</span><h1 id="sketch-workspace-title">设计画布</h1></header>
         <Suspense fallback={<StudioToolLoading label="设计画布" />}>
           <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch fullscreen initialFrame={studioInitialFrame} timelineOpen={studioTimelineOpen} />
         </Suspense>

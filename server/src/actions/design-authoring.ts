@@ -217,7 +217,7 @@ export const designAuthoringActions = {
         for (const parent of args.extends) if (!before.systems.some(item => item.id === parent)) throw new BusinessError(`继承的设计系统「${parent}」不存在`);
         const manifest = systemManifestSchema.parse({
           schema: SYSTEM_SCHEMA, id: args.id, name: args.name, origin: "user", version: "0.1.0", description: args.description,
-          extends: args.extends, units: [], source: { origin: "director-desk", attribution: "导演台本地" },
+          extends: args.extends, units: [], source: { origin: "director-desk", attribution: "Forma 本地" },
           display: { category: "", color: "", font: "", badge: "", ...args.display },
         });
         writeAtomic(resolve(dir, "system.json"), json(manifest));

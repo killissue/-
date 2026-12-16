@@ -19,7 +19,7 @@ try {
   await page.locator(".compact-shortcuts").getByRole("link", { name: "设计系统", exact: true }).waitFor();
   await page.screenshot({ path: resolve(output, "desktop.png"), fullPage: true });
   const labels = ["项目", "设置", "工作台"];
-  const nav = page.getByRole("navigation", { name: "导演台模块" });
+  const nav = page.getByRole("navigation", { name: "Forma 模块" });
   for (const label of labels) {
     await nav.getByRole("button", { name: new RegExp(`^${label}`) }).click();
     await page.waitForTimeout(250);
@@ -74,7 +74,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
   await page.getByRole("button",{name:"导航",exact:true}).click();
   await nav.getByRole("button", { name: /^工作台/ }).click();
-  await nav.getByRole("link",{name:"导演台 · AI 执行进度",exact:true}).click();
+  await nav.getByRole("link",{name:"Forma · AI 执行进度",exact:true}).click();
   await page.waitForTimeout(250);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `手机总览横向溢出 ${overflow}px`);

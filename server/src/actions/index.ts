@@ -1,7 +1,7 @@
 import { storyboardActions } from "./storyboard";
 import { relationDebugActions } from "./relation-debug-loop";
 import {scriptRelationGraphActions} from "../design-space";
-// 导演台动作入口：合并所有动作组，做运行时重名检查，施加参数拒绝日志包装。
+// Forma 动作入口：合并所有动作组，做运行时重名检查，施加参数拒绝日志包装。
 import { type ActionDefinition, type ActionsModule } from "../../../runtime/actions";
 import { lciActions } from "../lci";
 import { designActions } from "../design-space";

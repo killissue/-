@@ -142,7 +142,7 @@ node scripts/export-composition.mjs work/export.json
 
 ## 单条审片返工验收 Skill
 
-项目内 [审片返工验收](../.agents/skills/director-revision-check/SKILL.md) 可在单条有画面定位的改动中使用。它复用 `getRunRevisionPlan` 和 `addRunBatch`，不自动安装 ECC、不加后台 Hook，也不自动验收。需要在能力库里显示它时，启动本机导演台后，仅登记这一个条目：
+项目内 [审片返工验收](../.agents/skills/director-revision-check/SKILL.md) 可在单条有画面定位的改动中使用。它复用 `getRunRevisionPlan` 和 `addRunBatch`，不自动安装 ECC、不加后台 Hook，也不自动验收。需要在能力库里显示它时，启动本机 Forma 后，仅登记这一个条目：
 
 ```text
 node scripts/register-capabilities.mjs director-revision-check
@@ -282,7 +282,7 @@ node -e 'fetch(new URL("/api/first-draft", process.env.DIRECTOR_URL || "http://1
 ### 项目类型的风格卡
 先在「项目类型」选**工程流程片**或**发布片**。展开「类型风格卡」看 3 个可验特征、2 个避免项与 1 个样片；其他类型维持原推荐。创建执行单时冻结在 `brief.type_style`，单镜接手也可读到冻结版本。明确参考优先，已有设计系统风格时，类型卡仅供对照。不自动换场景风格、镜头、底线或渲染绑定。
 
-结构借鉴 [mg-styles-15](https://github.com/Vincentwei1021/mg-styles-15) 将实现方式、辨识特征和样例放在一起的做法；规则与样例为导演台自己的。不引用其模板、影片、着色器或运行依赖。用同一小屋作对照时，工程版让人能认出图纸门洞与屋架承托，发布版先让人认出成屋，再用近景说明一个具体卖点。
+结构借鉴 [mg-styles-15](https://github.com/Vincentwei1021/mg-styles-15) 将实现方式、辨识特征和样例放在一起的做法；规则与样例为 Forma 自己的。不引用其模板、影片、着色器或运行依赖。用同一小屋作对照时，工程版让人能认出图纸门洞与屋架承托，发布版先让人认出成屋，再用近景说明一个具体卖点。
 
 ## 工程文件资料
 

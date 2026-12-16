@@ -1,4 +1,4 @@
-"""Render an editable cue sheet, listening files and a Director Desk audio package."""
+"""Render an editable cue sheet, listening files and a Forma audio package."""
 import argparse
 from contextlib import ExitStack
 import csv
@@ -223,7 +223,7 @@ def publish(path, spec):
                "clips": [{"source": {"kind": "asset", **base}, "start": 0, "end": frames}]}
     addr = urlparse(os.environ.get("DIRECTOR_URL", "http://127.0.0.1:18735"))
     if addr.scheme != "http" or addr.hostname not in {"127.0.0.1", "localhost"} or addr.username or addr.password:
-        raise ValueError("只能发布到本机导演台")
+        raise ValueError("只能发布到本机 Forma")
     target = addr._replace(path="/api/review-video-edit", query="", fragment="").geturl()
     with urlopen(Request(target, json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=300) as response:
         result = json.load(response)

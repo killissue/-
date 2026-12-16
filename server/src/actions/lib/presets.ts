@@ -7,7 +7,7 @@ export const MWG_CAPABILITY: z.infer<typeof capabilityInput> = {
   slug: "modern-web-guidance",
   name: "Modern Web Guidance",
   description:
-    "Google 出的现代 Web 最佳实践技能包：209 篇专家指南做成可离线检索的知识库，编程智能体写前端前先查规范再下手。导演台已接通其知识面：指南索引内置可搜、场景可挂载、任务包带引用路径。",
+    "Google 出的现代 Web 最佳实践技能包：209 篇专家指南做成可离线检索的知识库，编程智能体写前端前先查规范再下手。Forma 已接通其知识面：指南索引内置可搜、场景可挂载、任务包带引用路径。",
   version: "4dd9683 (v1.0.0)",
   repo_url: "https://github.com/GoogleChrome/modern-web-guidance",
   license: "Apache-2.0",
@@ -18,7 +18,7 @@ export const MWG_CAPABILITY: z.infer<typeof capabilityInput> = {
     { face: "cli", note: "npx modern-web-guidance：search / retrieve / list / legacy-scan，离线可用" },
     {
       face: "file",
-      note: "知识面接通口径：209 篇指南索引内置于导演台（listGuides 按 id / 分类 / 标题 / 摘要可搜），场景卡可挂载指南，任务包 scenes[].guides 带 { id, title, path: guides/<id>.md }，执行侧按路径读工作区 guides/ 全文",
+      note: "知识面接通口径：209 篇指南索引内置于 Forma（listGuides 按 id / 分类 / 标题 / 摘要可搜），场景卡可挂载指南，任务包 scenes[].guides 带 { id, title, path: guides/<id>.md }，执行侧按路径读工作区 guides/ 全文",
     },
   ],
   inputs: "场景文本（意图 why / 约束 / 图层内容）做关键词匹配推荐，或 2–5 词的动作型查询（动词 + UI/平台对象）直接搜索引",
@@ -47,7 +47,7 @@ export const VIZ3D_CAPABILITY: z.infer<typeof capabilityInput> = {
   slug: "viz3d",
   name: "viz3d 三维可视化",
   description:
-    "把任意题材做成 3D 影片/应用/课程的智能体技能插件包；渲染引擎 67js 在独立仓库，经 MCP 驱动，场景以 JSON 配方（67js.scene）描述。导演台已接通其 MCP 面：项目级「三维配方」记录可生成并按契约校验配方，执行侧经 67js-mcp 的 scene_create / scene_look / scene_review / scene_render_submit 驱动引擎。",
+    "把任意题材做成 3D 影片/应用/课程的智能体技能插件包；渲染引擎 67js 在独立仓库，经 MCP 驱动，场景以 JSON 配方（67js.scene）描述。Forma 已接通其 MCP 面：项目级「三维配方」记录可生成并按契约校验配方，执行侧经 67js-mcp 的 scene_create / scene_look / scene_review / scene_render_submit 驱动引擎。",
   version: "288a1f3 · 67js 0.19.0",
   repo_url: "https://github.com/codepawl/viz3d",
   license: "MIT",
@@ -59,9 +59,9 @@ export const VIZ3D_CAPABILITY: z.infer<typeof capabilityInput> = {
       face: "mcp",
       note: "已接通（MCP 面）：67js-mcp --backend cpu --jobs <工作区目录> 启动（任务目录只在启动时定，工具调用传不了路径）；核心工具 scene_create（配方 → 会话）/ scene_apply（带修订号原子修改）/ scene_look（PNG 预览）/ scene_review（多机位审核网格）/ scene_render_submit（渲染任务，单任务 ≤60 秒且 ≤900 帧），实测 tools/list 共 24 个工具",
     },
-    { face: "file", note: "67js.scene 配方 JSON（三表 id 引用：geometries / materials / nodes）、计划文件（plan file）、lessons 经验文件；导演台「三维配方」记录存配方全文，任务包只带 id 与三表计数引用" },
+    { face: "file", note: "67js.scene 配方 JSON（三表 id 引用：geometries / materials / nodes）、计划文件（plan file）、lessons 经验文件；Forma「三维配方」记录存配方全文，任务包只带 id 与三表计数引用" },
   ],
-  inputs: "题材 brief、模式（film / app / lesson / book / game）；或导演台项目级三维配方记录（67js.scene JSON，经服务端契约校验）",
+  inputs: "题材 brief、模式（film / app / lesson / book / game）；或 Forma 项目级三维配方记录（67js.scene JSON，经服务端契约校验）",
   outputs: "视频 mp4、recipe.json 配方、审核网格图、PNG 预览（scene_look）",
   checks: [
     "以任意项目配方调用 scene_create + scene_look，PNG 内容与配方一致",

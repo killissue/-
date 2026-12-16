@@ -6,7 +6,7 @@
   "description": "让文字与场景共用构图结构，保住主体、阅读顺序和导出的可读性。",
   "repo_url": "",
   "license": "",
-  "attribution": "导演台项目原创",
+  "attribution": "Forma 项目原创",
   "interfaces": [{"face": "skill", "note": "项目内 .agents/skills/director-video-typography/SKILL.md。在镜头构图、排版或审片时按需读取，不注入文案改写。"}],
   "inputs": "文案、无字镜头或原片、主体和关键信息、交付画幅。",
   "outputs": "文字构图轴与排版决策、对照样张、成片可读性检查。",

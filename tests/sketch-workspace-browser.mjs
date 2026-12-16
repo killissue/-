@@ -58,6 +58,9 @@ try {
   await sourcePage.close();
   await call("addRunBatch",{run_id,note:"原片验收",outputs:[{label:"轨道镜头",ref:"deliverables/orbit.png"}]});
   await page.goto(base+`/?module=runs&run=${run_id}`);
+  await page.getByRole("navigation",{name:"Forma 模块"}).waitFor();
+  assert.match(await page.title(),/ · Forma$/);
+  assert.equal((await fetch(base+"/api/health").then(response=>response.json())).appId,"director-desk-local");
   const review=page.getByTestId(`review-workspace-${run_id}`);
   const reviewFrame=review.getByRole("spinbutton",{name:`执行单${run_id}当前帧`});
   await reviewFrame.fill("20");

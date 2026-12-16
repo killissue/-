@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "description": "用分段 BPM、实测音乐点或动作/切镜标记规划节奏；锁定口型和撞击等不应挪动的声音。",
   "repo_url": "",
-  "license": "导演台自制，不含外部素材",
-  "attribution": "导演台",
+  "license": "Forma 自制，不含外部素材",
+  "attribution": "Forma",
   "interfaces": [
     {"face":"cli","note":"node integrations/rhythm-metronome/cli.mjs demo:live plan.json click.wav"},
     {"face":"file","note":"浏览器打开 integrations/rhythm-metronome/index.html；用法见同目录 README。"}

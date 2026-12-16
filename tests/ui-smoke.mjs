@@ -1,4 +1,4 @@
-// 界面冒烟测试：在隔离的数据目录和端口上启动导演台，用真实浏览器打开新面板，
+// 界面冒烟测试：在隔离的数据目录和端口上启动 Forma，用真实浏览器打开新面板，
 // 确认页面能渲染、没有未捕获的脚本错误、组件调用动作时没有参数校验错误。
 // 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
 import { testDir } from "../scripts/lib/test-work.mjs";
@@ -178,7 +178,7 @@ try {
   });
 
   await step("默认项目入口、文稿风格与新建项目打开设计画布", async () => {
-    const navigation = page.getByRole("navigation", { name: "导演台模块" });
+    const navigation = page.getByRole("navigation", { name: "Forma 模块" });
     for (const width of [1560, 390]) {
       await page.setViewportSize({ width, height: 1100 });
       await page.goto(base, { waitUntil: "domcontentloaded" });
@@ -402,7 +402,7 @@ try {
     await page.locator(`#run-card-${first}`).waitFor();
     assert.equal(await picker.inputValue(), String(otherId));
     assert.deepEqual(await ids(runs), [String(second), String(first)]);
-    await page.getByRole("link", { name: "导演台 · AI 执行进度", exact: true }).click();
+    await page.getByRole("link", { name: "Forma · AI 执行进度", exact: true }).click();
     const progress = page.getByRole("combobox", { name: "当前AI进度执行单" });
     await progress.waitFor();
     assert.deepEqual(await ids(progress), [String(second), String(first)]);
@@ -492,9 +492,9 @@ try {
     await call("deleteProject", { id: targetProject });
   });
 
-  await step("导演台图标打开进度，工作台直达预览", async () => {
-    const navigation = page.getByRole("navigation", { name: "导演台模块" });
-    const progress = navigation.getByRole("link", { name: "导演台 · AI 执行进度", exact: true });
+  await step("Forma 图标打开进度，工作台直达预览", async () => {
+    const navigation = page.getByRole("navigation", { name: "Forma 模块" });
+    const progress = navigation.getByRole("link", { name: "Forma · AI 执行进度", exact: true });
     const workbench = navigation.getByRole("button", { name: /^工作台/ });
     const runUrl = (module) => (url) => url.searchParams.get("module") === module &&
       url.searchParams.get("run") === String(runId) && !url.searchParams.has("section");

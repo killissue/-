@@ -27,7 +27,7 @@ const hash=createHash("sha256").update(source).digest("hex");
 async function action(fields) {
   const server=new URL(process.env.DIRECTOR_URL??"http://127.0.0.1:18735");
   if(server.protocol!=="http:"||!["127.0.0.1","localhost"].includes(server.hostname)||server.username||server.password)
-    throw new Error("只能调用本机导演台");
+    throw new Error("只能调用本机 Forma");
   const r=await fetch(new URL("/api/live-preview",server),{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({run_id:spec.run_id,scene:spec.scene,...fields}),signal:AbortSignal.timeout(15000)});
   const reply=await r.json();

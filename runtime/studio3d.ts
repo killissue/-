@@ -29,7 +29,7 @@ export class StudioRenderer {
     try {
       if (!this.engine) {
         const command = Bun.which(process.platform === "win32" ? "node.exe" : "node");
-        if (!command) throw new Error("未找到本机 Node.js。请先运行导演台依赖检测。");
+        if (!command) throw new Error("未找到本机 Node.js。请先运行 Forma 依赖检测。");
         const options = runtimeOptions(this.root, "studio", this.dataDirectory);
         const session = new McpSession({ ...options, command });
         this.engine = { session, jobs: options.jobs, version: options.version, backend: options.backend };

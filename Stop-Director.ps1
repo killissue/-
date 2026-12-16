@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $statePath = Join-Path $PSScriptRoot 'data\server.json'
-if (-not (Test-Path -LiteralPath $statePath)) { Write-Output 'Director Desk is already stopped.'; exit 0 }
+if (-not (Test-Path -LiteralPath $statePath)) { Write-Output 'Forma is already stopped.'; exit 0 }
 $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
 $health = $null
 try { $health = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $state.port + '/api/health') -TimeoutSec 2 } catch { }
@@ -10,5 +10,5 @@ if ($null -ne $health -and $health.appId -eq 'director-desk-local' -and $health.
   if ($service.ExecutablePath -ne $expectedRuntime) { throw 'Process path does not match this installation.' }
   Stop-Process -Id $state.pid
   Remove-Item -LiteralPath $statePath -ErrorAction SilentlyContinue
-  Write-Output 'Director Desk stopped. Local data is saved.'
-} else { Write-Output 'No matching Director Desk service is running.' }
+  Write-Output 'Forma stopped. Local data is saved.'
+} else { Write-Output 'No matching Forma service is running.' }

@@ -34,7 +34,7 @@ export async function analyzeMusicUpload(root:string,data:string,request:Request
     if (!(file instanceof File) || file.size<=0 || file.size>musicMaxUpload) throw new Error("请选择不超过 15 MB 的音频文件");
     if (!Number.isSafeInteger(start)||start<0||start>86_400_000) throw new Error("音乐片段起点无效");
     const tool=resolve(root,"integrations/librosa",process.platform==="win32"?"venv/Scripts/python.exe":"venv/bin/python");
-    if(!existsSync(tool)) throw new Error("本机未安装导演台的 librosa 环境");
+    if(!existsSync(tool)) throw new Error("本机未安装 Forma 的 librosa 环境");
     const ffmpeg=localMediaTool(root,"ffmpeg");
     const directory=musicDirectory(data);
     await mkdir(directory,{recursive:true});

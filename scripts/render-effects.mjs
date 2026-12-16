@@ -47,7 +47,7 @@ const ffprobe=files("ffprobe-static").path;
 const invoke=(tool,args)=>execFileSync(tool,args,{windowsHide:true,timeout:30_000,encoding:"utf8",maxBuffer:1_000_000});
 const progress=(status,note,evidence,progress)=>call("updateRunStep",{run_id,key,status,note,evidence,progress,
   tool:"Three.js / three.quarks / React Three Fiber / react-postprocessing / FFmpeg"});
-await progress("running","在导演台启动实际 Three.js 场景，锁定输出尺寸、整数帧和试调参数。");
+await progress("running","在 Forma 启动实际 Three.js 场景，锁定输出尺寸、整数帧和试调参数。");
 let browser;
 let encoder;
 try {

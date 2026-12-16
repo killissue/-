@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 export function localDirectorUrl(input=process.env.DIRECTOR_URL||"http://127.0.0.1:18735") {
  const url=new URL(input);
  if(url.protocol!=="http:"||!["127.0.0.1","localhost"].includes(url.hostname)||
-    url.username||url.password||url.pathname!=="/"||url.search||url.hash)throw Error("只允许导演台本机地址");
+    url.username||url.password||url.pathname!=="/"||url.search||url.hash)throw Error("只允许 Forma 本机地址");
  return url;
 }
 export async function directorDrawCall(action,args={},input){

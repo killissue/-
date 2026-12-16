@@ -6,7 +6,7 @@
   "description": "默认使用原创积木矿工「矿芽」，本机读取 VRM 1.0 蒙皮，按躯干局部方向约束肘部，固定脚踝锚点，检查手腕与道具接触并导出姿态序列。",
   "repo_url": "https://github.com/pixiv/three-vrm",
   "license": "three-vrm: MIT；内置角色: VRM Public License 1.0",
-  "attribution": "方块人、动作与验收：导演台；VRM 加载器 © pixiv Inc.",
+  "attribution": "方块人、动作与验收：Forma；VRM 加载器 © pixiv Inc.",
   "interfaces": [
     {
       "face": "cli",

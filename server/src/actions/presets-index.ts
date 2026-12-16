@@ -291,7 +291,7 @@ export const presetsIndexActions = {
         runRows.filter((r) => r.status === st).length;
       return {
         root: {
-          name: "导演台 Creative Harness",
+          name: "Forma",
           generated_at: new Date().toISOString(),
           note: "根索引：本页即全系统地图——先看分组与计数，需要细节再按 pointer 去对应模块取全文（渐进式披露：启动给地图，执行时按需取细节）。",
         },

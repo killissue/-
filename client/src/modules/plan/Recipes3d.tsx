@@ -262,7 +262,7 @@ export function Recipe3dCard({
   );
 }
 
-// 视觉规划区内的「三维配方」分区（按当前项目切换）：配方全文存导演台，保存时服务端按 67js.scene 契约校验
+// 视觉规划区内的「三维配方」分区（按当前项目切换）：配方全文存 Forma，保存时服务端按 67js.scene 契约校验
 export function Recipes3dSection({ projectId }: { projectId: number }) {
   const invalidate = useInvalidate();
   const list = useQuery({

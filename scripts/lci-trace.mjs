@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 
 export async function sendLciEvents(events, endpoint = "http://127.0.0.1:18735") {
   const base = new URL(endpoint);
-  if (base.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(base.hostname)) throw new Error("LCI only sends events to the local Director Desk");
+  if (base.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(base.hostname)) throw new Error("LCI only sends events to the local Forma");
   const reply = await fetch(new URL("/actions", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "recordLciEvents", args: { events: events.map(event => lciEventSchema.parse(event)) } }),
