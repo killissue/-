@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root=new URL('../integrations/humanoid-rig/',import.meta.url);
-const help=`导演台 · 本地人形骨骼能力
+const help=`Forma · 本地人形骨骼能力
 node scripts/humanoid-rig.mjs preview [--model 人物.vrm] [--action 动作.json]
 node scripts/humanoid-rig.mjs inspect [--model 人物.vrm]
 node scripts/humanoid-rig.mjs verify [--model 人物.vrm] [--action 动作.json]

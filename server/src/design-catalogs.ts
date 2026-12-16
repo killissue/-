@@ -88,7 +88,7 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
         name: clip(guide.title, 120), version: "0.0.0+guides", description: clip(guide.summary, 2000),
         source: local
           ? guide.id.startsWith("scene/")
-            ? { origin: "director-desk-local", url: "", license: "", attribution: "导演台编写" }
+            ? { origin: "director-desk-local", url: "", license: "", attribution: "Forma 编写" }
             : { origin: "user", url: "", license: "", attribution: "用户提供" }
           : { origin: "GoogleChrome/modern-web-guidance", url: "https://github.com/GoogleChrome/modern-web-guidance", license: "Apache-2.0", attribution: "Google Chrome 团队" },
         tags: tagsOf([guide.category]), status: "candidate",

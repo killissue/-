@@ -505,7 +505,7 @@ export async function buildPackObject(
       };
     }),
     recipes3d_note:
-      "recipes3d 段只放引用与计数，配方全文留在导演台的配方记录中，执行者按 id 取全文（listRecipes3d 或全量导出备份）。",
+      "recipes3d 段只放引用与计数，配方全文留在 Forma 的配方记录中，执行者按 id 取全文（listRecipes3d 或全量导出备份）。",
     // 经验自动带入（组包时按当前经验状态与 triggers 匹配冻结进包/快照）：
     // lessons = 命中的已验证经验（执行时照做），knownFailures = 命中的失败经验（反模式警告，避开重走）
     lessons: matched.lessons,

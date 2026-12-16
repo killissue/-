@@ -112,7 +112,7 @@ export default function Studio3d({ projectId, runId }: { projectId: number; runI
         <button type="button" className="app-button is-primary" disabled={rendering || save.isPending} onClick={() => setRequest(wanted)}>更新预览</button>
         {!picked ? <button type="button" className="app-button" disabled={save.isPending || rendering} onClick={() => save.mutate()}>另存为项目配方</button> :
           <button type="button" className="app-button" onClick={async () => {
-            const copied = await copyText(`导演台项目 #${projectId} 的三维配方 #${picked.id}（${picked.title}）。用 listRecipes3d 读取当前配方，用 67js MCP 的 scene_create 和 scene_apply 修改并检查预览，再用 scene_export_recipe 导出。若直接调用 scene_create 时遇到 environment.fogDensity 为 null，省略这一字段以保留自动雾。请保留未要求改动的节点、镜头和项目约束，使用 upsertRecipe3d 写回前核对 content_hash。`);
+            const copied = await copyText(`Forma 项目 #${projectId} 的三维配方 #${picked.id}（${picked.title}）。用 listRecipes3d 读取当前配方，用 67js MCP 的 scene_create 和 scene_apply 修改并检查预览，再用 scene_export_recipe 导出。若直接调用 scene_create 时遇到 environment.fogDensity 为 null，省略这一字段以保留自动雾。请保留未要求改动的节点、镜头和项目约束，使用 upsertRecipe3d 写回前核对 content_hash。`);
             setNotice(copied ? "已复制配方位置和编辑方式" : "剪贴板不可用，请告知 AI 项目编号和配方编号。");
           }}>复制给 AI</button>}
       </div>

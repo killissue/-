@@ -25,10 +25,10 @@ export function deliveryDirectory(output, projectRoot = root) {
 
 export async function directorCall(action, args, endpoint = 'http://127.0.0.1:18735') {
   const url = new URL(endpoint);
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.protocol !== 'http:') throw new Error('67js 仅连接本机导演台');
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.protocol !== 'http:') throw new Error('67js 仅连接本机 Forma');
   const response = await fetch(new URL('/actions', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, args }), signal: AbortSignal.timeout(15000) });
   const payload = await response.json();
-  if (!response.ok || !payload.ok) throw new Error(payload.error ?? `导演台动作失败：${action}`);
+  if (!response.ok || !payload.ok) throw new Error(payload.error ?? `Forma 动作失败：${action}`);
   return payload.data;
 }
 
@@ -83,7 +83,7 @@ export async function loadRecipe(values, endpoint) {
     if (!Number.isSafeInteger(projectId) || projectId <= 0 || !Number.isSafeInteger(recipeId) || recipeId <= 0) throw new Error('项目与配方编号必须为正整数');
     const data = await directorCall('listRecipes3d', { project_id: projectId }, endpoint);
     const item = data.recipes.find(item => item.id === recipeId);
-    if (!item || !item.valid) throw new Error('配方不属于指定项目或未通过导演台校验');
+    if (!item || !item.valid) throw new Error('配方不属于指定项目或未通过 Forma 校验');
     return { recipe: item.recipe, source: { project_id: projectId, recipe_id: recipeId, content_hash: item.content_hash } };
   }
   const path = resolve(values.recipe);
@@ -238,7 +238,7 @@ export async function verifyManifest(filename) {
   if (!filename) throw new Error('verify 需要 --manifest 指向本机已完成的渲染证据');
   const options = runtimeOptions();
   const path = resolve(root, filename);
-  if (!within(realpathSync(resolve(root, 'deliverables')), realpathSync(path))) throw new Error('验证证据必须在当前导演台交付目录');
+  if (!within(realpathSync(resolve(root, 'deliverables')), realpathSync(path))) throw new Error('验证证据必须在当前 Forma 交付目录');
   const bytes = readFileSync(path);
   const manifest = JSON.parse(bytes);
   if (manifest.version !== options.version || manifest.backend !== options.backend || !manifest.checks?.preview || !manifest.checks?.review || !manifest.checks?.render || !manifest.checks?.videoDecoded) throw new Error('证据未覆盖当前版本的预览、审核和视频解码');

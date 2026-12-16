@@ -152,6 +152,9 @@ test("a stale unreadable external file is not read by the local delete flow", as
 
 test("project cache and permanent resources keep identical references and content hashes", async () => {
   expect(isProjectCache({ source: "工作台项目《春天》" })).toBe(true);
+  expect(isProjectCache({ source: "导演台原创" })).toBe(true);
+  expect(isProjectCache({ source: "Forma 原创" })).toBe(true);
+  expect(isProjectCache({ source: "GitHub · Forma 原创" })).toBe(false);
   expect(isProjectCache({ source: "用户提供的工程文件" })).toBe(false);
   const id = "cached-waves";
   const saved = (await app.call("saveDesignResource", { catalog:"design-assets", id, expected:null,

@@ -1,5 +1,5 @@
 // 把 scripts/capabilities/*.json 登记进能力中心：按 slug 查已有记录，有就更新，没有就新增。
-// 需要导演台正在运行（默认 http://127.0.0.1:18735，可用 DIRECTOR_URL 改）。走 upsertCapability 动作，会记操作日志。
+// 需要 Forma 正在运行（默认 http://127.0.0.1:18735，可用 DIRECTOR_URL 改）。走 upsertCapability 动作，会记操作日志。
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

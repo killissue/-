@@ -2,7 +2,7 @@
 // 来源：GoogleChrome/modern-web-guidance（Apache-2.0），指南全文已搬入工作区
 // ~/workspace/creative-harness/guides/<分类>/<名>.md；本索引为外部库快照
 // id 为相对路径。索引提供中文标题，网页指南的英文标题保留作搜索词。
-// 用户不可在导演台内编辑。执行侧按任务包里的 path（guides/<id>.md）读全文。
+// 用户不可在 Forma 内编辑。执行侧按任务包里的 path（guides/<id>.md）读全文。
 
 export interface GuideEntry {
   id: string;

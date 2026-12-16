@@ -218,7 +218,7 @@ function Install-Group([string]$Name, $Group, [string]$Location) {
         if (-not (Test-Path -LiteralPath (Join-Path $Group.directory $file) -PathType Leaf)) { throw "missing $file in $($Group.directory)" }
     }
     if ($Name -eq 'Core' -and (Get-Process -Name bun -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $bunPath })) {
-        throw 'this Director Desk is running. Stop it before repairing node_modules.'
+        throw 'this Forma is running. Stop it before repairing node_modules.'
     }
     $options = @('--prefix', $Group.directory, 'ci', '--include=dev', '--include=optional', '--no-audit', '--no-fund')
     if ($Name -eq 'Experiments') { $options += '--ignore-scripts' } else { $options += '--ignore-scripts=false' }
@@ -244,7 +244,7 @@ function Install-Group([string]$Name, $Group, [string]$Location) {
     }
 }
 
-Write-Host "Director Desk: $root"
+Write-Host "Forma: $root"
 Show-HostTool $node 'Node.js'
 Show-HostTool $npm 'npm'
 Show-HostTool $python 'Python'

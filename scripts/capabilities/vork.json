@@ -10,7 +10,7 @@
   "interfaces": [
     {
       "face": "cli",
-      "note": "从导演台目录调用 work/tools/vork/0.7.0/node_modules/.bin/vork.cmd。视频输出把 work/tools/media 加入当前进程 PATH。VORK_CACHE_DIR 可指向 work/tools/vork/cache-0.7.0。用 vork check scene.json --profile std/previs 检查，用 vork render scene.json --profile std/previs --out shot.mp4 渲染。"
+      "note": "从 Forma 目录调用 work/tools/vork/0.7.0/node_modules/.bin/vork.cmd。视频输出把 work/tools/media 加入当前进程 PATH。VORK_CACHE_DIR 可指向 work/tools/vork/cache-0.7.0。用 vork check scene.json --profile std/previs 检查，用 vork render scene.json --profile std/previs --out shot.mp4 渲染。"
     }
   ],
   "inputs": "Vork v2 场景 JSON、同目录或相对路径下的 GLB、时间轨道、灯光和镜头。",
@@ -22,5 +22,5 @@
   ],
   "triggers": ["Vork", "三维镜头渲染", "三维特效", "运镜", "瀑布", "GLB 入镜", "帧序列"],
   "status": "wired",
-  "notes": "由官方 npm 包 @voyager-so/vork@0.7.0 安装在导演台项目内。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。"
+  "notes": "由官方 npm 包 @voyager-so/vork@0.7.0 安装在 Forma 项目内。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。"
 }

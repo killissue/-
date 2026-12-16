@@ -151,7 +151,7 @@ function MotionAnalysisForm({item,duration,aspect,stored}: {
         <button type="submit" className="app-button is-primary" disabled={scan.isPending}>拆解动作</button>
         <small className="motion-subtle">一次取样 0.5–{motionMaxSeconds} 秒。单镜头和固定主体更容易判断。</small>
         {formError||scan.isError?<p role="alert">{formError||scan.error?.message}</p>:null}
-        {scan.isPending?<p role="status">FFmpeg 正在取样，导演台正在计算动作标记…</p>:null}
+        {scan.isPending?<p role="status">FFmpeg 正在取样，Forma 正在计算动作标记…</p>:null}
       </form>
     </div>
     <section aria-label="拆解结果">

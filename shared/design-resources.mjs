@@ -22,7 +22,7 @@ export function isProjectCache(entry) {
   if (typeof entry.project_id === "number") return true;
   const source = String(entry.source ?? "").trim();
   return !/^(用户提供|GitHub|https?:)/i.test(source)
-    && /工作台项目|导演台样片|导演台原创|导演台制作|原创试制|执行单\s*#?\d|(?:项目|工程|制作任务)\s*#\d|(?:项目|工程)(?:中)?(?:保存|导出|提取|沉淀)|《[^》]+》.*(?:制作|修订|首镜)/.test(source);
+    && /工作台项目|(?:导演台|Forma\s*)(?:样片|原创|制作)|原创试制|执行单\s*#?\d|(?:项目|工程|制作任务)\s*#\d|(?:项目|工程)(?:中)?(?:保存|导出|提取|沉淀)|《[^》]+》.*(?:制作|修订|首镜)/.test(source);
 }
 
 export const resourceKinds = /** @type {const} */ ({
@@ -76,11 +76,11 @@ export function designResourceBrief(entry) {
   const defaultKeep = entry.kind === "sound" ? "按独立声音选用素材，保留来源与对齐点。" : entry.kind === "reference" ? "选取可迁移的镜头结构、时间关系和动效节奏。" : "按所选资源核对节奏、布局和可编辑项。";
   return [
     "## 创作来源",
-    "导演台设计资料 · " + entry.title + "（" + resourceKinds[entry.kind] + "）",
+    "Forma 设计资料 · " + entry.title + "（" + resourceKinds[entry.kind] + "）",
     "资源标识 " + entry.id,
     "来源 " + entry.source,
     ...(entry.guide ? ["制作资料 " + entry.guide] : []),
-    ...(entry.archive ? ["导演台内本地源码 " + entry.archive] : []),
+    ...(entry.archive ? ["Forma 内本地源码 " + entry.archive] : []),
     ...(entry.files ?? []).map(file => file.label + " " + file.ref),
     ...(entry.original ? ["原作 " + entry.original] : []),
     "",

@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 export async function saveFramePreview(input,outPath,previousPath) {
   const request={...input};
   const server = new URL(process.env.DIRECTOR_URL??"http://127.0.0.1:18735");
-  if(server.protocol!=="http:"||!["127.0.0.1","localhost"].includes(server.hostname)||server.username||server.password) throw new Error("只能调用本机导演台");
+  if(server.protocol!=="http:"||!["127.0.0.1","localhost"].includes(server.hostname)||server.username||server.password) throw new Error("只能调用本机 Forma");
   const before=previousPath?JSON.parse(await readFile(previousPath,"utf8")):null;
   if(before) {
     if(!Number.isSafeInteger(before.center)||!Array.isArray(before.stills)||typeof before.timelineKey!=="string") throw new Error("无效的基准清单");

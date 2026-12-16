@@ -12,7 +12,7 @@ if (-not $Legacy) {
 }
 $work = Get-Item -LiteralPath (Join-Path $root 'work') -Force
 if (-not $work.PSIsContainer -or ($work.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-    throw 'Expected a regular work directory inside Director Desk.'
+    throw 'Expected a regular work directory inside Forma.'
 }
 $workPrefix = $work.FullName + [IO.Path]::DirectorySeparatorChar
 # Frozen list from the old tests. New fixture labels must never expand legacy deletion.

@@ -69,8 +69,8 @@ try {
   assert.equal(Number(await frameInput.inputValue()),before+1);
   const retainedFrame=await frameInput.inputValue();
   const retainedAsset=await review.getByRole("combobox",{name:"执行单2预览产物"}).inputValue();
-  const navigation=page.getByRole("navigation",{name:"导演台模块"});
-  await navigation.getByRole("link",{name:"导演台 · AI 执行进度",exact:true}).click();
+  const navigation=page.getByRole("navigation",{name:"Forma 模块"});
+  await navigation.getByRole("link",{name:"Forma · AI 执行进度",exact:true}).click();
   assert.equal(new URL(page.url()).searchParams.get("run"),"2");
   assert.equal(await page.getByRole("combobox",{name:"当前AI进度执行单"}).inputValue(),"2");
   assert.equal(await review.isVisible(),false);
@@ -210,7 +210,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
   await page.screenshot({path:resolve(fixture,"settings-mobile.png"),fullPage:true});
   await page.getByRole("button",{name:"导航",exact:true}).click();
-  await page.getByRole("navigation",{name:"导演台模块"}).getByRole("button",{name:/^工作台/}).click();
+  await page.getByRole("navigation",{name:"Forma 模块"}).getByRole("button",{name:/^工作台/}).click();
   await page.getByRole("combobox",{name:"当前审片执行单",exact:true}).selectOption("2");
   await review.waitFor();
   await review.getByRole("combobox",{name:"执行单2预览产物"}).selectOption("batch-4:deliverables/sample.webm");

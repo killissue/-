@@ -6,7 +6,7 @@
   "description": "对单条审片画面批注锁定原件与要求版本，比较新旧视频技术规格及未改音轨，把人工画面确认保留为待审。",
   "repo_url": "",
   "license": "",
-  "attribution": "导演台；验证结构参考 ECC verification-loop",
+  "attribution": "Forma；验证结构参考 ECC verification-loop",
   "interfaces": [
     {"face": "skill", "note": "项目内 .agents/skills/director-revision-check/SKILL.md，按需读取，不安装 ECC。"},
     {"face": "cli", "note": "node scripts/review-revision.mjs prepare / verify"}
@@ -16,5 +16,5 @@
   "checks": ["锁定批注原件与要求版本", "完整解码并保留原技术规格", "核对未改音轨", "画面语义由用户对照确认"],
   "triggers": [],
   "status": "registered-manual",
-  "notes": "只复用导演台的现有批次检查。登记不表示已执行；新的视频返工且未要求改变原技术规格时使用。"
+  "notes": "只复用 Forma 的现有批次检查。登记不表示已执行；新的视频返工且未要求改变原技术规格时使用。"
 }

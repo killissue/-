@@ -22,7 +22,7 @@ if (-not (Test-Director)) {
     if ($service.HasExited) { break }
     Start-Sleep -Milliseconds 250
   }
-  if (-not $ready) { throw "Director Desk could not start. Read $dataPath\server-error.log" }
+  if (-not $ready) { throw "Forma could not start. Read $dataPath\server-error.log" }
 }
 if (-not $NoBrowser) { Start-Process $appUrl }
 Write-Output $appUrl

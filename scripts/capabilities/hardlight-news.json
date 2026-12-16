@@ -5,8 +5,8 @@
   "version": "0.4.0",
   "description": "本地 2D Canvas 动画。分层色块、纸纹、受光遮罩和光束锚点；附原创新闻主播林岚与周衡，可双人或单人预览，可替换场景。含双主播表情与轮流对话预设。 新增竖版新闻照片背景：满幅照片在主播与文字后，自动验收净照片面积。",
   "repo_url": "",
-  "license": "导演台原创引擎及角色示例",
-  "attribution": "导演台",
+  "license": "Forma 原创引擎及角色示例",
+  "attribution": "Forma",
   "interfaces": [
     {
       "face": "file",

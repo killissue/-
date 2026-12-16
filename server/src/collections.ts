@@ -53,7 +53,7 @@ function entryView(ctx:Ctx,item:CollectionEntry) {
 async function copyMedia(ctx:Ctx,reference:string,extension:string) {
   const mapped=reference.replace(/^(?:~|\/home\/hatch)?\/workspace\/creative-harness\//, "").replace(/^\.?\//, "");
   const prefix=mapped.startsWith("deliverables/") ? "deliverables/" : mapped.startsWith("viz3d-run/") ? "viz3d-run/" : "";
-  if(!prefix) throw new Error("收藏需要导演台内可读取的本地交付文件");
+  if(!prefix) throw new Error("收藏需要 Forma 内可读取的本地交付文件");
   const base=await realpath(prefix==="deliverables/" ? ctx.paths.deliverables : resolve(ctx.paths.root,"library/试跑证据")).catch(()=>null);
   const original=base && await realpath(resolve(base,mapped.slice(prefix.length))).catch(()=>null);
   if(!base||!original||!looksInside(base,original)) throw new Error("交付文件已移走或无法读取");

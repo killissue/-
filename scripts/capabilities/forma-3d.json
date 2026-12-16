@@ -10,7 +10,7 @@
   "interfaces": [
     {
       "face": "cli",
-      "note": "在导演台根目录运行 npm.cmd --cache work/tools/forma/npm-cache exec --yes --ignore-scripts --package=forma-3d@0.4.5 -- forma eval --strict --out model.glb --render preview.png --draw blueprint.svg model.forma。首次缓存后，可在 exec 后加 --offline。多部件装配在 eval 后加 --scene，保留独立部件。将 eval 及后续参数改为 --help 可查看当前 CLI 的参数。"
+      "note": "在 Forma 根目录运行 npm.cmd --cache work/tools/forma/npm-cache exec --yes --ignore-scripts --package=forma-3d@0.4.5 -- forma eval --strict --out model.glb --render preview.png --draw blueprint.svg model.forma。首次缓存后，可在 exec 后加 --offline。多部件装配在 eval 后加 --scene，保留独立部件。将 eval 及后续参数改为 --help 可查看当前 CLI 的参数。"
     }
   ],
   "inputs": "UTF-8 的 .forma 参数脚本。写明单位、主要尺寸、挤出厚度、孔位和材质。",

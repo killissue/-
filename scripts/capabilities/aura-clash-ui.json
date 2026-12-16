@@ -10,7 +10,7 @@
   "interfaces": [{ "face": "file", "note": "本地示例：在项目根目录运行 node scripts/aura-clash-preview.mjs，打开命令输出的独立预览链接。源码及许可见 integrations/aura-clash-ui/。" }],
   "inputs": "网页里的自定义元素属性和用户交互。",
   "outputs": "实时交互动效；不自动导出视频。",
-  "checks": ["原始 JS 源码与锁定上游提交一致", "独立预览只监听本机，不访问导演台数据", "浏览器能渲染控件并触发交互"],
+  "checks": ["原始 JS 源码与锁定上游提交一致", "独立预览只监听本机，不访问 Forma 数据", "浏览器能渲染控件并触发交互"],
   "triggers": ["Aura Clash UI", "网页交互动效", "格斗动效", "交互反馈"],
   "status": "registered-manual",
   "notes": "已随仓库分发源码。使用现有的 Vite/esbuild 依赖本地打包，独立预览需要手动启动和支持 WebGL2 的浏览器。不向全局设计系统添加规则，不自动安装 Skill。"

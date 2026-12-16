@@ -5,9 +5,9 @@ const optionalTables = ["runs", "annotations", "annotationComments", "receipts",
 export function parseBackup(json: string, extraTables: readonly string[] = []): Record<string, unknown> {
   let parsed: unknown;
   try { parsed = JSON.parse(json); } catch { throw new Error("导入失败：不是合法的 JSON"); }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("导入失败：需要导演台全量备份对象");
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("导入失败：需要 Forma 全量备份对象");
   const data = parsed as Record<string, unknown>;
-  if (data["format"] !== "creative-harness/export@1") throw new Error("导入失败：无法识别的备份格式，请选择导演台导出的全量 JSON 备份");
+  if (data["format"] !== "creative-harness/export@1") throw new Error("导入失败：无法识别的备份格式，请选择 Forma 导出的全量 JSON 备份");
   for (const key of [...requiredTables, ...optionalTables, ...extraTables]) {
     if (!requiredTables.includes(key) && !Object.hasOwn(data, key)) continue;
     const rows = data[key];

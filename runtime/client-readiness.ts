@@ -72,7 +72,7 @@ export function clientUnavailable(ui: Exclude<ClientReadiness, { status: "ready"
   headers.set("Content-Language", "zh-CN");
   headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
   return new Response(request.method === "HEAD" ? null : `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>导演台 · 等待界面构建</title>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forma · 等待界面构建</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:#e8ece6;color:#1c302a;font:16px/1.65 system-ui,sans-serif}
 main{max-width:36rem;margin:clamp(2.5rem,12vh,8rem) auto;padding:1.65rem;background:#fffdf7;border:1px solid #c6d4cb;border-radius:1rem;width:calc(100% - 2rem)}
@@ -81,7 +81,7 @@ small{font-weight:700;color:#2f654d}code{display:block;background:#e9eee8;paddin
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.25rem}a{display:inline-flex;align-items:center;min-height:44px;padding:.45rem .8rem;border-radius:.45rem;font-weight:650;color:#24553f}
 a.primary{background:#24553f;color:#fffdf7;text-decoration:none}a:focus-visible{outline:3px solid #81530e;outline-offset:2px}
 </style>
-<main><small>导演台 · 本地服务已启动</small><h1>界面还没准备好</h1><p>${ui.status === "not_built" ? "当前安装没有已构建的界面。" : "当前构建缺少界面启动文件。"}</p>
+<main><small>Forma · 本地服务已启动</small><h1>界面还没准备好</h1><p>${ui.status === "not_built" ? "当前安装没有已构建的界面。" : "当前构建缺少界面启动文件。"}</p>
 <p>如果正在构建或同步，完成后重新打开即可。否则在已安装依赖的项目目录执行：</p><code>npm run build</code>
 <div class="actions"><a class="primary" href="">重新检查</a><a href="/api/health">查看服务状态</a></div></main></html>`, { status: 503, headers });
 }
