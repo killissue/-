@@ -1,5 +1,6 @@
 import { measureReferenceSamples, referenceMeasurementSchema } from "../../shared/reference-measurement";
-import type { SketchTimelineOpen } from "../../shared/design-sketch";
+import type { SketchTimelineOpen, SketchDocument } from "../../shared/design-sketch";
+import { maxSketchPaperBytes, parseSketchPaper } from "../../shared/sketch-paper";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { propertyLabels, visualPlanSchema, type Candidate, type DesignOperation, type DesignStatus, type DesignView, type PropertyKey, type Segment } from "../../shared/design-space";
@@ -340,21 +341,51 @@ function FrozenSketch({ timeline, frame }: { timeline: SketchTimelineOpen; frame
   </section>;
 }
 
-function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>;initialFrame?:number;timelineOpen?:SketchTimelineOpen}) {
+function ProjectSketches({ view, save, initialFrame, timelineOpen, fullscreen }: {fullscreen?:boolean;view:DesignView;save:(operation:DesignOperation)=>Promise<DesignView>;initialFrame?:number;timelineOpen?:SketchTimelineOpen}) {
   const projectId = view.project_id;
   const drafts = view.state.sketches ?? [];
-  const linkedReview = timelineOpen?.frozen;
+  const [independent, setIndependent] = useState(false);
+  const linkedReview = independent ? undefined : timelineOpen?.frozen;
   const [sketchId,setSketchId] = useDraft(`director.cds.sketch.${projectId}`, drafts.at(-1)?.id ?? crypto.randomUUID(), timelineOpen?.detachedDraftId ?? (linkedReview || drafts.some(item => item.id === timelineOpen?.sketchId) ? timelineOpen?.sketchId : undefined));
   const current = drafts.find(draft => draft.id === sketchId);
+  const [localPapers,setLocalPapers] = useDraft<string[]>(`director.cds.local-papers.${projectId}`, []);
+  const [seeds,setSeeds] = useState<Record<string,SketchDocument>>({});
+  const upload = useRef<HTMLInputElement>(null);
+  const [paperError,setPaperError] = useState("");
+  const [importing,setImporting] = useState(false);
+  const pending = [...new Set([...localPapers,sketchId])].filter(id=>!drafts.some(draft=>draft.id===id));
+  function localTitle(id:string) {
+    try {
+      const stored=JSON.parse(sessionStorage.getItem(`director.sketch.${projectId}.${id}`)??"null");
+      const title=stored?.doc?.title ?? seeds[id]?.title;
+      return typeof title==="string" && title!=="未命名草图" ? title.slice(0,80) : "空白稿纸";
+    } catch {return "空白稿纸";}
+  }
+  function startPaper(seed?:SketchDocument) {
+    const id=crypto.randomUUID();
+    if (pending.length>=24) {setPaperError("当前有 24 张未保存稿纸，请先保存一张。");return;}
+    setLocalPapers([...pending,id]);
+    if(seed)setSeeds(previous=>({...previous,[id]:seed}));
+    setIndependent(true);setMode("draft");setPaperError("");setSketchId(id);
+  }
+  async function readPaper(file?:File) {
+    if(!file)return;
+    setImporting(true);setPaperError("");
+    try {
+      if(file.size>maxSketchPaperBytes)throw new Error("设计数据不能超过 4 MB。");
+      startPaper(parseSketchPaper(await file.text()));
+    } catch(error) {setPaperError(error instanceof Error?error.message:"无法读取设计数据。");}
+    finally {setImporting(false);}
+  }
   const following=useRef<string|null>(null);
   const active=drafts.find(x=>x.live?.status==="drawing");
   const activeSession=active?.live?.session;
   useEffect(()=>{
-    if(!linkedReview&&active&&activeSession&&following.current!==activeSession){
+    if(!independent&&!linkedReview&&active&&activeSession&&following.current!==activeSession){
       following.current=activeSession;
       if(active.id!==sketchId)setSketchId(active.id);
     }
-  },[linkedReview,active,activeSession,sketchId,setSketchId]);
+  },[independent,linkedReview,active,activeSession,sketchId,setSketchId]);
   const [mode, setMode] = useState<"choose" | "frozen" | "draft">(
     () => linkedReview && current?.revision !== linkedReview.revision ? "choose" : "draft");
   const canEdit = mode === "draft" && (!linkedReview || !!current);
@@ -373,20 +404,30 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
         <button type="button" className="app-button" aria-pressed={mode === "draft" && !!current} disabled={!current}
           onClick={() => setMode("draft")}>{current ? `继续编辑 v${current.revision}` : "没有可编辑草稿"}</button>
       </div>
-    </section> : drafts.length ? <div className="sketch-switcher">
-      <label>当前草图<select value={sketchId} onChange={event=>setSketchId(event.target.value)}>
-        {!current ? <option value={sketchId}>未保存草图</option> : null}
+    </section> : null}
+    <div className="sketch-switcher" data-paper-actions>
+      {!linkedReview ? <label>当前稿纸<select value={sketchId} onChange={event=>{
+        setLocalPapers(pending);setIndependent(true);setMode("draft");setPaperError("");setSketchId(event.target.value);
+      }}>
         {drafts.map(draft=><option key={draft.id} value={draft.id}>{draft.sketch.title}</option>)}
-      </select></label>
-      <button type="button" className="app-button" disabled={!current} onClick={()=>setSketchId(crypto.randomUUID())}>新建草图</button>
-    </div>:null}
+        {pending.map((id,index)=><option key={id} value={id}>未保存 · {localTitle(id)} {index+1}</option>)}
+      </select></label> : null}
+      <div className="sketch-paper-actions">
+        <button type="button" className="app-button" disabled={importing} onClick={()=>startPaper()}>新建稿纸</button>
+        <button type="button" className="app-button" disabled={importing} onClick={()=>upload.current?.click()}>{importing?"正在导入…":"导入设计数据"}</button>
+        <input ref={upload} type="file" accept="application/json,.json" aria-label="选择稿纸设计数据文件" hidden onChange={event=>{
+          const file=event.currentTarget.files?.[0];event.currentTarget.value="";void readPaper(file);
+        }}/>
+      </div>
+    </div>
+    {paperError ? <p className="cds-notice" role="alert">{paperError}</p> : null}
     {timelineOpen?.detachedDraftId === sketchId ? <p className="cds-muted">这是独立补画草图。旧批次画面不会自动合并进草图输出。</p> : null}
     {linkedReview && mode === "frozen" ? <FrozenSketch timeline={timelineOpen} frame={initialFrame} /> : null}
-    {canEdit ? <SketchCanvas key={sketchId} projectId={projectId} sketchId={sketchId} saved={current?.sketch} live={current?.live} liveRevision={current?.revision}
+    {canEdit ? <SketchCanvas key={sketchId} fullscreen={fullscreen} projectId={projectId} sketchId={sketchId} saved={current?.sketch} seed={seeds[sketchId]} live={current?.live} liveRevision={current?.revision}
       currentGraphRevision={view.state.script_relation_graph?.script_version===view.script_version?view.state.script_relation_graph?.graph_revision:undefined}
       stopDrawing={current?.live?.status==="drawing"?async()=>{
         await save({kind:"sketch_draw",sketch_id:sketchId,session_id:current.live!.session,step:{phase:"stop",label:"已停止，保留当前改动"}});
-      }:undefined} segments={view.state.segments} initialFrame={initialFrame} timelineOpen={timelineOpen}
+      }:undefined} segments={view.state.segments} initialFrame={independent?undefined:initialFrame} timelineOpen={independent?undefined:timelineOpen}
       save={async (doc,base)=>{
         if (JSON.stringify(base)!==JSON.stringify(current?.sketch)) throw new Error("草图有新版本，请核对已保存的版本");
         const parsed=sketchDocumentSchema.parse(doc);
@@ -410,7 +451,7 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen }: {view:Desig
   </section>;
 }
 
-function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame, timelineOpen }: { projectId:number; embedded:boolean; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
+function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame, timelineOpen, fullscreen, onOpenSketch }: { fullscreen?:boolean; onOpenSketch?:(id:number)=>void; projectId:number; embedded:boolean; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
@@ -430,7 +471,7 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
   const view = query.data;
   const ready = !!view;
   useEffect(() => {
-    if (!ready || !shell.current) return;
+    if (fullscreen || !ready || !shell.current) return;
     const host = shell.current.closest(".studio-tool-content");
     const key = `director.cds.scroll.${projectId}.${host ? "dialog" : "page"}.${mode}`;
     const saveScroll = () => { try { sessionStorage.setItem(key,String(host ? host.scrollTop : window.scrollY)); } catch { /* 可继续审阅 */ } };
@@ -439,7 +480,7 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
     try { saved = Number(sessionStorage.getItem(key)) || 0; } catch { /* 从当前位置打开 */ }
     const frame = requestAnimationFrame(() => { target.scrollTo({top:saved,behavior:"instant"}); target.addEventListener("scroll",saveScroll,{passive:true}); });
     return () => { cancelAnimationFrame(frame); target.removeEventListener("scroll",saveScroll); };
-  },[projectId,ready,mode]);
+  },[projectId,ready,mode,fullscreen]);
   const run = useMutation({ mutationFn:(operation:DesignOperation)=>api.applyDesignSpace({ project_id:projectId,expected_revision:view!.revision,operation }),
     onSuccess:data=>{
       client.setQueryData<DesignView>(["design-space",projectId], previous=>previous && previous.revision>data.revision?previous:data);
@@ -474,16 +515,28 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
   }
   const showingSketch = mode === "sketch";
   return <div ref={shell} className="cds-shell">
-    <div className="cds-header cds-actions"><div>{!embedded && <h2>设计空间</h2>}{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
+    {fullscreen ? <details className="sketch-workspace-views" onKeyDown={event=>{
+      if(event.key!=="Escape" || !event.currentTarget.open)return;
+      event.preventDefault();event.stopPropagation();event.currentTarget.open=false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }}>
+      <summary>视图</summary>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
-        <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>setMode("sketch")}>设计画布</button>
+        {([["sketch","设计画布"],["options","方案与规则"],["studio","3D 影棚"]] as const).map(([key,label])=><button key={key} type="button" className="app-button"
+          aria-pressed={mode===key} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setMode(key);shell.current?.closest(".sketch-workspace")?.scrollTo({top:0,behavior:"instant"});}}>{label}</button>)}
+        {mode==="options" ? <button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button> : null}
+      </div>
+    </details> : null}
+    {!fullscreen ? <div className="cds-header cds-actions"><div>{!embedded && <h2>设计空间</h2>}{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
+      <div className="cds-actions" role="group" aria-label="设计空间视图">
+        <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>onOpenSketch ? onOpenSketch(projectId) : setMode("sketch")}>设计画布</button>
         <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
         <button type="button" className="app-button" aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D 影棚</button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
-      </div></div>
+      </div></div> : null}
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
     {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId} runId={runId}/></Suspense>
-      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame} timelineOpen={timelineOpen}/>:<div className="cds-layout" data-directory={groups.size > 0 || undefined}>
+      : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame} timelineOpen={timelineOpen} fullscreen={fullscreen}/>:<div className="cds-layout" data-directory={groups.size > 0 || undefined}>
     {groups.size ? <aside className="cds-status" aria-label="段落状态带">
       <div className="cds-actions"><h3>段落状态</h3><label className="cds-inline"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>只看待处理</label></div>
       <div className="cds-groups">{[...groups].map(([id,group])=>{
@@ -545,7 +598,7 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
   </div>;
 }
 
-export default function DesignSpace({ projectId, runId, startInSketch, initialFrame, timelineOpen }: { projectId?:number|null; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
+export default function DesignSpace({ projectId, runId, startInSketch, initialFrame, timelineOpen, fullscreen, onOpenSketch }: { fullscreen?:boolean; onOpenSketch?:(id:number)=>void; projectId?:number|null; runId?:number; startInSketch?:boolean; initialFrame?:number; timelineOpen?:SketchTimelineOpen }) {
   const list = useQuery({ queryKey:["design-projects"], queryFn:()=>api.listProjects({}), enabled:!projectId });
   const requested = Number(new URLSearchParams(location.search).get("project"));
   const [preferred, setPreferred] = useDraft("director.cds.project", Number.isSafeInteger(requested) && requested>0 ? requested : 0);
@@ -553,5 +606,5 @@ export default function DesignSpace({ projectId, runId, startInSketch, initialFr
   const [requestedOverride, setRequestedOverride] = useState(Number.isSafeInteger(requested) && requested > 0 ? requested : 0);
   const id = projectId ?? projects.find(project=>project.id === (requestedOverride || preferred))?.id ?? projects[0]?.id;
   if (!id) return <p role={list.isError ? "alert" : "status"}>{list.isError ? String(list.error) : list.isPending ? "正在读取项目…" : "先创建一个项目。"}</p>;
-  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} embedded={projectId !== undefined} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame} timelineOpen={timelineOpen}/></div>;
+  return <div className="cds-root">{!projectId ? <label className="cds-project">项目<select value={id} onChange={e=>{setRequestedOverride(0);setPreferred(Number(e.target.value));}}>{projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select></label>:null}<DesignProject key={id} projectId={id} embedded={projectId !== undefined} runId={projectId ? runId : undefined} startInSketch={startInSketch} initialFrame={initialFrame} timelineOpen={timelineOpen} fullscreen={fullscreen} onOpenSketch={onOpenSketch}/></div>;
 }

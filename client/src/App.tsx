@@ -6,7 +6,7 @@ import { OverviewDashboard } from "./OverviewDashboard";
 import { SettingsModule } from "./SettingsModule";
 import { cachedPreferences, useApplyPreferences } from "./preferences";
 import { annotationIdFromSearch, CAPABILITIES_LABEL, EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, PRIMARY_NAVIGATION, projectIdFromSearch, projectModuleUrl, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, workspaceLocation } from "./SectionNavigation";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { MODULES } from "./app/shared";
@@ -14,6 +14,7 @@ import { ProjectsModule } from "./modules/ProjectsModule";
 import { RunsModule } from "./modules/RunsModule";
 import { RunReceipts } from "./modules/runs/RunReceipts";
 import { PlanModule } from "./modules/PlanModule";
+import "./sketch-workspace.css";
 
 const LogsModule = lazy(() => import("./modules/LogsModule").then(module => ({ default: module.LogsModule })));
 const DataModule = lazy(() => import("./modules/DataModule").then(module => ({ default: module.DataModule })));
@@ -89,7 +90,13 @@ export function App() {
   const preferences = useApplyPreferences();
   const main = useRef<HTMLElement>(null);
   const toolDialog = useRef<HTMLDialogElement>(null);
+  const workbench = useRef<HTMLDivElement>(null);
+  const returnCard = useRef<HTMLButtonElement>(null);
+  const canvasWorkspace = useRef<HTMLElement>(null);
+  const canvasOrigin = useRef<HTMLElement | null>(null);
+  const canvasReturning = useRef(false);
   const [studioTool, setStudioTool] = useState<StudioTool | null>(null);
+  const [canvasFromDesign, setCanvasFromDesign] = useState(false);
   const [studioProjectId, setStudioProjectId] = useState<number | null>(null);
   const [studioRunId, setStudioRunId] = useState<number>();
   const [mobileMenu, setMobileMenu] = useState<"pointer" | "instant" | null>(null);
@@ -238,6 +245,10 @@ export function App() {
 
   const toolTitles: Record<StudioTool, string> = { plan: projectList?.some(p=>p.id===studioProjectId && p.project_mode==="reverse")?"片段与任务":"视觉规划", design: "设计空间", sketch: "设计画布", evaluation: "评价与复盘", compare: "方案对比", capabilities: CAPABILITIES_LABEL, settings: "工作台设置", receipts: "画面时刻验证记录" };
   const openStudioTool = (tool: StudioTool, projectId?: number, initialFrame?: number, runId?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => {
+    if (tool === "sketch") {
+      canvasOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setCanvasFromDesign(studioTool === "design");
+    }
     setStudioProjectId(projectId ?? null);
     setStudioRunId(runId);
     setReviewPrefill(tool === "evaluation" && projectId ? { project_id: projectId, scene_label: "", ...reviewAt, nonce: Date.now() } : null);
@@ -249,11 +260,81 @@ export function App() {
   useEffect(() => {
     setStudioTool(module === "runs" && executionSection !== "review" ? executionSection : null);
   }, [module, executionSection]);
+  const canvasOpen = studioTool === "sketch";
+  const dialogTool = canvasOpen ? (canvasFromDesign ? "design" : null) : studioTool;
+  const returnToWorkbench = () => {
+    canvasReturning.current = !canvasFromDesign;
+    if (canvasFromDesign) {
+      setStudioTool("design");
+      setStudioTimelineOpen(undefined);
+      setStudioInitialFrame(undefined);
+    } else closeStudioTool();
+  };
   useEffect(() => {
+    if (!canvasOpen) return;
+    const escape = (event:KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      returnToWorkbench();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [canvasOpen, canvasFromDesign, executionSection]);
+  useLayoutEffect(() => {
     const dialog = toolDialog.current;
-    if (studioTool && dialog && !dialog.open) dialog.showModal();
-    if (!studioTool && dialog?.open) dialog.close();
-  }, [studioTool]);
+    if (!dialog) return;
+    if (!dialogTool) { if (dialog.open) dialog.close(); return; }
+    if (dialog.open && dialog.matches(":modal") === canvasOpen) dialog.close();
+    if (!dialog.open) canvasOpen ? dialog.show() : dialog.showModal();
+  }, [dialogTool, canvasOpen]);
+  useLayoutEffect(() => {
+    if (!canvasOpen || !workbench.current || !returnCard.current) return;
+    const shell = workbench.current, card = returnCard.current;
+    const root = document.documentElement;
+    const point = { x: window.scrollX, y: window.scrollY };
+    let resizeAnimation: Animation | undefined;
+    function layout(animate: boolean) {
+      resizeAnimation?.cancel();
+      shell.style.transform = "none";
+      const box = shell.getBoundingClientRect();
+      const y = Math.min(Math.max(0, -box.top), Math.max(0, box.height - 1));
+      const w = Math.max(1, box.width), h = Math.min(box.height - y, window.innerHeight);
+      const scale = Math.min(card.offsetWidth / w, (card.offsetHeight - 30) / h);
+      const tile = card.getBoundingClientRect();
+      const transform = 'translate(' + (tile.left - box.left + (tile.width - w * scale) / 2) + 'px,' +
+        (tile.top - box.top - y * scale) + 'px) scale(' + scale + ')';
+      shell.style.clipPath = 'inset(' + y + 'px 0 ' + Math.max(0, box.height - y - h) + 'px 0 round 10px)';
+      shell.style.transform = transform;
+      if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        resizeAnimation = shell.animate([{transform:"none", opacity:.65},{transform, opacity:1}],{
+          duration:330,easing:"cubic-bezier(.22,.72,.23,1)",
+        });
+      }
+    }
+    const resize = () => layout(false);
+    root.classList.add("sketch-screen-open");
+    layout(true);
+    canvasWorkspace.current?.focus({ preventScroll:true });
+    window.addEventListener("resize", resize);
+    return () => {
+      resizeAnimation?.cancel();
+      window.removeEventListener("resize", resize);
+      root.classList.remove("sketch-screen-open");
+      const start = shell.style.transform;
+      shell.style.removeProperty("transform");
+      shell.style.removeProperty("clip-path");
+      window.scrollTo({left:point.x, top:point.y, behavior:"instant"});
+      if (canvasReturning.current && start && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        shell.animate([{transformOrigin:"0 0",transform:start,opacity:.65},{transformOrigin:"0 0",transform:"none",opacity:1}],
+          {duration:240,easing:"cubic-bezier(.22,.72,.23,1)"});
+      }
+      canvasReturning.current = false;
+      requestAnimationFrame(() => {
+        const origin = canvasOrigin.current;
+        (origin?.isConnected && !origin.closest("dialog:not([open])") ? origin : main.current)?.focus({preventScroll:true});
+      });
+    };
+  }, [canvasOpen]);
   const progressHref = `?module=overview${selectedRunId ? `&run=${selectedRunId}` : ""}`;
   const navigateModule = (key: ModuleKey) => {
     setHumanFocus(null);
@@ -286,8 +367,8 @@ export function App() {
 
   return (
     <div className="app-root min-h-screen" style={{ background: "var(--bg)", color: "var(--text)" }}>
-      <a className="skip-link" href="#app-main">跳到内容</a>
-      <div className={`app-shell is-workbench ${module === "runs" ? "is-studio" : ""}`}>
+      <a className="skip-link" href="#app-main" hidden={canvasOpen}>跳到内容</a>
+      <div ref={workbench} inert={canvasOpen} data-canvas-preview={canvasOpen || undefined} className={`app-shell is-workbench ${module === "runs" ? "is-studio" : ""}`}>
         {/* 左侧导航（手机上转为顶部换行网格，不横滑） */}
         <nav
           aria-label="导演台模块"
@@ -384,7 +465,7 @@ export function App() {
             {module === "capabilities" ? <CapabilitiesModule openResources={["design", "openmotion"].includes(new URLSearchParams(window.location.search).get("resource") ?? "")} /> : null}
             {module === "lessons" ? <LessonsModule headerActions={headerActionsEl} /> : null}
           </Suspense>
-          {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace /></Suspense> : null}
+          {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace onOpenSketch={id=>openStudioTool("sketch", id)} /></Suspense> : null}
           {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
@@ -396,24 +477,33 @@ export function App() {
             )}
           </div> : null}
         </main>
-        <dialog className="studio-tool-dialog" data-stable-content={studioTool !== null && ["design", "sketch", "evaluation", "compare", "capabilities"].includes(studioTool) || undefined} ref={toolDialog} aria-labelledby="studio-tool-title" onClose={closeStudioTool}>
-          <header><div><h2 id="studio-tool-title">{studioTool ? toolTitles[studioTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
+        <dialog className="studio-tool-dialog" data-sketch-underlay={canvasOpen || undefined} data-stable-content={dialogTool !== null && ["design", "evaluation", "compare", "capabilities"].includes(dialogTool) || undefined} ref={toolDialog} aria-labelledby="studio-tool-title" onClose={() => { if (!canvasOpen && !toolDialog.current?.open) closeStudioTool(); }}>
+          <header><div><h2 id="studio-tool-title">{dialogTool ? toolTitles[dialogTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
           <div className="studio-tool-content">
-            {studioTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
-            {studioTool === "design" || studioTool === "sketch" ? <Suspense fallback={<StudioToolLoading label={toolTitles[studioTool]} />}>
-              <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch={studioTool === "sketch"} initialFrame={studioTool === "sketch" ? studioInitialFrame : undefined} timelineOpen={studioTimelineOpen} />
+            {dialogTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
+            {dialogTool === "design" ? <Suspense fallback={<StudioToolLoading label={toolTitles[dialogTool]} />}>
+              <DesignSpace projectId={studioProjectId} runId={studioRunId} onOpenSketch={id=>openStudioTool("sketch", id, undefined, studioRunId)} />
             </Suspense> : null}
-            <Suspense fallback={<StudioToolLoading label={studioTool ? toolTitles[studioTool] : "工具"} />}>
-              {studioTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
-              {studioTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
-              {studioTool === "capabilities" ? <CapabilitiesModule /> : null}
+            <Suspense fallback={<StudioToolLoading label={dialogTool ? toolTitles[dialogTool] : "工具"} />}>
+              {dialogTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
+              {dialogTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
+              {dialogTool === "capabilities" ? <CapabilitiesModule /> : null}
             </Suspense>
-            {studioTool === "settings" ? <SettingsModule embedded reviewOnly /> : null}
-            {studioTool === "receipts" && studioProjectId ? <RunReceipts projectId={studioProjectId} /> : null}
+            {dialogTool === "settings" ? <SettingsModule embedded reviewOnly /> : null}
+            {dialogTool === "receipts" && studioProjectId ? <RunReceipts projectId={studioProjectId} /> : null}
           </div>
         </dialog>
       </div>
-      <HumanTaskToast onOpen={openHumanTask} />
+      {canvasOpen ? <section className="sketch-workspace" ref={canvasWorkspace} aria-labelledby="sketch-workspace-title" tabIndex={-1}>
+        <header className="sketch-workspace-heading"><span className="sketch-workspace-brand">Forma</span><h1 id="sketch-workspace-title">设计画布</h1></header>
+        <Suspense fallback={<StudioToolLoading label="设计画布" />}>
+          <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch fullscreen initialFrame={studioInitialFrame} timelineOpen={studioTimelineOpen} />
+        </Suspense>
+      </section> : null}
+      {canvasOpen ? <button ref={returnCard} type="button" className="sketch-workspace-return" onClick={returnToWorkbench}
+        aria-label="返回工作台" title="返回工作台（Esc）">
+        <span aria-hidden="true">↶</span> 返回工作台
+      </button> : <HumanTaskToast onOpen={openHumanTask} />}
     </div>
   );
 }

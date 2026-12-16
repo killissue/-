@@ -1,5 +1,5 @@
 import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
-import { lazy, Suspense, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import { sketchFrameAt } from "./gsap-sketch";
@@ -13,6 +13,7 @@ import type { ShapeCollection } from "./CollectionLibrary";
 import { DesignResourcePicker } from "./DesignResourceReferences";
 import { SkillPicker } from "./SkillPicker";
 import { api } from "./api";
+import { copySketchKeyframe, serializeSketchPaper } from "../../shared/sketch-paper";
 import "./sketch-canvas.css";
 
 const CollectionLibrary=lazy(()=>import("./CollectionLibrary"));
@@ -36,7 +37,7 @@ function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:Sk
 }
 
 const names = { rect:"矩形", ellipse:"圆形", line:"线条", arrow:"箭头", text:"文字", figure:"基础人物" } as const;
-function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"undo"|"redo"|"focus"}) {
+function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"undo"|"redo"|"focus"|"pointer"|"layers"|"frames"}) {
   return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.65"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {kind==="rect"? <rect x="4" y="6" width="16" height="12" rx="2"/> :
@@ -45,6 +46,9 @@ function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"undo
       kind==="arrow"? <path d="M4.5 12h14.8m-5.5-5.5 5.5 5.5-5.5 5.5"/> :
       kind==="text"? <path d="M5 8V5h14v3M12 5v14m-3 0h6"/> :
       kind==="figure"? <><circle cx="12" cy="5" r="2"/><path d="m6 11 6-2 6 2m-6-2v5m-4 6 4-6 4 6"/></> :
+      kind==="pointer"? <path d="M5 3 19 12l-7 1.5-3 6.5Z"/> :
+      kind==="layers"? <><path d="m3 10 9-5 9 5-9 5Z"/><path d="m3 14 9 5 9-5"/></> :
+      kind==="frames"? <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14m8-14v14M3 10h5m8 4h5"/></> :
       kind==="box"? <rect x="4" y="4" width="16" height="16" rx="1.2" strokeDasharray="2.25 2.25"/> :
       kind==="settings"? <path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h3m4 0h9M12 4v4m4 2v4m-7 2v4"/> :
       kind==="undo"? <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3"/> :
@@ -130,6 +134,7 @@ type Props = {
   sketchId:string;
   segments:{ id:string; title:string }[];
   saved?:SketchDocument;
+  seed?:SketchDocument;
   live?:SketchLive;
   liveRevision?:number;
   currentGraphRevision?:number;
@@ -138,12 +143,13 @@ type Props = {
   queue:(revision:number)=>Promise<{run_id:number;reused:boolean}>;
   initialFrame?:number;
   timelineOpen?:SketchTimelineOpen;
+  fullscreen?:boolean;
 };
 
-export default function SketchCanvas({ projectId,sketchId,segments,saved,live,liveRevision,currentGraphRevision,stopDrawing,save,queue,initialFrame,timelineOpen }:Props) {
+export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,live,liveRevision,currentGraphRevision,stopDrawing,save,queue,initialFrame,timelineOpen,fullscreen }:Props) {
   const cache = `director.sketch.${projectId}.${sketchId}`;
   const [base,setBase] = useState(saved);
-  const [initialBase] = useState(()=>saved??blank());
+  const [initialBase] = useState(()=>saved??seed??blank());
   const [stopping,setStopping]=useState(false);
   const [initial] = useState(() => {
     let seeded = initialBase;
@@ -175,6 +181,18 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
   const keyframeDisclosure = useRef<HTMLDetailsElement>(null);
   const positionControls = useRef<HTMLDivElement>(null);
   const [boxMode,setBoxMode] = useState(false);
+  const [layersOpen,setLayersOpen] = useState(false);
+  const [zoom,setZoom] = useState(100);
+  const zoomViewport = useRef<HTMLDivElement>(null);
+  const layerId = useId();
+  useEffect(()=>{
+    const viewport = zoomViewport.current;
+    if (viewport) viewport.scrollTo({
+      left:Math.max(0,(viewport.scrollWidth-viewport.clientWidth)/2),
+      top:Math.max(0,(viewport.scrollHeight-viewport.clientHeight)/2),
+      behavior:"instant",
+    });
+  },[zoom]);
   const [marquee,setMarquee] = useState<ReturnType<typeof sketchBox>|null>(null);
   const [preview,setPreview] = useState<SketchShape|null>(null);
   const [work,setWork] = useState<"save"|"queue"|null>(null);
@@ -187,6 +205,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
   const [playingPreview,setPlayingPreview]=useState(false);
   const [canvasFocus,setCanvasFocus]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [copyAt,setCopyAt] = useState("");
+  const [copyError,setCopyError] = useState("");
   const [keyframesOpen,setKeyframesOpen]=useState(!!timelineOpen||initialFrame!==undefined);
   const settingsId=useId();
   const svg = useRef<SVGSVGElement>(null);
@@ -197,6 +217,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
   const {doc}=history;
   const referenceSegment = doc.anchor?.kind === "segment" ? doc.anchor.segment_id : null;
   const position = clamp(cursor,0,doc.frames-1);
+  useEffect(()=>{setCopyAt("");setCopyError("");},[position]);
   const storedFrame = doc.keyframes.find(item => item.frame === position);
   const section = doc.sections?.find(item => item.id === storedFrame?.section_id) ?? sketchSectionAt(doc,position);
   const frame = storedFrame ?? { ...sketchFrameAt(doc,position), id:"unsaved-timeline-position", frame:position, note:"" };
@@ -451,12 +472,28 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
     commit({...doc,...(sections?{sections}:{}),keyframes:[...doc.keyframes,{...frame,id,shapes,frame:nextFrame}].sort((a,b)=>a.frame-b.frame)});
     setMotionEnd(id);setMotionDraft(undefined);setError("");
   }
-  function duplicate() {
-    if(nextFrame<=position || nextFrame>maxNext || doc.keyframes.length>=24) return;
-    const sections = doc.sections?.map(item=>item.id===section?.id ? {...item,end:Math.max(item.end,nextFrame)} : item);
-    const id=frameId();
-    commit({...doc,...(sections ? {sections} : {}),keyframes:[...doc.keyframes,{...frame,id,frame:nextFrame,shapes:frame.shapes.map(s=>{const copy={...s};delete copy.motion;return copy})}].sort((a,b)=>a.frame-b.frame)});
-    chooseFrame(nextFrame);
+  function duplicate(at: number) {
+    if (busy.current || conflict || reserve) return;
+    try {
+      commit(copySketchKeyframe(doc,frame,at,frameId()));
+      setError("");setCopyError("");setCopyAt("");
+      chooseFrame(at);
+      setMessage(`已复制到 ${secondsLabel(at,doc.fps)}（第 ${at} 帧）`);
+    } catch (cause) {
+      setCopyError(cause instanceof Error?cause.message:String(cause));
+    }
+  }
+  function downloadPaper() {
+    try {
+      const content=serializeSketchPaper(doc);
+      const url=URL.createObjectURL(new Blob([content],{type:"application/json;charset=utf-8"}));
+      const link=document.createElement("a");
+      link.href=url;link.download=`${doc.title.replace(/[\\/:*?"<>|]/g,"_")}.forma-sketch.json`;
+      link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+      setMessage("已导出设计数据 · 可导入其他项目继续编辑");
+    } catch {
+      setError("设计数据未能导出，请检查稿纸内容。");
+    }
   }
   function extendPreviousSection() {
     if (!previousSection || !doc.sections || doc.keyframes.length>=24 || occupied.has(position)) return;
@@ -527,7 +564,18 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
     catch(error){setError(error instanceof Error?error.message:String(error));}
     finally{setStopping(false);}
   }
-  return <section className="sketch" aria-label="关键帧草图" data-drawing={drawing||undefined} data-selection-tools={selectedIds.length ? selectedIds.length === 1 ? "single" : "group" : "empty"}>
+  const previewAction = !adjusting?<button type="button" className="app-button sketch-preview-action" aria-pressed={playingPreview}
+          disabled={!playingPreview&&!doc.keyframes.some(item=>item.shapes.length)}
+          onClick={()=>{setSettingsOpen(false);setPlayingPreview(open=>!open);}}>
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d={playingPreview?"M2 2h10v10H2Z":"M3 1 13 7 3 13Z"}/></svg>
+          {playingPreview?"结束预览":"预览动画"}</button>:null;
+  const renderArtwork = (children:ReactNode) => fullscreen ?
+    <div className="sketch-artboard-viewport" ref={zoomViewport} key={playingPreview ? "preview" : adjusting ? "motion" : "edit"}>
+      <div className="sketch-artboard" style={{"--sketch-zoom":zoom/100,"--sketch-ratio":1000/sketchHeights[drawingAspect]} as CSSProperties}>{children}</div>
+    </div> : children;
+  const artwork = playingPreview && !drawing ? <SketchPlayback key={doc.aspect} doc={doc} startFrame={frame.frame} /> : null;
+  const showLayers = !canvasFocus && !drawing && !playingPreview && !adjusting && (!fullscreen || layersOpen);
+  return <section className="sketch" data-layout={fullscreen ? "workspace" : undefined} aria-label="关键帧草图" data-drawing={drawing||undefined} data-selection-tools={selectedIds.length ? selectedIds.length === 1 ? "single" : "group" : "empty"}>
     {live?<div className="cds-inline-draw cds-actions" aria-label="作画进度">
       <p className="cds-muted" role="status">{drawing?"AI 正在作画":live.status==="stopped"?"已停止作画":"作画完成"}
         {" · 第 "+live.count+" 步 · "+live.label+" · 第 "+live.frame+" 帧"}</p>
@@ -536,6 +584,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
     {error?<p role="alert">{error}</p>:null}
     <fieldset className="sketch-inline-controls" disabled={drawing}>
     <div className="sketch-toolbar sketch-editor-toolbar">
+      {fullscreen ? previewAction : null}
       {editing&&!drawing?<CanvasTools key={JSON.stringify([frame.id,selectedIds])}
         frame={frame} selection={selectedIds} projectId={projectId} sketchId={sketchId} doc={doc}
         space={work||!canEditFrame||conflict?0:Math.max(0,36-frame.shapes.length)} add={kind=>add(kind)}
@@ -561,22 +610,23 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
             onClick={() => alignSelection("y")}>顶对齐</button>
         </>}
       </div> : null}
+      {fullscreen && !showLayers && editing && !drawing && selectedIds.length>1 ? <span className="cds-muted" role="status">已选 {selectedIds.length} 个元素</span> : null}
       <div className="sketch-tools sketch-utilities" role="group" aria-label="草图操作">
         {!playingPreview?<>{(["undo","redo"] as const).map((action,i)=><button type="button" className="app-button sketch-icon-button"
           key={action} title={i?"重做":"撤销"} aria-label={i?"重做":"撤销"} disabled={!history[action].length||!!work||conflict}
           onClick={()=>historyStep(action)}><SketchToolIcon kind={action}/></button>)}</>:null}
-        {editing?<><button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode}
-          onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button>
+        {editing?<>{!fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode}
+          onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button> : null}
+        {fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="图层" title="图层" aria-controls={layerId} aria-expanded={showLayers} onClick={()=>{setCanvasFocus(false);setLayersOpen(!showLayers);}}><SketchToolIcon kind="layers"/></button> : null}
         <button type="button" className="app-button sketch-icon-button" aria-label={canvasFocus?"显示面板":"专注画布"}
           title={canvasFocus?"显示面板":"专注画布"} aria-pressed={canvasFocus} onClick={() => setCanvasFocus(!canvasFocus)}>
           <SketchToolIcon kind="focus"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="画布设置" aria-controls={settingsId} aria-expanded={settingsOpen}
           onClick={()=>setSettingsOpen(open=>!open)} title="画布设置"><SketchToolIcon kind="settings"/></button></>:null}
-        {!adjusting?<button type="button" className="app-button sketch-preview-action" aria-pressed={playingPreview}
-          disabled={!playingPreview&&!doc.keyframes.some(item=>item.shapes.length)}
-          onClick={()=>{setSettingsOpen(false);setPlayingPreview(open=>!open);}}>
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d={playingPreview?"M2 2h10v10H2Z":"M3 1 13 7 3 13Z"}/></svg>
-          {playingPreview?"结束预览":"预览动画"}</button>:null}
+        {fullscreen ? <select className="sketch-zoom-menu" aria-label="画布缩放" value={zoom}
+          onChange={event=>setZoom(Number(event.target.value))}>
+          {[50,75,100,125,150,200].map(value=><option key={value} value={value}>{value}%</option>)}
+        </select> : previewAction}
       </div>
     </div>
     <div id={settingsId} className="sketch-settings-panel" hidden={!settingsOpen}>
@@ -623,22 +673,47 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
         onClick={()=>{setSettingsOpen(false);void persist(true);}}>提交草图预演任务</button>
     </details>:null}
     </div>
-    <div className="sketch-body" data-focus={canvasFocus || drawing || playingPreview || undefined} data-motion={adjusting||undefined} data-properties={!!shape || undefined}>
+    <div className="sketch-body" data-layers={showLayers||undefined} data-focus={canvasFocus || drawing || playingPreview || undefined} data-motion={adjusting||undefined} data-properties={!!shape || undefined}>
+      {fullscreen && editing && !drawing ? <div className="sketch-workspace-rail" role="group" aria-label="画布绘图工具">
+        <button type="button" className="app-button sketch-icon-button" aria-label="选择工具" title="选择与移动" aria-pressed={!boxMode}
+          onClick={()=>setBoxMode(false)}><SketchToolIcon kind="pointer"/></button>
+        <button type="button" className="app-button sketch-icon-button" aria-label="框选" title="框选 · 按 Shift 追加到当前选择" aria-pressed={boxMode}
+          onClick={()=>setBoxMode(!boxMode)}><SketchToolIcon kind="box"/></button>
+        {(Object.keys(names) as SketchShape["kind"][]).map(kind=>{
+          const enabled=!work&&!conflict&&canEditFrame&&frame.shapes.length<36;
+          return <button key={kind} type="button" className="app-button sketch-icon-button" aria-label={names[kind]} title={names[kind]+" · 点击添加，也可拖入画布"} disabled={!enabled}
+            onClick={()=>add(kind)} draggable={enabled}
+            onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
+            <SketchToolIcon kind={kind}/></button>;
+        })}
+        <button type="button" className="app-button sketch-icon-button" aria-label="打开时间轴" title="打开时间轴"
+          onClick={()=>{setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}><SketchToolIcon kind="frames"/></button>
+      </div> : null}
       <div className="sketch-stage" data-aspect={drawingAspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
         if(!canEditFrame||playingPreview||work||conflict)return;
         if(event.dataTransfer.types.includes(sketchShapeDrag)||event.dataTransfer.types.includes(sketchCollectionDrag)){
           event.preventDefault();event.dataTransfer.dropEffect="copy";
         }
       }} onDrop={drop}>
-        {adjusting&&interval?<MotionReplay key={interval.end.id+":"+interval.start.frame+":"+interval.end.frame}
-          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} />:playingPreview&&!drawing ? <Suspense fallback={<p role="status">正在加载动画预览…</p>}>
-          <SketchPlayback key={doc.aspect} doc={doc} startFrame={frame.frame} />
-        </Suspense> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} canvasRef={svg}
+        {fullscreen ? <div className="sketch-workspace-rulers" aria-hidden="true">
+          <div>{[0,20,40,60,80,100].map(value=><span key={value}>{value}%</span>)}</div>
+          <div>{[0,20,40,60,80,100].map(value=><span key={value}>{value}%</span>)}</div>
+        </div> : null}
+        {artwork ? <Suspense fallback={renderArtwork(<p role="status">正在加载动画预览…</p>)}>{renderArtwork(artwork)}</Suspense> :
+        renderArtwork(adjusting&&interval?<MotionReplay key={interval.end.id+":"+interval.start.frame+":"+interval.end.frame}
+          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} canvasRef={svg}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
           rotate={(event,item)=>begin(event,item,"rotate")}
-          keyShape={keyShape} move={move} finish={finish} clear={startBox} />}
+          keyShape={keyShape} move={move} finish={finish} clear={startBox} />)}
+        {fullscreen ? <div className="sketch-workspace-zoom" role="group" aria-label="画布缩放快捷操作">
+          <button type="button" className="app-button" aria-label="缩小画布" disabled={zoom===50}
+            onClick={()=>setZoom([50,75,100,125,150,200].filter(value=>value<zoom).at(-1)??50)}>−</button>
+          <button type="button" className="app-button" aria-label="重置画布缩放" title="重置到 100%" onClick={()=>setZoom(100)}>{zoom}%</button>
+          <button type="button" className="app-button" aria-label="放大画布" disabled={zoom===200}
+            onClick={()=>setZoom([50,75,100,125,150,200].find(value=>value>zoom)??200)}>+</button>
+        </div> : null}
       </div>
-      <aside className="sketch-layers" hidden={canvasFocus || drawing || playingPreview || adjusting} aria-label="图层与关系">
+      <aside className="sketch-layers" id={layerId} hidden={!showLayers} aria-label="图层与关系">
         <h4 className="desk-caption">图层 · {frame.shapes.length}</h4>
         {frame.shapes.length ? <div className="sketch-layer-list" aria-label="画布元素">
           {[...frame.shapes].reverse().map(item=><button key={item.id} type="button" className="app-button"
@@ -657,7 +732,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
               {relation.note?<p className="cds-muted">{relation.note}</p>:null}</li>;
           })}</ul>
         </details>:null}
-        {selectedIds.length>1?<p className="cds-muted">已选 {selectedIds.length} 个元素，可点「收藏」存为一组。</p>:null}
+        {showLayers && selectedIds.length>1?<p className="cds-muted">已选 {selectedIds.length} 个元素，可点「收藏」存为一组。</p>:null}
       </aside>
       <aside className="sketch-inspector" hidden={canvasFocus || !shape || playingPreview} aria-label="元素与标注">
         {adjusting?<MotionControls intervals={intervals} active={interval} fps={doc.fps} motion={previewMotion}
@@ -720,11 +795,20 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
       <div className="sketch-keyframe-content">
       <div className="sketch-toolbar">
         <div className="sketch-tools">
-          <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={duplicate}>{section&&nextFrame>section.end?"复制并延长片段":"复制为下一帧"}</button>
+          <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={()=>duplicate(nextFrame)}>{section&&nextFrame>section.end?"复制并延长片段":`快速复制到 ${secondsLabel(nextFrame,doc.fps)}`}</button>
           <button type="button" className="app-button is-danger" disabled={!storedFrame||frame.frame===0||!!work}
             onClick={removeFrame}>删除本帧</button>
         </div>
       </div>
+      {!reserve && position<maxNext && doc.keyframes.length<24 ? <div className="sketch-copy-time sketch-tools">
+        <label>目标时间（秒） <input type="number" min={0} step="any" aria-label="复制关键帧的目标时间（秒）"
+          value={copyAt} placeholder={String(Number((nextFrame/doc.fps).toFixed(3)))}
+          onChange={event=>{setCopyAt(event.currentTarget.value);setCopyError("");}}
+          onKeyDown={event=>{if(event.key==="Enter"&&copyAt.trim()){event.preventDefault();duplicate(Math.round(Number(copyAt)*doc.fps));}}}/></label>
+        <button type="button" className="app-button" disabled={!copyAt.trim()||!!work||conflict}
+          onClick={()=>duplicate(Math.round(Number(copyAt)*doc.fps))}>复制到指定时间</button>
+        {copyError ? <span role="alert">{copyError}</span> : <small>只复制构图；不覆盖已有关键帧。</small>}
+      </div> : null}
       <div className="sketch-frame-strip" role="group" aria-label="草图关键帧">
         {doc.keyframes.map(item=><button type="button" key={item.id} aria-pressed={item.id===storedFrame?.id} onClick={()=>chooseFrame(item.frame)}>
           <span className="sketch-thumb"><SketchPicture frame={item} aspect={doc.aspect}/></span>
@@ -763,6 +847,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,live,li
     {stale&&!drawing ? <div className="sketch-tools"><p role="alert">这张草图已有新版本。</p><button className="app-button" type="button" onClick={reset}>载入已保存的版本</button></div> : null}
     <footer className="sketch-footer">
       <span role="status">{work ? "正在保存草图…" : message}</span>
+      <button type="button" className="app-button sketch-paper-export" disabled={!!work} onClick={downloadPaper}>存为设计数据</button>
       <button type="button" className="app-button is-primary" disabled={(!dirty && !!saved)||!!work||conflict}
         onClick={()=>void persist(false)}>保存草图</button>
     </footer>
