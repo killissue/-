@@ -120,7 +120,7 @@
 .sketch-quick { flex:none; }
 .sketch-quick > button.app-button { display:inline-flex; align-items:center; gap:5px; padding:6px 9px; font-size:.83rem; }
 .sketch-quick > button svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round; }
-.sketch-quick > button[aria-expanded=true] { background:var(--button-selected-fill); border-color:var(--button-selected-edge); }
+.sketch-quick > button:not(.motion-entry)[aria-expanded=true] { background:var(--button-selected-fill); border-color:var(--button-selected-edge); }
 .sketch-flyout { position:absolute; inset:calc(100% + 6px) auto auto 0; z-index:8; box-sizing:border-box;
   padding:8px; border:1px solid var(--button-selected-edge); border-radius:12px; background:var(--surface);
   box-shadow:0 8px 24px #15292326; overflow:auto; overscroll-behavior:contain; max-block-size:min(27rem,58dvh); }
@@ -202,17 +202,38 @@
 
 .sketch-action-editor {
   min-inline-size:0; padding:12px; border:1px solid var(--border); border-radius:10px;
-  background:#24201e; color:#f6eadd; outline-offset:3px;
+  outline-offset:3px;
 }
 .sketch-action-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; }
-.sketch-action-editor small { color:#cbbbac; }
-.sketch-action-fields { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-top:10px; }
-.sketch-action-fields label { display:grid; gap:3px; font-size:.79rem; }
-.sketch-action-fields input { width:74px; }
-.sketch-action-fields :is(input,select) {
-  min-height:34px; padding-inline:7px; border:1px solid #67574b; border-radius:6px;
-  background:#191716; color:#f6eadd;
+
+.sketch-quick > button[hidden] { display:none; }
+.sketch-quick > .motion-entry { white-space:nowrap; }
+.sketch-action-editor { color:var(--text); background:var(--surface); }
+.sketch-action-heading { justify-content:space-between; align-items:center; }
+.sketch-action-fields,.feel-controls { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; min-width:0; }
+.sketch-action-editor small,.feel-caption small { color:var(--dim); font-size:12px; }
+.sketch-action-editor [role=alert] { color:var(--danger); }
+.sketch .feel-controls .action-path,.sketch .action-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.sketch .action-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sketch .feel-controls .app-button,.sketch .action-options .app-button {
+  min-width:0; min-height:32px; padding:5px 3px; font-size:12px; white-space:normal;
 }
-.sketch-action-editor [role="alert"] { margin:8px 0 0; color:#ffc2a9; }
+.sketch .feel-controls button[aria-pressed=true] { background:var(--button-selected-fill,var(--accent-soft)); border-color:var(--accent); color:var(--text); }
+.feel-dials { display:flex; justify-content:space-evenly; gap:4px; }
+.feel-dials:empty { display:none; }
+.feel-dial { width:84px; min-width:0; display:grid; grid-template-columns:1fr 1fr; font-size:11px; color:var(--dim); }
+.feel-dial svg { grid-column:1/-1; width:100%; color:var(--text); touch-action:none; cursor:grab; user-select:none; border-radius:50%; }
+.feel-dial svg:active { cursor:grabbing; }
+.feel-dial svg:focus-visible { outline:2px solid var(--accent); }
+.feel-dial svg text { font-size:15px; font-weight:600; }
+.feel-dial span { margin-top:-4px; text-align:center; }
+.feel-caption { display:flex; justify-content:space-between; align-items:center; font-size:13px; }
+.feel-controls .motion-graph { display:block; max-height:154px; }
+.feel-controls .motion-presets { margin:0; gap:4px; }
+.action-pick-tip { font-size:13px; margin:0; }
+@media (max-width:719px) {
+  .sketch .feel-controls .motion-graph { max-height:130px; }
+  .sketch .feel-dial { max-width:74px; }
+}
 .sketch-stage[data-action-picking] .sketch-picture,
 .sketch-stage[data-action-picking] .sketch-picture * { cursor:crosshair !important; }

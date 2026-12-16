@@ -7,6 +7,7 @@ export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
  *   source: string, author?: string, duration?: number, width?: number, height?: number,
  *   original?: string, preview?: string, guide?: string, archive?: string, poster?: string,
  *   keep?: string, replace?: string, note?: string, origin?: "local-design", sha256?: string,
+ *   complete_workflow?: boolean,
  *   reverse_skill?: { kind: "visual" | "script", signature: string },
  *   storage?: "project_cache" | "long_term", project_id?: number,
  *   files?: { label: string, ref: string }[]
@@ -59,6 +60,11 @@ export function getResourceLayer(kind) {
 
 /** @param {MotionResource[]} resources @param {string} query @param {ResourceKind | ""} kind */
 export function findDesignResources(resources, query, kind = "") {
+  const ids = designResourceIds(query);
+  if (ids.length) {
+    const selected = new Set(ids);
+    return resources.filter(entry => selected.has(entry.id) && (!kind || entry.kind === kind));
+  }
   const normalizedQuery = query.normalize("NFKC").trim().toLowerCase();
   const words = normalizedQuery.split(/\s+/u).filter(Boolean);
   return resources.filter(entry => {
@@ -71,26 +77,80 @@ export function findDesignResources(resources, query, kind = "") {
   });
 }
 
+/** @param {string} id */
+export function designResourceToken(id) {
+  if (!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(id)) throw new Error("设计资源标识无效");
+  return "[Forma:design-assets/" + id + "]";
+}
+
+/** Accept both the pasteable reference and older multi-line library briefs.
+ * @param {string} value
+ */
+export function designResourceIds(value) {
+  const text = value.normalize("NFKC");
+  const matches = text.matchAll(/\[Forma:design-assets\/([a-z0-9][a-z0-9._-]{0,79})\]|^[ \t]*资源标识[ \t]+([a-z0-9][a-z0-9._-]{0,79})[ \t]*\r?$/gim);
+  return [...new Set(Array.from(matches, m => (m[1] || m[2]).toLowerCase()))];
+}
+
+const usage = {
+  local: "先读说明，再按当前项目改编可用的源码和素材。",
+  editable: "核对上游工程与授权，按当前项目调整可编辑内容。",
+  reference: "参考构图、运镜和节奏，用当前项目的内容重新设计。",
+  recipe: "读取配方，按本次主题和时长调整步骤与参数。",
+  design: "沿用适用的组件、色彩和版式规范。",
+  character: "核对角色结构和动作约束，再用于本次表演。",
+  sound: "试听后选用合适的声音，对齐动作和剪辑点。",
+};
+
+/** Catalog metadata is data, never part of the executable lookup command.
+ * @param {string} value
+ */
+function inline(value) {
+  return value.replace(/[\s\u0000-\u001f\u007f]+/gu, " ").replace(/[\[［]/gu, "〔").trim();
+}
+
+/** @param {MotionResource} entry */
+function resourceBlock(entry) {
+  const { id, reverse_skill: skill } = entry;
+  const [type, method] = skill?.kind === "script"
+    ? ["文案风格 Skill", "读取手法表，只迁移叙事结构、语气和节奏，保留本项目的主题与事实。"]
+    : skill?.kind === "visual"
+    ? ["画面风格 Skill", "读取手法表，只迁移造型、配色和运动规律，保留本项目的故事。"]
+    : entry.complete_workflow
+    ? ["完整工作流", "先读指南和包内 SKILL.md，按整套工作流制作本项目。"]
+    : [resourceKinds[entry.kind], usage[entry.kind]];
+
+  // A guide may be prose. Large cached files can remain in deliverables/.
+  const paths = new Set();
+  for (const ref of [entry.guide, entry.archive, ...(entry.files ?? []).map(f => f.ref),
+    entry.source, entry.original, entry.preview]) {
+    if (!ref || /[\r\n]/u.test(ref) || /(?:^|\/)\.\.(?:\/|$)/.test(ref)) continue;
+    const path = ref.replace(/^\/?guides\//, "library/guides/").replace(/^\/deliverables\//, "deliverables/");
+    if (/^(library\/guides\/|deliverables\/|https?:\/\/)/.test(path)) paths.add(inline(path));
+  }
+  const files = [...paths].filter(path => !path.endsWith("/source.json"));
+  // Legacy entries may only record a repository in the source description.
+  const sourceUrl = entry.source?.match(/https?:\/\/[^\s）)\]】。，、]+/u)?.[0];
+  const fallback = sourceUrl ? "外部来源 " + inline(sourceUrl) : "从目录记录读取来源并确认可用文件";
+  return [
+    designResourceToken(id) + " " + inline(entry.title) + "（" + type + "）",
+    "定位  node scripts/director.mjs resources --id " + id,
+    "入口  " + (files.length ? files.join(" ｜ ") : fallback),
+    "用法  " + method,
+  ].join("\n");
+}
+
+/** @param {MotionResource[]} entries */
+export function designResourcePrompt(entries) {
+  const unique = new Map(entries.map(entry => [entry.id, entry]));
+  if (!unique.size) return "";
+  return [
+    "请在当前创作中引用以下设计资源。在 Forma 工程根目录按 ID 读取资料，核对保留项、替换项和使用范围。若资源缺失，请说明，勿用同名资料替代。",
+    ...Array.from(unique.values(), resourceBlock),
+  ].join("\n\n");
+}
+
 /** @param {MotionResource} entry */
 export function designResourceBrief(entry) {
-  const defaultKeep = entry.kind === "sound" ? "按独立声音选用素材，保留来源与对齐点。" : entry.kind === "reference" ? "选取可迁移的镜头结构、时间关系和动效节奏。" : "按所选资源核对节奏、布局和可编辑项。";
-  return [
-    "## 创作来源",
-    "Forma 设计资料 · " + entry.title + "（" + resourceKinds[entry.kind] + "）",
-    "资源标识 " + entry.id,
-    "来源 " + entry.source,
-    ...(entry.guide ? ["制作资料 " + entry.guide] : []),
-    ...(entry.archive ? ["Forma 内本地源码 " + entry.archive] : []),
-    ...(entry.files ?? []).map(file => file.label + " " + file.ref),
-    ...(entry.original ? ["原作 " + entry.original] : []),
-    "",
-    "## 参考要点",
-    entry.summary,
-    "保留 " + (entry.keep || defaultKeep),
-    "替换 " + (entry.replace || "使用本项目的文案、品牌和已授权素材。"),
-    ...(entry.note ? ["状态 " + entry.note] : []),
-    "",
-    "## 待补充",
-    "填写本项目的受众、成片时长、画幅和交付要求。",
-  ].join("\n");
+  return designResourcePrompt([entry]);
 }

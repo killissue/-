@@ -1,4 +1,5 @@
 import { styleStages } from "../shared/stage-summary.mjs";
+import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
 const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -36,6 +37,11 @@ export function parseDirectorArgs(argv) {
     if (!args.length) return { command, query: "" };
     if(args.length===1 && args[0]==="--audit") return {command,audit:true};
     const [option, value, ...extra] = args;
+    const refs = designResourceIds(value ?? "");
+    if (!extra.length && refs.length && refs.length <= 100) {
+      if (option === "--id" && refs.length === 1) return { command, id: refs[0] };
+      if (option === "--query") return { command, query: refs.map(designResourceToken).join(" ") };
+    }
     if (extra.length || !value?.trim() || value.startsWith("--") || value.length > 150) fail("resources 需要一个资源 ID 或搜索词");
     if (option === "--id" && /^[a-z0-9][a-z0-9_.-]*$/.test(value)) return { command, id: value };
     if (option === "--query") return { command, query: value.trim() };
@@ -55,8 +61,10 @@ export function parseDirectorArgs(argv) {
       if (scope !== "capabilities" || values.size !== 2) fail("search --id 只用于按能力编号读详情");
       return { command, scope, id: integerOption(values.get("--id"), "--id", 1) };
     }
-    const query = values.get("--query")?.trim();
-    if (!query || query.length > 500) fail("search 需要 1..500 字符的 --query 查询");
+    let query = values.get("--query")?.trim();
+    const refs = designResourceIds(query ?? "");
+    if (refs.length && refs.length <= 100 && ["all","resources"].includes(scope)) query = refs.map(designResourceToken).join(" ");
+    else if (!query || query.length > 500) fail("search 需要 1..500 字符的 --query 查询");
     const limit = values.has("--limit") ? integerOption(values.get("--limit"), "--limit", 1, 8) : 4;
     return { command, query, scope, limit };
   }

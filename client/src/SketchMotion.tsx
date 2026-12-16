@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState,type PointerEvent} from "react";
 import type {MotionReference,SketchDocument,SketchMotion} from "../../shared/design-sketch";
-import {fallTiming,progressAt,verticalPosition,motionNames,type motionIntervals} from "../../shared/sketch-motion";
+import {progressAt,verticalPosition,type motionIntervals} from "../../shared/sketch-motion";
 import {blendShape,sketchFrameAt} from "../../shared/sketch-playback";
 import {SketchPicture} from "./SketchPicture";
 
 type Interval=ReturnType<typeof motionIntervals>[number];
 type Curve=SketchMotion["curve"];
-const presets:Record<string,Curve>={"匀速":[0,0,1,1],"渐快":[.55,.05,.8,.55],"渐慢":[.2,.7,.4,1],"先慢后快再慢":[.65,0,.35,1]};
+const presets:Record<string,Curve>={"匀速":[0,0,1,1],"渐快":[.55,.05,.8,.55],"渐慢":[.2,.7,.4,1],"慢起慢停":[.65,0,.35,1]};
 const bounded=(n:number)=>Math.min(1,Math.max(0,Math.round(n*100)/100));
 
 function CurveGraph({curve,set}:{curve:Curve;set:(curve:Curve,final:boolean)=>void}){
@@ -57,63 +57,104 @@ function HeightGraph({interval,motion,duration}:{interval:Interval;motion:Sketch
   </figure>;
 }
 
+type Feel = {motion:SketchMotion;seconds:number};
+type ChangeFeel = (next:Feel,final:boolean)=>void;
+
+// The arc covers three quarters of a turn. Dragging from the center also works vertically.
+function Dial({name,low,high,value,change}:{
+  name:string;low:string;high:string;value:number;change:(value:number,final:boolean)=>void;
+}){
+  const drag=useRef<{id:number;start:number;x:number;y:number;vertical:boolean;last:number}|null>(null);
+  const level=Math.max(0,Math.min(1,value));
+  function move(e:PointerEvent<SVGSVGElement>,final:boolean){
+    const d=drag.current;
+    if(!d||d.id!==e.pointerId)return;
+    const box=e.currentTarget.getBoundingClientRect();
+    const x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
+    let next=d.start+(d.y-e.clientY+e.clientX-d.x)/140;
+    if(!d.vertical){
+      const angle=Math.atan2(x,-y)*180/Math.PI;
+      next=Math.abs(angle)>135?(d.last>.5?1:0):.5+angle/270;
+    }
+    d.last=bounded(next);
+    if(final)drag.current=null;
+    change(d.last,final);
+  }
+  const angle=-135+270*level;
+  return <div className="feel-dial">
+    <svg viewBox="0 0 80 80" tabIndex={0} role="slider" aria-label={name}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level*100)}
+      aria-valuetext={level<.34?low:level>.66?high:"适中"}
+      onKeyDown={e=>{
+        const next=({ArrowLeft:level-.05,ArrowDown:level-.05,ArrowUp:level+.05,ArrowRight:level+.05,Home:0,End:1} as Record<string,number>)[e.key];
+        if(next===undefined)return;
+        e.preventDefault();e.stopPropagation();change(bounded(next),true);
+      }}
+      onPointerDown={e=>{
+        if(!e.isPrimary||e.button!==0||drag.current)return;
+        const box=e.currentTarget.getBoundingClientRect();
+        const r=Math.hypot(e.clientX-box.x-box.width/2,e.clientY-box.y-box.height/2);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current={id:e.pointerId,start:level,x:e.clientX,y:e.clientY,vertical:r<box.width*.31,last:level};
+        if(!drag.current.vertical)move(e,false);
+      }}
+      onPointerMove={e=>move(e,false)} onPointerUp={e=>move(e,true)}
+      onLostPointerCapture={()=>{if(drag.current){const {start}=drag.current;drag.current=null;change(start,false)}}}>
+      <title>转动外圈或上下拖动，方向键微调</title>
+      <g fill="none" strokeWidth="5" strokeLinecap="round" transform="rotate(135 40 40)">
+        <circle cx="40" cy="40" r="32" stroke="currentColor" opacity=".18" pathLength="100" strokeDasharray="75 100"/>
+        <circle cx="40" cy="40" r="32" stroke="var(--accent)" pathLength="100" strokeDasharray={75*level+" 100"}/>
+      </g>
+      <circle cx="40" cy="40" r="24" fill="var(--surface2)" stroke="var(--border)"/>
+      <circle cx="40" cy="8" r="5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="3" transform={"rotate("+angle+" 40 40)"}/>
+      <text x="40" y="45" textAnchor="middle" fill="currentColor">{name}</text>
+    </svg>
+    <span>{low}</span><span>{high}</span>
+  </div>;
+}
+
+export function FeelControls({motion,seconds,change,speed=true}:{motion:SketchMotion;seconds:number;change:ChangeFeel;speed?:boolean}){
+  const patch=(edit:Partial<SketchMotion>,final=true)=>change({motion:{...motion,...edit},seconds},final);
+  const arc=motion.kind==="arc",fall=motion.kind==="fall";
+  return <div className="feel-controls">
+    <div className="action-path" role="group" aria-label="动作路线">
+      {(["tween","arc","fall"] as const).map((kind,i)=><button key={kind} type="button" className="app-button"
+        aria-pressed={kind===motion.kind} onClick={()=>{if(kind!==motion.kind)patch({kind,path_lift:kind==="arc"?12:undefined})}}>
+        {["直线","弧线","下落"][i]}</button>)}
+    </div>
+    <div className="feel-dials">
+      {speed&&<Dial name="速度" low="慢" high="快" value={Math.log2(8/seconds)/5}
+        change={(v,final)=>change({motion,seconds:8/2**(v*5)},final)}/>}
+      {arc&&motion.path_lift!==undefined&&<Dial name="弧度" low="平" high="高" value={(motion.path_lift-1)/59}
+        change={(v,final)=>patch({path_lift:Math.round(1+v*59)},final)}/>}
+      {(fall||(arc&&motion.path_lift===undefined))&&<Dial name="重量" low="轻" high="重" value={Math.sqrt((motion.gravity-.1)/39.9)}
+        change={(v,final)=>patch({gravity:Math.round((.1+39.9*v*v)*10)/10},final)}/>}
+      {fall&&<Dial name="弹性" low="稳" high="弹" value={motion.bounce/.85}
+        change={(v,final)=>patch({bounce:bounded(v*.85)},final)}/>}
+    </div>
+    <div className="feel-caption">{fall?"水平节奏":"变速曲线"}<small>拖动圆点</small></div>
+    <CurveGraph curve={motion.curve} set={(curve,final)=>patch({curve},final)}/>
+    <div className="motion-presets">{Object.entries(presets).map(([name,curve])=><button key={name} type="button"
+      className="app-button" aria-pressed={curve.every((v,k)=>motion.curve[k]===v)}
+      onClick={()=>patch({curve})}>{name}</button>)}</div>
+  </div>;
+}
+
 export function MotionControls({intervals,active,fps,motion,select,update,create,canCreate}:{
   intervals:Interval[];active?:Interval;fps:number;motion:SketchMotion;select:(id:string)=>void;
   update:(m:SketchMotion|undefined,final:boolean)=>void;create:(fall:boolean)=>void;canCreate:boolean;
 }){
   const distance=active?active.to.y+active.to.h-active.from.y-active.from.h:0;
   const duration=active?(active.end.frame-active.start.frame)/fps:1;
-  const fall=fallTiming(distance,duration,motion);
-  const sliderDrag=useRef<{key:"gravity"|"bounce";initial:SketchMotion}|null>(null);
-  const field=(name:string,key:"gravity"|"bounce",min:number,max:number,step:number)=>
-    <label><span className="motion-reading">{name} <output>{key==="gravity"?motion[key]+" 画高/秒²":Math.round(motion[key]*100)+"%"}</output></span>
-      <input type="range" aria-label={name} min={min} max={max} step={step} value={motion[key]}
-        onPointerDown={e=>{
-          if(!e.isPrimary||e.button!==0)return;
-          sliderDrag.current={key,initial:motion};e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onChange={e=>update({...motion,[key]:e.currentTarget.valueAsNumber},sliderDrag.current?.key!==key)}
-        onPointerCancel={()=>{sliderDrag.current=null;update(undefined,false)}}
-        onLostPointerCapture={e=>{
-          const drag=sliderDrag.current;
-          if(!drag||drag.key!==key)return;
-          sliderDrag.current=null;
-          const value=e.currentTarget.valueAsNumber;
-          if(value===drag.initial[key])update(undefined,false);
-          else update({...drag.initial,[key]:value},true);
-        }}/></label>;
   return <div className="motion-controls">
     <strong>运动调节{active?" · "+active.to.name:""}</strong>
     {!active?<p>在相邻关键帧间移动同一元素。{canCreate?"先添加动作，再点「调整终点」拖动元素。":"请在有空余时间的关键帧上添加终点，或复制到下一帧。"}</p>:<>
       {intervals.length===1?<p>{active.start.frame} → {active.end.frame} 帧 · {duration.toFixed(2)} 秒</p>:<label>运动区间<select value={active.end.id} onChange={e=>select(e.target.value)}>
         {intervals.map(i=><option key={i.end.id} value={i.end.id}>{i.start.frame} → {i.end.frame} 帧 · {((i.end.frame-i.start.frame)/fps).toFixed(2)} 秒</option>)}
       </select></label>}
-      <label>运动方式<select value={motion.kind} onChange={e=>update({...motion,path_lift:undefined,kind:e.target.value as SketchMotion["kind"]},true)}>
-        {Object.entries(motionNames).map(([k,v])=><option value={k} key={k}>{v}</option>)}
-      </select></label>
-      {motion.kind!=="tween"&&<>
-        {motion.path_lift===undefined?field("重力加速度","gravity",.1,40,.1):<p>弧高 {motion.path_lift}% · 由动作面板控制</p>}
-        {motion.kind==="fall"&&field("回弹系数","bounce",0,.85,.01)}
-        {(motion.kind==="arc"||distance>0)&&<HeightGraph interval={active} motion={motion} duration={duration}/>}
-        {motion.kind==="fall"?(distance>0?<p>首次触地 {(fall.impact*1000).toFixed(0)} 毫秒
-          {fall.gravity>motion.gravity+.001?"。为在终点停稳，实际重力为 "+fall.gravity.toFixed(2)+" 画高/秒²。":""}</p>:
-          <p role="status">终点没有落差，暂按曲线移动。把终点移到更低处即可下落。</p>):motion.path_lift===undefined?<p>根据起点、终点和时长反算初速度，重力越大，弧顶越高。</p>:null}
-      </>}
-      <strong>{motion.kind==="tween"?"变速曲线":"水平与外观变速曲线"}</strong>
-      <p>{motion.path_lift===undefined&&(motion.kind==="arc"||(motion.kind==="fall"&&distance>0))?"竖直运动由重力控制。":""}拖动圆点调节进度，越陡越快。</p>
-      <CurveGraph curve={motion.curve} set={(curve,final)=>update({...motion,curve},final)}/>
-      <div className="motion-presets">{Object.entries(presets).map(([name,curve])=><button key={name} type="button"
-        className="app-button" aria-pressed={curve.every((v,k)=>motion.curve[k]===v)}
-        onClick={()=>update({...motion,curve},true)}>{name}</button>)}</div>
-      <details><summary>精确参数</summary><div className="motion-presets">
-        {["时间 1","进度 1","时间 2","进度 2"].map((label,k)=><label key={label}>{label}
-          <input type="number" min="0" max="1" step=".01" key={motion.curve[k]} defaultValue={motion.curve[k]}
-            onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}
-            onBlur={e=>{const v=e.target.valueAsNumber,curve:Curve=[...motion.curve];
-              if(!Number.isFinite(v)){e.target.value=String(curve[k]);return}
-              curve[k]=bounded(v);e.target.value=String(curve[k]);if(curve[k]!==motion.curve[k])update({...motion,curve},true)}}/>
-        </label>)}
-      </div></details>
+      <FeelControls motion={motion} seconds={duration} speed={false} change={(next,final)=>update(next.motion,final)}/>
+      {motion.kind==="fall"&&distance<=0?<p role="status">把终点移低，就能看到下落。</p>:
+        motion.kind!=="tween"&&<HeightGraph interval={active} motion={motion} duration={duration}/>}
       <button type="button" className="app-button" onClick={()=>update(undefined,true)}>恢复线性运动</button>
     </>}
     {canCreate&&<div className="motion-presets"><button type="button" className="app-button" onClick={()=>create(false)}>添加移动终点</button>
@@ -124,7 +165,8 @@ export function MotionControls({intervals,active,fps,motion,select,update,create
 export function MotionReplay({doc,interval,reference,timeOnly}:{doc?:SketchDocument;interval?:Interval;reference?:MotionReference;timeOnly?:boolean}){
   const fps=reference?.fps??doc!.fps;
   const start=reference?.start??interval!.start.frame,end=reference?.end??interval!.end.frame;
-  const [frame,setFrame]=useState(start);
+  const [cursorFrame,setFrame]=useState(start);
+  const frame=Math.max(start,Math.min(cursorFrame,end));
   const [playing,play]=useState(()=>!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const cursor=useRef(frame);
   cursor.current=frame;

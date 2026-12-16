@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput } from "./director-args.mjs";
-import { localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
+import { designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
 
@@ -140,7 +140,7 @@ async function main(){
     else if (options.id) {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
-      result = { catalog: localDesignCatalogPath, resource };
+      result = { catalog: localDesignCatalogPath, resource, prompt: designResourceBrief(resource) };
       const localGuide = resource.reverse_skill && /^[a-z0-9][a-z0-9-]*$/.test(resource.id) ? "methods.md"
         : /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
         : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
@@ -154,7 +154,7 @@ async function main(){
         import("./ai-search.mjs"), post("/actions", { action: "getLibraryFavorites", args: {} }),
       ]);
       const saved = new Set(favorites.resource_ids);
-      const matches = searchResources(resources, options.query, 12);
+      const matches = searchResources(resources, options.query, designResourceIds(options.query).length || 12);
       result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(saved.has(item.id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
     } else {

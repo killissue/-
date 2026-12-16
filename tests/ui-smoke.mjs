@@ -3,6 +3,7 @@
 // 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { chromium } from "playwright";
+import { designResourceBrief, designResourcePrompt } from "../shared/design-resources.mjs";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { checkInteractionMotion } from "./ui-interaction-motion.mjs";
 import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
@@ -845,7 +846,18 @@ try {
       const press = name => library.getByRole("button", { name, exact: true }).click();
       const first = library.locator(".motion-resource-card").first();
       await first.locator("summary").click();
-      await first.getByRole("button", { name: "复制创作引用" }).waitFor();
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
+        value: { writeText: async () => { throw new Error("denied"); } } }));
+      await first.getByRole("button", { name: "复制 AI 提示词" }).click();
+      const prompt = designResourceBrief(resources[0]);
+      assert.equal(await first.getByLabel("设计资源 AI 提示词").inputValue(), prompt);
+      await library.locator('input[type="search"]').evaluate((el, value) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", value);
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      }, prompt);
+      await library.getByText("按引用跨分类查找，找到 1 / 1 条。").waitFor();
+      assert.equal(await library.locator(".motion-resource-card").count(), 1);
       await press("转为长期资料");
       await library.getByText("已将 1 条工程缓存转为长期资料。").waitFor();
       await press("长期资料（1）");
@@ -877,6 +889,11 @@ try {
       await press("全选本页");
       await press("下一页");
       await library.getByRole("checkbox", { name: "选择 缓存样例13" }).check();
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
+        value: { writeText: async text => { window.copiedResources = text; } } }));
+      await press("复制所选提示词");
+      assert.equal(await page.evaluate(() => window.copiedResources), designResourcePrompt(resources.slice(1)));
+      await page.evaluate(() => { delete navigator.clipboard; delete window.copiedResources; });
       await press("批量删除");
       assert.equal(await library.getByRole("group", { name: "确认批量删除" }).getByRole("listitem").count(), 13);
       await press("取消");
@@ -923,7 +940,7 @@ try {
       await card.locator("summary").click();
       const actions = card.getByRole("group", { name: "资料操作" });
       await actions.getByRole("link", { name: "阅读制作资料" }).waitFor();
-      await actions.getByRole("button", { name: "复制创作引用" }).waitFor();
+      await actions.getByRole("button", { name: "复制 AI 提示词" }).waitFor();
       await actions.getByRole("button", { name: "编辑", exact: true }).waitFor();
       if (await library.evaluate(element => element.scrollWidth > element.clientWidth + 1)) throw new Error("资源目录横向溢出");
     }
@@ -1277,9 +1294,12 @@ try {
     await page.goto(`${base}/?module=runs&run=${runId}`, { waitUntil: "domcontentloaded" });
     const asset = page.getByLabel(`执行单${runId}预览产物`);
     await asset.locator("option:checked").filter({ hasText: "演示成片" }).waitFor({ state: "attached" });
-    const download = page.locator(".workbench-topbar").getByRole("link", { name: "下载当前批次视频", exact: true });
+    await page.locator(".workbench-topbar").getByRole("button", { name: "导出视频", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "导出视频" });
+    const download = dialog.getByRole("link", { name: "下载原片", exact: true });
     await download.waitFor();
     if (!(await download.getAttribute("href")).endsWith("/preview.mp4") || await download.getAttribute("download") === null) throw new Error("右上角导出应下载当前成片");
+    await dialog.getByRole("button", { name: "关闭" }).click();
     const panel = page.getByRole("region", { name: "参考对照" });
     if (await panel.count()) throw new Error("参考对照在审片打开时应默认收起");
     await page.getByText("更多工具", { exact: false }).first().click();
@@ -1309,13 +1329,15 @@ try {
     await profile.getByRole("combobox", { name: "成片输出帧率", exact: true }).selectOption("60");
     await profile.getByRole("combobox", { name: "重渲染画幅", exact: true }).selectOption("vertical");
     await profile.getByText(/1080 × 1920 · 60 fps · 180 帧 · 3 秒/).waitFor();
+    await profile.getByRole("combobox", { name: "重渲染品质" }).selectOption("2160p");
+    await profile.getByText(/2160 × 3840 · 60 fps · 180 帧 · 3 秒/).waitFor();
     const scene = (await call("getRunBrief", { run_id: runId, scene_id: "image" })).scene;
     assert.equal(scene.fps, 30);
     assert.equal(scene.plan.dur, 60);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
     await profile.getByRole("button", { name: "复制重渲染参数" }).click();
     await profile.getByText("已复制重渲染参数", { exact: true }).waitFor();
-    assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { run_id: runId, fps: 60, orientation: "vertical" });
+    assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), { run_id: runId, fps: 60, orientation: "vertical", quality: "2160p" });
     await page.setViewportSize({ width: 1560, height: 1100 });
   });
 

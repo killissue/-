@@ -34,6 +34,7 @@ import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run"
 import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
 import { readReviewMailbox } from "../server/src/review-mailbox";
 import { readRevisionOrigin } from "../server/src/revision-origin";
+import { VideoExports } from "../server/src/video-export";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEntry } from "./text-assist-skills";
@@ -59,6 +60,7 @@ const editContext = {
   viz3d: resolve(root, "library/试跑证据"),
   call: async (name: string, args: unknown) => (await managedAction(name, args)).data,
 };
+const videoExports = new VideoExports(editContext);
 const jointLoop = new JointDebugLoop({
   root, data:editContext.data,
   async state(id) {
@@ -169,6 +171,14 @@ const server = Bun.serve({
     const url = new URL(request.url);
     try {
       if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
+      const exported = /^\/api\/video-export\/([a-f0-9-]{36})\.mp4$/.exec(url.pathname);
+      if (exported?.[1] && (request.method === "GET" || request.method === "HEAD")) {
+        const file = videoExports.file(exported[1]);
+        if (!file) return json({ok:false,error:"导出未完成或已过期"},404);
+        const response = await serveFile(dirname(file), exported[1]+".mp4", request);
+        if (response.ok) response.headers.set("Content-Disposition", "attachment");
+        return response;
+      }
       if(request.method==="GET" && url.pathname==="/api/resource-maintenance")return json({ok:true,data:maintenance.status()});
       const reversePath = url.pathname === "/api/reverse-video" || url.pathname === "/api/reverse-video/file" || url.pathname === "/api/reverse-video/export";
       const reverseFolder = () => {
@@ -305,6 +315,9 @@ const server = Bun.serve({
             },
           });
           return json({ok:true,data});
+        }
+        if (url.pathname === "/api/video-export") {
+          return json({ok:true,data:await videoExports.handle(await request.json())});
         }
         if (url.pathname === "/api/review-video-edit") {
           server.timeout(request, 0);

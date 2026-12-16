@@ -37,6 +37,7 @@ import { TimelineStrip, type RulerEdit } from "./TimelineStrip";
 import { ReviewVideoEditor, type EditorAsset } from "./ReviewVideoEditor";
 import { ReviewLibrary } from "./ReviewLibrary";
 import { MediaFilmstrip } from "./MediaFilmstrip";
+import { VideoExport } from "./VideoExport";
 import { ExportSettings } from "./ExportSettings";
 import { beatsForVideo } from "../../../shared/review-beats";
 import { DeliveryChecks } from "./DeliveryChecks";
@@ -405,8 +406,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     </select>}
     {onExecutionControls ? <button className="app-button" type="button" aria-haspopup="dialog"
       onClick={() => { setPlaying(false); onExecutionControls(); }}>执行控制</button> : null}
-    {canExport ? <a className="app-button workbench-export" href={exportHref} download title={exportVideo?.label}>下载当前批次视频</a>
-      : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可下载的视频">下载当前批次视频</button>}
+    {canExport && exportVideo && exportHref ? <VideoExport key={JSON.stringify([run.id,exportVideo.batchId,exportVideo.ref])}
+      runId={run.id} batchId={exportVideo.batchId} videoRef={exportVideo.ref} label={exportVideo.label}
+      href={exportHref} onOpen={()=>setPlaying(false)} />
+      : <button type="button" className="app-button workbench-export" disabled title="这个批次暂无可下载的视频">导出视频</button>}
   </>;
   const hasFrame =
     !!asset && !inReserve &&

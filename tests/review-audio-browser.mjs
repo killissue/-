@@ -91,7 +91,7 @@ try {
   await favorite.waitFor();
   assert.equal(await favorite.getAttribute("aria-pressed"),"true");
   assert((await call("getLibraryFavorites",{})).resource_ids.includes("sfx-cue-starter"));
-  await card.getByRole("button",{name:"复制创作引用",exact:true}).click();
+  await card.getByRole("button",{name:"复制 AI 提示词",exact:true}).click();
   assert((await page.evaluate(()=>navigator.clipboard.readText())).includes("/guides/design-assets/sfx-cue-starter/dry-settle.wav"));
   const res=await fetch(endpoint+"/guides/design-assets/sfx-cue-starter/dry-settle.wav",{headers:{Range:"bytes=0-11"}});
   assert.equal(res.status,206);assert.match(res.headers.get("content-type")??"",/^audio\//);

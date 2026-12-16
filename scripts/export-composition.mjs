@@ -8,13 +8,14 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { directorCall } from "./67js.mjs";
 import { artifactStat, verifyVideoOutput } from "./lib/video-output.mjs";
-import { planVideoExport } from "../shared/export-timing.mjs";
+import { planVideoExport, videoQualities } from "../shared/export-timing.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../shared/scene-export.mjs";
 import { deliverVideo } from "./deliver-video.mjs";
 import { sha256 } from "./review-revision.mjs";
 
 const options = z.object({
   run_id: z.number().int().positive(), fps: z.number().int().min(1).max(120).optional(),
+  quality: z.enum(Object.keys(videoQualities)).optional(),
   orientation: z.enum(["wide", "vertical"]).default("wide"),
   entry: z.string().min(1), composition: z.string().min(1), output: z.string().regex(/\.mp4$/i),
   public_dir: z.string().min(1).optional(), input_props: z.record(z.string(), z.unknown()).default({}),
@@ -42,6 +43,7 @@ const total = (pack.scenes ?? []).reduce((sum, scene) => sum + scene.dur, 0);
 const preview=spec.preview_range;
 const clock=pack.fps??30;
 if(preview) {
+  if(spec.quality) throw new Error("局部试演使用原有规格，请在整片导出时指定品质");
   if(spec.publish||spec.scene_id) throw new Error("试演区间不可发布或同时指定单镜导出");
   if(spec.fps!==undefined && spec.fps!==clock) throw new Error("试演须使用原帧率");
   if(!Number.isSafeInteger(clock)||clock<1||clock>120||!Number.isSafeInteger(total)||
@@ -81,7 +83,7 @@ try {
   const clip=preview??(scene?{start:scene.first_frame,end:scene.end_frame}:null);
   await renderMedia({ composition, serveUrl, inputProps, puppeteerInstance: browser,
     ...(clip ? {frameRange:[clip.start,clip.end-1], muted:true} : {}),
-    codec: "h264", crf: 17, imageFormat: "png", concurrency: 2, outputLocation: temporary });
+    codec: "h264", crf: spec.quality ? videoQualities[spec.quality].crf : 17, imageFormat: "png", concurrency: 2, outputLocation: temporary });
   const media = await verifyVideoOutput(temporary, clip ? {...plan,frames:clip.end-clip.start} : plan);
   await copyFile(temporary, output, constants.COPYFILE_EXCL);
   const ref = `deliverables/${relativeOutput.replaceAll(sep, "/")}`;

@@ -82,6 +82,11 @@ function assetFor(run: EditRun, source: ReviewEditAsset) {
   return output;
 }
 
+export async function reviewExportSource(ctx:ReviewVideoContext,runId:number,source:ReviewEditAsset) {
+  const output=assetFor(await runFor(ctx,runId),source);
+  return localReviewMedia(output.ref,ctx);
+}
+
 export async function uploadReviewVideo(request: Request, url: URL, ctx: ReviewVideoContext) {
   const args = uploadQuery.parse(Object.fromEntries(url.searchParams));
   const dir = uploadFolder(ctx.data, args.run_id);

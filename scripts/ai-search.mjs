@@ -1,4 +1,4 @@
-import { isProjectCache, resourceKinds } from "../shared/design-resources.mjs";
+import { designResourceIds, isProjectCache, resourceKinds } from "../shared/design-resources.mjs";
 import { keywordPosition, normalizeKeywordText as normalize, retrievalTerms } from "../shared/retrieval-keywords.mjs";
 
 const compact = (text = "", max = 160) => {
@@ -57,16 +57,26 @@ function rank(records, query, limit, describe) {
   return { total: ranked.length, has_more: ranked.length > limit, results };
 }
 
-export function searchResources(records, query, limit) {
-  return rank(records, query, limit, entry => ({
+function describeResource(entry) {
+  return {
     id: entry.id, label: entry.title, kind: resourceKinds[entry.kind], summary: entry.summary, source: entry.source,
     storage: isProjectCache(entry) ? "project_cache" : "long_term",
     ...(entry.reverse_skill && {reverse_kind:entry.reverse_skill.kind}),
     author: entry.author ? compact(entry.author, 80) : undefined,
     read_more: { argv: ["resources", "--id", entry.id] },
-    fields: [["id", entry.id, 9], ["title", entry.title, 8], ["keywords", entry.keywords.join("、"), 7], ["summary", entry.summary, 4],
+    fields: [["id", entry.id, 9], ["title", entry.title, 8], ["keywords", entry.keywords?.join("、"), 7], ["summary", entry.summary, 4],
       ["keep", entry.keep, 3], ["replace", entry.replace, 3], ["note", entry.note, 2], ["source", entry.source, 1], ["author", entry.author, 1]],
-  }));
+  };
+}
+
+export function searchResources(records, query, limit) {
+  const ids = designResourceIds(query);
+  if (!ids.length) return rank(records, query, limit, describeResource);
+  const byId = new Map(records.map(entry => [entry.id, entry]));
+  const found = ids.filter(id => byId.has(id));
+  const missing = ids.filter(id => !byId.has(id));
+  const results = found.slice(0, limit).flatMap(id => rank([byId.get(id)], id, 1, describeResource).results);
+  return { total: found.length, has_more: found.length > limit, results, missing_ids: missing };
 }
 
 export function searchCapabilities(records, query, limit) {
@@ -102,7 +112,8 @@ export function searchSkills(records, query, limit) {
 }
 
 export async function searchDirector({ query, scope, limit }, load) {
-  const sources = scope === "all" ? ["lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].filter(key=>load[key]) : [scope];
+  const sources = scope === "all" && designResourceIds(query).length ? ["resources"]
+    : scope === "all" ? ["lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].filter(key=>load[key]) : [scope];
   const operations = {
     lessons: async () => {
       const page = await load.lessons(query, limit);

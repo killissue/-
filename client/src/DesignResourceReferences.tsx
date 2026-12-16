@@ -4,7 +4,7 @@ import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api } from "./api";
 import { useLibraryFavorites } from "./library-favorites";
 import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
-import { isProjectCache, findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
+import { designResourceIds, designResourceToken, isProjectCache, findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
 import "./design-resource-references.css";
@@ -63,7 +63,15 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
       <search aria-label="搜索可引用的设计资源">
         <label htmlFor={field}>搜索设计资源</label>
         <input id={field} name="design_resource_query" type="search" value={query} maxLength={150}
-          placeholder="名称、编号或关键词" autoComplete="off" spellCheck={false}
+          placeholder="名称、编号或粘贴提示词" autoComplete="off" spellCheck={false}
+          onPaste={event => {
+            const ids = designResourceIds(event.clipboardData.getData("text/plain"));
+            if (!ids.length) return;
+            event.preventDefault();
+            setKind("");
+            setQuery(ids.map(designResourceToken).join(" "));
+            setLimit(pageSize);
+          }}
           onChange={event => { setQuery(event.target.value); setLimit(pageSize); }}
           onKeyDown={event => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();

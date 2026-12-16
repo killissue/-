@@ -6,14 +6,14 @@ import { sketchFrameAt } from "./gsap-sketch";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
 import {linearMotion,motionIntervals} from "../../shared/sketch-motion";
 import type {SketchMotion} from "../../shared/design-sketch";
-import {MotionControls,MotionReplay} from "./SketchMotion";
+import {FeelControls,MotionControls,MotionReplay} from "./SketchMotion";
 import { SketchPicture } from "./SketchPicture";
 import { CollectionForm } from "./CollectionForm";
 import type { ShapeCollection } from "./CollectionLibrary";
 import { DesignResourcePicker } from "./DesignResourceReferences";
 import { SkillPicker } from "./SkillPicker";
 import { api } from "./api";
-import { actionPaces, applyMoveAction, authoredMove, moveActionTarget, type ActionPace } from "../../shared/sketch-actions";
+import { actionPaces, applyMoveAction, authoredMove } from "../../shared/sketch-actions";
 import { copySketchKeyframe, serializeSketchPaper } from "../../shared/sketch-paper";
 import "./sketch-canvas.css";
 
@@ -57,11 +57,14 @@ function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"undo
       <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>}
   </svg>;
 }
-function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,drag}:{
+type ActionFeel={motion:SketchMotion;seconds:number};
+function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,drag,motion}:{
   frame:SketchKeyframe;selection:string[];projectId:number;sketchId:string;doc:SketchDocument;space:number;
+  motion:{only:boolean;disabled:boolean;choose:(id:string)=>void;create:(kind:SketchShape["kind"])=>void};
   add:(kind:SketchShape["kind"])=>void;insert:(item:ShapeCollection)=>void;drag:(item:ShapeCollection|null)=>void;
 }){
-  const [panel,show]=useState<"insert"|"favorites"|null>(null);
+  const [panel,show]=useState<"insert"|"favorites"|"motion"|null>(null);
+  const targetId=selection.length===1?selection[0]:frame.shapes.length===1?frame.shapes[0]?.id:undefined;
   const [saving,setSaving]=useState(selection.length>0);
   const [dragging,setDragging]=useState(false);
   const tools=useRef<HTMLDivElement>(null);
@@ -86,11 +89,29 @@ function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,dr
   },[panel]);
   return <div className="sketch-tools sketch-quick" ref={tools} data-dragging={dragging||undefined}
     onDragStart={()=>setDragging(true)} onDragEnd={()=>setDragging(false)}>
-    <button type="button" className="app-button" aria-expanded={panel==="insert"} aria-controls={id+"-insert"}
+    <button type="button" hidden={motion.only} className="app-button" aria-expanded={panel==="insert"} aria-controls={id+"-insert"}
       onClick={()=>show(panel==="insert"?null:"insert")}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4"/><path d="M6 10h8m-4-4v8"/></svg>插入元素
     </button>
-    <button type="button" className="app-button" aria-expanded={panel==="favorites"} aria-controls={id+"-favorites"}
+    <button type="button" className="app-button motion-entry" disabled={motion.disabled}
+      aria-expanded={targetId?undefined:panel==="motion"} aria-controls={targetId?undefined:id+"-motion"}
+      onClick={()=>{
+        if(targetId){show(null);motion.choose(targetId)}
+        else show(panel==="motion"?null:"motion");
+      }}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16M10 2v16"/></svg>添加运动
+    </button>
+    {panel==="motion"?<div className="sketch-flyout motion-chooser" role="group" aria-label="选择运动元素" id={id+"-motion"}>
+      <strong>{frame.shapes.length?"选择要运动的元素":"先放入一个元素"}</strong>
+      {frame.shapes.length?<div className="motion-targets">{frame.shapes.map((item,index)=>
+        <button type="button" className="app-button" key={item.id} onClick={()=>{show(null);motion.choose(item.id)}}>
+          <SketchToolIcon kind={item.kind}/><span>{item.name}</span><small>图层 {index+1}</small>
+        </button>)}</div>:<div className="sketch-palette">
+          {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button"
+            disabled={!space} onClick={()=>{show(null);motion.create(kind)}}><SketchToolIcon kind={kind}/>{names[kind]}</button>)}
+      </div>}
+    </div>:null}
+    <button type="button" hidden={motion.only} className="app-button" aria-expanded={panel==="favorites"} aria-controls={id+"-favorites"}
       onClick={()=>show(panel==="favorites"?null:"favorites")}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.5 2.6 5.4 5.9.9-4.2 4.1 1 5.9-5.3-2.8-5.3 2.8 1-5.9-4.2-4.1 5.9-.9Z"/></svg>收藏
     </button>
@@ -204,37 +225,58 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   const [motionDraft,setMotionDraft]=useState<SketchMotion>();
   useEffect(()=>{openMotion(false);setMotionEnd("");setMotionDraft(undefined)},[selection.join(","),cursor]);
   const [actionPicking,setActionPicking]=useState(false);
-  const [actionPoint,setActionPoint]=useState<{x:string;y:string}|null>(null);
-  const [actionSeconds,setActionSeconds]=useState<string>();
-  const [actionPath,setActionPath]=useState<"straight"|"arc">();
-  const [actionLift,setActionLift]=useState<string>();
-  const [actionPace,setActionPace]=useState<ActionPace>();
+  const [actionDraft,setActionDraft]=useState<ActionFeel>();
   const [actionPreview,setActionPreview]=useState(false);
   const [appendAction,setAppendAction]=useState<string>();
   const appliedAt=useRef<number|undefined>(undefined);
   const [actionError,setActionError]=useState("");
   const actionControls=useRef<HTMLDivElement>(null);
-  const xInput=useRef<HTMLInputElement>(null);
+  const [actionMode,setActionMode]=useState(false);
+  function closeAction(){
+    appliedAt.current=undefined;
+    setActionMode(false);setActionPreview(false);setActionPicking(false);setActionError("");setAppendAction(undefined);
+    setActionDraft(undefined);
+  }
+  function startPicking(){
+    setActionPicking(true);setBoxMode(false);setActionError("");setActionPreview(false);
+    if(window.innerWidth<720)requestAnimationFrame(()=>svg.current?.scrollIntoView({block:"center"}));
+  }
+  useEffect(()=>{closeAction()},[selection.join(",")]);
   useEffect(()=>{
-    setActionPicking(false);setActionPoint(null);setActionSeconds(undefined);setActionPath(undefined);
-    setActionLift(undefined);setActionPace(undefined);
+    setActionPicking(!!appendAction&&appendAction===doc.keyframes.find(f=>f.frame===cursor)?.id);setActionDraft(undefined);
     setActionPreview(appliedAt.current===cursor);appliedAt.current=undefined;setActionError("");
   },[selection.join(","),cursor]);
   useEffect(()=>{
-    if(!actionPicking)return;
+    if(!actionMode)return;
     const cancel=(event:globalThis.KeyboardEvent)=>{
       if(event.key!=="Escape")return;
-      event.preventDefault();event.stopPropagation();setActionPicking(false);
+      event.preventDefault();event.stopPropagation();closeAction();
     };
     document.addEventListener("keydown",cancel,true);
     return ()=>document.removeEventListener("keydown",cancel,true);
-  },[actionPicking]);
+  },[actionMode]);
+  useEffect(()=>{
+    if(!actionMode||!actionPreview||!fullscreen||window.innerWidth>=720)return;
+    const stage=actionControls.current?.closest(".sketch-body")?.querySelector(".sketch-stage");
+    stage?.scrollIntoView({block:"start"});
+  },[actionMode,actionPreview,fullscreen]);
   const [playingPreview,setPlayingPreview]=useState(false);
   const [canvasFocus,setCanvasFocus]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [frameSettings,setFrameSettings]=useState(false);
+  const [dragTime,setDragTime]=useState<{id:string;at:number}|null>(null);
+  const markerDrag=useRef<{id:string;pointer:number;x:number;frame:number;min:number;max:number;scale:number}|null>(null);
+  function markerAt(event:PointerEvent<HTMLButtonElement>){
+    const m=markerDrag.current;
+    if(!m||event.pointerId!==m.pointer)return;
+    const dx=event.clientX-m.x;
+    return Math.abs(dx)<3?m.frame:clamp(m.frame+Math.round(dx*m.scale),m.min,m.max);
+  }
   const [copyAt,setCopyAt] = useState("");
   const [copyError,setCopyError] = useState("");
-  const [keyframesOpen,setKeyframesOpen]=useState(!!timelineOpen||initialFrame!==undefined);
+  const [keyframesOpen,setKeyframesOpen]=useState(()=>fullscreen
+    ? !!timelineOpen && cursor>=sketchRenderFrames(initial)
+    : !!timelineOpen||initialFrame!==undefined);
   const settingsId=useId();
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Drag|null>(null);
@@ -255,23 +297,18 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   const selectedIds=frame.shapes.filter(item=>selection.includes(item.id)).map(item=>item.id);
   const shape = selectedIds.length===1 ? frame.shapes.find(item=>item.id===selectedIds[0]) : undefined;
   const selectedShape = shape && preview?.id===shape.id ? preview : shape;
+  useEffect(()=>{if(!shape&&actionMode)closeAction()},[!!shape,actionMode]);
   const activeAction=shape&&(!appendAction||appendAction!==storedFrame?.id)?authoredMove(doc,shape.id,position):undefined;
   const actionStart=activeAction?.start??storedFrame;
   const actionFrom=activeAction?.from??shape;
   const actionTo=activeAction?.to;
-  const currentActionPace=(Object.keys(actionPaces) as ActionPace[]).find(name=>
-    actionPaces[name].curve.every((value,i)=>value===actionTo?.motion?.curve[i]))??"settle";
-  const duration=actionSeconds??(activeAction?String(Number(((activeAction.end.frame-activeAction.start.frame)/doc.fps).toFixed(4))):"2");
-  const defaultPoint=actionTo?{x:String(round(actionTo.x+actionTo.w/2)),y:String(round(actionTo.y+actionTo.h/2))}:null;
-  const destination=actionPoint??defaultPoint??{x:"",y:""};
-  const path=actionPath??(actionTo?.motion?.path_lift?"arc":"straight");
-  const lift=actionLift??String(actionTo?.motion?.path_lift??12);
-  const route=fullscreen&&!canvasFocus&&actionFrom&&destination.x!==""&&destination.y!==""?{
-    from:{x:actionFrom.x+actionFrom.w/2,y:actionFrom.y+actionFrom.h/2},
-    to:(()=>{
-      const p=moveActionTarget(actionFrom,{x:Number(destination.x),y:Number(destination.y)});
-      return {x:p.x+actionFrom.w/2,y:p.y+actionFrom.h/2};
-    })(),lift:path==="arc"?clamp(Number(lift)||0,0,60):0
+  const feel=actionDraft??{
+    motion:actionTo?.motion??{...linearMotion,curve:actionPaces.settle.curve},
+    seconds:activeAction?(activeAction.end.frame-activeAction.start.frame)/doc.fps:2,
+  };
+  const center=(s:SketchShape)=>({x:s.x+s.w/2,y:s.y+s.h/2});
+  const route=actionMode&&!canvasFocus&&actionFrom&&actionTo?{
+    from:center(actionFrom),to:center(actionTo),lift:feel.motion.path_lift??0
   }:undefined;
   const dirty = JSON.stringify(doc) !== JSON.stringify(base??initialBase);
   const stale = JSON.stringify(saved) !== JSON.stringify(base);
@@ -300,29 +337,45 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     setHistory(previous=>({doc:next,undo:[...previous.undo.slice(-39),previous.doc],redo:[]}));
     setMessage("");
   }
-  function applyAction() {
-    if (!actionStart||!actionFrom||busy.current||conflict) return;
+  function buildAction(target:SketchPoint,settings:ActionFeel) {
+    if(!actionStart||!actionFrom)throw Error("请先选中运动元素。");
+    return applyMoveAction(doc,actionStart.id,actionFrom.id,{
+      target,seconds:settings.seconds,feel:settings.motion,
+    },activeAction?.end.id??frameId());
+  }
+  function applyAction(target:SketchPoint,settings:ActionFeel) {
+    if(!actionStart||busy.current||conflict)return;
     try {
-      const next=applyMoveAction(doc,actionStart.id,actionFrom.id,{
-        target:{x:Number(destination.x),y:Number(destination.y)},seconds:Number(duration),
-        pace:actionPace??currentActionPace,lift:path==="arc"?Number(lift):0
-      },frameId());
-      commit(next);
+      const next=buildAction(target,settings);
+      if(JSON.stringify(doc)!==JSON.stringify(next))commit(next);
       setAppendAction(undefined);
       if(position!==actionStart.frame){appliedAt.current=actionStart.frame;setCursor(actionStart.frame);}
-      setActionPoint(null);setActionSeconds(undefined);setActionPath(undefined);setActionLift(undefined);setActionPace(undefined);
-      setActionPicking(false);setActionError("");setActionPreview(true);
-    } catch(cause){setActionError(cause instanceof Error?cause.message:String(cause));}
+      setActionDraft(undefined);setActionPicking(false);setActionError("");setActionPreview(true);
+    } catch(cause){
+      if(!actionPicking)setActionDraft(undefined);
+      setActionError(cause instanceof Error?cause.message:String(cause));
+    }
   }
+  // During a gesture only the replay changes. Releasing commits a single undo step.
+  function changeFeel(next:ActionFeel,final:boolean){
+    if(!activeAction||actionPicking){setActionDraft(next);return;}
+    setActionPreview(true);
+    if(final)applyAction(center(activeAction.to),next);
+    else setActionDraft(next);
+  }
+  let replayDoc=doc;
+  if(actionDraft&&actionPreview&&activeAction){
+    try { replayDoc=buildAction(center(activeAction.to),actionDraft); }
+    catch { /* Show the last legal pose until release reports the conflict. */ }
+  }
+  const replayAction=replayDoc===doc?activeAction:authoredMove(replayDoc,activeAction!.to.id,activeAction!.start.frame);
   function pickActionPoint(event:PointerEvent<HTMLDivElement>) {
     if(!actionPicking||!event.isPrimary||event.button!==0||!(event.target instanceof SVGElement)||
       !svg.current?.contains(event.target))return;
     const at=point(event);
     event.preventDefault();event.stopPropagation();
     if(!at||at.x<0||at.x>100||at.y<0||at.y>100)return;
-    setActionPoint({x:String(round(at.x)),y:String(round(at.y))});
-    setActionPicking(false);setActionError("");xInput.current?.focus({preventScroll:true});
-    if(window.innerWidth<720)actionControls.current?.scrollIntoView({block:"nearest"});
+    applyAction({x:round(at.x),y:round(at.y)},feel);
   }
   function changeFrame(fields:Partial<SketchKeyframe>) {
     if (busy.current || conflict) return false;
@@ -379,7 +432,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     const id=frameId(), figure=kind==="figure";
     const offset=Math.min(frame.shapes.length,8)*3;
     const size = kind==="text" || kind==="arrow" || kind==="line" ? {w:28,h:10} : {w:figure?24:19,h:figure?52:28};
-    insertShapes([{id,kind,name:names[kind],x:12+offset,y:12+offset,...size,rotation:0,
+    return insertShapes([{id,kind,name:names[kind],x:12+offset,y:12+offset,...size,rotation:0,
       fill:colors[frame.shapes.length%colors.length]!,stroke:"#101C2B",border:kind==="rect"||kind==="ellipse",
       shadow:kind!=="line",opacity:100,text:kind==="text"?"说明":"","note":"",
       locks:{position:false,color:false,order:false},...(figure?{pose:"front" as const}:{})}],at);
@@ -636,7 +689,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   }
   const previewAction = !adjusting?<button type="button" className="app-button sketch-preview-action" aria-pressed={playingPreview}
           disabled={!playingPreview&&!doc.keyframes.some(item=>item.shapes.length)}
-          onClick={()=>{setSettingsOpen(false);setActionPicking(false);setActionPreview(false);setPlayingPreview(open=>!open);}}>
+          onClick={()=>{setSettingsOpen(false);closeAction();setPlayingPreview(open=>!open);}}>
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d={playingPreview?"M2 2h10v10H2Z":"M3 1 13 7 3 13Z"}/></svg>
           {playingPreview?"结束预览":"预览动画"}</button>:null;
   const renderArtwork = (children:ReactNode) => fullscreen ?
@@ -644,7 +697,151 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       <div className="sketch-artboard" style={{"--sketch-zoom":zoom/100,"--sketch-ratio":1000/sketchHeights[drawingAspect]} as CSSProperties}>{children}</div>
     </div> : children;
   const artwork = playingPreview && !drawing ? <SketchPlayback key={doc.aspect} doc={doc} startFrame={frame.frame} /> : null;
-  const showLayers = !canvasFocus && !drawing && !playingPreview && !adjusting && (!fullscreen || layersOpen);
+  const [motionRequested,requestMotion]=useState(false);
+  const manualMotion=shape&&!activeAction&&motionIntervals(doc).some(i=>i.to.id===shape.id&&
+    i.end.section_id===frame.section_id&&i.start.frame<=position&&i.end.frame>=position);
+  function enterAction(editExisting:boolean){
+    if(!shape)return;
+    setBoxMode(false);setCanvasFocus(false);setSettingsOpen(false);setLayersOpen(false);setKeyframesOpen(false);
+    setActionMode(true);
+    setActionPreview(editExisting);
+    if(editExisting||shape.locks.position){
+      requestAnimationFrame(()=>actionControls.current?.focus({preventScroll:true}));
+      return;
+    }
+    // A new move starts after the last pose and never replaces an existing move.
+    const last=doc.keyframes.filter(f=>f.section_id===frame.section_id).at(-1);
+    if(last&&last.frame>=position){
+      const endShape=last.shapes.find(s=>s.id===shape.id);
+      if(!endShape){
+        setActionError("最后一帧中没有这个元素，请在时间轴中选择最后一帧再添加。");
+        return;
+      }
+      setAppendAction(last.id);setCursor(last.frame);
+      setActionDraft(undefined);
+      if(endShape.locks.position)return;
+    }else if(!storedFrame&&!changeFrame({}))return;
+    startPicking();
+  }
+  // Insertion and selection update the frame first. Start picking against that new frame.
+  useEffect(()=>{
+    if(!motionRequested)return;
+    requestMotion(false);
+    enterAction(false);
+  },[motionRequested]);
+  const actionEditor=actionMode&&shape&&!canvasFocus&&!adjusting?<div className="sketch-action-editor" ref={actionControls}
+    tabIndex={-1} aria-label="设计动作" role="group">
+    <div className="sketch-action-heading">
+      <strong>{shape.name} · 运动</strong>
+      <button type="button" className="app-button" onClick={closeAction}>{actionPicking?"取消":"完成"}</button>
+    </div>
+    {actionError&&<p role="alert">{actionError}</p>}
+    {actionFrom?.locks.position?<small>位置已锁定，请在元素属性里解锁。</small>:!actionStart?
+      <small>请选择一个关键帧作为起点。</small>:
+      <div className="sketch-action-fields">
+        {actionPicking?<p className="action-pick-tip" role="status">{feel.motion.kind==="fall"?"点一个更低的落点，立即试播":"点画布上的终点，立即试播"}</p>:
+          <div className="action-options">
+            <button type="button" className="app-button" onClick={startPicking}>{activeAction?"重选终点":"点选终点"}</button>
+            {activeAction&&<button type="button" className="app-button" onClick={()=>setActionPreview(!actionPreview)}>
+              {actionPreview?"查看路线":"预览动作"}</button>}
+          </div>}
+        {feel.motion.kind==="fall"&&activeAction&&!actionPicking&&activeAction.to.y<=activeAction.from.y&&
+          <small>终点没有落差，请重选更低的终点。</small>}
+        <FeelControls motion={feel.motion} seconds={feel.seconds} change={changeFeel}/>
+      </div>}
+  </div>:null;
+  const showLayers = !actionMode && !canvasFocus && !drawing && !playingPreview && !adjusting && (!fullscreen || layersOpen);
+  const timeline=(
+    <div className="sketch-secondary" hidden={!editing||drawing||actionMode||canvasFocus}>
+    <details className="sketch-keyframes" ref={keyframeDisclosure} open={keyframesOpen} onToggle={event=>setKeyframesOpen(event.currentTarget.open)}>
+      <summary><span>{fullscreen?"时间轴":"关键帧"}</span><small>{secondsLabel(dragTime?.at??position,doc.fps)} · {doc.keyframes.length} 个关键帧</small></summary>
+      <div className="sketch-keyframe-content">
+      {!fullscreen?<div className="sketch-toolbar">
+        <div className="sketch-tools">
+          <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={()=>duplicate(nextFrame)}>{section&&nextFrame>section.end?"复制并延长片段":`快速复制到 ${secondsLabel(nextFrame,doc.fps)}`}</button>
+          <button type="button" className="app-button is-danger" disabled={!storedFrame||frame.frame===0||!!work}
+            onClick={removeFrame}>删除本帧</button>
+        </div>
+      </div>:null}
+      {!reserve && position<maxNext && doc.keyframes.length<24 ? <div className="sketch-copy-time sketch-tools">
+        <label>{fullscreen?"复制到":"目标时间（秒）"} <input type="number" min={0} step="any" aria-label="复制关键帧的目标时间（秒）"
+          value={copyAt} placeholder={String(Number((nextFrame/doc.fps).toFixed(3)))}
+          onChange={event=>{setCopyAt(event.currentTarget.value);setCopyError("");}}
+          onKeyDown={event=>{if(event.key==="Enter"&&copyAt.trim()){event.preventDefault();duplicate(Math.round(Number(copyAt)*doc.fps));}}}/>{fullscreen?"秒":null}</label>
+        <button type="button" className="app-button" disabled={(!copyAt.trim()&&(!fullscreen||nextFrame>maxNext))||!!work||conflict}
+          onClick={()=>duplicate(copyAt.trim()?Math.round(Number(copyAt)*doc.fps):nextFrame)}>
+          {fullscreen?(section&&nextFrame>section.end&&!copyAt.trim()?"复制并延长片段":"复制帧"):"复制到指定时间"}</button>
+        {copyError ? <span role="alert">{copyError}</span> : !fullscreen?<small>只复制构图，不覆盖已有关键帧。</small>:null}
+      </div> : null}
+      {fullscreen?<div className="frame-dots" role="group" aria-label="草图关键帧">
+        {doc.keyframes.map((item,i)=><button type="button" key={item.id} title={secondsLabel(item.frame,doc.fps)+(item.frame?" · 拖动改时间":" · 起始帧")}
+          aria-label={"跳到 "+secondsLabel(item.frame,doc.fps)} aria-pressed={item.id===storedFrame?.id}
+          style={{left:((dragTime?.id===item.id?dragTime.at:item.frame)/Math.max(1,doc.frames-1))*100+"%"}}
+          onPointerDown={event=>{
+            if(event.button!==0||!event.isPrimary||markerDrag.current)return;
+            chooseFrame(item.frame);
+            if(!item.frame||work||conflict)return;
+            const width=event.currentTarget.parentElement!.getBoundingClientRect().width;
+            const prev=doc.keyframes[i-1],next=doc.keyframes[i+1];
+            markerDrag.current={id:item.id,pointer:event.pointerId,x:event.clientX,frame:item.frame,
+              min:(prev?.frame??0)+1,max:(next?.frame??doc.frames)-1,scale:(doc.frames-1)/Math.max(width,1)};
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event=>{
+            const at=markerAt(event);
+            if(at!==undefined)setDragTime({id:item.id,at});
+          }}
+          onPointerUp={event=>{
+            const at=markerAt(event);
+            if(at!==undefined&&at!==item.frame&&storedFrame?.id===item.id)changeFrame({frame:at});
+            markerDrag.current=null;setDragTime(null);
+          }}
+          onLostPointerCapture={()=>{markerDrag.current=null;setDragTime(null)}}
+          onClick={event=>{if(event.detail===0)chooseFrame(item.frame)}}/>)}
+      </div>:<div className="sketch-frame-strip" role="group" aria-label="草图关键帧">
+        {doc.keyframes.map(item=><button type="button" key={item.id} aria-pressed={item.id===storedFrame?.id} onClick={()=>chooseFrame(item.frame)}>
+          <span className="sketch-thumb"><SketchPicture frame={item} aspect={doc.aspect}/></span>
+          {secondsLabel(item.frame,doc.fps)}
+        </button>)}
+      </div>}
+      <div className="sketch-edit-timeline" aria-label="草图编辑时间轴">
+        <div className="sketch-tools">
+          <label>{fullscreen?"定位":"编辑位置（秒）"} <input type="number" aria-label="编辑位置（秒）" min={0} max={(doc.frames-1)/doc.fps} step="any"
+            key={position} defaultValue={Number((position/doc.fps).toFixed(3))} onBlur={event=>{
+              const at = event.currentTarget.valueAsNumber;
+              const next = Number.isFinite(at) ? clamp(Math.round(at*doc.fps),0,doc.frames-1) : position;
+              event.currentTarget.value = String(+(next/doc.fps).toFixed(3));
+              if (next !== position) chooseFrame(next);
+            }} onKeyDown={event=>{if(event.key==="Enter") event.currentTarget.blur();}} />{fullscreen?" 秒":null}</label>
+          <span>{fullscreen&&renderFrames===doc.frames?`共 ${secondsLabel(doc.frames,doc.fps)}`:`可编辑到 ${secondsLabel(doc.frames,doc.fps)} · 成片到 ${secondsLabel(renderFrames,doc.fps)}`}</span>
+        </div>
+        <div className="sketch-edit-ruler">
+          <input type="range" aria-label="草图编辑播放头" min={0} max={doc.frames-1} value={position}
+            onChange={event=>chooseFrame(event.currentTarget.valueAsNumber)}/>
+          <button type="button" className="app-button" aria-label="增加 5 秒编辑空间" title="只增加编辑空间，不增加成片时长" disabled={!canExtend||!!work} onClick={extendEdit}>{fullscreen?"+5 秒":">>"}</button>
+        </div>
+        {reserve ? <p className="cds-muted">空白帧 · 添加元素可在这里开始新片段。
+          {previousSection ? <button type="button" className="app-button" disabled={doc.keyframes.length>=24||!!work||occupied.has(position)} onClick={extendPreviousSection}>延续上一片段到这里</button> : null}
+        </p> : null}
+      </div>
+      {fullscreen?<button type="button" className="app-button frame-toggle" aria-expanded={frameSettings}
+        onClick={()=>setFrameSettings(value=>!value)}>{frameSettings?"收起设置":"帧设置"}</button>:null}
+      {(!fullscreen||frameSettings)?<div className="frame-more">
+      <div className="sketch-settings">
+        {storedFrame && frame.frame!==0 ? <label>关键帧时间（秒）{timeInput(frame.frame,n=>{
+          if(n>0 && n<doc.frames && !occupied.has(n)) changeFrame({frame:n});
+        })}</label>:<span className="cds-muted">{secondsLabel(position,doc.fps)}{position===0?" · 起始帧":""}</span>}
+        <label className="sketch-frame-note">本帧说明<input placeholder="这帧要表达什么？" value={frame.note} maxLength={500} onChange={e=>changeFrame({note:e.target.value})}/></label>
+        {fullscreen&&storedFrame&&frame.frame!==0?<button type="button" className="app-button is-danger" disabled={!!work||conflict}
+          onClick={removeFrame}>删除本帧</button>:null}
+      </div>
+      {fullscreen?<div className="frame-jump-list">{doc.keyframes.map(item=><button type="button" key={item.id}
+        className="app-button" aria-pressed={item.id===storedFrame?.id} onClick={()=>chooseFrame(item.frame)}>{secondsLabel(item.frame,doc.fps)}</button>)}</div>:null}
+      </div>:null}
+      </div>
+    </details>
+    </div>
+  );
   return <section className="sketch" data-layout={fullscreen ? "workspace" : undefined} aria-label="关键帧草图" data-drawing={drawing||undefined} data-selection-tools={selectedIds.length ? selectedIds.length === 1 ? "single" : "group" : "empty"}>
     {live?<div className="cds-inline-draw cds-actions" aria-label="作画进度">
       <p className="cds-muted" role="status">{drawing?"AI 正在作画":live.status==="stopped"?"已停止作画":"作画完成"}
@@ -655,26 +852,38 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     <fieldset className="sketch-inline-controls" disabled={drawing}>
     <div className="sketch-toolbar sketch-editor-toolbar">
       {fullscreen ? previewAction : null}
-      {editing&&!drawing?<CanvasTools key={JSON.stringify([frame.id,selectedIds])}
+      {!drawing?<CanvasTools key={JSON.stringify([frame.id,selectedIds,editing])}
         frame={frame} selection={selectedIds} projectId={projectId} sketchId={sketchId} doc={doc}
         space={work||!canEditFrame||conflict?0:Math.max(0,36-frame.shapes.length)} add={kind=>add(kind)}
+        motion={{
+          only:!editing,disabled:!!work||conflict,
+          choose:id=>{
+            setPlayingPreview(false);openMotion(false);setMotionDraft(undefined);
+            if(actionPicking){startPicking();return}
+            if(id===shape?.id)enterAction(false);
+            else {setSelection([id]);requestMotion(true)}
+          },
+          create:kind=>{
+            setPlayingPreview(false);openMotion(false);
+            if(add(kind))requestMotion(true);
+          }
+        }}
         insert={item=>insertCollection(item)} drag={item=>{draggedCollection.current=item;}}/>:null}
       {adjusting?<div className="sketch-tools sketch-focus-actions" role="group" aria-label="编辑动作">
         {interval?<><button type="button" className="app-button" onClick={()=>editEndpoint(interval.start)}>调整起点</button>
           <button type="button" className="app-button" onClick={()=>editEndpoint(interval.end)}>调整终点</button></>:null}
         <button type="button" className="app-button" onClick={()=>editEndpoint()}>返回编辑</button>
-      </div>:editing&&selectedIds.length ? <div className="sketch-tools sketch-focus-actions" role="group" aria-label="所选元素快捷操作">
+      </div>:editing&&!actionMode&&selectedIds.length ? <div className="sketch-tools sketch-focus-actions" role="group" aria-label="所选元素快捷操作">
         {shape ? <>
           <button type="button" className="app-button" onClick={() => {
           const focusPosition=()=>positionControls.current?.querySelector("input")?.focus();
           if(canvasFocus){setCanvasFocus(false);requestAnimationFrame(focusPosition);}
           else focusPosition();
         }}>调整位置</button>
-          <button type="button" className="app-button is-primary" disabled={!!work||conflict||canvasFocus}
-            onClick={()=>{
-              if(fullscreen){actionControls.current?.focus({preventScroll:true});actionControls.current?.scrollIntoView({block:"nearest"});}
-              else {setPlayingPreview(false);setCanvasFocus(false);setSettingsOpen(false);setBoxMode(false);openMotion(true);setMotionDraft(undefined);}
-            }}>{fullscreen?"设计动作":"运动调节"}</button>
+          {activeAction?<button type="button" className="app-button" disabled={!!work||conflict}
+            onClick={()=>enterAction(true)}>编辑运动</button>:manualMotion||!fullscreen?
+            <button type="button" className="app-button" disabled={!!work||conflict||canvasFocus}
+              onClick={()=>{setPlayingPreview(false);setCanvasFocus(false);setSettingsOpen(false);setBoxMode(false);openMotion(true);setMotionDraft(undefined);}}>运动调节</button>:null}
           {!fullscreen?<button type="button" className="app-button" onClick={() => {setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}>编辑关键帧</button>:null}
         </> : <>
           <button type="button" className="app-button" disabled={playingPreview || !!work || conflict || !canEditFrame}
@@ -690,12 +899,12 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           onClick={()=>historyStep(action)}><SketchToolIcon kind={action}/></button>)}</>:null}
         {editing?<>{!fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode}
           onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button> : null}
-        {fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="图层" title="图层" aria-controls={layerId} aria-expanded={showLayers} onClick={()=>{setCanvasFocus(false);setLayersOpen(!showLayers);}}><SketchToolIcon kind="layers"/></button> : null}
+        {fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="图层" title="图层" aria-controls={layerId} aria-expanded={showLayers} onClick={()=>{closeAction();setCanvasFocus(false);setLayersOpen(!showLayers);}}><SketchToolIcon kind="layers"/></button> : null}
         <button type="button" className="app-button sketch-icon-button" aria-label={canvasFocus?"显示面板":"专注画布"}
-          title={canvasFocus?"显示面板":"专注画布"} aria-pressed={canvasFocus} onClick={() => setCanvasFocus(!canvasFocus)}>
+          title={canvasFocus?"显示面板":"专注画布"} aria-pressed={canvasFocus} onClick={() => {closeAction();setCanvasFocus(!canvasFocus)}}>
           <SketchToolIcon kind="focus"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="画布设置" aria-controls={settingsId} aria-expanded={settingsOpen}
-          onClick={()=>setSettingsOpen(open=>!open)} title="画布设置"><SketchToolIcon kind="settings"/></button></>:null}
+          onClick={()=>{closeAction();setSettingsOpen(open=>!open)}} title="画布设置"><SketchToolIcon kind="settings"/></button></>:null}
         {fullscreen ? <select className="sketch-zoom-menu" aria-label="画布缩放" value={zoom}
           onChange={event=>setZoom(Number(event.target.value))}>
           {[50,75,100,125,150,200].map(value=><option key={value} value={value}>{value}%</option>)}
@@ -741,6 +950,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       <label>本帧背景<input type="color" value={frame.background} onChange={e=>changeFrame({background:e.target.value})} /></label>
       <label className="sketch-check"><input type="checkbox" checked={frame.lockBackground} onChange={e=>changeFrame({lockBackground:e.target.checked})} />保留背景色</label>
     </div>
+    {fullscreen?<div className="sketch-tools"><button type="button" className="app-button" disabled={!!work} onClick={downloadPaper}>存为设计数据</button></div>:null}
     {settingsOpen?<details className="sketch-advanced"><summary>后台渲染</summary>
       <button type="button" className="app-button" disabled={!doc.keyframes.some(item=>item.shapes.length)||!!work||conflict}
         onClick={()=>{setSettingsOpen(false);void persist(true);}}>提交草图预演任务</button>
@@ -749,9 +959,9 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     <div className="sketch-body" data-layers={showLayers||undefined} data-focus={canvasFocus || drawing || playingPreview || undefined} data-motion={adjusting||undefined} data-properties={!!shape || undefined}>
       {fullscreen && editing && !drawing ? <div className="sketch-workspace-rail" role="group" aria-label="画布绘图工具">
         <button type="button" className="app-button sketch-icon-button" aria-label="选择工具" title="选择与移动" aria-pressed={!boxMode}
-          onClick={()=>setBoxMode(false)}><SketchToolIcon kind="pointer"/></button>
+          onClick={()=>{closeAction();setBoxMode(false)}}><SketchToolIcon kind="pointer"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="框选" title="框选 · 按 Shift 追加到当前选择" aria-pressed={boxMode}
-          onClick={()=>setBoxMode(!boxMode)}><SketchToolIcon kind="box"/></button>
+          onClick={()=>{closeAction();setBoxMode(!boxMode)}}><SketchToolIcon kind="box"/></button>
         {(Object.keys(names) as SketchShape["kind"][]).map(kind=>{
           const enabled=!work&&!conflict&&canEditFrame&&frame.shapes.length<36;
           return <button key={kind} type="button" className="app-button sketch-icon-button" aria-label={names[kind]} title={names[kind]+" · 点击添加，也可拖入画布"} disabled={!enabled}
@@ -759,8 +969,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
             onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
             <SketchToolIcon kind={kind}/></button>;
         })}
-        <button type="button" className="app-button sketch-icon-button" aria-label="打开时间轴" title="高级 · 手动关键帧"
-          onClick={()=>{setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}><SketchToolIcon kind="frames"/></button>
+        <button type="button" className="app-button sketch-icon-button" aria-label="打开时间轴" title="时间轴"
+          onClick={()=>{closeAction();setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}><SketchToolIcon kind="frames"/></button>
       </div> : null}
       <div className="sketch-stage" data-action-picking={actionPicking||undefined} onPointerDownCapture={pickActionPoint} data-aspect={drawingAspect} data-box-mode={boxMode||undefined} onDragOver={event=>{
         if(!canEditFrame||playingPreview||actionPicking||actionPreview||work||conflict)return;
@@ -773,7 +983,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           <div>{[0,20,40,60,80,100].map(value=><span key={value}>{value}%</span>)}</div>
         </div> : null}
         {artwork ? <Suspense fallback={renderArtwork(<p role="status">正在加载动画预览…</p>)}>{renderArtwork(artwork)}</Suspense> :
-        renderArtwork(actionPreview&&activeAction?<MotionReplay key={"action:"+activeAction.end.id+":"+activeAction.end.frame+":"+JSON.stringify(activeAction.to.motion)} doc={doc} interval={activeAction} timeOnly/>:
+        renderArtwork(actionPreview&&replayAction?<MotionReplay key={"action:"+replayAction.end.id} doc={replayDoc} interval={replayAction} timeOnly/>:
         adjusting&&interval?<MotionReplay key={interval.end.id+":"+interval.start.frame+":"+interval.end.frame}
           doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
@@ -808,8 +1018,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
         </details>:null}
         {showLayers && selectedIds.length>1?<p className="cds-muted">已选 {selectedIds.length} 个元素，可点「收藏」存为一组。</p>:null}
       </aside>
-      <aside className="sketch-inspector" hidden={canvasFocus || !shape || playingPreview || actionPreview} aria-label="元素与标注">
-        {adjusting?<MotionControls intervals={intervals} active={interval} fps={doc.fps} motion={previewMotion}
+      <aside className="sketch-inspector" hidden={canvasFocus || !shape || playingPreview} aria-label="元素与标注">
+        {actionEditor??(adjusting?<MotionControls intervals={intervals} active={interval} fps={doc.fps} motion={previewMotion}
           update={(motion,final)=>{if(final){commit(withMotion(motion));setMotionDraft(undefined)}else setMotionDraft(motion)}}
           select={id=>{setMotionEnd(id);setMotionDraft(undefined)}} create={createMotion} canCreate={canCreate}/>
           :shape ? <div className="sketch-fields">
@@ -860,110 +1070,15 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
             <button type="button" className="app-button" disabled={frame.shapes[0]?.id===shape.id} onClick={()=>shiftLayer(-1)}>后移</button>
             <button type="button" className="app-button is-danger" onClick={()=>{changeFrame({shapes:frame.shapes.filter(item=>item.id!==shape.id)});setSelection([]);}}>删除元素</button>
           </div>
-        </div>:null}
+        </div>:null)}
       </aside>
     </div>
-    <div className="sketch-secondary" hidden={!editing||drawing}>
-    {fullscreen && !canvasFocus ? <div className="sketch-action-editor" ref={actionControls} tabIndex={-1} aria-label="设计动作" role="group">
-      <div className="sketch-action-heading"><strong>怎么动{shape ? " · "+shape.name : ""}</strong>
-        <small>{!shape ? "选中一个元素，再决定它怎么动。" : actionFrom?.locks.position ? "位置已锁定，解锁后可添加动作。" :
-          !actionStart ? "请先选中动作的起始画面。" : "选终点、时长和节奏，工作台自动整理关键帧。"}</small></div>
-      {shape&&actionStart&&!actionFrom?.locks.position?<form onSubmit={event=>{event.preventDefault();applyAction();}}>
-        <div className="sketch-action-fields">
-          <label>路线<select aria-label="动作路线" value={path}
-            onChange={event=>setActionPath(event.target.value as "straight"|"arc")}>
-            <option value="straight">直线移动</option><option value="arc">沿弧线移动</option>
-          </select></label>
-          {path==="arc"?<label>弧高 %<input type="number" aria-label="动作弧高" min="1" max="60" step="any" required
-            value={lift} onChange={event=>setActionLift(event.target.value)}/></label>:null}
-          <label>时长（秒）<input type="number" aria-label="动作时长（秒）" min={1/doc.fps} step="any" required
-            value={duration} onChange={event=>setActionSeconds(event.target.value)}/></label>
-          <label>节奏<select aria-label="动作节奏" value={actionPace??currentActionPace}
-            onChange={event=>setActionPace(event.target.value as ActionPace)}>
-            {Object.entries(actionPaces).map(([value,item])=><option key={value} value={value}>{item.label}</option>)}
-          </select></label>
-          <button type="button" className="app-button" aria-pressed={actionPicking} onClick={()=>{
-            setActionPreview(false);setBoxMode(false);setActionPicking(!actionPicking);
-            if(!actionPicking&&window.innerWidth<720)requestAnimationFrame(()=>svg.current?.scrollIntoView({block:"center"}));
-          }}>{actionPicking?"取消选点":"在画布点终点"}</button>
-          <label>终点 X %<input ref={xInput} type="number" min="0" max="100" step="any" required aria-label="终点横向位置"
-            value={destination.x} onChange={event=>setActionPoint({...destination,x:event.target.value})}/></label>
-          <label>终点 Y %<input type="number" min="0" max="100" step="any" required aria-label="终点纵向位置"
-            value={destination.y} onChange={event=>setActionPoint({...destination,y:event.target.value})}/></label>
-          <button type="submit" className="app-button is-primary" disabled={!destination.x||!destination.y||!!work||conflict}>
-            {activeAction?"更新动作并预览":"生成动作并预览"}</button>
-          {activeAction?<button type="button" className="app-button" onClick={()=>{setActionPicking(false);setActionPreview(!actionPreview);}}>
-            {actionPreview?"返回画布":"预览此动作"}</button>:null}
-          {appendAction===storedFrame?.id&&appendAction?<button type="button" className="app-button" onClick={()=>setAppendAction(undefined)}>返回上一步动作</button>:null}
-          {activeAction?<button type="button" className="app-button" onClick={()=>{
-            setAppendAction(activeAction.end.id);setCursor(activeAction.end.frame);setActionPreview(false);setActionPicking(false);
-            setActionPoint(null);setActionSeconds(undefined);setActionLift(undefined);setActionPace(undefined);setActionPath(undefined);setActionError("");
-          }}>接着设计下一步</button>:null}
-        </div>
-        {actionPicking?<small role="status">点击画布，确定元素中心最后停在哪里。</small>:null}
-        {actionError?<p role="alert">{actionError}</p>:null}
-      </form>:null}
-    </div>:null}
-    <details className="sketch-keyframes" ref={keyframeDisclosure} open={keyframesOpen} onToggle={event=>setKeyframesOpen(event.currentTarget.open)}>
-      <summary><span>{fullscreen?"高级 · 手动关键帧":"关键帧"}</span>{!fullscreen||keyframesOpen?<small>{secondsLabel(position,doc.fps)} · {doc.keyframes.length} 帧</small>:null}</summary>
-      <div className="sketch-keyframe-content">
-      {fullscreen&&shape?<div className="sketch-tools"><button type="button" className="app-button" disabled={!!work||conflict}
-        onClick={()=>{setActionPreview(false);setActionPicking(false);setBoxMode(false);openMotion(true);setMotionDraft(undefined);}}>精调运动</button></div>:null}
-      <div className="sketch-toolbar">
-        <div className="sketch-tools">
-          <button type="button" className="app-button" disabled={reserve||nextFrame<=position||nextFrame>maxNext||doc.keyframes.length>=24||!!work} onClick={()=>duplicate(nextFrame)}>{section&&nextFrame>section.end?"复制并延长片段":`快速复制到 ${secondsLabel(nextFrame,doc.fps)}`}</button>
-          <button type="button" className="app-button is-danger" disabled={!storedFrame||frame.frame===0||!!work}
-            onClick={removeFrame}>删除本帧</button>
-        </div>
-      </div>
-      {!reserve && position<maxNext && doc.keyframes.length<24 ? <div className="sketch-copy-time sketch-tools">
-        <label>目标时间（秒） <input type="number" min={0} step="any" aria-label="复制关键帧的目标时间（秒）"
-          value={copyAt} placeholder={String(Number((nextFrame/doc.fps).toFixed(3)))}
-          onChange={event=>{setCopyAt(event.currentTarget.value);setCopyError("");}}
-          onKeyDown={event=>{if(event.key==="Enter"&&copyAt.trim()){event.preventDefault();duplicate(Math.round(Number(copyAt)*doc.fps));}}}/></label>
-        <button type="button" className="app-button" disabled={!copyAt.trim()||!!work||conflict}
-          onClick={()=>duplicate(Math.round(Number(copyAt)*doc.fps))}>复制到指定时间</button>
-        {copyError ? <span role="alert">{copyError}</span> : <small>只复制构图；不覆盖已有关键帧。</small>}
-      </div> : null}
-      <div className="sketch-frame-strip" role="group" aria-label="草图关键帧">
-        {doc.keyframes.map(item=><button type="button" key={item.id} aria-pressed={item.id===storedFrame?.id} onClick={()=>chooseFrame(item.frame)}>
-          <span className="sketch-thumb"><SketchPicture frame={item} aspect={doc.aspect}/></span>
-          {secondsLabel(item.frame,doc.fps)}
-        </button>)}
-      </div>
-      <div className="sketch-edit-timeline" aria-label="草图编辑时间轴">
-        <div className="sketch-tools">
-          <label>编辑位置（秒） <input type="number" aria-label="编辑位置（秒）" min={0} max={(doc.frames-1)/doc.fps} step="any"
-            key={position} defaultValue={Number((position/doc.fps).toFixed(3))} onBlur={event=>{
-              const at = event.currentTarget.valueAsNumber;
-              const next = Number.isFinite(at) ? clamp(Math.round(at*doc.fps),0,doc.frames-1) : position;
-              event.currentTarget.value = String(+(next/doc.fps).toFixed(3));
-              if (next !== position) chooseFrame(next);
-            }} onKeyDown={event=>{if(event.key==="Enter") event.currentTarget.blur();}} /></label>
-          <span>可编辑到 {secondsLabel(doc.frames,doc.fps)} · 成片到 {secondsLabel(renderFrames,doc.fps)}</span>
-        </div>
-        <div className="sketch-edit-ruler">
-          <input type="range" aria-label="草图编辑播放头" min={0} max={doc.frames-1} value={position}
-            onChange={event=>chooseFrame(event.currentTarget.valueAsNumber)}/>
-          <button type="button" className="app-button" aria-label="增加 5 秒编辑空间" title="只增加编辑空间，不增加成片时长" disabled={!canExtend||!!work} onClick={extendEdit}>&gt;&gt;</button>
-        </div>
-        {reserve ? <p className="cds-muted">空白帧 · 添加元素可在这里开始新片段。
-          {previousSection ? <button type="button" className="app-button" disabled={doc.keyframes.length>=24||!!work||occupied.has(position)} onClick={extendPreviousSection}>延续上一片段到这里</button> : null}
-        </p> : null}
-      </div>
-      <div className="sketch-settings">
-        {storedFrame && frame.frame!==0 ? <label>关键帧时间（秒）{timeInput(frame.frame,n=>{
-          if(n>0 && n<doc.frames && !occupied.has(n)) changeFrame({frame:n});
-        })}</label>:<span className="cds-muted">{secondsLabel(position,doc.fps)}{position===0?" · 起始帧":""}</span>}
-        <label className="sketch-frame-note">本帧说明<input placeholder="这帧要表达什么？" value={frame.note} maxLength={500} onChange={e=>changeFrame({note:e.target.value})}/></label>
-      </div>
-      </div>
-    </details>
-    </div>
+    {!fullscreen?timeline:null}
     {stale&&!drawing ? <div className="sketch-tools"><p role="alert">这张草图已有新版本。</p><button className="app-button" type="button" onClick={reset}>载入已保存的版本</button></div> : null}
     <footer className="sketch-footer">
+      {fullscreen?timeline:null}
       <span role="status">{work ? "正在保存草图…" : message}</span>
-      <button type="button" className="app-button sketch-paper-export" disabled={!!work} onClick={downloadPaper}>存为设计数据</button>
+      {!fullscreen?<button type="button" className="app-button sketch-paper-export" disabled={!!work} onClick={downloadPaper}>存为设计数据</button>:null}
       <button type="button" className="app-button is-primary" disabled={(!dirty && !!saved)||!!work||conflict}
         onClick={()=>void persist(false)}>保存草图</button>
     </footer>

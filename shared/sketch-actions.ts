@@ -8,7 +8,7 @@ export const actionPaces = {
 } satisfies Record<string,{label:string;curve:SketchMotion["curve"]}>;
 export type ActionPace=keyof typeof actionPaces;
 type XY={x:number;y:number};
-export type MoveAction={target:XY;seconds:number;pace:ActionPace;lift:number};
+export type MoveAction={target:XY;seconds:number}&({pace:ActionPace;lift:number}|{feel:SketchMotion});
 
 export function moveActionTarget(shape:{w:number;h:number},target:XY){
   const coordinate=(value:number,size:number)=>Math.min(100-size,Math.max(0,Math.round((value-size/2)*100)/100));
@@ -40,9 +40,12 @@ export function applyMoveAction(doc:SketchDocument,startId:string,shapeId:string
   const start=doc.keyframes.find(frame=>frame.id===startId);
   const shape=start?.shapes.find(shape=>shape.id===shapeId);
   if(!start||!shape||shape.locks.position)throw new Error("请选择有起点且未锁定位置的元素。");
-  if(!Number.isFinite(action.seconds)||action.seconds<1/doc.fps||!Number.isFinite(action.lift)||
-    action.lift<0||action.lift>60||!Object.hasOwn(actionPaces,action.pace)||
-    !Number.isFinite(action.target.x)||!Number.isFinite(action.target.y))throw new Error("请检查时长、终点和弧高。");
+  if(!Number.isFinite(action.seconds)||action.seconds<1/doc.fps||
+    !Number.isFinite(action.target.x)||!Number.isFinite(action.target.y))throw new Error("请检查时长和终点。");
+  if("pace" in action&&(!Number.isFinite(action.lift)||action.lift<0||action.lift>60||!Object.hasOwn(actionPaces,action.pace)))
+    throw new Error("请检查节奏和弧高。");
+  const feel:SketchMotion="feel" in action?action.feel:{...linearMotion,curve:actionPaces[action.pace].curve,
+    kind:action.lift?"arc":"tween",...(action.lift?{path_lift:action.lift}:{})};
   const at=start.frame+Math.round(action.seconds*doc.fps);
   if(at>=maxSketchFrames)throw new Error("动作超过稿纸可编辑上限。");
   const section=doc.sections?.find(s=>s.id===start.section_id);
@@ -56,10 +59,9 @@ export function applyMoveAction(doc:SketchDocument,startId:string,shapeId:string
   if(!replace&&doc.keyframes.length>=24)throw new Error("稿纸已达到 24 个画面的上限。");
   if(doc.keyframes.some(f=>f.frame===at&&f.id!==(replace?existing.id:null)))throw new Error("动作终点会与已有画面重叠。");
   const {x,y}=moveActionTarget(shape,action.target);
-  if(x===shape.x&&y===shape.y&&!action.lift)throw new Error("请选一个不同于起点的位置。");
+  if(x===shape.x&&y===shape.y&&feel.kind!=="arc")throw new Error("请选一个不同于起点的位置。");
   const sectionEnd=replace ? managed?.section_end : section?.end;
-  const motion:SketchMotion={...linearMotion,curve:actionPaces[action.pace].curve,
-    kind:action.lift?"arc":"tween",...(action.lift?{path_lift:action.lift}:{}),
+  const motion:SketchMotion={...feel,
     authored:{start_id:start.id,...(sectionEnd?{section_end:sectionEnd}:{})}};
   const end={...start,id:replace?existing.id:newId,frame:at,shapes:start.shapes.map(({motion:_motion,...item})=>
     item.id===shapeId?{...item,x,y,motion}:item)};

@@ -44,6 +44,19 @@ html.sketch-screen-open { overflow:hidden; }
 .sketch-workspace .sketch-editor-toolbar .sketch-focus-actions { flex-wrap:wrap; }
 .sketch-workspace .sketch-flyout { inset-inline-start:14px; width:min(21rem,calc(100vw - 28px)); }
 .sketch-workspace .sketch-palette { width:min(238px,calc(100vw - 28px)); }
+
+.sketch-workspace .sketch-quick > .motion-entry svg { width:15px; height:15px; stroke-width:2.2; }
+.sketch-workspace .motion-chooser { width:min(270px,calc(100vw - 28px)); }
+.sketch-workspace .motion-chooser strong { display:block; margin:3px 4px 9px; font-size:.86rem; }
+.sketch-workspace .motion-chooser .sketch-palette { width:100%; }
+.motion-targets { display:grid; gap:4px; }
+.motion-targets .app-button { display:flex; align-items:center; gap:8px; text-align:start; }
+.motion-targets span { flex:1; overflow-wrap:anywhere; }
+.motion-targets small { color:var(--dim); }
+@media (max-width:460px) {
+  .sketch-workspace .sketch-editor-toolbar .sketch-quick { order:-1; }
+  .sketch-workspace .sketch-quick > button.app-button { padding-inline:6px; }
+}
 .sketch-workspace .app-button {
   color:var(--text); background:var(--surface2); border:1px solid var(--border); box-shadow:none;
 }
@@ -147,9 +160,106 @@ html.sketch-screen-open { overflow:hidden; }
   .sketch-workspace .sketch-footer { flex-wrap:wrap; }
 }
 
-@media (min-width:900px) {
-  .sketch-workspace .sketch[data-selection-tools="single"] .sketch-artboard-viewport {
-    block-size:clamp(365px,calc(100dvh - 292px),1000px);
+@media (min-width:800px) and (max-width:1119px) {
+  .sketch-workspace .sketch-switcher[data-paper-actions] {
+    position:absolute; inset:0 82px auto auto; max-width:calc(100% - 280px); padding:6px 4px; z-index:4;
+  }
+  .sketch-workspace .sketch-switcher[data-paper-actions] select { max-width:clamp(110px,18vw,190px); }
+}
+.sketch-workspace .sketch-stage .motion-replay svg.sketch-picture { max-height:none; }
+.sketch-workspace .sketch[data-layout] .sketch-body .sketch-inspector .sketch-position { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sketch-workspace .sketch-position input { min-width:0; padding-inline:5px; }
+/* Full-window editing keeps the active task next to the drawing. */
+.sketch-workspace { padding-block-end:0; }
+.sketch-workspace .sketch[data-layout] { gap:0; min-inline-size:0; }
+.sketch-workspace .sketch[data-layout] .sketch-footer {
+  position:sticky; inset-block-end:0; margin-block:0; padding:6px 8px; gap:6px;
+  align-items:flex-start; flex-wrap:nowrap; border:1px solid var(--border); border-radius:10px;
+}
+.sketch-workspace .sketch-footer .sketch-secondary { margin:0; min-width:0; flex:1; }
+.sketch-workspace .sketch-footer .sketch-secondary[hidden] { display:none; }
+.sketch-workspace .sketch-footer > [role=status] { align-self:center; overflow-wrap:anywhere; }
+.sketch-workspace .sketch-footer > [role=status]:empty { display:none; }
+.sketch-workspace .sketch-footer:has(.sketch-keyframes[open]) > [role=status]:not(:empty) {
+  position:absolute; right:4px; bottom:calc(100% + 4px); max-width:95%; padding:5px 10px;
+  background:var(--surface); border:1px solid var(--border); border-radius:8px; pointer-events:none;
+}
+.sketch-workspace .sketch-footer:has(.sketch-secondary[hidden]):not(:has([role=status]:not(:empty))) {
+  width:fit-content; margin-inline-start:auto; background:none; border:0;
+}
+.sketch-workspace .sketch-keyframes { background:none; border:0; padding:0; min-width:0; }
+.sketch-workspace .sketch-keyframes > summary { padding:7px 4px; font-weight:600; }
+.sketch-workspace .sketch-keyframes > summary small { font-weight:400; font-variant-numeric:tabular-nums; }
+.sketch-workspace .sketch-keyframe-content {
+  grid-template-columns:minmax(0,1fr) auto auto; gap:3px 12px; align-items:center;
+  padding:0 4px 3px; font-size:.79rem; max-height:43dvh; overflow:auto;
+}
+.sketch-workspace .sketch-keyframe-content .app-button { margin:0; padding:5px 9px; min-height:31px; font-size:.79rem; }
+.sketch-workspace .sketch-keyframe-content input[type=number] { width:64px; min-width:0; height:31px; padding:3px 5px; }
+.sketch-workspace .sketch-edit-timeline { display:contents; }
+.sketch-workspace .sketch-edit-timeline > .sketch-tools { grid-area:3/1; gap:4px; }
+.sketch-workspace .sketch-edit-timeline > .sketch-tools span { color:var(--dim); font-size:.72rem; }
+.sketch-workspace .sketch-edit-timeline > p { grid-column:1/-1; margin:0; }
+.sketch-workspace .sketch-edit-ruler { grid-area:2/1/3/-1; gap:8px; }
+.sketch-workspace .sketch-edit-ruler input { margin:0; accent-color:var(--accent); }
+.sketch-workspace .sketch-edit-ruler button { width:58px; }
+.sketch-workspace .frame-dots { grid-area:1/1/2/-1; position:relative; height:20px; margin:0 74px 0 8px; }
+.sketch-workspace .frame-dots button {
+  position:absolute; transform:translateX(-50%); display:grid; place-items:center; padding:0;
+  touch-action:none; width:20px; height:22px; min-width:0; min-height:0; background:none; border:0; cursor:pointer;
+}
+.sketch-workspace .frame-dots button:not(:first-child) { cursor:ew-resize; }
+.sketch-workspace .frame-dots button::before {
+  content:""; transform:rotate(45deg); width:9px; height:9px; border:1px solid var(--accent); background:var(--surface2);
+}
+.sketch-workspace .frame-dots button:is([aria-pressed=true],:hover,:focus-visible)::before { background:var(--accent); }
+.sketch-workspace .sketch-copy-time { grid-area:3/2; gap:5px; }
+.sketch-workspace .sketch-copy-time [role=alert] { max-width:14em; color:var(--danger); }
+.sketch-workspace .frame-toggle { grid-area:3/3; }
+.sketch-workspace .frame-more { grid-area:auto/1/auto/-1; }
+
+.sketch-workspace .frame-jump-list { display:flex; gap:5px; overflow:auto; margin-top:6px; }
+.sketch-workspace .sketch-action-editor { border:0; padding:0; background:none; }
+.sketch-workspace .sketch-action-heading { justify-content:space-between; align-items:center; font-size:.84rem; }
+.sketch-workspace .sketch-action-heading strong { flex:1; min-width:0; overflow-wrap:anywhere; }
+.sketch-workspace .sketch-action-editor .app-button { padding:5px 8px; min-height:32px; font-size:.8rem; }
+.sketch-workspace .sketch-action-fields { display:grid; grid-template-columns:minmax(0,1fr); margin:8px 0; gap:6px; }
+.sketch-workspace .action-pick-tip { margin:0; color:var(--accent); font-size:.8rem; line-height:1.45; }
+
+@media (min-width:720px) {
+  .sketch-workspace .sketch[data-layout] .sketch-body .sketch-inspector:has(.sketch-action-editor) { width:clamp(208px,22vw,265px); }
+  .sketch-workspace .sketch[data-layout] .sketch-body .sketch-workspace-rail { gap:3px; padding-block:5px; }
+  .sketch-workspace .sketch[data-layout] .sketch-artboard-viewport { block-size:clamp(340px,calc(100dvh - 194px),1100px); }
+  .sketch-workspace .sketch[data-layout]:has(.sketch-keyframes[open]) .sketch-artboard-viewport { block-size:clamp(300px,calc(100dvh - 302px),920px); }
+  .sketch-workspace .sketch[data-layout]:has(.sketch-keyframes[open]) .sketch-body .sketch-inspector { max-block-size:clamp(305px,calc(100dvh - 284px),935px); }
+  .sketch-workspace .sketch[data-layout]:has(.sketch-action-editor) .sketch-artboard-viewport { padding-bottom:96px; }
+  .sketch-workspace .sketch[data-layout] .sketch-body .sketch-stage .motion-replay { position:relative; }
+  .sketch-workspace .sketch[data-layout] .sketch-body .sketch-stage .motion-replay .sketch-playback {
+    position:absolute; inset:100% 0 auto; padding-inline-start:clamp(0px,calc(26vw - 120px),120px);
   }
 }
-.sketch-workspace .sketch[data-selection-tools="single"] .sketch-footer { position:static; }
+@media (max-width:950px) {
+  .sketch-workspace .sketch-edit-timeline > .sketch-tools span { font-size:.72rem; }
+}
+@media (max-width:719px) {
+  .sketch-workspace .sketch[data-layout] .sketch-footer { margin-inline:123px 5px; padding:4px; }
+  .sketch-workspace .sketch-footer .sketch-keyframes summary small { display:none; }
+  .sketch-workspace .sketch-keyframe-content { grid-template-columns:1fr; }
+  .sketch-workspace .sketch-copy-time,.sketch-workspace .frame-toggle,.sketch-workspace .frame-more { grid-area:auto/1; }
+  .sketch-workspace .sketch-footer:has(.sketch-keyframes[open]) .sketch-secondary { flex-basis:100%; }
+  .sketch-workspace .sketch-footer:has(.sketch-keyframes[open]) { flex-wrap:wrap; }
+  .sketch-workspace .sketch-footer > .app-button { padding-inline:7px; }
+  .sketch-workspace .sketch-action-editor { padding-bottom:100px; }
+  .sketch-workspace .feel-controls .motion-presets { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .sketch-workspace .feel-controls .motion-presets button { padding-inline:2px; }
+  .sketch-workspace .sketch[data-layout] .sketch-body .sketch-stage:has(.motion-replay) {
+    position:sticky; top:0; align-self:start; z-index:3; background:var(--bg);
+  }
+  .sketch-workspace .sketch-stage:has(.motion-replay) .sketch-artboard-viewport {
+    block-size:clamp(166px,35dvh,320px); padding-block:0 44px;
+  }
+  .sketch-workspace .sketch-stage:has(.motion-replay) .sketch-workspace-zoom { display:none; }
+  .sketch-workspace .sketch-stage:has(.motion-replay) .sketch-playback { position:absolute; inline-size:auto; inset:auto 5px 0 32px; }
+  .sketch-workspace .sketch-stage:has(.motion-replay) .sketch-playback input { flex:1; min-width:42px; }
+  .sketch-workspace .sketch[data-layout] .sketch-body .sketch-inspector:has(.sketch-action-editor) { max-height:none; }
+}

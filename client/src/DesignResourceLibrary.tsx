@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  isProjectCache, findDesignResources, getResourceLayer, isLocalSoundFile, designResourceBrief, resourceKinds, resourceLayers,
+  isProjectCache, findDesignResources, getResourceLayer, isLocalSoundFile, designResourcePrompt, designResourceIds, designResourceToken, resourceKinds, resourceLayers,
   type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/design-resources.mjs";
 import { api } from "./api";
@@ -16,9 +16,31 @@ import "./design-resource-library.css";
 const pageSize = 12;
 const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
+function CopyResourcePrompt({ entries, batch = false }: { entries: MotionResource[]; batch?: boolean }) {
+  const [result, setResult] = useState<{ text: string; copied: boolean }>();
+  const prompt = designResourcePrompt(entries);
+  const current = result?.text === prompt ? result : undefined;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setResult({ text: prompt, copied: true });
+    } catch {
+      setResult({ text: prompt, copied: false });
+    }
+  }
+  return <>
+    <button type="button" className="app-button" disabled={!prompt} onClick={copy}
+      title="复制后可直接粘贴给 AI，按资源 ID 定位">{batch ? "复制所选提示词" : "复制 AI 提示词"}</button>
+    {current && <span className="motion-resource-meta" role="status">
+      {current.copied ? "已复制，可直接粘贴给 AI。" : "剪贴板不可用，请手动复制提示词。"}
+    </span>}
+    {current && !current.copied && <textarea className="w-full min-w-0" aria-label="设计资源 AI 提示词"
+      rows={6} readOnly value={prompt} onFocus={event => event.currentTarget.select()} />}
+  </>;
+}
+
 function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
   batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
-  const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const refresh = useRefreshDesignCatalog();
@@ -29,19 +51,10 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
     onSuccess: () => refresh(),
   });
   const deletedFileCount = remove.data?.removed_files.filter(ref => !ref.endsWith("/")).length ?? 0;
-  const brief = designResourceBrief(entry);
   const skillMap = entry.reverse_skill && entry.files?.find(file => file.ref === "/guides/design-assets/" + entry.id + "/skill-map.html");
   const layer = getResourceLayer(entry.kind);
   const soundFiles = entry.kind === "sound" ? (entry.files ?? []).filter(file => isLocalSoundFile(file.ref)) : [];
   const localPreview = entry.preview?.startsWith("/guides/design-assets/") ? entry.preview : undefined;
-  async function copyBrief() {
-    try {
-      await navigator.clipboard.writeText(brief);
-      setNotice("已复制创作引用。");
-    } catch {
-      setNotice("剪贴板不可用，可从下方创作引用中手动复制。");
-    }
-  }
   return <li className="motion-resource-result" data-picked={selected}>
     {batch && <label className="resource-pick">
       <input type="checkbox" aria-label={"选择 " + entry.title} checked={selected} onChange={onSelect} />选择
@@ -94,7 +107,7 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
           {entry.preview && !localPreview ? <a href={entry.preview} target="_blank" rel="noreferrer" className="app-button">观看预览 ↗</a> : null}
           {entry.guide ? <a href={entry.guide} target="_blank" rel="noreferrer" className="app-button">{entry.reverse_skill ? "阅读手法表" : "阅读制作资料"}</a> : null}
           {entry.original ? <a href={entry.original} target="_blank" rel="noreferrer" className="app-button">查看原作</a> : null}
-          <button type="button" className="app-button" onClick={copyBrief}>复制创作引用</button>
+          <CopyResourcePrompt entries={[entry]} />
           {!batch && <div className="motion-resource-management" role="group" aria-label="管理资料">
             {isProjectCache(entry) && <button type="button" className="app-button is-primary" onClick={onPromote}>转为长期资料</button>}
             <button type="button" className="app-button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "收起编辑" : "编辑"}</button>
@@ -111,8 +124,6 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
         </div> : null}
         {remove.error ? <p role="alert">{remove.error.message}</p> : null}
         {editing ? <DesignResourceEditor entry={entry} onClose={() => setEditing(false)} /> : null}
-        <p className="motion-resource-meta" role="status">{notice}</p>
-        {notice.startsWith("剪贴板") ? <textarea aria-label="创作引用" rows={6} readOnly value={brief} /> : null}
       </div>
     </details>
     <FavoriteButton item={{ kind: "resource", id: entry.id }} title={entry.title} active={favorite} disabled={!favoritesReady} />
@@ -148,7 +159,9 @@ export default function DesignResourceLibrary() {
   const cachedCount = allEntries.filter(isProjectCache).length;
   // A shortcut to existing resources, independent of cache/promote status.
   const reverseSkills = allEntries.filter(item => item.reverse_skill);
-  const entries = active === "reverse" ? reverseSkills : allEntries.filter(item => isProjectCache(item) === cache);
+  const pastedIds = new Set(designResourceIds(query));
+  const entries = pastedIds.size ? allEntries.filter(item => pastedIds.has(item.id))
+    : active === "reverse" ? reverseSkills : allEntries.filter(item => isProjectCache(item) === cache);
   const [batch, setBatch] = useState(false);
   const [picked, setPicked] = useState<MotionResource[]>([]);
   const [confirm, setConfirm] = useState(false);
@@ -219,13 +232,25 @@ export default function DesignResourceLibrary() {
         ))}
       </ul>
     </div>
-    {cache && <p className="motion-resource-meta">工程中保存的可复用资源归为缓存。缓存和长期资料都可引用，转正不移动文件。</p>}
+    {pastedIds.size > 0 && catalog.isSuccess ? <p className="motion-resource-meta" role="status">
+      按引用跨分类查找，找到 {entries.length} / {pastedIds.size} 条。
+      {entries.length < pastedIds.size && "部分资源已移除或不在本机目录。"}
+    </p> : cache && <p className="motion-resource-meta">工程中保存的可复用资源归为缓存。缓存和长期资料都可引用，转正不移动文件。</p>}
     {adding ? <DesignResourceEditor entry={null} initialCache={cache} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
     <search className="motion-resource-filter" aria-label="搜索设计资料">
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
         <input id={queryId} type="search" value={query} maxLength={150} autoComplete="off" spellCheck={false}
-          placeholder={active === "reverse" ? "风格名称、画面手法、剧本节奏…" : "基础人物、音效、缓动、字幕…"} onChange={event => { resetSelection(); setQuery(event.target.value); setPage(0); }} />
+          onPaste={event => {
+            const ids = designResourceIds(event.clipboardData.getData("text/plain"));
+            if (!ids.length) return;
+            event.preventDefault();
+            const matches = allEntries.filter(item => ids.includes(item.id));
+            switchCategory(matches.length && matches.every(item => item.reverse_skill) ? "reverse"
+              : matches.length && matches.every(isProjectCache) ? "cache" : "long");
+            setQuery(ids.map(designResourceToken).join(" "));
+          }}
+          placeholder={active === "reverse" ? "风格名称、画面手法或粘贴引用…" : "关键词、资源 ID 或粘贴提示词…"} onChange={event => { resetSelection(); setQuery(event.target.value); setPage(0); }} />
       </div>
       <div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>
@@ -281,6 +306,7 @@ export default function DesignResourceLibrary() {
           onClick={() => setPicked(notPicked.length ? [...picked, ...notPicked] : picked.filter(item => !pageIds.has(item.id)))}>
           {visible.length && !notPicked.length ? "取消本页" : "全选本页"}</button>
         <button type="button" className="app-button" disabled={!picked.length} onClick={resetSelection}>清空选择</button>
+        <CopyResourcePrompt entries={picked} batch />
         {cache && <button type="button" className="app-button" disabled={!picked.length} onClick={() => manage.mutate({ items: picked, kind: "promote" })}>批量转正</button>}
         <button type="button" className="app-button is-danger" disabled={!picked.length} onClick={() => setConfirm(true)}>批量删除</button>
       </div>}
