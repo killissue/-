@@ -1,5 +1,7 @@
-import { useId, type PointerEvent, type KeyboardEvent, type Ref } from "react";
+import { useId, type PointerEvent, type KeyboardEvent, type Ref, type CSSProperties } from "react";
 import { sketchHeights, sketchPoseFiles, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+
+import { SketchSurfacePicture } from "./SketchSurfacePicture";
 
 type Props = {
   frame: SketchKeyframe;
@@ -11,6 +13,7 @@ type Props = {
   marquee?: {x:number;y:number;w:number;h:number} | null;
   route?: {from:{x:number;y:number};to:{x:number;y:number};lift:number};
   canvasRef?: Ref<SVGSVGElement>;
+  style?: CSSProperties;
   select?: (event: PointerEvent<SVGGElement>, shape: SketchShape) => void;
   resize?: (event: PointerEvent<SVGRectElement>, shape: SketchShape) => void;
   rotate?: (event: PointerEvent<SVGGElement>, shape: SketchShape) => void;
@@ -21,13 +24,13 @@ type Props = {
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
 };
 
-export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, select, resize, rotate, keyShape, move, finish, clear,
+export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, style, select, resize, rotate, keyShape, move, finish, clear,
   characterSource = pose => sketchPoseFiles[pose] }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
   const scale = height / 100;
   const selection = frame.shapes.find(shape => shape.id === selected);
-  return <svg ref={canvasRef} className="sketch-picture" viewBox={`0 0 1000 ${height}`}
+  return <svg ref={canvasRef} style={style} className="sketch-picture" viewBox={`0 0 1000 ${height}`}
     role={select ? "group" : "img"} aria-label={select ? "关键帧画布" : "关键帧缩略图"}
     onPointerMove={move} onPointerUp={event => finish?.(event,false)}
     onPointerCancel={event => finish?.(event,true)} onLostPointerCapture={event => finish?.(event,true)}>
@@ -40,11 +43,9 @@ export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, l
     {frame.shapes.map(shape => {
       const { x,y,w,h } = {x:shape.x*10,y:shape.y*scale,w:shape.w*10,h:shape.h*scale};
       const active = shape.id === selected || !!selectedIds?.includes(shape.id);
-      const color = { fill:shape.fill, stroke:shape.border ? shape.stroke : "none", strokeWidth:2 };
-      const bar = Math.max(3, Math.min(18,h*.18));
       const pose = shape.pose ?? "front";
       const image = characterSource(pose);
-      const mask = `${id}-${shape.id}`;
+      const paintId = `${id}-shape.${shape.id}.`;
       return <g key={shape.id} data-shape={shape.id} transform={`translate(${x} ${y})`}
         role={select ? "button" : undefined} aria-label={select ? shape.name + "，方向键移动" : undefined}
         aria-pressed={select ? active : undefined} tabIndex={select ? 0 : undefined}
@@ -52,22 +53,7 @@ export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, l
         <g transform={`rotate(${shape.rotation} ${w/2} ${h/2})`}>
           {select ? <rect width={w} height={h} fill="transparent" /> : null}
           <g opacity={shape.opacity / 100} filter={shape.shadow ? `url(#${id}-shadow)` : undefined}>
-            {shape.kind === "rect" ? <rect width={w} height={h} rx={Math.min(w,h,11)} {...color} /> : null}
-            {shape.kind === "ellipse" ? <ellipse cx={w/2} cy={h/2} rx={w/2} ry={h/2} {...color} /> : null}
-            {shape.kind === "line" || shape.kind === "arrow" ? <>
-              <path d={`M 0 ${h/2} H ${shape.kind === "arrow" ? Math.max(0,w-bar*1.1) : w}`} stroke={shape.fill} strokeWidth={bar} strokeLinecap="round" />
-              {shape.kind === "arrow" ? <path d={`M ${w-bar*2.4} ${h/2-bar*1.6} L ${w} ${h/2} L ${w-bar*2.4} ${h/2+bar*1.6} Z`} fill={shape.fill} /> : null}
-            </> : null}
-            {shape.kind === "text" ? <text x={0} y={h*.7} fontSize={Math.min(h*.65,w/Math.max(1,shape.text.length)*1.55)} fontWeight={650} fill={shape.fill}>
-              {shape.text}
-            </text> : null}
-            {shape.kind === "figure" ? <>
-              <mask id={mask} x={0} y={0} width={w} height={h} maskUnits="userSpaceOnUse" style={{maskType:"alpha"}}>
-                <image href={image} width={w} height={h} />
-              </mask>
-              <rect width={w} height={h} fill={shape.fill} mask={`url(#${mask})`} />
-              <image href={image} width={w} height={h} opacity=".18" />
-            </> : null}
+            <SketchSurfacePicture shape={shape} w={w} h={h} id={paintId} image={image}/>
           </g>
           {liveIds?.includes(shape.id)?<rect key={liveRevision} className="cds-live-mark" x={-3} y={-3} width={w+6} height={h+6} rx="5"
             vectorEffect="non-scaling-stroke" pointerEvents="none" />:null}

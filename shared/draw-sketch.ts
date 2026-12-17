@@ -58,8 +58,8 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
    let shapes=existing.map(x=>{
      const patch=changes.get(x.id);
      if(!patch)return x;
-     if((x.locks.position&&["x","y","w","h","rotation","pose"].some(k=>Object.hasOwn(patch,k)))||
-        (x.locks.color&&["fill","stroke","border","shadow","opacity"].some(k=>Object.hasOwn(patch,k))))throw Error("不修改锁定的属性");
+     if((x.locks.position&&["x","y","w","h","rotation","pose","primitive"].some(k=>Object.hasOwn(patch,k)))||
+        (x.locks.color&&["fill","stroke","border","shadow","opacity","surface"].some(k=>Object.hasOwn(patch,k))))throw Error("不修改锁定的属性");
      return {...x,...patch};
    }).concat(step.shapes);
    const previousRelations=picture.layer_relations??[];

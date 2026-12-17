@@ -1,4 +1,4 @@
-import type { SketchDocument, SketchKeyframe, SketchShape } from "./design-sketch";
+import {defaultSketchSurface,type SketchDocument,type SketchKeyframe,type SketchShape} from "./design-sketch";
 
 import {progressAt,verticalPosition} from "./sketch-motion";
 
@@ -8,16 +8,42 @@ function mixColor(a:string,b:string,t:number,interpolate:typeof mix) {
     Number.parseInt(b.slice(index,index+2),16),t)).toString(16).padStart(2,"0")).join("");
 }
 
+// Choose the shortest turn across the -180°/180° seam and keep samples valid
+// when the editor copies an interpolated pose into a stored keyframe.
+function mixOrientation(a:number,b:number,t:number,interpolate:typeof mix) {
+  const difference=b-a;
+  const turn=difference>180 ? difference-360 : difference< -180 ? difference+360 : difference;
+  const angle=interpolate(a,a+turn,t);
+  return angle>180 ? angle-360 : angle< -180 ? angle+360 : angle;
+}
+
 export function blendShape(from:SketchShape,to:SketchShape,t:number,seconds:number,interpolate:typeof mix=mix):SketchShape {
   if(t<=0)return from;
   if(t>=1)return to;
   const progress=to.motion?progressAt(t,to.motion.curve):t;
   const h=interpolate(from.h,to.h,progress);
   const y=to.motion?verticalPosition(from,to,t,seconds,h,progress):interpolate(from.y,to.y,progress);
+  const a=from.surface??defaultSketchSurface;
+  const b=to.surface??defaultSketchSurface;
+  // Presets and mesh topology are discrete; continuous parameters animate
+  // only while both ends use the same underlying material/texture or mesh.
+  const changingSurface=a.roughness!==b.roughness||a.textureStrength!==b.textureStrength||a.textureScale!==b.textureScale;
+  const surface=changingSurface && a.material===b.material && a.texture===b.texture ? {
+    ...a,roughness:interpolate(a.roughness,b.roughness,progress),
+    textureStrength:interpolate(a.textureStrength,b.textureStrength,progress),
+    textureScale:interpolate(a.textureScale,b.textureScale,progress),
+  } : from.surface;
+  const p=from.primitive,q=to.primitive;
+  const primitive=p&&q&&p.kind===q.kind&&
+    (p.rotationX!==q.rotationX||p.rotationY!==q.rotationY||p.rotationZ!==q.rotationZ) ? {
+    ...p,rotationX:mixOrientation(p.rotationX,q.rotationX,progress,interpolate),
+    rotationY:mixOrientation(p.rotationY,q.rotationY,progress,interpolate),
+    rotationZ:mixOrientation(p.rotationZ,q.rotationZ,progress,interpolate),
+  } : p;
   return {...from,x:interpolate(from.x,to.x,progress),y,
     w:interpolate(from.w,to.w,progress),h,rotation:interpolate(from.rotation,to.rotation,progress),
     fill:mixColor(from.fill,to.fill,progress,interpolate),stroke:mixColor(from.stroke,to.stroke,progress,interpolate),
-    opacity:interpolate(from.opacity,to.opacity,progress)};
+    opacity:interpolate(from.opacity,to.opacity,progress),...(surface?{surface}:{}),...(primitive?{primitive}:{})};
 }
 
 import { sketchBlankBackground } from "./sketch-duration.mjs";
