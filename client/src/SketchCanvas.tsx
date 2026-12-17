@@ -1,6 +1,6 @@
 import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+import { defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import { sketchFrameAt } from "./gsap-sketch";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
@@ -8,6 +8,7 @@ import {linearMotion,motionIntervals} from "../../shared/sketch-motion";
 import type {SketchMotion} from "../../shared/design-sketch";
 import {FeelControls,MotionControls,MotionReplay} from "./SketchMotion";
 import { SketchPicture } from "./SketchPicture";
+import { PrimitiveIcon, PrimitivePalette, PrimitiveRail, SketchAppearance, draggedPrimitive, primitiveDragType, primitiveNames } from "./SketchSurfaceInspector";
 import { CollectionForm } from "./CollectionForm";
 import type { ShapeCollection } from "./CollectionLibrary";
 import { DesignResourcePicker } from "./DesignResourceReferences";
@@ -38,7 +39,9 @@ function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:Sk
 }
 
 const names = { rect:"矩形", ellipse:"圆形", line:"线条", arrow:"箭头", text:"文字", figure:"基础人物" } as const;
+const flatKinds = Object.keys(names) as (keyof typeof names)[];
 function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"undo"|"redo"|"focus"|"pointer"|"layers"|"frames"}) {
+  if (kind==="primitive3d") return <PrimitiveIcon/>;
   return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.65"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {kind==="rect"? <rect x="4" y="6" width="16" height="12" rx="2"/> :
@@ -61,7 +64,7 @@ type ActionFeel={motion:SketchMotion;seconds:number};
 function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,drag,motion}:{
   frame:SketchKeyframe;selection:string[];projectId:number;sketchId:string;doc:SketchDocument;space:number;
   motion:{only:boolean;disabled:boolean;choose:(id:string)=>void;create:(kind:SketchShape["kind"])=>void};
-  add:(kind:SketchShape["kind"])=>void;insert:(item:ShapeCollection)=>void;drag:(item:ShapeCollection|null)=>void;
+  add:(kind:SketchShape["kind"],primitive?:SketchPrimitive["kind"])=>void;insert:(item:ShapeCollection)=>void;drag:(item:ShapeCollection|null)=>void;
 }){
   const [panel,show]=useState<"insert"|"favorites"|"motion"|null>(null);
   const targetId=selection.length===1?selection[0]:frame.shapes.length===1?frame.shapes[0]?.id:undefined;
@@ -107,7 +110,7 @@ function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,dr
         <button type="button" className="app-button" key={item.id} onClick={()=>{show(null);motion.choose(item.id)}}>
           <SketchToolIcon kind={item.kind}/><span>{item.name}</span><small>图层 {index+1}</small>
         </button>)}</div>:<div className="sketch-palette">
-          {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button"
+          {flatKinds.map(kind=><button key={kind} type="button" className="app-button"
             disabled={!space} onClick={()=>{show(null);motion.create(kind)}}><SketchToolIcon kind={kind}/>{names[kind]}</button>)}
       </div>}
     </div>:null}
@@ -115,12 +118,13 @@ function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,dr
       onClick={()=>show(panel==="favorites"?null:"favorites")}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.5 2.6 5.4 5.9.9-4.2 4.1 1 5.9-5.3-2.8-5.3 2.8 1-5.9-4.2-4.1 5.9-.9Z"/></svg>收藏
     </button>
-    <div className="sketch-flyout sketch-palette" id={id+"-insert"} hidden={panel!=="insert"} role="group" aria-label="添加元素">
-      {(Object.keys(names) as SketchShape["kind"][]).map(kind=><button key={kind} type="button" className="app-button"
+    <div className="sketch-flyout sketch-insert-palette" id={id+"-insert"} hidden={panel!=="insert"}>
+      <div className="sketch-palette" role="group" aria-label="添加元素">{flatKinds.map(kind=><button key={kind} type="button" className="app-button"
         aria-label={names[kind]} title={names[kind]+" · 点击添加，也可拖入画布"}
         disabled={!space} onClick={()=>add(kind)} draggable={!!space}
         onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
-        <SketchToolIcon kind={kind}/>{names[kind]}</button>)}
+        <SketchToolIcon kind={kind}/>{names[kind]}</button>)}</div>
+      <PrimitivePalette disabled={!space} add={kind=>{show(null);add("primitive3d",kind);}}/>
     </div>
     <div className="sketch-flyout sketch-favorites" id={id+"-favorites"} hidden={panel!=="favorites"} role="group" aria-label="画布收藏">
       <div className="sketch-tools">
@@ -407,6 +411,35 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   }
   const changeShape = (updated:SketchShape) => changeFrame({shapes:frame.shapes.map(item=>item.id===updated.id ? updated : item)});
   const patchShape = (fields:Partial<SketchShape>) => { if(shape) changeShape({...shape,...fields}); };
+  // A material belongs to the element, not its motion endpoint. Applying it
+  // together preserves authored motion and doesn't create an intermediate frame.
+  function changeSurface(update:Partial<SketchSurface>,final:boolean) {
+    if(!shape||shape.locks.color||busy.current||conflict){setPreview(null);return;}
+    if(!final){setPreview({...shape,surface:{...(shape.surface??defaultSketchSurface),...update}});return;}
+    setPreview(null);
+    let changed=false;
+    const keyframes=doc.keyframes.map(keyframe=>{
+      if(keyframe.section_id!==section?.id ||
+        !keyframe.shapes.some(item=>item.id===shape.id&&item.kind===shape.kind&&!item.locks.color))return keyframe;
+      const shapes=keyframe.shapes.map(item=>{
+        if(item.id!==shape.id||item.kind!==shape.kind||item.locks.color)return item;
+        const surface=item.surface??defaultSketchSurface;
+        const next={...surface,...update};
+        if(Object.keys(update).every(key=>surface[key as keyof SketchSurface]===next[key as keyof SketchSurface]))return item;
+        changed=true;
+        return {...item,surface:next};
+      });
+      return {...keyframe,shapes};
+    });
+    if(changed)commit({...doc,keyframes});
+  }
+  function changePrimitive(update:Partial<SketchPrimitive>,final:boolean) {
+    if(!shape?.primitive||shape.locks.position||busy.current||conflict||!canEditFrame){setPreview(null);return;}
+    const primitive={...shape.primitive,...update};
+    if(!final){setPreview({...shape,primitive});return;}
+    setPreview(null);
+    if(Object.keys(update).some(key=>shape.primitive![key as keyof SketchPrimitive]!==primitive[key as keyof SketchPrimitive]))patchShape({primitive});
+  }
   function historyStep(direction:"undo"|"redo") {
     if (busy.current) return;
     setHistory(previous=>{
@@ -428,14 +461,16 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   function insertCollection(item:ShapeCollection,at?:SketchPoint) {
     if(insertShapes(item.design.shapes,at)) setMessage(`已插入 ${item.title} · ${item.design.shapes.length} 个元素`);
   }
-  function add(kind:SketchShape["kind"],at?:SketchPoint) {
+  function add(kind:SketchShape["kind"],at?:SketchPoint,primitiveKind=defaultSketchPrimitive.kind) {
     const id=frameId(), figure=kind==="figure";
     const offset=Math.min(frame.shapes.length,8)*3;
-    const size = kind==="text" || kind==="arrow" || kind==="line" ? {w:28,h:10} : {w:figure?24:19,h:figure?52:28};
-    return insertShapes([{id,kind,name:names[kind],x:12+offset,y:12+offset,...size,rotation:0,
+    const primitive=kind==="primitive3d" ? {...defaultSketchPrimitive,kind:primitiveKind} : undefined;
+    const size = primitive ? {w:22,h:round(22000/sketchHeights[doc.aspect])} : kind==="text" || kind==="arrow" || kind==="line" ? {w:28,h:10} : {w:figure?24:19,h:figure?52:28};
+    return insertShapes([{id,kind,name:kind==="primitive3d"?primitiveNames[primitiveKind]:names[kind],x:12+offset,y:12+offset,...size,rotation:0,
       fill:colors[frame.shapes.length%colors.length]!,stroke:"#101C2B",border:kind==="rect"||kind==="ellipse",
       shadow:kind!=="line",opacity:100,text:kind==="text"?"说明":"","note":"",
-      locks:{position:false,color:false,order:false},...(figure?{pose:"front" as const}:{})}],at);
+      locks:{position:false,color:false,order:false},...(figure?{pose:"front" as const}:{}),
+      ...(primitive?{primitive,surface:{...defaultSketchSurface,material:"matte" as const}}:{})}],at);
   }
   function point(event:{clientX:number;clientY:number}) {
     const screen = svg.current?.getScreenCTM();
@@ -452,7 +487,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     event.preventDefault();
     const at=point(event);
     if(!at||at.x<0||at.y<0||at.x>100||at.y>100)return;
-    if(kind.success)add(kind.data,at);
+    if(kind.success)add(kind.data,at,draggedPrimitive(event.dataTransfer.getData(primitiveDragType)));
     else if(collected)insertCollection(item,at);
     draggedCollection.current=null;
   }
@@ -854,7 +889,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       {fullscreen ? previewAction : null}
       {!drawing?<CanvasTools key={JSON.stringify([frame.id,selectedIds,editing])}
         frame={frame} selection={selectedIds} projectId={projectId} sketchId={sketchId} doc={doc}
-        space={work||!canEditFrame||conflict?0:Math.max(0,36-frame.shapes.length)} add={kind=>add(kind)}
+        space={work||!canEditFrame||conflict?0:Math.max(0,36-frame.shapes.length)} add={(kind,primitive)=>add(kind,undefined,primitive)}
         motion={{
           only:!editing,disabled:!!work||conflict,
           choose:id=>{
@@ -962,13 +997,15 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           onClick={()=>{closeAction();setBoxMode(false)}}><SketchToolIcon kind="pointer"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="框选" title="框选 · 按 Shift 追加到当前选择" aria-pressed={boxMode}
           onClick={()=>{closeAction();setBoxMode(!boxMode)}}><SketchToolIcon kind="box"/></button>
-        {(Object.keys(names) as SketchShape["kind"][]).map(kind=>{
+        {flatKinds.map(kind=>{
           const enabled=!work&&!conflict&&canEditFrame&&frame.shapes.length<36;
           return <button key={kind} type="button" className="app-button sketch-icon-button" aria-label={names[kind]} title={names[kind]+" · 点击添加，也可拖入画布"} disabled={!enabled}
             onClick={()=>add(kind)} draggable={enabled}
             onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
             <SketchToolIcon kind={kind}/></button>;
         })}
+        <PrimitiveRail disabled={!!work||conflict||!canEditFrame||frame.shapes.length>=36||actionPicking||actionPreview}
+          add={kind=>add("primitive3d",undefined,kind)}/>
         <button type="button" className="app-button sketch-icon-button" aria-label="打开时间轴" title="时间轴"
           onClick={()=>{closeAction();setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}><SketchToolIcon kind="frames"/></button>
       </div> : null}
@@ -1024,6 +1061,9 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           select={id=>{setMotionEnd(id);setMotionDraft(undefined)}} create={createMotion} canCreate={canCreate}/>
           :shape ? <div className="sketch-fields">
           <h4 className="desk-caption">元素属性</h4>
+          <SketchAppearance key={`surface:${shape.id}`} surface={selectedShape?.surface} primitive={selectedShape?.primitive}
+            disabled={!!work||conflict} orientationDisabled={!canEditFrame} surfaceLocked={shape.locks.color} positionLocked={shape.locks.position}
+            changeSurface={changeSurface} changePrimitive={changePrimitive} cancel={()=>setPreview(null)}/>
           <label>元素名称<input key={shape.id+shape.name} defaultValue={shape.name} maxLength={80} onBlur={e=>{if(e.target.value.trim()&&e.target.value.trim()!==shape.name) patchShape({name:e.target.value.trim()});}} /></label>
           <div className="sketch-position" ref={positionControls}>
             {(["x","y","w","h","rotation","opacity"] as const).map((key,index)=><label key={key}>{["横向 %","纵向 %","宽 %","高 %","旋转 °","透明度 %"][index]}

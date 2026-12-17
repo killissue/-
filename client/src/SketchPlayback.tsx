@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { sketchHeights, sketchPoseFiles, type SketchDocument } from "../../shared/design-sketch";
+import { sketchUsesAppearance } from "../../shared/sketch-appearance.mjs";
 import { sketchRenderFrames } from "../../shared/sketch-playback";
 import { sketchFrameAt } from "./gsap-sketch";
 import { PixiSketchPicture } from "./PixiSketchPicture";
@@ -14,6 +15,7 @@ export default function SketchPlayback({ doc, startFrame }: { doc: SketchDocumen
   const last = Math.max(0, sketchRenderFrames(doc) - 1);
   const current = Math.min(frame, last);
   const poses = useMemo(() => sketchPoseSources(doc, sketchPoseFiles), [doc]);
+  const styled = useMemo(() => sketchUsesAppearance(doc), [doc]);
   const picture = sketchFrameAt(doc, current);
   const onReady = useCallback(() => setReady(true), []);
   const onError = useCallback(() => setFailed(true), []);
@@ -33,13 +35,13 @@ export default function SketchPlayback({ doc, startFrame }: { doc: SketchDocumen
   }, [doc.fps, last, playFrom]);
 
   return <>
-    {failed ? <SketchPicture frame={picture} aspect={doc.aspect} /> :
+    {styled || failed ? <SketchPicture frame={picture} aspect={doc.aspect} /> :
       <PixiSketchPicture frame={picture} aspect={doc.aspect} width={960} height={Math.round(960 * sketchHeights[doc.aspect] / 1000)}
         poses={poses} onReady={onReady} onError={onError} />}
-    {failed ? <span role="status" className="cds-muted">PixiJS 预览不可用，已切换到 SVG。</span> :
+    {styled ? null : failed ? <span role="status" className="cds-muted">PixiJS 预览不可用，已切换到 SVG。</span> :
       !ready ? <span role="status" className="cds-muted">正在加载动画预览…</span> : null}
     <div className="sketch-tools sketch-playback">
-      <button type="button" className="app-button" disabled={!ready && !failed}
+      <button type="button" className="app-button" disabled={!styled && !ready && !failed}
         onClick={() => setPlayFrom(playFrom === null ? (current === last ? 0 : current) : null)}>
         {playFrom === null ? "播放" : "暂停"}
       </button>

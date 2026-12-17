@@ -6,7 +6,7 @@ import { layerPair, retainedLayerRelations } from "./sketch-layer-relations";
 const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const percent = z.number().min(0).max(100);
 const color = z.string().regex(/^#[a-f0-9]{6}$/i);
-export const sketchKindSchema = z.enum(["rect", "ellipse", "line", "arrow", "text", "figure"]);
+export const sketchKindSchema = z.enum(["rect", "ellipse", "line", "arrow", "text", "figure", "primitive3d"]);
 export const sketchAspectSchema = z.enum(["wide", "portrait", "square"]);
 export const sketchPoseSchema = z.enum(["front", "standing", "walking"]);
 export const sketchPoseFiles = {
@@ -15,6 +15,31 @@ export const sketchPoseFiles = {
   walking: "/guides/design-assets/public-sign-figure/walking.svg",
 } as const;
 const unit=z.number().min(0).max(1);
+export const sketchMaterialSchema = z.enum(["flat", "matte", "metal", "gloss"]);
+export const sketchTextureSchema = z.enum(["none", "paper", "grain", "brushed", "grid"]);
+export const sketchSurfaceSchema = z.strictObject({
+  material: sketchMaterialSchema,
+  texture: sketchTextureSchema,
+  roughness: unit,
+  textureStrength: unit,
+  textureScale: z.number().min(.5).max(3),
+});
+export type SketchSurface = z.infer<typeof sketchSurfaceSchema>;
+export const defaultSketchSurface: Readonly<SketchSurface> = {
+  material: "flat", texture: "none", roughness: .55, textureStrength: .35, textureScale: 1,
+};
+export const sketchPrimitiveKindSchema = z.enum(["box", "sphere", "cylinder", "cone"]);
+const orientation = z.number().min(-180).max(180);
+export const sketchPrimitiveSchema = z.strictObject({
+  kind: sketchPrimitiveKindSchema,
+  rotationX: orientation,
+  rotationY: orientation,
+  rotationZ: orientation,
+});
+export type SketchPrimitive = z.infer<typeof sketchPrimitiveSchema>;
+export const defaultSketchPrimitive: Readonly<SketchPrimitive> = {
+  kind: "box", rotationX: -22, rotationY: 32, rotationZ: 0,
+};
 export const sketchMotionSchema=z.object({
   kind:z.enum(["tween","fall","arc"]),
   curve:z.tuple([unit,unit,unit,unit]),
@@ -32,6 +57,9 @@ export const sketchShapeSchema = z.object({
   border: z.boolean(), shadow: z.boolean(), opacity: percent,
   text: z.string().max(150), note: z.string().max(500),
   pose: sketchPoseSchema.optional(),
+  // Absence preserves the appearance and serialized data of existing elements.
+  surface: sketchSurfaceSchema.optional(),
+  primitive: sketchPrimitiveSchema.optional(),
   // Describes the incoming interval for the same element in the same section.
   motion: sketchMotionSchema.optional(),
   references: z.object({
@@ -40,7 +68,9 @@ export const sketchShapeSchema = z.object({
   }).optional(),
   locks: z.object({ position: z.boolean(), color: z.boolean(), order: z.boolean() }),
 }).refine(shape => shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
-  (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效");
+  (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效")
+  .refine(shape => (shape.kind === "primitive3d") === !!shape.primitive,
+    {message:"只有 3D 元素可以包含几何对象，且必须指定形状和旋转", path:["primitive"]});
 
 export const sketchLayerRelationsSchema=z.array(z.strictObject({
   front:id, behind:id, source:sourceSketchRelationSchema.optional(), note:z.string().trim().min(1).max(160).optional(),
