@@ -16,6 +16,7 @@ import { RunsModule } from "./modules/RunsModule";
 import { RunReceipts } from "./modules/runs/RunReceipts";
 import { PlanModule } from "./modules/PlanModule";
 import "./sketch-workspace.css";
+import "./workbench-shimmer.css";
 
 const LogsModule = lazy(() => import("./modules/LogsModule").then(module => ({ default: module.LogsModule })));
 const DataModule = lazy(() => import("./modules/DataModule").then(module => ({ default: module.DataModule })));
@@ -84,7 +85,18 @@ function annotationFocusFromSearch(search: string): HumanTaskFocus | null {
 // 注册表行统一口径：名称 + 一句话 + 状态徽标 + 计数 + 进入入口；只给地图不给全文，
 // 细节按每组的 pointer 去对应模块取（渐进式披露）。
 //
+const shimmerPreferenceKey = "forma.workbench-shimmer";
+
 export function App() {
+  const [shimmer, setShimmer] = useState(() => {
+    try { return window.localStorage.getItem(shimmerPreferenceKey) !== "off"; }
+    catch { return true; }
+  });
+  function changeShimmer(enabled: boolean) {
+    setShimmer(enabled);
+    try { window.localStorage.setItem(shimmerPreferenceKey, enabled ? "on" : "off"); }
+    catch { /* Apply for this session even when storage is unavailable. */ }
+  }
   const [module, setModule] = useState<ModuleKey>(() => workspaceLocation(window.location.search, cachedPreferences().start_page).module);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(() => workspaceLocation(window.location.search).settings);
   const [executionSection, setExecutionSection] = useState<ExecutionSection>(() => workspaceLocation(window.location.search).execution);
@@ -369,7 +381,7 @@ export function App() {
   return (
     <div className="app-root min-h-screen" style={{ background: "var(--bg)", color: "var(--text)" }}>
       <a className="skip-link" href="#app-main" hidden={canvasOpen}>跳到内容</a>
-      <div ref={workbench} inert={canvasOpen} data-canvas-preview={canvasOpen || undefined} className={`app-shell is-workbench ${module === "runs" ? "is-studio" : ""}`}>
+      <div ref={workbench} inert={canvasOpen} data-workbench-shimmer={shimmer ? "on" : undefined} data-canvas-preview={canvasOpen || undefined} className={`app-shell is-workbench ${module === "runs" ? "is-studio" : ""}`}>
         {/* 左侧导航（手机上转为顶部换行网格，不横滑） */}
         <nav
           aria-label={productName+" 模块"}
@@ -471,7 +483,7 @@ export function App() {
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
             <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={openSettings} />
-            {settingsSection === "general" ? <SettingsModule embedded onData={() => openSettings("data")} onLogs={() => openSettings("logs")} /> : (
+            {settingsSection === "general" ? <SettingsModule embedded shimmer={shimmer} onShimmerChange={changeShimmer} onData={() => openSettings("data")} onLogs={() => openSettings("logs")} /> : (
               <Suspense fallback={<p role="status">正在打开…</p>}>
                 {settingsSection === "data" ? <DataModule /> : <LogsModule />}
               </Suspense>

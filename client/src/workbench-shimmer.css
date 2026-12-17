@@ -1,0 +1,68 @@
+/* Chrome only: no filters or tint on the workspace, paper, or media. */
+@media (forced-colors: none) {
+  .app-shell.is-workbench[data-workbench-shimmer="on"] {
+    --forma-prism: #43b9b5, #719fe4, #b68adf, #ed9ea6, #edbd7f, #43b9b5;
+    position: relative;
+  }
+
+  .app-shell.is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview])::before {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: -1px;
+    padding: 2px;
+    border-radius: inherit;
+    background: linear-gradient(128deg, var(--forma-prism));
+    opacity: .8;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* The moving layer is a small strip, not a repaint of the whole screen. */
+  .app-shell.is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview])::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 0 23px auto;
+    block-size: 2px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #68e4db 31%, #b9abff 46%, #fff4db 52%, #ff9fce 64%, transparent 79%);
+    background-size: 340% 100%;
+    background-position: 56% 0;
+    mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+
+  .is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview]) .app-nav-item[aria-current="page"]::after {
+    background: linear-gradient(115deg, var(--nav-accent), var(--forma-prism), var(--nav-accent));
+    background-size: 255% 100%;
+    background-position: 43% 0;
+  }
+
+  .is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview]) .app-brand-link::before {
+    background:
+      radial-gradient(circle at 27% 20%, #fffdf3 1%, #fff5d8a6 14%, transparent 53%),
+      conic-gradient(from 205deg at 52% 52%, #457f9d, #75b8ac, #b8eaca, #d8b4ec, #9f83c9, #457f9d);
+  }
+
+  @media (width < 768px) {
+    .app-shell.is-workbench[data-workbench-shimmer="on"]::before { display: none; }
+    .app-shell.is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview])::after {
+      inset: 0 0 auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .app-shell.is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview])::after {
+      animation: forma-prism-travel 13s ease-in-out infinite alternate;
+    }
+    .is-workbench[data-workbench-shimmer="on"]:not([data-canvas-preview]) .app-nav-item[aria-current="page"]::after {
+      animation: forma-prism-travel 8s ease-in-out infinite alternate;
+    }
+  }
+}
+
+@keyframes forma-prism-travel {
+  from { background-position: 17% 0; }
+  to { background-position: 81% 0; }
+}

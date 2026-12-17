@@ -15,11 +15,15 @@ export function SettingsModule({
   onLogs,
   embedded = false,
   reviewOnly = false,
+  shimmer,
+  onShimmerChange,
 }: {
   onData?: () => void;
   onLogs?: () => void;
   embedded?: boolean;
   reviewOnly?: boolean;
+  shimmer?: boolean;
+  onShimmerChange?: (enabled: boolean) => void;
 }) {
   const {
     preferences: storedPreferences,
@@ -169,6 +173,10 @@ export function SettingsModule({
               <option value="dark">深色</option>
             </select>
           </label>
+          {onShimmerChange ? <label className="settings-row">
+            <span><strong>流光炫彩</strong><small>外框和当前导航的微光，不改变作品画面；仅保存在此浏览器。</small></span>
+            <input aria-label="流光炫彩" type="checkbox" checked={shimmer ?? true} onChange={event => onShimmerChange(event.target.checked)} />
+          </label> : null}
           <label className="settings-row">
             <span>
               <strong>界面密度</strong>
