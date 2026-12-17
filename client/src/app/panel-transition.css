@@ -1,0 +1,32 @@
+/* The outgoing panel moves against the entering panel; the shell never moves. */
+:root[data-panel-motion] { view-transition-name: none; }
+:root[data-panel-motion="right"] { --panel-exit: -36px 0; }
+:root[data-panel-motion="left"] { --panel-exit: 36px 0; }
+:root[data-panel-motion="down"] { --panel-exit: 0 -24px; }
+:root[data-panel-motion="up"] { --panel-exit: 0 24px; }
+:root[data-panel-motion]::view-transition,
+::view-transition-group(forma-leaving) { pointer-events: none; }
+::view-transition-group(forma-leaving) {
+  animation-duration: 210ms;
+  overflow: clip;
+}
+::view-transition-old(forma-leaving) {
+  mix-blend-mode: normal;
+  animation: forma-depart 190ms cubic-bezier(.36,0,.32,1) both;
+}
+/* Let the previous panel glide out while the first lazy render settles. */
+:root[data-panel-pending]::view-transition-old(forma-leaving) {
+  animation: forma-depart 410ms cubic-bezier(.64,0,.68,1) both;
+}
+:root[data-panel-pending] :is(#app-main, .settings-page, :has(> .capability-view-bar)) > p[role="status"] {
+  animation: forma-loading 100ms ease-out 380ms backwards;
+}
+@keyframes forma-loading {
+  from { opacity: 0; }
+}
+@keyframes forma-depart {
+  to { opacity: 0; translate: var(--panel-exit); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-panel-motion]::view-transition-old(forma-leaving) { animation: none; }
+}

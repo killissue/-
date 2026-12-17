@@ -1,3 +1,4 @@
+import { CreationLabel } from "../CreationLabel";
 import { ReverseEngineering } from "./projects/ReverseEngineering";
 import type { SketchTimelineOpen } from "../../../shared/design-sketch";
 import type { HumanTaskFocus } from "../../../shared/human-tasks";
@@ -108,7 +109,7 @@ export function RunsModule({
     <div className="runs-module">
       {visible && actionHost && onTool && projectId && !loading && !activeRun && !reference ? createPortal(
         <button type="button" className="app-button" aria-haspopup="dialog"
-          onClick={() => onTool("sketch", projectId)}>设计画布</button>,
+          onClick={() => onTool("sketch", projectId)}><CreationLabel target="sketch">设计画布</CreationLabel></button>,
         actionHost,
       ) : null}
       {!embedded ? <SectionTitle>执行与审片</SectionTitle> : null}

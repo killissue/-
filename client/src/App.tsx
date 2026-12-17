@@ -1,3 +1,5 @@
+import { switchPanel } from "./app/panelTransition";
+import { CreationLabel } from "./CreationLabel";
 import { productName } from "../../shared/product-name";
 import type { SketchTimelineOpen } from "../../shared/design-sketch";
 import { HumanTaskToast } from "./app/HumanTaskToast";
@@ -350,6 +352,15 @@ export function App() {
   }, [canvasOpen]);
   const progressHref = `?module=overview${selectedRunId ? `&run=${selectedRunId}` : ""}`;
   const navigateModule = (key: ModuleKey) => {
+    if (key === module) { selectModule(key); return; }
+    const order = (value: ModuleKey) => PRIMARY_NAVIGATION.findIndex(item => item.modules.some(m => m === value));
+    const tab = (value: ModuleKey) => projectTabs.findIndex(item => item.key === value);
+    const direction = isProjectModule(module) && isProjectModule(key)
+      ? (tab(key) > tab(module) ? "right" : "left")
+      : (order(key) > order(module) ? "down" : "up");
+    switchPanel(main.current, direction, () => selectModule(key));
+  };
+  const selectModule = (key: ModuleKey) => {
     setHumanFocus(null);
     if (key === "runs") openExecution("review");
     else if (key === "settings") openSettings("general");
@@ -413,7 +424,7 @@ export function App() {
             <button type="button" className="app-menu-toggle" aria-expanded={mobileMenu !== null} aria-controls="app-module-menu" onClick={event => {
               const source = event.detail > 0 ? "pointer" : "instant";
               setMobileMenu(value => value === null ? source : null);
-            }}>{mobileMenu ? "收起导航" : "导航"}</button>
+            }}>{mobileMenu ? "收起导航" : <CreationLabel target="all">导航</CreationLabel>}</button>
           </div>
           <div id="app-module-menu" className="app-nav-links" data-open={mobileMenu !== null} data-motion={mobileMenu ?? undefined}>
             {PRIMARY_NAVIGATION.map((m) => {
@@ -424,11 +435,11 @@ export function App() {
                   type="button"
                   data-nav={m.key}
                   aria-current={active ? "page" : undefined}
-                  onClick={() => { navigateModule(m.key); requestAnimationFrame(() => main.current?.focus()); }}
+                  onClick={() => navigateModule(m.key)}
                   className="app-nav-item"
                 >
                   <span className="app-nav-label">
-                    {m.label}
+                    <CreationLabel target={m.key === "projects" ? "projectGroup" : m.key}>{m.label}</CreationLabel>
                   </span>
                   <span
                     className="app-nav-description"
@@ -482,7 +493,12 @@ export function App() {
           {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
-            <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={openSettings} />
+            <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={next => {
+              if (next === settingsSection) return;
+              const index = (key: SettingsSection) => SETTINGS_SECTIONS.findIndex(item => item.key === key);
+              switchPanel(main.current?.querySelector(".settings-page") ?? null,
+                index(next) > index(settingsSection) ? "right" : "left", () => openSettings(next));
+            }} />
             {settingsSection === "general" ? <SettingsModule embedded shimmer={shimmer} onShimmerChange={changeShimmer} onData={() => openSettings("data")} onLogs={() => openSettings("logs")} /> : (
               <Suspense fallback={<p role="status">正在打开…</p>}>
                 {settingsSection === "data" ? <DataModule /> : <LogsModule />}

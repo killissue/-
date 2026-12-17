@@ -6,6 +6,7 @@ import { App } from "./App";
 import "./theme.css";
 import "./app-layout.css";
 import "./execution.css";
+import "./workbench-motion.css";
 
 const rootEl = document.querySelector<HTMLElement>("[data-director-root]");
 if (!rootEl) {

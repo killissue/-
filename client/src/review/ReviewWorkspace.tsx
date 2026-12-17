@@ -1,3 +1,4 @@
+import { CreationLabel } from "../CreationLabel";
 import {paperPointer,type AnnotationPaper} from "../../../shared/annotation-paper";
 import {DesignPaperPicker,LinkedDesignPaper} from "./DesignPaperPicker";
 import {MotionReferencePicker,LinkedMotion} from "./MotionReferencePicker";
@@ -906,7 +907,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       fps: timeline.fps,
       through: sketchId || inReserve ? editableThrough : 0,
       ...(sketchId ? { sketchId, frozen: frozenSketch } : inReserve ? { detachedDraftId: `review-${run.id}-extra` } : {}),
-    })}>设计画布</button> : null;
+    })}><CreationLabel target="sketch">设计画布</CreationLabel></button> : null;
 
   return (
     <div
@@ -1679,11 +1680,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       <footer className="review-tool-shelf" aria-label="审片快捷工具">
         {interaction ? <button className="review-context-tool" type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
         {effectRecipe ? <button className="review-context-tool" type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}
-        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span>更多工具</summary><div>
+        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span><CreationLabel target={audioFocused || pictureFocused ? "toolsWithSketch" : "tools"}>更多工具</CreationLabel></summary><div>
           {audioFocused || pictureFocused ? sketchButton : null}
           {audioFocused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
           {audioFocused && !compare ? compareButton : null}
-          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}>{tool.label} ↗</button>)}
+          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}><CreationLabel target={tool.key === "design" ? "designTool" : tool.key}>{tool.label}</CreationLabel> ↗</button>)}
           <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
           {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
             onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}

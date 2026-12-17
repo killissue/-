@@ -266,6 +266,8 @@
 .is-workbench .app-brand { padding:0 5px 20px; text-align:center; }
 .app-brand-link {
   display:flex;
+  white-space:nowrap;
+  letter-spacing:normal;
   flex-direction:column;
   align-items:center;
   justify-content:center;

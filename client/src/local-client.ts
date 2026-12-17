@@ -1,3 +1,4 @@
+import { setCreationTargets } from "./CreationLabel";
 import { QueryClient } from "@tanstack/react-query";
 import type { ActionDefinition } from "../../runtime/actions";
 import type { z } from "zod";
@@ -61,6 +62,8 @@ export function createActionClient<T>(): ActionClient<T> {
 }
 
 const updates = new EventSource("/events");
+updates.addEventListener("creation", event => setCreationTargets(JSON.parse(event.data)));
+updates.onerror = () => setCreationTargets([]);
 updates.onmessage = event => {
   const payload: {keys?:string[]|null; derived?:string[]; eventId?:string} = JSON.parse(event.data);
   void invalidateChange(payload?.keys, payload?.derived, payload?.eventId);

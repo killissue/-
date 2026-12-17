@@ -45,7 +45,7 @@ export function FavoriteButton({ item, title, active, disabled }: { item: Favori
     <button type="button" className="app-button library-favorite-toggle" aria-label={`收藏 ${title}`} aria-pressed={active}
       title={active ? "取消收藏" : "收藏"} disabled={disabled || mutation.isPending}
       onClick={() => mutation.mutate({ ...item, favorite: !active })}>
-      <span aria-hidden="true">{active ? "★" : "☆"}</span>
+      <span aria-hidden="true" data-starred={active && mutation.isSuccess || undefined}>{active ? "★" : "☆"}</span>
     </button>
     {mutation.isError ? <span role="alert" className="library-favorite-error">保存收藏失败：{mutation.error.message}</span> : null}
   </span>;

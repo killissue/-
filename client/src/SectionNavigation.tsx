@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
+import { CreationLabel } from "./CreationLabel";
+
 export const CAPABILITIES_LABEL = "能力与资料";
 
 export const PRIMARY_MODULES = [
@@ -38,14 +41,33 @@ export function ModuleNavigation({ items, active, projectId, onSelect, label, ac
   label: string;
   actionsRef?: (el: HTMLDivElement | null) => void;
 }) {
+  const tabs = useRef<HTMLElement>(null);
+  const previous = useRef(active);
+  useLayoutEffect(() => {
+    const strip = tabs.current;
+    const from = previous.current;
+    previous.current = active;
+    if (!strip || from === active) return;
+    const oldTab = strip.querySelector<HTMLElement>(`[data-tab="${from}"]`);
+    const next = strip.querySelector<HTMLElement>('[aria-current="page"]');
+    // Move only the selected background. Never fly across rows or shift click targets.
+    if (!oldTab || !next || !window.matchMedia("(prefers-reduced-motion: no-preference)").matches ||
+        oldTab.offsetTop !== next.offsetTop || !next.offsetWidth) {
+      strip.removeAttribute("data-glide");
+      return;
+    }
+    strip.style.setProperty("--tab-distance", (oldTab.offsetLeft - next.offsetLeft) + "px");
+    strip.style.setProperty("--tab-ratio", String(oldTab.offsetWidth / next.offsetWidth));
+    strip.setAttribute("data-glide", "");
+  }, [active]);
   return <div className="module-view-navigation-row">
-    <nav className="module-view-navigation" aria-label={label}>
-      {items.map(item => <a key={item.key} href={projectModuleUrl(item.key, projectId)}
+    <nav ref={tabs} className="module-view-navigation" aria-label={label}>
+      {items.map(item => <a key={item.key} data-tab={item.key} href={projectModuleUrl(item.key, projectId)}
         aria-current={item.key === active ? "page" : undefined} onClick={event => {
           if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           onSelect(item.key);
-        }}>{item.label}</a>)}
+        }}><CreationLabel target={item.key}>{item.label}</CreationLabel></a>)}
     </nav>
     <div className="module-view-navigation-actions" ref={actionsRef} />
   </div>;

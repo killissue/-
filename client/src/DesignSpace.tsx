@@ -1,3 +1,4 @@
+import { CreationLabel } from "./CreationLabel";
 import { measureReferenceSamples, referenceMeasurementSchema } from "../../shared/reference-measurement";
 import type { SketchTimelineOpen, SketchDocument } from "../../shared/design-sketch";
 import { maxSketchPaperBytes, parseSketchPaper } from "../../shared/sketch-paper";
@@ -520,18 +521,19 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
       event.preventDefault();event.stopPropagation();event.currentTarget.open=false;
       event.currentTarget.querySelector("summary")?.focus();
     }}>
-      <summary>视图</summary>
+      <summary><CreationLabel target="designViews">视图</CreationLabel></summary>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
         {([["sketch","设计画布"],["options","方案与规则"],["studio","3D 影棚"]] as const).map(([key,label])=><button key={key} type="button" className="app-button"
-          aria-pressed={mode===key} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setMode(key);shell.current?.closest(".sketch-workspace")?.scrollTo({top:0,behavior:"instant"});}}>{label}</button>)}
+          aria-pressed={mode===key} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setMode(key);shell.current?.closest(".sketch-workspace")?.scrollTo({top:0,behavior:"instant"});}}>
+          <CreationLabel target={key === "options" ? "design" : key}>{label}</CreationLabel></button>)}
         {mode==="options" ? <button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button> : null}
       </div>
     </details> : null}
     {!fullscreen ? <div className="cds-header cds-actions"><div>{!embedded && <h2>设计空间</h2>}{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
-        <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>onOpenSketch ? onOpenSketch(projectId) : setMode("sketch")}>设计画布</button>
-        <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}>方案与规则</button>
-        <button type="button" className="app-button" aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}>3D 影棚</button>
+        <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>onOpenSketch ? onOpenSketch(projectId) : setMode("sketch")}><CreationLabel target="sketch">设计画布</CreationLabel></button>
+        <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}><CreationLabel target="design">方案与规则</CreationLabel></button>
+        <button type="button" className="app-button" aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}><CreationLabel target="studio">3D 影棚</CreationLabel></button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div> : null}
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>

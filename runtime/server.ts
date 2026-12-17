@@ -1,3 +1,4 @@
+import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
 import { installRequest, installReverseSkill } from "./reverse-skill-install";
 import { motionRequest } from "../server/src/motion-kit";
@@ -100,12 +101,17 @@ async function serveFile(base: string, path: string, request?: Request) {
   return new Response(request?.method === "HEAD" ? null : file, { headers: { ...headers, "Content-Length": String(file.size) } });
 }
 
-function broadcastUpdate(change:unknown) {
-  const event = encoder.encode(`data: ${JSON.stringify(change)}\n\n`);
+function broadcast(event: Uint8Array) {
   for (const client of eventClients) {
     try { client.enqueue(event); } catch { eventClients.delete(client); }
   }
 }
+function broadcastUpdate(change:unknown) {
+  broadcast(encoder.encode(`data: ${JSON.stringify(change)}\n\n`));
+}
+// Named events bypass the query invalidation handler.
+const creationEvent = (active: string[]) => encoder.encode(`event: creation\ndata: ${JSON.stringify(active)}\n\n`);
+const creation = creationActivity(active => broadcast(creationEvent(active)));
 app.listeners.add((keys, derived, eventId) => broadcastUpdate({ keys:keys??null, derived, eventId }));
 
 const keepAlive = setInterval(() => {
@@ -221,6 +227,7 @@ const server = Bun.serve({
       }
       if (request.method === "POST") {
         const origin = request.headers.get("origin");
+        const external = !origin && !request.headers.has("sec-fetch-site") && !request.headers.has("x-director-client");
         if ((origin && !isSameOrigin(origin, url.origin)) || request.headers.get("sec-fetch-site") === "cross-site") {
           return json({ ok: false, error: "拒绝来自其他网站的写入请求" }, 403);
         }
@@ -237,6 +244,7 @@ const server = Bun.serve({
         if (url.pathname === "/api/reverse-video/style") {
           if(!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"风格请求须为 JSON"},415);
           const result=await saveStyleProfile(reverseFolder(),await request.json());
+          if (external) creation.pulse("projects");
           broadcastUpdate({keys:["reverse-package"]});
           return json({ok:true,data:result});
         }
@@ -329,7 +337,8 @@ const server = Bun.serve({
           const context = { endpoint: `http://127.0.0.1:${port}`,
             call: editContext.call };
           const handler = url.pathname === "/api/prepare-video-revision" ? prepareVideoRevision : publishVerifiedVideo;
-          return json({ ok: true, data: await handler(input, context) });
+          const publish = () => handler(input, context);
+          return json({ ok: true, data: external ? await creation.during("runs", publish) : await publish() });
         }
         if (url.pathname === "/api/studio-preview") {
           const parsed = studioPreviewSchema.safeParse(await request.json().catch(() => null));
@@ -372,7 +381,7 @@ const server = Bun.serve({
             if (!skill) return json({ ok: false, error: "默认改写 Skill 已不可用。请换一个默认 Skill，或明确取消本次使用。" }, 400);
           }
           if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
-          return json({ ok: true, data: await generateFirstDraft(input, request.signal, skill) });
+          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill)) });
         }
         if (url.pathname === "/api/script-relation-graph") {
           const id=z.number().int().positive();
@@ -391,7 +400,7 @@ const server = Bun.serve({
             return json({ok:false,error:"已绑定镜头的图谱不能被整稿重新生成覆盖；请在原图上更新关系。"},409);
           if(!manuscript.script.trim()||manuscript.script.length>24000)
             return json({ok:false,error:"正文为空或超过两万四千字符，不能直接生成整稿图谱。"},400);
-          const candidate=await generateScriptRelationGraph(manuscript.script,manuscript.version_no,request.signal);
+          const candidate=await creation.during("projects", () => generateScriptRelationGraph(manuscript.script,manuscript.version_no,request.signal));
           if(!candidate.graph)return json({ok:false,error:candidate.notice??"未生成图谱；原图谱没有改动。"},503);
           request.signal.throwIfAborted();
           await app.call("applyDesignSpace",{project_id:args.project_id,expected_revision:review.design_revision,actor:"ai",
@@ -405,21 +414,24 @@ const server = Bun.serve({
           const catalog = slugs.length ? (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] } : undefined;
           const skills = catalog ? await resolveTextAssistSkills(slugs, catalog.capabilities, resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills"), root) : [];
           if (!skills) return json({ ok: false, error: "所选 Skill 已移除、版本已变化或正文无法读取，请检查追加项。" }, 400);
-          return json({ ok: true, data: await reviewText(input.data, request.signal, skills) });
+          return json({ ok: true, data: await creation.during("projects", () => reviewText(input.data, request.signal, skills)) });
         }
         if (url.pathname === "/api/creative-suggestions") {
           const input = creativeContextSchema.safeParse(await request.json().catch(() => null));
           if (!input.success) return json({ ok: false, error: "创作建议的上下文格式不正确。" }, 400);
-          return json({ ok: true, data: await suggestCreativeOptions(input.data, request.signal) });
+          const target = { text: "projects", design: "design", review: "runs" } as const;
+          return json({ ok: true, data: await creation.during(target[input.data.kind], () => suggestCreativeOptions(input.data, request.signal)) });
         }
         if (url.pathname === "/api/lesson-draft") {
           const input = lessonFeedbackSchema.safeParse(await request.json().catch(() => null));
           if (!input.success) return json({ ok: false, error: "请填写有效的反馈或案例描述。" }, 400);
-          return json({ ok: true, data: await generalizeLesson(input.data.feedback, request.signal) });
+          return json({ ok: true, data: await creation.during("lessons", () => generalizeLesson(input.data.feedback, request.signal)) });
         }
         if (url.pathname === "/actions" || url.pathname === "/api/actions") {
           const body = z.object({ action: z.string().min(1), args: z.unknown().optional() }).parse(await request.json());
-          return json({ ok: true, ...await managedAction(body.action, body.args ?? {}) });
+          const result = await managedAction(body.action, body.args ?? {});
+          if (result.invalidated) creation.written(body.action, body.args, external);
+          return json({ ok: true, ...result });
         }
         if (url.pathname === "/api/backup") return json({ ok: true, ...app.backup() });
         return json({ ok: false, error: "接口不存在" }, 404);
@@ -468,7 +480,10 @@ const server = Bun.serve({
       if (url.pathname === "/events") {
         let controller: ReadableStreamDefaultController<Uint8Array>;
         const stream = new ReadableStream<Uint8Array>({
-          start(c) { controller = c; eventClients.add(c); c.enqueue(encoder.encode(": connected\n\n")); },
+          start(c) {
+            controller = c; eventClients.add(c); c.enqueue(encoder.encode(": connected\n\n"));
+            if (creation.snapshot().length) c.enqueue(creationEvent(creation.snapshot()));
+          },
           cancel() { eventClients.delete(controller); },
         });
         return new Response(stream, { headers: { ...securityHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" } });

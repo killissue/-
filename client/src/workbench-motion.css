@@ -1,0 +1,90 @@
+/* Interaction feedback stays outside the preview, artboard and draggable controls. */
+@media (prefers-reduced-motion: no-preference) {
+  .module-view-navigation[data-glide] a {
+    /* Keep the sliding plate behind every label inside the strip's stacking context. */
+    isolation: auto;
+  }
+  .module-view-navigation[data-glide] a[aria-current]::before,
+  .module-view-navigation[data-glide] a[aria-current]::after {
+    transform-origin: left center;
+    pointer-events: none;
+    animation: forma-tab-glide 240ms cubic-bezier(.2,.78,.2,1);
+  }
+
+  .app-brand-link::before,
+  .sketch-workspace-rail .sketch-icon-button svg,
+  .library-favorite-toggle > span {
+    transition: transform 230ms cubic-bezier(.2,.8,.32,1.4);
+  }
+  .library-favorite-toggle > span { display: inline-block; position: relative; }
+  .library-favorite-toggle > [data-starred] {
+    animation: forma-star 350ms var(--ui-ease-out);
+  }
+  .library-favorite-toggle > [data-starred]::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 50% auto auto 50%;
+    width: 3px;
+    height: 3px;
+    margin: -1.5px;
+    border-radius: 50%;
+    box-shadow: 0 -15px, 14px -5px, 9px 12px, -9px 12px, -14px -5px;
+    animation: forma-sparks 390ms ease-out forwards;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .app-brand-link:is(:hover,:focus-visible)::before { transform: translateY(-2px) rotate(-12deg); }
+    .app-brand-link:active::before { transform: scale(.9); }
+    .sketch-workspace-rail button:enabled:hover svg { transform: scale(1.14) rotate(-5deg); }
+    .sketch-workspace-rail button:enabled:active svg { transform: scale(.9); }
+    .library-favorite-toggle:enabled:hover > span { transform: scale(1.13) rotate(-10deg); }
+    .motion-resource-card:not([open]) .resource-thumb {
+      transition: transform 240ms var(--ui-ease-out);
+    }
+    .motion-resource-card:not([open]) summary:hover .resource-thumb { transform: scale(1.035); }
+  }
+
+  /* The menus take input immediately. Closing, Escape and focus return never wait. */
+  .project-popup[open],
+  .sketch-flyout:not([hidden]) {
+    transition: opacity var(--ui-motion-quick) ease-out, translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  /* Closed details can retain computed styles, so animate the open state explicitly. */
+  .sketch-workspace-views[open] > .cds-actions,
+  .review-more-tools[open] > div,
+  .motion-resource-card[open] > .motion-resource-content {
+    animation: forma-unfold var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .review-more-tools[open] > div { --unfold-offset: 8px; }
+  .motion-resource-results[data-layout="tiles"] > .motion-resource-result {
+    transition: opacity 160ms ease-out, translate 210ms var(--ui-ease-out);
+  }
+  .motion-resource-results[data-layout="tiles"] > :nth-child(2) { transition-delay: 28ms; }
+  .motion-resource-results[data-layout="tiles"] > :nth-child(n+3) { transition-delay: 56ms; }
+  .motion-resource-results[data-layout="tiles"] > :nth-child(n+4) { transition-delay: 84ms; }
+  @starting-style {
+    .project-popup[open] { opacity: .35; translate: 0 9px; }
+    .sketch-flyout:not([hidden]) { opacity: .35; translate: 0 -7px; }
+    .motion-resource-results[data-layout="tiles"] > .motion-resource-result { opacity: .52; translate: 0 9px; }
+  }
+}
+
+@keyframes forma-unfold {
+  from { opacity: .4; translate: 0 var(--unfold-offset, -7px); }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes forma-tab-glide {
+  from { transform: translateX(var(--tab-distance)) scaleX(var(--tab-ratio)); }
+  to { transform: none; }
+}
+@keyframes forma-star {
+  0% { transform: scale(.72) rotate(-24deg); }
+  52% { transform: scale(1.28) rotate(8deg); }
+  100% { transform: none; }
+}
+@keyframes forma-sparks {
+  from { opacity: 0; transform: scale(.45); }
+  32% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.3); }
+}

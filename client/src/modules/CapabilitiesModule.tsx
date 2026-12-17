@@ -1,4 +1,6 @@
 // 由 App.tsx 迁出（前端拆分第 2 组，2026-11-23），逻辑未改。
+import { switchPanel } from "../app/panelTransition";
+import { CreationLabel } from "../CreationLabel";
 import { DesignSystemSkills } from "./DesignSystemSkills";
 import { usePreferences } from "../preferences";
 import { api } from "../api";
@@ -69,7 +71,16 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
       <div className="desk-switch" role="group" aria-label="能力与资料视图">
         {([{ key: "registry", label: "能力登记" }, { key: "design", label: "设计资料库" }] as const).map(item => (
           <button key={item.key} type="button" className="app-button"
-            aria-pressed={view === item.key} onClick={() => { if (item.key === "registry") selectCategory(category); setView(item.key); }}>{item.label}</button>
+            aria-pressed={view === item.key} onClick={event => {
+              if (item.key === view) return;
+              const body = event.currentTarget.closest(".capability-view-bar")?.parentElement;
+              switchPanel(body ?? null, item.key === "design" ? "right" : "left", () => {
+                if (item.key === "registry") selectCategory(category);
+                setView(item.key);
+              });
+            }}>
+            <CreationLabel target={item.key === "design" ? "resources" : "registry"}>{item.label}</CreationLabel>
+          </button>
         ))}
       </div>
       <button type="button" className="capability-diagnostics-toggle" aria-expanded={debug} aria-label="调试工具 · 贡献诊断"
