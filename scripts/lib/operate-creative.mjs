@@ -1,0 +1,80 @@
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root=fileURLToPath(new URL("../../",import.meta.url));
+const limit=1_000_000;
+function inside(parent,child){
+  const path=relative(parent,child);
+  return !!path&&!isAbsolute(path)&&!/^\.\.(?:[/\\]|$)/.test(path);
+}
+async function editInput(file) {
+  const path=await realpath(resolve(file)), repo=await realpath(root);
+  if(!inside(repo,path))throw new Error("编辑 JSON 必须是本项目内的显式文件。");
+  const info=await stat(path);
+  if(!info.isFile()||info.size>limit)throw new Error("编辑 JSON 必须是 1 MB 以内的普通文件。");
+  const value=JSON.parse(await readFile(path,"utf8"));
+  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("编辑 JSON 必须包含一个类型明确的对象。");
+  return value;
+}
+function validateBase(base) {
+  const url=new URL(base);
+  if(url.protocol!=="http:"||!["localhost","127.0.0.1","[::1]"].includes(url.hostname)||url.username||url.password)
+    throw new Error("创作操作仅连接本机 Forma。");
+  return url.origin;
+}
+async function temporaryPreviewDir() {
+  const work=join(await realpath(root),"work");
+  await mkdir(work,{recursive:true,mode:0o700});
+  const info=await lstat(work);
+  if(!info.isDirectory()||info.isSymbolicLink()||await realpath(work)!==work)throw new Error("预览目录必须是本工程内的普通 work 目录。");
+  return mkdtemp(join(work,"ai-preview-"));
+}
+const blockedPreview=(message,code="preview_failed")=>({ready:false,issues:[{code,message}]});
+export async function operateCreative(options,base,action) {
+  const endpoint=validateBase(base);
+  const {projectId,target,apply,preview,frame,time}=options;
+  const selection={...(options.sceneId!==undefined?{scene_id:options.sceneId}:{}),...(options.sketchId?{sketch_id:options.sketchId}:{})};
+  const request={project_id:projectId,target,...selection};
+  const read=()=>action("operateCreativeDraft",{...request,intent:"read"});
+  let result;
+  if(target==="review"){
+    // Review has its own original-batch/frame contract. The preview service checks the exact output again.
+    const runs=await action("listRuns",{run_id:options.review.run_id});
+    const run=runs?.runs?.find(item=>item.id===options.review.run_id&&item.project_id===projectId);
+    if(!run)throw new Error("指定执行单不属于此项目。");
+    result={project_id:projectId,target,locator:{...options.review},applied:false};
+  } else if(apply) {
+    const edit=await editInput(apply);
+    result=await action("operateCreativeDraft",{...request,intent:"apply",edit});
+  } else result=await read();
+  if(!result||result.project_id!==projectId||result.target!==target||typeof result.applied!=="boolean"||(!apply&&result.applied)||!result.locator)
+    throw new Error("创作回执与本次项目或操作不一致。");
+  if(!preview)return result;
+  let directory;
+  try{
+    if(target==="canvas"&&!result.locator.sketch_id)return {...result,preview:blockedPreview("没有唯一可打开的设计稿，指定 --sketch 后单独预览。","choose_sketch")};
+    directory=await temporaryPreviewDir();
+    const {previewCreativeArtifact}=await import("./creative-preview.mjs");
+    const evidence=await previewCreativeArtifact({base:endpoint,projectId,target,locator:result.locator,frame,time},directory);
+    if(!evidence?.ready){await rm(directory,{recursive:true,force:true});return {...result,preview:evidence??blockedPreview("未得到有效预览。")};}
+    if(typeof evidence.preview!=="string"||!/^[-a-z0-9]+\.png$/i.test(evidence.preview)||
+       !(await stat(join(directory,evidence.preview))).isFile())throw new Error("预览没有产生已验证的图片文件。");
+    if(target!=="review"){
+      const loc={...selection,...(result.locator.scene_id&&!result.locator.storyboard_hash?{scene_id:result.locator.scene_id}:{}),
+        ...(result.locator.sketch_id?{sketch_id:result.locator.sketch_id}:{})};
+      const current=await action("operateCreativeDraft",{project_id:projectId,target,intent:"read",...loc});
+      const fields=["version_id","version_no","scene_id","scene_revision","storyboard_hash","sketch_id","sketch_revision","stage_revision"];
+      if(current.revision!==result.revision||fields.some(key=>result.locator[key]!==undefined&&current.locator?.[key]!==result.locator[key]))
+        throw new Error("预览过程中源码版本已有变化，未把另一版本的画面当作本次结果。请对最新版本只执行预览。");
+    }
+    const path=`work/${basename(directory)}`;
+    const receipt={format:"forma-creative-preview/v1",target,project_id:projectId,revision:result.revision,locator:result.locator,
+      preview:{...evidence,review_state:"awaiting_user",preview:`${path}/${evidence.preview}`}};
+    await writeFile(join(directory,"receipt.json"),JSON.stringify(receipt,null,2)+"\n",{flag:"wx",mode:0o600});
+    return {...result,preview:{...receipt.preview,receipt:`${path}/receipt.json`}};
+  }catch(error){
+    if(directory)await rm(directory,{recursive:true,force:true}).catch(()=>{});
+    return {...result,preview:blockedPreview(error instanceof Error?error.message:String(error))};
+  }
+}

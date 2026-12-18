@@ -1,7 +1,7 @@
 import { getReverseClip, reverseVideoDir } from "../reverse-video";
 import { readPerformanceHandoff } from "../../../shared/performance-handoff";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { findGuide } from "../guides";
 import * as schema from "../schema";
@@ -9,14 +9,14 @@ import { audited, diffSummary, logOp } from "./lib/audit";
 import { recordPickerUse } from "./lib/picker-stats";
 import { okResponse } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
-import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneInput, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
+import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneInput, sceneDraftRevision, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
 import { carryWithSceneTransitions, parseSceneTransitions } from "./lib/scene-transitions";
 
 export const sceneActions = {
   listScenes: defineAction({
     description:
       "列出某项目的全部视觉规划场景卡（含图层/标记/声音 cue 与派生地址、时刻清单），按排序返回；旧场景自动补齐稳定地址 id。同时返回项目 fps。",
-    request: z.object({ project_id: z.number().int().positive() }),
+    request: z.object({ project_id: z.number().int().positive(), read_only:z.boolean().optional() }),
     response: z.object({
       fps: z.number(),
       formats: z.array(z.string()),
@@ -31,7 +31,10 @@ export const sceneActions = {
         .limit(1);
       const fps = p?.fps ?? 30;
       const formats = p ? parseFormats(p.formatsJson) : ["wide", "vertical"];
-      const rows = await ensureSceneSlugs(ctx, args.project_id);
+      const rows = args.read_only
+        ? await db.select().from(schema.scenes).where(eq(schema.scenes.projectId,args.project_id))
+          .orderBy(asc(schema.scenes.sortOrder),asc(schema.scenes.id))
+        : await ensureSceneSlugs(ctx, args.project_id);
       return { fps, formats, scenes: rows.map((r) => sceneOut(r, fps, formats)) };
     },
   }),
@@ -153,6 +156,8 @@ export const sceneActions = {
       const siblings = await db.select().from(schema.scenes).where(eq(schema.scenes.projectId, input.project_id));
       const existing = siblings.find(scene => scene.id === input.id);
       if (input.id && !existing) throw new Error("场景不存在或不属于该项目");
+      if(input.expected_scene_revision!==undefined&&(!existing||sceneDraftRevision(existing)!==input.expected_scene_revision))
+        throw new Error("分镜已有变化，请重新读取后再保存");
       const args = {
         id: input.id, project_id: input.project_id,
         title: input.title ?? existing?.title ?? "",

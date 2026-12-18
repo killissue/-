@@ -18,7 +18,8 @@
     "saveStoryStage",
     "patchStoryStage",
     "buildStoryStageEnvironment",
-    "setSceneDirectorReference"
+    "setSceneDirectorReference",
+    "operateCreativeDraft"
   ],
   "changed": [
     "saveDesignResource",

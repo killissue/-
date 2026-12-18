@@ -293,3 +293,38 @@ node -e 'fetch(new URL("/api/first-draft", process.env.DIRECTOR_URL || "http://1
 从工程中保存可复用素材时，用 `saveDesignResource` 指定 `entry.project_id` 和来源说明，默认按工程缓存保存。没有项目编号时可指定 `entry.storage = "project_cache"`。用户提供的通用资料通常保存为长期资料。工程缓存和长期资料都可通过 `resources` 检索并引用，已选资料按原编号和路径读取。
 
 在设计资料库切到「工程文件资料」，展开单条后选「转为长期资料」，或通过「批量管理」转正多条。转正仅将保存分类改成 `long_term`，不会搬动文件或改变验证等级。缓存不会自动清除。批量移除前先核对名称，已有工程仍要使用附件时请保留本地文件。
+
+## AI 直接操作创作稿
+
+AI 用现有 Forma CLI 选择项目与作品，先读精确版本，再做结构化修改；不需要用户逐步点界面。下列命令只连接本机 Forma，不调用外部模型、不安装依赖、不发布。
+
+| 环节 | 边界 |
+| --- | --- |
+| 写稿 | 确立主题、主体结构和叙事顺序，不用稿纸代替画面规划。 |
+| 分镜 | 把结构转成逐镜画面、动作和声音计划，预演只作为对应镜头的参考。 |
+| 设计画布 / 剧情影棚 | 可编辑的二维设计动效与三维走位试演，供分镜和审片引用，不是正式成片。 |
+| 预览 | AI 可以生成并把对应版本交给用户看；不是 AI 验收，不自动覆盖正式产物、关闭批注或登记交付。 |
+| 批注执行单信箱 | 文稿、分镜、审片（含音频）的待处理批注集中收件，保留原来的锚点与回看路径。画布和影棚选择要引用的工作数据，把意见写在相应分镜或审片批注里。 |
+
+```sh
+node scripts/director.mjs operate --project 7 --target manuscript
+node scripts/director.mjs operate --project 7 --target manuscript --apply work/manuscript-edit.json --preview
+node scripts/director.mjs operate --project 7 --target storyboard --apply work/storyboard-edit.json --preview
+node scripts/director.mjs operate --project 7 --target canvas --sketch cover --preview --frame 12
+node scripts/director.mjs operate --project 7 --target studio --apply work/stage-edit.json --preview --time 1.5
+node scripts/director.mjs operate --project 7 --target review --run 18 --batch batch-2 --output-ref "deliverables/preview.mp4" --preview --frame 48
+```
+
+编号、草图 ID、批次、产物引用和帧位以本项目实际数据为准。读 `node scripts/director.mjs actions --name operateCreativeDraft` 获取 JSON 契约。只传单项已明确的创作修改，不能传任意动作名或 shell 指令。
+
+| 对象 | `--apply` 文件里的操作 |
+| --- | --- |
+| 文稿 | `save_version` 带 `expected_version_id`、新正文 `script` 和 `change_reason`。保存为新版本。 |
+| 分镜 | `sync_storyboard` 带 `expected_version_no` 和标准三列 `markdown`，仅补录空白规划，同一份表重复提交不会重写。已有镜头用 `update_scene`，传 `scene_id`、`expected_scene_revision` 和明确的 `changes`。 |
+| 画布 | `put_sketch` 带 `expected_revision`、`expected_sketch_revision`、`sketch_id` 与 `sketch`。仅新 ID 使用 `expected_sketch_revision: null`。锁定内容不能由 AI 覆盖。 |
+| 剧情影棚 | `build_environment` 带 `expected_revision` 与布景参数，只填未编排的影棚；`patch_stage` 带修订号和定向 `operations`，不改未指定的对象和镜头。 |
+| 审片 | 此入口仅取明确批次的原片帧，不改原片。新增画面批注以及修改批注要求沿用 `createAnnotation` 和 `updateAnnotationRequirement`。 |
+
+编辑文件必须在本项目内。新版本和预览是两件事：保存成功但预览依赖不可用时，回执仍保留保存结果，`preview.ready` 为 false；只重试预览，不重复保存。预览写在单独的 `work/ai-preview-…`，含图片和 `receipt.json`，不会创建交付批次，回执标为待用户查看。指定对象有歧义或版本已变，不会拿另一份画面顶替。
+
+其他已有的资料引用、设计系统、评价或执行单动作，继续用 `director.mjs actions --name …` 查参数，再通过 `director.mjs call … --args-file …` 调用；本入口不替换这些已有动作，也不新增人需要点击的控件。

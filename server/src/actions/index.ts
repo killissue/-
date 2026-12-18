@@ -1,3 +1,4 @@
+import { creativeDraftActions } from "./creative-draft-operation";
 import { directorReferenceActions } from "./director-reference";
 import { storyboardActions } from "./storyboard";
 import { storyStageActions } from "./story-stage";
@@ -106,6 +107,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   selfCheck: selfCheckActions,
   storyStage: storyStageActions,
   directorReference: directorReferenceActions,
+  creativeDraft: creativeDraftActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -218,6 +220,7 @@ const actionsImpl = {
   ...designResourceManagementActions,
   ...storyStageActions,
   ...directorReferenceActions,
+  ...creativeDraftActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

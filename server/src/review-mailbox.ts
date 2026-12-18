@@ -1,13 +1,14 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, ne, or } from "drizzle-orm";
 import type { LocalDatabase } from "../../runtime/actions";
 import { compareProcessingPriority } from "../../shared/processing-priority";
+import { parsedDirectorReference } from "../../shared/director-reference";
 import type { ReviewMailbox } from "../../shared/review-mailbox";
 import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../shared/text-review";
 import { annotationOut } from "./actions/lib/run";
 import * as schema from "./schema";
 
 export function readReviewMailbox(db: LocalDatabase<typeof schema>): ReviewMailbox {
-  const { annotations, annotationComments, projects, projectVersions, runs, textReviewNotes } = schema;
+  const { annotations, annotationComments, projects, projectVersions, runs, scenes, textReviewNotes } = schema;
   const pendingVideo = or(eq(annotations.status, "open"), lt(annotations.handledReqVersion, annotations.reqVersion));
   const video = db.select({ note: annotations, name: projects.name, runTitle: runs.title }).from(annotations)
     .innerJoin(projects, eq(annotations.projectId, projects.id))
@@ -66,6 +67,22 @@ export function readReviewMailbox(db: LocalDatabase<typeof schema>): ReviewMailb
       location: version ? locateTextAnchor(note.anchor, version.script, version.id) : { status: "orphaned", start: null, end: null },
       references: note.references, reply: note.replies.at(-1),
       href: "/?module=projects&project=" + row.projectId,
+    });
+  }
+  const storyboard = db.select({
+    id: scenes.id, projectId: scenes.projectId, title: scenes.title, note: scenes.directorNote,
+    reference: scenes.directorReferenceJson, at: scenes.updatedAt, name: projects.name,
+  }).from(scenes).innerJoin(projects,eq(scenes.projectId,projects.id))
+    .where(ne(scenes.directorNote,"")).orderBy(desc(scenes.updatedAt),desc(scenes.id)).all();
+  for(const row of storyboard) {
+    const note=row.note.trim();
+    if(!note)continue;
+    const reference=parsedDirectorReference(row.reference);
+    // This source has a single durable note slot per scene, not a run requirement or a note revision history.
+    append(row.projectId,row.name,{
+      source:"storyboard",id:row.id,scene_id:row.id,scene_title:row.title,
+      version:1,text:note,at:row.at.toISOString(),href:"/?module=plan&project="+row.projectId+"&scene="+row.id,
+      ...(reference&&{director_reference:reference}),
     });
   }
   return { projects: [...grouped.values()] };

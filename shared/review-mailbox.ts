@@ -1,3 +1,4 @@
+import type { DirectorReference } from "./director-reference";
 import type { TextReferences } from "./text-review";
 
 type MailboxItem = {
@@ -30,6 +31,13 @@ export type MailboxTextItem = MailboxItem & {
   references?: TextReferences;
 };
 
+export type MailboxStoryboardItem = MailboxItem & {
+  source: "storyboard";
+  scene_id: number;
+  scene_title: string;
+  director_reference?: DirectorReference;
+};
+
 export type ReviewMailbox = {
-  projects: { project_id: number; name: string; items: (MailboxVideoItem | MailboxTextItem)[] }[];
+  projects: { project_id: number; name: string; items: (MailboxVideoItem | MailboxTextItem | MailboxStoryboardItem)[] }[];
 };

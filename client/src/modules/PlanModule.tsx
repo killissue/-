@@ -120,6 +120,17 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
     return () => cancelAnimationFrame(frame);
   }, [focus, scenes.isPending]);
   const sceneList: Scene[] = scenes.data?.scenes ?? [];
+  useEffect(()=>{
+    const params=new URLSearchParams(window.location.search);
+    if(params.get("module")!=="plan"||params.get("project")!==String(activeId))return;
+    const sceneId=Number(params.get("scene"));
+    if(!Number.isSafeInteger(sceneId)||sceneId<=0||!sceneList.some(item=>item.id===sceneId))return;
+    const card=document.querySelector<HTMLDetailsElement>(`.plan-scene-card[data-guide-scene="${sceneId}"]`);
+    if(!card)return;
+    card.open=true;
+    const frame=requestAnimationFrame(()=>card.querySelector<HTMLElement>(".director-scene-ref")?.scrollIntoView({block:"center"}));
+    return ()=>cancelAnimationFrame(frame);
+  },[activeId,scenes.data]);
   const sceneResources = useSceneResources(activeId, !reverse && sceneList.length > 0);
   const sceneGrid = useSceneGapLayout(sceneList.map(scene => scene.id).join(","));
   const transitions = useSceneTransitions(activeId, sceneList);

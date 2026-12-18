@@ -15,8 +15,8 @@ async function get(path) {
   if (!response.ok) throw new Error(await response.text());
   return response;
 }
-async function post(path, body) {
-  const response = await fetch(new URL(path, base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+async function post(path, body, redirect = "follow") {
+  const response = await fetch(new URL(path, base), { method: "POST", redirect, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
   const result = await response.json();
   if (!response.ok || !result.ok) throw new Error(result.error || response.statusText);
   return result;
@@ -47,6 +47,10 @@ async function main(){
     if(report) result.maintenance={state:report.state,checked:report.at,broken:(report.issues?.length??0)+(report.changed?.length??0),
       duplicates:report.same_archive_hash?.length,archive_errors:maintenance.recent.filter(r=>r.error).length,read:["read","/api/resource-maintenance"]};
     result.project_context="context --project <项目编号> 获取当前阶段、规划差异、相关资料和批注。执行时以 context --run 的冻结版本为准。";
+  }
+  else if (command === "operate") {
+    const { operateCreative } = await import("./lib/operate-creative.mjs");
+    result=await operateCreative(options,base,async (name,args)=>(await post("/actions",{action:name,args},"error")).data);
   }
   else if (command === "search") {
     if (options.id !== undefined) {

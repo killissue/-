@@ -88,21 +88,15 @@ try {
   assert.deepEqual(changed.stage.camera,moved.stage.camera);
 
   await page.setViewportSize({width:390,height:844});
+  const manual=await cli("buildStoryStageEnvironment",{project_id:manualProject,expected_revision:0,preset:"room",lighting:"night",apply:true});
+  assert.equal(manual.applied,true,"AI can build the new room without UI controls");
   await open(manualProject);
-  await button("快速搭景").click();
-  const dialog=editor.getByRole("dialog",{name:"快速搭景",exact:true});
-  await dialog.getByRole("combobox",{name:"环境类型"}).selectOption("room");
-  await dialog.getByRole("combobox",{name:"环境光线"}).selectOption("night");
-  await button("生成环境草稿").click();
-  await dialog.waitFor({state:"hidden"});
-  assert.ok(await obj.getByRole("button").count()>0);
-  assert.equal((await call("getStoryStage",{project_id:manualProject})).revision,0);
-  await button("撤销").click();
-  assert.equal(await obj.getByRole("button").count(),0);
-  assert.equal((await call("getStoryStage",{project_id:manualProject})).revision,0);
+  await obj.getByRole("button",{name:/^后墙/}).waitFor();
+  assert.equal(await button("快速搭景").count(),0);
+  assert.equal(await button("生成环境草稿").count(),0);
   assert.ok(await editor.evaluate(node=>node.scrollWidth<=node.clientWidth+2),"mobile editor overflows");
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({passed:true,setupWrites:1,streetObjects:result.stage.objects.length,editedOldCameraUnchanged:true,mobileDraftUndo:true}));
+  console.log(JSON.stringify({passed:true,setupWrites:1,streetObjects:result.stage.objects.length,editedOldCameraUnchanged:true,mobileAiOnly:true}));
 }catch(error){
   console.error(JSON.stringify({url:page?.url(),errors,body:await page?.locator("body").innerText({timeout:1600}).catch(()=>null)}));
   await screenshot("story-environment-failure").catch(()=>{});

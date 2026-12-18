@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -27,6 +27,41 @@ export function parseDirectorArgs(argv) {
   if (["index", "health", "backup"].includes(command)) {
     if (args.length) fail(`${command} 不接受额外参数`);
     return { command };
+  }
+  if (command === "operate") {
+    const values=new Map();
+    const allowed=["--project","--target","--apply","--preview","--scene","--sketch","--frame","--time","--run","--batch","--output-ref"];
+    for (let i=0;i<args.length;i++) {
+      const flag=args[i];
+      if(!allowed.includes(flag)||values.has(flag))fail(`未知或重复创作参数：${flag}`);
+      if(flag==="--preview"){values.set(flag,true);continue;}
+      const value=args[++i];
+      if(!value?.trim()||value.startsWith("--"))fail(`${flag} 缺少参数值`);
+      values.set(flag,value);
+    }
+    const projectId=integerOption(values.get("--project"),"--project",1), target=values.get("--target");
+    if(!["manuscript","storyboard","canvas","studio","review"].includes(target))fail("--target 需要指定一个受支持的创作对象");
+    const preview=values.has("--preview"), apply=values.get("--apply");
+    const frame=values.has("--frame")?integerOption(values.get("--frame"),"--frame",0,1000000):undefined;
+    const time=values.has("--time")?Number(values.get("--time")):undefined;
+    if (time!==undefined&&(!/^\d+(?:\.\d+)?$/.test(values.get("--time"))||!Number.isFinite(time)||time<0||time>120))
+      fail("--time 需要 0 到 120 的秒数");
+    if ((frame!==undefined&&(!preview||!["review","canvas"].includes(target)))||
+        (time!==undefined&&(!preview||target!=="studio")))fail("指定时刻时必须预览匹配的目标；画布和审片用帧，影棚用秒");
+    const sceneId=values.has("--scene")?integerOption(values.get("--scene"),"--scene",1):undefined;
+    const sketchId=values.get("--sketch");
+    if(sceneId!==undefined&&target!=="storyboard")fail("--scene 仅用于分镜");
+    if(sketchId&&(target!=="canvas"||!/^[-_a-z0-9]{1,80}$/i.test(sketchId)))fail("--sketch 需要有效的画布 ID");
+    let review;
+    if(target==="review"){
+      if(apply||!preview||frame===undefined)fail("审片用 --preview --frame 明确指定原片帧；批注写入继续用正式批注动作");
+      const run_id=integerOption(values.get("--run"),"--run",1), batch_id=values.get("--batch"), output_ref=values.get("--output-ref");
+      if(!batch_id||!/^[-_a-z0-9]{1,160}$/i.test(batch_id)||!output_ref||output_ref.length>500||
+         /[\\:\u0000-\u001f\u007f]/.test(output_ref)||output_ref.split("/").some(part=>!part.trim()||part==="."||part===".."))
+        fail("审片需要对应批次及已经登记的项目相对产物引用");
+      review={run_id,batch_id,output_ref};
+    } else if (["--run","--batch","--output-ref"].some(flag=>values.has(flag))) fail("执行单和批次参数仅用于审片预览");
+    return {command,projectId,target,preview,apply,sceneId,sketchId,frame,time,review};
   }
   if (command === "actions") {
     if (!args.length) return { command };

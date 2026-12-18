@@ -7,8 +7,6 @@ import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
 import "./story-stage.css";
 
 const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员"};
-const setLocations={studio:"摄影棚",room:"室内",street:"街巷"} as const;
-const setLights={day:"日间",dusk:"黄昏",night:"夜间"} as const;
 const gestures:Record<StoryStageGesture,string>={idle:"站立",walk:"走路",wave:"招手"};
 const swatches=["#63939e","#c67f54","#8d9b70","#9299bf","#ba8eaa"];
 const seconds=(time:number)=>Number(time.toFixed(2));
@@ -42,13 +40,9 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  const [selected,setSelected]=useState<string|null>(null),[pending,setPending]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[conflict,setConflict]=useState(false);
  const [history,setHistory]=useState<StoryStage[]>([]);
- const [location,setLocation]=useState<keyof typeof setLocations>("room");
- const [lighting,setLighting]=useState<keyof typeof setLights>("day");
- const setupDialog=useRef<HTMLDialogElement>(null);
  const ticket=useRef(0), timing=useRef(0), importInput=useRef<HTMLInputElement>(null),viewportRef=useRef<StoryViewportHandle>(null);
  const sceneTools=useRef<HTMLDetailsElement>(null);
  const stage=snapshot?.stage, at=seconds(time), sample=stage?evaluateStoryStage(stage,time):null;
- const canSetup=!!(snapshot&&stage&&JSON.stringify(stage)===JSON.stringify(createEmptyStoryStage()));
  const active=stage?.objects.find(o=>o.id===selected);
  const pose=sample?.objects.find(o=>o.id===selected);
  function seek(target:number){setPlay(false);setTime(target);}
@@ -137,28 +131,6 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
    {kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,gesture:"walk",cue:"开始向前走"}},
    {kind:"set_object_key",id:active.id,key:{time:end,position:destination,rotation:pose.rotation,gesture:"idle",cue:"走到落点，站定"}}]))seek(at);
  }
- async function buildEnvironment(){
-  if(!snapshot||!canSetup||pending||play)return;
-  const previous=snapshot, requestId=++ticket.current;
-  setPending(true);setError("");
-  try{
-   const result=await api.buildStoryStageEnvironment({project_id:projectId,expected_revision:previous.revision,preset:location,lighting,apply:false});
-   if(ticket.current!==requestId)return;
-   setHistory(old=>[...old.slice(-19),previous.stage]);
-   setSnapshot({revision:result.revision,stage:result.stage,dirty:true});
-   setSelected(null);seek(0);setView("shot");setConflict(false);
-   setNotice("环境已搭好，当前是草稿。可以先调布景和灯光，再保存场景。");
-   setupDialog.current?.close();
-  }catch(e){if(ticket.current===requestId){setError(e instanceof Error?e.message:String(e));setupDialog.current?.close();}}
-  finally{if(ticket.current===requestId)setPending(false);}
- }
- async function copySetup(){
-  if(!snapshot||!canSetup||pending||play)return;
-  const args={project_id:projectId,expected_revision:snapshot.revision,preset:location,lighting,apply:false};
-  const ok=await copyText(`先按当前创作意图选室内、街巷或摄影棚并摆景。这个草稿不会覆盖项目：\nnode scripts/director.mjs call buildStoryStageEnvironment --json '${JSON.stringify(args)}'\n可用 actions --name buildStoryStageEnvironment 查参数。只在明确要写入且影棚空白时才把 apply 改为 true。非空场景用 patchStoryStage 更新所需灯光或加道具，不重建已有布景、走位和运镜。`);
-  setNotice(ok?"已复制 AI 搭景指令。":"复制失败。可从已保存场景的接续说明或文档获取命令。");
-  setupDialog.current?.close();
- }
  function changeEnvironment(changes:Partial<StoryStageEnvironment>){edit([{kind:"update_environment",changes}]);}
  async function handoff(){
   if(!snapshot||snapshot.dirty||!snapshot.revision)return;
@@ -206,21 +178,6 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   </header>
   {error&&<p role="alert" className="story-error">{error}{conflict?"。你的草稿还在。先导出 JSON，再读取其他人的新版本。":""}</p>}
   {conflict&&<button type="button" className="app-button story-recovery" disabled={pending} onClick={()=>{saveFile({format:"forma-story-stage/v1",stage});void load(true);}}>导出当前草稿并读取新版本</button>}
-  <dialog ref={setupDialog} className="story-setup-dialog" aria-labelledby="story-setup-title" onCancel={e=>{if(pending)e.preventDefault();}}>
-   <h3 id="story-setup-title">快速搭景</h3>
-   <p className="story-hint">先搭地面、布景、灯光和起始机位。不会添加演员，不会保存或覆盖已有编排。</p>
-   <fieldset className="story-setup-fields" disabled={blocked}>
-    <label className="story-plain">环境<select aria-label="环境类型" value={location} onChange={e=>setLocation(e.target.value as keyof typeof setLocations)}>
-     {Object.entries(setLocations).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-    <label className="story-plain">光线<select aria-label="环境光线" value={lighting} onChange={e=>setLighting(e.target.value as keyof typeof setLights)}>
-     {Object.entries(setLights).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-   </fieldset>
-   <div className="story-inspector-tools">
-    <button type="button" className="app-button story-primary" disabled={blocked||!canSetup} onClick={()=>void buildEnvironment()}>{pending?"正在搭景…":"生成环境草稿"}</button>
-    <button type="button" className="app-button" disabled={blocked||!canSetup} onClick={()=>void copySetup()}>复制 AI 搭景指令</button>
-    <button type="button" className="app-button" disabled={pending} onClick={()=>setupDialog.current?.close()}>关闭</button>
-   </div>
-  </dialog>
   <div className="story-main">
    <div className="story-center">
     <div className="story-views">
@@ -269,8 +226,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
      {stage.objects.map(o=><li key={o.id}><button type="button" className="app-button" aria-pressed={selected===o.id}
       onClick={()=>setSelected(o.id)}><i style={{background:o.color}}/><span className="story-object-name">{o.name}</span><small>{labels[o.kind]}</small></button></li>)}
     </ul>
-    {!stage.objects.length&&!canSetup&&<p className="story-hint story-empty">添加道具或演员开始摆场。</p>}
-    {canSetup&&<button type="button" className="app-button story-quick-setup" disabled={blocked} onClick={()=>setupDialog.current?.showModal()}>快速搭景</button>}
+    {!stage.objects.length&&<p className="story-hint story-empty">添加道具或演员开始摆场。</p>}
     <fieldset className="story-add" aria-label="放入场景" disabled={blocked||stage.objects.length>=48}>
      <legend>添加到场景</legend>
      {(Object.keys(labels) as StoryStageKind[]).map(k=><button key={k} type="button" className="app-button" onClick={()=>add(k)}>{labels[k]}</button>)}
