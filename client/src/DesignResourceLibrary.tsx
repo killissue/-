@@ -7,6 +7,7 @@ import {
 import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
 import { DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
+import { SoundSampleLibrary } from "./SoundSampleLibrary";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
@@ -139,6 +140,8 @@ export default function DesignResourceLibrary() {
   const [requested] = useState(() => new URLSearchParams(window.location.search).get("asset") ?? "");
   const [exact] = useState(() => new URLSearchParams(window.location.search).get("exact") === "1");
   const [mine,setMine]=useState(()=>new URLSearchParams(window.location.search).get("collection")==="mine");
+  const [samples,setSamples]=useState(()=>new URLSearchParams(window.location.search).get("collection")==="sound");
+  const directory=!mine&&!samples;
   const [query, setQuery] = useState(requested);
   const [kind, setKind] = useState<ResourceKind | "">("");
   const [page, setPage] = useState(0);
@@ -147,7 +150,7 @@ export default function DesignResourceLibrary() {
   const [tileSize, setTileSize] = useState(20);
   const [adding, setAdding] = useState(false);
   const [sortBy, setSortBy] = useState<"default" | "usage">("default");
-  const catalog = useDesignResourceCatalog(!mine);
+  const catalog = useDesignResourceCatalog(true);
   const allEntries = catalog.data?.resources ?? [];
   const [category, setCategory] = useState<LibraryCategory | undefined>(() => {
     const value = new URLSearchParams(window.location.search).get("storage");
@@ -185,7 +188,7 @@ export default function DesignResourceLibrary() {
     setPicked([]); setConfirm(false); setFeedback(""); manage.reset();
   }
   function switchCategory(next: LibraryCategory) {
-    resetSelection(); setBatch(false); setCategory(next); setPage(0); setAdding(false);
+    resetSelection(); setBatch(false); setCategory(next); setMine(false); setSamples(false); setPage(0); setAdding(false);
     setQuery(""); setKind(""); setOnlyFavorites(false);
   }
   const favorites = useLibraryFavorites(!mine);
@@ -209,29 +212,31 @@ export default function DesignResourceLibrary() {
 
   return <section className="motion-resource-library" aria-labelledby={heading}>
     <h2 className="sr-only" id={heading}>设计资料库</h2>
-    <div className="motion-resource-toolbar resource-directory-actions">
-      <div className="motion-resource-links" role="group" aria-label="资料库视图">
-        <button type="button" className="app-button" aria-pressed={!mine} onClick={() => setMine(false)}>资源目录</button>
-        <button type="button" className="app-button" aria-pressed={mine} onClick={() => { resetSelection(); setBatch(false); setMine(true); }}>媒体与草图收藏</button>
-      </div>
-      {!mine && active !== "reverse" ? <button type="button" className="app-button is-primary" aria-expanded={adding}
-        disabled={batch} onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button> : null}
-      {!mine && <button type="button" className="app-button" disabled={manage.isPending} aria-pressed={batch}
-        onClick={() => { resetSelection(); setAdding(false); setBatch(!batch); }}>{batch ? "退出批量管理" : "批量管理"}</button>}
-    </div>
-    {mine ? <CollectionLibrary /> : <>
     <div className="motion-resource-toolbar resource-directory-categories">
       <div className="desk-switch" role="group" aria-label="资料分类">
-        <button type="button" aria-pressed={active === "long"} onClick={() => switchCategory("long")}>长期资料（{allEntries.length - cachedCount}）</button>
-        <button type="button" aria-pressed={cache} onClick={() => switchCategory("cache")}>工程文件资料（{cachedCount}）</button>
-        <button type="button" aria-pressed={active === "reverse"} onClick={() => switchCategory("reverse")}>逆向 Skill（{reverseSkills.length}）</button>
+        <button type="button" aria-pressed={directory && active === "long"} onClick={() => switchCategory("long")}>长期资料（{allEntries.length - cachedCount}）</button>
+        <button type="button" aria-pressed={directory && cache} onClick={() => switchCategory("cache")}>工程文件资料（{cachedCount}）</button>
+        <button type="button" aria-pressed={directory && active === "reverse"} onClick={() => switchCategory("reverse")}>逆向 Skill（{reverseSkills.length}）</button>
+        <button type="button" aria-pressed={!mine && samples} onClick={() => {
+          resetSelection(); setBatch(false); setAdding(false); setMine(false); setSamples(true);
+        }}>声音采样库</button>
+        <button type="button" aria-pressed={mine} onClick={() => {
+          resetSelection(); setBatch(false); setAdding(false); setMine(current => !current);
+        }}>收藏{mine && <span className="resource-favorites-check" aria-hidden="true">✓</span>}</button>
       </div>
-      <ul className="motion-resource-layer-legend" title="色边表示资源用途，与评级和验证状态无关" aria-label="适用范围，由通用到具体">
+      {directory && <ul className="motion-resource-layer-legend" title="色边表示资源用途，与评级和验证状态无关" aria-label="适用范围，由通用到具体">
         {(Object.keys(resourceLayers) as ResourceLayer[]).map(level => (
           <li key={level} data-resource-layer={level}><span className="motion-resource-layer-tag">{resourceLayers[level]}</span></li>
         ))}
-      </ul>
+      </ul>}
     </div>
+    {directory && <div className="motion-resource-toolbar resource-directory-actions">
+      {active !== "reverse" && <button type="button" className="app-button is-primary" aria-expanded={adding}
+        disabled={batch} onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button>}
+      <button type="button" className="app-button" disabled={manage.isPending} aria-pressed={batch}
+        onClick={() => { resetSelection(); setAdding(false); setBatch(!batch); }}>{batch ? "退出批量管理" : "批量管理"}</button>
+    </div>}
+    {mine ? <CollectionLibrary /> : samples ? <SoundSampleLibrary catalog={catalog} /> : <>
     {pastedIds.size > 0 && catalog.isSuccess ? <p className="motion-resource-meta" role="status">
       按引用跨分类查找，找到 {entries.length} / {pastedIds.size} 条。
       {entries.length < pastedIds.size && "部分资源已移除或不在本机目录。"}

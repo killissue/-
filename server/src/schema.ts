@@ -168,6 +168,7 @@ export const scenes = sqliteTable("scenes", {
   carryJson: text("carry_json").notNull().default("{}"),
   directorReferenceJson: text("director_reference_json").notNull().default(""),
   directorNote: text("director_note").notNull().default(""),
+  directorSoundResourcesJson: text("director_sound_resources_json").notNull().default("[]"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })

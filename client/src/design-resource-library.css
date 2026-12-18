@@ -31,9 +31,15 @@
 }
 
 .resource-directory-actions { justify-content: flex-start; gap: .5rem; }
-.resource-directory-actions > .is-primary { margin-inline-start: auto; }
+.resource-directory-actions { justify-content: flex-end; }
+.resource-favorites-check { margin-inline-start:.35em; }
 .resource-directory-categories ul { padding: 0; }
 .resource-directory-categories .desk-switch > button { white-space: nowrap; }
+@container catalog (width < 425px) {
+  .resource-directory-categories .desk-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  .resource-directory-categories .desk-switch > button { min-width:0; }
+  .resource-directory-categories .desk-switch > button:last-child { grid-column:1/-1; }
+}
 @media (max-width: 540px) {
   .resource-directory-categories .desk-switch { width:100%; }
   .resource-directory-categories .desk-switch > button { flex:auto; padding-inline:4px; font-size:12px; }
@@ -312,3 +318,17 @@
 .resource-pick { display: flex; gap: .5rem; align-items: center; min-height: 2.5rem; cursor: pointer; }
 .resource-pick input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
 .motion-resource-result[data-picked=true] .motion-resource-card { outline: 2px solid var(--accent); }
+
+.sound-sample-library { display:grid; min-inline-size:0; gap:.75rem; }
+.sound-sample-library :is(h3,p) { margin:0; }
+.sound-sample-library header p { color:var(--dim); font-size:.875rem; margin-block-start:.2rem; }
+.sound-sample-library fieldset { display:grid; gap:.65rem; min-inline-size:0; }
+.sound-sample-library fieldset label { display:grid; gap:.25rem; }
+.sound-sample-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); gap:.75rem; padding:0; margin:0; list-style:none; }
+.sound-sample-list > li { display:grid; align-content:start; padding:.75rem; gap:.55rem; min-inline-size:0; }
+.sound-sample-library audio { max-inline-size:100%; }
+/* A single named sample has no repeated filename label; don't put its player in the label column. */
+.sound-sample-list .motion-sound-previews li:has(> audio:first-child) {
+  grid-template-columns:minmax(0,1fr) auto;
+  justify-content:stretch;
+}

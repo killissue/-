@@ -13,7 +13,7 @@ export function useRefreshDesignCatalog() {
   return () => client.refetchQueries({ queryKey: ["design-resource-catalog"] });
 }
 
-function readBase64(file: File): Promise<string> {
+export function readResourceBase64(file: File): Promise<string> {
   return new Promise((done, fail) => {
     const reader = new FileReader();
     reader.onload = () => done(String(reader.result).replace(/^data:[^,]*,/, ""));
@@ -63,7 +63,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind, initialCache
           keywords: keywords.split(/[、,，\n]/).map(word => word.trim()).filter(Boolean),
         },
         files: await Promise.all(files.map(async ({ role, file }) => ({
-          role, name: file.name, label: "", data_base64: await readBase64(file),
+          role, name: file.name, label: "", data_base64: await readResourceBase64(file),
         }))),
       });
     },

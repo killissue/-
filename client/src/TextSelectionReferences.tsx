@@ -56,6 +56,6 @@ export function TextSelectionReferenceList({ references }: { references: TextRef
     {references.guides?.length ? <p>选段参考指南 · {references.guides.map(guide=><a key={guide.id}
       href={`/guides/${guide.id.split("/").map(encodeURIComponent).join("/")}.md`} target="_blank" rel="noreferrer">{guide.title} </a>)}</p> : null}
     {references.skills.length ? <p className="text-editor-linked-skills">关联 Skill · {references.skills.map(skill => skill.name).join("、")}</p> : null}
-    <DesignResourceReferences resources={references.design_resources} />
+    <DesignResourceReferences resources={references.design_resources} audition />
   </>;
 }

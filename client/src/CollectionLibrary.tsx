@@ -70,7 +70,7 @@ export default function CollectionLibrary({insert,drag,space=36}: {insert?:(item
   const size=12;
   const response=useQuery({queryKey:["collections",search,selected,page],queryFn:()=>api.listCollections({query:search,kind:selected,offset:page*size,limit:size})});
   const total=response.data?.total??0;
-  return <section className="collection-library" aria-label={insert?"从收藏中插入":"媒体与草图收藏"}>
+  return <section className="collection-library" aria-label={insert?"从收藏中插入":"收藏"}>
     <search className="collection-actions" aria-label="搜索收藏">
       <label>关键词<input type="search" value={query} maxLength={200} placeholder="名称、标签、笔记或元素名称" onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
       {!insert?<label>类型<select value={kind} onChange={event=>{setKind(event.target.value as typeof kind);setPage(0);}}>

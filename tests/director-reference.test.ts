@@ -6,7 +6,7 @@ import { directorReferenceSchema, snapshotDirectorReference, type DirectorRefere
 import { createDemoStoryStage, evaluateStoryStage } from "../shared/story-stage";
 
 const root = resolve(import.meta.dir, "..");
-type Shot = { id: number; director_reference?: DirectorReference; director_note?: string };
+type Shot = { id: number; director_reference?: DirectorReference; director_note?: string; director_sound_resources?:{id:string;title:string}[] };
 type ReviewNote = { id: number; req_version: number; director_reference?: DirectorReference; comments: Array<{ director_reference?: DirectorReference }> };
 
 test("director snapshots use saved rehearsal seconds and include only the chosen object and exact authored cue", () => {
@@ -44,6 +44,14 @@ test("storyboard and review pin project-local director snapshots through AI hand
     expect(attached).toEqual({ id: scene_id, director_reference: explicit, director_note: source.note });
     expect((await listShot(project_id)).scenes[0]).toMatchObject({ director_reference: explicit, director_note: source.note, motion: "跑到门口" });
 
+    const sample = {id:"starter-door-knock",title:"金属门环三下"};
+    await expect(call("setSceneDirectorReference",{...shot,sound_resource_ids:["public-sign-figure"]})).rejects.toThrow("本地音频");
+    await call("setSceneDirectorReference",{...shot,sound_resource_ids:[sample.id]});
+    expect((await listShot(project_id)).scenes[0]?.director_sound_resources).toEqual([sample]);
+    const sampleOnly = {project_id:foreign_id,scene_id:foreign_scene};
+    await call("setSceneDirectorReference",{...sampleOnly,sound_resource_ids:[sample.id]});
+    expect((await listShot(foreign_id)).scenes[0]?.director_note).toBeUndefined();
+
     const { id: run_id } = await call<{ id: number }>("createRun", { project_id });
     await call("claimRun", { id: run_id, claimed_by: "local" });
     const note = { project_id, run_id, kind: "change", text: "第二次招手慢一点", address: "door" };
@@ -54,7 +62,7 @@ test("storyboard and review pin project-local director snapshots through AI hand
     const focus = () => call<{ annotation: ReviewNote; scene: Shot }>("getRunFocus", { run_id, annotation_id: id });
     const annotations = async () => (await call<{ annotations: ReviewNote[] }>("listAnnotations", { run_id })).annotations;
     expect((await focus()).annotation.director_reference).toEqual(explicit);
-    expect((await focus()).scene).toMatchObject({ director_reference: explicit, director_note: source.note });
+    expect((await focus()).scene).toMatchObject({ director_reference: explicit, director_note: source.note, director_sound_resources:[sample] });
     await call("patchStoryStage", { project_id, expected_revision: 1,
       operations: [{ kind: "update_object", id: "actor", changes: { name: "新演员" } }] });
     await expect(call("createAnnotation", { ...note, director_source: pointer })).rejects.toThrow("修订已变化");
@@ -83,6 +91,9 @@ test("storyboard and review pin project-local director snapshots through AI hand
     expect((await annotations())[0]?.comments[0]?.director_reference).toEqual(explicit);
     expect((await listShot(project_id)).scenes[0]).toMatchObject({ director_note: revised.director_note });
     expect((await listShot(project_id)).scenes[0]?.director_reference).toBeUndefined();
+    expect((await listShot(project_id)).scenes[0]?.director_sound_resources).toEqual([sample]);
+    await call("setSceneDirectorReference",{...shot,sound_resource_ids:[]});
+    expect((await listShot(project_id)).scenes[0]?.director_sound_resources).toBeUndefined();
   } finally {
     app.reader.raw.close(); app.raw.close(); imported.reader.raw.close(); imported.raw.close();
   }

@@ -10,6 +10,8 @@ import { appendCreativeNote, creativeContext } from "../../shared/creative-sugge
 import { CreativeSuggestions } from "./CreativeSuggestions";
 import { registeredSkillKind } from "../../shared/skill-kind";
 import { usePreferenceMutation, usePreferences } from "./preferences";
+import { DesignResourcePicker } from "./DesignResourceReferences";
+import type { AnnotationDesignResource } from "../../shared/annotation-resources";
 import { SkillPicker } from "./SkillPicker";
 import { referenceChoices, referenceInput, TextSelectionReferenceFields, TextSelectionReferenceList,
   type ReferenceChoices } from "./TextSelectionReferences";
@@ -135,7 +137,7 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
     {note.references ? <TextSelectionReferenceList references={note.references} /> : null}
     <div className="text-editor-row">
       {onLocate ? <button type="button" className="app-button" onClick={onLocate}>定位原文</button> : null}
-      {note.references && !referenceEdit ? <button type="button" className="app-button" disabled={pending}
+      {!referenceEdit ? <button type="button" className="app-button" disabled={pending}
         onClick={() => setReferenceEdit(referenceChoices(note.references))}>编辑关联</button> : null}
       {note.location.status === "orphaned" ? <button type="button" className="app-button" disabled={!canAttach || pending} onClick={() => onUpdate("reattach")}>挂接到所选文字</button> : null}
       <button type="button" className="app-button" disabled={pending} onClick={() => onUpdate({ kind:"set_resolved", resolved:!note.resolved })}>{note.resolved ? "重新打开" : "确认已解决"}</button>
@@ -210,7 +212,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   const assistRequest = useRef<AbortController | null>(null);
   const assistTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => () => assistRequest.current?.abort(), []);
-  const [noteDraft, setNoteDraft] = useState(() => readLocal<{range:TextRange & {quote:string};body:string}>(key+".note"));
+  const [noteDraft, setNoteDraft] = useState(() => readLocal<{range:TextRange & {quote:string};body:string;resources?:AnnotationDesignResource[]}>(key+".note"));
   const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft | null>(null);
   const rangeDraft = noteDraft?.range ?? null;
   const noteBody = noteDraft?.body ?? "";
@@ -345,7 +347,8 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     onSuccess: async result => { await refresh();setRestoreArmed(false);setNotice(`已恢复为 v${result.version_no}`); },
   });
   const addNote = useMutation({
-    mutationFn: (range: TextRange) => api.createTextReviewNote({project_id:projectId,range,text:noteBody}),
+    mutationFn: (range: TextRange) => api.createTextReviewNote({project_id:projectId,range,text:noteBody,
+      references:noteDraft?.resources?.length ? {skill_slugs:[],design_resource_ids:noteDraft.resources.map(item=>item.id)}:undefined}),
     onSuccess: async () => {storeNoteDraft(null);setNotice("文字批注已保存");await refresh();},
   });
   const updateNote = useMutation({
@@ -482,7 +485,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   const visibleNotes = noteScope && (!changed || reviewingBaseline) ? notes.filter(note => note.location.start !== null && note.location.end !== null &&
     note.location.start < noteScope.end && note.location.end > noteScope.start) : notes;
   const startNote = () => {
-    storeNoteDraft({range:{...currentRange(),quote:selectedText},body:noteBody});
+    storeNoteDraft({range:{...currentRange(),quote:selectedText},body:noteBody,resources:noteDraft?.resources});
     showReview(true);
     requestAnimationFrame(() => noteInput.current?.focus());
   };
@@ -853,13 +856,15 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       </form> : null}
       {rangeDraft ? <form className="text-editor-form" onSubmit={event => {event.preventDefault();if (noteBody.trim()) addNote.mutate(rangeDraft);}}>
         <blockquote>{rangeDraft.quote}</blockquote>
-        <label>批注内容<textarea ref={noteInput} aria-label="批注内容" rows={3} value={noteBody} maxLength={4000} onChange={event => storeNoteDraft({range:rangeDraft,body:event.target.value})} /></label>
+        <label>批注内容<textarea ref={noteInput} aria-label="批注内容" rows={3} value={noteBody} maxLength={4000} onChange={event => storeNoteDraft({range:rangeDraft,body:event.target.value,resources:noteDraft?.resources})} /></label>
         <CreativeSuggestions projectId={projectId} label="文稿批注建议" input={creativeContext("text", "文稿选段", rangeDraft.quote)}
           onChoose={option => {
             const body = appendCreativeNote(noteBody,option.text);
             if (body.length > 4000) return false;
-            storeNoteDraft({range:rangeDraft,body});
+            storeNoteDraft({range:rangeDraft,body,resources:noteDraft?.resources});
           }} />
+        <DesignResourcePicker resources={noteDraft?.resources??[]} label="引用声音采样" onlyKind="sound" maximum={12}
+          onChange={resources=>storeNoteDraft({range:rangeDraft,body:noteBody,resources})}/>
         <div className="text-editor-row"><button type="submit" className="app-button is-primary" disabled={!noteBody.trim() || addNote.isPending || rangeDraft.version_id !== versionId}>保存批注</button>
           <button type="button" className="app-button" onClick={() => storeNoteDraft(null)}>取消</button></div>
         {rangeDraft.version_id !== versionId ? <p className="text-editor-muted">正文已更新，请重新选择批注范围。</p> : null}

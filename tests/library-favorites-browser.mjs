@@ -64,14 +64,15 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   const proof = async name => { if (process.env.DIRECTOR_FAVORITES_PROOF) await page.screenshot({ path: resolve(fixture, name + ".png") }); };
   const star = title => page.getByRole("button", { name: "收藏 " + title, exact: true });
-  const view = () => page.getByRole("group", { name: "资料库视图" });
+  const view = () => page.getByRole("group", { name: "资料分类" });
   const gotoResources = () => page.goto(base + "/?module=capabilities&resource=design");
   await gotoResources();
   await page.setViewportSize({ width: 390, height: 844 });
-  const directory = view().getByRole("button", { name: "资源目录", exact: true });
+  const directory = view().getByRole("button", { name: /^长期资料/ });
   const add = page.getByRole("button", { name: "新增本地资料", exact: true });
   await add.waitFor();
-  assert.ok(Math.abs((await directory.boundingBox()).y - (await add.boundingBox()).y) <= 4, "新增按钮继续与目录同行");
+  assert.equal(await directory.getAttribute("aria-pressed"),"true");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.setViewportSize({ width: 1440, height: 960 });
   await star(preferredResource.title).click();
   await star(preferredResource.title).and(page.locator('[aria-pressed="true"]')).waitFor();
@@ -82,8 +83,8 @@ try {
   await page.getByRole("button", { name: "已收藏资料", exact: true }).click();
   assert.deepEqual(await titles.allTextContents(), [preferredResource.title]);
   await proof("resources");
-  await view().getByRole("button", { name: "媒体与草图收藏", exact: true }).click();
-  await page.getByRole("region", { name: "媒体与草图收藏", exact: true }).waitFor();
+  await view().getByRole("button", { name: "收藏", exact: true }).click();
+  await page.getByRole("region", { name: "收藏", exact: true }).waitFor();
   assert.equal(await star(preferredResource.title).count(), 0);
 
   await page.getByRole("group", { name: "能力与资料视图" }).getByRole("button", { name: "能力登记", exact: true }).click();

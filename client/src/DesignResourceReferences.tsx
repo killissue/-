@@ -4,39 +4,52 @@ import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { api } from "./api";
 import { useLibraryFavorites } from "./library-favorites";
 import { designResourceHref, type AnnotationDesignResource } from "../../shared/annotation-resources";
-import { designResourceIds, designResourceToken, isProjectCache, findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
+import { designResourceIds, designResourceToken, isProjectCache, isLocalSoundFile, findDesignResources, resourceKinds, type ResourceKind } from "../../shared/design-resources.mjs";
 import { useDesignResourceCatalog } from "./design-resource-catalog";
 import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
 import "./design-resource-references.css";
 
 const pageSize = 8;
 
-export function DesignResourceReferences({ resources }: { resources: AnnotationDesignResource[] }) {
+export function DesignResourceReferences({ resources, audition = false }: { resources: AnnotationDesignResource[]; audition?:boolean }) {
+  const catalog=useDesignResourceCatalog(audition&&resources.length>0);
   if (!resources.length) return null;
   return <section className="annotation-resource-links" aria-label="引用的设计资源">
     <span>引用的设计资源</span>
     <ul>
-      {resources.map(resource => <li key={resource.id}>
-        <a href={designResourceHref(resource.id)} target="_blank" rel="noreferrer">{resource.title}</a>
-      </li>)}
+      {resources.map(resource => {
+        const entry=audition?catalog.data?.resources.find(item=>item.id===resource.id&&item.kind==="sound"):undefined;
+        return <li key={resource.id}>
+          <a href={designResourceHref(resource.id)} target="_blank" rel="noreferrer">{resource.title}</a>
+          {entry?.files?.filter(file=>isLocalSoundFile(file.ref)).map(file=><audio key={file.ref}
+            controls preload="none" aria-label={"试听 "+file.label} src={file.ref} style={{maxInlineSize:"100%"}}
+            onPlay={event=>{
+              const player=event.currentTarget;
+              player.closest(".annotation-resource-links")?.querySelectorAll("audio").forEach(other=>{if(other!==player)other.pause();});
+            }}/>)}
+        </li>;
+      })}
     </ul>
   </section>;
 }
 
-export function DesignResourcePicker({ resources, onChange, maximum, initialKind, alternatives, label = "引用设计资源" }: {
+export function DesignResourcePicker({ resources, onChange, maximum, initialKind, onlyKind, soundTab, alternatives, label = "引用设计资源" }: {
   resources: AnnotationDesignResource[];
   onChange: (resources: AnnotationDesignResource[]) => void;
   label?: string;
   alternatives?: { id:string; label:string; count?:number; selected?:boolean; content:ReactNode }[];
   maximum?: number;
   initialKind?:ResourceKind;
+  onlyKind?:ResourceKind;
+  soundTab?:boolean;
 }) {
   const field = useId();
   const compact=!!alternatives?.length;
   const [tab,setTab]=useState<string|null>(null);
   const [openDetails,setOpenDetails]=useState(false);
   const open=compact?tab!==null:openDetails;
-  const active=tab==="resources"?undefined:alternatives?.find(item=>item.id===tab);
+  const active=tab==="resources"||tab==="sound"?undefined:alternatives?.find(item=>item.id===tab);
+  const fixedKind=onlyKind??(tab==="sound"?"sound":undefined);
   const triggers=useRef(new Map<string,HTMLButtonElement>());
   const loadCatalog=!active;
   const count=resources.length;
@@ -47,7 +60,8 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
   const favorites = useLibraryFavorites(open&&loadCatalog);
   const usage = useQuery({ queryKey: ["design-resource-usage"], staleTime: Infinity, queryFn: () => api.getDesignResourceUsage({}), enabled: open&&loadCatalog });
   const counts = usage.data?.counts;
-  const results = favoriteFirst(findDesignResources(catalog.data?.resources ?? [], query, kind), item => favorites.resources.has(item.id),
+  const results = favoriteFirst(findDesignResources(catalog.data?.resources ?? [], query, fixedKind??kind)
+    .filter(item=>fixedKind!=="sound"||item.files?.some(file=>isLocalSoundFile(file.ref))), item => favorites.resources.has(item.id),
     (a, b) => (counts?.[b.id] ?? 0) - (counts?.[a.id] ?? 0));
   const selected = new Set(resources.map(resource => resource.id));
   const atLimit = maximum !== undefined && selected.size >= maximum;
@@ -76,7 +90,7 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
           onKeyDown={event => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
           }} />
-        {initialKind ? <label>引用类型<select value={kind} onChange={event=>{setKind(event.target.value as ResourceKind|"");setLimit(pageSize)}}>
+        {initialKind && !fixedKind ? <label>引用类型<select value={kind} onChange={event=>{setKind(event.target.value as ResourceKind|"");setLimit(pageSize)}}>
           <option value={initialKind}>{resourceKinds[initialKind]}</option>
           <option value="">全部设计资源</option>
         </select></label> : null}
@@ -104,7 +118,8 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
       </>}
     </div>;
   if(compact) {
-    const categories=[{id:"resources",label:"设计资料",count:resources.length,selected:false},...alternatives!];
+    const categories=[{id:"resources",label:"设计资料",count:resources.length,selected:false},
+      ...(soundTab?[{id:"sound",label:"声音采样",count:0,selected:false}]:[]),...alternatives!];
     return <div className="annotation-resource-picker annotation-reference-compact"
       onKeyDown={event=>{
         if(event.key!=="Escape"||event.nativeEvent.isComposing||!tab)return;
@@ -119,7 +134,7 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
           aria-expanded={tab===item.id} aria-controls={field+"-panel"}
           aria-label={item.label+(item.selected?"，已引用":item.count?`，已引用 ${item.count} 项`:"")}
           data-reference-selected={item.selected||undefined}
-          onClick={()=>setTab(current=>current===item.id?null:item.id)}>
+          onClick={()=>{setQuery("");setLimit(pageSize);setTab(current=>current===item.id?null:item.id);}}>
           {item.label}{item.count?<small aria-hidden="true">{item.count}</small>:null}
         </button>)}
       </div>

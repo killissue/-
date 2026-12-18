@@ -93,7 +93,7 @@ function CollectReviewAsset({runId,asset,offset,pause}: {runId:number;asset:Asse
         save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
         <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
       </CollectionForm>
-      <a className="app-button" href="?module=capabilities&resource=design&collection=mine" target="_blank" rel="noreferrer">打开媒体与草图收藏 ↗</a>
+      <a className="app-button" href="?module=capabilities&resource=design&collection=mine" target="_blank" rel="noreferrer">打开收藏 ↗</a>
     </div>:null}
   </details>;
 }
@@ -1373,7 +1373,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 </label>
               </details>
               <DesignResourcePicker key={draft.audioAnchor ? "audio" : "visual"} resources={draftResources} onChange={setDraftResources}
-                {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用音效包"} : {alternatives:[
+                {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用声音采样"} : {soundTab:true,alternatives:[
                   {id:"director",label:"导演数据",selected:!!draft.director,content:<DirectorReferencePicker projectId={run.project_id}
                     value={draft.director} onChange={director=>setDraft(prev=>prev?{...prev,director}:null)}/>},
                   {id:"paper",label:"设计稿",selected:!!draft.paper,content:<DesignPaperPicker projectId={run.project_id}
@@ -1438,7 +1438,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               {selected.anchor?.motion_reference?<LinkedMotion key={selected.id} reference={selected.anchor.motion_reference}/>:null}
               {selected.director_reference&&<DirectorReferenceCard reference={selected.director_reference}/>}
               {selected.design_paper?<LinkedDesignPaper key={`paper:${selected.id}:${selected.req_version}`} projectId={run.project_id} paper={selected.design_paper}/>:null}
-              <DesignResourceReferences resources={selected.design_resources} />
+              <DesignResourceReferences resources={selected.design_resources} audition />
               {selected.prompt ? (
                 <details>
                   <summary>修改指令</summary>
@@ -1590,7 +1590,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       </label>
                       <DesignResourcePicker key={selected.id} resources={edit.resources}
                         onChange={resources => setEdit({ ...edit, resources })}
-                        {...(selected.audio_anchor ? {initialKind:"sound" as const,label:"引用音效包"} : {alternatives:[
+                        {...(selected.audio_anchor ? {initialKind:"sound" as const,label:"引用声音采样"} : {soundTab:true,alternatives:[
                           {id:"director",label:"导演数据",selected:!!(edit.director===undefined?selected.director_reference:edit.director),
                             content:<DirectorReferencePicker projectId={run.project_id} value={edit.director===undefined?selected.director_reference:edit.director}
                               onChange={director=>setEdit(current=>current?{...current,director}:null)}/>},
