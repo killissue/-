@@ -4,16 +4,17 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { loadVendoredIndex } from "../design-registry";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
+import { isRetiredStudioCapability } from "./lib/capability";
 import { logOp } from "./lib/audit";
 import { designSystemsDir } from "./lib/design-unit-lookup";
 import { parseStringArray } from "./lib/parse";
-import { EXTRA_CAPABILITIES, MWG_CAPABILITY, PRESET_CAPABILITIES, PRESET_LESSONS, VIZ3D_CAPABILITY, VIZ3D_E2E_EVIDENCE } from "./lib/presets";
+import { EXTRA_CAPABILITIES, MWG_CAPABILITY, PRESET_CAPABILITIES, PRESET_LESSONS } from "./lib/presets";
 import { briefText, indexResponseSchema } from "./lib/run";
 
 export const presetsIndexActions = {
   seedPresets: defineAction({
     description:
-      "首次使用时写入预置数据：示例项目、预置能力和 3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径、既有的 viz3d 记录定向更新为 MCP 面「已接通」口径，且给 viz3d 记录幂等追加 V0.3 第二刀的端到端复验证据段（备注与 checks，不改其余字段）。",
+      "首次使用时写入预置数据：示例项目、预置能力和 3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径。",
     request: z.object({}),
     response: z.object({ seeded: z.boolean() }),
     async handler(ctx) {
@@ -121,64 +122,6 @@ export const presetsIndexActions = {
         }
       }
 
-      // viz3d / 67js MCP 面接通：对既有记录做定向更新（按 slug 更新原记录，禁止新增重复）；
-      // 仅当它还停留在「仅登记」旧口径时才更新，已接通后不再覆盖（避免抹掉用户后续改动）
-      {
-        const [viz] = await db
-          .select()
-          .from(schema.capabilities)
-          .where(eq(schema.capabilities.slug, VIZ3D_CAPABILITY.slug))
-          .limit(1);
-        if (viz && viz.status !== "wired") {
-          await db
-            .update(schema.capabilities)
-            .set({
-              description: VIZ3D_CAPABILITY.description,
-              version: VIZ3D_CAPABILITY.version,
-              interfacesJson: JSON.stringify(VIZ3D_CAPABILITY.interfaces),
-              inputs: VIZ3D_CAPABILITY.inputs,
-              outputs: VIZ3D_CAPABILITY.outputs,
-              checksJson: JSON.stringify(VIZ3D_CAPABILITY.checks),
-              status: "wired",
-              notes: VIZ3D_CAPABILITY.notes,
-              updatedAt: new Date(),
-            })
-            .where(eq(schema.capabilities.id, viz.id));
-          seeded = true;
-        }
-      }
-
-      // viz3d V0.3 第二刀：端到端复验证据按 slug 定向追加（不新增记录、不改其余字段）；
-      // 已接通的旧记录也补——仅当备注与 checks 都还没有这段证据时才追加，重复执行不重复追加
-      {
-        const [viz] = await db
-          .select()
-          .from(schema.capabilities)
-          .where(eq(schema.capabilities.slug, VIZ3D_CAPABILITY.slug))
-          .limit(1);
-        if (viz) {
-          const marker = "d98beb3c-16e3-4aac-8877-11ebf8949486";
-          const checks = parseStringArray(viz.checksJson);
-          const notesHas = viz.notes.includes(marker);
-          const checksHas = checks.some((c) => c.includes(marker));
-          if (!notesHas || !checksHas) {
-            await db
-              .update(schema.capabilities)
-              .set({
-                notes: notesHas
-                  ? viz.notes
-                  : `${viz.notes}${viz.notes ? " " : ""}${VIZ3D_E2E_EVIDENCE}`,
-                checksJson: JSON.stringify(
-                  checksHas ? checks : [...checks, VIZ3D_E2E_EVIDENCE],
-                ),
-                updatedAt: new Date(),
-              })
-              .where(eq(schema.capabilities.id, viz.id));
-            seeded = true;
-          }
-        }
-      }
-
       const existingLessons = await db.select().from(schema.lessons);
       if (existingLessons.length === 0) {
         for (const l of PRESET_LESSONS) {
@@ -247,10 +190,8 @@ export const presetsIndexActions = {
       const sceneRowsAll = await db
         .select({ projectId: schema.scenes.projectId })
         .from(schema.scenes);
-      const capRows = await db
-        .select()
-        .from(schema.capabilities)
-        .orderBy(asc(schema.capabilities.id));
+      const capRows = (await db.select().from(schema.capabilities).orderBy(asc(schema.capabilities.id)))
+        .filter(row => !isRetiredStudioCapability(row));
       const lessonRows = await db
         .select()
         .from(schema.lessons)
@@ -264,9 +205,6 @@ export const presetsIndexActions = {
         })
         .from(schema.runs)
         .orderBy(desc(schema.runs.id));
-      const recipeRows = await db
-        .select({ projectId: schema.recipes3d.projectId })
-        .from(schema.recipes3d);
       const countBy = <K,>(rows: { projectId: K }[]): Map<K, number> => {
         const m = new Map<K, number>();
         for (const r of rows) m.set(r.projectId, (m.get(r.projectId) ?? 0) + 1);
@@ -274,7 +212,6 @@ export const presetsIndexActions = {
       };
       const versionCountByProject = countBy(versionRows);
       const sceneCountByProject = countBy(sceneRowsAll);
-      const recipeCountByProject = countBy(recipeRows);
       const projectNameById = new Map(projectRows.map((p) => [p.id, p.name]));
       const systems = loadVendoredIndex(designSystemsDir(ctx));
       const dsOfficial = systems.filter(
@@ -420,21 +357,6 @@ export const presetsIndexActions = {
               blurb: projectNameById.get(r.projectId) ?? "",
               meta: "",
             })),
-          },
-          {
-            key: "recipes3d",
-            label: "三维配方",
-            blurb: "67js.scene 配方记录：带 content_hash 漂移检测，任务包只放引用与计数。",
-            module: "plan",
-            pointer: "listRecipes3d",
-            count: recipeRows.length,
-            subgroups: projectRows
-              .filter((p) => (recipeCountByProject.get(p.id) ?? 0) > 0)
-              .map((p) => ({
-                label: p.name,
-                count: recipeCountByProject.get(p.id) ?? 0,
-              })),
-            entities: [],
           },
         ],
       };

@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { mediaTool } from "../../scripts/lib/media-tools.mjs";
 import { promisify } from "node:util";
 import { deflateSync } from "node:zlib";
 import { motionAnalysisSchema, motionFps, type MotionRange, type MotionAnalysis } from "../../shared/motion-reference";
@@ -13,14 +12,7 @@ const stride = width * height * 3;
 type Landmark = Pick<MotionAnalysis["points"][number], "kind" | "frame">;
 
 export function localMediaTool(root: string, name: "ffmpeg" | "ffprobe") {
-  const suffix = process.platform === "win32" ? ".exe" : "";
-  const binary = name === "ffmpeg" ? `ffmpeg-static/ffmpeg${suffix}`
-    : `ffprobe-static/bin/${process.platform}/${process.arch}/ffprobe${suffix}`;
-  const path = resolve(root, "integrations/67js/node_modules", binary);
-  if (existsSync(path)) return path;
-  const local = resolve(root, "work/tools/media", name + suffix);
-  if (existsSync(local)) return local;
-  throw new Error(`缺少本机 ${name}`);
+  return mediaTool(name, root);
 }
 
 export async function probeMotionVideo(root: string, file: string) {

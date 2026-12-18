@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
-import { directorCall } from "../../scripts/67js.mjs";
+import { directorCall } from "../../scripts/lib/director-api.mjs";
 import { artifactFile, fileRecord, validateArtifact } from "../../shared/visual-artifact.mjs";
 import {
   appRoot, createSequence, decodeVideo, extractFrame, fixtureRoot, frameName, keyFrames,

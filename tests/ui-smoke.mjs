@@ -1454,7 +1454,7 @@ try {
     await section.waitFor();
     await page.goto(`${base}/?module=design&project=${projectId}&designView=sketch`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "设计画布", exact: true, pressed: true }).waitFor();
-    await page.getByRole("button", { name: "3D 影棚", exact: true }).waitFor();
+    await page.getByRole("button", { name: "剧情影棚", exact: true }).waitFor();
     await page.goto(`${base}/?module=design&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "方案与规则", exact: true, pressed: true }).waitFor();
   });

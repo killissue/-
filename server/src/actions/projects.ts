@@ -432,11 +432,6 @@ export const projectActions = {
         .select()
         .from(schema.executionReceipts)
         .where(eq(schema.executionReceipts.projectId, args.id));
-      const recipeRows = await db
-        .select()
-        .from(schema.recipes3d)
-        .where(eq(schema.recipes3d.projectId, args.id))
-        .orderBy(asc(schema.recipes3d.id));
       type Suggestion = {
         key: string;
         text: string;
@@ -486,25 +481,6 @@ export const projectActions = {
             reason: `场景 ${uncovered.map((sc) => sc.slug || sc.title).join("、")} 尚无任何时刻验证收据`,
             target_module: "runs",
             target_anchor: "receipts",
-          });
-        }
-      }
-      if (recipeRows.length > 0) {
-        const receiptRecipeIds = new Set(
-          receiptRows
-            .map((r) => r.recipeId)
-            .filter((x): x is number => x != null),
-        );
-        const uncoveredRecipes = recipeRows.filter(
-          (r) => !receiptRecipeIds.has(r.id),
-        );
-        if (uncoveredRecipes.length > 0) {
-          suggestions.push({
-            key: "recipe-no-receipt",
-            text: "跑一次端到端并回填执行证据",
-            reason: `三维配方 ${uncoveredRecipes.map((r) => `「${r.title}」`).join("、")} 尚无关联收据`,
-            target_module: "plan",
-            target_anchor: "recipes3d",
           });
         }
       }

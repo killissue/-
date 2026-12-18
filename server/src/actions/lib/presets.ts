@@ -35,49 +35,7 @@ export const MWG_CAPABILITY: z.infer<typeof capabilityInput> = {
     "已接通（知识面）：指南索引内置可搜、场景可挂载、任务包带引用路径、执行侧按路径读全文。纯知识面不执行代码；CLI 的 legacy-scan 仍为手动调用。",
 };
 
-// viz3d / 67js：MCP 面已接通（V0.3）。接通证据为 2026-11-14 本机实测原文，直接引用、不改写数字。
-export const VIZ3D_EVIDENCE =
-  "2026-11-14 本机实测：@codepawlhq/67js 以 67js-mcp --backend cpu --jobs 指向 ~/workspace/creative-harness/viz3d-run/jobs 启动；initialize 返回 67js-scene 0.19.0;tools/list 实测 24 个工具；文档原例配方 scene_create 成功（revision 0，计数 nodes 2 / parts 1 / geometries 1);scene_look 出 PNG 15235 字节（SwiftShader CPU 渲染），目检画面与配方一致；scene_dispose 正常。证据文件 viz3d-run/smoke-result.json 与 look.png。前置条件：npx playwright install chrome。";
-
-// V0.3 第二刀端到端复验证据原文（直接引用，不改写数字）：scene_review 多机位网格 + scene_render_submit 静帧任务
-export const VIZ3D_E2E_EVIDENCE =
-  "同日端到端复验：scene_review 三机位（Front/Side/Top）网格图 PNG 37824 字节，目检三视图与标签正确；scene_render_submit 静帧任务 960×540，jobId d98beb3c-16e3-4aac-8877-11ebf8949486，状态 queued→running→completed，产物 frame-0.png 28954 字节。证据 viz3d-run/e2e/e2e-result.json、review.png、render.png。环境注记：渲染 Chrome 须位于 /opt/google/chrome（本机为指向 viz3d-run/chrome-linux64 的符号链接，Chrome 157.0.8103.78）；共享 playwright 缓存曾被清理，不可依赖。";
-
-export const VIZ3D_CAPABILITY: z.infer<typeof capabilityInput> = {
-  slug: "viz3d",
-  name: "viz3d 三维可视化",
-  description:
-    "把任意题材做成 3D 影片/应用/课程的智能体技能插件包；渲染引擎 67js 在独立仓库，经 MCP 驱动，场景以 JSON 配方（67js.scene）描述。Forma 已接通其 MCP 面：项目级「三维配方」记录可生成并按契约校验配方，执行侧经 67js-mcp 的 scene_create / scene_look / scene_review / scene_render_submit 驱动引擎。",
-  version: "288a1f3 · 67js 0.19.0",
-  repo_url: "https://github.com/codepawl/viz3d",
-  license: "MIT",
-  attribution: "Copyright (c) 2026 CodePawl",
-  kind: "skill-pack",
-  interfaces: [
-    { face: "skill", note: "visualize-in-3d SKILL.md + references 按需读" },
-    {
-      face: "mcp",
-      note: "已接通（MCP 面）：67js-mcp --backend cpu --jobs <工作区目录> 启动（任务目录只在启动时定，工具调用传不了路径）；核心工具 scene_create（配方 → 会话）/ scene_apply（带修订号原子修改）/ scene_look（PNG 预览）/ scene_review（多机位审核网格）/ scene_render_submit（渲染任务，单任务 ≤60 秒且 ≤900 帧），实测 tools/list 共 24 个工具",
-    },
-    { face: "file", note: "67js.scene 配方 JSON（三表 id 引用：geometries / materials / nodes）、计划文件（plan file）、lessons 经验文件；Forma「三维配方」记录存配方全文，任务包只带 id 与三表计数引用" },
-  ],
-  inputs: "题材 brief、模式（film / app / lesson / book / game）；或 Forma 项目级三维配方记录（67js.scene JSON，经服务端契约校验）",
-  outputs: "视频 mp4、recipe.json 配方、审核网格图、PNG 预览（scene_look）",
-  checks: [
-    "以任意项目配方调用 scene_create + scene_look，PNG 内容与配方一致",
-    VIZ3D_EVIDENCE,
-    VIZ3D_E2E_EVIDENCE,
-    "自检帧闭环：frame-guard 测量 + 联系表目检，CHECK/FIX 最多 3 轮",
-    "compare-look 风格闸门：亮度/饱和度/色相偏离参考即失败",
-    "主体须占默认视图 ≥1/3，单色覆盖不得超 1/4 帧",
-  ],
-  triggers: ["三维", "3D", "3D 影片", "场景配方", "visualize"],
-  status: "wired",
-  notes: `已接通（MCP 面）。${VIZ3D_EVIDENCE} ${VIZ3D_E2E_EVIDENCE}`,
-};
-
 export const PRESET_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
-  VIZ3D_CAPABILITY,
   MWG_CAPABILITY,
 ];
 

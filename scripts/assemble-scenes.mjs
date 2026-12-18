@@ -5,7 +5,7 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
-import { directorCall } from "./67js.mjs";
+import { directorCall } from "./lib/director-api.mjs";
 import { refPath, sha256, compareUnchangedAudio } from "./review-revision.mjs";
 import { fingerprintAudio, probeStreams, runFfmpeg, verifyVideoOutput } from "./lib/video-output.mjs";
 import { requireReusableContactAudio } from "../shared/contact-audio.mjs";

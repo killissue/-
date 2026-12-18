@@ -137,6 +137,9 @@ export function diffSummary(
 // 在 handler 层按新建/更新分名，参数层尚分不出（参数本身可能就是错的），合并记名。
 // exportLogs / clearLogs 按既有口径自身不入日志，不在此表内。
 export const PARAM_LOG_META: Record<string, LogMeta> = {
+  getStoryStage: {module:"剧情影棚",action:"读取场景"},
+  saveStoryStage: {module:"剧情影棚",action:"保存场景"},
+  patchStoryStage: {module:"剧情影棚",action:"定向修改场景"},
   getDesignPaperRevision: { module: "design", action: "读取设计稿原版本" },
   seedPresets: { module: "system", action: "写入预置数据" },
   listProjects: { module: "project", action: "查询项目列表" },
@@ -156,6 +159,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   getProject: { module: "project", action: "读取项目详情" },
   saveVersion: { module: "version", action: "保存新版本" },
   restoreVersion: { module: "version", action: "恢复历史版本" },
+  setSceneDirectorReference: { module: "scene", action: "保存分镜导演数据" },
   listScenes: { module: "scene", action: "查询场景" },
   listSceneResourcePlans: { module: "scene", action: "查询场景资源选用" },
   updateSceneResourcePlan: { module: "scene", action: "更新场景资源选用" },
@@ -170,9 +174,6 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   attachSceneGuide: { module: "guide", action: "挂载场景指南" },
   detachSceneGuide: { module: "guide", action: "取消挂载场景指南" },
   deleteScene: { module: "scene", action: "删除场景" },
-  listRecipes3d: { module: "recipe3d", action: "查询三维配方" },
-  upsertRecipe3d: { module: "recipe3d", action: "新建/更新三维配方" },
-  deleteRecipe3d: { module: "recipe3d", action: "删除三维配方" },
   listColorSchemes: { module: "colorscheme", action: "查询配色方案" },
   importColorScheme: { module: "colorscheme", action: "导入配色方案" },
   createColorScheme: { module: "colorscheme", action: "导入配色方案" },
@@ -203,7 +204,6 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   setAnnotationStatus: { module: "annotation", action: "流转批注状态" },
   listReceipts: { module: "receipt", action: "查询时刻验证收据" },
   addReceipt: { module: "receipt", action: "登记时刻验证收据" },
-  importRecipeEvidence: { module: "receipt", action: "导入执行证据" },
   deleteReceipt: { module: "receipt", action: "删除时刻验证收据" },
   listProjectAddresses: { module: "scene", action: "查询项目地址" },
   listCapabilities: { module: "capability", action: "查询能力" },

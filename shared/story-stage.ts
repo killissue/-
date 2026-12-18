@@ -1,0 +1,118 @@
+import { z } from "zod";
+const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
+const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
+const name=z.string().trim().min(1).max(100);
+export const storyStageGestureSchema=z.enum(["idle","walk","wave"]);
+export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor"]);
+const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSchema.optional()});
+const cameraPose=z.strictObject({position,target:position});
+const objectId=z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
+const objectKey=objectPose.extend({time,cue:z.string().trim().max(160).optional()});
+const cameraKey=cameraPose.extend({time});
+export const storyStageObjectSchema=objectPose.extend({
+  id:objectId,
+  name,kind:storyStageKindSchema,color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
+});
+const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
+const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i)=>key.time<=duration&&(i===0||key.time>keys[i-1]!.time));
+const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,objects:z.array(storyStageObjectSchema).max(48)})
+ .refine(s=>new Set(s.objects.map(o=>o.id)).size===s.objects.length,{path:["objects"],message:"影棚对象标识不能重复"})
+ .refine(s=>ordered(s.camera.keys,s.duration)&&s.objects.every(o=>ordered(o.keys,s.duration)),{message:"镜头与表演时间点必须严格递增，并位于场景时长内"})
+ .refine(s=>s.camera.keys.length+s.objects.reduce((sum,o)=>sum+o.keys.length,0)<=640,{message:"一场最多 640 个镜头和表演点"})
+ .refine(s=>[s.camera,...s.camera.keys].every(c=>distance(c.position,c.target)>=.1),{path:["camera"],message:"镜头不能与取景目标在同一位置"});
+export type StoryStage=z.infer<typeof storyStageSchema>;
+export type StoryStageObject=z.infer<typeof storyStageObjectSchema>;
+export type StoryStageVector=z.infer<typeof position>;
+export type StoryStageGesture=z.infer<typeof storyStageGestureSchema>;
+export type StoryStageKind=z.infer<typeof storyStageKindSchema>;
+export const storyStageRecordSchema=z.strictObject({project_id:z.number().int().positive(),revision:z.number().int().positive(),stage:storyStageSchema});
+function blend(a:number,b:number,t:number){return a+(b-a)*t;}
+function spin(a:number,b:number,t:number){const d=b-a,v=blend(a,a+(d>180?d-360:d< -180?d+360:d),t);return v>180?v-360:v< -180?v+360:v;}
+function vector(a:StoryStageVector,b:StoryStageVector,t:number,f=blend):StoryStageVector{return [f(a[0],b[0],t),f(a[1],b[1],t),f(a[2],b[2],t)];}
+function adjacent<T extends {time:number}>(base:T,keys:readonly T[],at:number){
+ let left=base;
+ for(const right of keys){if(right.time>at)return {left,right,t:(at-left.time)/(right.time-left.time)};left=right;}
+ return {left,right:left,t:0};
+}
+export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
+ const at=Math.max(0,Math.min(stage.duration,Number.isFinite(requestedTime)?requestedTime:0));
+ const c=adjacent({time:0,position:stage.camera.position,target:stage.camera.target},stage.camera.keys,at);
+ const target=vector(c.left.target,c.right.target,c.t);
+ let cameraPosition=vector(c.left.position,c.right.position,c.t);
+ // At a singular camera sample, keep the preceding valid view direction.
+ if(distance(cameraPosition,target)<.001)cameraPosition=[target[0]+c.left.position[0]-c.left.target[0],target[1]+c.left.position[1]-c.left.target[1],target[2]+c.left.position[2]-c.left.target[2]];
+ return {camera:{position:cameraPosition,target,fov:stage.camera.fov},objects:stage.objects.map(object=>{
+  const o=adjacent({time:0,position:object.position,rotation:object.rotation},object.keys,at);
+  let gesture:StoryStageGesture=object.gesture??"idle";
+  for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}
+  return {id:object.id,name:object.name,kind:object.kind,color:object.color,scale:object.scale,position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
+ })};
+}
+export function createEmptyStoryStage():StoryStage{return {title:"未命名剧情场景",duration:6,camera:{position:[0,2.4,8],target:[0,1,0],fov:40,keys:[]},objects:[]};}
+export function createDemoStoryStage():StoryStage{
+ return {title:"转角 · 从遮挡到招手",duration:6.5,camera:{position:[0,2.4,8],target:[0,1,0],fov:39,keys:[
+  {time:5,position:[0,2.4,8],target:[0,1,0]},
+  {time:6.5,position:[1.6,2.15,6.25],target:[0,.95,.75]},
+ ]},objects:[
+  {id:"post",name:"门柱",kind:"box",color:"#31455e",position:[0,0,0],rotation:[0,0,0],scale:[.95,2.45,.82],keys:[]},
+  {id:"island",name:"矮台",kind:"box",color:"#a29a83",position:[2.45,0,-1.65],rotation:[0,-8,0],scale:[1.2,.52,.9],keys:[]},
+  {id:"marker",name:"道具球",kind:"sphere",color:"#739fa5",position:[2.35,.52,-1.65],rotation:[0,0,0],scale:[.44,.44,.44],keys:[]},
+  {id:"actor",name:"行人",kind:"actor",color:"#e0a06e",position:[-2.15,0,-1.9],rotation:[0,90,0],scale:[1,1,1],gesture:"walk",keys:[
+   {time:1.75,position:[0,0,-1.9],rotation:[0,90,0],cue:"经过门柱后方，人物被遮住"},
+   {time:2.65,position:[1.15,0,-1.4],rotation:[0,12,0]},
+   {time:3.85,position:[1.2,0,1.25],rotation:[0,-30,0]},
+   {time:4.8,position:[0,0,1.6],rotation:[0,0,0],gesture:"wave",cue:"走到门柱前方，转身招手"},
+   {time:6.1,position:[0,0,1.6],rotation:[0,0,0],gesture:"idle"},
+  ]},
+ ]};
+}
+
+const stageChanges=z.strictObject({title:name.optional(),duration:z.number().min(.5).max(120).optional()});
+const cameraChanges=cameraSchema.omit({keys:true}).partial();
+const objectChanges=storyStageObjectSchema.omit({id:true,kind:true,keys:true}).partial();
+export const storyStageOperationSchema=z.discriminatedUnion("kind",[
+ z.strictObject({kind:z.literal("update_scene"),changes:stageChanges}),
+ z.strictObject({kind:z.literal("update_camera"),changes:cameraChanges}),
+ z.strictObject({kind:z.literal("set_camera_key"),key:cameraKey}),
+ z.strictObject({kind:z.literal("remove_camera_key"),time}),
+ z.strictObject({kind:z.literal("add_object"),object:storyStageObjectSchema}),
+ z.strictObject({kind:z.literal("update_object"),id:objectId,changes:objectChanges}),
+ z.strictObject({kind:z.literal("remove_object"),id:objectId}),
+ z.strictObject({kind:z.literal("set_object_key"),id:objectId,key:objectKey}),
+ z.strictObject({kind:z.literal("remove_object_key"),id:objectId,time}),
+]);
+export const storyStageOperationsSchema=z.array(storyStageOperationSchema).min(1).max(48);
+export type StoryStageOperation=z.infer<typeof storyStageOperationSchema>;
+function setTimeKey<T extends {time:number}>(keys:T[],key:T):T[]{
+ const old=keys.find(k=>k.time===key.time);
+ return [...keys.filter(k=>k.time!==key.time),{...old,...key}].sort((a,b)=>a.time-b.time);
+}
+function removeTimeKey<T extends {time:number}>(keys:T[],at:number):T[]{
+ if(!keys.some(k=>k.time===at))throw new Error(`找不到 ${at} 秒的表演或镜头点`);
+ return keys.filter(k=>k.time!==at);
+}
+/** Edit stable IDs and seconds, not array positions. Commit nothing until the entire batch validates. */
+export function applyStoryStageOperations(stage:StoryStage,operations:StoryStageOperation[]):StoryStage{
+ const next=structuredClone(stage);
+ for(const op of operations){
+  if(op.kind==="update_scene"){Object.assign(next,op.changes);continue;}
+  if(op.kind==="update_camera"){Object.assign(next.camera,op.changes);continue;}
+  if(op.kind==="set_camera_key"){next.camera.keys=setTimeKey(next.camera.keys,op.key);continue;}
+  if(op.kind==="remove_camera_key"){next.camera.keys=removeTimeKey(next.camera.keys,op.time);continue;}
+  if(op.kind==="add_object"){
+   if(next.objects.some(o=>o.id===op.object.id))throw new Error(`对象标识已存在：${op.object.id}`);
+   next.objects.push(structuredClone(op.object));continue;
+  }
+  const i=next.objects.findIndex(o=>o.id===op.id);
+  if(i<0)throw new Error(`找不到影棚对象：${op.id}`);
+  const object=next.objects[i]!;
+  if(op.kind==="update_object")Object.assign(object,op.changes);
+  else if(op.kind==="remove_object")next.objects.splice(i,1);
+  else if(op.kind==="set_object_key")object.keys=setTimeKey(object.keys,op.key);
+  else object.keys=removeTimeKey(object.keys,op.time);
+ }
+ const result=storyStageSchema.safeParse(next);
+ if(!result.success)throw new Error(`批量修改后的剧情场景无效：${result.error.issues[0]?.message??"请选择有效的参数"}`);
+ return result.data;
+}

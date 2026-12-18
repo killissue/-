@@ -368,7 +368,7 @@ export function ReviewsModule({
                       <div className="min-w-52 flex-[2]">
                         <TextInput
                           aria-label={`锚定图 ${i + 1} 引用路径`}
-                          placeholder="引用路径，如 viz3d-run/e2e/review.png"
+                          placeholder="引用路径，如 deliverables/review.png"
                           value={s.ref}
                           onChange={(e) =>
                             setShots((prev) =>

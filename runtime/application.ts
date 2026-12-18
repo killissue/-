@@ -19,9 +19,9 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "getDesignScriptComparison", "getDesignSpace", "getDesignPaperRevision", "getScriptRelationGraph", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts",
   "getLciDiagnostics", "getProjectTextReview", "getReviewInbox", "listHumanTasks", "getPreferences", "getLibraryFavorites", "getDesignResourceUsage", "getIndex", "getRunStepCapabilities", "getCapabilityUsage",
   "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
-  "listScenes", "listRecipes3d", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
+  "listScenes", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
   "listSceneTransitions",
-  "listSceneResourcePlans",
+  "listSceneResourcePlans", "getStoryStage",
   "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
   "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
   "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",
@@ -101,7 +101,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
       || (c.slug === "open-design" && c.version === "59e4f2a" && c.status === "registered-manual"
         && c.notes.includes("V0.1 仅登记，执行由 Muse 在任务中手动完成"));
     const pending = current.capabilities.filter(c => retired(c)
-      || (["viz3d", "muse-file-distribution"].includes(c.slug) && !c.notes.includes(mark)));
+      || (c.slug === "muse-file-distribution" && !c.notes.includes(mark)));
     if (!pending.length) return;
     backup();
     const deliveryPath = resolve(root, "deliverables");
@@ -118,8 +118,6 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
           inputs: "项目产物文件", outputs: "本地文件路径与本机预览链接", checks: ["文件实际存在于 deliverables/", "本地 HTTP 链接可读取且内容一致"],
           triggers: ["交付", "文件", "成片", "下载"], status: "wired", notes: `${mark} 已接通本地文件交付。保留历史 slug 以兼容旧引用；原记录保存在 handover/ 导出快照。`,
         });
-      } else {
-        await execute("upsertCapability", { ...capability, status: "registered-manual", notes: `${capability.notes}\n\n${mark} 上述验证属于原执行环境。当前电脑尚未接通该引擎，按仅登记处理；由 Codex 依据实际工具执行并回写证据后再升级状态。` });
       }
     }
   }

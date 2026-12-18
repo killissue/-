@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { directorCall } from "./67js.mjs";
+import { directorCall } from "./lib/director-api.mjs";
 
 const endpoint = process.env.DIRECTOR_URL || "http://127.0.0.1:18735";
 const call = (action, args) => directorCall(action, args, endpoint);

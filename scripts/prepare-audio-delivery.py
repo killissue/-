@@ -27,14 +27,33 @@ DIRECTORY = re.compile(r"deliverables/(?:[a-z0-9_-]+/)*[a-z0-9_-]+", re.I)
 
 
 def media_tool():
-    if os.environ.get("DIRECTOR_FFMPEG"):
-        return os.environ["DIRECTOR_FFMPEG"]
-    name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
-    for directory in ("integrations/67js/node_modules/ffmpeg-static", "work/tools/media"):
-        path = ROOT / directory / name
-        if path.is_file():
+    def executable(path):
+        return path.is_file() and os.access(path, os.F_OK if os.name == "nt" else os.X_OK)
+
+    path_dirs = [Path(entry.strip().strip('"')) for entry in os.environ.get("PATH", "").split(os.pathsep)]
+
+    def from_path(name):
+        if os.name == "nt" and not name.lower().endswith(".exe"):
+            name += ".exe"
+        return next((directory / name for directory in path_dirs
+                     if directory.is_absolute() and executable(directory / name)), None)
+
+    configured = os.environ.get("DIRECTOR_FFMPEG", "").strip()
+    if configured:
+        path = Path(configured)
+        if path.is_absolute() and executable(path):
             return path
-    return name
+        if re.fullmatch(r"[a-z0-9_.-]+", configured, re.I) and (found := from_path(configured)):
+            return found
+        raise ValueError(f"DIRECTOR_FFMPEG 指向的本机程序无法执行：{configured}")
+    name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    for directory in ("work/tools/media", "integrations/media/node_modules/ffmpeg-static"):
+        path = ROOT / directory / name
+        if executable(path):
+            return path
+    if found := from_path(name):
+        return found
+    raise ValueError("缺少本机 ffmpeg；请设置 DIRECTOR_FFMPEG，或运行 ./scripts/dependencies.ps1 -Install -Scope Media")
 
 
 def decode(path):

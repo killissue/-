@@ -1,3 +1,5 @@
+import {keepDirectorHandoff} from "./story-stage/DirectorReferences";
+import type {DirectorReferencePointer} from "../../shared/director-reference";
 import { CreationLabel } from "./CreationLabel";
 import { measureReferenceSamples, referenceMeasurementSchema } from "../../shared/reference-measurement";
 import type { SketchTimelineOpen, SketchDocument } from "../../shared/design-sketch";
@@ -16,8 +18,14 @@ import { appendCreativeNote, creativeContext } from "../../shared/creative-sugge
 import { CreativeSuggestions } from "./CreativeSuggestions";
 import "./design-space.css";
 
-const Studio3d = lazy(() => import("./Studio3d"));
+const StoryStageEditor = lazy(() => import("./story-stage/StoryStageEditor"));
 const SketchPlayback = lazy(() => import("./SketchPlayback"));
+type DesignSpaceMode = "sketch" | "options" | "story";
+function readDesignView(value: unknown): DesignSpaceMode | undefined {
+  // Bookmarks and session preferences from versions with the old studio still open a studio.
+  if (value === "studio") return "story";
+  return value === "sketch" || value === "options" || value === "story" ? value : undefined;
+}
 
 const marks = { green: "●", gray: "○", yellow: "▲", red: "■" };
 const names = { green: "有效", gray: "未确认", yellow: "待复核", red: "硬约束冲突" };
@@ -456,10 +464,12 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
   const client = useQueryClient();
   const [active, setActive] = useDraft(`director.cds.segment.${projectId}`, "");
   const [requested, setRequested] = useState(() => new URLSearchParams(location.search).get("segment"));
-  const requestedView = new URLSearchParams(location.search).get("designView");
-  const linkedView = requestedView === "sketch" || requestedView === "options" || requestedView === "studio" ? requestedView : undefined;
-  const [lastView,setMode] = useDraft<"sketch"|"options"|"studio">(`director.cds.view.${projectId}`, "sketch", startInSketch ? "sketch" : linkedView);
-  const mode = lastView === "options" || lastView === "studio" ? lastView : "sketch";
+  const linkedView = readDesignView(new URLSearchParams(location.search).get("designView"));
+  const [lastView,setMode] = useDraft<DesignSpaceMode>(`director.cds.view.${projectId}`, "sketch", startInSketch ? "sketch" : linkedView);
+  const [directorHandoff,setDirectorHandoff]=useState<{pointer:DirectorReferencePointer;stored:boolean}|null>(null);
+  const handoffDialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(directorHandoff&&handoffDialog.current&&!handoffDialog.current.open)handoffDialog.current.showModal();},[directorHandoff]);
+  const mode = readDesignView(lastView) ?? "sketch";
   const [pendingOnly, setPendingOnly] = useDraft(`director.cds.pending.${projectId}`, false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [context, setContext] = useState("");
@@ -523,21 +533,33 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
     }}>
       <summary><CreationLabel target="designViews">视图</CreationLabel></summary>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
-        {([["sketch","设计画布"],["options","方案与规则"],["studio","3D 影棚"]] as const).map(([key,label])=><button key={key} type="button" className="app-button"
+        {([["sketch","设计画布"],["options","方案与规则"],["story","剧情影棚"]] as const).map(([key,label])=><button key={key} type="button" className="app-button"
           aria-pressed={mode===key} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setMode(key);shell.current?.closest(".sketch-workspace")?.scrollTo({top:0,behavior:"instant"});}}>
           <CreationLabel target={key === "options" ? "design" : key}>{label}</CreationLabel></button>)}
         {mode==="options" ? <button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button> : null}
       </div>
     </details> : null}
-    {!fullscreen ? <div className="cds-header cds-actions"><div>{!embedded && <h2>设计空间</h2>}{mode !== "studio" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
+    {!fullscreen ? <div className="cds-header cds-actions"><div>{!embedded && <h2>设计空间</h2>}{mode !== "story" ? <p className="cds-muted">{showingSketch ? `${view.state.sketches?.length ?? 0} 份已保存草图` : `${segments.length} 段 · 修订 ${view.revision}`}</p> : null}</div>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
         <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>onOpenSketch ? onOpenSketch(projectId) : setMode("sketch")}><CreationLabel target="sketch">设计画布</CreationLabel></button>
         <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}><CreationLabel target="design">方案与规则</CreationLabel></button>
-        <button type="button" className="app-button" aria-pressed={mode==="studio"} onClick={()=>setMode("studio")}><CreationLabel target="studio">3D 影棚</CreationLabel></button>
+        <button type="button" className="app-button" aria-pressed={mode==="story"} onClick={()=>setMode("story")}><CreationLabel target="story">剧情影棚</CreationLabel></button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div> : null}
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
-    {mode === "studio" ? <Suspense fallback={<p role="status">正在打开 3D 影棚…</p>}><Studio3d projectId={projectId} runId={runId}/></Suspense>
+    {mode === "story" ? <Suspense fallback={<p role="status">正在打开剧情影棚…</p>}>{directorHandoff&&<dialog ref={handoffDialog} className="director-handoff" aria-label="导演数据引用去向" onClose={()=>setDirectorHandoff(null)}>
+        <strong>选择引用去向 · {directorHandoff.pointer.time.toFixed(2)} 秒 · r{directorHandoff.pointer.revision}</strong>
+        <small>{directorHandoff.stored?"打开目标后，在「导演数据」使用影棚选中的时刻。只暂存选择，不自动写入。":"未能暂存选择；到目标页面后仍可手动选择时刻。"}</small>
+        <div className="director-handoff-actions">
+          <a className="app-button" href={`?module=plan&project=${projectId}`}>去分镜</a>
+          <a className="app-button" href={`?module=runs&project=${projectId}${runId?`&run=${runId}`:""}`}>去审片</a>
+          <button type="button" className="app-button" onClick={()=>handoffDialog.current?.close()}>关闭</button>
+        </div>
+      </dialog>}
+      <StoryStageEditor key={projectId} projectId={projectId} onDirectorReference={({revision,time,objectId})=>{
+        const pointer={revision,time,...(objectId?{object_id:objectId}:{})};
+        setDirectorHandoff({pointer,stored:keepDirectorHandoff(projectId,pointer)});
+      }}/></Suspense>
       : showingSketch ? <ProjectSketches view={view} save={run.mutateAsync} initialFrame={initialFrame} timelineOpen={timelineOpen} fullscreen={fullscreen}/>:<div className="cds-layout" data-directory={groups.size > 0 || undefined}>
     {groups.size ? <aside className="cds-status" aria-label="段落状态带">
       <div className="cds-actions"><h3>段落状态</h3><label className="cds-inline"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>只看待处理</label></div>

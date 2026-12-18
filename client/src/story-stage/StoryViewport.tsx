@@ -1,0 +1,65 @@
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import type { StoryStage } from "../../../shared/story-stage";
+import { createStoryViewport, type StoryViewportView, type StoryTransformCallback, type StoryTransformTool, type StoryInspectionCamera } from "./story-viewport-engine";
+
+export type StoryViewportHandle={getInspectionCamera:()=>StoryInspectionCamera|null};
+
+export type StoryViewportProps = {
+  ref?: Ref<StoryViewportHandle>;
+  stage: StoryStage;
+  time: number;
+  view: StoryViewportView;
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  tool?: StoryTransformTool;
+  transformEnabled?: boolean;
+  onTransform?: StoryTransformCallback;
+};
+
+export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="translate",transformEnabled=true,onTransform}:StoryViewportProps) {
+  const host=useRef<HTMLDivElement>(null);
+  const surface=useRef<ReturnType<typeof createStoryViewport> | null>(null);
+  const latestPick=useRef(onSelect);
+  const latestTransform=useRef(onTransform);
+  const mayTransform=transformEnabled&&!!onTransform;
+  const live=useRef({stage,time,view,selectedId,tool,mayTransform});
+  live.current={stage,time,view,selectedId,tool,mayTransform};
+  latestPick.current=onSelect;
+  latestTransform.current=onTransform;
+  const [status,setStatus]=useState<"initializing" | "ready" | "unavailable">("initializing");
+
+  useImperativeHandle(ref,()=>({
+    getInspectionCamera:()=>surface.current?.getInspectionCamera()??null,
+  }),[]);
+
+  useEffect(()=>{
+    if (!host.current) return;
+    let viewport: ReturnType<typeof createStoryViewport> | undefined;
+    try {
+      viewport=createStoryViewport(host.current,id=>latestPick.current?.(id),available=>setStatus(available?"ready":"unavailable"),
+        (id,pose,final)=>latestTransform.current?.(id,pose,final));
+      surface.current=viewport;
+      const props=live.current;
+      viewport.update(props.stage,props.time,props.view,props.selectedId??null,props.tool,props.mayTransform);
+      setStatus("ready");
+    } catch {
+      viewport?.dispose();
+      viewport=undefined;
+      surface.current=null;
+      setStatus("unavailable");
+    }
+    return ()=>{
+      surface.current=null;
+      viewport?.dispose();
+    };
+  },[]);
+  useEffect(()=>{surface.current?.update(stage,time,view,selectedId??null,tool,mayTransform);},[stage,time,view,selectedId,tool,mayTransform]);
+
+  return <div ref={host} role="region" aria-label="剧情影棚三维视口" className="story-viewport"
+    data-testid="story-viewport" data-story-viewport="" data-story-webgl={status} data-story-view={view} data-story-time={time.toFixed(4)}
+    style={{position:"relative",width:"100%",aspectRatio:"16 / 9",background:"#263139",overflow:"hidden"}}>
+    {status!=="ready" && <p role="status" style={{position:"absolute",inset:0,zIndex:1,display:"grid",placeItems:"center",textAlign:"center",margin:0,padding:"1rem",color:"#f1e8db"}}>
+      {status==="initializing" ? "正在打开三维视口…" : "当前浏览器无法绘制 WebGL。场景仍可编辑和保存。"}
+    </p>}
+  </div>;
+}

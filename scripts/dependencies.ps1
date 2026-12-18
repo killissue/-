@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $groups = [ordered]@{
     Core        = @{ directory = $root; location = 'node_modules'; kind = 'npm' }
-    Media       = @{ directory = (Join-Path $root 'integrations\67js'); location = 'node_modules'; kind = 'npm' }
+    Media       = @{ directory = (Join-Path $root 'integrations\media'); location = 'node_modules'; kind = 'npm' }
     Music       = @{ directory = (Join-Path $root 'integrations\librosa'); location = 'venv'; kind = 'python' }
 
     Experiments = @{ directory = (Join-Path $root 'experiments\dual-engine-shot'); location = 'node_modules'; kind = 'npm' }
@@ -19,10 +19,6 @@ $python = Get-Command python.exe -CommandType Application -All -ErrorAction Sile
     Where-Object { $_.Source -notmatch '\\Microsoft\\WindowsApps\\python\.exe$' } | Select-Object -First 1
 $bunPath = Join-Path $root 'node_modules\bun\bin\bun.exe'
 $musicRequirements = Join-Path $groups.Music.directory 'requirements.txt'
-$mediaConfigPath = Join-Path $groups.Media.directory 'config.json'
-$mediaConfig = $null
-try { $mediaConfig = Get-Content -LiteralPath $mediaConfigPath -Raw | ConvertFrom-Json }
-catch { Write-Host "[browser] cannot read $mediaConfigPath" }
 $musicPython = Join-Path $groups.Music.directory 'venv\Scripts\python.exe'
 
 if (-not $Scope) {
@@ -187,7 +183,6 @@ function Get-GroupIssues([string]$Name, $Group, [string]$Location) {
     if ($Name -eq 'Media' -and $node) {
         $arch = Invoke-Probe $node.Source @('-p', 'process.arch')
         $paths = @(
-            '67js\bin\67js-mcp.mjs',
             'ffmpeg-static\ffmpeg.exe',
             "ffprobe-static\bin\win32\$($arch.output)\ffprobe.exe"
         )
@@ -196,11 +191,7 @@ function Get-GroupIssues([string]$Name, $Group, [string]$Location) {
             if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { "missing $binary" }
             elseif ($relative.EndsWith('.exe') -and -not (Invoke-Probe $binary @('-version')).ok) { "cannot run $binary" }
         }
-        $engineFile = Join-Path $Location '67js\package.json'
-        if ((Test-Path -LiteralPath $engineFile) -and $mediaConfig) {
-            $engine = Get-Content -LiteralPath $engineFile -Raw | ConvertFrom-Json
-            if ($engine.version -ne $mediaConfig.packageVersion) { "67js version does not match $mediaConfigPath" }
-        }
+
     }
 }
 
@@ -254,11 +245,10 @@ foreach ($name in @('node.exe', 'bun.exe', 'python.exe', 'ffmpeg.exe', 'ffprobe.
         Write-Host "[PATH] $name at $($found.Source)"
     }
 }
-if ($mediaConfig.browser -and (Test-Path -LiteralPath $mediaConfig.browser -PathType Leaf)) {
-    Write-Host "[browser] $($mediaConfig.browser)"
-} else {
-    Write-Host "[browser] missing browser configured in $mediaConfigPath"
-}
+if ($env:DIRECTOR_DEBUG_BROWSER) {
+    if (Test-Path -LiteralPath $env:DIRECTOR_DEBUG_BROWSER -PathType Leaf) { Write-Host "[browser] $env:DIRECTOR_DEBUG_BROWSER" }
+    else { Write-Host "[browser] invalid DIRECTOR_DEBUG_BROWSER path: $env:DIRECTOR_DEBUG_BROWSER" }
+} else { Write-Host '[browser] rendering discovers installed Edge/Chrome; set DIRECTOR_DEBUG_BROWSER to a specific executable if needed' }
 if ($env:DIRECTOR_RENDER_BROWSER) { Write-Host "[browser] experiment override: $env:DIRECTOR_RENDER_BROWSER" }
 foreach ($name in @('NODE_PATH', 'PYTHONPATH', 'VIRTUAL_ENV', 'FFMPEG_BIN')) {
     $value = [Environment]::GetEnvironmentVariable($name)

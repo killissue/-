@@ -18,6 +18,7 @@ Forma 把项目、草图、AI 执行进度、视频输出和逐帧批注放在�
 | [AI 执行进度](http://127.0.0.1:18735/?module=overview) | 查看正在使用的软件、小目标、操作明细和双池结果 |
 | [创作项目](http://127.0.0.1:18735/?module=projects) | 管理目标、文案、历史版本和文字批注 |
 | [设计画布](http://127.0.0.1:18735/?module=design&designView=sketch) | 从新建项目或工作台打开，画关键帧草图、关联参考帧或段落并提交预演 |
+| [剧情影棚](docs/剧情影棚.md) | 在三维空间摆场、排演员和机位；人工与 AI 编辑同一份可保存的场景 |
 | [媒体与草图收藏](http://127.0.0.1:18735/?module=capabilities&resource=design&collection=mine) | 搜索、播放和管理已收录的成片、静帧与草图组合 |
 | [设置](http://127.0.0.1:18735/?module=settings) | 调整界面和播放偏好，管理数据、备份和日志 |
 
@@ -73,7 +74,7 @@ node scripts/director.mjs resources --query "素材或工具"
 | 经验怎样检索、何时进入任务包 | [经验资源库检索](docs/经验资源库检索.md) |
 | 资源检索和复用 | [本地资料库](library/00-资料包说明.md) |
 | 区分角色动作和纸片舞台 | [动画包索引](docs/动画包.md) |
-| 本机 3D 和诊断 | [67js 接入](docs/67js接入.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
+| 三维剧情影棚、媒体工具和诊断 | [剧情影棚](docs/剧情影棚.md) · [本地媒体工具](docs/本地媒体工具.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
 | 历史研究、初次迁移和清理状态 | [架构参考库](handover/architecture/INDEX.md) · [原始交接](handover/00-交接说明.md) · [旧工程收敛记录](docs/项目收敛与清理.md) |
 
 ## 本机维护与恢复
@@ -108,7 +109,7 @@ npm run clean:tests
 | 范围 | 安装位置 | 依赖 |
 | --- | --- | --- |
 | `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun 和 2D 草图动画引擎 PixiJS |
-| `Media` | `integrations/67js/node_modules/` | 67js、共享的 FFmpeg 和 FFprobe |
+| `Media` | `integrations/media/node_modules/` | 独立的 FFmpeg 和 FFprobe |
 | `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
 | `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
 

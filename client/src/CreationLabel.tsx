@@ -2,29 +2,31 @@ import { useSyncExternalStore } from "react";
 import type { CreationTarget } from "../../runtime/creation-activity";
 import "./creation-label.css";
 
-const names: Record<CreationTarget, string> = {
-  projects: "创作项目", plan: "视觉规划", design: "设计空间", sketch: "设计画布", studio: "3D 影棚",
+const names = {
+  projects: "创作项目", plan: "视觉规划", design: "设计空间", sketch: "设计画布", story: "剧情影棚",
   registry: "能力登记", resources: "设计资料库", systems: "设计系统", lessons: "经验沉淀", runs: "工作台",
-};
-const resources: CreationTarget[] = ["registry", "resources"];
-const tools: CreationTarget[] = ["plan", "design", "studio", ...resources];
-const groups: Record<string, CreationTarget[]> = {
+} as const;
+type UiTarget = keyof typeof names;
+const resources: UiTarget[] = ["registry", "resources"];
+const tools: UiTarget[] = ["plan", "design", "story", ...resources];
+const groups: Record<string, UiTarget[]> = {
   projectGroup: ["projects", "sketch", ...tools, "systems", "lessons"],
   capabilities: resources,
-  designViews: ["design", "sketch", "studio"],
-  designTool: ["design", "studio"],
+  designViews: ["design", "sketch", "story"],
+  designTool: ["design", "story"],
   tools,
   toolsWithSketch: [...tools, "sketch"],
 };
 
-let active: CreationTarget[] = [];
+let active: UiTarget[] = [];
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 export function setCreationTargets(targets: CreationTarget[]) {
-  active = targets;
+  const uiTargets: string[] = targets.map((key: string) => key === "studio" ? "story" : key);
+  active = [...new Set(uiTargets.filter((key): key is UiTarget => Object.hasOwn(names, key)))];
   for (const listener of listeners) listener();
 }
 

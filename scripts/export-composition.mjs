@@ -6,7 +6,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { directorCall } from "./67js.mjs";
+import { directorCall } from "./lib/director-api.mjs";
 import { artifactStat, verifyVideoOutput } from "./lib/video-output.mjs";
 import { planVideoExport, videoQualities } from "../shared/export-timing.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../shared/scene-export.mjs";

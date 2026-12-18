@@ -97,10 +97,11 @@ test("backup round-trip preserves actual API update times independently of origi
   try {
     const { project, run } = await activeRun(app);
     const recipe = { format: "67js.scene", schemaVersion: 1, geometries: [], materials: [], nodes: [] };
-    const savedRecipe = (await app.call("upsertRecipe3d", { project_id: project.id, title: "original", recipe })).data as { id: number };
+    const recipeId = 27;
     await app.call("upsertLesson", { rule: "fixture rule", why: "original", check_text: "check fixture", status: "candidate" });
     const exportData = async (target: App) => JSON.parse(((await target.call("exportAll", { include_logs: false })).data as { json: string }).json);
     const old = await exportData(app);
+    old.recipes3d = [{ id: recipeId, project_id: project.id, title: "original", recipe }];
     const originalTime = "2001-01-01T00:00:00.000Z";
     const tables = ["projects", "runs", "recipes3d", "lessons"] as const;
     for (const table of tables) for (const row of old[table]) { row.created_at = originalTime; row.updated_at = originalTime; }
@@ -109,7 +110,6 @@ test("backup round-trip preserves actual API update times independently of origi
     await app.call("updateProject", { id: project.id, name: "updated fixture", goal: "updated" });
     await app.call("planRunSteps", { run_id: run.id, steps: [{ key: "review", title: "fixture review" }] });
     await app.call("updateRunStep", { run_id: run.id, key: "review", status: "waiting", note: "updated fixture state" });
-    await app.call("upsertRecipe3d", { id: savedRecipe.id, project_id: project.id, title: "updated", recipe });
     await app.call("upsertLesson", { id: lesson.id, rule: "fixture rule", why: "updated", check_text: "check fixture", status: "candidate" });
     const current = await exportData(app);
     for (const table of tables) {
@@ -117,7 +117,7 @@ test("backup round-trip preserves actual API update times independently of origi
       const stored = app.raw.query(`SELECT updated_at FROM ${table} LIMIT 1`).get() as { updated_at: number };
       expect(row.created_at).toBe(originalTime);
       expect(row.updated_at).toBe(new Date(stored.updated_at).toISOString());
-      expect(row.updated_at > originalTime).toBe(true);
+      expect(row.updated_at > originalTime).toBe(table !== "recipes3d");
     }
     await restored.call("importAll", { json: JSON.stringify(current) });
     const imported = await exportData(restored);

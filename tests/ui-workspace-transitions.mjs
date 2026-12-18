@@ -98,7 +98,7 @@ export async function checkWorkspaceTransitions(browser, base, call, fixture) {
     await page.goto(`${base}/?module=design&project=${project}`);
     await page.locator(".cds-header").getByRole("heading", { name: "设计空间", exact: true }).waitFor();
     const views = page.getByRole("group", { name: "设计空间视图", exact: true });
-    for (const name of ["设计画布", "方案与规则", "3D 影棚"]) {
+    for (const name of ["设计画布", "方案与规则", "剧情影棚"]) {
       await views.getByRole("button", { name, exact: true }).waitFor();
     }
   } finally { await desktop.close(); }

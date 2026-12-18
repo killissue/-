@@ -25,7 +25,7 @@ export const LOG_MODULE_LABEL: Record<string, string> = {
   run: "执行单",
   annotation: "批注",
   receipt: "收据",
-  recipe3d: "三维配方",
+  recipe3d: "历史三维配方",
   colorscheme: "配色方案",
   collection: "收藏",
   taskpack: "任务包",

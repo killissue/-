@@ -26,7 +26,10 @@ const unit = async () => ((await app.call("getDesignUnit", { id: unitId, system_
 
 beforeAll(async () => {
   app = await openHistoricalFixture(root, testDir("review-v2"));
-  slug = (app.raw.query("SELECT slug FROM capabilities ORDER BY id LIMIT 1").get() as { slug: string }).slug;
+  slug = "review-fixture-renderer";
+  await app.call("upsertCapability", { slug, name: "验收用几何工具", description: "测试用渲染单元", version: "1.0",
+    repo_url: "", license: "", attribution: "", kind: "tool", interfaces: [], inputs: "", outputs: "",
+    checks: [], triggers: [], status: "registered-manual", notes: "" });
   unitId = `tools/capability.${slug.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "")}`;
 });
 afterAll(() => {

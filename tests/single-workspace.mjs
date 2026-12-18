@@ -24,7 +24,7 @@ await mkdir(output, { recursive: true });
 const digest = value => createHash("sha256").update(value).digest("hex");
 const readableActions = new Set([
   "getPreferences", "getIndex", "getProject", "listProjects", "listRuns", "listAnnotations",
-  "listCapabilities", "listLessons", "listReceipts", "listRecipes3d", "listDesignSystems", "listGuides", "listProjectAddresses",
+  "listCapabilities", "listLessons", "listReceipts", "listDesignSystems", "listGuides", "listProjectAddresses",
 ]);
 const report = {
   started_at: new Date().toISOString(), base, run_id: runId, read_only: true,

@@ -1,13 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mediaTool } from "./lib/media-tools.mjs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { audioSyncSchema } from "../shared/audio-sync.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const mediaTools = createRequire(resolve(root, "integrations/67js/package.json"));
 const sampleRate = 48_000;
 const bucketMs = 5;
 const options = { windowsHide:true, timeout:30_000, maxBuffer:4*1024*1024 };
@@ -71,7 +70,7 @@ export function buildAudioSyncEvidence(input, deliveryRoot=resolve(root, "delive
     try { realpathSync(path); } catch(error) { if(error.code==="ENOENT") continue; throw error; }
     throw new Error(`声画测量产物已存在：${path}`);
   }
-  const ffmpeg = mediaTools("ffmpeg-static");
+  const ffmpeg = mediaTool("ffmpeg",root);
   const seconds=ms=>(ms/1000).toFixed(3);
   const rendered=sorted.map((cue,i)=>{
     const planned=inMedia(cue);

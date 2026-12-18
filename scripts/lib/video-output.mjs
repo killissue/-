@@ -1,18 +1,10 @@
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { lstatSync } from "node:fs";
+import { mediaTool } from "./media-tools.mjs";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-const suffix = process.platform === "win32" ? ".exe" : "";
-
-export function mediaTool(name) {
-  const relative = name === "ffmpeg" ? `ffmpeg-static/ffmpeg${suffix}`
-    : `ffprobe-static/bin/${process.platform}/${process.arch}/ffprobe${suffix}`;
-  const base = fileURLToPath(new URL(`../../integrations/67js/node_modules/${relative}`, import.meta.url));
-  const local = fileURLToPath(new URL(`../../work/tools/media/${name}${suffix}`, import.meta.url));
-  return process.env[`DIRECTOR_${name.toUpperCase()}`] || [base, local].find(path => existsSync(path)) || name;
-}
+export { mediaTool };
 
 export function artifactStat(path) {
   try { return lstatSync(path); } catch (error) {
@@ -22,8 +14,9 @@ export function artifactStat(path) {
 }
 
 async function invoke(name, args, timeout = 15 * 60_000) {
+  const executable = mediaTool(name);
   try {
-    return await exec(mediaTool(name), args, { windowsHide: true, timeout, maxBuffer: 1024 * 1024 });
+    return await exec(executable, args, { windowsHide: true, timeout, maxBuffer: 1024 * 1024 });
   } catch (error) {
     if (error.code === "ENOENT") throw new Error(`缺少本机 ${name}，无法验证视频产物`);
     throw new Error(`${name} 无法验证视频：${String(error.stderr || error.message).trim().slice(0, 400)}`);

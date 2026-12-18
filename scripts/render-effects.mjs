@@ -3,11 +3,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { directorCall, within } from "./67js.mjs";
+import { mediaTool, renderBrowser } from "./lib/media-tools.mjs";
+import { directorCall, within } from "./lib/director-api.mjs";
 import { effectRecipePath, effectRecipeSchema } from "../shared/effect-tuning.ts";
 
 const root=resolve(fileURLToPath(new URL("..",import.meta.url)));
@@ -41,9 +41,9 @@ const folder=resolve(delivery,batchName);
 mkdirSync(folder);
 const outputRef=file=>`deliverables/${batchName}/${file}`;
 const movie=resolve(folder,"amber-effects.mp4");
-const files=createRequire(resolve(root,"integrations/67js/package.json"));
-const ffmpeg=files("ffmpeg-static");
-const ffprobe=files("ffprobe-static").path;
+const ffmpeg=mediaTool("ffmpeg",root);
+const ffprobe=mediaTool("ffprobe",root);
+const executablePath=renderBrowser([chromium.executablePath()]);
 const invoke=(tool,args)=>execFileSync(tool,args,{windowsHide:true,timeout:30_000,encoding:"utf8",maxBuffer:1_000_000});
 const progress=(status,note,evidence,progress)=>call("updateRunStep",{run_id,key,status,note,evidence,progress,
   tool:"Three.js / three.quarks / React Three Fiber / react-postprocessing / FFmpeg"});
@@ -51,7 +51,7 @@ await progress("running","在 Forma 启动实际 Three.js 场景，锁定输出�
 let browser;
 let encoder;
 try {
-  browser=await chromium.launch({channel:"msedge",headless:true,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+  browser=await chromium.launch({executablePath,headless:true,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
   const page=await browser.newPage({viewport:{width:1500,height:1150}});
   page.setDefaultTimeout(16_000);
   const pageErrors=[];

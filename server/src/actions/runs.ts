@@ -1,3 +1,4 @@
+import { directorReferenceSchema, parsedDirectorReference } from "../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
 import { boardText, parseStoryboard, syncStoryboard, prepareStoryboard, insertStoryboard } from "./storyboard";
 import { toolSlugs } from "../../../shared/capability-tools.mjs";
@@ -50,7 +51,7 @@ const isSketchRun = sql`(case when json_valid(${schema.runs.taskPackJson}) then 
 export const runActions = {
   buildTaskPack: defineAction({
     description:
-      "把项目生成制作任务快照 JSON（结构：title / fps / formats / design / scenes[{id, dur, why, layers, cues, guides, constraints, eventsByFormat, moments}]，guides 为该场挂载的参考指南 [{id, title, path: guides/<id>.md}]、未挂为空数组；事件按格式计算再保守合并；项目有配色方案时 design 段带 colorSchemes [{id, seed, variant, light, dark}]（指定后仅带选中项，未指定则按旧规则全部带入；新版另带 palette）、无则不出现该段；项目选了设计系统时顶层带 designSystem 契约引用；另带 receipts 段汇总本项目已登记的时刻验证收据、recipes3d 段以引用与计数带出本项目三维配方（每条带 receiptCount 关联收据数，全文留在配方记录，执行者按 id 取）；经验自动带入：以项目全部场景文本（why/constraints/图层内容/cue 标识）匹配经验 triggers，命中的已验证经验进 lessons 段 [{id, rule, why, check, matchedBy}]、命中的失败经验进 knownFailures 段 [{id, rule, failureReason, matchedBy}] 作反模式警告，候选经验不带入），返回 JSON 字符串供预览/复制/下载。scenes 全文之前另有 index 索引段（渐进式披露）：项目名/fps/格式/场景清单（id+标题+时长+时刻名）/checks 总数与所属能力/能力 id 清单/配方引用（含 content_hash）/配色种子清单，与全文同源生成、计数一致，执行者先读 index 再决定是否展开全文。",
+      "把项目生成制作任务快照 JSON（结构：title / fps / formats / design / scenes[{id, dur, why, layers, cues, guides, constraints, eventsByFormat, moments}]，guides 为该场挂载的参考指南 [{id, title, path: guides/<id>.md}]、未挂为空数组；事件按格式计算再保守合并；项目有配色方案时 design 段带 colorSchemes [{id, seed, variant, light, dark}]（指定后仅带选中项，未指定则按旧规则全部带入；新版另带 palette）、无则不出现该段；项目选了设计系统时顶层带 designSystem 契约引用；另带 receipts 段汇总本项目已登记的时刻验证收据；经验自动带入：以项目全部场景文本（why/constraints/图层内容/cue 标识）匹配经验 triggers，命中的已验证经验进 lessons 段 [{id, rule, why, check, matchedBy}]、命中的失败经验进 knownFailures 段 [{id, rule, failureReason, matchedBy}] 作反模式警告，候选经验不带入），返回 JSON 字符串供预览/复制/下载。scenes 全文之前另有 index 索引段（渐进式披露）：项目名/fps/格式/场景清单（id+标题+时长+时刻名）/checks 总数与所属能力/能力 id 清单/配色种子清单，与全文同源生成、计数一致，执行者先读 index 再决定是否展开全文。",
     request: z.object({ project_id: z.number().int().positive() }),
     response: z.object({ json: z.string() }),
     async handler(ctx, args) {
@@ -462,7 +463,7 @@ export const runActions = {
         basis: z.enum(["planning", "batch"]), conclusion: z.string().optional(),
       })),
       annotations: z.array(z.object({ id: z.number(), req_version: z.number(), status: z.string(), address: z.string(), frame: z.number().nullable(),
-        text: z.string(), truncated: z.boolean(), design_resources: annotationDesignResourcesSchema, design_paper: annotationPaperSchema.optional() })), omitted_annotations: z.number(),
+        text: z.string(), truncated: z.boolean(), design_resources: annotationDesignResourcesSchema, design_paper: annotationPaperSchema.optional(), director_reference: directorReferenceSchema.optional() })), omitted_annotations: z.number(),
       scene: z.object({ first_frame: z.number(), fps: z.number(), plan: z.record(z.string(), z.unknown()) }).optional(),
     }),
     async handler(ctx, args) {
@@ -556,6 +557,7 @@ export const runActions = {
             ? [row.text, row.prompt].join("\n") : row.text || row.prompt).slice(0, 240),
           design_resources: parsedAnnotationResources(row.designResourcesJson),
           design_paper: parsedAnnotationPaper(row.designPaperJson),
+          director_reference: parsedDirectorReference(row.directorReferenceJson),
           truncated: Math.max(row.text.length, row.prompt.length) > 240 || !!(row.text && row.prompt && row.text !== row.prompt),
         })), omitted_annotations: Math.max(0, unresolved.length - 3), ...(scene ? { scene } : {}),
       };

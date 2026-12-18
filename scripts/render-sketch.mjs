@@ -7,6 +7,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sketchUsesAppearance } from "../shared/sketch-appearance.mjs";
 import { sketchRenderFrames } from "../shared/sketch-duration.mjs";
+import { chromium } from "playwright";
+import { mediaTool, renderBrowser } from "./lib/media-tools.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
@@ -49,8 +51,9 @@ assert.equal(basicMotion.engine,availableMotion.engine,"冻结草图的基础动
 assert.equal(basicMotion.version,availableMotion.version,"冻结草图的 GSAP 版本不可用");
 assert.equal(basicMotion.asset_sha256,createHash("sha256").update(readFileSync(resolve(root,availableMotion.asset))).digest("hex"),
   "冻结草图的 GSAP 文件已变化");
-const browserExecutable=process.env.DIRECTOR_DEBUG_BROWSER||JSON.parse(readFileSync(resolve(root,"integrations/67js/config.json"),"utf8")).browser;
-const {ffmpeg,ffprobe}=JSON.parse(readFileSync(resolve(root,"integrations/67js/verified.json"),"utf8"));
+const browserExecutable=renderBrowser([chromium.executablePath()]);
+const ffmpeg=mediaTool("ffmpeg",root);
+const ffprobe=mediaTool("ffprobe",root);
 const tag=`sketch-run-${run_id}-${crypto.randomUUID().slice(0,8)}`;
 const delivery=resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR||"deliverables",tag);
 const scratch=resolve(root,"work",tag);

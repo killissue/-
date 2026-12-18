@@ -12,6 +12,7 @@ import { changeRecordSchema, intentRecordSchema } from "../../../../shared/inten
 import { reviewCaseRecordSchema } from "../../../../shared/review-case";
 import { runModeRecordSchema } from "../../../../shared/run-mode";
 import { projectResourceWorkflow, sceneResourcePlan } from "../../../../shared/scene-resources";
+import { storyStageRecordSchema } from "../../../../shared/story-stage";
 import * as schema from "../../schema";
 
 type Db = LocalDatabase<typeof schema>;
@@ -69,6 +70,14 @@ function recordTable<T, Row>(def: {
 const parseJson = (raw: string): unknown => JSON.parse(raw);
 
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key:"projectStoryStages", table:schema.projectStoryStages, schema:storyStageRecordSchema,
+    select:async db=>await db.select().from(schema.projectStoryStages).orderBy(asc(schema.projectStoryStages.projectId)),
+    fromRow:row=>storyStageRecordSchema.parse({project_id:row.projectId,revision:row.revision,stage:parseJson(row.stageJson)}),
+    remove:db=>db.delete(schema.projectStoryStages),
+    insert:(db,records)=>db.insert(schema.projectStoryStages).values(records.map(row=>({projectId:row.project_id,revision:row.revision,stageJson:JSON.stringify(row.stage)}))),
+    keep:(record,data)=>backupIds(data,"projects").has(record.project_id),
+  }),
   recordTable({
     key: "projectResourceWorkflows", table: schema.projectResourceWorkflows, schema: projectResourceWorkflow,
     select: async db => await db.select().from(schema.projectResourceWorkflows).orderBy(asc(schema.projectResourceWorkflows.projectId)),

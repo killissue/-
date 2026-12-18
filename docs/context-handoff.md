@@ -119,7 +119,7 @@ node scripts/director.mjs produce --run 18 --asset --output deliverables/beep.wa
 
 ## 在任务导图记录实际使用的 Skill 与能力
 
-实际使用后，给 `updateRunStep` 增加 `usage`，例如 `[{"slug":"my-skill","kind":"skill"},{"slug":"my-renderer","kind":"capability"}]`。`slug` 来自能力登记；Skill 需要已标为 Skill／Skill 包或有 Skill 接口。命中关键词、预填工具和待开始状态都不算使用。系统保存当时的登记名称、版本与上报时间。`execute-goal.mjs` 的执行规格也接受同名字段，在成功并通过既有产物检查后随结果写入。若省略 `usage`，直接调用已接通的同名工具或已登记的 FFmpeg、67js、Piper，并通过 `evidence_file` 新产物检查后，会自动记录实际使用和产物文件名。传 `usage: []` 可关闭本次推断。脚本内间接调用、手工创意方法和 Skill 仍需主动登记。
+实际使用后，给 `updateRunStep` 增加 `usage`，例如 `[{"slug":"my-skill","kind":"skill"},{"slug":"my-renderer","kind":"capability"}]`。`slug` 来自能力登记；Skill 需要已标为 Skill／Skill 包或有 Skill 接口。命中关键词、预填工具和待开始状态都不算使用。系统保存当时的登记名称、版本与上报时间。`execute-goal.mjs` 的执行规格也接受同名字段，在成功并通过既有产物检查后随结果写入。若省略 `usage`，直接调用已接通的同名工具或已登记的 FFmpeg、Piper，并通过 `evidence_file` 新产物检查后，会自动记录实际使用和产物文件名。传 `usage: []` 可关闭本次推断。脚本内间接调用、手工创意方法和 Skill 仍需主动登记。
 
 能力建议先看收藏、已选和触发词命中数。同等命中的候选再参考最近 512 条诊断事件中可配对的实时执行结果，排除已知版本冲突。至少 3 次完整执行后才用平滑成功率辅助排序。这里的成功只说明调用通过了执行检查，画面质量仍需对照作品验收。
 
