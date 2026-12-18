@@ -31,7 +31,6 @@ const initial:Board={
 const maxCards=24;
 const maxBundles=12;
 type Card=Board["cards"][number];
-type Bundle=NonNullable<Board["bundles"]>[number];
 type Asset=NonNullable<Card["asset"]>;
 type Stamp=NonNullable<Card["stamps"]>[number];
 type Link=Board["links"][number];

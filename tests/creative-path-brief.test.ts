@@ -26,9 +26,9 @@ test("待启动项目保存完整指引，明确启动后只增加一次文稿�
     await expect(call("createCreativePathShell",{board:{...board,cards:[...board.cards,{id:"noise",title:"其他",body:"有变化",tone:"sage"}]}})).rejects.toThrow("同名");
     expect((await detail()).versions[0]?.script).toBe("");
     expect((await call<{scenes:unknown[]}>("listScenes",ids)).scenes).toEqual([]);
-    const pack=await call("getCreativePathBrief",{name:board.name});
+    const pack=await call<Receipt & {board:typeof board}>("getCreativePathBrief",{name:board.name});
     expect(pack).toMatchObject({board,status:"waiting",project_id:blank.project_id});
-    expect(await call("getCreativePathBrief",ids)).toEqual(pack);
+    expect(await call<Receipt & {board:typeof board}>("getCreativePathBrief",ids)).toEqual(pack);
     await expect(call("operateCreativeDraft",{...ids,target:"manuscript",intent:"apply",edit:{
       kind:"save_version",expected_version_id:blank.version_id,script:"不可绕过",change_reason:"验证"},})).rejects.toThrow("待启动");
     const backup=await call<{json:string}>("exportAll",{include_logs:false});
