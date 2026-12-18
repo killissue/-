@@ -288,7 +288,7 @@ try {
     assert.equal(state.sketches[0].sketch.keyframes[0].shapes[0].kind, "rect");
     assert.equal(await canvas.getByRole("button",{name:"提交草图预演任务"}).count(),0);
     await canvas.getByRole("button", { name: "预览动画", exact: true }).click();
-    await canvas.getByRole("img", { name: "草图动画画面" }).locator("canvas").waitFor();
+    await canvas.locator("svg.sketch-picture[role=img]:has(+ .sketch-playback)").waitFor();
     const progress = canvas.getByRole("slider", { name: "草图播放进度" });
     await progress.focus();
     await progress.press("End");

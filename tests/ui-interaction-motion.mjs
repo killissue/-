@@ -75,6 +75,8 @@ export async function checkInteractionMotion(browser, base, call, projectId) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await call("updateRunStep", { run_id: runId, key: "first", status: "waiting", note: "待确认" });
     await saw("toast-enter");
+    // A reversal at zero opacity can cancel the transition without starting an exit.
+    await toast.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
     await dismiss.evaluate(button => button.click());
     await saw("toast-exit");
     await toast.waitFor({ state: "detached" });

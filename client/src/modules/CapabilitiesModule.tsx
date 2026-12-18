@@ -190,40 +190,40 @@ function CapabilityRegistry({ active, category, onCategory }: {
   return (
     <div>
       <h2 className="sr-only">能力登记</h2>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <label className="flex items-center gap-2 text-sm">
-          <span className="shrink-0">分类</span>
-          <Select aria-label="能力分类" value={category}
-            onChange={event => onCategory(event.target.value as CapabilityCategory)}>
-            <option value="all">全部能力</option>
-            <option value="skill">Skill</option>
-            <option value="other">其他能力</option>
-          </Select>
-        </label>
-        <PrimaryButton
-          onClick={() => {
-            openEditor("new");
-            setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
-            setErr("");
-          }}
-        >
-          ＋ 登记新能力
-        </PrimaryButton>
-      </div>
-
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
         这里列出已登记的 Skill 和设计系统 Skill。逆向安装的风格可在设计资料库中查看。
       </p> : null}
-      <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>已结束的工具调用和记录了实际使用的小目标分开统计。</p>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-48 max-w-md"><TextInput
           aria-label="按关键词搜索能力"
-          placeholder="按名称 / 触发关键词搜索，如：三维、抽帧、规范"
+          placeholder="按名称或触发关键词搜索"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         /></div>
-        <button type="button" className="app-button" aria-pressed={onlyFavorites}
-          onClick={() => setOnlyFavorites(value => !value)}>{skillsOnly ? "仅看已收藏 Skill" : "仅看已收藏能力"}</button>
+        <div className="flex min-w-0 flex-auto items-stretch gap-2">
+          <div className="min-w-0">
+            <Select aria-label="能力分类" value={category}
+              onChange={event => onCategory(event.target.value as CapabilityCategory)}>
+              <option value="all">全部能力</option>
+              <option value="skill">Skill</option>
+              <option value="other">其他能力</option>
+            </Select>
+          </div>
+          <button type="button" className="app-button shrink-0" aria-pressed={onlyFavorites}
+            title={onlyFavorites ? "取消收藏筛选" : "只显示已收藏的记录"}
+            onClick={() => setOnlyFavorites(value => !value)}>收藏</button>
+          <div className="ml-auto flex shrink-0">
+            <PrimaryButton
+              onClick={() => {
+                openEditor("new");
+                setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
+                setErr("");
+              }}
+            >
+              ＋ 登记新能力
+            </PrimaryButton>
+          </div>
+        </div>
       </div>
       {favorites.isError ? <p role="alert">收藏读取失败。<button type="button" className="app-button" onClick={() => void favorites.refetch()}>重试</button></p> : null}
 

@@ -366,6 +366,8 @@ body {
 .app-content {
   min-inline-size: 0;
   padding: var(--page-gap);
+  border-top-right-radius: inherit;
+  border-bottom-right-radius: inherit;
   /* 主区域渐变背景：左边是站内已有的强调色，右边新选一种分类色，两色从左到右过渡 */
   background: linear-gradient(to right, color-mix(in srgb, var(--accent) 48%, transparent), color-mix(in srgb, var(--cat-b) 52%, transparent));
 }
@@ -935,10 +937,6 @@ body {
     gap: 12px;
     flex-wrap: wrap;
     padding: 0;
-  }
-  .app-brand > p:nth-child(2) {
-    font-size: 9px;
-    letter-spacing: 0.08em;
   }
   .app-menu-toggle {
     display: inline-flex;

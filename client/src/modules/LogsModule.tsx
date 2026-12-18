@@ -3,6 +3,7 @@ import { api, type ApiResponse } from "../api";
 import { Badge, downloadText, EmptyNote, Field, GhostButton, intOr, SectionTitle, Select, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { clampLogCap, LOG_CAP_DEFAULT, LOG_CAP_MAX, LOG_CAP_MIN } from "../../../shared/log-cap";
 
 export type OpLog = ApiResponse<typeof api, "listLogs">["logs"][number];
 
@@ -66,7 +67,7 @@ export function LogsModule() {
   const logs: OpLog[] = list.data?.logs ?? [];
   const counts = list.data?.counts ?? { success: 0, rejected: 0, failed: 0 };
   const totalAll = counts.success + counts.rejected + counts.failed;
-  const cap = list.data?.cap ?? 2000;
+  const cap = list.data?.cap ?? LOG_CAP_DEFAULT;
 
   const exp = useMutation({
     mutationFn: async () =>
@@ -94,9 +95,10 @@ export function LogsModule() {
   const saveCap = useMutation({
     mutationFn: async () =>
       await api.setLogCap({
-        cap: Math.min(10000, Math.max(500, intOr(capDraft, 2000))),
+        cap: clampLogCap(intOr(capDraft, cap)),
       }),
     onSuccess: () => {
+      setCapDraft("");
       setMsg("日志上限已保存，超限部分已按新上限修剪最旧条目。");
       invalidate();
     },
@@ -106,11 +108,6 @@ export function LogsModule() {
   return (
     <div>
       <SectionTitle>日志</SectionTitle>
-      <p className="mb-4 max-w-3xl text-sm" style={{ color: "var(--dim)" }}>
-        统一操作日志（服务端记录）：所有写操作与关键动作各记一条，校验拒绝与服务端错误带原因原文入日志，方便测试阶段维护排障。只记摘要与计数，任务包全文、导入文件全文、指南全文不入日志。滚动保留上限 {cap}{" "}
-        条，超限自动删最旧。
-      </p>
-
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge tone="ok">成功 {counts.success}</Badge>
         <Badge tone="accent">拒绝 {counts.rejected}</Badge>
@@ -187,12 +184,12 @@ export function LogsModule() {
           </>
         )}
         <div className="flex items-end gap-2">
-          <Field label="保留上限（500–10000）">
+          <Field label={`保留上限（${LOG_CAP_MIN}–${LOG_CAP_MAX}）`}>
             <TextInput
               aria-label="日志保留上限"
               type="number"
-              min={500}
-              max={10000}
+              min={LOG_CAP_MIN}
+              max={LOG_CAP_MAX}
               placeholder={String(cap)}
               value={capDraft}
               onChange={(e) => setCapDraft(e.target.value)}

@@ -2,6 +2,7 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { type ActionDefinition, type Ctx, z } from "../../../../runtime/actions";
 import * as schema from "../../schema";
+import { clampLogCap, LOG_CAP_DEFAULT } from "../../../../shared/log-cap";
 
 export type LogResult = "success" | "rejected" | "failed";
 
@@ -26,10 +27,6 @@ export interface LogMeta {
   detail?: string;
 }
 
-export const LOG_CAP_DEFAULT = 2000;
-export const LOG_CAP_MIN = 500;
-export const LOG_CAP_MAX = 10000;
-
 export async function getLogCap(ctx: Ctx): Promise<number> {
   try {
     const db = ctx.db<typeof schema>();
@@ -40,7 +37,7 @@ export async function getLogCap(ctx: Ctx): Promise<number> {
       .limit(1);
     const n = row ? Number.parseInt(row.value, 10) : Number.NaN;
     if (Number.isNaN(n)) return LOG_CAP_DEFAULT;
-    return Math.min(LOG_CAP_MAX, Math.max(LOG_CAP_MIN, n));
+    return clampLogCap(n);
   } catch {
     return LOG_CAP_DEFAULT;
   }

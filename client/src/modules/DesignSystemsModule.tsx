@@ -180,7 +180,6 @@ export default function DesignSystemsModule() {
       {/* 视觉上不再重复显示“设计系统”（顶栏子选项本身已经是这个文字），但页面语义
          标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
       <h2 className="sr-only">设计系统</h2>
-      <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>管理整套创作规范，包括风格、规则和可复用单元。</p>
       <div className="design-admin-layout">
         <nav className="design-admin-list" aria-label="设计系统列表">
           <TextInput aria-label="搜索设计系统" placeholder="搜索设计系统" value={search} onChange={event => setSearch(event.target.value)} />

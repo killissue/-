@@ -102,12 +102,22 @@ try {
   const capStar = name => skills.getByRole("button", { name: "收藏 验证技能 " + name, exact: true });
   await capStar("C").click();
   await capStar("C").and(skills.locator('[aria-pressed="true"]')).waitFor();
-  await skills.getByRole("button", { name: "仅看已收藏 Skill" }).click();
+  const filter = skills.getByRole("button", { name: "收藏", exact: true });
+  await filter.click();
+  assert.equal(await filter.getAttribute("aria-pressed"), "true");
   assert.equal(await capStar("A").count(), 0);
   assert.equal(await designSkills.count(), 0);
   await proof("skills");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  const selectBox = await skills.getByRole("combobox", { name: "能力分类" }).boundingBox();
+  const filterBox = await filter.boundingBox();
+  const addBox = await skills.getByRole("button", { name: "＋ 登记新能力", exact: true }).boundingBox();
+  assert.ok(Math.abs(selectBox.y - filterBox.y) < 4 && selectBox.x + selectBox.width <= filterBox.x);
+  assert.ok(Math.abs(addBox.y - filterBox.y) < 4 && filterBox.x + filterBox.width < addBox.x);
+  await filter.click();
+  assert.equal(await filter.getAttribute("aria-pressed"), "false");
+  await capStar("A").waitFor();
 
   await page.goto(base + `/?module=projects&project=${project_id}`);
   const editor = page.getByRole("region", { name: "文案编辑", exact: true });

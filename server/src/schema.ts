@@ -345,7 +345,7 @@ export const comparisonScenes = sqliteTable("comparison_scenes", {
 
 // 统一操作日志（测试阶段维护排障用）：所有写操作与关键动作各记一条，
 // 校验拒绝与服务端错误必须带原因入日志。只记摘要与计数，不记全文
-// （任务包全文、导入文件全文、指南全文不入日志）。滚动保留：条数上限存 settings.log_cap，默认 2000。
+// （任务包全文、导入文件全文、指南全文不入日志）。滚动保留上限存 settings.log_cap，默认值见 shared/log-cap。
 export const opLogs = sqliteTable("op_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   // 模块键：project/version/scene/guide/capability/lesson/review/run/receipt/taskpack/data/system/log
@@ -364,7 +364,7 @@ export const opLogs = sqliteTable("op_logs", {
   createdAt: ts(),
 });
 
-// 键值设置（当前仅 log_cap：日志滚动保留上限，500–10000，默认 2000）
+// 键值设置（log_cap 为日志滚动保留上限）
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull().default(""),

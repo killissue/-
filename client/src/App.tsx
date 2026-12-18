@@ -420,7 +420,6 @@ export function App() {
             >
               {productName}
             </a>
-            <p className="font-mono2 text-xs" style={{ color: "var(--dim)" }}>CODEX · LOCAL</p>
             <button type="button" className="app-menu-toggle" aria-expanded={mobileMenu !== null} aria-controls="app-module-menu" onClick={event => {
               const source = event.detail > 0 ? "pointer" : "instant";
               setMobileMenu(value => value === null ? source : null);
@@ -494,7 +493,7 @@ export function App() {
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace onOpenSketch={id=>openStudioTool("sketch", id)} /></Suspense> : null}
           {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
           {module === "settings" ? <div className="settings-page">
-            <header className="page-heading"><span className="page-eyebrow">PREFERENCES</span><h1>设置</h1><p>工作台偏好、数据管理与运行记录。</p></header>
+            <header className="page-heading"><h1>设置</h1></header>
             <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={next => {
               if (next === settingsSection) return;
               const index = (key: SettingsSection) => SETTINGS_SECTIONS.findIndex(item => item.key === key);

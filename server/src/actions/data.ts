@@ -24,7 +24,8 @@ import { findGuide } from "../guides";
 import { lciStoredEvent } from "../lci";
 import * as schema from "../schema";
 import { BACKUP_RECORD_KEYS, BACKUP_RECORD_TABLES, exportRecordTables } from "./lib/backup-tables";
-import { audited, getLogCap, LOG_CAP_MAX, LOG_CAP_MIN, logOp, pruneLogs } from "./lib/audit";
+import { audited, getLogCap, logOp, pruneLogs } from "./lib/audit";
+import { clampLogCap, LOG_CAP_DEFAULT, LOG_CAP_MAX, LOG_CAP_MIN } from "../../../shared/log-cap";
 import { parseInterfaces } from "./lib/capability";
 import { libraryFavoritesBackupSchema, libraryFavoritesKey, readLibraryFavorites } from "./library-favorites";
 import { colorSchemeOut } from "./lib/color";
@@ -1161,14 +1162,11 @@ export const dataActions = {
 
   setLogCap: defineAction({
     description:
-      "设置操作日志滚动保留上限（500–10000，默认 2000）：超限自动删最旧。设置后立即按新上限修剪，并记一条日志。",
+      `设置操作日志滚动保留上限（${LOG_CAP_MIN}–${LOG_CAP_MAX}，默认 ${LOG_CAP_DEFAULT}）。保存后立即删除超限的最早记录，并记一条日志。`,
     request: z.object({ cap: z.number().int() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
-      const cap = Math.min(
-        LOG_CAP_MAX,
-        Math.max(LOG_CAP_MIN, Math.trunc(args.cap)),
-      );
+      const cap = clampLogCap(args.cap);
       const old = await getLogCap(ctx);
       const db = ctx.db<typeof schema>();
       await db

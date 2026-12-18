@@ -6,7 +6,6 @@
 .runs-focus-note { display:none; }
 .is-studio .app-navigation { padding:20px 8px; }
 .is-studio .app-brand { padding:0 5px 20px; text-align:center; }
-.is-studio .app-brand > p:nth-child(2) { font-size:8px; letter-spacing:.04em; }
 .is-studio .app-nav-links { gap:10px; }
 .is-studio .app-nav-item { padding:12px 5px; text-align:center; border:1px solid transparent; border-radius:8px; }
 /* 选中态的描边矩形统一由 app-layout.css 里的 ::after 渐变描边负责，这里不再叠加一层真实 border，
@@ -320,7 +319,6 @@
   .app-brand-link { flex-direction:row; gap:8px; }
   .app-brand-link::before { inline-size:22px; block-size:22px; border-radius:8px; }
 }
-.is-workbench .app-brand > p:nth-child(2) { font-size:8px; letter-spacing:.04em; }
 .is-workbench .app-nav-item { padding:13px 5px; text-align:center; }
 .is-workbench .app-nav-description { display:none; }
 .is-workbench .app-nav-label { font-size:12px; }

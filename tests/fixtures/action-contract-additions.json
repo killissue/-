@@ -28,6 +28,7 @@
     "getCreativePathGroup"
   ],
   "changed": [
+    "setLogCap",
     "activateRunPool",
     "recordRunPoolResult",
     "saveDesignResource",

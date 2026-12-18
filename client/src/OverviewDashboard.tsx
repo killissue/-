@@ -102,7 +102,7 @@ function RunIntentToggle() {
   const mutation = usePreferenceMutation();
   const current = preferences.default_run_intent;
   return <div>
-    <div className="run-intent-toggle" role="group" aria-label="新建执行单的默认用途" aria-describedby="run-intent-hint">
+    <div className="run-intent-toggle" role="group" aria-label="新建执行单的默认用途">
       {(["work", "pretrain"] as RunIntent[]).map(intent => (
         <button key={intent} type="button" className="app-button"
           aria-pressed={current === intent} disabled={mutation.isPending || current === intent}
@@ -111,9 +111,6 @@ function RunIntentToggle() {
         </button>
       ))}
     </div>
-    <p id="run-intent-hint" className="mt-1 text-xs" style={{ color: "var(--dim)" }}>
-      {current === "pretrain" ? "新任务将试制并复测资源，积累证据。" : "新任务将按正式制作流程交付。"}两种模式都要通过底线检查。
-    </p>
   </div>;
 }
 
