@@ -11,14 +11,19 @@ export const creativePathAssetRefSchema=z.strictObject({
 const stamps=z.array(z.strictObject({
   kind:z.enum(["script","reverse","studio","music"]),note:z.string().max(300),
 })).max(4).refine(value=>new Set(value.map(stamp=>stamp.kind)).size===value.length,"同一张纸或资料叠的印章不能重复。").optional();
+export const creativePathMaxCoordinate=4096;
+const position=z.strictObject({
+  x:z.number().int().min(0).max(creativePathMaxCoordinate),
+  y:z.number().int().min(0).max(creativePathMaxCoordinate),
+}).optional();
 export const creativePathBoardSchema=z.strictObject({
   name:z.string().max(160),
   cards:z.array(z.strictObject({
     id:key,title:z.string().trim().min(1).max(40),body:z.string().max(2000),tone:z.enum(["pale","ochre","sage"]),
-    asset:creativePathAssetRefSchema.optional(),stamps,
+    asset:creativePathAssetRefSchema.optional(),stamps,position,
   })).min(1).max(24),
   bundles:z.array(z.strictObject({
-    id:key,title:z.string().trim().min(1).max(40),cardIds:z.array(key).min(2).max(24),stamps,
+    id:key,title:z.string().trim().min(1).max(40),cardIds:z.array(key).min(2).max(24),stamps,position,
   })).max(12).optional(),
   links:z.array(z.strictObject({
     a:key,b:key,kind:z.enum(["related","supports","merges","borrows","requires"]).optional(),note:z.string().max(240).optional(),
