@@ -139,6 +139,7 @@ export function diffSummary(
 export const PARAM_LOG_META: Record<string, LogMeta> = {
   getStoryStage: {module:"剧情影棚",action:"读取场景"},
   saveStoryStage: {module:"剧情影棚",action:"保存场景"},
+  buildStoryStageEnvironment: {module:"剧情影棚",action:"搭建布景"},
   patchStoryStage: {module:"剧情影棚",action:"定向修改场景"},
   getDesignPaperRevision: { module: "design", action: "读取设计稿原版本" },
   seedPresets: { module: "system", action: "写入预置数据" },

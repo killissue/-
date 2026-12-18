@@ -1,6 +1,7 @@
 import {and,eq} from "drizzle-orm";
 import {z,defineAction,type Ctx} from "../../../runtime/actions";
 import {applyStoryStageOperations,createEmptyStoryStage,storyStageOperationsSchema,storyStageSchema,type StoryStage} from "../../../shared/story-stage";
+import {buildStoryEnvironment,storyEnvironmentInputSchema} from "../../../shared/story-environment";
 import * as schema from "../schema";
 import {audited,BusinessError} from "./lib/audit";
 
@@ -46,5 +47,29 @@ export const storyStageActions={
    const before=await readStoryStage(ctx,args.project_id);if(before.revision!==args.expected_revision)throw conflict();
    return save(ctx,args.project_id,before,applyStoryStageOperations(before.stage,args.operations));
   }),
+ }),
+ buildStoryStageEnvironment:defineAction({
+  description:"在剧情影棚生成可编辑的空影棚、室内或街巷布景及自动机位。默认只返回预案；apply:true 只保存到尚未编排的项目，绝不覆盖已有场景。props 最多 20 个自定义基础道具，ID 唯一且不使用 set- 前缀；基点坐标 X/Z −12～12 m、Y 0～6 m，尺寸 0.05～6 m。lighting 可选 day/dusk/night，默认 day。",
+  request:write.extend(storyEnvironmentInputSchema.shape).extend({apply:z.boolean().default(false)}),
+  response:response.extend({applied:z.boolean()}),
+  async handler(ctx,args){
+   const proposal=storyEnvironmentInputSchema.safeParse({preset:args.preset,title:args.title,lighting:args.lighting,props:args.props});
+   if(!proposal.success)throw new BusinessError(proposal.error.issues[0]?.message??"布景参数无效");
+   const plan=async()=>{
+    const before=await readStoryStage(ctx,args.project_id);
+    if(before.revision!==args.expected_revision)throw conflict();
+    return {before,stage:buildStoryEnvironment(proposal.data)};
+   };
+   if(!args.apply){
+    const {before,stage}=await plan();
+    return {revision:before.revision,stage,applied:false};
+   }
+   return audited(ctx,{module:"剧情影棚",action:"搭建布景",targetType:"project",targetId:args.project_id},async()=>{
+    const {before,stage}=await plan();
+    if(before.revision!==0&&JSON.stringify(before.stage)!==JSON.stringify(createEmptyStoryStage()))
+     throw new BusinessError("项目已有已保存的剧情场景；可预览新布景，但不能直接覆盖。");
+    return {...await save(ctx,args.project_id,before,stage),applied:true};
+   });
+  },
  }),
 };
