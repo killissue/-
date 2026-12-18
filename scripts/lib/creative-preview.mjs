@@ -46,13 +46,15 @@ const queryPage=(base,module,projectId,extra={})=>{
   url.search=new URLSearchParams({module,project:String(projectId),...extra}).toString();
   return url.href;
 };
-async function guardedContext(browser,base,allowApp) {
+async function guardedContext(browser,base,allowApp,studioOnly=false) {
   const context=await browser.newContext({viewport:{width:1400,height:1000},deviceScaleFactor:1,reducedMotion:"reduce",acceptDownloads:false,serviceWorkers:"block"});
   if (typeof context.routeWebSocket==="function") await context.routeWebSocket("**/*",socket=>socket.close());
   await context.route("**/*",async route=>{
     try {
       const req=route.request(), url=new URL(req.url()), method=req.method();
       if (!allowApp || url.origin!==base.origin) return await route.abort();
+      if (studioOnly && (method!=="GET" || !(url.pathname==="/story-still.html" || url.pathname.startsWith("/assets/"))))
+        return await route.abort();
       let postData;
       if (url.pathname==="/actions") {
         if(method!=="POST") return await route.abort();
@@ -160,7 +162,7 @@ async function storyboardPage(base,projectId,locator,page) {
   await card.evaluate(el=>{el.open=true;});
   return {bytes:await cropVisible(page,card),metadata:{scene_id:scene}};
 }
-async function studioPage(base,projectId,locator,time,frame,page) {
+async function studioInput(base,projectId,locator,time,frame) {
   const revision=locator.stage_revision??locator.revision;
   if(!positive(revision)) stop("preview_studio_required","请先保存剧情影棚，再预览对应版本。");
   if(frame!==undefined && !(Number.isFinite(locator.fps)&&locator.fps>0))
@@ -168,31 +170,24 @@ async function studioPage(base,projectId,locator,time,frame,page) {
   const seconds=time??(frame===undefined?0:frame/locator.fps);
   if(seconds>120||Math.abs(seconds*100-Math.round(seconds*100))>1e-7)
     stop("preview_position_invalid","剧情影棚预览使用 0.01 秒步进；请指定画面秒数。");
-  await page.goto(queryPage(base,"design",projectId,{designView:"story"}),{waitUntil:"domcontentloaded"});
-  const editor=page.getByRole("region",{name:"剧情影棚编辑器",exact:true});
-  const viewport=editor.getByTestId("story-viewport");
-  await editor.getByText(`已保存 · r${revision}`,{exact:true}).and(editor.locator(".story-status")).waitFor({timeout:10_000}).catch(()=>{
-    stop("preview_studio_version_changed","影棚当前版本不等于请求版本，请重新读取场景。");
-  });
-  await viewport.waitFor();
-  if(await viewport.getAttribute("data-story-webgl")==="unavailable")
+  const {revision:current,stage}=await action(base,"getStoryStage",{project_id:projectId});
+  if(current!==revision) stop("preview_studio_version_changed","影棚当前版本不等于请求版本，请重新读取场景。");
+  if(!stage || !Number.isFinite(stage.duration) || seconds>stage.duration)
+    stop("preview_position_invalid","指定秒数超出影棚时长。");
+  return {stage,seconds,revision};
+}
+async function studioPage(base,{stage,seconds,revision},page) {
+  const response=await page.goto(new URL("/story-still.html",base).href,{waitUntil:"load"});
+  if(!response?.ok() || !(await page.evaluate(()=>typeof window.formaCaptureStoryShot==="function")))
+    stop("preview_studio_build_required","缺少影棚取图页面，请重新构建 Forma 界面。");
+  const png=await page.evaluate(({stage,seconds})=>window.formaCaptureStoryShot(stage,seconds),{stage,seconds});
+  if(typeof png!=="string" || png.length>8_000_000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(png))
     stop("preview_webgl_unavailable","本机 Chromium 无法绘制剧情影棚 WebGL。");
-  await editor.getByRole("button",{name:"镜头预览",exact:true}).click();
-  const slider=editor.getByRole("slider",{name:"播放位置（秒）"});
-  const max=Number(await slider.getAttribute("max"));
-  if(!Number.isFinite(max) || seconds>max) stop("preview_position_invalid","指定秒数超出影棚时长。");
-  if(seconds!==0) await slider.evaluate((el,value)=>{
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,String(value));
-    el.dispatchEvent(new Event("input",{bubbles:true}));
-    el.dispatchEvent(new Event("change",{bubbles:true}));
-  },seconds);
-  await page.waitForFunction(s=>{
-    const el=document.querySelector('[data-testid="story-viewport"]');
-    return el?.dataset.storyView==="shot" && el.dataset.storyWebgl==="ready" &&
-      Math.abs(Number(el.dataset.storyTime)-s)<.0001 && el.dataset.storyCamera;
-  },seconds,{timeout:8_000}).catch(()=>stop("preview_studio_not_ready","影棚镜头未能渲染到指定时刻。"));
-  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  return {bytes:await viewport.locator("canvas").screenshot({type:"png",timeout:16_000}),metadata:{stage_revision:revision,seconds}};
+  const bytes=Buffer.from(png.slice("data:image/png;base64,".length),"base64");
+  if(bytes.length<33 || bytes.subarray(0,8).toString("hex")!=="89504e470d0a1a0a" ||
+      bytes.readUInt32BE(16)!==960 || bytes.readUInt32BE(20)!==540)
+    stop("preview_image_invalid","影棚未返回有效的 960 × 540 画面。");
+  return {bytes,metadata:{stage_revision:revision,seconds}};
 }
 
 /** Paint the exact saved artifact; no writes to project state or publishing. */
@@ -211,6 +206,7 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
     const output=await lstat(outputDir).catch(()=>null);
     if(!output?.isDirectory()||output.isSymbolicLink()) stop("preview_workspace_invalid","预览只写入已创建的独立工作目录。");
     const image=target==="canvas"||target==="review" ? await previewFrames(url,target,projectId,locator,time,frame) : null;
+    const studio=target==="studio" ? await studioInput(url,projectId,locator,time,frame) : null;
     const {chromium}=await import("playwright").catch(()=>stop("preview_browser_unavailable","此环境缺少用于预览的 Playwright。"));
     let executablePath;
     try { executablePath=renderBrowser([chromium.executablePath()]); } catch {
@@ -220,11 +216,11 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
       "--disable-background-networking","--disable-component-update","--disable-sync",
       ...(target==="studio"?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[]),
     ]}).catch(()=>stop("preview_browser_unavailable","无法启动本机 Chromium 进行预览。"));
-    const context=await guardedContext(browser,url,!image);
+    const context=await guardedContext(browser,url,!image,target==="studio");
     const page=await context.newPage();
     page.setDefaultTimeout(10_000);
     const result=image?{bytes:await paintData(page,image.image),metadata:image.metadata}:target==="studio"?
-      await studioPage(url,projectId,locator,time,frame,page):target==="manuscript"?
+      await studioPage(url,studio,page):target==="manuscript"?
       await manuscriptPage(url,projectId,locator,page):await storyboardPage(url,projectId,locator,page);
     const file=fileNames[target];
     try { await writeFile(join(outputDir,file),result.bytes,{flag:"wx",mode:0o600}); } catch {

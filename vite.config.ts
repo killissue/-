@@ -16,5 +16,11 @@ export default defineConfig({
       return `const exports = {}; const module = { exports };\n${code}\nexport default module.exports;`;
     },
   }],
-  build: { outDir: "dist", emptyOutDir: true, target: "es2022" },
+  build: {
+    outDir: "dist", emptyOutDir: true, target: "es2022",
+    rollupOptions: { input: {
+      main: fileURLToPath(new URL("./client/index.html", import.meta.url)),
+      storyStill: fileURLToPath(new URL("./client/story-still.html", import.meta.url)),
+    } },
+  },
 });

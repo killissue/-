@@ -419,6 +419,15 @@ export function createStoryViewport(
       }
       schedule();
     },
+    captureShot(): string | null {
+      if (mode!=="shot" || disposed || contextLost || !host.clientWidth || !host.clientHeight) return null;
+      // Read in the same turn as render; WebGL may discard its drawing buffer
+      // after compositing. The editor still uses its usual rAF rendering.
+      cancelAnimationFrame(pending);
+      draw();
+      const png=canvas.toDataURL("image/png");
+      return renderer.getContext().isContextLost() || !png.startsWith("data:image/png;base64,") ? null : png;
+    },
     getInspectionCamera():StoryInspectionCamera|null {
       if (contextLost || disposed || mode!=="editor") return null;
       const position=vector(inspection.position.x,inspection.position.y,inspection.position.z);
