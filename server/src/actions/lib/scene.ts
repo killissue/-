@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { sceneDraftRevisionSchema } from "../../../../shared/creative-draft-operation";
 import { directorReferenceSchema, directorNoteSchema, parsedDirectorReference } from "../../../../shared/director-reference";
 import { reverseSourceSchema, sourceMarkSchema } from "../../../../shared/reverse-engineering";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
@@ -713,6 +715,11 @@ export function resolveMomentAddress(
 
 export type SceneRow = typeof schema.scenes.$inferSelect;
 
+// Use the full stored record, not an identical-looking title or a coarse wall-clock stamp.
+export function sceneDraftRevision(row: SceneRow) {
+  return createHash("sha256").update(JSON.stringify(row)).digest("hex");
+}
+
 export function normAnim(a: LayerData["in"]): z.infer<typeof layerAnimOutSchema> | null {
   if (!a) return null;
   return {
@@ -834,6 +841,7 @@ export function parseCarry(raw: string | null | undefined): SceneCarry {
 export const carryIsEmpty = (carry: SceneCarry) => !carry.in && !carry.out && carry.hold_frames === 0;
 
 export const sceneInput = z.object({
+  expected_scene_revision: sceneDraftRevisionSchema.optional(),
   id: z.number().int().positive().optional(),
   project_id: z.number().int().positive(),
   title: z.string().optional(),

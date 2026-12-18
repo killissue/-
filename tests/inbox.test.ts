@@ -78,3 +78,40 @@ test("the workbench mailbox groups current video and text notes without consumin
     expect(read().projects).toEqual([]);
   } finally { app.raw.close(); }
 });
+
+test("storyboard director notes arrive in the same inbox with their pinned scene preview, without consuming the note", async () => {
+  const root = resolve(import.meta.dir, "..");
+  const app = await createApplication(root, testDir("storyboard-inbox"), false);
+  const call = async <T>(name: string, args: unknown) => (await app.call(name,args)).data as T;
+  try {
+    const {id:project_id}=await call<{id:number}>("createProject",{name:"镜头预演与批注",script:"先确认开门动作。",goal:""});
+    const read=()=>readReviewMailbox(app.reader.db);
+    const {id:scene_id}=await call<{id:number}>("upsertScene",{project_id,title:"开门第二镜",slug:"door",intent:"构图",dur_frames:60,
+      marks:[{name:"doorBeat",frame:10,note:"普通镜头标记不算批注"}]});
+    const proposed=await call<{revision:number;applied:boolean}>("buildStoryStageEnvironment",{
+      project_id,expected_revision:0,preset:"room",apply:false,
+    });
+    expect(proposed.applied).toBe(false);
+    expect(read().projects).toEqual([]);
+    const saved=await call<{revision:number}>("buildStoryStageEnvironment",{project_id,expected_revision:0,preset:"room",apply:true});
+    const reference={revision:saved.revision,time:1.25,object_id:"set-room-back"};
+    const {director_reference}=await call<{director_reference:unknown}>("setSceneDirectorReference",{project_id,scene_id,director_source:reference});
+    expect(read().projects).toEqual([]);
+    await call("setSceneDirectorReference",{project_id,scene_id,note:"保留墙面的机位，等门关上再切。"});
+    const listed=read();
+    expect(listed.projects).toMatchObject([{project_id,items:[{
+      source:"storyboard",id:scene_id,scene_id,scene_title:"开门第二镜",text:"保留墙面的机位，等门关上再切。",
+      href:`/?module=plan&project=${project_id}&scene=${scene_id}`,director_reference,
+    }]}]);
+    expect(read()).toEqual(listed);
+    await call("patchStoryStage",{project_id,expected_revision:saved.revision,operations:[
+      {kind:"update_object",id:"set-room-back",changes:{name:"替换后的墙面"}},
+    ]});
+    expect(read()).toEqual(listed);
+    await call("setSceneDirectorReference",{project_id,scene_id,director_source:null,note:"机位暂不引用，仍需改这一镜"});
+    expect(read().projects[0]?.items[0]).toMatchObject({id:scene_id,text:"机位暂不引用，仍需改这一镜"});
+    expect(read().projects[0]?.items[0]).not.toHaveProperty("director_reference");
+    await call("setSceneDirectorReference",{project_id,scene_id,note:"  \t  "});
+    expect(read().projects).toEqual([]);
+  } finally {app.reader.raw.close();app.raw.close();}
+});

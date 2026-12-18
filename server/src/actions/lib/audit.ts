@@ -137,6 +137,7 @@ export function diffSummary(
 // 在 handler 层按新建/更新分名，参数层尚分不出（参数本身可能就是错的），合并记名。
 // exportLogs / clearLogs 按既有口径自身不入日志，不在此表内。
 export const PARAM_LOG_META: Record<string, LogMeta> = {
+  operateCreativeDraft: {module:"project",action:"AI 操作创作草稿"},
   getStoryStage: {module:"剧情影棚",action:"读取场景"},
   saveStoryStage: {module:"剧情影棚",action:"保存场景"},
   buildStoryStageEnvironment: {module:"剧情影棚",action:"搭建布景"},

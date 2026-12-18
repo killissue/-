@@ -157,99 +157,32 @@ export const scriptRelationGraphActions = {
   }),
 };
 
-export const designActions = {
-  getMusicAnalysis:defineAction({
-    description:"按参考音乐标识读取 librosa 候选拍点和声音起点。时间以片段起点的毫秒计。",
-    request:z.object({key:musicKey}),response:musicAnalysisSchema,
-    async handler(ctx,args){return readMusicAnalysis(ctx.paths.data,args.key);},
-  }),
-  getDesignScriptComparison: defineAction({
-    description: "按段落对照设计空间保留的文案与最新项目文案。定位不唯一时返回供用户选择的段落。",
-    request: getProjectArgs.extend({segment_id:designId.optional(), selected:z.object({version:projectId,start:z.number().int().nonnegative()}).optional()}),
-    response: z.object({old_version:z.number().nullable(),version:z.number(),design_text:z.string(),old_excerpt:z.string().nullable(),
-      choices:z.array(z.object({start:z.number(),title:z.string()})),
-      paragraph:z.object({start:z.number(),text:z.string(),can_adopt:z.boolean()}).nullable(),suggested:z.boolean()}),
-    async handler(ctx,args) {
-      const {state}=await readDesignLatest(ctx,args.project_id);
-      const segment=state.segments.find(part=>part.id===args.segment_id);
-      if (args.segment_id && segment?.source.kind !== "script") throw new Error("此段落没有项目文案来源");
-      const versionTable=schema.projectVersions;
-      const old_version=segment ? Number(segment.source.revision) : null;
-      const [current,old]=await Promise.all([
-        db(ctx).select().from(versionTable).where(eq(versionTable.projectId,args.project_id)).orderBy(desc(versionTable.versionNo)).limit(1).get(),
-        old_version === null ? undefined : db(ctx).select().from(versionTable).where(and(eq(versionTable.projectId,args.project_id),eq(versionTable.versionNo,old_version))).get(),
-      ]);
-      if (!current) throw new Error("项目没有已保存的文案");
-      if (args.selected && args.selected.version!==current.versionNo) throw new Error("文案已有新版本，请重新对照");
-      const paragraphs=scriptParagraphs(current.script);
-      const applied=appliedScriptParagraphs(state,args.project_id,current.versionNo,paragraphs);
-      const choices=segment ? paragraphs : paragraphs.filter(part=>!applied.has(part.start));
-      const oldExcerpt=old && segment ? old.script.slice(segment.source.start,segment.source.end).trim() : null;
-      let inferred: ScriptParagraph | undefined;
-      if (!args.selected && old && segment) {
-        const earlier=scriptParagraphs(old.script);
-        const oldPart=earlier.find(part=>{
-          const range=scriptParagraphSource(part);
-          return range.start===segment.source.start && range.end===segment.source.end;
-        });
-        if (oldPart) {
-          const exact=paragraphs.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim());
-          const oldCopies=earlier.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim()).length;
-          if (exact.length===1 && oldCopies===1) inferred=exact[0];
-          else {
-            const rewrite=diffServerScriptParagraphs(earlier,paragraphs).find(mark=>mark.source?.start===oldPart.start);
-            if (rewrite) inferred=paragraphs.find(part=>part.start===rewrite.start);
-          }
-        }
-      }
-      const chosen=args.selected ? choices.find(part=>part.start===args.selected!.start) : inferred;
-      if (args.selected && !chosen) throw new Error("所选段落不在可采用的文案中");
-      const range=chosen && scriptParagraphSource(chosen);
-      const alreadyUsed=!!(segment && chosen && range && old_version===current.versionNo &&
-        range.start===segment.source.start && range.end===segment.source.end &&
-        normalizeScript(segment.text).trim()===normalizeScript(chosen.text).trim());
-      return {old_version,version:current.versionNo,design_text:segment?.text ?? "",old_excerpt:oldExcerpt,
-        choices:choices.map(({start,title},index)=>({start,title:`${index+1}. ${title}`})),
-        paragraph:chosen ? {start:chosen.start,text:chosen.text.trim(),can_adopt:chosen.text.trim().length<=15000 && !alreadyUsed} : null,
-        suggested:!!chosen&&!args.selected};
-    },
-  }),
+const designSpaceApplyRequest=getProjectArgs.extend({ expected_revision: z.number().int().nonnegative(), actor: z.enum(["user", "ai"]).default("user"), operation: designOperationSchema });
 
-  getDesignSpace: defineAction({
-    description: "读取项目的设计空间、依赖指纹、状态灯、场景和候选。",
-    request: getProjectArgs, response: designViewSchema,
-    async handler(ctx, args) {
-      const [latest, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
-      return view(args.project_id, latest.revision, latest.state, sources);
-    },
-  }),
-  getDesignPaperRevision: defineAction({
-    description:"只读打开项目内指定版本的设计稿，不会返回较新的版本。可按批注的 design_paper 引用读取。",
-    request:getProjectArgs.extend(designPaperRevisionSchema.shape),
-    response:designPaperRevisionSchema.extend({sketch:sketchDocumentSchema}),
-    async handler(ctx,args) { return readDesignSketch(ctx,args.project_id,args.sketch_id,args.design_revision); },
-  }),
-  listDesignSources: defineAction({
-    description: "列出项目已有执行批次中的候选预览与原审片批注，供设计空间引用。",
-    request: getProjectArgs.extend({ run_id: projectId.optional() }),
-    response: z.object({ assets: z.array(mediaRef.extend({ label: z.string() })),
-      annotations: z.array(z.object({ id: z.number(), run_id: z.number(), req_version: z.number(), title: z.string() })) }),
-    async handler(ctx, args) {
-      const database = db(ctx);
-      const [runs, annotations] = await Promise.all([
-        database.select().from(schema.runs).where(and(eq(schema.runs.projectId, args.project_id), args.run_id ? eq(schema.runs.id, args.run_id) : undefined)).orderBy(desc(schema.runs.id)).limit(20),
-        database.select().from(schema.annotations).where(and(eq(schema.annotations.projectId, args.project_id), args.run_id ? eq(schema.annotations.runId, args.run_id) : undefined)).orderBy(desc(schema.annotations.id)).limit(40),
-      ]);
-      const assets = runs.flatMap(run => readableBatches(run.batchesJson).reverse().flatMap(batch => batch.outputs.filter(asset => isFilePreview(asset.ref))
-        .map(asset => ({ ...asset, run_id: run.id, batch_id: batch.id })))).slice(0, 80);
-      return { assets, annotations: annotations.map(note => ({ id: note.id, run_id: note.runId, req_version: note.reqVersion, title: note.text.slice(0, 150) })) };
-    },
-  }),
-  applyDesignSpace: defineAction({
-    description: "追加一次连续设计修订，包含段落、关键帧草图、候选、确认、例外、关系或迁移。需要当前修订号，AI 可拟方案、提出软规则，或在已指定草图调用 sketch_draw 逐步修改。",
-    request: getProjectArgs.extend({ expected_revision: z.number().int().nonnegative(), actor: z.enum(["user", "ai"]).default("user"), operation: designOperationSchema }),
-    response: designViewSchema,
-    async handler(ctx, args) {
+function assertSketchLocksUnchanged(previous:z.infer<typeof sketchDocumentSchema>,next:z.infer<typeof sketchDocumentSchema>) {
+  for(const before of previous.keyframes) {
+    const frame=next.keyframes.find(item=>item.id===before.id);
+    if(before.lockBackground&&(!frame?.lockBackground||frame.background!==before.background||frame.frame!==before.frame))
+      throw new Error("AI 不能修改或移除已锁定背景");
+    before.shapes.forEach((shape,index)=>{
+      const locks=shape.locks;
+      if(!locks.position&&!locks.color&&!locks.order)return;
+      const replacement=frame?.shapes.find(item=>item.id===shape.id);
+      if(!frame||!replacement||frame.frame!==before.frame||frame.section_id!==before.section_id||replacement.kind!==shape.kind)
+        throw new Error("AI 不能移除已锁定的画布元素或移动其关键帧");
+      if(locks.position&&(!replacement.locks.position||JSON.stringify([shape.x,shape.y,shape.w,shape.h,shape.rotation,shape.primitive,shape.pose,shape.motion])
+        !==JSON.stringify([replacement.x,replacement.y,replacement.w,replacement.h,replacement.rotation,replacement.primitive,replacement.pose,replacement.motion])))
+        throw new Error("AI 不能修改已锁定的位置或动作");
+      if(locks.color&&(!replacement.locks.color||JSON.stringify([shape.fill,shape.stroke,shape.opacity,shape.surface])
+        !==JSON.stringify([replacement.fill,replacement.stroke,replacement.opacity,replacement.surface])))
+        throw new Error("AI 不能修改已锁定的颜色或质感");
+      if(locks.order&&(!replacement.locks.order||frame.shapes.indexOf(replacement)!==index))
+        throw new Error("AI 不能修改已锁定的图层顺序");
+    });
+  }
+}
+
+export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSpaceApplyRequest>,aiSketchRevision?:number|null) {
       const database = db(ctx);
       const [project] = await database.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, args.project_id));
       if (!project) throw new Error("项目不存在");
@@ -370,9 +303,13 @@ export const designActions = {
         updateDrawing(state,op,actor,loaded.revision+1);
         result.touched=[op.sketch_id];
       } else if (op.kind === "sketch") {
-        if (actor !== "user") throw new Error("草图由用户保存");
+        if (actor !== "user" && aiSketchRevision === undefined) throw new Error("草图由用户保存");
         const anchor = op.sketch.anchor;
         const stored = state.sketches?.find(item => item.id === op.sketch_id);
+        if (aiSketchRevision !== undefined) {
+          if ((stored?.revision ?? null)!==aiSketchRevision) throw new Error("草图目标已有变化，请重新读取");
+          if (stored) assertSketchLocksUnchanged(stored.sketch,op.sketch);
+        }
         if(stored?.live?.status==="drawing")throw new Error("AI 正在这份草图作画，请先停止作画");
         if (anchor?.kind === "segment" && !state.segments.some(item => item.id === anchor.segment_id) &&
           !(stored?.sketch.anchor?.kind === "segment" && stored.sketch.anchor.segment_id === anchor.segment_id)) {
@@ -427,7 +364,101 @@ export const designActions = {
       if(op.kind==="sketch_draw")ctx.invalidateQueries(["design-space","design-revisions"]);
       else ctx.invalidateQueries();
       return view(args.project_id, revision, state, sources);
+}
+
+export const designActions = {
+  getMusicAnalysis:defineAction({
+    description:"按参考音乐标识读取 librosa 候选拍点和声音起点。时间以片段起点的毫秒计。",
+    request:z.object({key:musicKey}),response:musicAnalysisSchema,
+    async handler(ctx,args){return readMusicAnalysis(ctx.paths.data,args.key);},
+  }),
+  getDesignScriptComparison: defineAction({
+    description: "按段落对照设计空间保留的文案与最新项目文案。定位不唯一时返回供用户选择的段落。",
+    request: getProjectArgs.extend({segment_id:designId.optional(), selected:z.object({version:projectId,start:z.number().int().nonnegative()}).optional()}),
+    response: z.object({old_version:z.number().nullable(),version:z.number(),design_text:z.string(),old_excerpt:z.string().nullable(),
+      choices:z.array(z.object({start:z.number(),title:z.string()})),
+      paragraph:z.object({start:z.number(),text:z.string(),can_adopt:z.boolean()}).nullable(),suggested:z.boolean()}),
+    async handler(ctx,args) {
+      const {state}=await readDesignLatest(ctx,args.project_id);
+      const segment=state.segments.find(part=>part.id===args.segment_id);
+      if (args.segment_id && segment?.source.kind !== "script") throw new Error("此段落没有项目文案来源");
+      const versionTable=schema.projectVersions;
+      const old_version=segment ? Number(segment.source.revision) : null;
+      const [current,old]=await Promise.all([
+        db(ctx).select().from(versionTable).where(eq(versionTable.projectId,args.project_id)).orderBy(desc(versionTable.versionNo)).limit(1).get(),
+        old_version === null ? undefined : db(ctx).select().from(versionTable).where(and(eq(versionTable.projectId,args.project_id),eq(versionTable.versionNo,old_version))).get(),
+      ]);
+      if (!current) throw new Error("项目没有已保存的文案");
+      if (args.selected && args.selected.version!==current.versionNo) throw new Error("文案已有新版本，请重新对照");
+      const paragraphs=scriptParagraphs(current.script);
+      const applied=appliedScriptParagraphs(state,args.project_id,current.versionNo,paragraphs);
+      const choices=segment ? paragraphs : paragraphs.filter(part=>!applied.has(part.start));
+      const oldExcerpt=old && segment ? old.script.slice(segment.source.start,segment.source.end).trim() : null;
+      let inferred: ScriptParagraph | undefined;
+      if (!args.selected && old && segment) {
+        const earlier=scriptParagraphs(old.script);
+        const oldPart=earlier.find(part=>{
+          const range=scriptParagraphSource(part);
+          return range.start===segment.source.start && range.end===segment.source.end;
+        });
+        if (oldPart) {
+          const exact=paragraphs.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim());
+          const oldCopies=earlier.filter(part=>normalizeScript(part.text).trim()===normalizeScript(oldPart.text).trim()).length;
+          if (exact.length===1 && oldCopies===1) inferred=exact[0];
+          else {
+            const rewrite=diffServerScriptParagraphs(earlier,paragraphs).find(mark=>mark.source?.start===oldPart.start);
+            if (rewrite) inferred=paragraphs.find(part=>part.start===rewrite.start);
+          }
+        }
+      }
+      const chosen=args.selected ? choices.find(part=>part.start===args.selected!.start) : inferred;
+      if (args.selected && !chosen) throw new Error("所选段落不在可采用的文案中");
+      const range=chosen && scriptParagraphSource(chosen);
+      const alreadyUsed=!!(segment && chosen && range && old_version===current.versionNo &&
+        range.start===segment.source.start && range.end===segment.source.end &&
+        normalizeScript(segment.text).trim()===normalizeScript(chosen.text).trim());
+      return {old_version,version:current.versionNo,design_text:segment?.text ?? "",old_excerpt:oldExcerpt,
+        choices:choices.map(({start,title},index)=>({start,title:`${index+1}. ${title}`})),
+        paragraph:chosen ? {start:chosen.start,text:chosen.text.trim(),can_adopt:chosen.text.trim().length<=15000 && !alreadyUsed} : null,
+        suggested:!!chosen&&!args.selected};
     },
+  }),
+
+  getDesignSpace: defineAction({
+    description: "读取项目的设计空间、依赖指纹、状态灯、场景和候选。",
+    request: getProjectArgs, response: designViewSchema,
+    async handler(ctx, args) {
+      const [latest, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
+      return view(args.project_id, latest.revision, latest.state, sources);
+    },
+  }),
+  getDesignPaperRevision: defineAction({
+    description:"只读打开项目内指定版本的设计稿，不会返回较新的版本。可按批注的 design_paper 引用读取。",
+    request:getProjectArgs.extend(designPaperRevisionSchema.shape),
+    response:designPaperRevisionSchema.extend({sketch:sketchDocumentSchema}),
+    async handler(ctx,args) { return readDesignSketch(ctx,args.project_id,args.sketch_id,args.design_revision); },
+  }),
+  listDesignSources: defineAction({
+    description: "列出项目已有执行批次中的候选预览与原审片批注，供设计空间引用。",
+    request: getProjectArgs.extend({ run_id: projectId.optional() }),
+    response: z.object({ assets: z.array(mediaRef.extend({ label: z.string() })),
+      annotations: z.array(z.object({ id: z.number(), run_id: z.number(), req_version: z.number(), title: z.string() })) }),
+    async handler(ctx, args) {
+      const database = db(ctx);
+      const [runs, annotations] = await Promise.all([
+        database.select().from(schema.runs).where(and(eq(schema.runs.projectId, args.project_id), args.run_id ? eq(schema.runs.id, args.run_id) : undefined)).orderBy(desc(schema.runs.id)).limit(20),
+        database.select().from(schema.annotations).where(and(eq(schema.annotations.projectId, args.project_id), args.run_id ? eq(schema.annotations.runId, args.run_id) : undefined)).orderBy(desc(schema.annotations.id)).limit(40),
+      ]);
+      const assets = runs.flatMap(run => readableBatches(run.batchesJson).reverse().flatMap(batch => batch.outputs.filter(asset => isFilePreview(asset.ref))
+        .map(asset => ({ ...asset, run_id: run.id, batch_id: batch.id })))).slice(0, 80);
+      return { assets, annotations: annotations.map(note => ({ id: note.id, run_id: note.runId, req_version: note.reqVersion, title: note.text.slice(0, 150) })) };
+    },
+  }),
+  applyDesignSpace: defineAction({
+    description: "追加一次连续设计修订，包含段落、关键帧草图、候选、确认、例外、关系或迁移。需要当前修订号，AI 可拟方案、提出软规则，或在已指定草图调用 sketch_draw 逐步修改。",
+    request: designSpaceApplyRequest,
+    response: designViewSchema,
+    handler:(ctx,args)=>applyDesignSpaceEdit(ctx,args),
   }),
   listDesignRevisions: defineAction({
     description: "列出历史设计修订和段落迁移映射。",

@@ -65,7 +65,7 @@ node scripts/director.mjs resources --query "素材或工具"
 | --- | --- |
 | 项目色板、选取与 JSON 导入 | [色板导入规范](docs/project-palette.md) · [完整示例](docs/examples/project-palette.json) |
 | 系统架构、数据流和源码位置 | [当前系统架构](docs/架构评估与优化.md) |
-| 接手续做、读取摘要和批注 | [执行单上下文接手](docs/context-handoff.md) |
+| 接手续做、读取摘要和批注 | [执行单上下文接手](docs/context-handoff.md) · [AI 直接改稿、编排和预览](docs/context-handoff.md#ai-直接操作创作稿) |
 | 设计画布、候选和设计契约 | [设计空间](docs/设计空间.md) |
 | 设计系统统一管理（技能、工具、模板、算法、数据） | [设计系统综合体方案](docs/设计系统综合体方案.md) |
 | 随附的设计底座与可选官方参考 | [设计系统索引与安装说明](library/design-systems/README.md) |

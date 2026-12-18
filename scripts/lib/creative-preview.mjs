@@ -1,0 +1,238 @@
+import { lstat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { renderBrowser } from "./media-tools.mjs";
+
+const fileNames = { manuscript:"manuscript-preview.png", storyboard:"storyboard-preview.png", canvas:"canvas-preview.png", studio:"studio-preview.png", review:"review-preview.png" };
+const localHosts = new Set(["localhost","127.0.0.1","[::1]"]);
+const safeReadActions = new Set([
+  "listProjects","getProject","getProjectVersion","getProjectTextReview","getScriptRelationGraph","getPreferences",
+  "listCapabilities","getCapabilityUsage","getLibraryFavorites","listDesignSystems","listFilmTypes","getProjectDesignStack",
+  "listScenes","listGuides","listSceneResourcePlans","listSceneTransitions",
+  "recommendGuides","getDesignSpace","getStoryStage",
+]);
+const previewImage = /^data:image\/(?:svg\+xml|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+const positive = value => Number.isSafeInteger(value) && value > 0;
+const idToken = (value,limit=80) => typeof value === "string" && value.length <= limit && /^[A-Za-z0-9_-]+$/.test(value);
+const relativeMedia = value => typeof value === "string" && value.startsWith("deliverables/") && value.length <= 1024 &&
+  !/[\\:\u0000-\u001f\u007f]/.test(value) && value.split("/").every(part => part.trim() && part !== "." && part !== "..") && /\.mp4$/i.test(value);
+
+class PreviewIssue extends Error {
+  constructor(code,message) { super(message); this.code=code; }
+}
+const stop = (code,message) => { throw new PreviewIssue(code,message); };
+const atDefaults = (time,frame) => frame !== undefined ? { frame } : time !== undefined ? { seconds:time } : { frame:0 };
+function localBase(base) {
+  let url;
+  try { url = new URL(base); } catch { stop("preview_origin_invalid","预览只支持本机 Forma 地址。"); }
+  if (url.protocol !== "http:" || !localHosts.has(url.hostname) || url.username || url.password || url.search || url.hash || url.pathname !== "/")
+    stop("preview_origin_invalid","预览只支持本机 Forma 地址。");
+  return url;
+}
+async function post(url,path,payload) {
+  const response=await fetch(new URL(path,url),{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
+    signal:AbortSignal.timeout(25_000),body:JSON.stringify(payload)});
+  const result=await response.json();
+  if(!response.ok || result?.ok!==true) {
+    const reason=typeof result?.error==="string"?result.error:"";
+    if(/草图版本|有效片段|可预览范围|冻结帧时钟|原始帧时间|帧率或帧数|唯一定位|已登记的本机 MP4|速率|文件已变化/.test(reason) &&
+       reason.length<=120 && !/[/\\]/.test(reason)) stop("frame_unavailable",reason);
+    stop("preview_request_failed","Forma 未能读取这个已保存的预览目标。");
+  }
+  return result.data;
+}
+const action=(url,name,args)=>post(url,"/actions",{action:name,args});
+const queryPage=(base,module,projectId,extra={})=>{
+  const url=new URL("/",base);
+  url.search=new URLSearchParams({module,project:String(projectId),...extra}).toString();
+  return url.href;
+};
+async function guardedContext(browser,base,allowApp) {
+  const context=await browser.newContext({viewport:{width:1400,height:1000},deviceScaleFactor:1,reducedMotion:"reduce",acceptDownloads:false,serviceWorkers:"block"});
+  if (typeof context.routeWebSocket==="function") await context.routeWebSocket("**/*",socket=>socket.close());
+  await context.route("**/*",async route=>{
+    try {
+      const req=route.request(), url=new URL(req.url()), method=req.method();
+      if (!allowApp || url.origin!==base.origin) return await route.abort();
+      let postData;
+      if (url.pathname==="/actions") {
+        if(method!=="POST") return await route.abort();
+        const packet=req.postDataJSON();
+        if(!safeReadActions.has(packet?.action)) return await route.abort();
+        if(packet.action==="listScenes") postData={...packet,args:{...packet.args,read_only:true}};
+      } else if(!["GET","HEAD"].includes(method) || url.pathname.startsWith("/actions/")) return await route.abort();
+      // Don't follow even a same-host redirect: a misconfigured asset or app
+      // route must not cause a request to an external host.
+      const response=await route.fetch({maxRedirects:0,timeout:18_000,...(postData?{postData}:{})});
+      if(response.status()>=300 && response.status()<400) return await route.abort();
+      return await route.fulfill({response});
+    } catch { await route.abort().catch(()=>{}); }
+  });
+  return context;
+}
+
+async function cropVisible(page,element) {
+  await element.waitFor({timeout:10_000});
+  await element.evaluate(el=>el.scrollIntoView({block:"start",inline:"nearest"}));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const box=await element.boundingBox();
+  const vp=page.viewportSize();
+  if(!box || !vp) stop("preview_surface_missing","没有可截图的实际页面预览。");
+  const left=Math.max(0,Math.floor(box.x)), top=Math.max(0,Math.floor(box.y));
+  const right=Math.min(vp.width,Math.floor(box.x+box.width)), bottom=Math.min(vp.height,Math.floor(box.y+box.height));
+  if(right-left<10 || bottom-top<10) stop("preview_surface_missing","没有可截图的实际页面预览。");
+  return page.screenshot({type:"png",animations:"disabled",timeout:16_000,clip:{x:left,y:top,width:right-left,height:bottom-top}});
+}
+async function paintData(page,image) {
+  if (typeof image!=="string" || image.length>5_000_000 || !previewImage.test(image))
+    stop("preview_image_invalid","Forma 没有返回可用的单帧图像。");
+  await page.setContent(`<!doctype html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html,body{margin:0;background:#182028}img{display:block;width:min(1400px,100vw);height:min(1000px,100vh);object-fit:contain}</style></head><body><img src="${image}"></body></html>`);
+  const img=page.locator("img");
+  await img.evaluate(el=>el.decode());
+  await img.evaluate(el=>{
+    const ratio=el.naturalWidth/el.naturalHeight;
+    const w=Math.min(1400,1000*ratio);
+    el.style.width=w+"px";
+    el.style.height=w/ratio+"px";
+  });
+  return img.screenshot({type:"png",timeout:16_000});
+}
+async function previewFrames(base,target,projectId,locator,time,frame) {
+  let source;
+  if(target==="canvas"){
+    const revision=locator.sketch_revision??locator.revision;
+    if(!idToken(locator.sketch_id) || !positive(revision)) stop("preview_sketch_required","请先指定已保存的画布草图 ID 和版本。");
+    source={kind:"sketch",project_id:projectId,sketch_id:locator.sketch_id,revision};
+  } else {
+    if(!positive(locator.run_id) || !idToken(locator.batch_id,100) || !relativeMedia(locator.output_ref))
+      stop("preview_review_target_required","请先指定同项目、已登记的执行单、批次和本机 MP4。");
+    const chosenFrame=frame??(time===undefined?locator.frame:undefined);
+    if(chosenFrame===undefined && time===undefined) stop("preview_review_frame_required","请指定要查看的成片帧或秒数。");
+    if(chosenFrame!==undefined && (!Number.isSafeInteger(chosenFrame)||chosenFrame<0||chosenFrame>10_000_000)) stop("preview_position_invalid","帧位不在可预览范围内。");
+    frame=chosenFrame;
+    const runData=await action(base,"listRuns",{run_id:locator.run_id});
+    if(!runData?.runs?.some(run=>run.id===locator.run_id && run.project_id===projectId))
+      stop("preview_review_project_mismatch","该执行单不属于当前项目。");
+    source={kind:"video",run_id:locator.run_id,batch_id:locator.batch_id,ref:locator.output_ref};
+  }
+  const data=await post(base,"/api/frame-preview",{source,at:atDefaults(time,frame),radius:0});
+  const still=data?.stills?.[0];
+  if(data?.source!==source.kind || data.stills?.length!==1 || data.center!==still?.frame || !Number.isFinite(still?.seconds) ||
+      (frame!==undefined&&still.frame!==frame) || typeof data.version!=="string" || data.version.length>200)
+    stop("preview_image_invalid","Forma 没有返回匹配的指定帧。");
+  return {image:still.image,metadata:{frame:still.frame,seconds:still.seconds,version:data.version}};
+}
+async function manuscriptPage(base, projectId, locator, page) {
+  if(!positive(locator.version_no)) stop("preview_manuscript_required","请先保存文稿，再预览指定的当前版本。");
+  if(locator.version_id!==undefined) {
+    if(!positive(locator.version_id)) stop("preview_manuscript_required","请指定有效的已保存文稿版本。");
+    const requested=await action(base,"getProjectVersion",{project_id:projectId,version_id:locator.version_id});
+    if(requested?.id!==locator.version_id||requested?.version_no!==locator.version_no)
+      stop("preview_manuscript_version_changed","文稿版本编号与保存记录不一致，请重新读取文稿。");
+  }
+  await page.goto(queryPage(base,"projects",projectId),{waitUntil:"domcontentloaded"});
+  const paper=page.locator(".manuscript-stack [data-sheet=read][data-front=true]");
+  await paper.getByText(`已保存 · V${locator.version_no}`,{exact:true}).waitFor({timeout:10_000}).catch(()=>{
+    stop("preview_manuscript_version_changed","页面当前保存版本不等于请求版本，请重新读取文稿。");
+  });
+  await paper.getByRole("article",{name:"读稿正文"}).locator("[data-text-start]").first().waitFor({timeout:10_000}).catch(()=>{
+    stop("preview_manuscript_empty","该版本暂无可预览的文稿正文。");
+  });
+  return {bytes:await cropVisible(page,paper),metadata:{version_no:locator.version_no,...(positive(locator.version_id)?{version_id:locator.version_id}:{})}};
+}
+async function storyboardPage(base,projectId,locator,page) {
+  const scene=locator.scene_id;
+  const whole=typeof locator.storyboard_hash==="string"&&/^[a-f0-9]{64}$/.test(locator.storyboard_hash);
+  if(!positive(scene)&&!whole) stop("preview_scene_required","请指定已经确认属于当前项目的分镜编号。");
+  await page.goto(queryPage(base,"plan",projectId),{waitUntil:"domcontentloaded"});
+  if(!positive(scene)&&whole){
+    const grid=page.locator(".scene-card-grid").filter({has:page.locator(".plan-scene-card")});
+    await grid.waitFor({timeout:10_000}).catch(()=>stop("preview_scene_missing","当前项目没有可截图的分镜。"));
+    const bytes=await cropVisible(page,grid);
+    const visible_scene_ids=await grid.locator(".plan-scene-card").evaluateAll(cards=>cards.flatMap(card=>{
+      const r=card.getBoundingClientRect(), id=Number(card.getAttribute("data-guide-scene"));
+      return Number.isSafeInteger(id)&&id>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth?[id]:[];
+    }));
+    return {bytes,metadata:{storyboard_hash:locator.storyboard_hash,visible_scene_ids}};
+  }
+  const card=page.locator(`.plan-scene-card[data-guide-scene="${scene}"]`);
+  await card.waitFor({timeout:10_000}).catch(()=>stop("preview_scene_missing","当前项目里没有找到该分镜。"));
+  // Native details state is local display only, no user interaction or saving.
+  await card.evaluate(el=>{el.open=true;});
+  return {bytes:await cropVisible(page,card),metadata:{scene_id:scene}};
+}
+async function studioPage(base,projectId,locator,time,frame,page) {
+  const revision=locator.stage_revision??locator.revision;
+  if(!positive(revision)) stop("preview_studio_required","请先保存剧情影棚，再预览对应版本。");
+  if(frame!==undefined && !(Number.isFinite(locator.fps)&&locator.fps>0))
+    stop("preview_position_invalid","剧情影棚使用秒数定位；传帧位时须有已知帧率。");
+  const seconds=time??(frame===undefined?0:frame/locator.fps);
+  if(seconds>120||Math.abs(seconds*100-Math.round(seconds*100))>1e-7)
+    stop("preview_position_invalid","剧情影棚预览使用 0.01 秒步进；请指定画面秒数。");
+  await page.goto(queryPage(base,"design",projectId,{designView:"story"}),{waitUntil:"domcontentloaded"});
+  const editor=page.getByRole("region",{name:"剧情影棚编辑器",exact:true});
+  const viewport=editor.getByTestId("story-viewport");
+  await editor.getByText(`已保存 · r${revision}`,{exact:true}).and(editor.locator(".story-status")).waitFor({timeout:10_000}).catch(()=>{
+    stop("preview_studio_version_changed","影棚当前版本不等于请求版本，请重新读取场景。");
+  });
+  await viewport.waitFor();
+  if(await viewport.getAttribute("data-story-webgl")==="unavailable")
+    stop("preview_webgl_unavailable","本机 Chromium 无法绘制剧情影棚 WebGL。");
+  await editor.getByRole("button",{name:"镜头预览",exact:true}).click();
+  const slider=editor.getByRole("slider",{name:"播放位置（秒）"});
+  const max=Number(await slider.getAttribute("max"));
+  if(!Number.isFinite(max) || seconds>max) stop("preview_position_invalid","指定秒数超出影棚时长。");
+  if(seconds!==0) await slider.evaluate((el,value)=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,String(value));
+    el.dispatchEvent(new Event("input",{bubbles:true}));
+    el.dispatchEvent(new Event("change",{bubbles:true}));
+  },seconds);
+  await page.waitForFunction(s=>{
+    const el=document.querySelector('[data-testid="story-viewport"]');
+    return el?.dataset.storyView==="shot" && el.dataset.storyWebgl==="ready" &&
+      Math.abs(Number(el.dataset.storyTime)-s)<.0001 && el.dataset.storyCamera;
+  },seconds,{timeout:8_000}).catch(()=>stop("preview_studio_not_ready","影棚镜头未能渲染到指定时刻。"));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  return {bytes:await viewport.locator("canvas").screenshot({type:"png",timeout:16_000}),metadata:{stage_revision:revision,seconds}};
+}
+
+/** Paint the exact saved artifact; no writes to project state or publishing. */
+export async function previewCreativeArtifact({base,projectId,target,locator={},time,frame},outputDir) {
+  let browser;
+  try {
+    const url=localBase(base);
+    if(target==="design") target="canvas";
+    if(!Object.hasOwn(fileNames,target)||!positive(projectId)||!locator||typeof locator!=="object"||Array.isArray(locator))
+      stop("preview_target_invalid","请指定有效项目及可预览的 Forma 创作对象。");
+    if((time!==undefined && (!Number.isFinite(time)||time<0||time>86_400)) ||
+       (frame!==undefined && (!Number.isSafeInteger(frame)||frame<0||frame>10_000_000)) ||
+       (frame!==undefined&&time!==undefined) ||
+       ((target==="manuscript"||target==="storyboard")&&(frame!==undefined||time!==undefined)))
+      stop("preview_position_invalid","请指定一个有效的帧位或秒数。");
+    const output=await lstat(outputDir).catch(()=>null);
+    if(!output?.isDirectory()||output.isSymbolicLink()) stop("preview_workspace_invalid","预览只写入已创建的独立工作目录。");
+    const image=target==="canvas"||target==="review" ? await previewFrames(url,target,projectId,locator,time,frame) : null;
+    const {chromium}=await import("playwright").catch(()=>stop("preview_browser_unavailable","此环境缺少用于预览的 Playwright。"));
+    let executablePath;
+    try { executablePath=renderBrowser([chromium.executablePath()]); } catch {
+      stop("preview_browser_unavailable","找不到本机 Chromium；可配置 DIRECTOR_DEBUG_BROWSER。");
+    }
+    browser=await chromium.launch({executablePath,headless:true,timeout:15_000,args:[
+      "--disable-background-networking","--disable-component-update","--disable-sync",
+      ...(target==="studio"?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[]),
+    ]}).catch(()=>stop("preview_browser_unavailable","无法启动本机 Chromium 进行预览。"));
+    const context=await guardedContext(browser,url,!image);
+    const page=await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const result=image?{bytes:await paintData(page,image.image),metadata:image.metadata}:target==="studio"?
+      await studioPage(url,projectId,locator,time,frame,page):target==="manuscript"?
+      await manuscriptPage(url,projectId,locator,page):await storyboardPage(url,projectId,locator,page);
+    const file=fileNames[target];
+    try { await writeFile(join(outputDir,file),result.bytes,{flag:"wx",mode:0o600}); } catch {
+      stop("preview_output_unavailable","无法写入新的本地预览图；不会覆盖已有文件。");
+    }
+    return {ready:true,target,preview:file,...result.metadata};
+  } catch (error) {
+    return {ready:false,target,issues:[error instanceof PreviewIssue ? {code:error.code,message:error.message} :
+      {code:"preview_unavailable",message:"Forma 未能生成预览，请确认本地服务和指定创作内容可用。"}]};
+  } finally { await browser?.close().catch(()=>{}); }
+}
