@@ -7,6 +7,7 @@ import {promisify} from "node:util";
 import {testDir} from "../scripts/lib/test-work.mjs";
 import {chromium} from "playwright";
 import {mediaTool} from "../scripts/lib/media-tools.mjs";
+import {previewCreativeArtifact} from "../scripts/lib/creative-preview.mjs";
 
 const exec=promisify(execFile),fixture=testDir("creative-operate");
 const port=process.env.DIRECTOR_OPERATE_TEST_PORT??"18894",base="http://127.0.0.1:"+port;
@@ -91,6 +92,27 @@ try{
   const current=await command(project,"studio");
   assert.equal(current.state.stage.objects.find(o=>o.id==="actor").keys[0].gesture,"wave");
   assert.equal(current.state.stage.environment.light_color,"#e4a95c");
+  const still=await readFile(resolve(studio.preview.preview));
+  assert.equal(still.readUInt32BE(16),960);
+  assert.equal(still.readUInt32BE(20),540);
+  // The stage at t=0 is idle; at t=1.5 the actor is waving. Timing must
+  // affect output pixels, not merely be copied into the preview receipt.
+  const opening=await command(project,"studio",["--preview","--time","0"]);
+  await checkPreview(opening,"studio");
+  assert.notDeepEqual(await readFile(resolve(opening.preview.preview)),still);
+  const staleDir=resolve(fixture,"stale-still");await mkdir(staleDir);
+  const stale=await previewCreativeArtifact({
+    base,projectId:project,target:"studio",locator:{stage_revision:stage.revision},time:1.5,
+  },staleDir);
+  assert.equal(stale.ready,false);
+  assert.equal(stale.issues[0].code,"preview_studio_version_changed");
+  await assert.rejects(readFile(resolve(staleDir,"studio-preview.png")),/ENOENT/);
+  const pastEnd=await previewCreativeArtifact({
+    base,projectId:project,target:"studio",locator:{stage_revision:studio.revision},time:current.state.stage.duration+.01,
+  },staleDir);
+  assert.equal(pastEnd.issues[0].code,"preview_position_invalid");
+  assert.equal((await command(project,"studio")).revision,studio.revision,"taking a still cannot change stage data");
+
 
   const {id:run}=await call("createRun",{project_id:project,title:"本机取审片帧验证"});
   await call("claimRun",{id:run,claimed_by:"CLI-fixture"});

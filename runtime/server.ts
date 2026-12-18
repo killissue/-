@@ -480,6 +480,8 @@ const server = Bun.serve({
       }
       if (url.pathname === "/icon.webp") return serveFile(root, "icon.webp", request);
       if (url.pathname.startsWith("/assets/")) return serveFile(clientDist, decodeURIComponent(url.pathname.slice(1)), request);
+      if (url.pathname === "/story-still.html" && (request.method === "GET" || request.method === "HEAD"))
+        return serveFile(clientDist, "story-still.html", request);
       if (url.pathname === "/" || url.pathname === "/index.html") {
         const ui = await clientReadiness(clientDist);
         return ui.status === "ready" ? serveFile(clientDist, "index.html", request) : clientUnavailable(ui, request, securityHeaders);
