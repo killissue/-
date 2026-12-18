@@ -23,6 +23,7 @@ async function post(path, body, redirect = "follow") {
 }
 try {
   if(process.argv[2]==="produce") await import("./execute-goal.mjs");
+  else if(process.argv[2]==="render-stack") {process.argv.splice(2,1);await import("./render-stack.mjs");}
   else await main();
 } catch (error) {
   console.error(JSON.stringify({ ok: false, error: error.message }));
@@ -47,6 +48,7 @@ async function main(){
     if(report) result.maintenance={state:report.state,checked:report.at,broken:(report.issues?.length??0)+(report.changed?.length??0),
       duplicates:report.same_archive_hash?.length,archive_errors:maintenance.recent.filter(r=>r.error).length,read:["read","/api/resource-maintenance"]};
     result.creative_path="待启动项目：先用 context --project 编号 读指引。仅在用户明确点名启动时调用 startCreativePathProject。";
+    result.render_stack="先用 node scripts/director.mjs render-stack --intent <JSON> 选型：空间镜头用三维模型，SVG 负责平面和叠层。";
     result.project_context="context --project <项目编号> 获取当前阶段、规划差异、相关资料和批注。执行时以 context --run 的冻结版本为准。";
   }
   else if (command === "board-asset") {

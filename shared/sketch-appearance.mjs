@@ -4,8 +4,17 @@ function shapeUsesAppearance(shape) {
     (!!shape.surface && (shape.surface.material !== "flat" || shape.surface.texture !== "none"));
 }
 
-/** Styled documents share the editor's SVG painter in preview, proof and video export.
+/** Whether the legacy PixiJS painter would drop appearance features.
  * @param {import("./design-sketch").SketchDocument} doc */
 export function sketchUsesAppearance(doc) {
   return doc.keyframes.some(frame => frame.shapes.some(shapeUsesAppearance));
+}
+
+/** Default and only implicit painter for 2D design sketches.
+ * @param {import("./design-sketch").SketchDocument} doc @param {string} [requested] */
+export function selectSketchRenderer(doc, requested) {
+  if (requested === undefined || requested === "svg") return "svg";
+  if (requested !== "pixi") throw new Error("草图渲染器只接受 svg 或 pixi。");
+  if (sketchUsesAppearance(doc)) throw new Error("旧 PixiJS 渲染不支持此稿的材质、纹理或基础 3D 元素，请使用默认 SVG。");
+  return "pixi";
 }

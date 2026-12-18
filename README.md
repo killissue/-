@@ -110,12 +110,14 @@ npm run clean:tests
 
 | 范围 | 安装位置 | 依赖 |
 | --- | --- | --- |
-| `Core` | `node_modules/` | 主应用、构建和测试，包括项目锁定的 Bun 和 2D 草图动画引擎 PixiJS |
+| `Core` | `node_modules/` | 主应用、构建和测试，包括 Bun 与可选的旧 PixiJS 草图渲染 |
 | `Media` | `integrations/media/node_modules/` | 独立的 FFmpeg 和 FFprobe |
 | `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
 | `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
 
 npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
+
+二维草图默认用 SVG：画布、动画预览、静帧和后台草图视频共用绘制组件，运动仍由 GSAP 计算。独立二维地图、图表与线稿优先保留 SVG 路径；照片与粒子可作为独立图层合成。产品可见厚度或需要真实空间表达时先建三维模型，默认 Three.js，合成时再叠 SVG。用 `node scripts/director.mjs render-stack --intent <JSON>` 选型，详见[上下文交接](docs/context-handoff.md)。剧情影棚仍用 Three.js。旧 MP4 不变；需要用旧方式重渲不含材质、纹理或基础 3D 元素的草图时，可显式传 `--renderer pixi`。
 
 主应用的三维后处理需要 `postprocessing` 满足同级依赖，`@tweakpane/core` 供类型检查使用。重建纸张着色器时才需要 `integrations/paper-shader/` 的 glslify，重建上游 UI 示例时才需要 `integrations/aura-clash-ui/upstream/` 的 esbuild 和 PostCSS。这两组工具按各自目录的锁文件独立安装，不在上述 `All` 范围内。
 

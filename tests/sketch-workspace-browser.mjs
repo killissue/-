@@ -90,8 +90,9 @@ try {
   await canvas.getByRole("button",{name:"重置画布缩放",exact:true}).click();
   await canvas.getByRole("button",{name:"预览动画",exact:true}).click();
   await canvas.getByRole("slider",{name:"草图播放进度",exact:true}).waitFor();
-  const preview=canvas.locator(".sketch-artboard .sketch-picture, .sketch-artboard canvas").first();
+  const preview=canvas.locator(".sketch-artboard svg.sketch-picture").first();
   await preview.waitFor();
+  assert.equal(await canvas.locator(".sketch-artboard canvas").count(),0,"plain animated paper uses SVG");
   assert.ok((await preview.boundingBox()).width>=800);
   await canvas.getByRole("button",{name:"结束预览",exact:true}).click();
   await rail.getByRole("button",{name:"矩形",exact:true}).click();

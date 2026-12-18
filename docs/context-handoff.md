@@ -31,7 +31,11 @@ node scripts/director.mjs inbox --projects
 
 开做小目标前，可用 `getRunStepCapabilities` 按执行单、目标 key 和可选的冻结场景查看触发词命中及人工选用。选用可随任务调整。实际运行工具或采用 Skill 后，再通过 `recordRunStepCapability` 提交采用说明或产物路径，也可以继续用 `updateRunStep` 的 `usage` 一并回报。能力登记分别统计已结束的工具调用和记录了实际使用的小目标数。
 
-在设计画布点「预览动画」可播放 PixiJS 预览。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用 PixiJS 绘制冻结关键帧，用 Remotion 逐帧导出，并用 FFmpeg 和 FFprobe 校验成片。依赖分属 `Core`、`Media` 和 `Experiments`。
+开做前先判断镜头是否需要真实空间，再选引擎。主体露出厚度、倒角或侧面，或需要换机位、真实遮挡、接地、空间灯光时，必须先建一个可多视角复用的三维模型；默认 Three.js。Blender 或其他真实网格渲染也可，不能用几张 SVG 面拼出来冒充模型。包装等立体道具同样判断，标签、图表、字幕留在 SVG 层。只有平面地图、线稿、图表和屏幕版式默认直接用 SVG，照片、实拍和粒子可以另作位图层。平面推近、二维叠层和定机位投影草图本身不触发三维要求。
+
+`node scripts/director.mjs render-stack --intent '{"solid_subject":true}'` 返回选型。可声明其余条件 `viewpoint_change`、`depth_relationships`、`spatial_lighting`、`raster_content`。新制作的执行命令可加 `"rendering":{"engine":"three","intent":{"solid_subject":true}}`；执行前会拒绝与空间要求冲突的声明。旧规格及外部成片不自动判定或转换。选型检查不等于查验模型，交付要用同一模型从两个代表性机位核对轮廓、厚度和接触。
+
+在设计画布点「预览动画」直接播放 SVG。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用同一个 SVG 绘制组件绘制冻结关键帧，用 Remotion 逐帧导出，再用 FFmpeg 和 FFprobe 校验。只有为旧的纯二维草图复现旧渲染时才显式加 `--renderer pixi`；它不支持材质、纹理或基础 3D 元素。「预览动画」仍显示默认 SVG，旧版 MP4 不会覆盖。依赖分属 `Core`、`Media` 和 `Experiments`。
 
 旁白在工作台外制作，可作为独立音轨随成片交付。既有配音执行单和文件仍按原记录查看。
 

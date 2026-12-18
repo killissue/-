@@ -5,12 +5,14 @@ import { basename, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { z } from "zod";
 import { protectRenderCommand } from "./render-command.mjs";
+import { renderingDeclarationSchema, validateProductionRenderer } from "../shared/production-render-policy.mjs";
 import { toolSlugs } from "../shared/capability-tools.mjs";
 import { lciTool } from "../shared/lci-event.mjs";
 import { artifactStat, isVideoOutput, verifyVideoOutput } from "./lib/video-output.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 import {beginDelivery,productionSpec} from "./lib/auto-production.mjs";
 const spec = z.object({
+  rendering:renderingDeclarationSchema.optional(),
   delivery:z.object({label:z.string().trim().min(1).max(100),scene:z.string().min(1).optional(),
     options:z.record(z.string(),z.unknown()).optional()}).optional(),
   run_id: z.number().int().positive(), key: z.string().min(1),
@@ -24,6 +26,8 @@ const spec = z.object({
   contact_input_key: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   diagnostic: lciTool.omit({ source: true, timing: true }).optional(),
 }).parse(process.argv[2]==="produce"?await productionSpec(process.argv.slice(3),new URL(process.env.DIRECTOR_URL||"http://127.0.0.1:18735")):JSON.parse(readFileSync(resolve(process.argv[2] || ""), "utf8")));
+// Check declared new work before taking a claim, touching a goal, or spawning a renderer.
+const renderPlan=spec.rendering?validateProductionRenderer(spec.rendering):null;
 const protectedCommand = protectRenderCommand(spec);
 const evidencePath = spec.evidence_file ? resolve(spec.cwd, spec.evidence_file) : null;
 if (spec.video_output && (!evidencePath || !isVideoOutput(evidencePath))) throw new Error("video_output 必须配合预期视频文件 evidence_file");
@@ -36,7 +40,7 @@ const completedUsage = spec.usage !== undefined ? { usage: spec.usage }
   : evidencePath && /^[a-zA-Z0-9_.-]{1,120}$/.test(executable) ? { executed_tool: executable } : {};
 let claimedAt = spec.expected_claimed_at;
 let storyboard;
-let phase=spec.note;
+let phase=renderPlan?`${spec.note}；选型：${renderPlan.engine}（${renderPlan.mode}）。`:spec.note;
 async function sendUpdate(status, note) {
   const response = await fetch(new URL("/actions", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -54,7 +58,7 @@ function update(status, note) {
   reports = request;
   return request;
 }
-await update("running", spec.note);
+await update("running", phase);
 const diagnostic = spec.diagnostic ?? (completedUsage.executed_tool && toolSlugs(executable).length > 1
   ? { tool: executable, version: null, task_type: "execute-goal", environment: process.platform } : undefined);
 const trace = diagnostic ? traceLciTool(spec.run_id, { ...diagnostic, timing: "adapter" }, base.href) : undefined;
