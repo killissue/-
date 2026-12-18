@@ -1,3 +1,4 @@
+import CreativePathBoard, {BrainIcon} from "./projects/CreativePathBoard";
 import { ReverseMindMap } from "./projects/ReversePackage";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api, requestFirstDraft } from "../api";
@@ -9,12 +10,24 @@ import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import "./projects/project-kind.css";
 
 export const ProjectTextEditor = lazy(() => import("../ProjectTextEditor"));
 const SCRIPT_STYLE_OPTIONS = [
   { id: "", label: "不指定", description: "" },
   ...SCRIPT_STYLE_PRESETS,
 ] as const;
+
+function projectKind(project:Pick<Project,"project_mode"|"creative_path_status">) {
+  return project.project_mode==="reverse" ? "reverse" : project.creative_path_status ? "path" : "ordinary";
+}
+function ProjectKindMark({project}:{project:Pick<Project,"project_mode"|"creative_path_status">}) {
+  const kind=projectKind(project);
+  return <span className="project-kind-mark" data-project-kind={kind}>
+    {kind==="path"?"推理板项目":kind==="reverse"?"逆向项目":"普通项目"}
+    {project.creative_path_status==="waiting"&&<> · 待启动</>}
+  </span>;
+}
 
 function ProjectPopup({ title, children }: { title: string; children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -48,6 +61,11 @@ export function ProjectDetail({
   });
   const project = detail.data?.project ?? null;
   const versions = detail.data?.versions ?? [];
+  const brief=useQuery({
+    queryKey:["creative-path-brief",projectId],
+    queryFn:()=>api.getCreativePathBrief({project_id:projectId}),
+    enabled:!!project?.creative_path_status,
+  });
 
   const [panel,setPanel] = useState("项目信息");
   const [name, setName] = useState("");
@@ -114,8 +132,8 @@ export function ProjectDetail({
 
   return (
     <div className="project-desk">
-      <div className="project-desk-heading">
-        <h2>{reverse && <span className="reverse-prefix">逆向工程 / </span>}{project.name}</h2>
+      <div className="project-desk-heading project-kind-heading" data-project-kind={projectKind(project)}>
+        <div className="project-kind-title"><h2>{project.name}</h2><ProjectKindMark project={project}/></div>
         <div className="flex flex-wrap items-center gap-2">
           <GhostButton onClick={onBack}>← 全部项目</GhostButton>
           {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
@@ -161,6 +179,16 @@ export function ProjectDetail({
                 )}
               </details>
             </ProjectPopup>
+            {project.creative_path_status&&<ProjectPopup title="创作指引">
+              {brief.error?<p role="alert">{brief.error.message}</p>:brief.data?<div className="space-y-3">
+                <p>项目 #{projectId} · {brief.data.status==="waiting"?"等待你让 AI 开始":"已按指引启动"}</p>
+                <p>对 AI 说：「按创作指引完成《{project.name}》的项目创建（#{projectId}）。」</p>
+                {brief.data.board.cards.filter(card=>card.body.trim()).map(card=><div key={card.id}>
+                  <h3 className="font-semibold">{card.title}</h3>
+                  <p className="whitespace-pre-wrap break-words">{card.body}</p>
+                </div>)}
+              </div>:<p role="status">正在读取创作指引…</p>}
+            </ProjectPopup>}
             <ProjectPopup title="设计系统">
               <DesignStackPanel projectId={projectId} />
             </ProjectPopup>
@@ -222,12 +250,20 @@ export function ProjectsModule({
   // 展开/收起状态仍然是本组件自己的，不用提升到 App.tsx；只有按钮本身的渲染位置
   // 通过 headerActions 容器挂到顶栏那一行。
   const [showNew, setShowNew] = useState(false);
+  const [pathOpen,setPathOpen]=useState(false);
+  const [viewGroup,setViewGroup]=useState<number|null>(null);
+  const savedBoard=useQuery({
+    queryKey:["creative-path-group",viewGroup],
+    queryFn:()=>api.getCreativePathGroup({group_id:viewGroup!}),
+    enabled:viewGroup!==null,
+  });
   const [projectMode,setProjectMode]=useState<"production"|"reverse">("production");
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [script, setScript] = useState("");
   const [scriptStyleId, setScriptStyleId] = useState<ScriptStyleId>("");
   const scriptStyleFieldId = useId();
+  const newProjectForm=useRef<HTMLFormElement>(null);
   const draftRequest = useRef<AbortController | null>(null);
   const [draftPending, setDraftPending] = useState(false);
   const [useDefaultSkill, setUseDefaultSkill] = useState(true);
@@ -304,6 +340,55 @@ export function ProjectsModule({
   }
 
   const projects: Project[] = list.data?.projects ?? [];
+  const groupTitles=new Map((list.data?.creative_path_groups??[]).map(group=>[group.id,group.name]));
+  const visitedGroups=new Set<number>();
+  const renderProject=(p:Project)=>(
+    <div
+      key={p.id}
+      className="rounded-lg border p-4 project-kind-card"
+      data-project-kind={projectKind(p)}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="project-kind-title">
+            <p className="font-display text-lg font-bold">{p.name}</p><ProjectKindMark project={p}/>
+          </div>
+          <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
+            {p.creative_path_status==="waiting" ? "已绑定创作指引" : p.goal || "（未写创作目标）"}
+          </p>
+          <p className="font-mono2 mt-2 text-xs" style={{ color: "var(--dim)" }}>
+            {p.version_count} 个版本 · 最新{" "}
+            {p.latest_version_no ? `v${p.latest_version_no}` : "—"} · 更新于{" "}
+            {fmtDate(p.updated_at)}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {p.project_mode==="reverse" && <PrimaryButton onClick={()=>onReference(p.id)}>在工作台逆向</PrimaryButton>}
+          {p.project_mode==="reverse" ? <GhostButton onClick={()=>setOpenId(p.id)}>项目信息</GhostButton>
+            : <PrimaryButton onClick={() => setOpenId(p.id)}>打开</PrimaryButton>}
+          {confirmDelete === p.id ? (
+            <>
+              <GhostButton danger onClick={() => del.mutate(p.id)}>
+                确认删除
+              </GhostButton>
+              <GhostButton onClick={() => setConfirmDelete(null)}>
+                取消
+              </GhostButton>
+            </>
+          ) : (
+            <GhostButton danger onClick={() => setConfirmDelete(p.id)}>
+              删除
+            </GhostButton>
+          )}
+        </div>
+      </div>
+      {confirmDelete === p.id ? (
+        <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
+          将连同全部版本、场景与评价一并删除，不可恢复。
+        </p>
+      ) : null}
+    </div>
+  );
   return (
     <div>
       {/* 视觉上不再重复显示“创作项目”（顶栏子选项本身已经是这个文字），但页面语义
@@ -314,16 +399,39 @@ export function ProjectsModule({
          展开/收起状态仍留在本组件自己管理。 */}
       <h2 className="sr-only">创作项目</h2>
       {headerActions ? createPortal(
-        <span className="new-project-action">
-          <PrimaryButton onClick={() => { if (showNew) cancelDraft(); setShowNew(!showNew); }}>
-            {showNew ? "收起" : "＋ 新建项目"}
-          </PrimaryButton>
+        <span className="new-project-action project-entry-split" role="group" aria-label="新建项目入口">
+          <button type="button" className="project-entry-create app-primary-solid rounded-md px-4 py-2 text-sm" aria-expanded={showNew}
+            aria-label={showNew?"收起":"＋ 新建项目"}
+            onClick={() => { if (showNew) cancelDraft(); setShowNew(!showNew); }}>
+            <span className="project-entry-label">
+              {!showNew&&<span className="project-entry-plus" aria-hidden="true">＋</span>}
+              {showNew?"收起":"新建项目"}
+            </span>
+          </button>
+          <button type="button" className="project-entry-brain app-primary-solid" aria-label="打开创作路径" title="打开创作路径"
+            aria-haspopup="dialog" disabled={create.isPending} onClick={()=>{
+              if(draftRequest.current)cancelDraft();
+              setPathOpen(true);
+            }}><BrainIcon/></button>
         </span>,
         headerActions,
       ) : null}
 
+      {viewGroup!==null && savedBoard.data && <CreativePathBoard key={viewGroup} snapshot={savedBoard.data.board} onClose={()=>setViewGroup(null)}/>}
+      {viewGroup!==null && savedBoard.error && <p role="alert">读取推理板失败：{savedBoard.error.message}
+        <button type="button" className="app-button" onClick={()=>setViewGroup(null)}>关闭提示</button></p>}
+      {pathOpen && <CreativePathBoard onClose={()=>setPathOpen(false)} onShell={(id,members)=>{
+        setPathOpen(false);setShowNew(false);invalidate();if(members===1)setOpenId(id);
+      }} onTransfer={draft=>{
+        setPathOpen(false);setProjectMode("production");setShowNew(true);
+        setName(current=>current.trim()?current:draft.name);
+        setGoal(current=>current.trim()?current:draft.goal);
+        setScript(current=>current.trim()?current:draft.script);
+        requestAnimationFrame(()=>newProjectForm.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus());
+      }}/>}
       {showNew ? (
         <form
+          ref={newProjectForm}
           method="post"
           className="mb-6 rounded-lg border p-4"
           style={{ background: "var(--surface)", borderColor: "var(--border)" }}
@@ -447,51 +555,33 @@ export function ProjectsModule({
         <EmptyNote>还没有项目。点「新建项目」开始第一个创作。</EmptyNote>
       ) : (
         <div className="space-y-3">
-          {projects.map((p) => (
-            <div
-              key={p.id}
-              className="rounded-lg border p-4"
-              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+          {projects.map(p=>{
+            const groupId=p.creative_path_group_id;
+            const title=groupId===undefined?undefined:groupTitles.get(groupId);
+            if(groupId===undefined||!title)return renderProject(p);
+            if(visitedGroups.has(groupId))return null;
+            visitedGroups.add(groupId);
+            const members=projects.filter(project=>project.creative_path_group_id===groupId)
+              .sort((a,b)=>Number(b.project_mode==="reverse")-Number(a.project_mode==="reverse"));
+            return <section className="creative-project-cluster" aria-label={`推理板「${title}」的关联项目`} key={`group-${groupId}`}>
+              <header className="creative-cluster-root project-kind-card rounded-lg border p-4" data-project-kind="path" data-board-root>
                 <div className="min-w-0">
-                  <p className="font-display text-lg font-bold">{p.name}</p>
-                  <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
-                    {p.goal || "（未写创作目标）"}
-                  </p>
-                  <p className="font-mono2 mt-2 text-xs" style={{ color: "var(--dim)" }}>
-                    {p.version_count} 个版本 · 最新{" "}
-                    {p.latest_version_no ? `v${p.latest_version_no}` : "—"} · 更新于{" "}
-                    {fmtDate(p.updated_at)}
-                  </p>
+                  <div className="project-kind-title">
+                    <h3 className="font-display text-lg font-bold">{title}</h3>
+                    <span className="project-kind-mark" data-project-kind="path">推理板</span>
+                  </div>
+                  <p className="mt-1 text-sm" style={{color:"var(--dim)"}}>关联项目的初始创作指引</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {p.project_mode==="reverse" && <PrimaryButton onClick={()=>onReference(p.id)}>在工作台逆向</PrimaryButton>}
-                  {p.project_mode==="reverse" ? <GhostButton onClick={()=>setOpenId(p.id)}>项目信息</GhostButton>
-                    : <PrimaryButton onClick={() => setOpenId(p.id)}>打开</PrimaryButton>}
-                  {confirmDelete === p.id ? (
-                    <>
-                      <GhostButton danger onClick={() => del.mutate(p.id)}>
-                        确认删除
-                      </GhostButton>
-                      <GhostButton onClick={() => setConfirmDelete(null)}>
-                        取消
-                      </GhostButton>
-                    </>
-                  ) : (
-                    <GhostButton danger onClick={() => setConfirmDelete(p.id)}>
-                      删除
-                    </GhostButton>
-                  )}
-                </div>
-              </div>
-              {confirmDelete === p.id ? (
-                <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
-                  将连同全部版本、场景与评价一并删除，不可恢复。
-                </p>
-              ) : null}
-            </div>
-          ))}
+                <button type="button" className="app-button is-primary" aria-haspopup="dialog"
+                  disabled={viewGroup===groupId&&savedBoard.isFetching} onClick={()=>{setPathOpen(false);setViewGroup(groupId);}}>
+                  {viewGroup===groupId&&savedBoard.isFetching?"正在打开…":"查看推理板"}
+                </button>
+              </header>
+              <ul className="creative-cluster-branches">
+                {members.map(project=><li key={project.id} data-branch-role={project.project_mode==="reverse"?"reverse":"creative"}>{renderProject(project)}</li>)}
+              </ul>
+            </section>;
+          })}
         </div>
       )}
     </div>

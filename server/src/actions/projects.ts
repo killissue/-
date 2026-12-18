@@ -19,7 +19,7 @@ export const projectActions = {
   listProjects: defineAction({
     description: "列出全部创作项目（含版本数与最新版本号），按最近更新倒序。",
     request: z.object({}),
-    response: z.object({ projects: z.array(projectOutSchema) }),
+    response: z.object({ projects: z.array(projectOutSchema), creative_path_groups:z.array(z.object({id:z.number().int().positive(),name:z.string()})).optional() }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
       const versions = schema.projectVersions;
@@ -33,7 +33,11 @@ export const projectActions = {
         .from(schema.projects)
         .leftJoin(summaries, eq(summaries.projectId, schema.projects.id))
         .orderBy(desc(schema.projects.updatedAt));
-      return { projects: rows.map(({ project, count, latest }) => projectOut(project, count ?? 0, latest ?? null)) };
+      const ids=new Set(rows.flatMap(({project})=>project.creativePathGroupId===null?[]:[project.creativePathGroupId]));
+      const group=schema.creativePathGroups;
+      const groups=ids.size ? db.select({id:group.id,name:group.name}).from(group).all().filter(item=>ids.has(item.id)) : [];
+      return { projects: rows.map(({ project, count, latest }) => projectOut(project, count ?? 0, latest ?? null)),
+        ...(groups.length&&{creative_path_groups:groups}) };
     },
   }),
 

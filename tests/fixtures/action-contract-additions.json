@@ -19,7 +19,13 @@
     "patchStoryStage",
     "buildStoryStageEnvironment",
     "setSceneDirectorReference",
-    "operateCreativeDraft"
+    "operateCreativeDraft",
+    "createCreativePathShell",
+    "getCreativePathBrief",
+    "startCreativePathProject",
+    "getCreativePathWorkOrder",
+    "recordCreativePathOutput",
+    "getCreativePathGroup"
   ],
   "changed": [
     "saveDesignResource",

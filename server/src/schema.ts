@@ -9,6 +9,13 @@ const ts = () =>
     .notNull()
     .$defaultFn(() => new Date());
 
+export const creativePathGroups=sqliteTable("creative_path_groups",{
+  id:integer("id").primaryKey({autoIncrement:true}),
+  name:text("name").notNull(),
+  boardJson:text("board_json").notNull(),
+  outputsJson:text("outputs_json").notNull().default("[]"),
+});
+
 export const projects = sqliteTable("projects", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -24,11 +31,14 @@ export const projects = sqliteTable("projects", {
   scriptStyle: text("script_style").notNull().default(""),
   projectMode: text("project_mode",{enum:["production","reverse"]}).notNull().default("production"),
   stageStyleJson: text("stage_style_json").notNull().default(""),
+  creativePathJson:text("creative_path_json").notNull().default(""),
+  creativePathStarted:integer("creative_path_started",{mode:"boolean"}).notNull().default(false),
+  creativePathGroupId:integer("creative_path_group_id").references(()=>creativePathGroups.id,{onDelete:"set null"}),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
-});
+},table=>[uniqueIndex("creative_path_group_role_unique").on(table.creativePathGroupId,table.projectMode)]);
 
 // Editable story stage, with a revision independent from the design canvas.
 export const projectStoryStages = sqliteTable("project_story_stages", {

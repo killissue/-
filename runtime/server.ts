@@ -38,6 +38,7 @@ import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEn
 
 import {reverseAnalysis,sheetName} from "../server/src/reverse-analysis";
 import {resourceMaintenance} from "./resource-maintenance";
+import {CreativePathAssetError, importCreativePathAsset, serveCreativePathAsset} from "../server/src/creative-path-assets";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
@@ -172,6 +173,12 @@ const server = Bun.serve({
     const url = new URL(request.url);
     try {
       if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
+      if (url.pathname.startsWith("/api/creative-path-assets/") && (request.method === "GET" || request.method === "HEAD")) {
+        if (request.headers.get("sec-fetch-site") === "cross-site")
+          return json({ok:false,error:"素材仅供本机 Forma 使用"},403);
+        return await serveCreativePathAsset(editContext.data,url.pathname.slice("/api/creative-path-assets/".length),request)
+          ?? json({ok:false,error:"素材原件未找到"},404);
+      }
       const exported = /^\/api\/video-export\/([a-f0-9-]{36})\.mp4$/.exec(url.pathname);
       if (exported?.[1] && (request.method === "GET" || request.method === "HEAD")) {
         const file = videoExports.file(exported[1]);
@@ -225,6 +232,20 @@ const server = Bun.serve({
         const external = !origin && !request.headers.has("sec-fetch-site") && !request.headers.has("x-director-client");
         if ((origin && !isSameOrigin(origin, url.origin)) || request.headers.get("sec-fetch-site") === "cross-site") {
           return json({ ok: false, error: "拒绝来自其他网站的写入请求" }, 403);
+        }
+        if (url.pathname === "/api/creative-path-assets") {
+          if (!origin && request.headers.get("sec-fetch-site") !== "same-origin" && !request.headers.has("x-director-client"))
+            return json({ok:false,error:"请从本机 Forma 添加素材"},403);
+          if (!request.headers.get("content-type")?.startsWith("multipart/form-data;"))
+            return json({ok:false,error:"请选择本地素材文件"},415);
+          const file=(await request.formData()).get("file");
+          if (!(file instanceof File)) return json({ok:false,error:"请选择本地素材文件"},400);
+          try { return json({ok:true,data:await importCreativePathAsset(editContext.data,file)}); }
+          catch (error) {
+            if (error instanceof CreativePathAssetError) return json({ok:false,error:error.message},error.status);
+            console.error("保存推理板素材失败",error);
+            return json({ok:false,error:"没有保存素材，请检查本机存储。"},500);
+          }
         }
         if (url.pathname === "/api/reverse-video") {
           const folder=reverseFolder();

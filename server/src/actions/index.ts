@@ -1,3 +1,4 @@
+import { creativePathActions } from "./creative-path-brief";
 import { creativeDraftActions } from "./creative-draft-operation";
 import { directorReferenceActions } from "./director-reference";
 import { storyboardActions } from "./storyboard";
@@ -108,6 +109,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   storyStage: storyStageActions,
   directorReference: directorReferenceActions,
   creativeDraft: creativeDraftActions,
+  creativePath:creativePathActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -221,6 +223,7 @@ const actionsImpl = {
   ...storyStageActions,
   ...directorReferenceActions,
   ...creativeDraftActions,
+  ...creativePathActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。
