@@ -19,7 +19,7 @@ Forma 把项目、草图、AI 执行进度、视频输出和逐帧批注放在�
 | [创作项目](http://127.0.0.1:18735/?module=projects) | 管理目标、文案、历史版本和文字批注 |
 | [设计画布](http://127.0.0.1:18735/?module=design&designView=sketch) | 从新建项目或工作台打开，画关键帧草图、关联参考帧或段落并提交预演 |
 | [剧情影棚](docs/剧情影棚.md) | 在三维空间摆场、排演员和机位；人工与 AI 编辑同一份可保存的场景 |
-| [媒体与草图收藏](http://127.0.0.1:18735/?module=capabilities&resource=design&collection=mine) | 搜索、播放和管理已收录的成片、静帧与草图组合 |
+| [收藏](http://127.0.0.1:18735/?module=capabilities&resource=design&collection=mine) | 搜索、播放和管理已收录的成片、静帧与草图组合 |
 | [设置](http://127.0.0.1:18735/?module=settings) | 调整界面和播放偏好，管理数据、备份和日志 |
 
 [参考片逆向与按需分析](docs/轨迹复演.md) 支持播放、画面标注和导出 Skill。[画面与剧本风格](docs/逆向风格.md)分别提炼、查看和安装，短段运动分析由 AI 按需调用。

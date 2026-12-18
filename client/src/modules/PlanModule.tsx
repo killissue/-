@@ -543,7 +543,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
                 </dl>
 
                 {!reverse && <>
-                <SceneDirectorReference projectId={activeId} sceneId={s.id} reference={s.director_reference} note={s.director_note}/>
+                <SceneDirectorReference projectId={activeId} sceneId={s.id} reference={s.director_reference} note={s.director_note} sounds={s.director_sound_resources}/>
                 {s.layers.length > 0 ? (
                   <div className="mt-4">
                     <p className="mb-2 text-sm font-semibold">图层</p>

@@ -166,6 +166,7 @@ export const dataActions = {
           carry: parseCarry(s.carryJson),
           director_reference: parsedDirectorReference(s.directorReferenceJson),
           director_note: s.directorNote || undefined,
+          director_sound_resources: s.directorSoundResourcesJson!=="[]" ? parsedAnnotationResources(s.directorSoundResourcesJson) : undefined,
           ...(transitions.length ? { scene_transitions: transitions } : {}),
           sort_order: s.sortOrder,
           };
@@ -527,6 +528,7 @@ export const dataActions = {
               sceneTransitionsFromBackup(s["scene_transitions"])),
             directorReferenceJson: s["director_reference"] ? JSON.stringify(directorReferenceSchema.parse(s["director_reference"])) : "",
             directorNote: directorNoteSchema.parse(s["director_note"] ?? ""),
+            directorSoundResourcesJson: JSON.stringify(annotationDesignResourcesSchema.max(12).default([]).parse(s["director_sound_resources"])),
             sortOrder: num(s, "sort_order"),
           }),
         );

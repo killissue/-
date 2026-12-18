@@ -1,3 +1,4 @@
+import { DesignResourceReferences } from "../DesignResourceReferences";
 import { DirectorReferenceCard } from "../story-stage/DirectorReferences";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -93,7 +94,8 @@ export function ReviewMailboxModule() {
                     <p className="desk-caption">{storyboard?"分镜上的导演批注":`第 ${item.version} 版`}{video && item.frame !== null ? " · 第 " + item.frame + " 帧" : ""}</p>
                     {storyboard && item.director_reference && <DirectorReferenceCard reference={item.director_reference}/> }
                     {video && item.prompt && item.text && item.text !== item.prompt && <p>{item.prompt}</p>}
-                    {video && item.design_resources.map(resource => <p key={resource.id}>{resource.title}</p>)}
+                    <DesignResourceReferences audition resources={video ? item.design_resources
+                      : storyboard ? item.sound_resources??[] : item.references?.design_resources??[]}/>
                   </aside>}
                 </li>
               );

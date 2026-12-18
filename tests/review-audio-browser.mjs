@@ -247,7 +247,7 @@ try {
   assert.equal(await audioDraft.inputValue(),draftValue);
   assert.equal(await second.getAttribute("aria-pressed"),"true");
   assert.equal(await review.locator(".review-zoom span").innerText(),"2×");
-  await review.getByText("引用音效包",{exact:true}).click();
+  await review.getByText("引用声音采样",{exact:true}).click();
   const packInput=review.getByRole("checkbox",{name:/音效基础包 · 四个动作提示/});
   await packInput.waitFor();
   const picker=review.locator(".annotation-resource-picker[open]");
@@ -266,7 +266,7 @@ try {
   await filter.selectOption("");
   await page.waitForFunction(()=>document.querySelectorAll(".annotation-resource-picker[open] .annotation-resource-options input").length>1);
   await picker.locator("summary").click();
-  await review.getByText("引用音效包",{exact:true}).click();
+  await review.getByText("引用声音采样",{exact:true}).click();
   assert.equal(await filter.inputValue(),"sound");
   await packInput.check();
   await review.getByRole("button",{name:"保存批注",exact:true}).click();
@@ -303,7 +303,7 @@ try {
   assert.match(await second.getAttribute("aria-label"),/1 条音频批注/);
   await review.getByRole("button",{name:"修改要求",exact:true}).click();
   const edit=review.locator(".review-edit-requirement");
-  await edit.getByText(/^引用音效包/).click();
+  await edit.getByText(/^引用声音采样/).click();
   await edit.getByRole("checkbox",{name:/音效基础包 · 四个动作提示/}).waitFor();
   assert.equal(await edit.getByRole("combobox",{name:"引用类型"}).inputValue(),"sound");
   await verifySoundChoices(edit.locator(".annotation-resource-options input"));

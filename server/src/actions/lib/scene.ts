@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { sceneDraftRevisionSchema } from "../../../../shared/creative-draft-operation";
+import { annotationDesignResourcesSchema } from "../../../../shared/annotation-resources";
+import { parsedAnnotationResources } from "./run";
 import { directorReferenceSchema, directorNoteSchema, parsedDirectorReference } from "../../../../shared/director-reference";
 import { reverseSourceSchema, sourceMarkSchema } from "../../../../shared/reverse-engineering";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
@@ -775,6 +777,7 @@ export function sceneOut(row: SceneRow, fps: number, formats: string[]) {
     carry: parseCarry(row.carryJson),
     director_reference: parsedDirectorReference(row.directorReferenceJson),
     director_note: row.directorNote || undefined,
+    director_sound_resources: row.directorSoundResourcesJson!=="[]" ? parsedAnnotationResources(row.directorSoundResourcesJson) : undefined,
     addresses: sceneAddresses(row.slug, layers),
     moments: sceneMomentNames(row.slug, layers, ev.merged, marks),
     events: Object.entries(ev.merged).map(([name, frame]) => ({
@@ -822,6 +825,7 @@ export const sceneOutSchema = z.object({
   events_by_format: z.record(z.string(), z.record(z.string(), z.number())),
   director_reference: directorReferenceSchema.optional(),
   director_note: directorNoteSchema.optional(),
+  director_sound_resources: annotationDesignResourcesSchema.optional(),
   sort_order: z.number(),
 });
 

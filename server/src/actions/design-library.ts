@@ -95,6 +95,20 @@ export function availableDesignResources(library: string): Map<string, Annotatio
   return items;
 }
 
+// A scene may reuse its earlier snapshot even after the source was removed.
+export function resolveSoundResources(library: string, ids: string[], previous: AnnotationDesignResource[]) {
+  const keep = new Set(previous.map(item=>item.id));
+  const added = ids.filter(id=>!keep.has(id));
+  if (added.length) {
+    const sounds = new Set(readCatalog(library,"design-assets").data.resources
+      .filter(entry=>entry["kind"]==="sound" && Array.isArray(entry["files"]) && entry["files"]
+        .some(file=>typeof file?.ref==="string" && isLocalSoundFile(file.ref)))
+      .map(entry=>entry.id));
+    if(added.some(id=>!sounds.has(id))) throw new BusinessError("请选择声音采样库中的本地音频。");
+  }
+  return resolveAnnotationResources(library,ids,previous);
+}
+
 export function resolveAnnotationResources(library: string, ids: string[], previous: AnnotationDesignResource[] = []): AnnotationDesignResource[] {
   const known = new Map(previous.map(item => [item.id, item]));
   const unique = [...new Set(ids)];

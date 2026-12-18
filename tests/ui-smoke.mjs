@@ -914,9 +914,14 @@ try {
       await page.setViewportSize({ width, height: 1100 });
       await page.goto(`${base}/?module=capabilities&resource=design`, { waitUntil: "domcontentloaded" });
       const library = page.getByRole("region", { name: "设计资料库" });
-      const directory = library.getByRole("button", { name: "资源目录", exact: true });
+      const categories = library.getByRole("group", { name: "资料分类", exact: true });
+      const favorite = categories.getByRole("button", { name: "收藏", exact: true });
       const add = library.getByRole("button", { name: "新增本地资料", exact: true });
-      await directory.click();
+      await favorite.click();
+      await library.getByRole("region", { name: "收藏", exact: true }).waitFor();
+      assert.equal(await favorite.getAttribute("aria-pressed"), "true");
+      await favorite.click();
+      assert.equal(await favorite.getAttribute("aria-pressed"), "false");
       await library.getByRole("button", { name: /^长期资料（/ }).click();
       await add.waitFor();
       await library.locator(".motion-resource-result").first().waitFor();
@@ -929,8 +934,8 @@ try {
       assert.equal(await size.inputValue(), "28");
       assert.ok(await library.locator(".motion-resource-result").evaluateAll(rows =>
         rows.every(row => row.querySelector(".resource-purpose[data-purpose] .resource-purpose-label")?.textContent?.trim())));
-      const [directoryBox, addBox] = await Promise.all([directory.boundingBox(), add.boundingBox()]);
-      if (!directoryBox || !addBox || Math.abs(directoryBox.y - addBox.y) > 4) throw new Error("新增资料按钮未与目录同排");
+      assert.equal(await categories.getByRole("button").count(), 5);
+      assert.equal(await library.getByRole("button", { name: "资源目录", exact: true }).count(), 0);
       await add.click();
       await library.getByRole("button", { name: "取消", exact: true }).click();
       await add.waitFor();

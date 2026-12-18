@@ -1,3 +1,4 @@
+import { parsedAnnotationResources } from "./run";
 import { parsedDirectorReference } from "../../../../shared/director-reference";
 import { directionFor, splitIntent } from "./visual-intent";
 import { masterPolicy } from "../../../../shared/master-review.mjs";
@@ -411,6 +412,7 @@ export async function buildPackObject(
         sound: s.sound,
         ...(directorReference && { director_reference: directorReference }),
         ...(s.directorNote && { director_note: s.directorNote }),
+        ...(s.directorSoundResourcesJson!=="[]" && {director_sound_resources: parsedAnnotationResources(s.directorSoundResourcesJson)}),
         ...(requestedResources.length ? { resource_selection: {
           selected: availableResources.filter(item => item.selection !== "reference"),
           references: availableResources.filter(item => item.selection === "reference"),

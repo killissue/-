@@ -36,6 +36,7 @@ export type MailboxStoryboardItem = MailboxItem & {
   scene_id: number;
   scene_title: string;
   director_reference?: DirectorReference;
+  sound_resources?: {id:string;title:string}[];
 };
 
 export type ReviewMailbox = {

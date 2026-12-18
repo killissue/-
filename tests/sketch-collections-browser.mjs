@@ -119,7 +119,7 @@ try {
   assert.equal(await canvas.getByRole("textbox",{name:"收藏名称"}).inputValue(),"逐元素收藏验证");
   if(process.env.DIRECTOR_TOOLS_PROOF)await page.screenshot({path:resolve(process.env.DIRECTOR_TOOLS_PROOF,"favorites.png")});
   await button("确认收录").click();
-  await canvas.getByText("已收录到媒体与草图收藏",{exact:true}).waitFor();
+  await canvas.getByText("已添加到收藏",{exact:true}).waitFor();
   await button("保存草图").click();
   await canvas.getByText("草图已保存",{exact:true}).waitFor();
   const original=(await current(from)).keyframes[0].shapes;

@@ -4,7 +4,7 @@ import { compareProcessingPriority } from "../../shared/processing-priority";
 import { parsedDirectorReference } from "../../shared/director-reference";
 import type { ReviewMailbox } from "../../shared/review-mailbox";
 import { locateTextAnchor, normalizeScript, textNoteStateSchema } from "../../shared/text-review";
-import { annotationOut } from "./actions/lib/run";
+import { annotationOut, parsedAnnotationResources } from "./actions/lib/run";
 import * as schema from "./schema";
 
 export function readReviewMailbox(db: LocalDatabase<typeof schema>): ReviewMailbox {
@@ -71,18 +71,20 @@ export function readReviewMailbox(db: LocalDatabase<typeof schema>): ReviewMailb
   }
   const storyboard = db.select({
     id: scenes.id, projectId: scenes.projectId, title: scenes.title, note: scenes.directorNote,
-    reference: scenes.directorReferenceJson, at: scenes.updatedAt, name: projects.name,
+    reference: scenes.directorReferenceJson, sounds:scenes.directorSoundResourcesJson, at: scenes.updatedAt, name: projects.name,
   }).from(scenes).innerJoin(projects,eq(scenes.projectId,projects.id))
-    .where(ne(scenes.directorNote,"")).orderBy(desc(scenes.updatedAt),desc(scenes.id)).all();
+    .where(or(ne(scenes.directorNote,""),ne(scenes.directorSoundResourcesJson,"[]"))).orderBy(desc(scenes.updatedAt),desc(scenes.id)).all();
   for(const row of storyboard) {
     const note=row.note.trim();
-    if(!note)continue;
+    const sounds=parsedAnnotationResources(row.sounds);
+    if(!note&&!sounds.length)continue;
     const reference=parsedDirectorReference(row.reference);
     // This source has a single durable note slot per scene, not a run requirement or a note revision history.
     append(row.projectId,row.name,{
       source:"storyboard",id:row.id,scene_id:row.id,scene_title:row.title,
       version:1,text:note,at:row.at.toISOString(),href:"/?module=plan&project="+row.projectId+"&scene="+row.id,
       ...(reference&&{director_reference:reference}),
+      ...(sounds.length&&{sound_resources:sounds}),
     });
   }
   return { projects: [...grouped.values()] };
