@@ -211,3 +211,12 @@
   .story-stage :is(input:not([type=range]), select) { min-block-size: 42px; font-size: 1rem; }
   .story-view-hint { display: none; }
 }
+
+.story-stage .story-quick-setup {inline-size:100%;background:var(--stage-active);border-color:var(--stage-accent);font-weight:650}
+.story-setup-dialog {margin:auto;inline-size:min(31rem,calc(100% - 2rem));padding:1rem;border:1px solid var(--stage-line);border-radius:12px;background:var(--stage-panel);color:var(--text);box-shadow:0 20px 75px #080e1955}
+.story-setup-dialog[open] {display:grid;gap:.72rem}
+.story-setup-dialog::backdrop {background:#080e19a6}
+.story-setup-dialog h3 {margin:0;font-size:1.08rem}
+.story-stage fieldset.story-setup-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.story-environment-settings {margin-block-start:9px;padding-block-start:6px;border-block-start:1px solid var(--stage-line)}
+.story-environment-colors {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}

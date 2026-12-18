@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { evaluateStoryStage, type StoryStage, type StoryStageVector } from "../../../shared/story-stage";
+import { DEFAULT_STORY_STAGE_ENVIRONMENT, evaluateStoryStage, type StoryStage, type StoryStageEnvironment, type StoryStageVector } from "../../../shared/story-stage";
 
 type Sample = ReturnType<typeof evaluateStoryStage>["objects"][number];
 export type StoryViewportView = "editor" | "shot";
@@ -19,6 +19,7 @@ type StageNode = {
 const DEG = Math.PI / 180;
 const OPEN_UP = new THREE.Vector3(0, 1, 0);
 const SHOT_LOOK_FALLBACK = new THREE.Vector3(0, 0, -1);
+const LEGACY_FOG_COLOR = "#29343d";
 
 function createArt(scene: THREE.Scene) {
   const shapes = {
@@ -33,7 +34,7 @@ function createArt(scene: THREE.Scene) {
   const joint = new THREE.MeshStandardMaterial({ color: "#a8adad", roughness: .78 });
   const visor = new THREE.MeshStandardMaterial({ color: "#263a44", roughness: .5, metalness: .2 });
   const mark = new THREE.MeshStandardMaterial({ color: "#e1dcca", roughness: .9 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: "#43474a", roughness: .98 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: DEFAULT_STORY_STAGE_ENVIRONMENT.floor_color, roughness: .98 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -169,6 +170,7 @@ function createArt(scene: THREE.Scene) {
 
   return {
     grid, build,
+    setFloorColor(color: string) { floorMat.color.set(color); },
     dispose() {
       for (const geometry of Object.values(shapes)) geometry.dispose();
       floor.geometry.dispose();
@@ -199,13 +201,15 @@ export function createStoryViewport(
   host.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#243039");
-  scene.fog = new THREE.Fog("#29343d", 26, 300);
+  const background = new THREE.Color(DEFAULT_STORY_STAGE_ENVIRONMENT.background_color);
+  const fog = new THREE.Fog(LEGACY_FOG_COLOR, 26, 300);
+  scene.background = background;
+  scene.fog = fog;
   const art = createArt(scene);
   const hemi = new THREE.HemisphereLight("#e5edf4", "#8b7365", 2.0);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight("#ffe5bf", 2.45);
-  key.position.set(-6,9,6);
+  const key = new THREE.DirectionalLight(DEFAULT_STORY_STAGE_ENVIRONMENT.light_color, DEFAULT_STORY_STAGE_ENVIRONMENT.light_intensity);
+  key.position.fromArray(DEFAULT_STORY_STAGE_ENVIRONMENT.light_position);
   key.castShadow = true;
   key.shadow.mapSize.set(1024,1024);
   const shadow = key.shadow.camera;
@@ -217,9 +221,30 @@ export function createStoryViewport(
   key.shadow.normalBias = .023;
   key.shadow.radius = 2;
   scene.add(key, key.target);
-  const fill = new THREE.DirectionalLight("#9dc3f2", 1.05);
+  const fill = new THREE.DirectionalLight("#9dc3f2", DEFAULT_STORY_STAGE_ENVIRONMENT.fill_intensity);
   fill.position.set(6,5,-3);
   scene.add(fill);
+
+  let appliedEnvironment: StoryStageEnvironment = DEFAULT_STORY_STAGE_ENVIRONMENT;
+  function applyEnvironment(environment = DEFAULT_STORY_STAGE_ENVIRONMENT) {
+    if (environment === appliedEnvironment) return;
+    appliedEnvironment = environment;
+    art.setFloorColor(environment.floor_color);
+    background.set(environment.background_color);
+    fog.color.set(environment.background_color.toLowerCase() === DEFAULT_STORY_STAGE_ENVIRONMENT.background_color
+      ? LEGACY_FOG_COLOR : environment.background_color);
+    key.color.set(environment.light_color);
+    key.intensity=environment.light_intensity;
+    fill.intensity=environment.fill_intensity;
+    key.position.fromArray(environment.light_position);
+    // The light aims at the existing set origin. Keep the set within its
+    // orthographic shadow volume even after moving the source much farther out.
+    const far = Math.max(40, key.position.distanceTo(key.target.position) + 24);
+    if (shadow.far !== far) {
+      shadow.far=far;
+      shadow.updateProjectionMatrix();
+    }
+  }
 
   const inspection = new THREE.PerspectiveCamera(42,1,.04,420);
   const shot = new THREE.PerspectiveCamera(45,1,.04,420);
@@ -353,6 +378,7 @@ export function createStoryViewport(
       orbit.enabled=view==="editor" && !transform.dragging;
       transform.enabled=enableTransform;
       if (transform.mode!==tool) transform.setMode(tool);
+      applyEnvironment(stage.environment);
       const frame=evaluateStoryStage(stage,time);
       const existing = new Set<string>();
       for (const sample of frame.objects) {

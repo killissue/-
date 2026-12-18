@@ -14,9 +14,20 @@ export const storyStageObjectSchema=objectPose.extend({
   name,kind:storyStageKindSchema,color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
 });
 const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
+const environmentColor=z.string().regex(/^#[0-9a-f]{6}$/i);
+const lightCoordinate=z.number().min(-32).max(32);
+export const storyStageEnvironmentSchema=z.strictObject({
+ floor_color:environmentColor,background_color:environmentColor,light_color:environmentColor,
+ light_intensity:z.number().min(0).max(8),fill_intensity:z.number().min(0).max(8),
+ light_position:z.tuple([lightCoordinate,z.number().min(.5).max(32),lightCoordinate]),
+});
+export type StoryStageEnvironment=z.infer<typeof storyStageEnvironmentSchema>;
+export const DEFAULT_STORY_STAGE_ENVIRONMENT:StoryStageEnvironment={
+ floor_color:"#43474a",background_color:"#243039",light_color:"#ffe5bf",light_intensity:2.45,fill_intensity:1.05,light_position:[-6,9,6],
+};
 const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i)=>key.time<=duration&&(i===0||key.time>keys[i-1]!.time));
 const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,objects:z.array(storyStageObjectSchema).max(48)})
+export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
  .refine(s=>new Set(s.objects.map(o=>o.id)).size===s.objects.length,{path:["objects"],message:"影棚对象标识不能重复"})
  .refine(s=>ordered(s.camera.keys,s.duration)&&s.objects.every(o=>ordered(o.keys,s.duration)),{message:"镜头与表演时间点必须严格递增，并位于场景时长内"})
  .refine(s=>s.camera.keys.length+s.objects.reduce((sum,o)=>sum+o.keys.length,0)<=640,{message:"一场最多 640 个镜头和表演点"})
@@ -73,6 +84,7 @@ const cameraChanges=cameraSchema.omit({keys:true}).partial();
 const objectChanges=storyStageObjectSchema.omit({id:true,kind:true,keys:true}).partial();
 export const storyStageOperationSchema=z.discriminatedUnion("kind",[
  z.strictObject({kind:z.literal("update_scene"),changes:stageChanges}),
+ z.strictObject({kind:z.literal("update_environment"),changes:storyStageEnvironmentSchema.partial()}),
  z.strictObject({kind:z.literal("update_camera"),changes:cameraChanges}),
  z.strictObject({kind:z.literal("set_camera_key"),key:cameraKey}),
  z.strictObject({kind:z.literal("remove_camera_key"),time}),
@@ -97,6 +109,10 @@ export function applyStoryStageOperations(stage:StoryStage,operations:StoryStage
  const next=structuredClone(stage);
  for(const op of operations){
   if(op.kind==="update_scene"){Object.assign(next,op.changes);continue;}
+  if(op.kind==="update_environment"){
+   if(Object.keys(op.changes).length)next.environment=structuredClone({...DEFAULT_STORY_STAGE_ENVIRONMENT,...next.environment,...op.changes});
+   continue;
+  }
   if(op.kind==="update_camera"){Object.assign(next.camera,op.changes);continue;}
   if(op.kind==="set_camera_key"){next.camera.keys=setTimeKey(next.camera.keys,op.key);continue;}
   if(op.kind==="remove_camera_key"){next.camera.keys=removeTimeKey(next.camera.keys,op.time);continue;}

@@ -17,6 +17,7 @@
     "getStoryStage",
     "saveStoryStage",
     "patchStoryStage",
+    "buildStoryStageEnvironment",
     "setSceneDirectorReference"
   ],
   "changed": [
