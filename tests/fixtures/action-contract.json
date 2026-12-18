@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 181,
+  "count": 177,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -40,7 +40,6 @@
     "deleteLesson",
     "deleteProject",
     "deleteReceipt",
-    "deleteRecipe3d",
     "deleteReview",
     "deleteRun",
     "deleteScene",
@@ -87,7 +86,6 @@
     "getUnitManifest",
     "importAll",
     "importColorScheme",
-    "importRecipeEvidence",
     "importScriptTransition",
     "intakeUnit",
     "listAnnotationTags",
@@ -112,7 +110,6 @@
     "listProjectAddresses",
     "listProjects",
     "listReceipts",
-    "listRecipes3d",
     "listReviewCases",
     "listReviews",
     "listRuns",
@@ -181,7 +178,6 @@
     "updateUnit",
     "upsertCapability",
     "upsertLesson",
-    "upsertRecipe3d",
     "upsertScene"
   ],
   "actions": {
@@ -372,11 +368,6 @@
     },
     "deleteReceipt": {
       "description": "96a05b66ecd3084f",
-      "request": "ae6b0578397900d4",
-      "response": "8b28b9832db90dc6"
-    },
-    "deleteRecipe3d": {
-      "description": "cd83f0625b90e6c1",
       "request": "ae6b0578397900d4",
       "response": "8b28b9832db90dc6"
     },
@@ -610,11 +601,6 @@
       "request": "25576d06d21b1af2",
       "response": "379048b431e7213c"
     },
-    "importRecipeEvidence": {
-      "description": "614b76abf472fa03",
-      "request": "864c97a83c5bbdb1",
-      "response": "a373395b81117ea1"
-    },
     "importScriptTransition": {
       "description": "3e7dffd195dce7c3",
       "request": "1bfe675e00cb626d",
@@ -734,11 +720,6 @@
       "description": "e6406e5b5b37e2a8",
       "request": "42ac0d1fe94d4af3",
       "response": "e2a119356e13e704"
-    },
-    "listRecipes3d": {
-      "description": "e01f18278a45b21e",
-      "request": "2f136986a4647305",
-      "response": "590d30bae1703ae3"
     },
     "listReviewCases": {
       "description": "5003e091ba76c172",
@@ -1079,11 +1060,6 @@
       "description": "93f4ba11f4e3ab94",
       "request": "fab1ce34da8d168e",
       "response": "d8c2e2c0470e622a"
-    },
-    "upsertRecipe3d": {
-      "description": "b89e343c5771463a",
-      "request": "a981fe73c47fa06e",
-      "response": "43a8197da1210e6e"
     },
     "upsertScene": {
       "description": "8d690f489c2b49c2",

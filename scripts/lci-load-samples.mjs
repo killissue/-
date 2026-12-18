@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { directorCall } from "./67js.mjs";
+import { directorCall } from "./lib/director-api.mjs";
 import { sendLciEvents } from "./lci-trace.mjs";
 import { fileRecord, validateArtifact } from "../shared/visual-artifact.mjs";
 
@@ -48,17 +48,6 @@ function orbitReceipt(name, manifest, file, parents = []) {
 orbitReceipt("baseline", baseline, baselineFile);
 orbitReceipt("three", frameManifest, frameIndex);
 orbitReceipt("assembly", dual, dualFile, [frameManifest.artifact_id]);
-
-const engine = "deliverables/67js-connect-video-v3";
-const [engineRun, manifest, render] = await Promise.all([run(14), json(`${engine}/manifest.json`), json(`${engine}/render-result.json`)]);
-assert.ok(manifest.checks.render && manifest.checks.videoDecoded && Number.isFinite(render.metrics.elapsedSeconds));
-const mp4 = await fileRecord(root, `${engine}/render.mp4`);
-assert.ok(manifest.artifacts.some(item => item.sha256 === mp4.sha256));
-const delivery = engineRun.batches.find(batch => batch.outputs.some(item => item.ref === mp4.path));
-assert.ok(delivery);
-receipt({ runId: 14, attempt: "67js-video-v3-receipt", tool: "67js", version: manifest.version, task: "3d-render", environment: `win32-${manifest.backend}`,
-  timing: "engine", began: manifest.created_at, ended: delivery.at, ms: Math.round(render.metrics.elapsedSeconds * 1000), evidence: `${engine}/manifest.json`,
-  artifacts: [{ id: "67js-video-v3", ref: mp4.path, sha256: mp4.sha256 }] });
 
 const result = await sendLciEvents(events, endpoint);
 console.log(JSON.stringify({ ...result, receipt_events: events.length }));

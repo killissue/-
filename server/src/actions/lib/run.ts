@@ -1,3 +1,4 @@
+import { directorReferenceSchema, parsedDirectorReference } from "../../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../../shared/annotation-paper";
 import {motionReferenceSchema} from "../../../../shared/design-sketch";
 import { narrationBeatsSchema } from "../../../../shared/review-beats";
@@ -186,6 +187,7 @@ export const annotationCommentSchema = z.object({
   kind: z.enum(["note", "previous_requirement"]), req_version: z.number(), created_at: z.string(),
   design_resources: annotationDesignResourcesSchema,
   design_paper: annotationPaperSchema.optional(),
+  director_reference: directorReferenceSchema.optional(),
 });
 
 export function parsedAnchor(json: string) {
@@ -207,7 +209,8 @@ export function commentOut(row: typeof schema.annotationComments.$inferSelect) {
   return { id: row.id, annotation_id: row.annotationId, author: row.author, body: row.body,
     kind: row.kind, req_version: row.reqVersion, created_at: row.createdAt.toISOString(),
     design_resources: parsedAnnotationResources(row.designResourcesJson),
-    design_paper: parsedAnnotationPaper(row.designPaperJson) };
+    design_paper: parsedAnnotationPaper(row.designPaperJson),
+    director_reference: parsedDirectorReference(row.directorReferenceJson) };
 }
 
 export const annotationOutSchema = z.object({
@@ -228,6 +231,7 @@ export const annotationOutSchema = z.object({
   skill_name: z.string().nullable(),
   design_resources: annotationDesignResourcesSchema,
   design_paper: annotationPaperSchema.optional(),
+  director_reference: directorReferenceSchema.optional(),
   // 来源 live 实时 / preset 预置（规划标记转入）+ 来源标记名；blocking 为派生：open 且（实时批注 或 预置带 prompt 指令）时阻断完成
   origin: z.enum(["live", "preset"]),
   source_mark: z.string(),
@@ -278,6 +282,7 @@ export function annotationOut(row: AnnotationRow, skillName: string | null = nul
     skill_name: row.skillId ? skillName : null,
     design_resources: parsedAnnotationResources(row.designResourcesJson),
     design_paper: parsedAnnotationPaper(row.designPaperJson),
+    director_reference: parsedDirectorReference(row.directorReferenceJson),
     origin: row.origin,
     source_mark: row.sourceMark,
     blocking: annotationBlocking(row),
@@ -449,7 +454,7 @@ export async function activePoolGoal(ctx: Ctx, runId: number, key: string) {
 // getIndex 的三层结构：root（根索引：系统名与读法）→ groups（按原语分组：
 // 项目 / 能力 / 设计系统 / 指南 / 经验 / 执行单 / 三维配方）→ entities（实体指针：
 // 只有名称、一句话、状态、计数与引用，不带全文）。载荷刻意远小于 exportAll：
-// 全文一律按指针去对应动作/模块取（listDesignSystems / listGuides / listRecipes3d 等）。
+// 全文一律按指针去对应动作/模块取（listDesignSystems / listGuides 等）。
 export const indexEntitySchema = z.object({
   ref: z.string(),
   name: z.string(),

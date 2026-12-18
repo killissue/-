@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import { directorCall } from "../scripts/67js.mjs";
+import { directorCall } from "../scripts/lib/director-api.mjs";
 
 await mkdir("work", { recursive: true });
 const fixture = await mkdtemp(resolve("work/inkroom-actions-"));

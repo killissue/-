@@ -6,7 +6,7 @@ import { relative, resolve, isAbsolute, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { requireReusableContactAudio } from "../shared/contact-audio.mjs";
-import { directorCall } from "./67js.mjs";
+import { directorCall } from "./lib/director-api.mjs";
 import { fingerprintAudio, verifyVideoOutput } from "./lib/video-output.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));

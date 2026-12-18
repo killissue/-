@@ -30,6 +30,13 @@ export const projects = sqliteTable("projects", {
     .$defaultFn(() => new Date()),
 });
 
+// Editable story stage, with a revision independent from the design canvas.
+export const projectStoryStages = sqliteTable("project_story_stages", {
+  projectId: integer("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  stageJson: text("stage_json").notNull(),
+});
+
 export const projectVersions = sqliteTable("project_versions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   projectId: integer("project_id")
@@ -159,6 +166,8 @@ export const scenes = sqliteTable("scenes", {
   guidesJson: text("guides_json").notNull().default("[]"),
   // 衔接 JSON: {in, out, hold_frames}：从上一场带进来什么、留给下一场什么、本场计划的静止帧数（借鉴 feitangyuan/onetake 的交接设计）
   carryJson: text("carry_json").notNull().default("{}"),
+  directorReferenceJson: text("director_reference_json").notNull().default(""),
+  directorNote: text("director_note").notNull().default(""),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
@@ -350,9 +359,7 @@ export const settings = sqliteTable("settings", {
   value: text("value").notNull().default(""),
 });
 
-// 三维配方（67js.scene）：项目级记录，配方全文以 JSON 对象存 recipe_json；
-// 保存时服务端按已核实契约校验（format/schemaVersion/三表数组/id 唯一/引用完整性），
-// 顶层未知字段只警告不拦截。任务包只引用 id + 计数，全文按 id 取。
+// 旧影棚档案：表和原始配方保留，用于全量备份及历史收据；不参与现行影棚或新任务包。
 export const recipes3d = sqliteTable("recipes3d", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   projectId: integer("project_id")
@@ -397,6 +404,7 @@ export const annotations = sqliteTable("annotations", {
   skillId: text("skill_id").notNull().default(""),
   designResourcesJson: text("design_resources_json").notNull().default("[]"),
   designPaperJson: text("design_paper_json").notNull().default(""),
+  directorReferenceJson: text("director_reference_json").notNull().default(""),
   // 来源：live = 执行中实时批注；preset = 生成执行单时由带载荷的规划标记转成的预置批注（sourceMark 为来源标记名）
   origin: text("origin", { enum: ["live", "preset"] })
     .notNull()
@@ -423,6 +431,7 @@ export const annotationComments = sqliteTable("annotation_comments", {
   body: text("body").notNull(),
   designResourcesJson: text("design_resources_json").notNull().default("[]"),
   designPaperJson: text("design_paper_json").notNull().default(""),
+  directorReferenceJson: text("director_reference_json").notNull().default(""),
   kind: text("kind", { enum: ["note", "previous_requirement"] }).notNull().default("note"),
   reqVersion: integer("req_version").notNull(),
   createdAt: ts(),

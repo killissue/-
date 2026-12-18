@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import { directorCall } from "../scripts/67js.mjs";
+import { directorCall } from "../scripts/lib/director-api.mjs";
 
 const base = "http://127.0.0.1:18744";
 const fixture = await mkdtemp(resolve("work/text-editor-browser-"));

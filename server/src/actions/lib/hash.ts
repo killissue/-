@@ -5,8 +5,7 @@ import { asRecord } from "./parse";
 
 // ---------- 哈希与漂移检测（三条原则之三：双向同步 + 漂移检测 + 最小变更） ----------
 // 规范化序列化：对象键递归排序后 JSON 化——同一份内容不论键序如何写，
-// 得到的字符串恒等，哈希才可比。这是配方 content_hash、执行单规划指纹、
-// 配方三表 diff 的共同口径。
+// 得到的字符串恒等，哈希才可比。这是历史配方 content_hash 与执行单规划指纹的共同口径。
 export function stableStringify(v: unknown): string {
   if (v === null || v === undefined) return "null";
   if (Array.isArray(v)) {
@@ -29,7 +28,7 @@ export function sha256Hex(input: string): string {
   return createHash("sha256").update(input, "utf8").digest("hex");
 }
 
-/** 配方内容哈希：对配方规范化 JSON 算 SHA-256（服务端生成，保存/更新/导入时刷新）。
+/** 配方内容哈希：对配方规范化 JSON 算 SHA-256（服务端生成，用于备份兼容）。
  * 规范化口径：键递归排序之外，三表（geometries/materials/nodes）按 id 排序后再序列化——
  * 三表是 id 键的集合，行序不承载语义，同一配方换行序重存哈希不变；
  * 其余数组（如 position 坐标）保持原序。 */
@@ -66,64 +65,6 @@ export function recipeRowHash(row: typeof schema.recipes3d.$inferSelect): string
   return row.contentHash
     ? row.contentHash
     : hashRecipeJsonString(row.recipeJson);
-}
-
-/** 证据导入传入的哈希与当前哈希比对：全等，或传入值为当前哈希的前缀（≥8 位，容短显） */
-export function evidenceHashMatches(provided: string, current: string): boolean {
-  const p = provided.trim().toLowerCase();
-  if (!p) return true;
-  if (p === current) return true;
-  return p.length >= 8 && current.startsWith(p);
-}
-
-// 三表最小变更 diff：按 id 集合比对新旧配方——新增（新有旧无）/ 删除（旧有新无）/
-// 修改（同 id 内容不同，内容按规范化序列化比对）。只产计数，配方存储方式不变。
-export type RecipeTableDiff = {
-  table: "geometries" | "materials" | "nodes";
-  added: number;
-  removed: number;
-  modified: number;
-};
-
-export function recipeTableDiff(
-  oldRecipe: unknown,
-  newRecipe: unknown,
-): RecipeTableDiff[] {
-  const tables = ["geometries", "materials", "nodes"] as const;
-  const byId = (recipe: unknown, table: string): Map<string, string> => {
-    const root = asRecord(recipe);
-    const arr = root && Array.isArray(root[table]) ? root[table] : [];
-    const m = new Map<string, string>();
-    for (const item of arr as unknown[]) {
-      const o = asRecord(item);
-      if (o && typeof o.id === "string" && o.id !== "") {
-        m.set(o.id, stableStringify(o));
-      }
-    }
-    return m;
-  };
-  return tables.map((table) => {
-    const oldMap = byId(oldRecipe, table);
-    const newMap = byId(newRecipe, table);
-    let added = 0;
-    let removed = 0;
-    let modified = 0;
-    for (const [id, s] of newMap) {
-      const prev = oldMap.get(id);
-      if (prev === undefined) added += 1;
-      else if (prev !== s) modified += 1;
-    }
-    for (const id of oldMap.keys()) {
-      if (!newMap.has(id)) removed += 1;
-    }
-    return { table, added, removed, modified };
-  });
-}
-
-export function recipeDiffSummary(diffs: RecipeTableDiff[]): string {
-  return diffs
-    .map((d) => `${d.table} +${d.added} -${d.removed} ~${d.modified}`)
-    .join("；");
 }
 
 // 比较实际执行计划，排除生成时间、执行收据等运行结果；避免脚本/帧率/画面变更仍显示一致。

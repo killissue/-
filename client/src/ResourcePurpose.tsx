@@ -35,7 +35,7 @@ const topics: [Purpose, RegExp][] = [
   ["chart", /数据可视化|图表|统计图|关系图|\bcharts?\b|data.visuali[sz]ation/i],
   ["audio", /音效|音轨|配音|旁白|声音合成|\baudio\b|sound.effect/i],
   ["palette", /色板|配色|肤色方案|\bpalette\b|\bcolor tokens?\b/i],
-  ["model", /三维|\b3d\b|three\.js|\b67js\b/i],
+  ["model", /三维|\b3d\b|three\.js/i],
   ["person", /基础人物|人形骨骼|\bhumanoid\b|skeletal.rig/i],
   ["animation", /代码动画|循环动画|关键帧动画|\bkeyframe animation\b/i],
 ];

@@ -16,7 +16,7 @@ import { getDesignRegistry, loadArchivedUnits, type DesignRegistry, type Registr
 import { resolve } from "node:path";
 import * as schema from "../../schema";
 import { BusinessError } from "./audit";
-import { parseInterfaces } from "./capability";
+import { isRetiredStudioCapability, parseInterfaces } from "./capability";
 import { parseStringArray } from "./parse";
 
 export const reviewWarningSchema = z.object({ case_id: z.number().int().positive(), kind: z.string(), status: z.string(), title: z.string() });
@@ -104,7 +104,7 @@ export function fromRegistry(unit: RegistryUnit): UnitBase {
 
 async function capabilityUnits(ctx: Ctx): Promise<UnitBase[]> {
   const rows = await ctx.db<typeof schema>().select().from(schema.capabilities).orderBy(asc(schema.capabilities.id));
-  return rows.filter(row => !isBuiltInUnitKind(row.kind)).map(row => {
+  return rows.filter(row => !isRetiredStudioCapability(row) && !isBuiltInUnitKind(row.kind)).map(row => {
     const body = {
       catalog: "capabilities", slug: row.slug, capability_kind: row.kind, capability_status: row.status,
       interfaces: parseInterfaces(row.interfacesJson), inputs: row.inputs, outputs: row.outputs, notes: row.notes,

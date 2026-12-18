@@ -1,3 +1,4 @@
+import { directorNoteSchema, directorReferenceSchema } from "../../../shared/director-reference";
 import { annotationPaperSchema } from "../../../shared/annotation-paper";
 import { focusGuidance, guidanceSchema } from "./lib/guidance";
 import { sceneWithFeedback } from "./lib/task-pack";
@@ -48,10 +49,10 @@ export const runFocusActions = {
       stage_style: z.object({ stage: styleStageSchema, rules:z.array(stageStyleRuleSchema) }).optional(),
       project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
-        intent: z.string(), constraints: z.array(z.string()), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
+        intent: z.string(), constraints: z.array(z.string()), director_reference: directorReferenceSchema.optional(), director_note: directorNoteSchema.optional(), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
       annotation: z.object({ id, status: z.string(), req_version: id, text: z.string(), prompt: z.string(),
         truncated: z.boolean(), anchor: visualAnchorSchema.nullable(), audio_anchor:audioAnchorSchema.optional(), design_resources: annotationDesignResourcesSchema,
-        design_paper:annotationPaperSchema.optional(), omitted_design_resources: z.number() }).nullable(),
+        design_paper:annotationPaperSchema.optional(), director_reference: directorReferenceSchema.optional(), omitted_design_resources: z.number() }).nullable(),
       reference_clip: z.object({source:reverseSourceSchema, roi_format:z.string().optional(), marks:z.array(z.object({name:z.string(),note:z.string().optional(),prompt:z.string().optional(),skillId:z.string().optional(),source_mark:sourceMarkSchema}))}).optional(),
       source: revisionSourceSchema.nullable(),
       target: revisionTargetSchema.nullable(), discussion: discussionSchema.nullable(),
@@ -181,12 +182,15 @@ export const runFocusActions = {
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,
-          fps, intent: shorten(selected.plan.why, 240), constraints: constraints.slice(0, 6).map(value => shorten(value, 120)),
+          fps, intent: shorten(selected.plan.why, 240),
+          director_reference: directorReferenceSchema.safeParse(selected.plan.director_reference).data,
+          director_note: directorNoteSchema.safeParse(selected.plan.director_note).data, constraints: constraints.slice(0, 6).map(value => shorten(value, 120)),
           omitted_constraints: Math.max(0, constraints.length - 6), truncated: shorten(selected.plan.why, 241).length > 240 || constraints.some(x => x.length > 120) } : null,
         annotation: note ? { id: note.id, status: note.status, req_version: note.req_version, anchor: note.anchor, ...(note.audio_anchor ? {audio_anchor:note.audio_anchor} : {}),
           text: shorten(note.text, 600), prompt: note.prompt === note.text ? "" : shorten(note.prompt, 300),
           truncated: note.text.length > 600 || (note.prompt !== note.text && note.prompt.length > 300), design_resources: note.design_resources.slice(0, 3),
           design_paper: note.design_paper,
+          director_reference: note.director_reference,
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
         source, target, discussion, skill, missing, more,
         ...(render&&{render_relations:render}),

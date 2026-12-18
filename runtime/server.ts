@@ -20,16 +20,12 @@ import { createApplication } from "./application";
 import { isSameOrigin } from "./security";
 import { byteRange } from "./file-response";
 import { describeActions } from "./action-catalog";
-import { get67jsIntegration } from "./67js-status";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
 import { generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
-import { buildStudioRecipe, studioPreviewSchema } from "../shared/studio3d";
-import { StudioRenderer } from "./studio3d";
-import { traceLciTool } from "../scripts/lci-trace.mjs";
 import { prepareVideoRevision, publishVerifiedVideo } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
 import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
@@ -74,7 +70,6 @@ const jointLoop = new JointDebugLoop({
       token:JSON.stringify([record.updated_at,current])};
   },
 });
-const studioRenderer = new StudioRenderer(root, dirname(app.databasePath));
 const eventClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 const encoder = new TextEncoder();
 const securityHeaders = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "SAMEORIGIN" };
@@ -340,32 +335,6 @@ const server = Bun.serve({
           const publish = () => handler(input, context);
           return json({ ok: true, data: external ? await creation.during("runs", publish) : await publish() });
         }
-        if (url.pathname === "/api/studio-preview") {
-          const parsed = studioPreviewSchema.safeParse(await request.json().catch(() => null));
-          if (!parsed.success) return json({ ok: false, error: "影棚预览参数不正确。" }, 400);
-          const input = parsed.data;
-          let recipe: Record<string, unknown>;
-          if (input.source === "template") recipe = buildStudioRecipe(input.settings);
-          else {
-            const { recipes } = (await app.call("listRecipes3d", { project_id: input.project_id })).data as {
-              recipes: { id: number; valid: boolean; content_hash: string; recipe: Record<string, unknown> }[];
-            };
-            const saved = recipes.find(item => item.id === input.recipe_id && item.valid);
-            if (!saved) return json({ ok: false, error: "该项目中没有可预览的三维配方。" }, 404);
-            if (saved.content_hash !== input.content_hash) return json({ ok: false, error: "三维配方已有更新，请重新预览。" }, 409);
-            recipe = saved.recipe;
-          }
-          const run_id = input.run_id;
-          const matchingRun = run_id && input.project_id ? (await app.call("listRuns", {
-            run_id, project_id: input.project_id,
-          })).data as { runs: { id: number }[] } : undefined;
-          const preview = await studioRenderer.preview(recipe, input.time, run_id && matchingRun?.runs.length
-            ? (version, backend) => traceLciTool(run_id, {
-              tool: "67js", version, task_type: "3d-preview", environment: `${process.platform}-${backend}`, timing: "adapter",
-            }, `http://127.0.0.1:${port}`) : undefined);
-          if (!preview) return json({ ok: false, error: "67js 正在生成另一张预览，请稍后再试。" }, 409);
-          return new Response(preview, { headers: { ...securityHeaders, "Cache-Control": "no-store", "Content-Type": "image/png" } });
-        }
         if (url.pathname === "/api/first-draft") {
           const parsed = firstDraftRequestSchema.safeParse(await request.json().catch(() => null));
           if (!parsed.success) return json({ ok: false, error: "请填写项目名称与创作目标。" }, 400);
@@ -438,10 +407,9 @@ const server = Bun.serve({
       }
       if (request.method !== "GET" && request.method !== "HEAD") return json({ ok: false, error: "请求方法不支持" }, 405);
       if (url.pathname === "/api/health") {
-        const viz3d = get67jsIntegration(root);
         return json({ appId: "director-desk-local", status: "ready", pid: process.pid, port, database: app.databasePath, migrations: (app.raw.query("SELECT count(*) AS count FROM __local_migrations").get() as {count: number}).count,
           api: { status: "ready" }, ui: await clientReadiness(clientDist),
-          integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready", viz3d: viz3d.status }, viz3d });
+          integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready" } });
       }
       if (url.pathname === "/api/actions") {
         return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });
@@ -537,7 +505,6 @@ async function shutdown() {
   await jointLoop.close();
   await maintenance.idle();
   app.raw.close();
-  await studioRenderer.close();
   if (existsSync(statePath)) {
     try { if (JSON.parse(readFileSync(statePath, "utf8")).pid === process.pid) unlinkSync(statePath); } catch { /* stale state */ }
   }

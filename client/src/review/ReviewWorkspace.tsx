@@ -1,3 +1,5 @@
+import {DirectorReferenceCard,DirectorReferencePicker} from "../story-stage/DirectorReferences";
+import type {DirectorReferencePointer} from "../../../shared/director-reference";
 import { CreationLabel } from "../CreationLabel";
 import {paperPointer,type AnnotationPaper} from "../../../shared/annotation-paper";
 import {DesignPaperPicker,LinkedDesignPaper} from "./DesignPaperPicker";
@@ -112,6 +114,7 @@ type Draft = {
   audioAnchor?: ReviewAudioAnchor;
   motion?:MotionReference;
   paper?:AnnotationPaper;
+  director?:DirectorReferencePointer|null;
 };
 const KIND = { problem: "问题", change: "修改", keep: "保留" };
 const shapeLabels = { stroke: "划线", rectangle: "选区" };
@@ -275,6 +278,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     skill: string;
     resources: Annotation["design_resources"];
     paper?: AnnotationPaper;
+    director?:DirectorReferencePointer|null;
   } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -565,6 +569,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         skill_id: draftSkill,
         design_resource_ids: draftResources.map(resource => resource.id),
         ...(draft.paper&&!draft.audioAnchor?{design_paper_source:paperPointer(draft.paper)}:{}),
+        ...(draft.director&&!draft.audioAnchor?{director_source:draft.director}:{}),
       });
     },
     onSuccess: async (result) => {
@@ -627,6 +632,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         skill_id: edit.skill,
         design_resource_ids: edit.resources.map(resource => resource.id),
         design_paper_source:edit.paper?paperPointer(edit.paper):null,
+        ...(edit.director!==undefined?{director_source:edit.director}:{}),
         expected_req_version: edit.version,
       });
     },
@@ -1368,6 +1374,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               </details>
               <DesignResourcePicker key={draft.audioAnchor ? "audio" : "visual"} resources={draftResources} onChange={setDraftResources}
                 {...(draft.audioAnchor ? {initialKind:"sound" as const,label:"引用音效包"} : {alternatives:[
+                  {id:"director",label:"导演数据",selected:!!draft.director,content:<DirectorReferencePicker projectId={run.project_id}
+                    value={draft.director} onChange={director=>setDraft(prev=>prev?{...prev,director}:null)}/>},
                   {id:"paper",label:"设计稿",selected:!!draft.paper,content:<DesignPaperPicker projectId={run.project_id}
                     selected={draft.paper} onChange={paper=>setDraft(prev=>prev?{...prev,paper}:null)}/>},
                   ...(draft.anchor?[{id:"motion",label:"画布运动",count:draft.motion?1:0,content:<MotionReferencePicker inline projectId={run.project_id}
@@ -1428,6 +1436,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                 catch { setNotice(command); }
               }}>复制精简交接</button>
               {selected.anchor?.motion_reference?<LinkedMotion key={selected.id} reference={selected.anchor.motion_reference}/>:null}
+              {selected.director_reference&&<DirectorReferenceCard reference={selected.director_reference}/>}
               {selected.design_paper?<LinkedDesignPaper key={`paper:${selected.id}:${selected.req_version}`} projectId={run.project_id} paper={selected.design_paper}/>:null}
               <DesignResourceReferences resources={selected.design_resources} />
               {selected.prompt ? (
@@ -1477,6 +1486,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       </small>
                     </div>
                     <p>{entry.body}</p>
+                    {entry.director_reference&&<DirectorReferenceCard reference={entry.director_reference}/>}
                     {entry.design_paper?<LinkedDesignPaper projectId={run.project_id} paper={entry.design_paper}/>:null}
                     <DesignResourceReferences resources={entry.design_resources} />
                   </li>
@@ -1581,6 +1591,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
                       <DesignResourcePicker key={selected.id} resources={edit.resources}
                         onChange={resources => setEdit({ ...edit, resources })}
                         {...(selected.audio_anchor ? {initialKind:"sound" as const,label:"引用音效包"} : {alternatives:[
+                          {id:"director",label:"导演数据",selected:!!(edit.director===undefined?selected.director_reference:edit.director),
+                            content:<DirectorReferencePicker projectId={run.project_id} value={edit.director===undefined?selected.director_reference:edit.director}
+                              onChange={director=>setEdit(current=>current?{...current,director}:null)}/>},
                           {id:"paper",label:"设计稿",selected:!!edit.paper,content:<DesignPaperPicker projectId={run.project_id}
                             selected={edit.paper} onChange={paper=>setEdit({...edit,paper})}/>},
                         ]})} />

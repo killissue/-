@@ -89,3 +89,10 @@ export async function capabilityNameBySlug(
   const rows = await db.select().from(schema.capabilities);
   return new Map(rows.map((c) => [c.slug, c.name]));
 }
+
+
+// Keep the old built-in integration record for backups/evidence, but never offer it as a current capability.
+// A separately registered tool using this same slug with a different repository remains available.
+export function isRetiredStudioCapability(row: { slug: string; repoUrl: string }) {
+  return row.slug === "viz3d" && /^https:\/\/github\.com\/codepawl\/viz3d(?:\.git)?\/?$/i.test(row.repoUrl.trim());
+}

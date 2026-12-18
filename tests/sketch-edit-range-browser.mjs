@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import { directorCall } from "../scripts/67js.mjs";
+import { directorCall } from "../scripts/lib/director-api.mjs";
 
 const exec = promisify(execFile);
 await mkdir("work", { recursive: true });

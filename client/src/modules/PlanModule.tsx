@@ -1,3 +1,4 @@
+import {SceneDirectorReference} from "./plan/SceneDirectorReference";
 import { fixedRegionSchema } from "../../../shared/style-observation";
 import { useRankedCapabilities } from "../library-favorites";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
@@ -14,7 +15,6 @@ import { useSceneTransitions } from "../SceneTransitionPicker";
 import { useSceneGapLayout } from "./plan/useSceneGapLayout";
 import { useSceneGuideDrop } from "./plan/useSceneGuideDrop";
 import { useSceneResources } from "./plan/SceneResources";
-import { Recipes3dSection } from "./plan/Recipes3d";
 import { clamp01, type Cue, type CueForm, emptyLayerForm, emptySceneForm, formToFormats, IN_PRESETS, type Layer, LAYER_TYPE_LABEL, layerAdvBadges, type LayerForm, layerFormMoments, layerToForm, type MarkForm, nextName, numOr, OUT_PRESETS, posOr, SCENE_FIELDS, type SceneFormState } from "./plan/scene-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -499,7 +499,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
                   <span className="scene-card-intent">{s.intent.trim() || "还没有填写画面意图"}</span>
                   <span className="scene-card-footer">
                     {reverse ? <span>{s.marks.filter(m=>m.source_mark).length} 个标记</span>
-                      : <span>{s.layers.length} 层 · {s.marks.length} 个标记{s.guides.length ? ` · ${s.guides.length} 篇指南` : ""}</span>}
+                      : <span>{s.layers.length} 层 · {s.marks.length} 个标记{s.guides.length ? ` · ${s.guides.length} 篇指南` : ""}{s.director_reference ? " · 导演数据" : ""}</span>}
                     <span className="scene-card-toggle" aria-hidden="true">
                       <span className="scene-card-collapsed">展开</span><span className="scene-card-expanded">收起</span>
                       <span className="scene-card-chevron" />
@@ -532,6 +532,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
                 </dl>
 
                 {!reverse && <>
+                <SceneDirectorReference projectId={activeId} sceneId={s.id} reference={s.director_reference} note={s.director_note}/>
                 {s.layers.length > 0 ? (
                   <div className="mt-4">
                     <p className="mb-2 text-sm font-semibold">图层</p>
@@ -1536,8 +1537,6 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
         message: "", unavailable: "场景读取失败，请刷新后重试。" }} />}
       {scenes.isSuccess && <ProjectSpecs projectId={activeId} fps={fps} fpsText={fpsText}
         setFpsDraft={setFpsDraft} formats={formats} hasScenes={sceneList.length > 0} />}
-
-      <Recipes3dSection projectId={activeId} />
 
       </>}
       <div

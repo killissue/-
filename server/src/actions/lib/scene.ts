@@ -1,3 +1,4 @@
+import { directorReferenceSchema, directorNoteSchema, parsedDirectorReference } from "../../../../shared/director-reference";
 import { reverseSourceSchema, sourceMarkSchema } from "../../../../shared/reverse-engineering";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { asc, eq } from "drizzle-orm";
@@ -765,6 +766,8 @@ export function sceneOut(row: SceneRow, fps: number, formats: string[]) {
     cues,
     guides,
     carry: parseCarry(row.carryJson),
+    director_reference: parsedDirectorReference(row.directorReferenceJson),
+    director_note: row.directorNote || undefined,
     addresses: sceneAddresses(row.slug, layers),
     moments: sceneMomentNames(row.slug, layers, ev.merged, marks),
     events: Object.entries(ev.merged).map(([name, frame]) => ({
@@ -810,6 +813,8 @@ export const sceneOutSchema = z.object({
     }),
   ),
   events_by_format: z.record(z.string(), z.record(z.string(), z.number())),
+  director_reference: directorReferenceSchema.optional(),
+  director_note: directorNoteSchema.optional(),
   sort_order: z.number(),
 });
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { directorCall as call } from "../../../scripts/67js.mjs";
+import { directorCall as call } from "../../../scripts/lib/director-api.mjs";
 import { artifactFile, fileRecord } from "../../../shared/visual-artifact.mjs";
 import { appRoot, extractFrame, fixtureRoot, frameName, probeVideo, renderShot, shot, versions } from "../render-tools.mjs";
 

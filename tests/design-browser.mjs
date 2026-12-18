@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { chromium } from "playwright";
-import { directorCall } from "../scripts/67js.mjs";
+import { directorCall } from "../scripts/lib/director-api.mjs";
 
 const [backup, build] = process.argv.slice(2);
 assert.ok(backup && build, "Pass the SQLite backup and staged production build");

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { directorCall } from "../../../scripts/67js.mjs";
+import { directorCall } from "../../../scripts/lib/director-api.mjs";
 import { artifactFile, fileRecord, validateArtifact } from "../../../shared/visual-artifact.mjs";
 import {
   appRoot, createSequence, extractFrame, fixtureRoot, frameName, probeVideo, renderShot, shot,

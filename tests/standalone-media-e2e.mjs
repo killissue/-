@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import {execFile,spawn} from "node:child_process";
+import {existsSync} from "node:fs";
+import {mkdir} from "node:fs/promises";
+import {resolve} from "node:path";
+import {setTimeout as delay} from "node:timers/promises";
+import {promisify} from "node:util";
+import {directorCall} from "../scripts/lib/director-api.mjs";
+import {mediaTool,renderBrowser} from "../scripts/lib/media-tools.mjs";
+import {testDir} from "../scripts/lib/test-work.mjs";
+
+assert.ok(!existsSync("integrations/67js"),"Run this test without the retired 67js installation");
+const bun=process.env.DIRECTOR_TEST_BUN??(process.platform==="win32"?resolve("node_modules/bun/bin/bun.exe"):"bun");
+const exec=promisify(execFile),dir=testDir("standalone-media");
+const deliverables=resolve(dir,"deliverables");
+await mkdir(deliverables);
+const port=process.env.DIRECTOR_MEDIA_TEST_PORT??"18885",base="http://127.0.0.1:"+port;
+const tools={ffmpeg:mediaTool("ffmpeg"),ffprobe:mediaTool("ffprobe"),browser:renderBrowser()};
+const service=spawn(bun,["runtime/server.ts"],{env:{...process.env,DIRECTOR_PORT:port,DIRECTOR_DATA_DIR:resolve(dir,"data"),DIRECTOR_DELIVERABLES_DIR:deliverables},stdio:["ignore","pipe","pipe"]});
+const stopped=new Promise(done=>service.once("close",done));
+let logs="";
+service.on("error",error=>{logs+=error.message;});
+for(const out of [service.stdout,service.stderr])out.on("data",chunk=>logs=(logs+chunk).slice(-7000));
+const call=(name,args)=>directorCall(name,args,base);
+try {
+  for(let i=0;;i++){
+    const health=await fetch(base+"/api/health",{signal:AbortSignal.timeout(800)}).then(res=>res.json()).catch(()=>null);
+    if(health?.pid===service.pid&&service.pid)break;
+    if(i>=70||!service.pid||service.exitCode!==null)throw Error("独立测试服务启动失败\n"+logs);
+    await delay(150);
+  }
+  const {id:project_id}=await call("createProject",{name:"独立媒体验收",goal:"画布出片和动作分析不依赖旧渲染器",script:""});
+  const sketch_id="standalone-media";
+  const shape={id:"box",kind:"rect",name:"运动蓝块",x:8,y:30,w:14,h:23,rotation:0,fill:"#9bd6ff",stroke:"#000000",border:false,
+    shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false},
+    surface:{material:"metal",texture:"brushed",roughness:.4,textureStrength:.4,textureScale:1}};
+  const key=(id,frame,x)=>({id,frame,background:"#263B52",lockBackground:false,note:"",shapes:[{...shape,x}]});
+  const sketch={title:"蓝块走位",anchor:null,aspect:"wide",fps:24,frames:24,keyframes:[key("before",0,8),key("move",16,68),key("stop",23,68)]};
+  const view=await call("applyDesignSpace",{project_id,expected_revision:0,operation:{kind:"sketch",sketch_id,sketch}});
+  const queued=await call("queueSketchRender",{project_id,sketch_id,design_revision:view.revision});
+  const {stdout}=await exec(process.execPath,["scripts/render-sketch.mjs",String(queued.run_id),queued.key],
+    {env:{...process.env,DIRECTOR_URL:base,DIRECTOR_DELIVERABLES_DIR:deliverables,DIRECTOR_DEBUG_BROWSER:tools.browser},timeout:180_000,maxBuffer:4_000_000});
+  const rendered=JSON.parse(stdout.trim().split("\n").at(-1));
+  assert.equal(rendered.probe.r_frame_rate,"24/1");
+  assert.equal(Number(rendered.probe.nb_read_frames),24);
+  assert.equal(Number(rendered.probe.duration),1);
+  const file=resolve(deliverables,rendered.ref.replace(/^deliverables\//,""));
+  assert.ok(existsSync(file),"MP4 was written into the isolated project");
+  const code=`import { analyzeMotionVideo } from "./server/src/motion-analysis.ts"; const a=await analyzeMotionVideo(process.cwd(),${JSON.stringify(file)},{start:0,end:1,region:[0,0,100,100]}); console.log(JSON.stringify({frames:a.frames, points:a.points.map(p=>({kind:p.kind,hasEvidence:!!p.evidence}))}));`;
+  const analysis=JSON.parse((await exec(bun,["--eval",code],{timeout:15_000})).stdout);
+  assert.equal(analysis.frames,24);
+  assert.ok(analysis.points.some(p=>p.kind==="onset"&&p.hasEvidence),"real exported MP4 should yield motion evidence");
+  console.log(JSON.stringify({passed:true,tools,encodedFrames:24,analyzedFrames:analysis.frames,points:analysis.points}));
+} finally{
+  if(service.exitCode===null)service.kill();
+  await stopped;
+}

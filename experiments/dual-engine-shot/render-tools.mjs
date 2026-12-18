@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { constants, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mediaTool, renderBrowser } from "../../scripts/lib/media-tools.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -14,11 +14,11 @@ export const shot = { width: 1920, height: 1080, start_frame: 0, duration_frames
 export const keyFrames = [0, 45, 90, 149];
 export const frameName = frame => `frames/frame-${String(frame).padStart(4, "0")}.png`;
 export const versions = { three: "0.182.0", remotion: "4.0.543" };
-const binaries = createRequire(resolve(appRoot, "integrations/67js/package.json"));
-const ffmpeg = binaries("ffmpeg-static");
-const ffprobe = binaries("ffprobe-static").path;
-const config = JSON.parse(await readFile(resolve(appRoot, "integrations/67js/config.json"), "utf8"));
-const browserExecutable = process.env.DIRECTOR_RENDER_BROWSER || config.browser;
+const ffmpeg = mediaTool("ffmpeg",appRoot);
+const ffprobe = mediaTool("ffprobe",appRoot);
+const explicitBrowser=process.env.DIRECTOR_RENDER_BROWSER;
+if(explicitBrowser&&!process.env.DIRECTOR_DEBUG_BROWSER)process.env.DIRECTOR_DEBUG_BROWSER=explicitBrowser;
+const browserExecutable=renderBrowser([chromium.executablePath()]);
 const exec = promisify(execFile);
 const binary = (path, args) => exec(path, args, { windowsHide: true, timeout: 60_000, maxBuffer: 2 * 1024 * 1024 });
 

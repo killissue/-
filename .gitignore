@@ -15,7 +15,7 @@ venv/
 __pycache__/
 .tsbuildinfo*
 *.tsbuildinfo
-integrations/67js/verified.json
+/integrations/67js/
 integrations/piper/
 # 兼容旧版验证日志。新版验证摘要和日志都保存在 work/verification/split/。
 docs/verification/split/*.log

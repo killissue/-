@@ -63,7 +63,7 @@
 
 - 维护前用 `node scripts/director.mjs backup`。服务默认地址为 `http://127.0.0.1:18735`，启动、构建和恢复见 [README](../README.md)。
 - 修改应用后运行 `npm run typecheck`、`npm test` 和 `npm run build`。用工作区 `work/` 的隔离数据库验收写操作。审片回归用 `node tests/review-browser.mjs`，本机页面回归用 `node tests/browser.mjs`。
-- 67js 入口和能力边界见 [本机接入](67js接入.md)。诊断入口和采集范围见 [LCI](LCI本地能力诊断.md)。历史配方、来源与证据保留原有链接。旧工程清理进度以 [收敛记录](项目收敛与清理.md) 和其清单为准。
+- 三维编辑入口与能力边界见 [剧情影棚](剧情影棚.md)。诊断入口和采集范围见 [LCI](LCI本地能力诊断.md)。历史配方、来源与证据保留原有链接。旧工程清理进度以 [收敛记录](项目收敛与清理.md) 和其清单为准。
 
 ## 判断标准
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { directorCall } from "../../scripts/67js.mjs";
+import { directorCall } from "../../scripts/lib/director-api.mjs";
 import { appRoot, fixtureRoot, extractFrame, probeVideo, renderShot } from "./render-tools.mjs";
 
 const endpoint=process.env.DIRECTOR_URL||"http://127.0.0.1:18735";

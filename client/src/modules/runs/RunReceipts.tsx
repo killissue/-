@@ -1,5 +1,5 @@
 import { api } from "../../api";
-import { Badge, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, type Receipt, RECEIPT_BY_LABEL, RECEIPT_VERIFIED_LABEL, type Recipe3d, Select, TextArea, TextInput, useInvalidate } from "../../app/shared";
+import { Badge, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, type Receipt, RECEIPT_BY_LABEL, RECEIPT_VERIFIED_LABEL, Select, TextArea, TextInput, useInvalidate } from "../../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -26,13 +26,6 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
       api.listReceipts(rcProjectId > 0 ? { project_id: rcProjectId } : {}),
   });
   const receiptList: Receipt[] = receipts.data?.receipts ?? [];
-  const rcRecipes = useQuery({
-    queryKey: ["recipes3d", rcProjectId],
-    queryFn: () => api.listRecipes3d({ project_id: rcProjectId }),
-    enabled: rcProjectId > 0,
-  });
-  const rcRecipeList: Recipe3d[] = rcRecipes.data?.recipes ?? [];
-  const [rcRecipeId, setRcRecipeId] = useState<number | "">("");
   const [rcMoment, setRcMoment] = useState("");
   const [rcBy, setRcBy] = useState<Receipt["executed_by"]>("ai");
   const [rcNote, setRcNote] = useState("");
@@ -47,12 +40,10 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
         executed_by: rcBy,
         note: rcNote.trim(),
         verified: rcVerified,
-        recipe_id: rcRecipeId === "" ? null : rcRecipeId,
       }),
     onSuccess: () => {
       setRcMoment("");
       setRcNote("");
-      setRcRecipeId("");
       setRcErr("");
       invalidate();
     },
@@ -79,32 +70,11 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
             <Select
               aria-label="验证记录所属项目"
               value={rcProjectId}
-              onChange={(e) => {
-                setRcProjectId(Number(e.target.value));
-                setRcRecipeId("");
-              }}
+              onChange={(e) => setRcProjectId(Number(e.target.value))}
             >
               {projectList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="关联三维配方（可选）" hint="该项目的三维配方，可不关联">
-            <Select
-              aria-label="验证记录关联三维配方"
-              value={rcRecipeId}
-              onChange={(e) =>
-                setRcRecipeId(
-                  e.target.value === "" ? "" : Number(e.target.value),
-                )
-              }
-            >
-              <option value="">— 不关联配方 —</option>
-              {rcRecipeList.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.title}
                 </option>
               ))}
             </Select>
@@ -210,11 +180,11 @@ export function RunReceipts({ projectId }: { projectId?: number }) {
               >
                 {RECEIPT_VERIFIED_LABEL[r.verified]}
               </Badge>
-              {r.drift ? <Badge tone="danger">漂移 · 证据基于旧版配方</Badge> : null}
+              {r.drift ? <Badge tone="danger">历史证据 · 基于旧版配方</Badge> : null}
               <Badge>{r.executor_text || RECEIPT_BY_LABEL[r.executed_by]}</Badge>
               <Badge>{r.project_name}</Badge>
               {r.recipe_title ? (
-                <Badge tone="accent">配方：{r.recipe_title}</Badge>
+                <Badge tone="accent">历史配方：{r.recipe_title}</Badge>
               ) : null}
               {r.note ? <span className="min-w-0 text-sm">{r.note}</span> : null}
               {r.tool_chain ? (

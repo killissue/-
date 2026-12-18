@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mediaTool } from "../../scripts/lib/media-tools.mjs";
 import { resolve } from "node:path";
 import { audioCueTiming } from "../../shared/audio-sync.ts";
 import { buildAudioSyncEvidence, measureAudioAnchor } from "../../scripts/audio-sync.mjs";
-import { directorCall } from "../../scripts/67js.mjs";
+import { directorCall } from "../../scripts/lib/director-api.mjs";
 import { appRoot, decodeVideo, probeVideo } from "./render-tools.mjs";
 
 const run_id = Number(process.argv[2]);
@@ -94,9 +94,8 @@ function wav(samples) {
   for(let i=0;i<samples.length;i++) pcm.writeInt16LE(Math.round(Math.max(-.98,Math.min(.98,samples[i]))*32767),44+i*2);
   return pcm;
 }
-const localRequire=createRequire(resolve(appRoot,"integrations/67js/package.json"));
-const ffmpeg=localRequire("ffmpeg-static");
-const ffprobe=localRequire("ffprobe-static").path;
+const ffmpeg=mediaTool("ffmpeg",appRoot);
+const ffprobe=mediaTool("ffprobe",appRoot);
 const runTool=(file,args)=>execFileSync(file,args,{encoding:"utf8",windowsHide:true,timeout:60_000,maxBuffer:1024*1024});
 const hashStream=file=>runTool(ffmpeg,["-nostdin","-v","error","-i",file,"-map","0:v:0","-c:v","copy","-f","hash","-hash","sha256","pipe:1"]).trim();
 

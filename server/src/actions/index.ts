@@ -1,4 +1,6 @@
+import { directorReferenceActions } from "./director-reference";
 import { storyboardActions } from "./storyboard";
+import { storyStageActions } from "./story-stage";
 import { relationDebugActions } from "./relation-debug-loop";
 import {scriptRelationGraphActions} from "../design-space";
 // Forma 动作入口：合并所有动作组，做运行时重名检查，施加参数拒绝日志包装。
@@ -16,7 +18,7 @@ import { projectActions } from "./projects";
 import { sceneActions, sceneGuideActions } from "./scenes";
 import { sceneResourceActions } from "./scene-resources";
 import { reviewVideoEditActions } from "./review-video-edit";
-import { palettePresetActions, recipeActions } from "./recipes";
+import { colorSchemeActions, palettePresetActions } from "./color-schemes";
 import { runActions } from "./runs";
 import { batchActions } from "./batches";
 import { annotationActions } from "./annotations";
@@ -63,7 +65,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   sceneResources: sceneResourceActions,
   reviewVideoEdit: reviewVideoEditActions,
   scriptRelationGraph: scriptRelationGraphActions,
-  recipes: recipeActions,
+  colorSchemes: colorSchemeActions,
   runs: runActions,
   batches: batchActions,
   annotations: annotationActions,
@@ -102,6 +104,8 @@ export const actionGroups: Record<string, ActionsModule> = {
   reusableUnits: reusableUnitActions,
   palettePresets: palettePresetActions,
   selfCheck: selfCheckActions,
+  storyStage: storyStageActions,
+  directorReference: directorReferenceActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -125,7 +129,7 @@ const actionsImpl = {
   ...presetsIndexActions,
   ...projectActions,
   ...sceneActions,
-  ...recipeActions,
+  ...colorSchemeActions,
   ...runActions,
   ...batchActions,
   ...annotationActions,
@@ -212,6 +216,8 @@ const actionsImpl = {
   ...relationDebugActions,
   ...storyboardActions,
   ...designResourceManagementActions,
+  ...storyStageActions,
+  ...directorReferenceActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

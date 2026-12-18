@@ -41,6 +41,8 @@
     "0038_normalize_review_edit_titles.sql": "a442d3947973aec418f5f0a15eda278518d5d30872a61c3af98ab8db094968ed",
     "0039_lessons_style_stage.sql": "80576433e7952b00f14b5a8ebd7358c54b7a644d7d73894d8ec1fc024f9c2697",
     "0040_review_feedback.sql": "fb12f1505afaf4c008387c4e1da47ef41b6d2b3f2feb50576f9da28d2314d296",
-    "0041_annotation_design_papers.sql": "62b01aea461dd99fe197f4611f47292f9ffac64c6ff0597107f9ac92a0d61c47"
+    "0041_annotation_design_papers.sql": "62b01aea461dd99fe197f4611f47292f9ffac64c6ff0597107f9ac92a0d61c47",
+    "0042_project_story_stages.sql": "0157839e4c05863faf0088379e5ee1691dd3b0d79a600c25f7b594f1ed97eb6b",
+    "0043_director_references.sql": "40138545c0f1bcefe8d50041fd13f34564aa00764f58907ad32d7cde55e1786c"
   }
 }

@@ -1,3 +1,4 @@
+import { parsedDirectorReference } from "../../../../shared/director-reference";
 import { directionFor, splitIntent } from "./visual-intent";
 import { masterPolicy } from "../../../../shared/master-review.mjs";
 import { readProjectStageStyle, readStageSelection } from "./stage-style";
@@ -16,13 +17,11 @@ import { findGuide } from "../../guides";
 import * as schema from "../../schema";
 import { availableDesignResources } from "../design-library";
 import { colorSchemeOut } from "./color";
-import { parseInterfaces } from "./capability";
+import { isRetiredStudioCapability, parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { currentSceneResourceUnits, frozenSceneResources, isCurrentSceneResource, readResourceWorkflow, readSceneResourcePlans } from "./scene-resources";
-import { recipeRowHash } from "./hash";
 import { asRecord, normalizeTriggers, parseStringArray } from "./parse";
 import { parseGuideIds } from "./project";
-import { parseRecipeJson, validateRecipe3d } from "./recipe3d";
 import { checkContinuity } from "./continuity";
 import { buildCreativeBrief } from "./creative-brief";
 import { designSystemsDir, loadDesignUnits } from "./design-unit-lookup";
@@ -231,7 +230,7 @@ export async function buildPackObject(
   const sceneResourcePlans = resourceWorkflow ? undefined : await readSceneResourcePlans(ctx, sceneRows);
   const resourceUnits = sceneResourcePlans && [...sceneResourcePlans.values()].some(plan => plan.selected.length)
     ? await currentSceneResourceUnits(ctx, p) : undefined;
-  const capabilityRows = await db.select().from(schema.capabilities);
+  const capabilityRows = (await db.select().from(schema.capabilities)).filter(row => !isRetiredStudioCapability(row));
   const availableUnits = capabilityRows.some(c => isBuiltInUnitKind(c.kind))
     ? new Map((await loadDesignUnits(ctx)).units.filter(unit => unit.origin === "manifest" && unit.status === "verified" &&
       unit.body["production_ready"] && !unit.open_case_ids.length).map(unit => [unit.ref, unit.content_hash]))
@@ -251,11 +250,6 @@ export async function buildPackObject(
   // 经验自动带入：项目目标与场景计划匹配 triggers（候选不带入）。
   const lessonRows = await db.select().from(schema.lessons);
 
-  const recipeRows = await db
-    .select()
-    .from(schema.recipes3d)
-    .where(eq(schema.recipes3d.projectId, projectId))
-    .orderBy(asc(schema.recipes3d.id));
   // 指定时只带选中项；未指定的旧项目沿用全部带入。
   const allColorRows = await db
     .select()
@@ -264,20 +258,6 @@ export async function buildPackObject(
     .orderBy(asc(schema.colorSchemes.id));
   const activeColor = allColorRows.find(row => row.isSelected);
   const colorRows = activeColor ? [activeColor] : allColorRows;
-  // 每条配方关联的时刻验证收据数（receiptCount）：按 recipeId 计数本项目的收据
-  const allReceiptRows = await db
-    .select()
-    .from(schema.executionReceipts)
-    .where(eq(schema.executionReceipts.projectId, projectId));
-  const receiptCountByRecipe = new Map<number, number>();
-  for (const r of allReceiptRows) {
-    if (r.recipeId != null) {
-      receiptCountByRecipe.set(
-        r.recipeId,
-        (receiptCountByRecipe.get(r.recipeId) ?? 0) + 1,
-      );
-    }
-  }
   const regularCaps = caps.filter(c => !c.reusableUnit);
   const checksArr = regularCaps.flatMap((c) =>
     parseStringArray(c.checksJson).map((t) => `${c.name}: ${t}`),
@@ -397,18 +377,14 @@ export async function buildPackObject(
         return n > 0 ? [{ capability: c.slug, name: c.name, count: n }] : [];
       }),
       capabilities: caps.map((c) => c.slug),
-      recipes3d: recipeRows.map((r) => ({
-        id: r.id,
-        title: r.title,
-        content_hash: recipeRowHash(r),
-      })),
       color_scheme_seeds: colorRows.map((r) => r.seed),
       // 规划阶段的连贯与节奏检查（只提示）：交接处衔接、时长差、静止段落
       continuity,
-      note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致；配方只放引用与内容哈希，全文按 id 取（listRecipes3d）。",
+      note: "index 为轻量索引（渐进式披露）：先读本段决定要不要展开 scenes 全文；场景、时刻名与 checks 与下方全文同源生成、计数一致。",
     },
     scenes: sceneRows.map((s, index) => {
       const {reverse_source, ...carry} = parseCarry(s.carryJson);
+      const directorReference = parsedDirectorReference(s.directorReferenceJson);
       const performance = carry.performance_handoff ? readPerformanceHandoff(s.intent, s.motion, carry.out) : undefined;
       const next = sceneRows[index + 1];
       const transition = next && parseSceneTransitions(s.carryJson).find(item => item.to_scene_id === next.id);
@@ -433,6 +409,8 @@ export async function buildPackObject(
         motion: s.motion,
         material: s.material,
         sound: s.sound,
+        ...(directorReference && { director_reference: directorReference }),
+        ...(s.directorNote && { director_note: s.directorNote }),
         ...(requestedResources.length ? { resource_selection: {
           selected: availableResources.filter(item => item.selection !== "reference"),
           references: availableResources.filter(item => item.selection === "reference"),
@@ -493,19 +471,6 @@ export async function buildPackObject(
     checks: checksArr,
     // 已执行证据：本项目登记过的时刻验证收据汇总（按场景计数、最近执行时间与验证状态）
     receipts,
-    // 三维配方（67js.scene）引用：只放 id / 标题 / format / 三表计数 / 关联收据数，配方全文留在配方记录里
-    recipes3d: recipeRows.map((r) => {
-      const v = validateRecipe3d(parseRecipeJson(r.recipeJson));
-      return {
-        id: r.id,
-        title: r.title,
-        format: v.format,
-        counts: v.counts,
-        receiptCount: receiptCountByRecipe.get(r.id) ?? 0,
-      };
-    }),
-    recipes3d_note:
-      "recipes3d 段只放引用与计数，配方全文留在 Forma 的配方记录中，执行者按 id 取全文（listRecipes3d 或全量导出备份）。",
     // 经验自动带入（组包时按当前经验状态与 triggers 匹配冻结进包/快照）：
     // lessons = 命中的已验证经验（执行时照做），knownFailures = 命中的失败经验（反模式警告，避开重走）
     lessons: matched.lessons,

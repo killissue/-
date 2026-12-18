@@ -1,3 +1,5 @@
+import { directorReferencePointerSchema, parsedDirectorReference, sameDirectorSource } from "../../../shared/director-reference";
+import { resolveDirectorReference } from "./director-reference";
 import {annotationPaperPointerSchema, paperPointer, parsedAnnotationPaper} from "../../../shared/annotation-paper";
 import {readDesignSketch,resolveAnnotationPaper} from "../design-space";
 import {motionPointerSchema} from "../../../shared/design-sketch";
@@ -62,6 +64,7 @@ export const annotationActions = {
       skill_id: z.string().default(""),
       design_resource_ids: annotationDesignResourceIdsSchema.optional(),
       design_paper_source: annotationPaperPointerSchema.nullable().optional(),
+      director_source: directorReferencePointerSchema.nullable().optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -91,6 +94,7 @@ export const annotationActions = {
             );
           }
           if (args.anchor && args.audio_anchor) throw new Error("音频批注与画面位置批注必须独立");
+          if (args.director_source && args.audio_anchor) throw new Error("导演数据用于画面批注，不适用于音频批注。");
           let address=args.address.trim();
           const batchId = args.batch_id?.trim() ? args.batch_id.trim() : null;
           const batches = batchId === null ? [] : reviewSourceBatches(row);
@@ -167,6 +171,7 @@ export const annotationActions = {
           }
           if(args.design_paper_source&&args.audio_anchor)throw new Error("音频批注请引用音效包；设计稿用于画面批注。");
           const designPaper=args.design_paper_source?await resolveAnnotationPaper(ctx,row.projectId,args.design_paper_source):undefined;
+          const directorReference = args.director_source ? await resolveDirectorReference(ctx, row.projectId, args.director_source) : undefined;
           const resources = resolveAnnotationResources(ctx.paths.library, args.design_resource_ids ?? []);
           const [ins] = await db
             .insert(schema.annotations)
@@ -183,6 +188,7 @@ export const annotationActions = {
               skillId,
               designResourcesJson: JSON.stringify(resources),
               designPaperJson: designPaper?JSON.stringify(designPaper):"",
+              directorReferenceJson: directorReference ? JSON.stringify(directorReference) : "",
               status: "open",
               reqVersion: 1,
               handledReqVersion: 0,
@@ -223,7 +229,7 @@ export const annotationActions = {
 
   updateAnnotationRequirement: defineAction({
     description:
-      "修改协同批注要求。已领取或执行中的执行单可以修改要求，制作已完成的执行单可以修改待处理批注。可修改文字、技能、资料或 design_paper_source。省略设计稿字段保留原引用，传 null 移除。须有实际变化。省略设计资源字段保留原引用，传空数组移除全部引用。保存后递增 req_version、设为 open 并保留历史。非空技能与新引用须存在。",
+      "修改协同批注要求。已领取或执行中的执行单可以修改要求，制作已完成的执行单可以修改待处理批注。可修改文字、技能、资料或 design_paper_source。省略设计稿字段保留原引用，传 null 移除。须有实际变化。省略设计资源字段保留原引用，传空数组移除全部引用。director_source 省略保留导演数据引用，传 null 移除，指定新来源时按当前已保存的影棚修订号生成快照。保存后递增 req_version、设为 open 并保留历史。非空技能与新引用须存在。",
     request: z.object({
       id: z.number().int().positive(),
       text: z.string().optional(),
@@ -231,6 +237,7 @@ export const annotationActions = {
       skill_id: z.string().optional(),
       design_resource_ids: annotationDesignResourceIdsSchema.optional(),
       design_paper_source: annotationPaperPointerSchema.nullable().optional(),
+      director_source: directorReferencePointerSchema.nullable().optional(),
       expected_req_version: z.number().int().positive().optional(),
     }),
     response: z.object({ id: z.number(), req_version: z.number() }),
@@ -284,9 +291,17 @@ export const annotationActions = {
           const nextPaper=keepPaper?previousPaper:args.design_paper_source?
             await resolveAnnotationPaper(ctx,run.projectId,args.design_paper_source):undefined;
           const paperChanged=JSON.stringify(previousPaper)!==JSON.stringify(nextPaper);
+          const previousDirector = parsedDirectorReference(ann.directorReferenceJson);
+          const keepDirector = args.director_source === undefined ||
+            (previousDirector && args.director_source && sameDirectorSource(previousDirector, args.director_source));
+          if (!keepDirector && args.director_source && parsedAudioAnchor(ann.anchorJson)) throw new Error("导演数据用于画面批注，不适用于音频批注。");
+          const nextDirector = keepDirector ? previousDirector : args.director_source
+            ? await resolveDirectorReference(ctx, run.projectId, args.director_source) : undefined;
+          const directorChanged = JSON.stringify(previousDirector) !== JSON.stringify(nextDirector);
           const previousIds = new Set(previousResources.map(item => item.id));
           changedFields = [];
           if (paperChanged) changedFields.push("design_paper_source");
+          if (directorChanged) changedFields.push("director_source");
           if (newText !== ann.text) changedFields.push("text");
           if (newPrompt !== ann.prompt) changedFields.push("prompt");
           if (newSkillId !== ann.skillId) changedFields.push("skill_id");
@@ -319,6 +334,7 @@ export const annotationActions = {
                 skillId: newSkillId,
                 designResourcesJson: changedFields.includes("design_resource_ids") ? JSON.stringify(newResources) : ann.designResourcesJson,
                 designPaperJson: paperChanged ? nextPaper?JSON.stringify(nextPaper):"" : ann.designPaperJson,
+                directorReferenceJson: directorChanged ? nextDirector ? JSON.stringify(nextDirector) : "" : ann.directorReferenceJson,
                 reqVersion: newVersion,
                 status: "open",
                 addressedAt: null,
@@ -330,6 +346,7 @@ export const annotationActions = {
             tx.insert(schema.annotationComments).values({
               annotationId: ann.id, author: "系统", body: `${ann.text}${ann.prompt ? `\n\n修改指令：${ann.prompt}` : ""}`,
               kind: "previous_requirement", reqVersion: ann.reqVersion, designResourcesJson: ann.designResourcesJson, designPaperJson: ann.designPaperJson,
+              directorReferenceJson: ann.directorReferenceJson,
             }).run();
           });
           ctx.invalidateQueries();

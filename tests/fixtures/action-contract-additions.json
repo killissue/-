@@ -13,7 +13,11 @@
     "reviewRenderRelationAttempt",
     "syncProjectStoryboard",
     "importRunStoryboard",
-    "manageDesignResources"
+    "manageDesignResources",
+    "getStoryStage",
+    "saveStoryStage",
+    "patchStoryStage",
+    "setSceneDirectorReference"
   ],
   "changed": [
     "saveDesignResource",
@@ -67,6 +71,8 @@
     "getReviewCase",
     "listReviewCases",
     "recordReviewFinding",
-    "listLessons"
+    "listLessons",
+    "buildTaskPack",
+    "seedPresets"
   ]
 }

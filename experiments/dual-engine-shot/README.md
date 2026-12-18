@@ -11,7 +11,7 @@ node experiments/dual-engine-shot/run-shot.mjs <执行单编号>
 node experiments/dual-engine-shot/review-shot.mjs <执行单编号>
 ```
 
-默认使用本机 Edge 和导演台已安装的 FFmpeg、FFprobe 二进制文件。浏览器位置来自 `integrations/67js/config.json`，也可通过 `DIRECTOR_RENDER_BROWSER` 为本次渲染指定绝对路径。Three.js 通过 Playwright 使用 SwiftShader。仅读取本地场景和版本锁中的 Three.js 模块。成片通过原生导演台审片页访问。
+使用 [Forma 本地媒体工具](../../docs/本地媒体工具.md)。可通过 `DIRECTOR_DEBUG_BROWSER` 指定浏览器；原实验变量 `DIRECTOR_RENDER_BROWSER` 仍可用。Three.js 通过 Playwright 使用 SwiftShader。仅读取本地场景和版本锁中的 Three.js 模块。成片通过原生导演台审片页访问。
 
 校验成片及其帧序列依赖的例子如下。
 

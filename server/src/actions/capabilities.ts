@@ -6,7 +6,7 @@ import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { isBuiltInUnitKind } from "../../../shared/skill-kind";
 import { readLibraryFavorites } from "./library-favorites";
 import { audited, BusinessError, diffSummary } from "./lib/audit";
-import { capabilityInput, capabilityOut, capOut } from "./lib/capability";
+import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
 
 export const capabilityActions = {
@@ -16,10 +16,8 @@ export const capabilityActions = {
     response: z.object({ capabilities: z.array(capabilityOut) }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      const rows = await db
-        .select()
-        .from(schema.capabilities)
-        .orderBy(asc(schema.capabilities.id));
+      const rows = (await db.select().from(schema.capabilities).orderBy(asc(schema.capabilities.id)))
+        .filter(row => !isRetiredStudioCapability(row));
       const q = args.query.trim().toLowerCase();
       const filtered = q
         ? rows.filter((r) => {

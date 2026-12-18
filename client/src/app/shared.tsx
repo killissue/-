@@ -13,7 +13,6 @@ export type Review = ApiResponse<typeof api, "listReviews">["reviews"][number];
 export type Lesson = ApiResponse<typeof api, "listLessons">["lessons"][number];
 export type Guide = ApiResponse<typeof api, "listGuides">["guides"][number];
 export type GuideRec = ApiResponse<typeof api, "recommendGuides">["recommendations"][number];
-export type Recipe3d = ApiResponse<typeof api, "listRecipes3d">["recipes"][number];
 export type ColorScheme = ApiResponse<typeof api, "listColorSchemes">["schemes"][number];
 export type Run = ApiResponse<typeof api, "listRuns">["runs"][number];
 export type RunBatch = Run["batches"][number];

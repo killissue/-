@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
-import { directorCall as call } from "../../../scripts/67js.mjs";
+import { directorCall as call } from "../../../scripts/lib/director-api.mjs";
 import { appRoot } from "../render-tools.mjs";
 
 const folder = process.argv[2];
@@ -46,7 +46,7 @@ try {
   browser = await chromium.launch({ channel: "msedge" });
   const context = await browser.newContext({ viewport: { width: 1560, height: 1080 } });
   const writes = [];
-  const reads = new Set(["getPreferences", "listRuns", "listProjects", "listAnnotations", "listCapabilities", "getIndex", "getProject", "listProjectAddresses", "listReceipts", "listRecipes3d", "listLessons"]);
+  const reads = new Set(["getPreferences", "listRuns", "listProjects", "listAnnotations", "listCapabilities", "getIndex", "getProject", "listProjectAddresses", "listReceipts", "listLessons"]);
   await context.route("**/actions", async route => {
     const action = route.request().postDataJSON()?.action;
     if (action === "seedPresets") return route.fulfill({ json: { ok: true, data: { seeded: false }, invalidated: false } });

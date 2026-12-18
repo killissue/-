@@ -1,3 +1,4 @@
+import { directorNoteSchema, directorReferenceSchema, parsedDirectorReference } from "../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
 import { sourceMarkSchema } from "../../../shared/reverse-engineering";
 import { projectStageStyleRecordSchema, styleStageSchema } from "../../../shared/stage-style";
@@ -28,13 +29,23 @@ import { libraryFavoritesBackupSchema, libraryFavoritesKey, readLibraryFavorites
 import { colorSchemeOut } from "./lib/color";
 import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
 import { designSystemsDir } from "./lib/design-unit-lookup";
-import { normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
+import { asRecord, normalizeTriggers, okResponse, parseShots, parseStringArray } from "./lib/parse";
 import { deletePickerStats, pickerStatsSchema, restorePickerStats } from "./lib/picker-stats";
 import { parseGuideIds } from "./lib/project";
-import { parseRecipeJson } from "./lib/recipe3d";
 import { commentOut, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, parseRunCheckResults, parseRunOutputs, restoredRunTitle, storedRunBatch, visualAnchorSchema } from "./lib/run";
 import { carrySchema, EMPTY_CARRY, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, parseMomentSnapshot } from "./lib/scene";
 import { carryWithSceneTransitions, parseSceneTransitions, sceneTransitionsFromBackup } from "./lib/scene-transitions";
+
+// An archived recipe is opaque backup data, never opened as an executable scene.
+function parseRecipeJson(raw: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(raw);
+    const o = asRecord(v);
+    return o ?? {};
+  } catch {
+    return {};
+  }
+}
 
 export const dataActions = {
   exportAll: defineAction({
@@ -153,6 +164,8 @@ export const dataActions = {
           cues: parseCues(s.cuesJson),
           guide_ids: parseGuideIds(s.guidesJson),
           carry: parseCarry(s.carryJson),
+          director_reference: parsedDirectorReference(s.directorReferenceJson),
+          director_note: s.directorNote || undefined,
           ...(transitions.length ? { scene_transitions: transitions } : {}),
           sort_order: s.sortOrder,
           };
@@ -210,6 +223,7 @@ export const dataActions = {
           skill_id: a.skillId,
           design_resources: parsedAnnotationResources(a.designResourcesJson),
           design_paper: parsedAnnotationPaper(a.designPaperJson),
+          director_reference: parsedDirectorReference(a.directorReferenceJson),
           origin: a.origin,
           source_mark: a.sourceMark,
           status: a.status,
@@ -511,6 +525,8 @@ export const dataActions = {
             // 衔接：旧导出没有此字段时为空
             carryJson: carryWithSceneTransitions(carrySchema.safeParse(s["carry"] ?? {}).data ?? EMPTY_CARRY,
               sceneTransitionsFromBackup(s["scene_transitions"])),
+            directorReferenceJson: s["director_reference"] ? JSON.stringify(directorReferenceSchema.parse(s["director_reference"])) : "",
+            directorNote: directorNoteSchema.parse(s["director_note"] ?? ""),
             sortOrder: num(s, "sort_order"),
           }),
         );
@@ -749,6 +765,7 @@ export const dataActions = {
             skillId,
             designResourcesJson: JSON.stringify(annotationDesignResourcesSchema.default([]).parse(a["design_resources"])),
             designPaperJson: a["design_paper"] ? JSON.stringify(annotationPaperSchema.parse(a["design_paper"])) : "",
+            directorReferenceJson: a["director_reference"] ? JSON.stringify(directorReferenceSchema.parse(a["director_reference"])) : "",
             origin: a["origin"] === "preset" ? "preset" : "live",
             sourceMark: str(a, "source_mark"),
             status: annStatus,
@@ -767,7 +784,8 @@ export const dataActions = {
           ...(commentId > 0 ? { id: commentId } : {}), annotationId,
           author: str(comment, "author") || "用户", body: str(comment, "body"),
           designResourcesJson: JSON.stringify(annotationDesignResourcesSchema.default([]).parse(comment["design_resources"])),
-            designPaperJson: comment["design_paper"] ? JSON.stringify(annotationPaperSchema.parse(comment["design_paper"])) : "",
+          designPaperJson: comment["design_paper"] ? JSON.stringify(annotationPaperSchema.parse(comment["design_paper"])) : "",
+          directorReferenceJson: comment["director_reference"] ? JSON.stringify(directorReferenceSchema.parse(comment["director_reference"])) : "",
           kind: comment["kind"] === "previous_requirement" ? "previous_requirement" : "note",
           reqVersion: Math.max(1, num(comment, "req_version")), createdAt: importedTime(comment),
         }));

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { directorCall } from "../scripts/67js.mjs";
+import { directorCall } from "../scripts/lib/director-api.mjs";
 
 // This optional render regression uses a copy of the flexible-motion delivery and backup.
 const [backup, initialDelivery = "flexible-run-10-a6059eb5"] = process.argv.slice(2);
