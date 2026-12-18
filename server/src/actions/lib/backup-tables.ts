@@ -179,7 +179,7 @@ export async function exportRecordTables(db: Db): Promise<Record<string, unknown
 
 // 由 data.ts 逐表手写导入导出的老表（表名）；新表请登记到 BACKUP_RECORD_TABLES，不要加在这里
 export const LEGACY_BACKUP_TABLES = [
-  "projects", "project_versions", "scenes", "capabilities", "reviews", "lessons", "runs", "execution_receipts", "recipes3d",
+  "creative_path_groups", "projects", "project_versions", "scenes", "capabilities", "reviews", "lessons", "runs", "execution_receipts", "recipes3d",
   "color_schemes", "comparisons", "comparison_scenes", "annotations", "annotation_comments", "op_logs", "settings",
   "lci_events", "design_revisions", "text_review_notes",
 ];

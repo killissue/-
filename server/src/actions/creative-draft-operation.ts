@@ -17,7 +17,7 @@ export const creativeDraftActions={
   request:creativeDraftRequestSchema,response:creativeDraftResultSchema,
   async handler(ctx,args):Promise<CreativeDraftResult>{
    const db=ctx.db<typeof schema>(), p=schema.projects, v=schema.projectVersions, s=schema.scenes;
-   const project=db.select({id:p.id,fps:p.fps,formats:p.formatsJson}).from(p).where(eq(p.id,args.project_id)).get();
+   const project=db.select({id:p.id,fps:p.fps,formats:p.formatsJson,brief:p.creativePathJson,started:p.creativePathStarted}).from(p).where(eq(p.id,args.project_id)).get();
    if(!project)throw new BusinessError("项目不存在");
    const at={project_id:project.id};
    const manuscriptVersion=(versionNo?:number)=>db.select({id:v.id,version_no:v.versionNo,script:v.script,change_reason:v.changeReason})
@@ -74,6 +74,7 @@ export const creativeDraftActions={
      }
     }
    }
+   if(project.brief&&!project.started)throw new BusinessError("这是待启动项目。先读取创作指引，并在用户明确要求后启动。");
    if(!args.edit)throw new BusinessError("缺少创作修改");
    const {edit}=args;
    result.applied=true;

@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -27,6 +27,13 @@ export function parseDirectorArgs(argv) {
   if (["index", "health", "backup"].includes(command)) {
     if (args.length) fail(`${command} 不接受额外参数`);
     return { command };
+  }
+  if (command === "board-asset") {
+    const validPath=value=>value?.trim()&&!value.startsWith("--");
+    if(args.length===2&&args[0]==="--file"&&validPath(args[1]))return {command,file:args[1]};
+    if(args.length===4&&args[0]==="--id"&&/^[a-f0-9]{64}$/.test(args[1])&&args[2]==="--out"&&validPath(args[3]))
+      return {command,id:args[1],out:args[3]};
+    fail("board-asset 只接受 --file 本地文件，或 --id 素材ID --out 新文件");
   }
   if (command === "operate") {
     const values=new Map();

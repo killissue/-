@@ -1,0 +1,56 @@
+[data-project-kind="ordinary"] { --project-kind-accent:#438771; }
+[data-project-kind="reverse"] { --project-kind-accent:#966bb0; }
+[data-project-kind="path"] { --project-kind-accent:#bd863d; }
+.project-kind-card {
+  background:var(--surface);
+  border-color:var(--border);
+  border-inline-start:4px solid var(--project-kind-accent);
+}
+.project-kind-heading {
+  border-inline-start:3px solid var(--project-kind-accent);
+  padding-inline-start:.65rem;
+}
+.project-kind-title {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .6rem;min-width:0;}
+.project-kind-title > :is(h2,p) {min-width:0;overflow-wrap:anywhere;}
+.project-kind-mark {
+  display:inline-flex; align-items:center; flex:none; gap:.32em;
+  border:1px solid color-mix(in srgb,var(--project-kind-accent) 55%,var(--border));
+  border-radius:.35rem; padding:.12em .48em; white-space:nowrap;
+  color:var(--text); background:color-mix(in srgb,var(--project-kind-accent) 17%,var(--surface));
+  font-size:.72rem; font-weight:600; line-height:1.5;
+}
+.project-kind-mark::before {
+  content:""; inline-size:.5em; block-size:.5em; border-radius:50%; background:var(--project-kind-accent);
+}
+
+/* The board is the root, not a third project. A shared trunk connects the two
+   branches, while an inset and amber edge mark the authored creative child. */
+.creative-project-cluster {
+  --cluster-ink: color-mix(in srgb,#87591d 65%,var(--text));
+  --cluster-wire: color-mix(in srgb,#bd863d 72%,var(--border));
+  background:color-mix(in srgb,var(--surface) 70%,transparent);
+  border:1px solid color-mix(in srgb,#bd863d 45%,var(--border));
+  border-radius:.7rem; padding:.9rem clamp(.55rem,2vw,1.45rem);
+  overflow:hidden; min-inline-size:0;
+}
+.creative-cluster-root {
+  display:flex; align-items:flex-start; justify-content:space-between;
+  flex-wrap:wrap; gap:.5rem .85rem; min-inline-size:0; position:relative;
+}
+.creative-cluster-root h3 {margin:0;}
+.creative-cluster-branches {list-style:none; margin:0 0 0 .95rem; padding:0; position:relative;}
+.creative-cluster-branches > li {
+  --branch-offset:clamp(1.15rem,2.8vw,2.45rem);
+  position:relative; padding-block-start:.75rem; padding-inline-start:var(--branch-offset); min-inline-size:0;
+}
+.creative-cluster-branches > li[data-branch-role=creative] {--branch-offset:clamp(1.8rem,5.7vw,5.35rem);}
+.creative-cluster-branches > li::before {
+  content:""; position:absolute; inset-inline-start:0; inset-block:0;
+  border-inline-start:1px solid var(--cluster-wire);
+}
+.creative-cluster-branches > li:last-child::before {inset-block-end:auto; block-size:calc(.75rem + 1.45rem);}
+.creative-cluster-branches > li::after {
+  content:""; position:absolute; inset-inline-start:0; inset-block-start:calc(.75rem + 1.45rem);
+  inline-size:var(--branch-offset); border-block-start:1px solid var(--cluster-wire);
+}
+.creative-cluster-branches .project-kind-card {position:relative; z-index:1;}

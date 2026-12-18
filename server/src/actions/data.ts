@@ -1,3 +1,4 @@
+import {creativePathBoardSchema,creativePathOutputsSchema} from "../../../shared/creative-path-brief";
 import { directorNoteSchema, directorReferenceSchema, parsedDirectorReference } from "../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
 import { sourceMarkSchema } from "../../../shared/reverse-engineering";
@@ -107,7 +108,9 @@ export const dataActions = {
       const recordTables = await exportRecordTables(db);
       const favorites = await readLibraryFavorites(ctx);
       const favoriteCapabilityIds = new Set(favorites.capability_ids);
+      const pathGroups=await db.select().from(schema.creativePathGroups);
       const data = {
+        ...(pathGroups.length&&{creativePathGroups:pathGroups.map(row=>({id:row.id,name:row.name,board:JSON.parse(row.boardJson),...(row.outputsJson!=="[]"&&{outputs:JSON.parse(row.outputsJson)})}))}),
         format: "creative-harness/export@1",
         exported_at: new Date().toISOString(),
         pickerStats: favorites.picker_stats,
@@ -129,6 +132,8 @@ export const dataActions = {
           design_system_id: p.designSystemId,
           ...(p.projectMode === "reverse" && {project_mode:"reverse"}),
           ...(p.stageStyleJson && {stage_style:JSON.parse(p.stageStyleJson)}),
+          ...(p.creativePathGroupId!==null&&{creative_path_group_id:p.creativePathGroupId}),
+          ...(p.creativePathJson && {creative_path:JSON.parse(p.creativePathJson),creative_path_started:p.creativePathStarted}),
           film_type: p.filmType,
           ...(p.scriptStyle ? { script_style: p.scriptStyle } : {}),
           created_at: p.createdAt.toISOString(),
@@ -403,10 +408,18 @@ export const dataActions = {
         db.delete(schema.scenes),
         db.delete(schema.projectVersions),
         db.delete(schema.projects),
+        db.delete(schema.creativePathGroups),
         db.delete(schema.capabilities),
         db.delete(schema.lessons),
         db.delete(schema.opLogs),
       ];
+      const validPathGroupIds=new Set<number>();
+      for(const group of arr("creativePathGroups")){
+        const id=z.number().int().positive().parse(group["id"]);
+        const board=creativePathBoardSchema.parse(group["board"]);
+        validPathGroupIds.add(id);
+        stmts.push(db.insert(schema.creativePathGroups).values({id,name:z.string().trim().min(1).max(160).parse(group["name"]),boardJson:JSON.stringify(board),outputsJson:JSON.stringify(creativePathOutputsSchema.parse(group["outputs"]??[]))}));
+      }
       const importedProjects = arr("projects");
       const availableDesignSystems = new Set(importedProjects.some(p => str(p, "design_system_id"))
         ? loadVendoredIndex(designSystemsDir(ctx)).map(system => system.id)
@@ -439,6 +452,9 @@ export const dataActions = {
             filmType: filmTypeSchema.safeParse(p["film_type"]).success ? str(p, "film_type") : "",
             scriptStyle: scriptStyleSchema.safeParse(p["script_style"]).data ?? "",
             projectMode:p["project_mode"] === "reverse" ? "reverse" : "production",
+            creativePathJson:p["creative_path"]===undefined?"":JSON.stringify(creativePathBoardSchema.parse(p["creative_path"])),
+            creativePathStarted:p["creative_path"]!==undefined&&p["creative_path_started"]===true,
+            creativePathGroupId:validPathGroupIds.has(num(p,"creative_path_group_id"))?num(p,"creative_path_group_id"):null,
             stageStyleJson:p["stage_style"] === undefined ? "" : JSON.stringify(projectStageStyleRecordSchema.parse(p["stage_style"])),
           }),
         );

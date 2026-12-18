@@ -2,7 +2,7 @@ import type { Actions } from "../server/src/actions";
 
 // Only creation operations. Reads, maintenance and preferences have no visual effect.
 const actions = {
-  projects: ["createProject", "updateProject", "saveVersion", "restoreVersion", "importScriptTransition",
+  projects: ["createProject", "createCreativePathShell", "startCreativePathProject", "updateProject", "saveVersion", "restoreVersion", "importScriptTransition",
     "changeScriptTransition", "createTextReviewNote", "updateTextReviewNote", "importColorScheme",
     "createColorScheme", "selectPalettePreset", "setProjectDesignStack", "setProjectDesignSystem"],
   plan: ["upsertScene", "scaffoldScenesFromStructure", "syncProjectStoryboard", "importRunStoryboard",

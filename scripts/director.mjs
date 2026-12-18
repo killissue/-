@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readFile, writeFile, mkdir, open } from "node:fs/promises";
+import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
@@ -46,7 +46,48 @@ async function main(){
     const report=maintenance?.report;
     if(report) result.maintenance={state:report.state,checked:report.at,broken:(report.issues?.length??0)+(report.changed?.length??0),
       duplicates:report.same_archive_hash?.length,archive_errors:maintenance.recent.filter(r=>r.error).length,read:["read","/api/resource-maintenance"]};
+    result.creative_path="待启动项目：先用 context --project 编号 读指引。仅在用户明确点名启动时调用 startCreativePathProject。";
     result.project_context="context --project <项目编号> 获取当前阶段、规划差异、相关资料和批注。执行时以 context --run 的冻结版本为准。";
+  }
+  else if (command === "board-asset") {
+    const service=new URL(base), max=15*1024*1024;
+    if(service.protocol!=="http:"||!["127.0.0.1","localhost","[::1]"].includes(service.hostname))
+      throw Error("推理板素材仅在本机 Forma 读写");
+    if(options.file){
+      const handle=await open(options.file,"r");
+      const bytes=await (async()=>{
+        try{
+          const stat=await handle.stat();
+          if(!stat.isFile()||stat.size<1||stat.size>max)throw Error("请选择 15 MiB 以内的本地文件");
+          const buffer=Buffer.alloc(stat.size+1);
+          let size=0;
+          while(size<buffer.length){
+            const {bytesRead}=await handle.read(buffer,size,buffer.length-size,null);
+            if(!bytesRead)break;
+            size+=bytesRead;
+          }
+          if(size!==stat.size)throw Error("读取时文件已变化，请重试");
+          return buffer.subarray(0,size);
+        }finally{await handle.close();}
+      })();
+      const data=new FormData();
+      data.set("file",new Blob([bytes]),basename(options.file));
+      const response=await fetch(new URL("/api/creative-path-assets",service),{
+        method:"POST",body:data,headers:{"X-Director-Client":"cli"},redirect:"error",signal:AbortSignal.timeout(60000),
+      });
+      const payload=await response.json();
+      if(!response.ok||!payload.ok)throw Error(payload.error||response.statusText);
+      result=payload.data;
+    }else{
+      const response=await fetch(new URL("/api/creative-path-assets/"+options.id,service),{redirect:"error",signal:AbortSignal.timeout(60000)});
+      const size=Number(response.headers.get("content-length"));
+      if(!response.ok||!Number.isSafeInteger(size)||size<1||size>max)throw Error("找不到有效的本地素材原件");
+      const bytes=Buffer.from(await response.arrayBuffer());
+      const {createHash}=await import("node:crypto");
+      if(bytes.length!==size||createHash("sha256").update(bytes).digest("hex")!==options.id)throw Error("素材原件校验失败");
+      await writeFile(options.out,bytes,{flag:"wx"});
+      result={id:options.id,size,output:options.out};
+    }
   }
   else if (command === "operate") {
     const { operateCreative } = await import("./lib/operate-creative.mjs");
