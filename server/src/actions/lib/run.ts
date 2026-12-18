@@ -12,8 +12,9 @@ import { annotationDesignResourcesSchema } from "../../../../shared/annotation-r
 import { reviewGeometrySchema } from "../../../../shared/review-geometry";
 import { audioAnchorSchema, audioTimelineMatchesOutputs, reviewAudioSchema } from "../../../../shared/review-audio";
 import { audioSyncMatchesOutputs, audioSyncSchema } from "../../../../shared/audio-sync";
-import { parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
+import { goalSummary, parseRunSteps, runStepsSchema, runWorkflow, workflowSchema } from "../../../../shared/execution";
 import { finalOnlyReviewOutputs, finalReviewBatchId } from "../../../../shared/review-timeline";
+import { matchesBatchCloseout } from "../../../../shared/run-closeout";
 import * as schema from "../../schema";
 import { asRecord, parseJsonArray } from "./parse";
 
@@ -326,6 +327,12 @@ export function snapshotInfo(taskPackJson: string): {
   };
 }
 
+// 保留历史批次本身的验收时间，但错配的结单不能借用它显示为已验收。
+export function workflowDelivery(row: RunRow, batch: RunBatch | undefined) {
+  if (row.status === "done" && batch && !matchesBatchCloseout(batch, parseRunOutputs(row.outputsJson))) return undefined;
+  return batch;
+}
+
 export function runOut(
   row: RunRow,
   projectName: string,
@@ -364,7 +371,7 @@ export function runOut(
     check_results: parseRunCheckResults(row.checkResultsJson),
     batches,
     steps,
-    workflow: runWorkflow(row.status, steps, annotationCounts.blocking, annotationCounts.addressed, batches.at(-1), row.failureReason),
+    workflow: runWorkflow(row.status, steps, annotationCounts.blocking, annotationCounts.addressed, workflowDelivery(row, batches.at(-1)), row.failureReason),
     open_annotation_count: annotationCounts.open,
     addressed_annotation_count: annotationCounts.addressed,
     annotation_count: annotationCounts.total,
@@ -444,10 +451,23 @@ export async function getRunRow(ctx: Ctx, id: number): Promise<RunRow> {
 export async function activePoolGoal(ctx: Ctx, runId: number, key: string) {
   const run = await getRunRow(ctx, runId);
   const steps = parseRunSteps(run.stepsJson);
-  const step = steps.find(item => item.key === key);
-  if (run.status !== "running" && run.status !== "claimed") throw new Error("请先领取执行单，终态小目标只读");
-  if (step?.status !== "running") throw new Error("请先开始要使用双池的小目标");
-  return { run, steps, step };
+  return { run, steps, step: selectPoolGoal(run, steps, key) };
+}
+
+export function selectPoolGoal(run: Pick<RunRow, "id" | "status">, steps: ReturnType<typeof parseRunSteps>, key: string) {
+  const runId = run.id;
+  if (run.status !== "running" && run.status !== "claimed" && run.status !== "pending")
+    throw new Error(`执行单 #${runId} 已处于终态 ${run.status}，小目标只读`);
+  const { current, leaves } = goalSummary(steps);
+  const claim = run.status === "pending" ? `请先调用 claimRun 领取执行单 #${runId}（claimed 或 running 均可），` : "";
+  if (!steps.length) throw new Error(`${claim}请用 planRunSteps 拆分小目标，再用 updateRunStep 将叶目标设为 running`);
+  if (current && current.key === key && !claim) return current;
+  const target = steps.find(item => item.key === key);
+  const reason = !target ? `小目标 key=${key} 不存在`
+    : !leaves.includes(target) ? `key=${key} 是分组，不能直接使用双池` : `叶目标 ${key} 当前为 ${target.status}`;
+  const next = current ? `正在执行的叶目标 key=${current.key}，请使用该 key`
+    : `请先开始要使用双池的小目标，调用 updateRunStep 设为 running。叶目标 key（状态）为 ${leaves.map(s => `${s.key}（${s.status}）`).join("、")}`;
+  throw new Error(`${claim}${reason}。${next}`);
 }
 
 // ---------- 总览索引（渐进式披露 + 目录即注册表） ----------

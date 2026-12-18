@@ -17,3 +17,24 @@ export function useDesignResourceCatalog(enabled: boolean) {
     },
   });
 }
+
+// One request per visible page, shared across renders. Never modify the catalog
+// entries sent back to optimistic update/delete checks.
+export function useResourceSync(ids: string[]) {
+  const status = useQuery({
+    queryKey: ["design-resource-catalog", "sync", ids],
+    enabled: ids.length > 0,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams();
+      for (const id of ids) query.append("id", id);
+      const response = await fetch("/api/resource-sync?" + query.toString(), { signal, cache: "no-store" });
+      if (!response.ok) throw new Error("无法核对本地文件");
+      return await response.json() as { missing: string[]; unknown: string[] };
+    },
+  });
+  return (id: string) => status.isError ? "状态未知"
+    : status.data?.missing.includes(id) ? "未同步"
+    : status.data?.unknown.includes(id) ? "状态未知" : "";
+}

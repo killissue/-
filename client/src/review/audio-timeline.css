@@ -37,7 +37,6 @@
 .review-sound-track > .review-track-playhead { pointer-events:none; }
 @media (max-width:620px) {
   .review-timeline-heading { flex-wrap:wrap; row-gap:4px; }
-  .review-workspace .review-time-views button,.review-workspace .review-audio-selected button { min-block-size:36px; }
 }
 .review-workspace .review-mark-audio-time {
   flex:none; padding:3px 8px; min-block-size:29px; font-size:10px;
@@ -50,10 +49,6 @@
   padding:0 4px; border:1px solid var(--review-line); background:var(--review-raised);
   border-radius:9px; line-height:15px;
 }
-@media(max-width:620px) {
-  .review-workspace .review-mark-audio-time {min-block-size:40px;}
-}
-
 .review-workspace :is(.review-library,.review-inspector)[hidden] { display:none; }
 .review-audio-controls {
   display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
@@ -74,9 +69,21 @@
   border-color:var(--review-accent); background:var(--accent-soft); color:var(--review-text);
 }
 .review-workspace[data-audio-focus="true"] .review-audio-selected button:not(.review-audio-listen) { min-block-size:36px; }
-@media (max-width:620px) {
-  .review-workspace .review-mark-audio-clip { min-block-size:40px; }
-  .review-audio-controls .review-audio-selected > span:first-child { flex-basis:100%; }
+@media (width < 768px) {
+  .review-audio-empty, .review-audio-selected { font-size:13px; line-height:1.5; }
+  .review-audio-controls .review-audio-selected { min-inline-size:0; }
+  .review-workspace[data-audio-focus="true"] .review-audio-selected > span:first-child,
+  .review-audio-selected > span:first-child { flex-basis:100%; font-size:13px; overflow-wrap:anywhere; }
+  .review-workspace .review-time-views button,
+  .review-workspace .review-audio-controls button,
+  .review-workspace[data-audio-focus="true"] .review-audio-controls button,
+  .review-workspace[data-audio-focus="true"] .review-audio-selected button:not(.review-audio-listen) {
+    font-size:13px; min-block-size:44px;
+  }
+  /* 音轨按 27px 分层，保留片段原高度与起止位置。 */
+  .review-workspace .review-sound-clip { display:flex; align-items:center; font-size:12px; }
+  .review-sound-clip span { overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }
+  .review-sound-note-count { position:relative; inset:auto; flex:none; margin-inline-start:auto; }
 }
 
 

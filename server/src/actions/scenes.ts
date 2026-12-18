@@ -134,7 +134,7 @@ export const sceneActions = {
 
   upsertScene: defineAction({
     description:
-      "新增或更新一张场景规划卡（mograph 模型：稳定地址 id、时长帧、图层、时刻标记、声音 cue、挂载的参考指南 id、衔接 carry（从上一场带进来什么、留给下一场什么、计划静止帧数）一并保存；地址在项目内唯一校验，指南 id 须在指南库索引内）。新建场景必填只剩意图 why：标题留空自动生成「场景 N」，地址 id 留空自动生成 scene-序号（避开已占用，保证唯一）。更新时只传改动；省略保留，明确传空清除可清项。",
+      "新增或更新一张场景规划卡。新建须传 project_id 和非空表达意图 intent。标题留空自动生成「场景 N」，地址 slug 留空自动生成项目内唯一的 scene-序号。更新须传 project_id、场景数字 id 和改动字段，省略保留，明确传空清除可清项。支持时长帧 dur_frames、图层、时刻标记、声音 cue、指南库中的 guide_ids 和衔接 carry（接入、留给下一场、静止帧数）。未知顶层字段会被拒绝。",
     request: sceneInput,
     response: z.object({ id: z.number() }),
     async handler(ctx, input) {
@@ -178,12 +178,12 @@ export const sceneActions = {
         carry: input.carry ?? (existing ? parseCarry(existing.carryJson) : { in: "", out: "", hold_frames: 0 }),
       };
       let slug = args.slug.trim();
-      // 新建场景必填只剩意图 why：标题与地址 id 留空时在下方自动生成；
+      // 新建场景的标题与地址 slug 留空时在下方自动生成；
       // 编辑既有场景仍要求标题非空（与此前口径一致）。
       if (args.id && !args.title.trim()) throw new Error("场景标题不能为空");
       if (!args.id && !args.intent.trim()) {
         throw new Error(
-          "新建场景必须填写表达意图（why）；标题、地址 id、时长等其余项都有默认，可建后再补",
+          "新建场景必须填写表达意图（intent）。标题、地址 slug 和时长等可建后再补",
         );
       }
       if (slug && !SLUG_RE.test(slug)) {

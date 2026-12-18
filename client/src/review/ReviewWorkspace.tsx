@@ -69,6 +69,7 @@ import {
   timecode,
   type Asset,
 } from "./model";
+import { matchesBatchCloseout, isLateReview } from "../../../shared/run-closeout";
 import "./review.css";
 import "./studio.css";
 import "./audio-timeline.css";
@@ -356,7 +357,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const latestBatch = run.batches.at(-1);
   const workflow = run.workflow ?? runWorkflow(run.status, run.steps, run.blocking_annotation_count,
     run.addressed_annotation_count, latestBatch, run.failure_reason);
-  const canAccept = !editingVideo && !!run.workflow && selectedBatch?.id === latestBatch?.id && !selectedBatch?.reviewed_at &&
+  const finalBatchSelected = selectedBatch && selectedBatch.id === latestBatch?.id && run.status === "done";
+  const mismatch = selectedBatch && finalBatchSelected && !matchesBatchCloseout(selectedBatch, run.outputs);
+  const canAccept = !mismatch && !editingVideo && !!run.workflow && selectedBatch?.id === latestBatch?.id && !selectedBatch?.reviewed_at &&
     ["review", "completed"].includes(workflow.phase) &&
     !selectedBatch?.checks?.some(check => check.result === "fail") &&
     !run.blocking_annotation_count && !run.addressed_annotation_count &&
@@ -975,13 +978,15 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
         {!editingVideo && (!audioFocused || compare) ? compareButton : null}
       {selectedBatch ? (
         <div className="review-delivery-checks">
-          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch} runStatus={run.status} required={run.check_scope === "run" ? run.checks : []}
+          <DeliveryChecks key={selectedBatch.id} batch={selectedBatch}
+            finalOutputs={finalBatchSelected ? run.outputs : undefined} finishedAt={run.finished_at} runStatus={run.status} required={run.check_scope === "run" ? run.checks : []}
             beatRows={beatRows} beatFps={timeline.fps} canLocateBeat={canLocateBeat} onBeat={reviewBeat} />
           {canAccept ? (
             <button type="button" className="review-primary review-accept" disabled={accept.isPending || !hasFrame} onClick={() => accept.mutate(selectedBatch.id)}>
-              {accept.isPending ? "验收中…" : "验收此版"}
+              {accept.isPending ? "验收中…" : finalBatchSelected ? "补记验收" : "验收此版"}
             </button>
-          ) : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">{exportVideo ? "本批视频已验收" : "本批交付已验收"}</span> : null}
+          ) : mismatch ? <span role="status">结单产物与批次不一致</span>
+            : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">{isLateReview(run.finished_at, selectedBatch.reviewed_at) ? "结单后补验" : exportVideo ? "本批视频已验收" : "本批交付已验收"}</span> : null}
         </div>
       ) : null}
       </div>

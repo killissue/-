@@ -193,7 +193,38 @@ button.dashboard-pool:hover, button.dashboard-pool:focus-visible { border-color:
 .shortcut-dot[data-cat="c"] { background:var(--cat-c); }
 .shortcut-dot[data-cat="d"] { background:var(--cat-d); }
 @media(width < 1100px) { .execution-body.has-preview { grid-template-columns:minmax(0,1fr); } .execution-delivery { position:static; max-inline-size:640px; } }
-@media(width < 768px) { .dashboard-stats { gap:6px 16px; margin-block-end:14px; } .dashboard-heading { gap:8px; } .dashboard-connection { font-size:9px; } .execution-heading { padding:16px 16px 8px; } .execution-project { padding-inline:16px; gap:6px 10px; } .execution-current { margin-inline:16px; padding:12px; gap:12px; } .execution-progress { flex-basis:100%; } .execution-body { padding:16px 12px; } .execution-stale { margin-inline:16px; } .goal-map { padding:12px; } .goal-map-children { margin-inline-start:6px; padding-inline-start:9px; } .goal-map-children > .goal-map-branch::before { inline-size:9px; } .execution-footer { padding-inline:16px; } .dashboard-compact-grid { grid-template-columns:minmax(0,1fr); gap:12px; } .compact-shortcuts { column-gap:16px; } .execution-switch { flex-wrap:wrap; } .execution-switch select { max-inline-size:100%; } }
+@media(width < 768px) {
+  .dashboard-stats { gap:6px 16px; margin-block-end:14px; }
+  .dashboard-heading { gap:8px; }
+  .dashboard-connection, .dashboard-pool > span:not(.dashboard-pool-arrow) { font-size:12px; }
+  .dashboard-pool > strong, .dashboard-card-heading > button { font-size:13px; }
+  .execution-heading { padding:16px 16px 8px; }
+  .execution-project { padding-inline:16px; gap:6px 10px; }
+  .execution-current { margin-inline:16px; padding:12px; gap:12px; }
+  .execution-progress { flex-basis:100%; min-inline-size:0; }
+  .execution-body { padding:16px 12px; }
+  .execution-stale { margin-inline:16px; }
+  .execution-switch { flex-wrap:wrap; max-inline-size:100%; }
+  .execution-switch select { max-inline-size:100%; min-block-size:44px; font-size:14px; }
+  .execution-switch, .execution-project > span, .execution-current > div:first-child span,
+  .execution-progress, .execution-stale, .execution-footer { font-size:13px; }
+  .goal-map { padding:12px; }
+  .goal-map-children { margin-inline-start:6px; padding-inline-start:9px; }
+  .goal-map-children > .goal-map-branch::before { inline-size:9px; }
+  .goal-map-root span, .goal-map-caption > span, .goal-map-node small, .goal-map-state,
+  .goal-use-badge, .goal-use-more, .goal-updates li > div { font-size:12px; }
+  .goal-use-badge > span { white-space:normal; }
+  .goal-tool, .goal-result, .goal-updates li p, .goal-pool, .goal-decision-form,
+  .goal-inspector summary, .goal-inspector-heading button { font-size:13px; }
+  .execution-footer { padding-inline:16px; }
+  .dashboard-compact-grid { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .compact-shortcuts { column-gap:16px; }
+  .compact-shortcuts :is(a,button), .compact-project-list button > strong { font-size:13px; }
+  .compact-shortcuts :is(a,button) > span { font-size:12px; }
+}
+@media(width < 400px) {
+  .compact-shortcuts { grid-template-columns:minmax(0,1fr); }
+}
 @media(pointer:coarse) { .execution-project button, .execution-footer button, .compact-shortcuts :is(a,button), .dashboard-stats button { min-block-size:44px; } }
 @media(forced-colors:active) { .goal-map-node[aria-current="step"] { outline:2px solid Highlight; } }
 

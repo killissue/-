@@ -5,7 +5,7 @@ import {
 } from "../../shared/design-resources.mjs";
 import { api } from "./api";
 import { readResourceBase64, useRefreshDesignCatalog } from "./DesignResourceEditor";
-import type { useDesignResourceCatalog } from "./design-resource-catalog";
+import { type useDesignResourceCatalog, useResourceSync } from "./design-resource-catalog";
 
 const groups = ["环境声", "拟音", "人声", "音乐片段", "其他"] as const;
 type Group = typeof groups[number];
@@ -90,6 +90,8 @@ export function SoundSampleLibrary({ catalog }: { catalog: ReturnType<typeof use
   const sound=(catalog.data?.resources??[]).filter(item=>item.kind==="sound"&&audioFiles(item).length);
   const matching=findDesignResources(sound,query,"sound").filter(item=>!group||categoryOf(item)===group).reverse();
   const lastPage=Math.max(0,Math.ceil(matching.length/pageSize)-1), current=Math.min(page,lastPage);
+  const visible = matching.slice(current*pageSize,(current+1)*pageSize);
+  const syncLabel = useResourceSync(visible.map(entry => entry.id));
   return <section className="sound-sample-library" aria-labelledby={heading}>
     <header className="motion-resource-toolbar">
       <div><h3 id={heading}>声音采样库</h3><p>把声音留在本机，先试听，再给 AI 或审片批注引用。</p></div>
@@ -113,8 +115,9 @@ export function SoundSampleLibrary({ catalog }: { catalog: ReturnType<typeof use
       :catalog.isPending?<p role="status">正在读取声音…</p>
       :!matching.length?<p>{sound.length?"没有符合条件的声音。":"还没有采样。可以先导入一段脚步声或环境底声。"}</p>:null}
     <ul className="sound-sample-list">
-      {matching.slice(current*pageSize,(current+1)*pageSize).map(entry=><li key={entry.id} className="motion-resource-card">
+      {visible.map(entry=><li key={entry.id} className="motion-resource-card">
         <div className="motion-resource-toolbar"><strong>{entry.title}</strong><span className="motion-resource-meta">{categoryOf(entry)}</span></div>
+        {syncLabel(entry.id) && <p role="status"><strong>{syncLabel(entry.id)}</strong> · 请核对本地附件后刷新</p>}
         <ul className="motion-sound-previews" aria-label={entry.title+"的采样"}>{audioFiles(entry).map(audio=><li key={audio.ref}>
           {audio.label!==entry.title && <span>{audio.label}</span>}
           <audio controls preload="none" aria-label={"试听 "+audio.label} src={audio.ref} onPlay={event=>{

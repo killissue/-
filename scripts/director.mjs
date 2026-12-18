@@ -4,7 +4,7 @@ import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
-import { parseDirectorArgs, parseActionInput } from "./director-args.mjs";
+import { parseDirectorArgs, parseActionInput, actionCatalogPath } from "./director-args.mjs";
 import { designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
@@ -177,7 +177,7 @@ async function main(){
     result = { read_ms: readMs, counts: data.counts, changed_count: data.changed_count, has_more: data.has_more, removed_ids: data.removed_ids, items: data.items,
       note: data.has_more ? `继续执行 node scripts/director.mjs inbox${runId ? ` --run ${runId}` : ""} 读取下一页（不要加 --all，否则会从头开始）；未返回的批注不会被跳过。` : data.items.length ? "先回报新增批注；制作、渲染与验收作为后续步骤单独显示。" : "没有新增或变化的批注。--all 可重读当前未解决要求。" };
   }
-  else if (command === "actions") result = await (await get(`/api/actions?schema=1${options.name ? `&name=${encodeURIComponent(options.name)}` : ""}`)).json();
+  else if (command === "actions") result = await (await get(actionCatalogPath(options))).json();
   else if (command === "resources") {
     const load = async (path) => (await get(path)).json();
     const { resources } = await load(localDesignCatalogPath);

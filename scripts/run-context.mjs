@@ -44,8 +44,10 @@ export function buildRunContext(run, annotations, base) {
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
   return {
     ...stageSummary(pack),
+    ...(pack?.require_batch_review === true && { require_batch_review: true }),
     ...(pack?.resource_workflow ? {resource_workflow:pack.resource_workflow} : {}),
-    ...masterReview(pack, batch, undefined, run.status),
+    ...masterReview(pack, run.status === "done" && batch?.reviewed_at && run.workflow?.phase === "completed"
+      ? undefined : batch, undefined, run.status),
     source: "live execution progress / data/app.db",
     read_at: new Date().toISOString(),
     review_url: new URL(`/?module=runs&run=${run.id}`, base).href,

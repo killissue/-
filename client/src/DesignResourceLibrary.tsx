@@ -8,7 +8,7 @@ import { api } from "./api";
 import CollectionLibrary from "./CollectionLibrary";
 import { DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
 import { SoundSampleLibrary } from "./SoundSampleLibrary";
-import { useDesignResourceCatalog } from "./design-resource-catalog";
+import { useDesignResourceCatalog, useResourceSync } from "./design-resource-catalog";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
 import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
@@ -40,8 +40,8 @@ function CopyResourcePrompt({ entries, batch = false }: { entries: MotionResourc
   </>;
 }
 
-function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
-  batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
+function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
+  syncLabel: string; batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const refresh = useRefreshDesignCatalog();
@@ -70,6 +70,7 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
           </span>
           <span className="motion-resource-meta motion-resource-attributes">
             <span className="motion-resource-layer-tag">{resourceKinds[entry.kind]}</span>
+            {syncLabel && <strong title="检查本地附件、预览和下载文件">{syncLabel}</strong>}
             {isProjectCache(entry) && <span>工程缓存</span>}
             {entry.author ? <span>{entry.author}</span> : null}
             {usageCount > 0 ? <span>审片批注引用 {usageCount} 次</span> : null}
@@ -78,6 +79,7 @@ function ResourceCard({ entry, initiallyOpen, usageCount, favorite, favoritesRea
         </span>
       </summary>
       <div className="motion-resource-content">
+        {syncLabel && <p role="status">{syncLabel === "未同步" ? "有本地文件缺失或为空。补齐后刷新页面即可复查。" : "暂时无法核对本地文件，请稍后刷新。"}</p>}
         {soundFiles.length ? <ul className="motion-sound-previews" aria-label="音效试听">{soundFiles.map(file=>
           <li key={file.ref}>
             <span>{file.label}</span>
@@ -206,6 +208,7 @@ export default function DesignResourceLibrary() {
   const shownPage = Math.min(page, Math.max(0, pages - 1));
   const sortId = useId();
   const visible = results.slice(shownPage * pageSize, (shownPage + 1) * pageSize);
+  const syncLabel = useResourceSync(directory ? visible.map(item => item.id) : []);
   const pickedIds = new Set(picked.map(item => item.id));
   const notPicked = visible.filter(item => !pickedIds.has(item.id));
   const pageIds = new Set(visible.map(item => item.id));
@@ -320,7 +323,7 @@ export default function DesignResourceLibrary() {
     {feedback && <p role="status">{feedback}</p>}
     <ul className="motion-resource-results" data-layout={layout}
       style={layout === "tiles" ? { gridTemplateColumns: `repeat(auto-fill,minmax(min(100%,${tileSize}rem),1fr))` } : undefined}>
-      {catalog.data && visible.map(entry => <ResourceCard key={entry.id + String(batch)}
+      {catalog.data && visible.map(entry => <ResourceCard key={entry.id + String(batch)} syncLabel={syncLabel(entry.id)}
         batch={batch} selected={pickedIds.has(entry.id)} onSelect={() => {
           if (manage.isPending || confirm) return;
           if (pickedIds.has(entry.id)) setPicked(picked.filter(item => item.id !== entry.id));

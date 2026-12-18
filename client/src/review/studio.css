@@ -238,18 +238,39 @@
   .is-studio .execution-page > .workspace-section-nav { padding-block-end:8px; margin-block-end:10px; }
   .is-studio .execution-page > .page-heading { flex-wrap:wrap; gap:5px 10px; }
   .is-studio .workspace-section-nav { gap:5px; }
-  .is-studio .workspace-section-nav a { flex:1; padding:6px; font-size:10px; }
+  .is-studio .workspace-section-nav a { flex:1; padding:6px; font-size:13px; }
+  .is-studio .runs-selector-row label, .runs-filter > summary, .run-editor-facts { font-size:13px; }
+  .is-studio .runs-selector-row select { font-size:14px; min-block-size:44px; }
   .is-studio .run-editor-title > span:last-child { display:none; }
-  .is-studio .run-editor-title > p { font-size:12px; }
+  .is-studio .run-editor-title > p { font-size:14px; }
   .review-header { padding:10px; gap:8px; flex-wrap:wrap; }
   .review-header h3 { font-size:14px; }
-  .review-header-status { font-size:9px; }
-  .review-header > button { min-inline-size:0; padding:5px 7px; font-size:10px; }
+  .review-eyebrow, .review-header-status, .review-delivery-checks [data-result],
+  .review-viewers figcaption > span { font-size:12px; }
+  .review-header > button { min-inline-size:0; padding:5px 7px; font-size:13px; }
+  .review-asset-select select, .review-inspector-heading select,
+  .review-viewers figcaption select { font-size:13px; min-block-size:44px; }
+  .review-annotation-meta, .review-inspector-heading, .review-thread-heading { flex-wrap:wrap; }
+  .review-annotation-meta b, .review-status, .review-annotation-list small,
+  .review-comments small, .review-thread-time { font-size:12px; }
+  .review-annotation-text, .review-thread-body, .review-comments > li { font-size:14px; }
+  .review-thread-requirement { font-size:15px; }
+  /* 右下角收藏和全屏各占一个按钮位，帧地址和批次说明可分行显示。 */
+  .review-workspace .review-current-address {
+    display:grid; grid-template-columns:minmax(0,1fr); gap:2px; font-size:12px;
+    padding-inline-end:calc(2 * var(--review-corner-size) + 12px);
+  }
+  .review-current-address > span:first-child,
+  .review-current-address > span:last-child { white-space:normal; line-clamp:none; -webkit-line-clamp:unset; }
+  .review-timeline-heading { flex-wrap:wrap; }
+  .review-timeline-heading, .review-timeline-heading > span, .review-timeline-help { font-size:12px; }
+  .review-timeline-heading h4 { font-size:13px; }
+  .review-track-label { font-size:12px !important; }
   .review-filmstrip { gap:4px; padding:6px; }
   .review-filmstrip img { block-size:auto; }
   .review-filmstrip button > span { font-size:6px; padding:2px; }
   .review-transport { gap:5px; padding:7px; }
-  .review-tool-shelf > button,.review-tool-shelf > a { min-inline-size:0; padding:8px 4px; font-size:9px; }
+  .review-tool-shelf > button,.review-tool-shelf > a { min-inline-size:0; padding:8px 4px; font-size:13px; }
   .review-shelf-label,.review-shelf-status { display:none; }
 }
 @media(pointer:coarse) { .review-workspace :where(button,input,select) { min-block-size:44px; } .review-filmstrip button { min-block-size:34px; } .review-library-files a { min-block-size:44px; } }
@@ -457,7 +478,7 @@
   .is-workbench .app-nav-item { text-align:start; padding:10px 7px; }
   .review-header > div:first-child { flex-wrap:wrap; gap:3px 8px; }
   .review-viewers { padding-inline:5px; }
-  .review-header .review-ai-status { flex-basis:100%; max-inline-size:none; }
+  .review-header .review-ai-status { flex-basis:100%; max-inline-size:none; font-size:13px; }
   .review-more-tools { min-inline-size:0; }
   .review-more-tools > div { inline-size:min(240px,calc(100vw - 40px)); }
   .studio-tool-dialog { inline-size:calc(100vw - 20px); max-block-size:94dvh; }
@@ -469,7 +490,7 @@
   .workbench-topbar { gap:4px 7px; }
   .runs-selector-row :is(.runs-project-picker,.runs-current-picker) { flex:1 1 140px; }
   .workbench-topbar { flex-basis:100%; }
-  .workbench-actions > :is(button,a) { padding-inline:8px; font-size:11px; }
+  .workbench-actions > :is(button,a) { padding-inline:8px; font-size:13px; }
   .review-topline { padding:7px 8px; }
   .review-toolbar .review-delivery-checks { flex-wrap:wrap; }
   .review-annotation-actions { margin-inline-start:0; }
@@ -603,10 +624,9 @@
   .review-workspace[data-picture-focus="true"] .review-annotation-actions { grid-column:1/-1; }
   .review-workspace[data-picture-focus="true"] .review-playback-options { grid-column:1/-1; grid-row:3; }
   .review-workspace .review-timeline-heading { gap:5px; flex-wrap:wrap; }
-  .review-timeline-heading > span { font-size:11px; }
   .review-timeline-content { min-inline-size:0; padding-inline-end:5px; }
   .review-track-row { grid-template-columns:42px minmax(0,1fr); }
-  .review-track-label { padding-inline:4px !important; }
+  .review-track-label { padding-inline:2px !important; }
   .review-ruler { block-size:34px; }
   .review-ruler > span { font-size:11px; }
 }
@@ -633,7 +653,6 @@
   .runs-selector-row .runs-filter > summary { text-align:center; }
   .is-studio .runs-selector-row :is(.runs-project-picker,.runs-current-picker) { max-width:none; }
   .is-studio .runs-selector-row :is(.runs-project-picker,.runs-current-picker > label) > span { min-width:48px; font-size:12px; }
-  .is-studio .runs-selector-row select { min-height:42px; }
 }
 
 @media(width <= 540px) {

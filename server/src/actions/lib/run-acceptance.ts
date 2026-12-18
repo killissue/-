@@ -5,19 +5,24 @@ import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { Ctx } from "../../../../runtime/actions";
 import { assertFrozenVideoCoverage, inspectDeliveryVideo, isVideoOutput } from "../../../../scripts/lib/video-output.mjs";
-import { parseRunCheckResults, snapshotInfo, type RunBatch, type RunRow } from "./run";
+import { matchesBatchCloseout } from "../../../../shared/run-closeout";
+import { parseRunCheckResults, parseRunOutputs, snapshotInfo, type RunBatch, type RunRow } from "./run";
 
 type Conclusion = ReturnType<typeof parseRunCheckResults>[number];
 
 export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatch | undefined,
-  conclusions: Conclusion[], finalOutputs?: RunBatch["outputs"]) {
+  conclusions: Conclusion[], proposedOutputs?: RunBatch["outputs"]) {
+  // 结单检查本次提交，补验和重试只认已入库的结单产物。
+  const finalOutputs = row.status === "done" ? parseRunOutputs(row.outputsJson) : proposedOutputs;
+  const mismatch = batch && finalOutputs && !matchesBatchCloseout(batch, finalOutputs);
+  const region = frozenRegion(row.taskPackJson);
+  if (!proposedOutputs && batch?.reviewed_at && !region && !mismatch) return;
   const { checks, check_scope } = snapshotInfo(row.taskPackJson);
   const required = check_scope === "run" ? checks : [];
   const failed = [...conclusions, ...(batch?.checks ?? [])].find(check => check.result === "fail");
   if (failed) throw new Error(`检查未通过：${failed.check}。请修正后补交检查或提交新版。`);
   const missing = required.filter(name => !batch?.checks?.some(check => check.check === name && check.result === "pass" && check.evidence));
   if (missing.length) throw new Error(`该批次还缺少通过且有依据的检查结果：${missing.join("、")}`);
-  const region = frozenRegion(row.taskPackJson);
   if (region) {
     if (!batch?.full_timeline) throw Error("先提交带固定区域实测的完整视频");
     const video = singleMovie(batch.outputs);
@@ -26,11 +31,7 @@ export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatc
       throw Error("缺少本批成片的固定区域实测");
   }
   if (!batch) return;
-  if (finalOutputs && (required.length || batch.full_timeline)) {
-    if (finalOutputs.some(output => !batch.outputs.some(item => item.ref === output.ref))
-      || batch.outputs.some(item => isVideoOutput(item.ref) && !finalOutputs.some(output => output.ref === item.ref)))
-      throw new Error("结单产物必须与最新验收批次一致，并包含该批次的成片。");
-  }
+  if (mismatch) throw new Error("结单产物必须与最新验收批次一致，并包含该批次的成片。");
   if (!batch.full_timeline) return;
   const pack = JSON.parse(row.taskPackJson);
   if (!Array.isArray(pack.scenes) || !pack.scenes.length) return; // Imported review/voice-only runs have no frozen picture timeline.
