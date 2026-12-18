@@ -5,14 +5,16 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } 
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sketchUsesAppearance } from "../shared/sketch-appearance.mjs";
+import { selectSketchRenderer } from "../shared/sketch-appearance.mjs";
 import { sketchRenderFrames } from "../shared/sketch-duration.mjs";
 import { chromium } from "playwright";
 import { mediaTool, renderBrowser } from "./lib/media-tools.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
-const [runNumber,key]=process.argv.slice(2);
+const [runNumber,key,...options]=process.argv.slice(2);
+assert(options.length===0||(options.length===2&&options[0]==="--renderer"&&["svg","pixi"].includes(options[1])),
+  "Usage: node scripts/render-sketch.mjs RUN_ID SKETCH_KEY [--renderer svg|pixi]");
 const run_id=Number(runNumber);
 assert(Number.isSafeInteger(run_id)&&run_id>0&&/^sketch-[\w-]+$/.test(key??""),"Usage: node scripts/render-sketch.mjs RUN_ID SKETCH_KEY");
 const base=new URL(process.env.DIRECTOR_URL||"http://127.0.0.1:18735");
@@ -33,7 +35,7 @@ assert(!["done","failed"].includes(run.status),"当前执行单已结单");
 assert(!run.steps.some(step=>step.status==="running"),"等待该执行单正在运行的目标完成");
 const input=await call("getSketchRenderRequest",{run_id,key});
 const renderFrames=sketchRenderFrames(input.sketch);
-const useSvg=sketchUsesAppearance(input.sketch);
+const mode=selectSketchRenderer(input.sketch,options[1]);
 assert(renderFrames>0,"草图没有可导出的片段");
 const dimensions={wide:[1920,1080],portrait:[1080,1920],square:[1080,1080]};
 const [width,height]=dimensions[input.sketch.aspect];
@@ -42,9 +44,12 @@ const require=createRequire(resolve(fixture,"package.json"));
 const {bundle}=require("@remotion/bundler");
 const {openBrowser,selectComposition,renderMedia,renderStill}=require("@remotion/renderer");
 const {version:remotionVersion}=JSON.parse(readFileSync(resolve(fixture,"node_modules/@remotion/renderer/package.json"),"utf8"));
-const pixiManifest=resolve(root,"node_modules/pixi.js/package.json");
-assert(existsSync(pixiManifest),"缺少 PixiJS，请在 PowerShell 运行 ./scripts/dependencies.ps1 -Install -Scope Core");
-const {version:pixiVersion}=JSON.parse(readFileSync(pixiManifest,"utf8"));
+let engine={name:"SVG (Forma)"};
+if(mode==="pixi") {
+  const manifest=resolve(root,"node_modules/pixi.js/package.json");
+  assert(existsSync(manifest),"旧渲染需要 PixiJS，请安装 Core 依赖或使用默认 SVG");
+  engine={name:"PixiJS",version:JSON.parse(readFileSync(manifest,"utf8")).version};
+}
 const availableMotion=JSON.parse(readFileSync(resolve(root,"shared/basic-element-motion-default.json"),"utf8"));
 const basicMotion=JSON.parse(run.task_pack_json).basic_element_motion??availableMotion;
 assert.equal(basicMotion.engine,availableMotion.engine,"冻结草图的基础动效引擎不可用");
@@ -66,34 +71,39 @@ const still=resolve(delivery,"first-frame.png");
 const src=resolve(scratch,"composition.jsx");
 const poses=Object.fromEntries(["front","standing","walking"].map(pose=>[pose,"data:image/svg+xml;base64,"+
   readFileSync(resolve(root,"library/guides/design-assets/public-sign-figure",pose+".svg")).toString("base64")]));
-writeFileSync(resolve(scratch,"input.json"),JSON.stringify({doc:input.sketch,poses,renderFrames,useSvg}));
+writeFileSync(resolve(scratch,"input.json"),JSON.stringify({doc:input.sketch,poses,renderFrames}));
 const pathForImport=file=>JSON.stringify(resolve(root,file).replaceAll("\\","/"));
-writeFileSync(src,`
-import React, {useState} from "react";
-import {AbsoluteFill,Composition,registerRoot,useCurrentFrame,useDelayRender} from "remotion";
-import {PixiSketchPicture} from ${pathForImport("client/src/PixiSketchPicture.tsx")};
+const painter=mode==="svg"?`
 import {SketchPicture} from ${pathForImport("client/src/SketchPicture.tsx")};
-import {sketchPoseSources} from ${pathForImport("client/src/pixi-sketch.ts")};
-import {sketchFrameAt} from ${pathForImport("client/src/gsap-sketch.ts")};
-import data from "./input.json";
-const poses=sketchPoseSources(data.doc,data.poses);
-function SvgFrame() {
+function Frame() {
   const frame=sketchFrameAt(data.doc,useCurrentFrame());
   return <AbsoluteFill><SketchPicture frame={frame} aspect={data.doc.aspect} characterSource={pose=>data.poses[pose]}
     style={{width:"100%",height:"100%"}}/></AbsoluteFill>;
 }
+`:`
+import {useState} from "react";
+import {useDelayRender} from "remotion";
+import {PixiSketchPicture} from ${pathForImport("client/src/PixiSketchPicture.tsx")};
+import {sketchPoseSources} from ${pathForImport("client/src/pixi-sketch.ts")};
+const poses=sketchPoseSources(data.doc,data.poses);
 function Frame() {
   const frame=sketchFrameAt(data.doc,useCurrentFrame());
   const {delayRender,continueRender,cancelRender}=useDelayRender();
-  const [handle]=useState(()=>delayRender("等待 PixiJS 草图画布"));
+  const [handle]=useState(()=>delayRender("等待旧 PixiJS 草图画布"));
   return <AbsoluteFill><PixiSketchPicture frame={frame} aspect={data.doc.aspect} width={${width}} height={${height}}
     poses={poses} onReady={()=>continueRender(handle)} onError={cancelRender}/></AbsoluteFill>;
 }
-registerRoot(()=><Composition id="Sketch" component={data.useSvg?SvgFrame:Frame} width={${width}} height={${height}} fps={data.doc.fps} durationInFrames={data.renderFrames}/>);
+`;
+writeFileSync(src,`
+import React from "react";
+import {AbsoluteFill,Composition,registerRoot,useCurrentFrame} from "remotion";
+import {sketchFrameAt} from ${pathForImport("client/src/gsap-sketch.ts")};
+import data from "./input.json";
+${painter}
+registerRoot(()=><Composition id="Sketch" component={Frame} width={${width}} height={${height}} fps={data.doc.fps} durationInFrames={data.renderFrames}/>);
 `);
 if(run.status==="pending") await call("claimRun",{id:run_id,claimed_by:"Codex"});
 if(run.status==="pending"||run.status==="claimed") await call("startRun",{id:run_id});
-const engine=useSvg ? {name:"SVG (Forma)"} : {name:"PixiJS",version:pixiVersion};
 const tool=`GSAP / ${engine.name} / Remotion / Chromium / FFmpeg`;
 const progress=(status,note,evidence) => call("updateRunStep",{run_id,key,status,tool,note,...(evidence?{evidence}:{})});
 await progress("running","按冻结的草图制作可播放预演。");
@@ -153,7 +163,7 @@ try {
     outputs:[{label:"草图首帧",ref:artifacts+"first-frame.png"},{label:"媒体检查",ref:proof},{label:"草图预演",ref:artifacts+"preview.mp4"}],
     checks:[{check:"草图预演可解码",result:"pass",note:`${width} × ${height}，${renderFrames} 帧`,evidence:proof}]});
   await progress("completed",`已交付草图预演 ${batch_id}。关键帧按提交修订重建。`,artifacts+"preview.mp4");
-  console.log(JSON.stringify({run_id,key,batch_id,ref:artifacts+"preview.mp4",probe}));
+  console.log(JSON.stringify({run_id,key,batch_id,ref:artifacts+"preview.mp4",engine,probe}));
 } catch(error) {
   await progress("failed",String(error instanceof Error?error.message:error).slice(0,1900));
   throw error;

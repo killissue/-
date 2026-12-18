@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SketchPicture } from "../client/src/SketchPicture";
+import {selectSketchRenderer} from "../shared/sketch-appearance.mjs";
 import { projectSketchPrimitive } from "../client/src/sketch-primitive";
 import {
-  defaultSketchPrimitive, defaultSketchSurface, type SketchKeyframe, type SketchShape,
+  defaultSketchPrimitive, defaultSketchSurface, type SketchDocument, type SketchKeyframe, type SketchShape,
 } from "../shared/design-sketch";
 
 const shape: SketchShape = {
@@ -47,4 +48,15 @@ test("XYZ rotations change the projected solid rather than turning a fixed 2D st
   const plus=at({...defaultSketchPrimitive,rotationY:180});
   expect(minus).toEqual(plus);
   expect(at({...defaultSketchPrimitive,kind:"sphere"}).fills.length).toBeGreaterThan(6);
+});
+
+test("plain and styled papers default to SVG; old Pixi must be explicit and cannot silently drop appearance",()=>{
+  const frame:SketchKeyframe={id:"first",frame:0,background:"#17212c",lockBackground:false,note:"",shapes:[shape]};
+  const plain:SketchDocument={title:"Plain",anchor:null,aspect:"wide",fps:24,frames:24,keyframes:[frame]};
+  const withMaterial={...plain,keyframes:[{...frame,shapes:[{...shape,surface:{...defaultSketchSurface,material:"metal" as const}}]}]};
+  expect(selectSketchRenderer(plain)).toBe("svg");
+  expect(selectSketchRenderer(withMaterial)).toBe("svg");
+  expect(selectSketchRenderer(plain,"pixi")).toBe("pixi");
+  expect(()=>selectSketchRenderer(withMaterial,"pixi")).toThrow("不支持此稿");
+  expect(()=>selectSketchRenderer(plain,"canvas")).toThrow("只接受");
 });

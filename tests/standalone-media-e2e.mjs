@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {execFile,spawn} from "node:child_process";
 import {existsSync} from "node:fs";
-import {mkdir} from "node:fs/promises";
-import {resolve} from "node:path";
+import {mkdir,readFile} from "node:fs/promises";
+import {dirname,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {promisify} from "node:util";
 import {directorCall} from "../scripts/lib/director-api.mjs";
@@ -32,8 +32,7 @@ try {
   const {id:project_id}=await call("createProject",{name:"独立媒体验收",goal:"画布出片和动作分析不依赖旧渲染器",script:""});
   const sketch_id="standalone-media";
   const shape={id:"box",kind:"rect",name:"运动蓝块",x:8,y:30,w:14,h:23,rotation:0,fill:"#9bd6ff",stroke:"#000000",border:false,
-    shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false},
-    surface:{material:"metal",texture:"brushed",roughness:.4,textureStrength:.4,textureScale:1}};
+    shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false}};
   const key=(id,frame,x)=>({id,frame,background:"#263B52",lockBackground:false,note:"",shapes:[{...shape,x}]});
   const sketch={title:"蓝块走位",anchor:null,aspect:"wide",fps:24,frames:24,keyframes:[key("before",0,8),key("move",16,68),key("stop",23,68)]};
   const view=await call("applyDesignSpace",{project_id,expected_revision:0,operation:{kind:"sketch",sketch_id,sketch}});
@@ -46,6 +45,10 @@ try {
   assert.equal(Number(rendered.probe.duration),1);
   const file=resolve(deliverables,rendered.ref.replace(/^deliverables\//,""));
   assert.ok(existsSync(file),"MP4 was written into the isolated project");
+  assert.equal(rendered.engine.name,"SVG (Forma)","unstyled sketch still exports through SVG by default");
+  const receipt=JSON.parse(await readFile(resolve(dirname(file),"render.json"),"utf8"));
+  assert.deepEqual(receipt.engine,rendered.engine);
+  assert.equal(receipt.rendered_frames,24);
   const code=`import { analyzeMotionVideo } from "./server/src/motion-analysis.ts"; const a=await analyzeMotionVideo(process.cwd(),${JSON.stringify(file)},{start:0,end:1,region:[0,0,100,100]}); console.log(JSON.stringify({frames:a.frames, points:a.points.map(p=>({kind:p.kind,hasEvidence:!!p.evidence}))}));`;
   const analysis=JSON.parse((await exec(bun,["--eval",code],{timeout:15_000})).stdout);
   assert.equal(analysis.frames,24);
