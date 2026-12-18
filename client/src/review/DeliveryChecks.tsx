@@ -1,3 +1,4 @@
+import { matchesBatchCloseout, isLateReview } from "../../../shared/run-closeout";
 import { useId } from "react";
 import { compareBeat, type BeatRow } from "../../../shared/review-beats";
 import type { api, ApiResponse } from "../api";
@@ -7,12 +8,14 @@ type Batch = ApiResponse<typeof api, "listRuns">["runs"][number]["batches"][numb
 const labels = { fail: "未通过", pending: "待验证", manual: "需审片判断", pass: "已验证" } as const;
 const results = Object.keys(labels) as (keyof typeof labels)[];
 
-export function DeliveryChecks({ batch, required = [], runStatus, beatRows = [], beatFps = 30, canLocateBeat, onBeat }: {
+export function DeliveryChecks({ batch, finalOutputs, finishedAt, required = [], runStatus, beatRows = [], beatFps = 30, canLocateBeat, onBeat }: {
+  finalOutputs?: readonly {ref: string}[]; finishedAt?: string | null;
   batch: Batch; required?: string[]; runStatus: string; beatRows?: BeatRow[]; beatFps?: number;
   canLocateBeat?: (first: number, last: number) => boolean;
   onBeat?: (first: number, last?: number, mode?: "picture" | "audio") => void;
 }) {
   const panelId = useId();
+  const mismatch = runStatus === "done" && finalOutputs && !matchesBatchCloseout(batch, finalOutputs);
   const checks = batch.checks ?? [];
   const pending = required.filter(label => !checks.some(check => check.check === label));
   const counts = { fail: 0, pending: pending.length, manual: 0, pass: 0 };
@@ -36,7 +39,7 @@ export function DeliveryChecks({ batch, required = [], runStatus, beatRows = [],
       <dl className="mb-3 grid gap-1 text-sm">
         <div>执行单：{runStatus === "done" ? "已结单" : runStatus === "failed" ? "已失败" : "未结单"}</div>
         <div>批次检查：{technical}</div>
-        <div>用户验收：{batch.reviewed_at ? "已确认" : "待确认"}</div>
+        <div>用户验收：{mismatch ? "结单产物不符，请复核原批次" : isLateReview(finishedAt, batch.reviewed_at) ? "已确认（结单后补验）" : batch.reviewed_at ? "已确认" : "待确认"}</div>
       </dl>
       <ul role="list">
         {checks.map(check => {

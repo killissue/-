@@ -15,7 +15,7 @@ import { runStage } from "../../../scripts/local-assist.mjs";
 import { stageSummary } from "../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleDraftSchema, stageStyleSnapshotSchema, styleStageSchema, stageStyleRuleSchema } from "../../../shared/stage-style";
 import { buildStageStyleDraft } from "./lib/stage-style";
-import { batchCloseout } from "../../../shared/run-closeout";
+import { batchCloseout, requireReviewedBatch, isLateReview } from "../../../shared/run-closeout";
 import { requireRunAcceptance } from "./lib/run-acceptance";
 import { performanceBoundaries } from "./lib/performance-review";
 import { sketchRenderFrames } from "../../../shared/sketch-playback";
@@ -23,7 +23,7 @@ import basicElementMotion from "../../../shared/basic-element-motion-default.jso
 import { frozenResourceWorkflowSummary } from "../../../shared/scene-resources";
 // 由 server/src/actions.ts 原样迁出（拆分第 5 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
+import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { annotationDesignResourcesSchema } from "../../../shared/annotation-resources";
 import { poolActivationSchema, poolKindSchema, poolLabels, poolResultSchema, runPoolSchema, stepPools, putStepPool } from "../../../shared/design-pools";
 import { sketchDocumentSchema, sketchSubmissionSchema } from "../../../shared/design-sketch";
@@ -32,7 +32,7 @@ import { RECENT_RUN_PICKER_LIMIT, decisionInputSchema, decisionSchema, effective
 import { motionContactsInputSchema, motionHandoff, motionHandoffSchema, motionStepKeySchema, timingKeySchema } from "../../../shared/motion-handoff";
 import { applyMotionHandoff } from "./lib/motion-handoff";
 import { parsePreferences } from "../../../shared/preferences";
-import { activateDesignPool } from "../design-pools";
+import { activateDesignPool, activationResponse, existingActivation } from "../design-pools";
 import { freezeRenderRelations, requireRenderReceipt } from "./lib/render-relations";
 import { readDesignLatest, readDesignSketch } from "../design-space";
 import * as schema from "../schema";
@@ -40,13 +40,23 @@ import { audited, truncVal } from "./lib/audit";
 import { packFingerprint, stableStringify } from "./lib/hash";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord, okResponse } from "./lib/parse";
-import { activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
+import { workflowDelivery, activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
 import { buildPackObject, sceneWithFeedback, type TaskPackObject } from "./lib/task-pack";
 
 import { frozenChecks, newSelfChecks, requireSelfCheck, selfCheckProfile } from "./lib/self-check";
 
 // Match runPurpose(): only the literal "sketch" in a valid snapshot is a sketch.
 const isSketchRun = sql`(case when json_valid(${schema.runs.taskPackJson}) then json_extract(${schema.runs.taskPackJson}, '$.purpose') else null end) is 'sketch'`;
+
+// A delayed empty recall must not replace a concurrent hit or submitted result.
+function savePoolSteps(ctx: Ctx, run: RunRow, steps: z.infer<typeof runStepsSchema>, now: Date) {
+  const saved = ctx.db<typeof schema>().update(schema.runs).set({
+    stepsJson: JSON.stringify(runStepsSchema.parse(steps)), updatedAt: now,
+  }).where(and(eq(schema.runs.id, run.id), eq(schema.runs.status, run.status),
+    eq(schema.runs.stepsJson, run.stepsJson))).returning({ id: schema.runs.id }).get();
+  if (!saved) throw new Error("执行进度已变化，请重新读取小目标及双池记录后再试");
+  ctx.invalidateQueries(runProgressQueries);
+}
 
 export const runActions = {
   buildTaskPack: defineAction({
@@ -80,12 +90,13 @@ export const runActions = {
 
   createRun: defineAction({
     description:
-      "以项目当前任务包的完整快照生成一张执行单（状态待领取）；标题可自定义，缺省为「项目名 · 执行单 #序号」。快照创建后冻结，之后再改规划不影响它。生成时遍历快照全部场景的 marks：带 prompt 或 skillId 的标记各转成一条预置批注挂到新执行单（origin=preset、address=场景.标记名、text=标记备注、kind=change、status=open），普通标记不生成。",
+      "以项目当前任务包的完整快照生成一张执行单（状态待领取）。需要先验收再结单时传 require_batch_review=true。标题可自定义，缺省为「项目名 · 执行单 #序号」。快照创建后冻结，之后再改规划不影响它。生成时遍历快照全部场景的 marks：带 prompt 或 skillId 的标记各转成一条预置批注挂到新执行单（origin=preset、address=场景.标记名、text=标记备注、kind=change、status=open），普通标记不生成。",
     request: z.object({
       project_id: z.number().int().positive(),
       title: z.string().default(""),
       scene_skip_reason: z.string().trim().max(500).optional()
         .describe("仅限确实无需分镜的制作。说明本次具体用途以及为什么不需要场景规划。已有分镜须先录入。"),
+      require_batch_review: z.boolean().optional().describe("为 true 时，须由用户先验收最新交付批次才能结单。"),
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
       voice_version_id: z.number().int().positive().optional(),
       self_check_profile: selfCheckProfile.optional(),
@@ -117,7 +128,8 @@ export const runActions = {
             throw Error("含自动检查在内最多 50 条验收项");
           const [settingsRow] = await db.select().from(schema.settings).where(eq(schema.settings.key, "app_preferences"));
           const runIntentDefault = parsePreferences(settingsRow?.value).default_run_intent;
-          const pack: TaskPackObject = { ...basePack, checks, check_scope: "run", index: {
+          const pack: TaskPackObject = { ...basePack, checks, check_scope: "run",
+            ...(args.require_batch_review && { require_batch_review: true }), index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
           // Only read a bounded projection of completed plans at creation.
@@ -455,6 +467,8 @@ export const runActions = {
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
         next: z.object({ key: z.string(), title: z.string(), tool: z.string() }).optional() }),
+      require_batch_review: z.literal(true).optional(),
+      review_state: z.enum(["mismatch", "late"]).optional(),
       latest_batch: z.object({ id: z.string(), asset: runOutputSchema.nullable(), checked: z.number(), manual: z.number(), failed: z.number() }).nullable(),
       decisions: z.array(decisionSchema.extend({ goal: z.string() })), omitted_decisions: z.number(),
       sketch_requests: z.array(sketchSubmissionSchema.extend({key:z.string(),status:stepStatusSchema})),
@@ -496,7 +510,8 @@ export const runActions = {
         if (!scene) throw new Error(`执行单没有场景「${args.scene_id}」`);
       }
       const active = run.status === "done" || run.status === "failed" ? undefined : current ?? failed ?? waiting;
-      const workflow = runWorkflow(run.status, steps, blocking.length, unresolved.filter(row => row.status === "addressed").length, batch, run.failureReason);
+      const delivery = workflowDelivery(run, batch);
+      const workflow = runWorkflow(run.status, steps, blocking.length, unresolved.filter(row => row.status === "addressed").length, delivery, run.failureReason);
       const next = workflow.phase === "queued" ? leaves.find(step => step.status === "pending" && step.sketch_request) ??
         leaves.find(step => effectiveStepStatus(step, steps) === "pending" && motionHandoff(step, steps)?.state !== "blocked") : undefined;
       const resultCount = (result: "pass" | "manual" | "fail") => batch?.checks?.filter(check => check.result === result).length ?? 0;
@@ -539,7 +554,10 @@ export const runActions = {
       const rules=phase && stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[phase];
       return { ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
-        ...stageSummary(pack), ...masterReview(pack, batch, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...(pack?.require_batch_review === true && { require_batch_review: true as const }),
+        ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
+          : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
+        ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,
@@ -565,25 +583,22 @@ export const runActions = {
   }),
 
   activateRunPool: defineAction({
-    description: "为正在执行的小目标按任务和冻结场景召回想象池或审查池，将命中依据、预算和批次快照写入执行进度。审查未指定批次时只能提交预测风险。",
+    description: "先用 planRunSteps 拆目标、claimRun 领取（先后均可），再用 updateRunStep 将叶目标设为 running。传同一 key，执行单可为 claimed 或 running。按任务和冻结场景召回想象池或审查池。仅无命中且未交结果时可按 hint 调整后重试。审查无批次只能报预测风险。",
     request: z.object({
       run_id: z.number().int().positive(), key: stepPlanSchema.shape.key,
       ...poolActivationSchema.pick({ pool: true, task: true, scene_id: true }).shape,
       batch_id: z.string().trim().min(1).max(160).optional(),
       prompt_budget_chars: poolActivationSchema.shape.prompt_budget_chars.default(700),
     }),
-    response: z.object({ activation: poolActivationSchema }),
+    response: z.object({ activation: poolActivationSchema, hint: z.string().optional() }),
     async handler(ctx, args) {
       const { run_id, key, pool, task, scene_id, batch_id, prompt_budget_chars } = args;
       return audited(ctx, { module: "run", action: "激活设计双池", targetType: "run", targetId: run_id }, async () => {
         const { run, steps, step } = await activePoolGoal(ctx, run_id, key);
         if (pool === "imagination" && batch_id) throw new Error("想象池不能绑定审查批次");
-        const prior = stepPools(step).find(record => record.activation.pool === pool)?.activation;
-        if (prior) {
-          if (prior.pool === pool && prior.task === task && prior.scene_id === scene_id &&
-              prior.batch?.id === batch_id && prior.prompt_budget_chars === prompt_budget_chars) return { activation: prior };
-          throw new Error("本目标的这个池已有一次激活记录，请使用新目标开展同池另一轮");
-        }
+        const prior = stepPools(step).find(record => record.activation.pool === pool);
+        const replay = existingActivation(prior, args);
+        if (replay) return replay;
         const pack = asRecord(JSON.parse(run.taskPackJson));
         const scenes = (Array.isArray(pack?.scenes) ? pack.scenes : []).flatMap(scene => {
           const item = asRecord(scene);
@@ -592,32 +607,29 @@ export const runActions = {
         if (scene_id && !scenes.length) throw new Error("冻结计划中没有该场景");
         const context = [step.title, ...scenes.flatMap(scene =>
           [scene.title, scene.why, scene.style, scene.camera, scene.motion, scene.sound].filter((value): value is string => typeof value === "string"))].map(text => splitIntent(text).positive);
-        const batch = batch_id ? parseRunBatches(run.batchesJson).find(item => item.id === batch_id) : undefined;
+        const batch = prior?.activation.batch ?? (batch_id ? parseRunBatches(run.batchesJson).find(item => item.id === batch_id) : undefined);
         if (batch_id && !batch?.outputs.length) throw new Error("审查批次不存在或没有已登记的产物");
         const now = new Date();
-        const activation = activateDesignPool({ pool, task, scene_id, at: now.toISOString(), prompt_budget_chars,
+        const activation = activateDesignPool({ pool, task, ...(scene_id ? { scene_id } : {}), at: now.toISOString(), prompt_budget_chars,
           ...(batch ? { batch: { id: batch.id, outputs: batch.outputs } } : {}) }, context, undefined,
             pack?.visual_direction ? new Set(frozenTells(pack, scene_id).map(t => t.unit_id.replace("standards/review.", ""))) : undefined);
         putStepPool(step, { activation });
-        await ctx.db<typeof schema>().update(schema.runs).set({
-          stepsJson: JSON.stringify(runStepsSchema.parse(steps)), updatedAt: now,
-        }).where(eq(schema.runs.id, run_id));
-        ctx.invalidateQueries(runProgressQueries);
-        return { activation };
+        savePoolSteps(ctx, run, steps, now);
+        return activationResponse(activation);
       }, ({ activation }) => ({ detail: `${key} · ${poolLabels[pool]} · ${activation.elements.map(item => item.id).join("、") || "无匹配要素"}` }));
     },
   }),
 
   recordRunPoolResult: defineAction({
-    description: "保存本次想象池的可检验假设或审查池的带定位发现。只记录 AI 结果，用户选择仍在现有设计空间或审片完成。",
+    description: "用激活时的 running 叶目标 key 保存可检验假设或审查发现。仅想象池无命中时可用 element_id=「@free」 提交自由假设。无结果可交空数组和 conclusion。实证发现必须定位到绑定批次产物。",
     request: z.object({ run_id: z.number().int().positive(), key: stepPlanSchema.shape.key, result: poolResultSchema }),
     response: okResponse,
     async handler(ctx, args) {
       return audited(ctx, { module: "run", action: "记录设计双池结果", targetType: "run", targetId: args.run_id }, async () => {
-        const { steps, step } = await activePoolGoal(ctx, args.run_id, args.key);
+        const { run, steps, step } = await activePoolGoal(ctx, args.run_id, args.key);
         const record = stepPools(step).find(item => item.activation.pool === args.result.pool);
         const activation = record?.activation;
-        if (!activation) throw new Error("请先为本小目标召回双池要素");
+        if (!activation) throw new Error(`请先为叶目标 ${args.key} 调用 activateRunPool，pool=${args.result.pool}`);
         const prior = record?.result;
         if (prior) {
           if (stableStringify(prior) === stableStringify(args.result)) return { ok: true as const };
@@ -625,10 +637,7 @@ export const runActions = {
         }
         const now = new Date();
         putStepPool(step, runPoolSchema.parse({ activation, result: args.result, reported_at: now.toISOString() }));
-        await ctx.db<typeof schema>().update(schema.runs).set({
-          stepsJson: JSON.stringify(runStepsSchema.parse(steps)), updatedAt: now,
-        }).where(eq(schema.runs.id, args.run_id));
-        ctx.invalidateQueries(runProgressQueries);
+        savePoolSteps(ctx, run, steps, now);
         return { ok: true as const };
       }, () => ({ detail: `${args.key} · ${poolLabels[args.result.pool]} · ${args.result.conclusion.slice(0, 120)}` }));
     },
@@ -671,7 +680,10 @@ export const runActions = {
         const waiting = target.status === "waiting" || args.status === "waiting";
         const beforeUses = new Set(target.usage?.map(item => item.slug));
         if (target.status === "completed" && args.status === "pending") throw new Error("已完成目标不能静默重置为待开始");
-        if (args.status === "completed" && stepPools(target).some(record => !record.result)) throw new Error("请先记录本轮双池的实际结果");
+        if (args.status === "completed") {
+          const missing = stepPools(target).filter(record => !record.result).map(record => record.activation.pool);
+          if (missing.length) throw new Error(`请先记录本轮双池的实际结果，调用 recordRunPoolResult，key=${target.key}，待提交池为 ${missing.join("、")}`);
+        }
         if (args.status === "completed" && hasMasterReview(asRecord(JSON.parse(row.taskPackJson)))) {
           const {record} = await loadRecord(ctx, row);
           if (attemptState(record.attempts, args.key, record.policy.max_auto_retries).escalate)
@@ -877,7 +889,7 @@ export const runActions = {
 
   completeRun: defineAction({
     description:
-      "完成一张执行中的执行单并回写收据：摘要可由系统生成；省略产物和结果时只复用最新批次中有依据的记录；产物至少一项、checkResults 必须逐项覆盖任务包快照里的全部 checks 且每项有 result（pass/fail），缺任何一项拒绝并指明缺项；失败或最新批次缺少通过证据时拒绝结单；另有协同批注闭环校验——本单存在 blocking 的未处理批注时禁止完成并点名条数（实时批注 open 恒阻断；预置批注带 prompt 的指令型 open 阻断、仅带 skillId 的强调型 open 不阻断），addressed 未 resolved 不拦；再加要求版本不变式：addressed/resolved 但 handled_req_version < req_version（处理针对旧版本要求）的批注同样阻断并点名 id 与当前 req_version。自动记录完成时间。",
+      "开启 require_batch_review 时须先验收最新批次。完成一张执行中的执行单并回写收据：摘要可由系统生成；省略产物和结果时只复用最新批次中有依据的记录；产物至少一项且须与最新批次匹配。check_results 必须逐项覆盖任务包快照里的全部 checks 且每项有 result（pass/fail），缺任何一项拒绝并指明缺项；失败或最新批次缺少通过证据时拒绝结单；另有协同批注闭环校验——本单存在 blocking 的未处理批注时禁止完成并点名条数（实时批注 open 恒阻断；预置批注带 prompt 的指令型 open 阻断、仅带 skillId 的强调型 open 不阻断），addressed 未 resolved 不拦；再加要求版本不变式：addressed/resolved 但 handled_req_version < req_version（处理针对旧版本要求）的批注同样阻断并点名 id 与当前 req_version。自动记录完成时间。",
     request: z.object({
       id: z.number().int().positive(),
       summary: z.string().optional(),
@@ -896,7 +908,7 @@ export const runActions = {
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       let runTitle = "";
-      let completed: { summary: string; outputsCount: number; pass: number; count: number };
+      let completed: { summary: string; outputsCount: number; pass: number; count: number; review: string };
       return audited(
         ctx,
         {
@@ -917,6 +929,7 @@ export const runActions = {
           if (args.from_batch_id && args.from_batch_id !== finalBatch?.id) {
             throw new Error("最新批次已变，请刷新后重新结单");
           }
+          requireReviewedBatch(asRecord(JSON.parse(row.taskPackJson))?.require_batch_review === true, finalBatch);
           const required = snapshotInfo(row.taskPackJson).checks;
           const reusable = batchCloseout(finalBatch, required);
           const outputs = args.outputs ?? reusable.outputs;
@@ -924,7 +937,7 @@ export const runActions = {
           if (outputs.length === 0) throw new Error("完成执行单必须至少回写一项产物 outputs");
           const pass = checkResults.filter(c => c.result === "pass").length;
           const summary = args.summary?.trim()
-            || `交付 ${outputs.length} 项产物；${checkResults.length ? `验收 ${pass}/${checkResults.length} 项通过` : "无额外验收项"}。`;
+            || `交付 ${outputs.length} 项产物；${checkResults.length ? `检查 ${pass}/${checkResults.length} 项通过` : "无额外检查项"}。`;
           if (frozenChecks(row.taskPackJson)) {
             const latest = parseRunBatches(row.batchesJson).filter(batch=>batch.full_timeline).at(-1);
             const checked = latest?.outputs.filter(output=>/\.mp4$/i.test(output.ref)) ?? [];
@@ -941,7 +954,7 @@ export const runActions = {
           const missing = required.filter((c) => !covered.has(c));
           if (missing.length > 0) {
             throw new Error(
-              `完成被拒：checkResults 缺少 ${missing.length} 项验收结果：${missing.join("；")}`,
+              `完成被拒：check_results 缺少 ${missing.length} 项验收结果：${missing.join("；")}`,
             );
           }
           // 协同批注闭环：还有 blocking 的未处理批注时禁止完成——AI 必须先追加重渲批次回应；
@@ -963,13 +976,14 @@ export const runActions = {
           }
           if (openList.length > 0) {
             throw new Error(
-              `完成被拒：本执行单还有 ${openList.length} 条未处理批注（blocking）：${openList.map((a) => `#${a.id}「${(a.text || a.prompt).slice(0, 30)}」（要求 v${a.reqVersion}）`).join("；")}。请先追加批次回应这些批注（respondsTo），或由批注人确认后再完成`,
+              `完成被拒：本执行单还有 ${openList.length} 条未处理批注（blocking）：${openList.map((a) => `#${a.id}「${(a.text || a.prompt).slice(0, 30)}」（要求 v${a.reqVersion}）`).join("；")}。请先追加批次回应这些批注（responds_to），或由批注人确认后再完成`,
             );
           }
           if(renderedRelations&&!finalBatch?.full_timeline)throw Error("完成被拒：编导关系回执必须与冻结全片批次一起提交");
           await requireRunAcceptance(ctx,row,finalBatch,checkResults,outputs);
           const board=await prepareStoryboard(ctx,row,outputs,true);
-          completed = { summary, outputsCount: outputs.length, pass, count: checkResults.length };
+          const review = finalBatch ? `${finalBatch.id} · ${finalBatch.reviewed_at ? "用户已验收" : "用户未验收"}` : "无交付批次";
+          completed = { summary, outputsCount: outputs.length, pass, count: checkResults.length, review };
           db.transaction(tx => {
             const current = tx.select().from(schema.runs).where(eq(schema.runs.id, args.id)).get();
             if (!current || current.status !== "running" || current.batchesJson !== row.batchesJson
@@ -994,10 +1008,10 @@ export const runActions = {
           return { ok: true };
         },
         () => {
-          const { summary, outputsCount, pass, count } = completed;
+          const { summary, outputsCount, pass, count, review } = completed;
           return {
             targetLabel: runTitle,
-            detail: `状态：执行中 → 已完成；产物 ${outputsCount} 项；验收 ${count} 项（通过 ${pass} / 未通过 ${count - pass}）；摘要：${truncVal(summary)}`,
+            detail: `状态：执行中 → 已完成；产物 ${outputsCount} 项；检查 ${count} 项（通过 ${pass} / 未通过 ${count - pass}）；${review}；摘要：${truncVal(summary)}`,
           };
         },
       );

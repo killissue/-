@@ -20,6 +20,8 @@ export const poolActivationSchema = z.object({
   batch: z.object({ id: text(160), outputs: z.array(z.object({ label: text(200), ref: text(2000) })).min(1) }).optional(),
 });
 
+// Registry ids contain only lower-case letters, digits and hyphens.
+export const FREE_HYPOTHESIS_ID = "@free";
 const hypothesisSchema = z.object({
   element_id: text(60),
   proposition: text(300),
@@ -56,8 +58,11 @@ export const runPoolSchema = z.object({
   }
   if (activation.pool !== result.pool || !reported_at) issue("双池结果与激活记录不匹配");
   const ids = new Set(activation.elements.map(element => element.id));
+  if (!ids.size && result.pool === "imagination") ids.add(FREE_HYPOTHESIS_ID);
   const items = result.pool === "imagination" ? result.hypotheses : result.findings;
-  if (items.some(item => !ids.has(item.element_id))) issue("结果必须引用本次召回的要素");
+  if (items.some(item => !ids.has(item.element_id))) issue(ids.size
+    ? `结果必须引用本次召回的要素，可用 element_id 为 ${[...ids].join("、")}`
+    : "审查池未命中，请调整任务重试或提交空 findings 和如实说明的 conclusion");
   if (result.pool === "review") {
     const refs = new Set(activation.batch?.outputs.map(output => output.ref));
     for (const finding of result.findings) {

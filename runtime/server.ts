@@ -1,3 +1,4 @@
+import { resourceSyncStatus } from "./resource-sync";
 import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
 import { installRequest, installReverseSkill } from "./reverse-skill-install";
@@ -19,7 +20,8 @@ import { z } from "zod";
 import { createApplication } from "./application";
 import { isSameOrigin } from "./security";
 import { byteRange } from "./file-response";
-import { describeActions } from "./action-catalog";
+import { readActionCatalog } from "./action-catalog";
+import { actionGroups } from "../server/src/actions/index";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
@@ -433,7 +435,7 @@ const server = Bun.serve({
           integrations: { designSystems: "local-files", guides: "local-files", localDelivery: "ready" } });
       }
       if (url.pathname === "/api/actions") {
-        return json({ appId: "director-desk-local", actions: describeActions(app.actions, url.searchParams.has("schema"), url.searchParams.get("name") ?? undefined) });
+        return json({ appId: "director-desk-local", ...readActionCatalog(app.actions, actionGroups, url.searchParams) });
       }
       if (url.pathname === "/api/debug-joint-loop") {
         const runId=jointLoopRunId.parse(Number(url.searchParams.get("run")));
@@ -445,6 +447,10 @@ const server = Bun.serve({
         }
         if(url.searchParams.has("history"))return json({ok:true,data:await jointLoop.history(runId)});
         return json({ok:true,data:id?await jointLoop.report(runId,id):await jointLoop.latest(runId)});
+      }
+      if (url.pathname === "/api/resource-sync") {
+        const ids = z.array(z.string().min(1).max(160)).min(1).max(20).parse(url.searchParams.getAll("id"));
+        return json(await resourceSyncStatus(libraryDir, ids));
       }
       if (url.pathname === "/api/review-mailbox") {
         return json({ ok: true, data: readReviewMailbox(app.reader.db) });

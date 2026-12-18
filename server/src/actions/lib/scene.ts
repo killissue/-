@@ -844,7 +844,8 @@ export function parseCarry(raw: string | null | undefined): SceneCarry {
 }
 export const carryIsEmpty = (carry: SceneCarry) => !carry.in && !carry.out && carry.hold_frames === 0;
 
-export const sceneInput = z.object({
+// 局部更新时，拼错字段不能被静默丢弃后仍提示保存成功。
+export const sceneInput = z.strictObject({
   expected_scene_revision: sceneDraftRevisionSchema.optional(),
   id: z.number().int().positive().optional(),
   project_id: z.number().int().positive(),
@@ -866,6 +867,13 @@ export const sceneInput = z.object({
   guide_ids: z.array(z.string()).optional(),
   // 场景衔接；更新省略则保留
   carry: carrySchema.optional(),
+}, {
+  error: issue => {
+    if (issue.code !== "unrecognized_keys") return undefined;
+    const keys = issue.keys.map(key => JSON.stringify(key)).join("、");
+    const hint = issue.keys.includes("why") ? "。why 是任务包中的字段，保存场景请使用 intent" : "";
+    return `upsertScene 不支持顶层字段 ${keys}${hint}`;
+  },
 });
 
 export const SLUG_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;

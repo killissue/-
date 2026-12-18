@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--name 动作名] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -71,9 +71,31 @@ export function parseDirectorArgs(argv) {
     return {command,projectId,target,preview,apply,sceneId,sketchId,frame,time,review};
   }
   if (command === "actions") {
-    if (!args.length) return { command };
-    if (args.length !== 2 || args[0] !== "--name" || !actionName.test(args[1] ?? "")) fail("actions 只支持 --name 动作名");
-    return { command, name: args[1] };
+    if (args.length === 1 && args[0] === "--groups") return { command, groups: true };
+    const options = { command };
+    const seen = new Set();
+    for (let i = 0; i < args.length; i++) {
+      const flag = args[i];
+      if (!["--name", "--group", "--schema", "--limit", "--offset"].includes(flag) || seen.has(flag))
+        fail(`未知或重复动作目录参数：${flag}`);
+      seen.add(flag);
+      if (flag === "--schema") {
+        options.schema = true;
+        continue;
+      }
+      const value = args[++i];
+      if (!value || value.startsWith("--")) fail(`${flag} 缺少参数值`);
+      if (flag === "--limit") options.limit = integerOption(value, flag, 1, 100);
+      else if (flag === "--offset") options.offset = integerOption(value, flag, 0);
+      else {
+        if (!actionName.test(value)) fail(`${flag} 需要有效的动作名或组名`);
+        if (flag === "--name") options.name = value;
+        else options.group = value;
+      }
+    }
+    if (options.name && ["--group", "--limit", "--offset"].some(flag => seen.has(flag)))
+      fail("actions --name 不能与分组或分页混用");
+    return options;
   }
   if (command === "resources") {
     if (!args.length) return { command, query: "" };
@@ -209,4 +231,15 @@ export function parseDirectorArgs(argv) {
     return mode === "--json" ? { command, action, input: parseActionInput(input) } : { command, action, argsFile: input };
   }
   fail(`未知命令：${command}`);
+}
+
+/** @param {{ command: string, name?: string, schema?: boolean, groups?: boolean, group?: string, limit?: number, offset?: number }} options */
+export function actionCatalogPath({ name, schema, groups, group, limit, offset }) {
+  const params = new URLSearchParams();
+  if (name || schema) params.set("schema", "1");
+  if (groups) params.set("groups", "1");
+  for (const [key, value] of Object.entries({ name, group, limit, offset })) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  return params.size ? `/api/actions?${params}` : "/api/actions";
 }

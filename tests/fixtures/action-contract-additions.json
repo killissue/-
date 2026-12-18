@@ -28,6 +28,8 @@
     "getCreativePathGroup"
   ],
   "changed": [
+    "activateRunPool",
+    "recordRunPoolResult",
     "saveDesignResource",
     "createReview",
     "listReviews",

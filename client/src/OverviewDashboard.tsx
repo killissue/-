@@ -6,7 +6,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { api, type ApiResponse } from "./api";
 import { motionHandoff } from "../../shared/motion-handoff";
 import { RECENT_RUN_PICKER_LIMIT, goalSummary, groupStatus, runWorkflow, type RunStep, type StepStatus } from "../../shared/execution";
-import { findingLabels, poolLabels, stepPools, type RunPool } from "../../shared/design-pools";
+import { FREE_HYPOTHESIS_ID, findingLabels, poolLabels, stepPools, type RunPool } from "../../shared/design-pools";
 import { mediaHref } from "./review/model";
 import { runIntentLabels, type RunIntent } from "../../shared/run-mode";
 import { usePreferenceMutation, usePreferences } from "./preferences";
@@ -86,6 +86,7 @@ function PoolOverview({ runId, steps, terminal, emptyText, onOpen }: {
       const state = result ? "reported" : step.status === "failed" ? "failed" : step.status === "running" && !terminal ? "active" : "recalled";
       const label = result?.pool === "imagination" ? `已记录 · ${result.hypotheses.length} 个假设`
         : result?.pool === "review" ? `已记录 · ${result.findings.length} 条发现`
+        : !record.activation.elements.length ? "未命中 · 待记录"
         : `${state === "active" ? "处理中 · " : state === "failed" ? "执行遇阻 · " : ""}已召回 ${record.activation.elements.length} 项`;
       return <button key={kind} type="button" className="dashboard-pool" data-state={state} data-pool={kind} onClick={() => onOpen(step.key, kind)}>
         <strong>{poolLabels[kind]}</strong><span>{label}</span><span className="dashboard-pool-arrow" aria-hidden="true">↘</span>
@@ -119,7 +120,7 @@ function RunIntentToggle() {
 function PoolDetails({ id, record }: { id: string; record: RunPool }) {
   const { activation, result } = record;
   return <details className="goal-pool" id={id}>
-    <summary><strong>{poolLabels[activation.pool]}</strong> · {result ? "已记录结果" : "已召回，等待结果"} · {activation.elements.length} 项</summary>
+    <summary><strong>{poolLabels[activation.pool]}</strong> · {result ? "已记录结果" : activation.elements.length ? "已召回，等待结果" : "未命中，等待结果"} · {activation.elements.length} 项</summary>
     <p>{activation.task}{activation.scene_id ? ` · ${activation.scene_id}` : ""}</p>
     <p>{activation.pool === "review" ? activation.batch ? `审查批次 ${activation.batch.id} · ` : "基于规划，仅记录预测风险 · " : ""}
       召回内容 {activation.prompt_chars} / {activation.prompt_budget_chars} 字符</p>
@@ -128,7 +129,7 @@ function PoolDetails({ id, record }: { id: string; record: RunPool }) {
     )}</ul> : <p>当前任务没有命中的要素。</p>}
     {result ? <p><strong>AI 结论</strong> · {result.conclusion}</p> : null}
     {result?.pool === "imagination" && result.hypotheses.length ? <ul>{result.hypotheses.map((item, index) =>
-      <li key={index}><strong>{item.proposition}</strong><br />{item.mechanism}<br />预期效果 · {item.expected_effect}<br />检验 · {item.verify}<br />取舍 · {item.tradeoff}</li>
+      <li key={index}><strong>{item.element_id === FREE_HYPOTHESIS_ID && "自主假设 · "}{item.proposition}</strong><br />{item.mechanism}<br />预期效果 · {item.expected_effect}<br />检验 · {item.verify}<br />取舍 · {item.tradeoff}</li>
       )}</ul> : null}
     {result?.pool === "review" && result.findings.length ? <ul>{result.findings.map((item, index) =>
       <li key={index}><strong>{findingLabels[item.category]}</strong> · {item.claim}<br />处理 · {item.action}
@@ -460,7 +461,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
           {videoUrl || previewUrl ? <aside className="execution-delivery"><h3>最新交付</h3>
             {videoUrl ? <video src={videoUrl} poster={posterUrl ?? undefined} width={1280} height={720} controls preload="metadata" /> : previewUrl && new URL(previewUrl).origin === window.location.origin ? <iframe title="视频交互预览" src={`${previewUrl}?embed=1`} loading="lazy" /> : null}
             <button type="button" className="app-button is-primary" onClick={() => onRun(selected.id)}>打开审片与批注 ↗</button>
-            {latestBatch ? <DeliveryChecks batch={latestBatch} required={requiredChecks} runStatus={selected.status} /> : null}
+            {latestBatch ? <DeliveryChecks finalOutputs={selected.outputs} finishedAt={selected.finished_at} batch={latestBatch} required={requiredChecks} runStatus={selected.status} /> : null}
             {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer">打开交互预览 ↗</a> : null}
           </aside> : null}
         </div>

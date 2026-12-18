@@ -319,6 +319,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
   const [runTitle, setRunTitle] = useState("");
   const [skipReason, setSkipReason] = useState("");
   useEffect(() => setSkipReason(""), [activeId, sceneList.length]);
+  const [requireReview, setRequireReview] = useState(false);
   const [runChecks, setRunChecks] = useState("");
   const [watchRegion, setWatchRegion] = useState(false);
   const [windowFields, setWindowFields] = useState(["","","","","",""]);
@@ -336,11 +337,13 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
       await api.createRun({ project_id: projectId, title: runTitle,
         ...(!sceneList.length && {scene_skip_reason:skipReason.trim()}),
         acceptance_checks: runCheckList,
+        ...(requireReview && { require_batch_review: true }),
         ...(watchRegion && region.success && {fixed_region:region.data}) }),
     onSuccess: (r, projectId) => {
       setRunTitle("");
       setSkipReason("");
       setRunChecks("");
+      setRequireReview(false);
       setWatchRegion(false);
       setWindowFields(["","","","","",""]);
       setNewRun({ ...r, projectId });
@@ -1560,7 +1563,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
           {reverse?"新任务会记录已保存的片段、画面标注和分析要求。":"创建任务时会冻结已保存的场景规划和本次验收项。"}
         </p>
         <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
-          <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length || watchRegion ? " · 已填写" : ""}</summary>
+          <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length || watchRegion || requireReview ? " · 已填写" : ""}</summary>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <div className="min-w-56 flex-1">
             <Field label="执行单标题（可选）">
@@ -1577,6 +1580,10 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
           <textarea className="w-full rounded border p-2 text-sm" style={{ borderColor: "var(--border)", background: "var(--surface2)" }}
             aria-label="本次验收项" rows={2} value={runChecks} onChange={event => setRunChecks(event.target.value)} />
         </Field></div>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={requireReview} onChange={event=>setRequireReview(event.target.checked)} />
+          须先验收最新批次才能结单
+        </label>
         {!reverse && <>
         <label className="mt-3 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={watchRegion} onChange={event=>setWatchRegion(event.target.checked)} />
@@ -1600,6 +1607,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
         </>}
         </details>
         <div className="mt-3 text-sm" role="region" aria-label="建单摘要">
+          {requireReview && <p>本单须先交付批次并由用户验收。</p>}
           {!reverse && scenes.isSuccess && !sceneList.length &&
             <Field label="跳过场景规划的理由" hint="已有分镜请先录入。仅在无需分镜时填写具体用途和原因。">
               <TextInput aria-label="跳过场景规划的理由" maxLength={500} value={skipReason} onChange={e => setSkipReason(e.target.value)} />

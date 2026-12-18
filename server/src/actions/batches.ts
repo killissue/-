@@ -431,10 +431,11 @@ export const batchActions = {
   }),
 
   acceptRunBatch: defineAction({
-    description: "由用户明确验收最新交付批次。仍有在制小目标、未处理批注、未确认回应、失败或缺少必要检查结果时拒绝验收。",
+    description: "由用户明确验收最新交付批次。结单后验收须与结单产物匹配，并在日志中注明补记。仍有在制小目标、未处理批注、未确认回应、失败或缺少必要检查结果时拒绝验收。",
     request: z.object({ run_id: z.number().int().positive(), batch_id: z.string().min(1) }),
     response: okResponse,
     async handler(ctx, args) {
+      let detail = args.batch_id;
       return audited(ctx, { module: "run", action: "用户验收批次", targetType: "run", targetId: args.run_id }, async () => {
         const row = await getRunRow(ctx, args.run_id);
         const batches = parseRunBatches(row.batchesJson);
@@ -449,7 +450,7 @@ export const batchActions = {
         }
         const steps = parseRunSteps(row.stepsJson);
         if (row.status !== "done" && steps.some(step => step.status !== "completed" && !steps.some(child => child.parent_key === step.key))) throw new Error("仍有小目标未完成");
-        if (!batch.reviewed_at || frozenRegion(row.taskPackJson)) await requireRunAcceptance(ctx, row, batch, parseRunCheckResults(row.checkResultsJson));
+        await requireRunAcceptance(ctx, row, batch, parseRunCheckResults(row.checkResultsJson));
         if(batch.full_timeline&&frozenChecks(row.taskPackJson)){
           const media=batch.outputs.filter(out=>mediaFormat(out.ref)?.kind==="video");
           if(media.length!==1)throw Error("自检整片批次必须有唯一视频");
@@ -458,9 +459,22 @@ export const batchActions = {
           await requireSelfCheck(ctx,row.id,row.taskPackJson,media[0]!.ref,evidence);
         }
         if (!batch.reviewed_at) {
-          const now = new Date();
+          const late = row.status === "done";
+          const now = late && row.finishedAt ? new Date(Math.max(Date.now(), row.finishedAt.getTime() + 1)) : new Date();
           batch.reviewed_at = now.toISOString();
-          await db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: now }).where(eq(schema.runs.id, row.id));
+          db.transaction(tx => {
+            const current = tx.select().from(schema.runs).where(eq(schema.runs.id, row.id)).get();
+            if (!current || current.status !== row.status || current.batchesJson !== row.batchesJson
+              || current.outputsJson !== row.outputsJson || current.stepsJson !== row.stepsJson
+              || current.taskPackJson !== row.taskPackJson || current.checkResultsJson !== row.checkResultsJson)
+              throw new Error("执行单或批次已变化，请刷新后重新验收");
+            const notes = tx.select().from(schema.annotations).where(eq(schema.annotations.runId, row.id)).all();
+            if (notes.some(note => annotationBlocking(note) || note.status === "addressed"))
+              throw new Error("验收期间出现待处理批注，请先复核");
+            tx.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: now })
+              .where(eq(schema.runs.id, row.id)).run();
+          });
+          if (late) detail = `${batch.id} · 结单后补记用户验收 · ${batch.reviewed_at}`;
           ctx.invalidateQueries();
         }
         // 预训练验收后的证据搬运：只机械搬运本批次已有的真实批注原文（直接关联，不复制改写），
@@ -497,7 +511,7 @@ export const batchActions = {
           }
         }
         return { ok: true as const };
-      }, () => ({ detail: args.batch_id }));
+      }, () => ({ detail }));
     },
   }),
 

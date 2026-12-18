@@ -13,13 +13,13 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { MODULES } from "./app/shared";
-import { ProjectsModule } from "./modules/ProjectsModule";
 import { RunsModule } from "./modules/RunsModule";
 import { RunReceipts } from "./modules/runs/RunReceipts";
-import { PlanModule } from "./modules/PlanModule";
 import "./sketch-workspace.css";
 import "./workbench-shimmer.css";
 
+const ProjectsModule = lazy(() => import("./modules/ProjectsModule").then(module => ({ default: module.ProjectsModule })));
+const PlanModule = lazy(() => import("./modules/PlanModule").then(module => ({ default: module.PlanModule })));
 const LogsModule = lazy(() => import("./modules/LogsModule").then(module => ({ default: module.LogsModule })));
 const DataModule = lazy(() => import("./modules/DataModule").then(module => ({ default: module.DataModule })));
 const LessonsModule = lazy(() => import("./modules/LessonsModule").then(module => ({ default: module.LessonsModule })));
@@ -460,26 +460,28 @@ export function App() {
           {module === "overview" ? (
             <OverviewDashboard humanFocus={humanFocus} projectId={executionProjectId} resolvingProject={resolvingProject} runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
           ) : null}
-          {module === "projects" ? (
-            <ProjectsModule
-              openId={openProjectId}
-              setOpenId={openProject}
-              headerActions={headerActionsEl}
-              onOpenDesign={id => openStudioTool("sketch", id)}
-              onReference={id=>{
-                openProject(id);
-                setRunsFocus(null);
-                openExecution("review",null);
-              }}
-            />
-          ) : null}
-          {module === "plan" ? (
-            <PlanModule
-              projectId={openProjectId}
-              setProjectId={(id, replace) => { if (replace) openProject(id); else openPlan(id); }}
-              focus={planFocus}
-            />
-          ) : null}
+          <Suspense fallback={<p role="status">正在打开项目…</p>}>
+            {module === "projects" ? (
+              <ProjectsModule
+                openId={openProjectId}
+                setOpenId={openProject}
+                headerActions={headerActionsEl}
+                onOpenDesign={id => openStudioTool("sketch", id)}
+                onReference={id=>{
+                  openProject(id);
+                  setRunsFocus(null);
+                  openExecution("review",null);
+                }}
+              />
+            ) : null}
+            {module === "plan" ? (
+              <PlanModule
+                projectId={openProjectId}
+                setProjectId={(id, replace) => { if (replace) openProject(id); else openPlan(id); }}
+                focus={planFocus}
+              />
+            ) : null}
+          </Suspense>
           {module === "runs" || module === "overview" ? <div className="execution-page workbench-review-view" data-active={module === "runs"} inert={module !== "runs"} aria-hidden={module !== "runs"}>
             <h1 className="sr-only">执行与审片工作台</h1>
             <RunsModule humanFocus={humanFocus} focus={runsFocus} embedded projectId={executionProjectId} projects={projectList ?? []} loadingProject={resolvingProject} projectError={projects.isError || (linkedRunId !== null && linkedRun.isError)} onSelectProject={selectExecutionProject} runId={selectedRunId} onSelectRun={selectRun} visible={module === "runs"} onTool={openStudioTool} />
@@ -509,11 +511,11 @@ export function App() {
         <dialog className="studio-tool-dialog" data-sketch-underlay={canvasOpen || undefined} data-stable-content={dialogTool !== null && ["design", "evaluation", "compare", "capabilities"].includes(dialogTool) || undefined} ref={toolDialog} aria-labelledby="studio-tool-title" onClose={() => { if (!canvasOpen && !toolDialog.current?.open) closeStudioTool(); }}>
           <header><div><h2 id="studio-tool-title">{dialogTool ? toolTitles[dialogTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
           <div className="studio-tool-content">
-            {dialogTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
             {dialogTool === "design" ? <Suspense fallback={<StudioToolLoading label={toolTitles[dialogTool]} />}>
               <DesignSpace projectId={studioProjectId} runId={studioRunId} onOpenSketch={id=>openStudioTool("sketch", id, undefined, studioRunId)} />
             </Suspense> : null}
             <Suspense fallback={<StudioToolLoading label={dialogTool ? toolTitles[dialogTool] : "工具"} />}>
+              {dialogTool === "plan" ? <PlanModule projectId={studioProjectId} setProjectId={setStudioProjectId} /> : null}
               {dialogTool === "evaluation" ? <ReviewsModule prefill={reviewPrefill} /> : null}
               {dialogTool === "compare" ? <ComparisonsModule projectId={studioProjectId} onWriteReview={(projectId, sceneLabel) => { setReviewPrefill({ project_id: projectId, scene_label: sceneLabel, nonce: Date.now() }); setStudioTool("evaluation"); }} /> : null}
               {dialogTool === "capabilities" ? <CapabilitiesModule /> : null}

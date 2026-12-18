@@ -36,6 +36,8 @@ Forma 把项目、草图、AI 执行进度、视频输出和逐帧批注放在�
 
 ## Codex 接手
 
+[动作目录、双池未命中、批次验收与离线同步](docs/forma-action-recovery.md)
+
 在 Forma 目录先读 [AGENTS.md](AGENTS.md)。用 `index` 确定当前项目或执行单编号，再按任务读取摘要和特定资料。
 
 ```text
