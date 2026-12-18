@@ -19,6 +19,15 @@ const sample=(name="雨夜",kind:"requires"|"borrows"="requires"):CreativePathBo
   bundles:[{id:"clip-scene",title:"影棚参考叠",cardIds:["question","angle"],stamps:[{kind:"studio",note:"只做预演"}]}],
   links:[{a:"reference",b:"clip-scene",kind,note:"节奏表"},{a:"noise",b:"script"}],
 });
+test("纸片位置可选、随板保存，不能改变开工逻辑",()=>{
+  const board=sample();
+  const moved={...board,cards:board.cards.map((card,i)=>({...card,position:{x:113*i,y:44+i}})),
+    bundles:board.bundles?.map(bundle=>({...bundle,position:{x:777,y:198}}))};
+  expect(creativePathBoardSchema.parse(board)).toEqual(board);
+  expect(creativePathBoardSchema.parse(moved)).toEqual(moved);
+  expect(compileCreativePathWorkOrder(moved,"creative")).toEqual(compileCreativePathWorkOrder(board,"creative"));
+  for(const x of [-1,1.5,4097])expect(creativePathBoardSchema.safeParse({...board,cards:[{...board.cards[0],position:{x,y:15}}]}).success).toBe(false);
+});
 test("只改关系类型会改变依赖；顺序、纸色和既有灰线不改变执行逻辑",()=>{
   const board=sample();
   const wait=compileCreativePathWorkOrder(board,"creative"), parallel=compileCreativePathWorkOrder(sample("雨夜","borrows"),"creative");

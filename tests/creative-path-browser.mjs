@@ -68,6 +68,35 @@ try{
   await dialog.waitFor();
   assert.equal(await dialog.locator("[data-path-card]").count(),6);
   await dialog.locator("[data-thread]").first().waitFor({state:"attached"});
+  const movable=dialog.locator('[data-path-card="question"]');
+  const paperStart=await movable.boundingBox(), originalThread=await dialog.locator('[data-thread="evidence:question"] .thread-fiber').getAttribute("d");
+  const size=async sel=>(await dialog.locator(sel).boundingBox()).width;
+  const initialCanvasWidth=await size(".path-canvas-window");
+  assert.ok(initialCanvasWidth>=1440*.76,"board gets the main visual area");
+  assert.ok((await dialog.locator("h1").boundingBox()).height<36,"title is compact");
+  await dialog.getByRole("button",{name:"收起侧栏",exact:true}).click();
+  assert.ok(await size(".path-canvas-window")>=initialCanvasWidth+170);
+  await dialog.getByRole("button",{name:"展开侧栏",exact:true}).click();
+  await page.waitForFunction(x=>Math.abs(document.querySelector('[data-path-card="question"]').getBoundingClientRect().x-x)<1,paperStart.x);
+  const down=await movable.boundingBox();
+  await page.mouse.move(down.x+87,down.y+48);await page.mouse.down();
+  await page.mouse.move(down.x+160,down.y+106,{steps:8});
+  await dialog.locator('[data-path-card="question"][data-moving="true"]').waitFor();
+  assert.notEqual(await dialog.locator('[data-thread="evidence:question"] .thread-fiber').getAttribute("d"),originalThread);
+  assert.ok(!(await page.evaluate(()=>JSON.parse(localStorage.getItem("forma.creative-path.draft.v1")??"{}").cards?.some(c=>c.position))),"coordinates only saved on drop");
+  await page.mouse.up();
+  const dropped=await movable.boundingBox();
+  assert.ok(Math.abs(dropped.x-paperStart.x-73)<2&&Math.abs(dropped.y-paperStart.y-58)<2,"unsnapped drag");
+  assert.equal(await movable.getAttribute("data-moving"),"false");
+  await movable.focus();await page.keyboard.press("ArrowDown");
+  const shifted=await movable.boundingBox();
+  assert.ok(Math.abs(shifted.y-dropped.y-16)<2);
+  await page.mouse.move(shifted.x+85,shifted.y+48);await page.mouse.down();
+  await page.mouse.move(shifted.x+122,shifted.y+98,{steps:4});
+  await dialog.locator('[data-path-card="question"][data-moving="true"]').waitFor();
+  await page.keyboard.press("Escape");await page.mouse.up();
+  assert.deepEqual(await movable.boundingBox(),shifted,"cancelled move returns to the saved position");
+  const savedPosition=await page.evaluate(()=>JSON.parse(localStorage.getItem("forma.creative-path.draft.v1")).cards.find(c=>c.id==="question").position);
   const put=async(card,text)=>{
     await dialog.locator(`[data-path-card="${card}"]`).click();
     await dialog.getByLabel("线索内容",{exact:true}).fill(text);
@@ -90,6 +119,7 @@ try{
   await page.reload();
   await regular.hover();await brain.click();
   await dialog.getByText("反例",{exact:true}).waitFor();
+  assert.deepEqual(await movable.evaluate(el=>({x:parseInt(el.style.left,10),y:parseInt(el.style.top,10)})),savedPosition);
   assert.equal(await dialog.getByLabel("线索内容",{exact:true}).inputValue(),"不靠旁白，观众能看出行人为什么停下吗？");
   await dialog.locator("[data-thread]").first().waitFor({state:"attached"});
   if(process.env.DIRECTOR_PATH_PROOF)await page.screenshot({path:resolve(process.env.DIRECTOR_PATH_PROOF,"Forma-创作推理板.png"),animations:"disabled"});
@@ -140,6 +170,7 @@ try{
   const summary=cli("context","--project",String(shell.id));
   assert.equal(summary.stage,"awaiting_start");
   assert.equal(summary.creative_path.board.links.length,7);
+  assert.deepEqual(summary.creative_path.board.cards.find(c=>c.id==="question").position,savedPosition);
   assert.equal(cli("operate","--project",String(shell.id),"--target","manuscript").state.script,"");
   const first=cli("call","startCreativePathProject","--json",JSON.stringify({
     project_id:shell.id,brief_revision:summary.creative_path.brief_revision,expected_version_id:summary.creative_path.version_id,
@@ -182,6 +213,11 @@ try{
   await dialog.getByText("已保存 · 只读",{exact:true}).waitFor();
   assert.equal(await dialog.getByLabel("项目名（选填）").inputValue(),"玻璃回声");
   assert.ok(await dialog.getByLabel("线索内容",{exact:true}).evaluate(el=>el.readOnly));
+  assert.deepEqual(await movable.evaluate(el=>({x:parseInt(el.style.left,10),y:parseInt(el.style.top,10)})),savedPosition);
+  const frozen=await movable.boundingBox();
+  await page.mouse.move(frozen.x+70,frozen.y+45);await page.mouse.down();
+  await page.mouse.move(frozen.x+119,frozen.y+76,{steps:4});await page.mouse.up();
+  assert.deepEqual(await movable.boundingBox(),frozen,"a saved archive does not move");
   assert.equal(await dialog.getByRole("button",{name:"开始连线",exact:true}).count(),0);
   assert.equal(await dialog.getByRole("button",{name:"创建两项目并成组 →",exact:true}).count(),0);
   await dialog.getByRole("button",{name:"← 返回创作项目",exact:true}).click();
@@ -247,6 +283,12 @@ try{
   await dialog.getByRole("button",{name:"夹成一叠",exact:true}).click();
   const stack=dialog.locator("[data-path-bundle]");
   await stack.getByText("天线参考",{exact:true}).waitFor();
+  await stack.scrollIntoViewIfNeeded();
+  const s0=await stack.boundingBox();
+  await page.mouse.move(s0.x+70,s0.y+45);await page.mouse.down();
+  await page.mouse.move(s0.x+116,s0.y+72,{steps:6});await page.mouse.up();
+  const s1=await stack.boundingBox();
+  assert.ok(Math.abs(s1.x-s0.x-46)<2&&Math.abs(s1.y-s0.y-27)<2,"bundled papers move as their own node");
   await stamp("studio","影棚用，不进成片");
   await dialog.getByRole("button",{name:"展开纸叠",exact:true}).click();
   await dialog.getByRole("region",{name:"纸叠内容",exact:true}).getByRole("button",{name:"天线",exact:true}).waitFor();
@@ -310,6 +352,23 @@ try{
   assert.equal(created.project_id,creative.id);
   assert.equal(created.applied,true);
   assert.equal(await projectCount(),originalCount+7);
+  const mobile=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  await mobile.goto(base+"/?module=projects");
+  await mobile.getByRole("button",{name:"打开创作路径",exact:true}).tap();
+  const phoneBoard=mobile.getByRole("dialog",{name:"创作推理板",exact:true});
+  const touchCard=phoneBoard.locator('[data-path-card="evidence"]');
+  await touchCard.waitFor();
+  const t0=await touchCard.boundingBox();
+  const device=await mobile.context().newCDPSession(mobile);
+  const touch=(type,dx=0,dy=0)=>device.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x:t0.x+55+dx,y:t0.y+42+dy,id:1}]});
+  await touch("touchStart");
+  await touch("touchMove",19,25);
+  await touch("touchMove",36,53);
+  await touch("touchEnd");
+  const t1=await touchCard.boundingBox();
+  assert.ok(Math.abs(t1.x-t0.x-36)<2&&Math.abs(t1.y-t0.y-53)<2,"real touch drag");
+  assert.ok(await phoneBoard.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"board overflow stays inside its viewport");
+  await mobile.close();
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({passed:true,projectWrites:7,projectKindColors:colors,aiStartedSameProject:true,
     pairedBranches:children.length,richBoardAssetCount:3,realDependencyReleased:true,scenes:2,desktopRatio:edge.width/full.width,mobileWidth:390}));

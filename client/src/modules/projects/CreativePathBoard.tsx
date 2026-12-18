@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import {useMutation} from "@tanstack/react-query";
 import {api} from "../../api";
-import {creativePathBoardSchema,creativePathRelationLabels,creativePathStampLabels,type CreativePathBoardData} from "../../../../shared/creative-path-brief";
+import {creativePathBoardSchema,creativePathMaxCoordinate,creativePathRelationLabels,creativePathStampLabels,type CreativePathBoardData} from "../../../../shared/creative-path-brief";
 import "./creative-path-board.css";
 
 type Board = CreativePathBoardData;
@@ -62,8 +62,28 @@ function loadBoard():Board {
     return parsed.data;
   }catch{return initial;}
 }
-type Threads = { width:number; height:number; pins:Record<string,{x:number;y:number}> };
-const compare=(a:Threads,b:Threads)=>JSON.stringify(a)===JSON.stringify(b);
+type Point={x:number;y:number};
+type FreeDrag={id:string;pointer:number;start:Point;anchor:Point;position:Point;moved:boolean};
+const pad=12, gutter=28, paperHeight=190;
+const limit=(v:number)=>Math.max(pad,Math.min(creativePathMaxCoordinate,Math.round(v)));
+function placePapers(nodes:readonly {id:string;position?:Point}[],width:number,paperWidth:number){
+  const positions=new Map<string,Point>();
+  for(const node of nodes)if(node.position)positions.set(node.id,node.position);
+  const columns=Math.max(1,Math.min(3,Math.floor((width-2*pad+gutter)/(paperWidth+gutter))));
+  const stride=columns===1?0:Math.min(316,(width-2*pad-paperWidth)/(columns-1));
+  const left=(width-paperWidth-(columns-1)*stride)/2;
+  const pitch=paperHeight+(columns===3?56:gutter);
+  let i=0;
+  for(const node of nodes)if(!node.position){
+    let point:Point;
+    do{
+      point={x:limit(left+(i%columns)*stride),y:limit(pad+Math.floor(i/columns)*pitch)};
+      i++;
+    }while(i<60&&[...positions.values()].some(p=>Math.abs(p.x-point.x)<paperWidth+10&&Math.abs(p.y-point.y)<paperHeight+10));
+    positions.set(node.id,point);
+  }
+  return positions;
+}
 
 export function BrainIcon() {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.65"
@@ -99,8 +119,12 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
   onClose:()=>void;onTransfer?:(draft:CreativePathDraft)=>void;onShell?:(id:number,members:number)=>void;snapshot?:Board;
 }) {
   const dialog=useRef<HTMLDialogElement>(null), surface=useRef<HTMLDivElement>(null), noteInput=useRef<HTMLTextAreaElement>(null);
-  const inspector=useRef<HTMLElement>(null);
-  const titleId=useId();
+  const inspector=useRef<HTMLElement>(null), canvasWindow=useRef<HTMLDivElement>(null);
+  const drag=useRef<FreeDrag|null>(null), swallowedClick=useRef<string|null>(null);
+  const [moving,setMoving]=useState<{id:string;position:Point}|null>(null);
+  const [viewport,setViewport]=useState({width:360,height:460});
+  const [showInspector,setShowInspector]=useState(true);
+  const titleId=useId(), inspectorId=useId();
   const [board,setBoard]=useState(()=>snapshot??loadBoard());
   const liveBoard=useRef(board);
   const readOnly=snapshot!==undefined;
@@ -123,29 +147,26 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
     mutationFn:(snapshot:Board)=>api.createCreativePathShell({board:snapshot,branches}),
     onSuccess:result=>onShell?.(result.project_id,result.members.length),
   });
-  const [threads,setThreads]=useState<Threads>({width:1,height:1,pins:{}});
   useLayoutEffect(()=>{if(dialog.current&&!dialog.current.open)dialog.current.showModal();},[]);
   useLayoutEffect(()=>{
-    const node=surface.current;
+    const node=canvasWindow.current;
     if(!node)return;
-    let frame=0;
-    const measure=()=>{
-      const rect=node.getBoundingClientRect();
-      const pins:Threads["pins"]={};
-      node.querySelectorAll<HTMLElement>("[data-thread-pin]").forEach(pin=>{
-        const r=pin.getBoundingClientRect();
-        pins[pin.dataset.threadPin!]={x:Math.round(r.left+r.width*.5-rect.left),y:Math.round(r.top+r.height*.5-rect.top)};
-      });
-      const next={width:Math.round(rect.width),height:Math.round(rect.height),pins};
-      setThreads(old=>compare(old,next)?old:next);
-    };
-    const queue=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);};
+    const measure=()=>setViewport(old=>{
+      const width=node.clientWidth,height=node.clientHeight;
+      return width===old.width&&height===old.height?old:{width,height};
+    });
     measure();
-    const observer=new ResizeObserver(queue);
+    const observer=new ResizeObserver(measure);
     observer.observe(node);
-    node.querySelectorAll("[data-path-card],[data-path-bundle]").forEach(card=>observer.observe(card));
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();};
-  },[board.cards.length,bundles.length]);
+    return()=>observer.disconnect();
+  },[]);
+  const boardWidth=Math.max(312,viewport.width);
+  const paperWidth=viewport.width>=640?208:Math.min(164,Math.floor((boardWidth-2*pad-gutter)/2));
+  const positions=placePapers([...board.cards,...bundles],boardWidth,paperWidth);
+  const pointFor=(id:string)=>moving?.id===id?moving.position:positions.get(id)!;
+  const occupied=[...positions.keys()].map(pointFor);
+  const planeWidth=Math.max(boardWidth,...occupied.map(p=>p.x+paperWidth+pad));
+  const planeHeight=Math.max(viewport.height,...occupied.map(p=>p.y+paperHeight+pad));
   const activeBundle=bundles.find(bundle=>bundle.id===activeId);
   const activeCard=activeBundle?undefined:board.cards.find(card=>card.id===activeId)??board.cards[0]!;
   const active=activeBundle??activeCard!;
@@ -169,6 +190,71 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
   }
   function choose(id:string){
     setActive(id);setStampNote("");setExpanded(false);
+  }
+  function commitPosition(id:string,position:Point){
+    const current=liveBoard.current;
+    const located=<T extends {id:string;position?:Point}>(node:T)=>
+      ({...node,position:node.id===id?position:positions.get(node.id)??node.position});
+    // Freeze the other papers at their current spots on the first placement;
+    // resizing the window after that must not shuffle a hand-composed layout.
+    put({...current,cards:current.cards.map(located),...(current.bundles&&{bundles:current.bundles.map(located)})});
+  }
+  function beginMove(event:PointerEvent<HTMLButtonElement>,id:string){
+    swallowedClick.current=null;
+    if(readOnly||connecting||drag.current||!event.isPrimary||event.button!==0)return;
+    const rect=surface.current?.getBoundingClientRect();
+    const position=positions.get(id);
+    if(!rect||!position)return;
+    const start={x:event.clientX,y:event.clientY};
+    drag.current={id,pointer:event.pointerId,start,
+      anchor:{x:start.x-rect.left-position.x,y:start.y-rect.top-position.y},position,moved:false};
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function movePaper(event:PointerEvent<HTMLButtonElement>){
+    const session=drag.current,rect=surface.current?.getBoundingClientRect();
+    if(!session||session.pointer!==event.pointerId||!rect)return;
+    const {clientX,clientY}=event;
+    if(!session.moved&&Math.hypot(clientX-session.start.x,clientY-session.start.y)<5)return;
+    session.position={x:limit(clientX-rect.left-session.anchor.x),y:limit(clientY-rect.top-session.anchor.y)};
+    if(!session.moved){session.moved=true;choose(session.id);}
+    setMoving({id:session.id,position:session.position});
+  }
+  function endMove(event:PointerEvent<HTMLButtonElement>,cancelled=false){
+    const session=drag.current;
+    if(!session||session.pointer!==event.pointerId)return;
+    // Include the release coordinate when the browser coalesces final motion.
+    if(!cancelled)movePaper(event);
+    drag.current=null;
+    if(!session.moved)return;
+    setMoving(null);
+    swallowedClick.current=session.id;
+    if(!cancelled)commitPosition(session.id,session.position);
+  }
+  function paperKey(event:KeyboardEvent<HTMLButtonElement>,id:string){
+    const delta=({ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]} as Record<string,number[]>)[event.key];
+    if(readOnly||connecting||drag.current||!delta||event.altKey||event.ctrlKey||event.metaKey)return;
+    event.preventDefault();
+    const point=positions.get(id)!;
+    const step=event.shiftKey?4:16;
+    choose(id);commitPosition(id,{x:limit(point.x+delta[0]!*step),y:limit(point.y+delta[1]!*step)});
+    const paper=event.currentTarget;
+    requestAnimationFrame(()=>paper.scrollIntoView({block:"nearest",inline:"nearest"}));
+  }
+  function paperBindings(id:string){
+    const point=pointFor(id);
+    return {style:{left:point.x,top:point.y,width:paperWidth,height:paperHeight},
+      "data-moving":moving?.id===id,
+      onPointerDown:(event:PointerEvent<HTMLButtonElement>)=>beginMove(event,id),
+      onPointerMove:movePaper,
+      onPointerUp:(event:PointerEvent<HTMLButtonElement>)=>endMove(event),
+      onPointerCancel:(event:PointerEvent<HTMLButtonElement>)=>endMove(event,true),
+      onLostPointerCapture:(event:PointerEvent<HTMLButtonElement>)=>endMove(event,true),
+      onKeyDown:(event:KeyboardEvent<HTMLButtonElement>)=>paperKey(event,id),
+      onClick:(event:MouseEvent<HTMLButtonElement>)=>{
+        if(event.detail&&swallowedClick.current===id){swallowedClick.current=null;return;}
+        clickCard(id);
+      },
+    };
   }
   function clickCard(id:string){
     if(!connecting){choose(id);return;}
@@ -259,18 +345,21 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
   const markerPrefix=titleId.replace(/[^a-z0-9-]/gi,"");
   const imageSrc=selectedAsset&&selectedAsset.mime.startsWith("image/")?assetURL(selectedAsset):null;
   return <dialog ref={dialog} className="creative-path-terminal" aria-labelledby={titleId}
-    onClose={onClose} onCancel={event=>{if(shell.isPending||uploading)event.preventDefault();else if(connecting){event.preventDefault();setConnecting(false);}}}>
+    onClose={onClose} onCancel={event=>{if(shell.isPending||uploading)event.preventDefault();else if(drag.current){event.preventDefault();drag.current=null;setMoving(null);}else if(connecting){event.preventDefault();setConnecting(false);}}}>
     <header className="path-topbar">
       <button type="button" className="path-return" disabled={shell.isPending||uploading} onClick={()=>dialog.current?.close()}>← 返回创作项目</button>
       <span className="path-console-name"><span aria-hidden="true">●</span> FORMA / 创作路径</span>
       <span className="path-save" role="status">{readOnly?"已保存 · 只读":localSaved?"本机草稿":"本机保存不可用"}</span>
     </header>
-    <main className="path-layout" inert={shell.isPending}>
+    <main className="path-layout" data-inspector={showInspector} inert={shell.isPending}>
       <section className="path-wall" aria-label="创作推理板">
         <header className="path-heading">
-          <div><p className="path-eyebrow">CASE FILE / 01</p><h1 id={titleId}>创作推理板</h1>
-            <p>从一个问题出发，把线索、画面和验证钉在一起。</p></div>
-          <div className="path-heading-actions"><button type="button" className="path-metal-button path-jump-edit" onClick={()=>{(noteInput.current??inspector.current)?.focus();}}>{readOnly?"阅读选中纸片":"编辑选中纸片"}</button>
+          <h1 id={titleId}>创作推理板</h1>
+          <div className="path-heading-actions"><button type="button" className="path-metal-button path-jump-edit" onClick={()=>{
+            const focus=()=>{(noteInput.current??inspector.current)?.focus();};
+            if(showInspector)focus();
+            else{setShowInspector(true);requestAnimationFrame(focus);}
+          }}>{readOnly?"阅读选中纸片":"编辑选中纸片"}</button>
           {!readOnly&&<button type="button" className="path-metal-button" disabled={uploading||board.cards.length>=maxCards} aria-expanded={adding} onClick={()=>setAdding(!adding)}>＋ 新线索</button>}
           {!readOnly&&<label className="path-metal-button path-file-picker">
             <input type="file" aria-label="钉上本地素材" accept={acceptAssets} multiple disabled={uploading||board.cards.length>=maxCards}
@@ -278,7 +367,9 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
             {uploading?"正在钉上…":"＋ 钉上本地素材"}
           </label>}
           {!readOnly&&<button type="button" className="path-metal-button" disabled={bundles.length>=maxBundles||board.cards.length-clipped.size<2}
-            aria-expanded={clipMode} onClick={()=>{setClipMode(!clipMode);setConnecting(false);}}><ClipIcon/>回形针打包</button>}</div>
+            aria-expanded={clipMode} onClick={()=>{setClipMode(!clipMode);setConnecting(false);}}><ClipIcon/>回形针打包</button>}
+          <button type="button" className="path-metal-button path-inspector-toggle" aria-controls={inspectorId}
+            aria-expanded={showInspector} onClick={()=>setShowInspector(!showInspector)}>{showInspector?"收起侧栏":"展开侧栏"}</button></div>
         </header>
         {adding&&<form className="path-add" onSubmit={add}>
           <label>线索标题<input value={newTitle} maxLength={40} onChange={event=>setNewTitle(event.target.value)} required disabled={uploading} /></label>
@@ -292,15 +383,17 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
                 onChange={event=>setClipIds(ids=>event.target.checked?[...ids,card.id]:ids.filter(id=>id!==card.id))}/>{card.title}</label>)}</div></fieldset>
           <button type="submit" className="path-metal-button" disabled={clipIds.length<2||!clipTitle.trim()}>夹成一叠</button>
         </form>}
-        <div className="path-surface" ref={surface} data-wiring={connecting}>
-          <svg className="path-threads" aria-hidden="true" viewBox={`0 0 ${Math.max(1,threads.width)} ${Math.max(1,threads.height)}`}>
+        <div className="path-canvas-window" ref={canvasWindow} tabIndex={0} aria-label="推理板画布">
+        <div className="path-surface" ref={surface} data-wiring={connecting} data-read-only={readOnly} style={{width:planeWidth,height:planeHeight}}>
+          <svg className="path-threads" aria-hidden="true" viewBox={`0 0 ${planeWidth} ${planeHeight}`}>
             <defs>{relationKinds.filter(relation=>relation!=="related").map(relation=>
               <marker key={relation} id={markerPrefix+"-"+relation} markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto" viewBox="0 0 7 7">
                 <path className="thread-arrow" data-relation={relation} d="M 0 0 L 7 3.5 L 0 7 Z"/>
               </marker>)}</defs>
             {board.links.map(edge=>{
-              const a=threads.pins[edge.a],b=threads.pins[edge.b];
-              if(!a||!b)return null;
+              if(!positions.has(edge.a)||!positions.has(edge.b))return null;
+              const pin=(id:string)=>{const p=pointFor(id);return {x:p.x+paperWidth*.5,y:p.y+14};};
+              const a=pin(edge.a),b=pin(edge.b);
               const kind=edge.kind??"related";
               const slack=Math.min(45,Math.hypot(a.x-b.x,a.y-b.y)*.13);
               const x=(a.x+b.x)/2,y=(a.y+b.y)/2,cy=y+slack;
@@ -317,30 +410,28 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
           {board.cards.map((card,index)=>{
             const bundle=bundles.find(pack=>pack.cardIds.includes(card.id));
             return <button type="button" key={card.id} data-path-card={card.id} data-tone={card.tone}
-              className="path-paper" aria-pressed={card.id===active.id} onClick={()=>clickCard(card.id)}>
+              className="path-paper" aria-pressed={card.id===active.id} {...paperBindings(card.id)}>
               <span className="path-pin" data-thread-pin={card.id} aria-hidden="true"/>
               <span className="paper-id">{card.asset?assetKind(card.asset):"线索"} {String(index+1).padStart(2,"0")}</span>
               <strong>{card.title}</strong>
-              {card.asset?.mime.startsWith("image/")&&<img className="paper-photo" src={assetURL(card.asset)} alt="" loading="lazy" />}
+              {card.asset?.mime.startsWith("image/")&&<img className="paper-photo" src={assetURL(card.asset)} alt="" loading="lazy" draggable={false} />}
               <span className="paper-preview">{card.body.trim()||card.asset?.locator||card.asset?.name||guide[card.id]||"在右侧记录这条线索。"}</span>
               <Stamps stamps={card.stamps}/>
               {bundle&&<span className="paper-in-clip" title={bundle.title}><ClipIcon/>{bundle.title}</span>}
             </button>;
           })}
           {bundles.map(bundle=><button type="button" key={bundle.id} data-path-bundle={bundle.id}
-            className="path-paper path-paper-stack" aria-pressed={bundle.id===active.id} onClick={()=>clickCard(bundle.id)}>
+            className="path-paper path-paper-stack" aria-pressed={bundle.id===active.id} {...paperBindings(bundle.id)}>
             <span className="path-pin path-clip-pin" data-thread-pin={bundle.id} aria-hidden="true"><ClipIcon/></span>
             <span className="paper-id">回形针纸叠</span><strong>{bundle.title}</strong>
             <span className="paper-preview">{bundle.cardIds.map(titleFor).join("、")}</span><Stamps stamps={bundle.stamps}/>
           </button>)}
-        </div>
-        <footer className="path-board-footer"><span aria-hidden="true">◉</span> {readOnly?"点纸片查看已保存的原文。":connecting?`从「${active.title}」出发：点另一张纸完成连线`:"点纸片编辑，选「开始连线」后点另一张纸。"}</footer>
+        </div></div>
+        <footer className="path-board-footer"><span aria-hidden="true">◉</span> {readOnly?"点纸片查看原文。":connecting?`从「${active.title}」出发：点另一张纸完成连线`:"拖动纸片自由摆放；点击编辑。键盘方向键也可移动。"}</footer>
       </section>
-      <aside className="path-inspector" ref={inspector} tabIndex={-1} aria-label="线索编辑">
-        <p className="path-eyebrow">{readOnly?"ARCHIVE / 原始指引":"INPUT / 编辑"}</p>
-        <label className="path-project-name">项目名（选填）<input value={board.name} readOnly={readOnly} maxLength={160} placeholder="未命名创作"
-          onChange={event=>put({...board,name:event.target.value})}/></label>
-        <div className="path-note-head"><span aria-hidden="true">↳</span><h2>{active.title}</h2></div>
+      <aside className="path-inspector" id={inspectorId} hidden={!showInspector} ref={inspector} tabIndex={-1} aria-label="线索编辑">
+        <div className="path-note-head"><span>{readOnly?"已保存的线索":"选中线索"}</span><h2>{active.title}</h2></div>
+        {readOnly&&<label className="path-project-name">项目名（选填）<input value={board.name} readOnly maxLength={160}/></label>}
         {activeCard&&<>
           {selectedAsset&&<section className="path-media" aria-label="本地素材预览" key={selectedAsset.id}>
             {imageSrc&&<img src={imageSrc} alt={selectedAsset.name}/>}
@@ -351,7 +442,7 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
               placeholder="例如：第 4–6 页 / 00:08–00:14"
               onChange={event=>put({...board,cards:board.cards.map(card=>card.id===activeCard.id?{...card,asset:{...selectedAsset,locator:event.target.value}}:card)})}/></label>
           </section>}
-          <label>{selectedAsset?"摘录或备注":"线索内容"}<textarea aria-label="线索内容" ref={noteInput} readOnly={readOnly} value={activeCard.body} rows={selectedAsset?3:6} maxLength={2000}
+          <label>{selectedAsset?"摘录或备注":"线索内容"}<textarea aria-label="线索内容" ref={noteInput} readOnly={readOnly} value={activeCard.body} rows={selectedAsset?3:4} maxLength={2000}
             onChange={event=>put({...board,cards:board.cards.map(card=>card.id===activeCard.id?{...card,body:event.target.value}:card)})}
             placeholder={selectedAsset?"摘录你想让 AI 看的部分，或写下使用要求。":guide[activeCard.id]||"把这条线索写下来。"} /></label>
         </>}
@@ -400,6 +491,9 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
         </section>
         {!readOnly&&<p className="path-inspector-notice" role="status">{notice}</p>}
         {!readOnly&&<div className="path-handoff-actions">
+          <h3>项目交接</h3>
+          <label className="path-project-name">项目名（选填）<input value={board.name} maxLength={160} placeholder="未命名创作"
+            onChange={event=>put({...board,name:event.target.value})}/></label>
           <label>从这张板创建
             <select value={branches} onChange={event=>setBranches(event.target.value as typeof branches)}>
               <option value="creative">创作项目</option>
@@ -409,10 +503,10 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
           </label>
           <button type="button" className="path-transfer" disabled={!hasClues||!board.name.trim()||shell.isPending||uploading}
             onClick={()=>shell.mutate(board)}>{shell.isPending?"正在保存…":branches==="both"?"创建两项目并成组 →":branches==="reverse"?"创建逆向工程 →":"建空壳并关联指引 →"}</button>
-          <p className="path-handoff">把素材、印章和关系封存为这张板的开工指引。此处只建空壳，不启动分析或制作。</p>
+          <p className="path-handoff">保存这张板为指引，只建空壳，不启动制作。</p>
           {shell.error&&<p role="alert">{shell.error.message}</p>}
           <button type="button" className="path-metal-button" disabled={!authored||uploading} onClick={transfer}>带入新建表单 →</button>
-          <p className="path-handoff">手动建项目时可带入文字，已有表单内容优先。</p>
+          <p className="path-handoff">已有表单内容优先。</p>
         </div>}
       </aside>
     </main>
