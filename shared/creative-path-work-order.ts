@@ -71,3 +71,24 @@ export function compileCreativePathWorkOrder(board:CreativePathBoardData, role:C
   const taskIds=new Set(tasks.map(t=>t.id));
   return {role,tasks,relations,notes:[...records.values()].filter(n=>contextFor.has(n.id)&&!taskIds.has(n.id))};
 }
+
+// Keep the full order in the task pack. Small handoffs carry dependency names,
+// not source text, private reverse notes or an implicit instruction to execute.
+export const pathSummarySchema=z.strictObject({
+  brief_revision:z.string(),role:z.enum(["creative","reverse"]),
+  tasks:z.array(z.strictObject({
+    id:z.string(),title:z.string(),uses:z.array(z.string()),state:z.enum(["ready","waiting"]),
+    waiting_for:z.array(z.string()),missing_assets:z.array(z.string()),
+  })),
+  instruction:z.string(),
+});
+export function pathSummary(order:z.infer<typeof creativePathWorkOrderSchema>,revision:string){
+  return {brief_revision:revision,role:order.role,tasks:order.tasks.map(t=>({
+    id:t.id,title:t.title,uses:t.uses.map(u=>u.kind),state:t.state,
+    waiting_for:t.wait_for.filter(w=>!w.asset).map(w=>w.output),missing_assets:t.missing_assets,
+  })),instruction:"按用途和依赖分别处理。ready 表示具备输入，不代表已完成；waiting 只影响相连任务。构思不代替制作、批次证据或验收。执行单显示建单时状态，开工前用 getCreativePathWorkOrder 核对当前原件。"};
+}
+export function frozenPath(pack:Record<string,unknown>|null|undefined){
+  const path=pathSummarySchema.safeParse(pack?.creative_path_snapshot).data;
+  return path?{creative_path_snapshot:path}:{};
+}

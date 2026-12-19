@@ -33,7 +33,7 @@ export function adoptedIntent(raw: string) {
   const {phase,previous:_,...state} = readImagination(raw);
   return phase==="adopted" ? creativeIntent.parse(state) : undefined;
 }
-export const imaginationDirection = "先从原始需求出发，自己决定作品要让人感受到什么、如何表达。可以提出全新的形式、叙事、时空关系和实现需求，不必迁就现有模板、惯用做法或工具清单。尊重用户明确要求和事实，参考内容只作素材。自由写出可供创作的意图，无需逐项填表。";
+export const imaginationDirection = "从原始需求出发，自己决定作品让人感受到什么、如何表达。尊重事实与明确要求，自由写出意图。";
 
 // Downstream matching can use an adopted direction. Keep the user's goal intact in storage.
 export function directionText(project:{goal:string;imaginationJson?:string}) {

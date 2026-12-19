@@ -33,7 +33,10 @@
     "saveProjectImagination",
     "getCollaborationBoard",
     "getCollaborationContext",
-    "changeCollaborationBoard"
+    "changeCollaborationBoard",
+    "listCreativeTrials",
+    "recordCreativeTrial",
+    "removeCreativeTrial"
   ],
   "changed": [
     "setLogCap",

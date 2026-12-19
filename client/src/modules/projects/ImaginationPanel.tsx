@@ -18,7 +18,9 @@ function Editor({id,disabled,brief}:Props & {brief:Brief}) {
   const invalidate=useInvalidate();
   const {state}=brief;
   const [draft,setDraft]=useState<Brief["state"]|null>(null);
-  const [expanded,setExpanded]=useState(state.phase==="open");
+  const optional=!!brief.materials||!!brief.has_production;
+  const [expanded,setExpanded]=useState(state.phase==="open"&&!optional);
+  const [reference,setReference]=useState("");
   const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
   const controller=useRef<AbortController|null>(null);
@@ -45,7 +47,8 @@ function Editor({id,disabled,brief}:Props & {brief:Brief}) {
     setBusy(true);
     setNotice("");
     try{
-      const refs=[value.references,...(brief.materials??[]).map(m=>[m.title,m.body,m.asset?.name].filter(Boolean).join(" "))].filter(Boolean).join("\n");
+      const card=brief.materials?.find(m=>"card:"+m.id===reference);
+      const refs=reference==="notes"?value.references:card?[card.title,card.body,card.asset?.name].filter(Boolean).join(" "):undefined;
       const intent=await requestImagination({title:brief.title,goal:brief.goal,constraints:value.constraints,references:refs},abort.signal);
       if(!abort.signal.aborted) setDraft({...value,intent});
     }catch(e){if(!abort.signal.aborted)setNotice(e instanceof Error?e.message:"未生成构思");}
@@ -61,6 +64,7 @@ function Editor({id,disabled,brief}:Props & {brief:Brief}) {
       {state.phase!=="open" && <button type="button" className="app-button" disabled={blocked||busy||!!draft}
         onClick={()=>save.mutate("reopen")}>重新构思</button>}
     </div>
+    {optional&&<p className="mt-2" style={{color:"var(--dim)"}}>{brief.materials?"沿创作推理板的用途和依赖继续。":"已有分镜或执行单，按制作进度继续。"}想象池可选，采用构思不会完成制作步骤。</p>}
     {!expanded && state.intent && <p className="mt-2 whitespace-pre-wrap break-words">{state.intent}</p>}
     {expanded && <>
       <p className="my-2 whitespace-pre-wrap break-words" style={{color:"var(--dim)"}}>{brief.goal || "先在项目信息里补充创作目标，也可以直接写下构思。"}</p>
@@ -74,6 +78,13 @@ function Editor({id,disabled,brief}:Props & {brief:Brief}) {
           <button type="button" className="app-button" disabled={!draft || draft.intent!==state.intent}
             onClick={()=>save.mutate("brief")}>保存要求并重新构思</button>
         </details>
+        {!!(value.references||brief.materials?.length)&&<label className="mb-2 block">本次构思参考
+          <select className="block w-full" value={reference} onChange={e=>setReference(e.target.value)}>
+            <option value="">只看目标与明确要求</option>
+            {value.references&&<option value="notes">项目参考说明</option>}
+            {brief.materials?.map(m=><option key={m.id} value={"card:"+m.id}>线索 · {m.title}</option>)}
+          </select>
+        </label>}
         <TextArea aria-label="项目创作意图" rows={4} maxLength={8000} value={value.intent??""}
           placeholder="自由描述希望观众感受到的效果，也可以让 AI 先想。"
           onChange={e=>setDraft({...value,intent:e.target.value})}/>

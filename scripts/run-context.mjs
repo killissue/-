@@ -44,6 +44,8 @@ export function buildRunContext(run, annotations, base) {
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
   return {
     ...stageSummary(pack),
+    ...(pack?.creative_path_kickoff && {creative_path_kickoff:pack.creative_path_kickoff,
+      creative_path_snapshot:pack.creative_path_snapshot}),
     ...(pack?.creative_requirements && {creative_requirements:pack.creative_requirements}),
     ...(pack?.creative_intent && {creative_intent:pack.creative_intent}),
     ...(pack?.require_batch_review === true && { require_batch_review: true }),

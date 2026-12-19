@@ -72,6 +72,16 @@ try {
     await region.getByRole("button",{name:"循环播放"}).click();
     await page.waitForFunction(()=>Number(document.querySelector(".lp-scrub").value)>0);
     await region.getByRole("button",{name:"暂停循环"}).click();
+    await region.getByRole("button",{name:"片段盲评"}).click();
+    const trial=page.getByRole("dialog",{name:"片段盲评"});
+    await trial.locator("canvas").first().waitFor();
+    assert.equal(await trial.getByText(/修改前 ·|修改后 ·/).count(),0);
+    await trial.getByText("A 更好").click();
+    await trial.getByText(/已记录/).waitFor({timeout:4000}).catch(async e=>{console.error(await trial.innerText());throw e;});
+    const [recorded]=(await call("listCreativeTrials",{project_id})).items;
+    assert.equal(recorded.clip.run_id,run_id);
+    assert.equal(recorded.factor,"version");
+    await trial.getByText("关闭").click();
     await input("起帧").fill("8");
     await input("末帧").fill("16");
     await button("应用区间").click();

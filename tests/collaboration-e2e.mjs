@@ -71,6 +71,23 @@ try{
   assert.equal((await call("getProjectImagination",{project_id:id})).state.intent,"锤头抬起后，留下压痕。");
   // A real browser round trip for the review loop. No model service or production database.
   await node("motion").click();
+  await click("同题试演");
+  const trial=page.getByRole("dialog",{name:/同题试演/});
+  await trial.getByText("查看交接或填入外部稿件").click();
+  await trial.getByLabel("原方案正文").fill("锤头敲下。");
+  await trial.getByLabel("干预版正文").fill("从铁面低角度观察落锤。");
+  await trial.getByText("手动稿盲评").click();
+  const vote=page.getByRole("dialog",{name:"方案盲评"});
+  assert(await vote.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await vote.getByText("平局").click();
+  await vote.getByText(/已记录/).waitFor();
+  assert.equal((await call("listCreativeTrials",{project_id:id})).items[0].preference,"tie");
+  await vote.getByText("关闭").click();
+  await click("对照记录");
+  const log=page.getByRole("dialog",{name:"对照记录"});
+  await log.getByText("撤销这次评价").click();
+  await log.getByText(/尚无对照/).waitFor();
+  await log.getByText("关闭").click();
   await board.locator(".cg-edit summary").click();
   await board.getByLabel("模型标识").fill("检查档案 A");
   await click("应用设置");
