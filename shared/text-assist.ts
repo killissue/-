@@ -1,3 +1,4 @@
+import { imaginationInput, intentText } from "./project-imagination";
 import { z } from "zod";
 import { scriptStyleSchema } from "./script-styles";
 import { compareProcessingPriority, type ProcessingStage } from "./processing-priority";
@@ -69,6 +70,7 @@ export type TextAssistResult = z.infer<typeof textAssistContentSchema> & {
 };
 
 export const firstDraftBriefSchema = z.object({
+  creative_intent:intentText.optional(),
   title: z.string().trim().min(1).max(160),
   goal: z.string().trim().min(1).max(2000),
   style: scriptStyleSchema,
@@ -76,6 +78,7 @@ export const firstDraftBriefSchema = z.object({
 
 export const firstDraftRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("context") }),
+  imaginationInput.extend({operation:z.literal("imagine")}),
   firstDraftBriefSchema.extend({ operation: z.literal("generate"), use_default: z.boolean().default(true) }),
 ]);
 

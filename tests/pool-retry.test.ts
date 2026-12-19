@@ -41,13 +41,13 @@ test("同参重放，只有未提交的空召回能调整，不能换批次或�
   expect(existingActivation({ activation: review }, { ...review, batch_id: "b", task: "焦点" })).toBeUndefined();
 });
 
-test("自由假设限定空召回，保留验证方法、取舍及历史单池记录", () => {
+test("有无命中均可自由假设，保留验证方法、取舍及历史单池记录", () => {
   const record = { activation: empty, reported_at: at,
     result: { pool: "imagination", hypotheses: [hypothesis], conclusion: "待验证" } };
   const saved = runPoolSchema.parse(record);
   for (const change of [{ verify: " " }, { tradeoff: "" }, { element_id: "fake" }])
     expect(runPoolSchema.safeParse({ ...record, result: { ...record.result, hypotheses: [{ ...hypothesis, ...change }] } }).success).toBe(false);
-  expect(runPoolSchema.safeParse({ ...record, activation: hit }).success).toBe(false);
+  expect(runPoolSchema.safeParse({ ...record, activation: hit }).success).toBe(true);
   const step = { design_pool: runPoolSchema.parse({ activation: { ...empty, registry_version: 1, pool: "review" } }) };
   putStepPool(step, saved);
   expect(stepPools(step)).toEqual([saved, step.design_pool]);

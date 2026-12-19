@@ -182,7 +182,7 @@ export function parseDirectorArgs(argv) {
       return {command,projectId,file:values.get("--file")};
     }
     const stage=values.get("--stage"), since=values.get("--since"), query=values.get("--query");
-    if(stage && ![...styleStages,"reverse","revision","delivery","review"].includes(stage)) fail("未知创作阶段");
+    if(stage && ![...styleStages,"imagination","reverse","revision","delivery","review"].includes(stage)) fail("未知创作阶段");
     if(since && !/^[a-f0-9]{20}$/.test(since)) fail("请传入上次返回的 revision");
     if(query?.length>500) fail("检索词最多 500 字符");
     return {command,projectId,stage,sceneId:values.get("--scene"),query,since};

@@ -1,3 +1,5 @@
+import { capabilityMatchInput, capabilityMatchResult } from "../../../shared/capability-match";
+import { matchRegisteredCapabilities } from "./lib/capability-match";
 import { toolSlugs } from "../../../shared/capability-tools.mjs";
 import { desc, eq, sql } from "drizzle-orm";
 import { defineAction, type ActionsModule, type Ctx, z } from "../../../runtime/actions";
@@ -83,8 +85,15 @@ async function recentHistory(ctx: Ctx, catalogue: { slug: string; version: strin
 }
 
 export const workflowCapabilityActions = {
+  matchCapabilityNeeds: defineAction({
+    description: "只读按能力契约匹配：AI 从创作意图拆为逐对象的可验收结果（角色 effect、维度、模式、产物与当前输入）。二维字幕单列，不把整镜切成二维。未声明的特效可选，未知能力用 custom 报缺口。不会执行、选中工具或写使用记录。",
+    request: capabilityMatchInput,
+    response: capabilityMatchResult,
+    handler: matchRegisteredCapabilities,
+  }),
+
   getRunStepCapabilities: defineAction({
-    description: "按冻结场景和具体小目标标题匹配能力登记的触发词，返回候选、当前选用和实际使用。可限制到单个冻结场景。只读。",
+    description: "有结构化能力规划时按冻结契约显示候选，无规划的旧单才按触发词显示候选。返回候选、选用和实际使用；只读。可限制到单个冻结场景。",
     request: z.object({ ...target, scene_id: z.string().trim().min(1).optional() }),
     response: z.object({ scenes: z.array(scenesSchema), options: z.array(optionSchema) }),
     async handler(ctx, args) {
@@ -99,14 +108,21 @@ export const workflowCapabilityActions = {
       if (args.scene_id && !scenes.some(scene => scene.id === args.scene_id)) throw new Error("此场景不在当前执行单的冻结计划里");
       const corpus = normalize([step.title, ...scenes.filter(scene => !args.scene_id || scene.id === args.scene_id).map(scene => scene.text)].join("\n"));
       const catalogue = (await ctx.db<typeof schema>().select().from(schema.capabilities)).filter(row => !isRetiredStudioCapability(row));
-      const history = await recentHistory(ctx, catalogue);
+      const history = step.capability_match ? new Map() : await recentHistory(ctx, catalogue);
       const choices = new Set(step.capability_choices ?? []);
       const used = new Set((step.usage ?? []).map(item => item.slug));
-      const options: z.output<typeof optionSchema>[] = catalogue.map(capability => ({
+      const typed = step.capability_match && new Map(catalogue.map(row => [row.slug,
+        step.capability_plan?.scene_id && args.scene_id && step.capability_plan.scene_id !== args.scene_id ? []
+          : step.capability_match!.results.filter(item => item.candidates.some(candidate =>
+            candidate.slug === row.slug && candidate.version === row.version)).map(item => item.need.outcome),
+      ]));
+      const options: z.output<typeof optionSchema>[] = catalogue
+        .filter(row => !typed || typed.get(row.slug)?.length || choices.has(row.slug) || used.has(row.slug))
+        .map(capability => ({
         slug: capability.slug, name: capability.name, status: capability.status, version: capability.version,
         recent: history.get(capability.slug),
         chosen: choices.has(capability.slug), used: used.has(capability.slug),
-        matched: [...new Set(parseStringArray(capability.triggersJson).map(text => text.trim()))]
+        matched: typed?.get(capability.slug) ?? [...new Set(parseStringArray(capability.triggersJson).map(text => text.trim()))]
           .filter(text => text && corpus.includes(normalize(text))),
       }));
       const available = new Set(options.map(item => item.slug));

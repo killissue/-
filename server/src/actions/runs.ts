@@ -1,3 +1,11 @@
+import { creativeRequirements, creativeIntent, adoptedIntent, explicitRequirements } from "../../../shared/project-imagination";
+import { findShotJudgmentGaps, shotJudgmentReview, shotJudgmentReviewRequest } from "../../../shared/shot-judgment";
+import { frozenJudgmentInputs, parseShotJudgment, readShotJudgment, reviseShotJudgment } from "./lib/shot-judgment";
+import { technicalProbeEvidence, technicalProbeInput } from "../../../shared/shot-technical-plan";
+import { bindTechnicalProbe, validateShotTechnicalPlan } from "./lib/shot-technical-plan";
+import { capabilityAcceptanceProgress } from "./lib/capability-evidence";
+import { capabilityStepViewSchema, matchCapabilityNeeds } from "../../../shared/capability-match";
+import { currentCapabilityProviders, stepCapabilityContext } from "./lib/capability-match";
 import { directorReferenceSchema, parsedDirectorReference } from "../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
 import { boardText, parseStoryboard, syncStoryboard, prepareStoryboard, insertStoryboard } from "./storyboard";
@@ -460,10 +468,16 @@ export const runActions = {
         first_scene:z.string().optional(), scene_guides:z.number(), script_references:z.number(),
         next:z.string(),
       }),
+      creative_intent: creativeIntent.optional(),
+      creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       style_summary: styleSummarySchema.optional(),
       master_review: masterReviewSchema.optional(),
       contact_handoff: motionHandoffSchema.optional(),
+      capability_matching: capabilityStepViewSchema.optional(),
+      capability_acceptance: z.object({required:z.number(),recorded:z.number(),
+        missing:z.array(z.object({goal:z.string(),need:z.string(),subject:z.string(),outcome:z.string()}))}).optional(),
+      capability_planning_hint: z.string().optional(),
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
         next: z.object({ key: z.string(), title: z.string(), tool: z.string() }).optional() }),
@@ -522,7 +536,13 @@ export const runActions = {
         .where(eq(s.projectId,run.projectId)).orderBy(asc(s.sortOrder),asc(s.id)).all();
       const currentScenes=sceneRows.length;
       // Only flag observed differences. A partial match is not proof of complete equivalence.
-      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (currentScenes!==frozen.length ||
+      const requirements=creativeRequirements.safeParse(pack?.creative_requirements).data;
+      const frozenIntent=creativeIntent.safeParse(pack?.creative_intent).data;
+      const currentProject=db.select({raw:schema.projects.imaginationJson}).from(schema.projects)
+        .where(eq(schema.projects.id,run.projectId)).get();
+      const intentChanged=!!currentProject && (frozenIntent?.revision!==adoptedIntent(currentProject.raw)?.revision ||
+        requirements?.revision!==explicitRequirements(currentProject.raw)?.revision);
+      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (intentChanged || currentScenes!==frozen.length ||
         sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>asRecord(frozen[i])?.[key]!==value)));
       const firstScene=asRecord(frozen[0])?.id;
       const references=asRecord(pack?.script_layout)?.references;
@@ -534,6 +554,7 @@ export const runActions = {
         scene_guides:frozen.reduce((n,s)=>n+(Array.isArray(s?.guides)?s.guides.length:0),0),
         script_references:Array.isArray(references)?references.length:0,
         next:pack?.voice_version_id?"配音单按指定文案处理":pack?.purpose==="sketch"?"按冻结草图预演":
+          intentChanged?"项目构思已变化。旧单保留原意图，采用新方向请重新建单。":
           changed && frozen.length?"项目分镜已变化。旧单仍用冻结场景，按新规划制作需重新建单。":
           frozen.length?"用 context --run "+run.id+" --scene <场景ID> 读该镜意图与指南，--full 查看文案挂载。":
           currentScenes?"原执行单没有冻结场景，当前规划已补录。用 listScenes 查看，后续制作请重新建单。":
@@ -558,11 +579,17 @@ export const runActions = {
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
         ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...(frozenIntent && {creative_intent:frozenIntent}),
+        ...(requirements && {creative_requirements:requirements}),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,
           checked: resultCount("pass"), manual: resultCount("manual"), failed: resultCount("fail") } : null,
         ...(contact_handoff && { contact_handoff }),
+        capability_acceptance: capabilityAcceptanceProgress(run,batch),
+        capability_matching: active || next ? stepCapabilityContext((active ?? next)!) : undefined,
+        ...(!steps.length && !["done","failed"].includes(run.status) && {capability_planning_hint:
+          "制作目标先按对象写出可验收能力需求，再用 matchCapabilityNeeds 查现有契约；不用用户提供工具名。用 planRunSteps.capability_plan 记录方案。"}),
         decisions: decisions.slice(-2), omitted_decisions: Math.max(0, decisions.length - 2), sketch_requests,
         design_pools: pools.filter((record, i) => !pools.slice(i + 1).some(later => later.activation.pool === record.activation.pool)).map(({ goal, activation, result }) => ({
           goal, pool: activation.pool, elements: activation.elements.map(element => element.id), reported: !!result,
@@ -605,7 +632,9 @@ export const runActions = {
           return item && (!scene_id || item.id === scene_id) ? [item] : [];
         });
         if (scene_id && !scenes.length) throw new Error("冻结计划中没有该场景");
-        const context = [step.title, ...scenes.flatMap(scene =>
+        const direction = creativeIntent.safeParse(pack?.creative_intent).data;
+        const constraints=direction?.constraints ?? creativeRequirements.safeParse(pack?.creative_requirements).data?.constraints;
+        const context = [step.title, ...(pool==="review" ? [direction?.intent ?? "",constraints ?? ""] : []), ...scenes.flatMap(scene =>
           [scene.title, scene.why, scene.style, scene.camera, scene.motion, scene.sound].filter((value): value is string => typeof value === "string"))].map(text => splitIntent(text).positive);
         const batch = prior?.activation.batch ?? (batch_id ? parseRunBatches(run.batchesJson).find(item => item.id === batch_id) : undefined);
         if (batch_id && !batch?.outputs.length) throw new Error("审查批次不存在或没有已登记的产物");
@@ -621,7 +650,7 @@ export const runActions = {
   }),
 
   recordRunPoolResult: defineAction({
-    description: "用激活时的 running 叶目标 key 保存可检验假设或审查发现。仅想象池无命中时可用 element_id=「@free」 提交自由假设。无结果可交空数组和 conclusion。实证发现必须定位到绑定批次产物。",
+    description: "用激活时的 running 叶目标 key 保存可检验假设或审查发现。想象池无论是否命中均可用 element_id=「@free」 提交自由假设。无结果可交空数组和 conclusion。实证发现必须定位到绑定批次产物。",
     request: z.object({ run_id: z.number().int().positive(), key: stepPlanSchema.shape.key, result: poolResultSchema }),
     response: okResponse,
     async handler(ctx, args) {
@@ -644,7 +673,7 @@ export const runActions = {
   }),
 
   planRunSteps: defineAction({
-    description: "AI 开始工作前拆分小目标树。已交付执行单收到新批注后可用 append 追加返工目标，旧目标及结果保留。分组由子目标自动汇总。",
+    description: "AI 开始工作前拆分小目标树。制作叶目标宜带 capability_plan：从当前意图按对象拆需求，先用 matchCapabilityNeeds 找路线，choices 写版本和原因；复杂镜头的 technical_plan 复用冻结分镜和图谱，记录唯一主路线、缺口和限时试拍；不自动执行。已交付执行单收到新批注后可用 append 追加返工目标，旧目标及结果保留。分组由子目标自动汇总。",
     request: z.object({ run_id: z.number().int().positive(), steps: z.array(stepPlanSchema).min(1).max(100), append: z.boolean().default(false) }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
@@ -655,11 +684,142 @@ export const runActions = {
         if (existing.length && !args.append) throw new Error("已拆分小目标，请逐项推进，不能覆盖已有结果");
         if (args.append && (!parseRunBatches(row.batchesJson).length || existing.some(step => step.status === "running"))) throw new Error("当前交付未就绪或已有目标正在执行");
         const steps = runStepsSchema.parse([...existing, ...args.steps]);
+        if (args.steps.some(step => step.technical_plan && !step.capability_plan))
+          throw new Error("技术方案须附带同一目标的能力规划");
+        if (args.steps.some(step => step.capability_plan)) {
+          const pack = asRecord(JSON.parse(row.taskPackJson));
+          const sceneIds = new Set((Array.isArray(pack?.scenes) ? pack.scenes : []).map(scene => asRecord(scene)?.id));
+          const providers = await currentCapabilityProviders(ctx);
+          for (const step of steps.slice(existing.length)) {
+            const plan = step.capability_plan;
+            if (!plan) continue;
+            if (steps.some(child => child.parent_key === step.key)) throw new Error("能力需求只属于制作叶目标");
+            if (plan.scene_id && !sceneIds.has(plan.scene_id)) throw new Error("能力规划的场景不在执行单冻结计划里");
+            if (!plan.scene_id && sceneIds.size > 1) throw new Error("多场景执行单须指定能力规划所属场景");
+            if (!plan.scene_id && sceneIds.size === 1) {
+              const [sceneId] = sceneIds;
+              if (typeof sceneId === "string") plan.scene_id = sceneId;
+            }
+            const match = matchCapabilityNeeds(plan.query, providers);
+            const seen = new Set<string>();
+            for (const choice of plan.choices) {
+              const identity = JSON.stringify([choice.need, choice.slug, choice.route]);
+              if (seen.has(identity)) throw new Error("同一能力路线不可重复选用");
+              seen.add(identity);
+              if (!match.results.find(item => item.need.key === choice.need)?.candidates.some(candidate =>
+                candidate.slug === choice.slug && candidate.version === choice.version && candidate.contract.id === choice.route))
+                throw new Error("选用路线不再匹配或版本已变化：" + choice.slug);
+            }
+            validateShotTechnicalPlan(step, row.taskPackJson, match);
+            step.capability_match = { ...match, recorded_at: new Date().toISOString(), evidence_gate: 1 };
+            if (plan.choices.length) step.capability_choices = [...new Set(plan.choices.map(choice => choice.slug))];
+          }
+        }
+        if (args.steps.some(step=>step.capability_plan)) {
+          // Bound the production evidence set before freezing, including optional upstream dependencies.
+          const proofCount=steps.reduce((total,step)=>{
+            if (step.capability_match?.evidence_gate!==1 || !step.capability_plan) return total;
+            const needed=new Set(step.capability_plan.query.needs.filter(n=>n.priority==="required").map(n=>n.key));
+            for(const n of [...step.capability_plan.query.needs].reverse()) if(needed.has(n.key))
+              for(const link of n.inputs_from??[])needed.add(link.need);
+            return total+needed.size;
+          },0);
+          if (proofCount>32) throw new Error("一张执行单最多冻结 32 份必需能力证据（含上游），请按镜头拆单");
+        }
         const db = ctx.db<typeof schema>();
         await db.update(schema.runs).set({ stepsJson: JSON.stringify(steps), updatedAt: new Date() }).where(eq(schema.runs.id, args.run_id));
         ctx.invalidateQueries(runProgressQueries);
         return { ok: true as const };
       }, () => ({ detail: `已拆分 ${args.steps.length} 个目标节点` }));
+    },
+  }),
+
+  reviewRunShotJudgment: defineAction({
+    description:"审查池的开工前查漏：先保存 AI 独立判断，再结合冻结分镜、编导关系及标准给预测风险。无批次不报实证，可保留原案，不推荐引擎。",
+    request: shotJudgmentReviewRequest,
+    response: shotJudgmentReview,
+    async handler(ctx,args) {
+      return audited(ctx,{module:"run",action:"镜头判断查漏",targetType:"run",targetId:args.run_id},async()=>{
+        const row=await getRunRow(ctx,args.run_id);
+        if (row.status==="done" || row.status==="failed") throw Error("终态执行单只读，请另开修订单");
+        const inputs=frozenJudgmentInputs(row.taskPackJson,args.scene_id);
+        const old=await readShotJudgment(ctx,args.run_id,args.scene_id);
+        const table=schema.shotJudgmentReviews;
+        const db=ctx.db<typeof schema>();
+        const now=new Date().toISOString();
+        if (args.phase==="capture") {
+          if(old) {
+            const saved=parseShotJudgment(old.reviewJson);
+            if(stableStringify(saved.original)===stableStringify(args.proposal)) return saved;
+            throw Error("AI 原始判断已保存，不可覆盖；请用 revise 保留两版");
+          }
+          const review=shotJudgmentReview.parse({
+            run_id:args.run_id,scene_id:args.scene_id,pool:"review",stage:"preflight",
+            standards:activateDesignPool({pool:"review",scene_id:args.scene_id,task:args.proposal.viewer_result,at:now,prompt_budget_chars:700},
+              [inputs.intent,inputs.motion,...inputs.direction]),
+            snapshot:inputs.stamp,sources:inputs.sources,
+            original:args.proposal,findings:findShotJudgmentGaps(args.proposal,inputs.sources),captured_at:now,
+          });
+          const saved=db.transaction(tx=>{
+            const current=tx.select({status:schema.runs.status,pack:schema.runs.taskPackJson}).from(schema.runs)
+              .where(eq(schema.runs.id,args.run_id)).get();
+            if(!current||current.status==="done"||current.status==="failed"||current.pack!==row.taskPackJson) return undefined;
+            return tx.insert(table).values({runId:args.run_id,sceneId:args.scene_id,reviewJson:JSON.stringify(review)})
+              .onConflictDoNothing().returning({runId:table.runId}).get();
+          });
+          if(!saved) throw Error("执行单或原始判断已变化，请重新读取");
+          return review;
+        }
+        if(!old) throw Error("请先保存独立的原始判断再补漏");
+        const prior=parseShotJudgment(old.reviewJson);
+        if(prior.snapshot!==args.snapshot||inputs.stamp!==args.snapshot) throw Error("冻结输入已变化，请重新读取原始判断");
+        const review=reviseShotJudgment(prior,args.proposal,args.dispositions,now);
+        if(prior.revision) {
+          if(stableStringify(prior.revision.proposal)===stableStringify(args.proposal) &&
+             stableStringify(prior.revision.dispositions)===stableStringify(args.dispositions)) return prior;
+          throw Error("补漏后版本已保留；不要静默覆盖");
+        }
+        const saved=db.transaction(tx=>{
+          const current=tx.select({status:schema.runs.status,pack:schema.runs.taskPackJson}).from(schema.runs)
+            .where(eq(schema.runs.id,args.run_id)).get();
+          if(!current||current.status==="done"||current.status==="failed"||current.pack!==row.taskPackJson) return undefined;
+          return tx.update(table).set({reviewJson:JSON.stringify(review)}).where(and(eq(table.runId,args.run_id),
+            eq(table.sceneId,args.scene_id),eq(table.reviewJson,old.reviewJson))).returning({runId:table.runId}).get();
+        });
+        if(!saved) throw Error("镜头查漏已变化，请重新读取");
+        return review;
+      },result=>({detail:result.scene_id+" · "+args.phase+" · "+result.findings.length+" 项提示"}));
+    },
+  }),
+
+  recordRunTechnicalProbe: defineAction({
+    description: "登记既有执行目标的风险试拍：按冻结范围解码并绑定本地视频原件。不会新增制作批次、证明审美或把候选记成调用。",
+    request: technicalProbeInput.extend({run_id:z.number().int().positive()}),
+    response: technicalProbeEvidence,
+    async handler(ctx,args) {
+      return audited(ctx,{module:"run",action:"登记镜头技术试拍",targetType:"run",targetId:args.run_id},async()=>{
+        const row=await getRunRow(ctx,args.run_id);
+        if (!["claimed","running"].includes(row.status)) throw Error("请先领取并开始镜头技术目标");
+        const steps=parseRunSteps(row.stepsJson);
+        const step=steps.find(item=>item.key===args.key);
+        if (!step) throw Error("镜头技术目标不存在");
+        const batches=parseRunBatches(row.batchesJson);
+        const scene=step.capability_plan?.scene_id;
+        if (batches.some(batch=>batch.outputs.some(out=>out.ref===args.ref) ||
+            (batch.reviewed_at && (batch.full_timeline || (!!scene && batch.covers.includes(scene))))))
+          throw Error("不得覆盖正式交付；已验收镜头请另开修订执行单");
+        if (steps.some(item=>item.technical_probes?.some(probe=>probe.ref===args.ref)))
+          throw Error("技术试拍须以新路径保留版本");
+        const proof=await bindTechnicalProbe(ctx,row,step,{key:args.key,ref:args.ref});
+        step.technical_probes=[...(step.technical_probes??[]),proof];
+        const saved=ctx.db<typeof schema>().update(schema.runs)
+          .set({stepsJson:JSON.stringify(runStepsSchema.parse(steps)),updatedAt:new Date()})
+          .where(and(eq(schema.runs.id,row.id),eq(schema.runs.status,row.status),eq(schema.runs.stepsJson,row.stepsJson),
+              eq(schema.runs.batchesJson,row.batchesJson))).returning({id:schema.runs.id}).get();
+        if (!saved) throw Error("试拍核验期间执行单或批次已变化，请重新读取");
+        ctx.invalidateQueries(runProgressQueries);
+        return proof;
+      },result=>({detail:result.scene_id+" · ["+result.start_frame+", "+result.end_frame+")"}));
     },
   }),
 

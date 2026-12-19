@@ -1,7 +1,8 @@
+import { ImaginationPanel } from "./projects/ImaginationPanel";
 import CreativePathBoard, {BrainIcon} from "./projects/CreativePathBoard";
 import { ReverseMindMap } from "./projects/ReversePackage";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
-import { api, requestFirstDraft } from "../api";
+import { api, requestImagination, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
 import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ColorSchemesSection } from "./ColorSchemes";
@@ -137,6 +138,7 @@ export function ProjectDetail({
         <div className="flex flex-wrap items-center gap-2">
           <GhostButton onClick={onBack}>← 全部项目</GhostButton>
           {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
+            {project.creative_path_status!=="waiting" && <a className="app-button" href={`?module=overview&project=${projectId}`}>协作甘特图</a>}
             <ProjectPopup title="项目信息">
               {metadata}
               <div className="project-info-section">
@@ -202,6 +204,7 @@ export function ProjectDetail({
       </nav>}
 
       <div hidden={reverse && panel!=="原片文稿"}>
+      {!reverse && project.creative_path_status!=="waiting" && <ImaginationPanel key={projectId} id={projectId} disabled={metaDirty}/>}
       {!reverse && scriptStyle ? (
         <p className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
           <span className="font-semibold">文稿风格 · {scriptStyle.label}</span>
@@ -261,6 +264,9 @@ export function ProjectsModule({
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [script, setScript] = useState("");
+  const [creativeIntent,setCreativeIntent]=useState("");
+  const [imagineFirst,setImagineFirst]=useState(true);
+  const [imagining,setImagining]=useState(false);
   const [scriptStyleId, setScriptStyleId] = useState<ScriptStyleId>("");
   const scriptStyleFieldId = useId();
   const newProjectForm=useRef<HTMLFormElement>(null);
@@ -273,15 +279,25 @@ export function ProjectsModule({
     draftRequest.current?.abort();
     draftRequest.current = null;
     setDraftPending(false);
+    setImagining(false);
   }
-  async function generateDraft() {
-    if (draftRequest.current || script.trim() || !name.trim() || !goal.trim()) return;
+  async function generateDraft(onlyImagine=false) {
+    if (draftRequest.current || (!onlyImagine && (script.trim() || !name.trim())) || !goal.trim()) return;
     const controller = new AbortController();
     draftRequest.current = controller;
     setDraftPending(true);
     setDraftNotice(null);
     try {
-      const result = await requestFirstDraft({ title: name, goal, style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
+      let intent=creativeIntent.trim();
+      if(onlyImagine || (!intent && imagineFirst)){
+        setImagining(true);
+        intent=await requestImagination({title:name,goal},controller.signal);
+        if(controller.signal.aborted)return;
+        setCreativeIntent(intent);
+        setImagining(false);
+        if(onlyImagine)return;
+      }
+      const result = await requestFirstDraft({ title: name, goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
       if (controller.signal.aborted) return;
       if (!result.script) {
         setDraftNotice({ error: true, text: result.notice ?? "未能生成初稿，请重试。" });
@@ -302,7 +318,7 @@ export function ProjectsModule({
   const create = useMutation({
     mutationFn: (_openDesign: boolean) =>
       api.createProject({ name: name.trim(), goal, script:projectMode==="reverse"?"":script,
-        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId}) }),
+        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId,...(creativeIntent.trim() && {creative_intent:creativeIntent.trim()})}) }),
     onSuccess: async (r, openDesign) => {
       if(projectMode==="reverse") await list.refetch();
       setShowNew(false);
@@ -310,6 +326,8 @@ export function ProjectsModule({
       setName("");
       setGoal("");
       setScript("");
+      setCreativeIntent("");
+      setImagineFirst(true);
       setScriptStyleId("");
       setUseDefaultSkill(true);
       setDraftNotice(null);
@@ -472,6 +490,19 @@ export function ProjectsModule({
             </Field>
           </div>
           {projectMode==="production" ? <>
+          <section className="my-3 rounded-lg border p-3 text-sm" style={{background:"var(--surface2)",borderColor:"var(--border)"}}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <strong>想象池 · 创作意图</strong>
+              <button type="button" className="app-button" disabled={create.isPending || (!imagining && (draftPending || !goal.trim()))}
+                onClick={()=>imagining?cancelDraft():void generateDraft(true)}>{imagining?"取消构思":creativeIntent.trim()?"换个构思":"AI 自由构思"}</button>
+            </div>
+            <TextArea aria-label="新项目创作意图" rows={3} maxLength={8000} value={creativeIntent} disabled={draftPending || create.isPending}
+              onChange={e=>setCreativeIntent(e.target.value)} placeholder="想让观众看到、听到或感受到什么？留空也可以先建项目。"/>
+            {creativeIntent.trim()?<p style={{color:"var(--dim)"}}>写初稿和创建项目时将采用这段构思。可直接修改或清空。</p>:
+              <label className="inline-flex items-center gap-2"><input type="checkbox" checked={imagineFirst} disabled={draftPending}
+                onChange={e=>setImagineFirst(e.target.checked)}/>AI 写初稿前先自由构思</label>}
+            {draftNotice?.error && <p role="alert">{draftNotice.text}</p>}
+          </section>
           <fieldset className="mt-3">
             <legend className="mb-1 text-sm" style={{ color: "var(--dim)" }}>文稿风格（可选）</legend>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -531,7 +562,7 @@ export function ProjectsModule({
             </label>
           </div>
           {draftPending ? <p role="status" className="text-sm">正在写初稿…</p> : null}
-          {draftNotice ? <p role={draftNotice.error ? "alert" : "status"} className="text-sm">{draftNotice.text}</p> : null}
+          {draftNotice && !draftNotice.error ? <p role="status" className="text-sm">{draftNotice.text}</p> : null}
           </> : <p className="mt-3 text-sm">创建后可在工作台导入原片、划分片段并标注分析重点。</p>}
           <div className="mt-3">
             <div className="flex flex-wrap gap-2">

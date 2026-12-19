@@ -22,6 +22,7 @@ test("待启动项目保存完整指引，明确启动后只增加一次文稿�
     const params={...ids,brief_revision:blank.brief_revision,expected_version_id:blank.version_id,
       goal:"观察同一机位落雨的可听与可见线索",script:"三秒无声空镜，然后让同一滴雨进入画面与声音。"};
     expect(blank.status).toBe("waiting");
+    await expect(call("getProjectImagination",ids)).rejects.toThrow("启动项目");
     expect(await call<Receipt>("createCreativePathShell",{board})).toEqual(blank);
     await expect(call("createCreativePathShell",{board:{...board,cards:[...board.cards,{id:"noise",title:"其他",body:"有变化",tone:"sage"}]}})).rejects.toThrow("同名");
     expect((await detail()).versions[0]?.script).toBe("");
@@ -36,6 +37,10 @@ test("待启动项目保存完整指引，明确启动后只增加一次文稿�
     expect<unknown>((await restored.call("getCreativePathBrief",ids)).data).toEqual(pack);
     await expect(call("startCreativePathProject",{...params,brief_revision:"a".repeat(64)})).rejects.toThrow("版本不一致");
 
+    await restored.call("startCreativePathProject",{...params,script:""});
+    expect((await restored.call("getProjectImagination",ids)).data).toMatchObject({
+      state:{phase:"open"},materials:[{title:"核心问题"},{title:"文稿骨架"}],
+    });
     const results=await Promise.all([call<Receipt>("startCreativePathProject",params),call<Receipt>("startCreativePathProject",params)]);
     expect(results.filter(r=>r.applied)).toHaveLength(1);
     expect(results[0]?.project_id).toBe(blank.project_id);

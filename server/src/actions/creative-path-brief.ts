@@ -1,3 +1,4 @@
+import { initialImagination } from "../../../shared/project-imagination";
 import {createHash} from "node:crypto";
 import {and,desc,eq} from "drizzle-orm";
 import {defineAction,z,type ActionsModule,type Ctx} from "../../../runtime/actions";
@@ -105,9 +106,9 @@ export const creativePathActions={
     },
   }),
   startCreativePathProject:defineAction({
-    description:"只有用户明确要求完成或启动指定待启动项目时才调用。先读取 getCreativePathBrief，再提交根据纸片写好的目标与主体结构；原空壳编号不变，只增加一个文稿版本。已启动重试不重写；若人工已经编辑文稿、目标、分镜或执行单，拒绝覆盖。之后由现有创作动作继续排分镜，不自动制作或出片。",
+    description:"只有用户明确要求完成或启动指定待启动项目时才调用。先读取 getCreativePathBrief，再提交用户目标，默认传空文稿进入想象池，有明确原稿时可一并提交；原空壳编号不变，只增加一个文稿版本。已启动重试不重写；若人工已经编辑文稿、目标、分镜或执行单，拒绝覆盖。之后由现有创作动作继续排分镜，不自动制作或出片。",
     request:z.strictObject({project_id:id,brief_revision:revision,expected_version_id:id,goal:z.string().trim().min(1).max(8000),
-      script:z.string().trim().min(1).max(30_000)}),
+      script:z.string().trim().max(30_000)}),
     response:summary.extend({applied:z.boolean()}),
     handler:(ctx,args)=>audited(ctx,{module:"project",action:"按创作指引启动项目",targetType:"project",targetId:args.project_id},async()=>{
       const db=ctx.db<typeof schema>();
@@ -124,7 +125,7 @@ export const creativePathActions={
           tx.select({id:schema.scenes.id}).from(schema.scenes).where(eq(schema.scenes.projectId,p.id)).limit(1).get()||
           tx.select({id:schema.runs.id}).from(schema.runs).where(eq(schema.runs.projectId,p.id)).limit(1).get())
           throw new BusinessError("这个项目已有修改。请先核对人工内容，不会覆盖。");
-        tx.update(schema.projects).set({goal:args.goal,creativePathStarted:true,updatedAt:new Date()}).where(eq(schema.projects.id,p.id)).run();
+        tx.update(schema.projects).set({goal:args.goal,imaginationJson:JSON.stringify(initialImagination()),creativePathStarted:true,updatedAt:new Date()}).where(eq(schema.projects.id,p.id)).run();
         const added=tx.insert(schema.projectVersions).values({projectId:p.id,versionNo:2,script:args.script,
           sourceVersionNo:1,changeReason:"按已保存的创作指引启动"}).returning({id:schema.projectVersions.id}).get();
         if(!added)throw new Error("无法保存启动文稿");

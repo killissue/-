@@ -1,3 +1,6 @@
+import { boardSchema } from "../../../shared/collaboration";
+import { imaginationState, readImagination } from "../../../shared/project-imagination";
+import { capabilityContractsSchema } from "../../../shared/capability-match";
 import {creativePathBoardSchema,creativePathOutputsSchema} from "../../../shared/creative-path-brief";
 import { directorNoteSchema, directorReferenceSchema, parsedDirectorReference } from "../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../shared/annotation-paper";
@@ -26,7 +29,7 @@ import * as schema from "../schema";
 import { BACKUP_RECORD_KEYS, BACKUP_RECORD_TABLES, exportRecordTables } from "./lib/backup-tables";
 import { audited, getLogCap, logOp, pruneLogs } from "./lib/audit";
 import { clampLogCap, LOG_CAP_DEFAULT, LOG_CAP_MAX, LOG_CAP_MIN } from "../../../shared/log-cap";
-import { parseInterfaces } from "./lib/capability";
+import { parseCapabilityContracts, parseInterfaces } from "./lib/capability";
 import { libraryFavoritesBackupSchema, libraryFavoritesKey, readLibraryFavorites } from "./library-favorites";
 import { colorSchemeOut } from "./lib/color";
 import { hashRecipeJsonString, recipeRowHash } from "./lib/hash";
@@ -134,6 +137,8 @@ export const dataActions = {
           ...(p.projectMode === "reverse" && {project_mode:"reverse"}),
           ...(p.stageStyleJson && {stage_style:JSON.parse(p.stageStyleJson)}),
           ...(p.creativePathGroupId!==null&&{creative_path_group_id:p.creativePathGroupId}),
+          ...(p.collaborationJson && {collaboration:boardSchema.parse(JSON.parse(p.collaborationJson))}),
+          ...(p.imaginationJson && {imagination:readImagination(p.imaginationJson)}),
           ...(p.creativePathJson && {creative_path:JSON.parse(p.creativePathJson),creative_path_started:p.creativePathStarted}),
           film_type: p.filmType,
           ...(p.scriptStyle ? { script_style: p.scriptStyle } : {}),
@@ -191,6 +196,7 @@ export const dataActions = {
           outputs: c.outputs,
           checks: parseStringArray(c.checksJson),
           triggers: parseStringArray(c.triggersJson),
+          contracts: parseCapabilityContracts(c.contractsJson),
           status: c.status,
           notes: c.notes,
         })),
@@ -453,6 +459,8 @@ export const dataActions = {
             filmType: filmTypeSchema.safeParse(p["film_type"]).success ? str(p, "film_type") : "",
             scriptStyle: scriptStyleSchema.safeParse(p["script_style"]).data ?? "",
             projectMode:p["project_mode"] === "reverse" ? "reverse" : "production",
+            collaborationJson:p["collaboration"]===undefined?"":JSON.stringify(boardSchema.parse(p["collaboration"])),
+            imaginationJson:p["imagination"]===undefined?"":JSON.stringify(imaginationState.parse(p["imagination"])),
             creativePathJson:p["creative_path"]===undefined?"":JSON.stringify(creativePathBoardSchema.parse(p["creative_path"])),
             creativePathStarted:p["creative_path"]!==undefined&&p["creative_path_started"]===true,
             creativePathGroupId:validPathGroupIds.has(num(p,"creative_path_group_id"))?num(p,"creative_path_group_id"):null,
@@ -658,6 +666,7 @@ export const dataActions = {
             outputs: str(c, "outputs"),
             checksJson: JSON.stringify(strArr("checks")),
             triggersJson: JSON.stringify(strArr("triggers")),
+            contractsJson: c.contracts === undefined ? null : JSON.stringify(capabilityContractsSchema.parse(c.contracts)),
             status: c["status"] === "wired" ? "wired" : "registered-manual",
             notes: str(c, "notes"),
           }),

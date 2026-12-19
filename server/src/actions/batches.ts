@@ -1,3 +1,5 @@
+import { capabilityEvidenceInputs } from "../../../shared/capability-match";
+import { bindCapabilityEvidence } from "./lib/capability-evidence";
 import { prepareStoryboard, insertStoryboard } from "./storyboard";
 import { frozenRegion, measureRegion, regionCheck, singleMovie } from "./lib/fixed-region";
 import {revisionScope,revisionScopeSchema} from "./lib/revision-scope";
@@ -154,6 +156,7 @@ export const batchActions = {
       response_discussion_heads: z.record(z.string(), z.number().int().nonnegative()).optional(),
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
+      capability_evidence: capabilityEvidenceInputs.optional(),
       narration_beats: narrationBeatsSchema.optional(),
       contact_audio: contactAudioReceiptSchema.optional(),
       audio_sync: audioSyncSchema.optional(),
@@ -372,6 +375,7 @@ export const batchActions = {
             ...(args.audio_timeline ? { audio_timeline:args.audio_timeline } : {}),
             ...(fullTimeline ? { full_timeline: true } : {}),
           };
+          if(args.capability_evidence?.length) batch.capability_evidence=await bindCapabilityEvidence(ctx,row,batch,args.capability_evidence);
           const now = new Date();
           const board=await prepareStoryboard(ctx,row,outputs,!!fullTimeline);
           db.transaction(tx=>{

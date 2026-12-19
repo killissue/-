@@ -58,7 +58,7 @@ export const runPoolSchema = z.object({
   }
   if (activation.pool !== result.pool || !reported_at) issue("双池结果与激活记录不匹配");
   const ids = new Set(activation.elements.map(element => element.id));
-  if (!ids.size && result.pool === "imagination") ids.add(FREE_HYPOTHESIS_ID);
+  if (result.pool === "imagination") ids.add(FREE_HYPOTHESIS_ID);
   const items = result.pool === "imagination" ? result.hypotheses : result.findings;
   if (items.some(item => !ids.has(item.element_id))) issue(ids.size
     ? `结果必须引用本次召回的要素，可用 element_id 为 ${[...ids].join("、")}`

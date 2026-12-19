@@ -8,7 +8,7 @@
 
 - `node scripts/director.mjs index` 找项目或执行单。续做、换工程或压缩上下文后，先读 `context --run <编号>`（`--scene`、`--full` 按需）。接手后核对真实进程、文件和依赖，详见 [接手说明](docs/context-handoff.md)。
 - 用户说“看信箱”或“有新批注”时，运行 `node scripts/director.mjs inbox --projects`，只读工作台汇总的各项目待处理批注。按信箱给出的项目、批注编号和要求版本定位原文。根据用户指定的要求开展修改，处理状态由工作台记录。
-- 规划、选工具、排错前用 `lessons --query` 查经验，采用时在小目标写经验编号和理由，见 [经验检索](docs/经验资源库检索.md)。设计资料用 `resources --query`，见 [资料库](library/00-资料包说明.md)。
+- 新项目用 `context --project <编号>` 先读原始需求。处于 `imagination` 时，先自由构思并用 `saveProjectImagination` 采用或跳过，再读取项目上下文。换方向用 `--stage imagination`，见[项目想象池](docs/context-handoff.md#项目想象池)。采用或跳过后，规划、选工具、排错前用 `lessons --query` 查经验，采用时在小目标写经验编号和理由，见 [经验检索](docs/经验资源库检索.md)。设计资料用 `resources --query`，见 [资料库](library/00-资料包说明.md)。
 - 收藏、动作参考、音乐节拍、特效调参的读法见详解「素材与参考」。
 
 ## 写入与执行进度

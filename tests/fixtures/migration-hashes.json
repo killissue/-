@@ -47,6 +47,10 @@
     "0044_scene_sound_references.sql": "04b3cd8ed7e8b8c5ab16c397e834b8e0115b96b081ff8f6b2719e5e1b5ba3b01",
     "0045_project_creative_path.sql": "1f4df34371e930cb01de2211089503dfa6b328d3285b19eb1456ba7323a4275a",
     "0046_creative_path_groups.sql": "bf2c41334ac527b0e09951b6033d27d978c628cecabe3769d3e2449513060a99",
-    "0047_creative_path_outputs.sql": "7da527373b931b97bd7a3c5745a507d4637208b83f74ee682d3e06b4fc74955a"
+    "0047_creative_path_outputs.sql": "7da527373b931b97bd7a3c5745a507d4637208b83f74ee682d3e06b4fc74955a",
+    "0048_capability_contracts.sql": "1a0e9eb72891aec1f722aabec0f80f72a770c5790f48be6f89b0274a74cc901b",
+    "0049_shot_judgment_reviews.sql": "00ab2de28d7ee6e9ebe84877d04832bee934e9a25d98e63ee9cc370829217838",
+    "0050_project_imagination.sql": "756542e24d813538b1abc1f61010a4c08bc98d2da8fdff928d710000577bd5b0",
+    "0051_collaboration.sql": "63598b9a36fc3a4b56efcbe7340ac3b03e869cce885128d4573a13801f5fb8b5"
   }
 }

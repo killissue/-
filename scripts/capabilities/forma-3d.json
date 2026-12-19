@@ -29,5 +29,25 @@
     "GLB"
   ],
   "status": "wired",
-  "notes": "发布标签 v0.4.5 与 npm 包对应上游提交 afa9ca56b33616542f741b6ebda256ad27cc92d1。本机离线复测带倒角和通孔的板件，并核对双部件 GLB 的半透明、折射率与自发光字段。适用于几何建模和模型交付。角色绑定和动画合成使用相应的制作工具。"
+  "notes": "发布标签 v0.4.5 与 npm 包对应上游提交 afa9ca56b33616542f741b6ebda256ad27cc92d1。本机离线复测带倒角和通孔的板件，并核对双部件 GLB 的半透明、折射率与自发光字段。适用于几何建模和模型交付。角色绑定和动画合成使用相应的制作工具。",
+  "contracts": [
+    {
+      "id": "parametric-mesh",
+      "effect": "spatial-geometry",
+      "dimension": "3d",
+      "mode": "authored",
+      "accepts": [
+        "forma-script"
+      ],
+      "produces": [
+        "glb",
+        "png",
+        "svg"
+      ],
+      "gives": "用参数脚本构建有厚度的机械部件并导出 GLB。",
+      "applies_when": "结构可用参数化几何表示。",
+      "boundary": "不求解碰撞，不输出动画、塑性形变或火星。",
+      "check": "读取网格，核对尺度、封闭性、孔洞及朝向。"
+    }
+  ]
 }

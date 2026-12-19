@@ -25,7 +25,15 @@
     "startCreativePathProject",
     "getCreativePathWorkOrder",
     "recordCreativePathOutput",
-    "getCreativePathGroup"
+    "getCreativePathGroup",
+    "matchCapabilityNeeds",
+    "recordRunTechnicalProbe",
+    "reviewRunShotJudgment",
+    "getProjectImagination",
+    "saveProjectImagination",
+    "getCollaborationBoard",
+    "getCollaborationContext",
+    "changeCollaborationBoard"
   ],
   "changed": [
     "setLogCap",
@@ -84,6 +92,8 @@
     "recordReviewFinding",
     "listLessons",
     "buildTaskPack",
-    "seedPresets"
+    "seedPresets",
+    "listCapabilities",
+    "upsertCapability"
   ]
 }

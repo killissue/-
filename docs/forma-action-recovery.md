@@ -28,7 +28,7 @@ node scripts/director.mjs actions --group scenes --schema --limit 2
 1. 用 planRunSteps 拆分小目标，使用 claimRun 领取。两者可互换顺序。执行单处于 claimed 或 running 即可使用双池。用 updateRunStep 把实际执行的叶目标设为 running。
 2. 用同一 run_id 和 key 调用 activateRunPool。想象池与审查池按 core 设计标准的触发词召回。需要经验时另用 lessons 检索。
 3. 元素为空时查看 hint。尚未记录结果才可换 task、scene_id 或字符预算重试，审查绑定批次保持不变。完全相同的请求只会返回原快照。命中或交过结果后需要新目标才能另开一轮。
-4. 已命中时引用返回的要素编号。想象池空召回可以把下例作为 recordRunPoolResult 的 result，外层仍需 run_id 与 key。审查池不能使用 @free。没有发现可提交空数组，在 conclusion 中描述实际情况。提交后再完成叶目标。
+4. 审查池需引用命中编号。想象池也可自由提出假设，无论是否命中都可以把下例作为 recordRunPoolResult 的 result，外层仍需 run_id 与 key。审查池不能使用 @free。没有发现可提交空数组，在 conclusion 中描述实际情况。提交后再完成叶目标。
 
 ```json
 {

@@ -1,3 +1,5 @@
+import { shotTechnicalPlan, technicalProbeEvidence } from "./shot-technical-plan";
+import { capabilityPlanSchema, frozenCapabilityMatchSchema } from "./capability-match";
 import { stageStyleTrialSchema } from "./stage-style";
 import { z } from "zod";
 import { runPoolSchema, runPoolsSchema } from "./design-pools";
@@ -24,6 +26,8 @@ export const stepPlanSchema = z.object({
   key: motionStepKeySchema,
   motion_step_key: motionStepKeySchema.optional(),
   parent_key: z.string().nullable().default(null),
+  capability_plan: capabilityPlanSchema.optional(),
+  technical_plan: shotTechnicalPlan.optional(),
   title: z.string().trim().min(1).max(100),
   tool: z.string().trim().min(1).max(200).default("Codex"),
 });
@@ -58,6 +62,8 @@ export const runStepSchema = stepPlanSchema.extend({
   design_pools: runPoolsSchema.optional(),
   sketch_request: sketchSubmissionSchema.optional(),
   usage: z.array(stepUseSchema).max(30).optional(),
+  capability_match: frozenCapabilityMatchSchema.optional(),
+  technical_probes: z.array(technicalProbeEvidence).max(3).optional(),
   capability_choices: z.array(stepUseInputSchema.shape.slug).max(30).optional(),
   updates: z.array(stepUpdateSchema).max(500).default([]),
   omitted_updates: z.number().int().nonnegative().default(0),

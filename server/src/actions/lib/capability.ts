@@ -1,3 +1,4 @@
+import { capabilityContractsSchema } from "../../../../shared/capability-match";
 // 由 server/src/actions.ts 原样迁出（拆分第 2 组，2026-11-22），逻辑未改。
 import { type Ctx, z } from "../../../../runtime/actions";
 import * as schema from "../../schema";
@@ -20,6 +21,12 @@ export function parseInterfaces(raw: string): { face: string; note: string }[] {
 
 export const ifaceSchema = z.object({ face: z.string(), note: z.string() });
 
+export function parseCapabilityContracts(raw: string | null) {
+  if (raw === null) return undefined;
+  try { return capabilityContractsSchema.parse(JSON.parse(raw)); }
+  catch { return []; } // Malformed stored override never enables bundled contracts.
+}
+
 export function capOut(row: typeof schema.capabilities.$inferSelect) {
   return {
     id: row.id,
@@ -37,6 +44,7 @@ export function capOut(row: typeof schema.capabilities.$inferSelect) {
     checks: parseStringArray(row.checksJson),
     triggers: parseStringArray(row.triggersJson),
     status: row.status,
+    contracts: parseCapabilityContracts(row.contractsJson),
     notes: row.notes,
     updated_at: row.updatedAt.toISOString(),
   };
@@ -59,6 +67,7 @@ export const capabilityOut = z.object({
   triggers: z.array(z.string()),
   status: z.enum(["registered-manual", "wired"]),
   notes: z.string(),
+  contracts: capabilityContractsSchema.optional(),
   updated_at: z.string(),
 });
 
@@ -79,6 +88,7 @@ export const capabilityInput = z.object({
   triggers: z.array(z.string()),
   status: z.enum(["registered-manual", "wired"]),
   notes: z.string(),
+  contracts: capabilityContractsSchema.optional(),
 });
 
 /** 能力 slug → 名称映射（批注着重技能展示名用） */

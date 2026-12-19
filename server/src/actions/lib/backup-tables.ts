@@ -1,3 +1,4 @@
+import { shotJudgmentReview } from "../../../../shared/shot-judgment";
 // 全量备份的「按表登记」：以记录 JSON 存放的表在这里登记一次，导出、导入、备份格式校验都从这份清单生成。
 // 新增这类表时只需在 BACKUP_RECORD_TABLES 里加一项；tests/backup-tables.test.ts 会检查数据库里的每张表
 // 都已登记在这里，或列在 LEGACY_BACKUP_TABLES（由 data.ts 逐表手写导入导出的老表）。
@@ -70,6 +71,17 @@ function recordTable<T, Row>(def: {
 const parseJson = (raw: string): unknown => JSON.parse(raw);
 
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key: "shotJudgmentReviews",table:schema.shotJudgmentReviews,schema:shotJudgmentReview,
+    select:async db=>await db.select().from(schema.shotJudgmentReviews)
+      .orderBy(asc(schema.shotJudgmentReviews.runId),asc(schema.shotJudgmentReviews.sceneId)),
+    fromRow:row=>shotJudgmentReview.parse(parseJson(row.reviewJson)),
+    remove:db=>db.delete(schema.shotJudgmentReviews),
+    insert:(db,records)=>db.insert(schema.shotJudgmentReviews).values(records.map(row=>({
+      runId:row.run_id,sceneId:row.scene_id,reviewJson:JSON.stringify(row),
+    }))),
+    keep:(record,data)=>backupIds(data,"runs").has(record.run_id),
+  }),
   recordTable({
     key:"projectStoryStages", table:schema.projectStoryStages, schema:storyStageRecordSchema,
     select:async db=>await db.select().from(schema.projectStoryStages).orderBy(asc(schema.projectStoryStages.projectId)),

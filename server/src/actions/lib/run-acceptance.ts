@@ -1,3 +1,5 @@
+import { requireTechnicalReadiness } from "./shot-technical-plan";
+import { requireCapabilityEvidence } from "./capability-evidence";
 import { frozenRegion, regionBinding, regionCheck, singleMovie } from "./fixed-region";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -16,6 +18,8 @@ export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatc
   const finalOutputs = row.status === "done" ? parseRunOutputs(row.outputsJson) : proposedOutputs;
   const mismatch = batch && finalOutputs && !matchesBatchCloseout(batch, finalOutputs);
   const region = frozenRegion(row.taskPackJson);
+  await requireTechnicalReadiness(ctx,row,batch,finalOutputs);
+  await requireCapabilityEvidence(ctx,row,batch);
   if (!proposedOutputs && batch?.reviewed_at && !region && !mismatch) return;
   const { checks, check_scope } = snapshotInfo(row.taskPackJson);
   const required = check_scope === "run" ? checks : [];

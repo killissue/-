@@ -19,5 +19,24 @@
   ],
   "triggers": ["Matter.js", "二维刚体", "碰撞", "物理回弹", "摆锤约束"],
   "status": "registered-manual",
-  "notes": "2026-11-25 隔离试跑通过，60 Hz 推进 150 帧，两次独立运行位置逐帧一致，检测到两次碰撞并测得反向速度。正式采用时由项目渲染入口读取姿态序列。见 docs/verification/草图预演与动画工具验证-2026-11-25.md。"
+  "notes": "2026-11-25 隔离试跑通过，60 Hz 推进 150 帧，两次独立运行位置逐帧一致，检测到两次碰撞并测得反向速度。正式采用时由项目渲染入口读取姿态序列。见 docs/verification/草图预演与动画工具验证-2026-11-25.md。",
+  "contracts": [
+    {
+      "id": "planar-rigid-body",
+      "effect": "contact-motion",
+      "dimension": "2d",
+      "mode": "simulation",
+      "accepts": [
+        "rigid-body-config"
+      ],
+      "produces": [
+        "motion-track",
+        "contact-events"
+      ],
+      "gives": "求解二维刚体碰撞并输出接触事件和运动轨道。",
+      "applies_when": "运动限制在二维刚体平面内，能指定质量和碰撞参数。",
+      "boundary": "不模拟三维，也不处理永久材料形变。",
+      "check": "固定步长复跑，核对接触帧和反向速度。"
+    }
+  ]
 }

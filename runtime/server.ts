@@ -1,3 +1,4 @@
+import { nodePointer,scopedContext,versionKey } from "../shared/collaboration";
 import { resourceSyncStatus } from "./resource-sync";
 import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
@@ -26,7 +27,7 @@ import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
-import { generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
+import { draftNode, imagineProject, generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { prepareVideoRevision, publishVerifiedVideo } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
@@ -358,10 +359,19 @@ const server = Bun.serve({
           const publish = () => handler(input, context);
           return json({ ok: true, data: external ? await creation.during("runs", publish) : await publish() });
         }
+        if (url.pathname === "/api/collaboration-draft") {
+          server.timeout(request,50);
+          const {token,...pointer}=nodePointer.extend({token:versionKey}).parse(await request.json());
+          const current=scopedContext.parse((await app.call("getCollaborationContext",pointer)).data);
+          if(current.waiting.length || current.token!==token || current.context.role==="human")
+            return json({ok:false,error:"节点尚未就绪或已变化，请刷新后核对。"},409);
+          return json({ok:true,data:await creation.during("projects",()=>draftNode(current.context,request.signal))});
+        }
         if (url.pathname === "/api/first-draft") {
           const parsed = firstDraftRequestSchema.safeParse(await request.json().catch(() => null));
           if (!parsed.success) return json({ ok: false, error: "请填写项目名称与创作目标。" }, 400);
           const input = parsed.data;
+          if(input.operation==="imagine") return json({ok:true,data:await creation.during("projects",()=>imagineProject(input,request.signal))});
           const { preferences } = (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null } };
           const slug = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
           let skill: TextAssistSkill | undefined;

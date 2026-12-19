@@ -1,3 +1,4 @@
+import { Collaboration } from "./Collaboration";
 import type { HumanTaskFocus } from "../../shared/human-tasks";
 import { mediaFormat } from "../../shared/media";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
@@ -316,6 +317,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   runId: number | null;
   onSelectRun: (id: number | null, replace?: boolean) => void;
 }) {
+  const projectList=useQuery({queryKey:["projects"],queryFn:()=>api.listProjects({})});
+  const project=projectList.data?.projects.find(p=>p.id===projectId);
   const index = useQuery({ queryKey: ["index"], queryFn: () => api.getIndex({}) });
   const runs = useQuery({
     queryKey: ["runs", "dashboard", projectId],
@@ -425,6 +428,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <button type="button" aria-expanded={queue==="awaiting"} onClick={() => setQueue(queue==="awaiting" ? null : "awaiting")}><strong>{awaiting}</strong> 条待确认批注</button>
     </div>
     {queue && <AnnotationQueue runs={allRuns} kind={queue} />}
+    {project && !resolvingProject && project.project_mode!=="reverse" && project.creative_path_status!=="waiting" &&
+      <Collaboration key={project.id} id={project.id} runId={selected?.id} steps={steps} terminal={terminal} video={videoUrl} onStep={selectNode}/>}
     <section className="execution-panel" aria-labelledby="execution-title">
       <div className="execution-heading"><div><h2 id="execution-title">AI 工作流程</h2></div>
         {projectRuns.length > 1 ? <label className="execution-switch">查看任务<select aria-label="当前AI进度执行单" value={selected?.id ?? ""} onChange={event => onSelectRun(Number(event.target.value))}>{!selected ? <option value="" disabled>选择执行单</option> : null}{selected && !recentRuns.some(run => run.id === selected.id) ? <option hidden value={selected.id}>{selected.title}（历史）</option> : null}{recentRuns.map(run => <option value={run.id} key={run.id}>{run.title}</option>)}</select></label> : null}

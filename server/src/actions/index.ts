@@ -1,3 +1,5 @@
+import { collaborationActions } from "./collaboration";
+import { projectImaginationActions } from "./project-imagination";
 import { creativePathActions } from "./creative-path-brief";
 import { creativeDraftActions } from "./creative-draft-operation";
 import { directorReferenceActions } from "./director-reference";
@@ -110,6 +112,8 @@ export const actionGroups: Record<string, ActionsModule> = {
   directorReference: directorReferenceActions,
   creativeDraft: creativeDraftActions,
   creativePath:creativePathActions,
+  imagination:projectImaginationActions,
+  collaboration:collaborationActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -123,6 +127,10 @@ for (const [group, mod] of Object.entries(actionGroups)) {
   }
 }
 
+const { matchCapabilityNeeds, ...existingWorkflowCapabilities } = workflowCapabilityActions;
+
+const { recordRunTechnicalProbe, reviewRunShotJudgment, ...existingRunActions } = runActions;
+
 const actionsImpl = {
   ...lciActions,
   ...designActions,
@@ -134,7 +142,7 @@ const actionsImpl = {
   ...projectActions,
   ...sceneActions,
   ...colorSchemeActions,
-  ...runActions,
+  ...existingRunActions,
   ...batchActions,
   ...annotationActions,
   ...receiptActions,
@@ -206,7 +214,7 @@ const actionsImpl = {
   ...filmTypeActions,
   ...runFocusActions,
   ...skillReleaseActions,
-  ...workflowCapabilityActions,
+  ...existingWorkflowCapabilities,
   ...humanTaskActions,
   ...libraryFavoriteActions,
   ...sceneTransitionActions,
@@ -224,6 +232,11 @@ const actionsImpl = {
   ...directorReferenceActions,
   ...creativeDraftActions,
   ...creativePathActions,
+  matchCapabilityNeeds,
+  recordRunTechnicalProbe,
+  reviewRunShotJudgment,
+  ...projectImaginationActions,
+  ...collaborationActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

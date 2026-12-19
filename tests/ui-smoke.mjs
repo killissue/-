@@ -201,6 +201,9 @@ try {
     const original = "为什么会下雨？\n原文先按自己的构思写。";
     const script = page.getByRole("textbox", { name: "新项目原文案" });
     await script.fill(original);
+    const creativeIntent = "让雨声先于第一滴可见的雨出现。";
+    assert.equal(await page.getByLabel("AI 写初稿前先自由构思").isChecked(),true);
+    await page.getByLabel("新项目创作意图").fill(creativeIntent);
     const styles = page.getByRole("group", { name: "文稿风格（可选）" });
     const noStyle = styles.getByRole("radio", { name: "不指定", exact: true });
     const questionLed = styles.getByRole("radio", { name: "问题驱动科普", exact: true });
@@ -219,6 +222,14 @@ try {
     assert.equal(styled.versions[0].version_no, 1);
     assert.equal(styled.versions[0].script, original);
     const pack = JSON.parse((await call("buildTaskPack", { project_id: styledId })).json);
+    assert.equal(pack.creative_intent.intent,creativeIntent);
+    const imagination=page.getByRole("region",{name:"项目想象池"});
+    await imagination.getByText(creativeIntent,{exact:true}).waitFor();
+    await imagination.getByRole("button",{name:"重新构思"}).click();
+    await imagination.getByRole("button",{name:"取回上次构思"}).click();
+    assert.equal(await imagination.getByLabel("项目创作意图").inputValue(),creativeIntent);
+    await imagination.getByRole("button",{name:"采用构思"}).click();
+    await imagination.getByText(/已采用，后续新单/).waitFor();
     assert.equal(pack.project.script_style.label, "问题驱动科普");
     assert.ok(pack.project.script_style.description);
 
