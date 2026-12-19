@@ -17,6 +17,7 @@ test("构思输入不带写作预设和上次成稿，初稿才读采用的意�
     expect(prompt).toContain(goal);
     expect(prompt).toContain("两秒");
     expect(prompt).toContain("参考实拍");
+    expect(prompt).toContain("只借这一点");
     expect(prompt).not.toMatch(/旧成稿|旧预设|writing_skill|reviewRunShotJudgment|Three\.js/);
     return {result:schema.parse({intent})};
   });
@@ -49,7 +50,12 @@ test("项目先构思，随后才检索。重新构思隔离旧稿，冻结单�
     const save=(operation:string,expected_revision:number,params={})=>call("saveProjectImagination",{project_id,operation,expected_revision,...params});
     await expect(save("adopt",1)).rejects.toThrow("创作意图");
     await save("brief",1,{constraints:"两秒",references:"真实锻打"});
-    await save("adopt",2,{intent});
+    const clean=await projectAssist(options,load());
+    expect(JSON.stringify(clean)).not.toContain("真实锻打");
+    const opt=parseDirectorArgs(["context","--project",String(id),"--stage","imagination","--reference","notes"]);
+    expect(await projectAssist(opt,load())).toMatchObject({references:"真实锻打",constraints:"两秒"});
+    expect(()=>parseDirectorArgs(["context","--project",String(id),"--reference","notes"])).toThrow("imagination");
+    expect(await save("adopt",2,{intent})).toMatchObject({resume:{read:["context","--project",String(id)]}});
     await expect(save("skip",2)).rejects.toThrow("版本已变化");
     const next=await projectAssist(options,load()) as any;
     expect(next.creative_intent).toMatchObject({revision:3,intent,constraints:"两秒",references:"真实锻打"});
@@ -66,7 +72,8 @@ test("项目先构思，随后才检索。重新构思隔离旧稿，冻结单�
     expect((await call("getRunExecutionPlan",{run_id})).creative_intent.intent).toBe(intent);
     expect((await brief()).planning.changed).toBeUndefined();
     await save("reopen",3);
-    expect((await projectAssist(options,load()) as any).stage).toBe("imagination");
+    expect(await projectAssist(options,load())).toMatchObject({stage:"production",resume:{read:["context","--run",String(run_id)]}});
+    expect((await projectAssist({...options,stage:"imagination"},load()) as any).stage).toBe("imagination");
     expect((await call("getProjectImagination",{project_id})).state.previous).toBeUndefined();
     expect((await call("getProjectImagination",{project_id,include_previous:true})).state.previous).toBe(intent);
     await save("adopt",4,{intent:"观众先听见铁砧的余鸣，再看见锤子。"});
@@ -77,7 +84,8 @@ test("项目先构思，随后才检索。重新构思隔离旧稿，冻结单�
     const second=await call("createRun",{project_id});
     expect((await call("getRunBrief",{run_id:second.id})).creative_intent.revision).toBe(5);
     await call("updateProject",{id,name:"锻铁",goal:"做一个木箱掉落"});
-    expect((await projectAssist(options,load()) as any).stage).toBe("imagination");
+    expect(await projectAssist(options,load())).toMatchObject({stage:"production",resume:{read:["context","--run",String(second.id)]}});
+    expect(await projectAssist({...options,stage:"imagination"},load())).toMatchObject({stage:"imagination",project:{goal:"做一个木箱掉落"}});
     await save("skip",6);
     const skipped=await call("createRun",{project_id});
     const continued=await call("getRunBrief",{run_id:skipped.id});
@@ -105,4 +113,15 @@ test("备份恢复构思，旧备份不强制重开，逆向项目不进入想�
     const reverse=await call("createProject",{name:"原片",goal,script:"",project_mode:"reverse"});
     await expect(call("getProjectImagination",{project_id:reverse.id})).rejects.toThrow("逆向");
   } finally {app.reader.raw.close();app.raw.close();}
+});
+
+
+test("按决策风险给出不同提示，参考和审查不会变成制作门槛",async()=>{
+  const {creativeDiscretion}=await import("../shared/creative-discretion.mjs");
+  expect(creativeDiscretion("idea")).toContain("自由探索");
+  expect(creativeDiscretion("idea",{reference:true})).toContain("只借这一点");
+  expect(creativeDiscretion("motion",{waiting:true})).toContain("缺少输入只影响依赖它的部分");
+  expect(creativeDiscretion("sound")).toContain("只改一个变量");
+  expect(creativeDiscretion("art",{revision:true})).toContain("保留已认可的部分");
+  expect(creativeDiscretion("review")).toContain("偏离参考");
 });

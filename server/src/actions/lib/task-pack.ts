@@ -1,3 +1,5 @@
+import { readPathKickoff } from "../creative-path-brief";
+import { pathSummary } from "../../../../shared/creative-path-work-order";
 import { adoptedIntent, directionText, explicitRequirements } from "../../../../shared/project-imagination";
 import { parsedAnnotationResources } from "./run";
 import { parsedDirectorReference } from "../../../../shared/director-reference";
@@ -282,9 +284,12 @@ export async function buildPackObject(
         stackStyles: (stackResolved?.selected_units ?? []).filter((item) => item.kind === "style").map((item) => ({ id: item.id, system_id: item.system_id })),
       })
     : null;
+  const kickoff=p.creativePathGroupId ? await readPathKickoff(ctx,projectId) : null;
   const creativeIntent = adoptedIntent(p.imaginationJson);
   const requirements=explicitRequirements(p.imaginationJson);
   const pack = {
+    ...(kickoff && {creative_path_kickoff:kickoff,
+      creative_path_snapshot:pathSummary(kickoff.work_order,kickoff.brief_revision)}),
     ...(creativeIntent && {creative_intent:creativeIntent}),
     ...(requirements && {creative_requirements:requirements}),
     format: "creative-harness/mograph-pack@1",

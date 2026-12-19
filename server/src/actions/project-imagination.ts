@@ -15,19 +15,27 @@ function load(ctx: Ctx, projectId: number) {
   return row;
 }
 
+// Only test for downstream work. No drafts, scene content or old agent output
+// enter the imagination prompt.
+function hasProduction(ctx:Ctx,id:number){
+  const db=ctx.db<typeof schema>();
+  const {scenes,runs}=schema;
+  return !!(db.select({id:scenes.id}).from(scenes).where(eq(scenes.projectId,id)).get()||
+    db.select({id:runs.id}).from(runs).where(eq(runs.projectId,id)).get());
+}
 export const projectImaginationActions = {
   getProjectImagination: defineAction({
     description:"只读项目原始目标、明确要求和构思状态。重新构思时默认不带旧稿，不调取工作台推荐。",
     request:z.strictObject({project_id:id,include_previous:z.boolean().optional()}),
-    response:z.object({title:z.string(),goal:z.string(),state:imaginationState,
-      materials:z.array(creativePathBoardSchema.shape.cards.element.pick({title:true,body:true,asset:true,stamps:true})).optional()}),
+    response:z.object({title:z.string(),goal:z.string(),state:imaginationState,has_production:z.boolean().optional(),
+      materials:z.array(creativePathBoardSchema.shape.cards.element.pick({id:true,title:true,body:true,asset:true,stamps:true})).optional()}),
     async handler(ctx,{project_id,include_previous}) {
       const row = load(ctx,project_id);
       const state = readImagination(row.imaginationJson);
       if (!include_previous) delete state.previous;
       const materials = row.creativePathJson ? creativePathBoardSchema.parse(JSON.parse(row.creativePathJson)).cards
-        .map(({title,body,asset,stamps})=>({title,body,asset,stamps})) : undefined;
-      return {title:row.name,goal:row.goal,state,materials};
+        .map(({id,title,body,asset,stamps})=>({id,title,body,asset,stamps})) : undefined;
+      return {title:row.name,goal:row.goal,state,materials,...(hasProduction(ctx,project_id)&&{has_production:true})};
     },
   }),
   saveProjectImagination: defineAction({
@@ -35,7 +43,7 @@ export const projectImaginationActions = {
     request:z.strictObject({project_id:id,expected_revision:z.number().int().nonnegative(),
       operation:z.enum(["adopt","reopen","skip","brief"]),intent:intentText.optional(),
       constraints:imaginationState.shape.constraints.optional(),references:imaginationState.shape.references.optional()}),
-    response:imaginationState,
+    response:imaginationState.safeExtend({resume:z.object({read:z.array(z.string()),instruction:z.string()}).optional()}),
     async handler(ctx,args) {
       return audited(ctx,{module:"project",action:"项目想象池",targetType:"project",targetId:args.project_id},async()=>{
         const row=load(ctx,args.project_id);
@@ -52,7 +60,9 @@ export const projectImaginationActions = {
           .where(and(eq(p.id,row.id),eq(p.imaginationJson,row.imaginationJson),eq(p.goal,row.goal))).returning({id:p.id}).get();
         if(!updated) throw new BusinessError("项目已变化，请重新读取");
         ctx.invalidateQueries();
-        return saved;
+        if(saved.phase==="open")return saved;
+        return {...saved,resume:{read:["context","--project",String(row.id)],
+          instruction:"构思阶段结束。读取当前项目，按素材依赖、已有分镜或执行单继续；构思不代表制作完成，旧执行单仍用冻结版本。"}};
       },r=>({detail:args.operation+" · v"+r.revision}));
     },
   }),

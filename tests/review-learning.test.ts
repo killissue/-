@@ -34,13 +34,14 @@ async function project(app:App,model:string,goal="锤击热铁"){
   return {...w,id};
 }
 const request={kind:"request",node_id:"review",target:"motion",note:"代号石榴：抬锤后压痕消失"};
-const ids=(r:any)=>r.context.review_checks?.map((c:any)=>c.id)??[];
+const ids=(r:any)=>r.candidates?.map((c:any)=>c.id)??[];
 test("返工只创建候选。旧稿、重复投票及未交稿不能投正票。学到的检查迁移到相似项目，备份后仍能撤销",async()=>{
   const app=await setup();
   try{
     const a=await project(app,"A"),b=await project(app,"A");
     const before=await b.get("motion");
     expect(ids(before)).toEqual(["impact"]);
+    expect(before.context.review_checks).toBeUndefined();
     expect((await b.get("idea-a")).context.review_checks).toBeUndefined();
     await a.submit("motion","石榴原稿");
     const x=await a.edit(request);

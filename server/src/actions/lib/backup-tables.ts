@@ -1,3 +1,4 @@
+import { trialRow,type TrialRow } from "../../../../shared/creative-trial";
 import { trainingRow, type Sample } from "../../../../shared/review-learning";
 import { shotJudgmentReview } from "../../../../shared/shot-judgment";
 // 全量备份的「按表登记」：以记录 JSON 存放的表在这里登记一次，导出、导入、备份格式校验都从这份清单生成。
@@ -75,7 +76,18 @@ export function sampleValues(r:Sample) {
   return {projectId:r.project,nodeId:r.node,detector:r.detector,model:r.model,pending:Number(r.outcome==="pending"),topic:r.topic,sampleJson:JSON.stringify(r)};
 }
 
+export function trialValues(r:TrialRow){
+  return {id:r.id,projectId:r.project,profile:JSON.stringify([r.model,r.topic,r.role]),recordJson:JSON.stringify(r)};
+}
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key:"creativeTrials",table:schema.creativeTrials,schema:trialRow,
+    select:async db=>await db.select().from(schema.creativeTrials).orderBy(asc(schema.creativeTrials.id)),
+    fromRow:r=>trialRow.parse(parseJson(r.recordJson)),
+    remove:db=>db.delete(schema.creativeTrials),
+    insert:(db,records)=>db.insert(schema.creativeTrials).values(records.map(trialValues)),
+    keep:(r,data)=>backupIds(data,"projects").has(r.project),
+  }),
   recordTable({
     key:"reviewLearning",table:schema.reviewLearning,schema:trainingRow,
     select:async db=>await db.select().from(schema.reviewLearning).orderBy(

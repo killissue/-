@@ -1,3 +1,4 @@
+import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { suggestions } from "./lib/review-learning";
 import { creativeRequirements, creativeIntent, adoptedIntent, explicitRequirements } from "../../../shared/project-imagination";
 import { findShotJudgmentGaps, shotJudgmentReview, shotJudgmentReviewRequest } from "../../../shared/shot-judgment";
@@ -123,6 +124,9 @@ export const runActions = {
         },
         async () => {
           const db = ctx.db<typeof schema>();
+          const shell=db.select({brief:schema.projects.creativePathJson,started:schema.projects.creativePathStarted})
+            .from(schema.projects).where(eq(schema.projects.id,args.project_id)).get();
+          if(shell?.brief&&!shell.started)throw Error("请先按用户指引启动项目，再创建执行单");
           const basePack = await buildPackObject(ctx, args.project_id);
           const checks = [...new Set(args.acceptance_checks)];
           if (args.fixed_region) {
@@ -470,6 +474,7 @@ export const runActions = {
         next:z.string(),
       }),
       creative_intent: creativeIntent.optional(),
+      creative_path_snapshot:pathSummarySchema.optional(),
       creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       style_summary: styleSummarySchema.optional(),
@@ -581,6 +586,7 @@ export const runActions = {
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
         ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(frozenIntent && {creative_intent:frozenIntent}),
+        ...frozenPath(pack),
         ...(requirements && {creative_requirements:requirements}),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },

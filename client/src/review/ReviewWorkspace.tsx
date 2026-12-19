@@ -994,7 +994,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       <div className="review-body" data-library={libraryVisible ? "visible" : "hidden"} data-inspector={inspectorVisible ? "visible" : "hidden"}>
         {showLibrary || focusLibraryOpen ? <ReviewLibrary assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
         {reviewingChanges && <Suspense fallback={<span role="status">载入对照…</span>}>
-          <RevisionComparison key={run.id} runId={run.id} frame={frame} asset={asset} timeline={timeline} videos={revisions}
+          <RevisionComparison key={run.id} projectId={run.project_id} runId={run.id} frame={frame} asset={asset} timeline={timeline} videos={revisions}
             sketch={sketchId?{id:sketchId,projectId:run.project_id,fps:timeline.fps,total:timeline.total}:undefined}
             close={()=>setRevisionOpen(false)}/>
         </Suspense>}

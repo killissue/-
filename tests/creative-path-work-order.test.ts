@@ -1,3 +1,5 @@
+import {localSources,projectAssist} from "../scripts/local-assist.mjs";
+import {buildRunContext} from "../scripts/run-context.mjs";
 import {expect,test} from "bun:test";
 import {resolve} from "node:path";
 import {testDir} from "../scripts/lib/test-work.mjs";
@@ -58,6 +60,7 @@ test("双项目读取同一版开工单，实际逆向产物只放行受影响�
     const source=await importCreativePathAsset(dir,new File(["三次切点"],"线索.txt"));
     const output=await importCreativePathAsset(dir,new File(["00:02, 00:05, 00:08"],"节奏表.txt"));
     const board=sample();
+    board.links.push({a:"angle",b:"noise",kind:"requires",note:"构图"});
     board.cards[1]!.asset={...source,locator:"00:02–00:08"};
     const missing=structuredClone(board);
     missing.cards[1]!.asset!.id="a".repeat(64);
@@ -70,6 +73,51 @@ test("双项目读取同一版开工单，实际逆向产物只放行受影响�
     expect(other.members).toEqual(before.members);
     expect(other.work_order.tasks[0].asset).toMatchObject({id:source.id,available:true,locator:"00:02–00:08"});
     expect(waitIn(before)).toMatchObject({state:"waiting",wait_for:[{source:"reference",output:"节奏表",asset:null}]});
+    const pid={project_id:creator};
+    const context=(more={})=>projectAssist({projectId:creator,...more},
+      localSources(call,async()=>new Response('{"resources":[]}'),()=>({}))) as Promise<any>;
+    expect((await context()).stage).toBe("awaiting_start");
+    await expect(call("createRun",{...pid,scene_skip_reason:"只测试项目启动"})).rejects.toThrow("启动项目");
+    const brief=await call("getCreativePathBrief",pid);
+    await call("startCreativePathProject",{...pid,expected_version_id:brief.version_id,brief_revision:brief.brief_revision,
+      goal:"看见雨滴",script:""});
+    const live=await context();
+    expect(live.stage).toBe("script");
+    expect(waitIn(live.creative_path_kickoff).state).toBe("waiting");
+    expect(live.creative_path_kickoff.work_order.tasks.some((t:any)=>t.state==="ready")).toBe(true);
+    const clean=await context({stage:"imagination"});
+    expect(JSON.stringify(clean)).not.toMatch(/只拆切点|只借构图|节奏表|不该进入开工单/);
+    const guided=await context({stage:"imagination",reference:"card:angle"});
+    expect(guided.materials).toHaveLength(1);
+    expect(guided.materials[0].body).toBe("只借构图");
+    await expect(context({stage:"imagination",reference:"card:missing"})).rejects.toThrow("线索卡");
+    await call("saveProjectImagination",{...pid,operation:"brief",expected_revision:1,constraints:"必须六秒",references:"可选蓝色滤镜"});
+    for(const node_id of ["idea-a","idea-b","idea-c"]){
+      const {context:prompt}=await call("getCollaborationContext",{...pid,node_id});
+      expect(prompt.constraints).toBe("必须六秒");
+      expect(prompt.creative_path).toBeUndefined();
+      expect(prompt.references).toBe(node_id==="idea-b"?"可选蓝色滤镜":undefined);
+    }
+    for(const node_id of ["idea-a","idea-b"]){
+      const {token}=await call("getCollaborationContext",{...pid,node_id});
+      await call("changeCollaborationBoard",{...pid,change:{kind:"submit",node_id,token,text:"起稿"}});
+    }
+    const director=await call("getCollaborationContext",{...pid,node_id:"direction"});
+    expect(director.context.creative_path.tasks.find((t:any)=>t.id==="angle").waiting_for).toEqual(["节奏表"]);
+    expect(JSON.stringify(director.context)).not.toMatch(/只拆切点|可选蓝色滤镜/);
+    await call("saveProjectImagination",{...pid,operation:"adopt",expected_revision:2,intent:"听见雨"});
+    await call("upsertScene",{...pid,slug:"rain",title:"滴雨",intent:"观察雨滴",dur_frames:24});
+    expect(await context()).toMatchObject({stage:"production",resume:{action:"createRun"}});
+    const {id:run_id}=await call("createRun",pid);
+    const snapshot=async()=> (await call("getRunBrief",{run_id})).creative_path_snapshot;
+    const frozen=await snapshot();
+    expect(frozen.tasks.find((t:any)=>t.id==="angle")).toMatchObject({state:"waiting",waiting_for:["节奏表"]});
+    expect((await call("getRunExecutionPlan",{run_id})).creative_path_snapshot).toEqual(frozen);
+    expect((await call("getRunFocus",{run_id,scene_id:"rain"})).creative_path_snapshot).toEqual(frozen);
+    const run=(await call("listRuns",{run_id})).runs[0];
+    expect((buildRunContext(run,[],"http://localhost") as any).creative_path_kickoff).toEqual(before);
+    await expect(call("recordCreativePathOutput",{...pid,brief_revision:before.brief_revision,
+      receipt:{source:"angle",output:"构图",asset:output}})).rejects.toThrow("来源任务仍缺少");
     const receipt={source:"reference",output:"节奏表",asset:output};
     const args={project_id:reverse,brief_revision:before.brief_revision,receipt};
     await expect(call("recordCreativePathOutput",{...args,project_id:creator})).rejects.toThrow("不是");
@@ -77,6 +125,9 @@ test("双项目读取同一版开工单，实际逆向产物只放行受影响�
     expect((await call("recordCreativePathOutput",args)).recorded).toBe(true);
     expect((await call("recordCreativePathOutput",args)).recorded).toBe(false);
     expect(waitIn(await work(creator))).toMatchObject({state:"ready",wait_for:[{output:"节奏表",asset:{id:output.id}}]});
+    expect(await snapshot()).toEqual(frozen);
+    const newer=await call("createRun",pid);
+    expect((await call("getRunBrief",{run_id:newer.id})).creative_path_snapshot.tasks.find((t:any)=>t.id==="angle").state).toBe("ready");
     const backup=await call("exportAll",{include_logs:false});
     await restored.call("importAll",{json:backup.json});
     const read=async()=>waitIn((await restored.call("getCreativePathWorkOrder",{project_id:creator})).data);

@@ -1,3 +1,5 @@
+import {trialSetup,trend} from "./creative-trial";
+import { pathSummarySchema } from "./creative-path-work-order";
 import { detectorId,metrics,modelProfile,recheck,recommendations,verdict } from "./review-learning";
 import { z } from "zod";
 
@@ -12,7 +14,7 @@ export const nodeId=z.string().regex(/^[a-z][a-z0-9-]{0,45}$/);
 export const outcomeText=z.string().trim().min(1).max(8000);
 export const versionKey=z.string().regex(/^[0-9a-f]{64}$/);
 export const nodeSettings=z.strictObject({
-  model:modelProfile.optional(),
+  model:modelProfile.optional(),adaptive:z.boolean().optional(),
   title:z.string().trim().min(1).max(60),
   instruction:z.string().trim().max(1600),
   inputs:z.array(nodeId).max(24),
@@ -43,11 +45,11 @@ export const boardSchema=z.strictObject({
 });
 export type Board=z.infer<typeof boardSchema>;
 export function newTask(id:string,role:Role,title:string,inputs:string[]=[]):Task{
-  return {id,role,title,inputs,instruction:"",include_goal:true,include_references:role==="idea",include_intent:false};
+  return {id,role,title,inputs,instruction:"",include_goal:true,include_references:false,include_intent:false};
 }
 export function emptyPlan():Board{
   return {revision:0,nodes:[
-    newTask("idea-a","idea","独立构思 A"),newTask("idea-b","idea","独立构思 B"),newTask("idea-c","idea","独立构思 C"),
+    newTask("idea-a","idea","独立构思 A"),{...newTask("idea-b","idea","独立构思 B"),include_references:true},newTask("idea-c","idea","独立构思 C"),
     newTask("direction","director","创作意图",["idea-a","idea-b"]),
     newTask("art","art","美术与材质",["direction"]),newTask("motion","motion","动作与特效",["direction"]),
     newTask("sound","sound","声音设计",["direction"]),newTask("review","review","审查与查漏",["art","motion","sound"]),
@@ -69,11 +71,14 @@ export const change=z.discriminatedUnion("kind",[
 export const handoff=z.strictObject({
   role:z.enum(roles),task:z.string(),instruction:z.string(),constraints:z.string(),
   goal:z.string().optional(),references:z.string().optional(),intent:z.string().optional(),
+  creative_path:pathSummarySchema.optional(),
+  explore:z.literal(true).optional(),
   review_checks:recommendations.optional(),
   feedback:z.string().optional(),prior:z.string().optional(),
   inputs:z.array(z.strictObject({id:nodeId,title:z.string(),text:outcomeText})),
 });
-export const scopedContext=z.strictObject({context:handoff,review_stats:z.array(metrics).optional(),token:versionKey,waiting:z.array(nodeId)});
+export const workerPointer=nodePointer.extend({trial:trialSetup.optional()});
+export const scopedContext=z.strictObject({context:handoff,trial_key:versionKey.optional(),trends:z.array(trend).optional(),candidates:recommendations.optional(),review_stats:z.array(metrics).optional(),token:versionKey,waiting:z.array(nodeId)});
 export const boardView=z.strictObject({
   project_id:z.number(),name:z.string(),goal:z.string(),intent:z.string().optional(),intent_revision:z.number(),
   board:boardSchema,

@@ -1,3 +1,5 @@
+import {TextTrial,TrialHistory} from "./CreativeTrials";
+import {factorLabel} from "../../shared/creative-trial";
 import { identifiers, labels, names as checkNames,verdict,type Detector } from "../../shared/review-learning";
 import { useEffect,useId,useRef,useState,type ReactNode } from "react";
 import { useMutation,useQuery,useQueryClient } from "@tanstack/react-query";
@@ -114,9 +116,9 @@ function History({runId,steps=[],terminal,onStep}:Props){
     })}</div>;
 }
 
-async function generate(project_id:number,node_id:string,token:string,signal:AbortSignal){
+async function generate(project_id:number,node_id:string,token:string,signal:AbortSignal,localIdea=false){
   const response=await fetch("/api/collaboration-draft",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({project_id,node_id,token}),signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
+    body:JSON.stringify({project_id,node_id,token,...(localIdea&&{localIdea})}),signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
   const body=await response.json();
   if(!body.ok||!body.data?.text)throw Error(body.error||body.data?.notice||"无法生成，可手写或复制交接内容。");
   return body.data.text as string;
@@ -155,7 +157,7 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
   const state=data.states.find(s=>s.id===n.id)!.status;
   const inputs=data.board.nodes.filter(s=>phase[s.role]<phase[n.role]);
   const {title,instruction,inputs:received,include_goal,include_intent,include_references}=n;
-  const config=edits?.settings??{model:n.model,title,instruction,inputs:received,include_goal,include_intent,include_references};
+  const config=edits?.settings??{model:n.model,adaptive:n.adaptive,title,instruction,inputs:received,include_goal,include_intent,include_references};
   const ctx=useQuery({queryKey:["node-handoff",id,n.id,rev,data.intent_revision,data.goal],
     queryFn:()=>api.getCollaborationContext({project_id:id,node_id:n.id})});
   const edit=(part:Partial<Settings>)=>setEdits({settings:{...config,...part},rev:edits?.rev??rev});
@@ -166,12 +168,13 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
   const stale=draft && current && draft.token!==current.token;
   useEffect(()=>()=>abort.current?.abort(),[]);
   useEffect(()=>{dirty(!!(draft||edits||busy||feedback));return ()=>dirty(false);},[draft,edits,busy,feedback,dirty]);
-  async function start(){
+  const [trial,setTrial]=useState<string>();
+  async function start(explore=false){
     if(!current||blocked)return;
     const c=new AbortController();
     setBusy(true);setNotice("");abort.current=c;
     try{
-      const text=await generate(id,n.id,current.token,c.signal);
+      const text=await generate(id,n.id,current.token,c.signal,explore);
       if(!c.signal.aborted){setDraft({text,token:current.token});setNotice("已生成草稿，交稿后下游才能读取。");}
     }catch(e){if(!c.signal.aborted)setNotice((e as Error).message);}
     finally{setBusy(false);}
@@ -215,12 +218,12 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
         </article>;
       })}
     </section>}
-    {current?.context.review_checks?.length&&<details className="cg-learn">
-      <summary>本地审查池 · {current.context.review_checks.length} 项自查</summary>
+    {!!current?.candidates?.length&&<details className="cg-learn">
+      <summary>本地审查池 · {current.candidates.length} 项自查</summary>
       <small>先独立创作，再按需自查。{n.model||"通用"} · 不限制实现方式</small>
-      {current.context.review_checks.map(c=>{
+      {current.candidates.map(c=>{
         const stat=current.review_stats?.find(s=>s.id===c.id);
-        return <article key={c.id}><b>{c.dimension}</b><p>{c.question}</p>
+        return <article key={c.id}><b>{c.dimension}</b> · {current.context.review_checks?.some(q=>q.id===c.id)?"带入本次":"仅供复核"}<p>{c.question}</p>
           {state==="done"&&(n.result?.model??"")===(n.model??"")&&
             !learned.some(x=>x.detector===c.id&&x.model===(n.model??""))&&
             !data.rechecks?.some(x=>x.target===n.id&&x.id===c.id)&&
@@ -245,18 +248,27 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
     <fieldset disabled={busy||pending||!!draft}>
       <details className="cg-edit"><summary>编辑任务</summary>
         <label>名称<input maxLength={60} value={config.title} onChange={e=>edit({title:e.target.value})}/></label>
-        {n.role!=="idea"&&n.role!=="human"&&<label>模型标识<input maxLength={64} value={config.model??""}
+        {n.role!=="human"&&<label>模型标识<input maxLength={64} value={config.model??""}
           placeholder="留空使用通用档案" onChange={e=>edit({model:e.target.value})}/><small>仅区分学习记录，不切换模型。</small></label>}
         <label>任务要求<textarea rows={3} maxLength={1600} value={config.instruction} onChange={e=>edit({instruction:e.target.value})}/></label>
       </details>
       <h4>上下文</h4>
+      {n.role!=="human"&&<>
+        <Toggle label="按同类盲评调整" value={!!config.adaptive} onChange={v=>edit({adaptive:v})}/>
+        {config.adaptive&&<small>允许按结果补入未勾选的可选参考、增减查漏或尝试局部想象。已选参考始终保留。{!config.model&&"请在编辑任务中填写模型标识。"}</small>}
+        {n.model&&current?.trends&&<details className="cg-learn"><summary>同类盲评 · {n.model}</summary>
+          <p>同题材、同角色的 AI 双稿，每项目取最近一次整体评价。至少 3 个项目、同向选择达 75% 才提示。</p>
+          {current.trends.map(t=><article key={t.factor}><b>{factorLabel[t.factor]} · {{more:"偏向加入",less:"偏向省略",unknown:"尚无倾向"}[t.signal]}</b>
+            <small>原稿 {t.base} · 加入后 {t.variant} · 平局 {t.tie} · 都不用 {t.neither}</small></article>)}
+        </details>}
+      </>}
       <Toggle label="原始需求" value={config.include_goal} onChange={v=>edit({include_goal:v})}/>
       <Toggle label="参考说明" value={config.include_references} onChange={v=>edit({include_references:v})}/>
       {data.intent && n.role!=="director"&&<Toggle label="项目意图" value={config.include_intent} onChange={v=>edit({include_intent:v})}/>}
       {inputs.length>0&&<details open={n.role==="director"}><summary>接收成果 · {config.inputs.length}</summary>
         {inputs.map(s=><Toggle key={s.id} label={s.title} value={config.inputs.includes(s.id)} onChange={v=>edit({inputs:v?[...config.inputs,s.id]:config.inputs.filter(k=>k!==s.id)})}/>)}
       </details>}
-      <small>明确约束始终保留。{n.role==="idea"?"各构思分支彼此独立。":"仅传递选中的交稿正文。"}</small>
+      <small>明确约束始终保留。{n.role==="idea"?"各分支独立。需要借鉴时才打开参考说明，明确要求始终保留。":"仅传递选中的交稿正文。"}</small>
       {edits&&<div className="cg-actions">
         <button className="cg-primary" disabled={!config.title.trim()} onClick={()=>write({kind:"configure",expected_revision:edits.rev,node_id:n.id,settings:config},()=>{setEdits(undefined);setNotice("设置已保存");})}>应用设置</button>
         <button onClick={()=>setEdits(undefined)}>撤销</button>
@@ -288,7 +300,13 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
     {draft&&<label>{n.role==="human"?"确认意见":"成果草稿"}<textarea aria-label="节点成果" maxLength={8000} rows={5} value={draft.text}
       onChange={e=>setDraft({...draft,text:e.target.value})}/></label>}
     {stale&&<p className="cg-warn">交接已变化，请先复制草稿，再根据最新内容重新提交。</p>}
+    {trial&&<TextTrial project={id} node={n} token={trial} close={()=>setTrial(undefined)}
+      adopt={text=>{setDraft({text,token:trial});setTrial(undefined);}}/>}
     <div className="cg-actions cg-final">
+      {!draft&&!busy&&n.role!=="human"&&<>
+        <button disabled={blocked} onClick={()=>void start(true)}>局部构思</button>
+        <button disabled={blocked} onClick={()=>setTrial(current?.token)}>同题试演</button>
+      </>}
       {!draft && n.role!=="human" && <button className="cg-primary" disabled={blocked&&!busy} onClick={()=>busy?abort.current?.abort():void start()}>{busy?"取消生成":"AI 起草"}</button>}
       {!draft&&<button disabled={blocked} onClick={()=>current&&setDraft({token:current.token,text:n.result?.text??""})}>{n.role==="human"?"填写确认意见":"手动填写"}</button>}
       {draft&&<><button className="cg-primary" disabled={blocked||!draft.text.trim()||stale}
@@ -316,6 +334,7 @@ export function Collaboration(props:Props){
   const client=useQueryClient();
   const [key,setKey]=useState("direction");
   const [adding,setAdding]=useState(false);
+  const [showTrials,setShowTrials]=useState(false);
   const [history,setHistory]=useState(false);
   const [dirty,setDirty]=useState(false);
   const box=useRef<HTMLDivElement>(null);
@@ -348,6 +367,8 @@ export function Collaboration(props:Props){
         <button aria-pressed={!history} onClick={()=>setHistory(false)}>协作计划</button>
         {runId&&<button aria-pressed={history} onClick={()=>{if(!history&&canLeave())setHistory(true);}}>执行记录</button>}
       </nav>
+      <button className="cg-add-btn" onClick={()=>setShowTrials(true)}>对照记录</button>
+      {showTrials&&<TrialHistory project={id} close={()=>setShowTrials(false)}/>}
       {!history&&<button className="cg-add-btn" disabled={mutation.isPending||tasks.length>=24} onClick={()=>{if(adding||canLeave())setAdding(!adding);}}>{adding?"取消添加":"＋ 新增分支"}</button>}
     </header>
     {history&&runId?<History {...props}/>:<>

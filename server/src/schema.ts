@@ -503,3 +503,10 @@ export const reviewLearning = sqliteTable("review_learning", {
   sampleJson: text("sample_json").notNull(),
 }, t=>[primaryKey({columns:[t.projectId,t.nodeId,t.detector,t.model,t.pending]}),
   index("review_learning_topic").on(t.topic,t.pending)]);
+
+export const creativeTrials=sqliteTable("creative_trials",{
+  id:text("id").primaryKey(),
+  projectId:integer("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
+  profile:text("profile").notNull(),
+  recordJson:text("record_json").notNull(),
+},t=>[index("creative_trials_profile").on(t.profile),index("creative_trials_project").on(t.projectId)]);

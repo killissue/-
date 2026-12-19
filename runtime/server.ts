@@ -1,4 +1,5 @@
-import { nodePointer,scopedContext,versionKey } from "../shared/collaboration";
+import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
+import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
 import { resourceSyncStatus } from "./resource-sync";
 import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
@@ -361,11 +362,13 @@ const server = Bun.serve({
         }
         if (url.pathname === "/api/collaboration-draft") {
           server.timeout(request,50);
-          const {token,...pointer}=nodePointer.extend({token:versionKey}).parse(await request.json());
+          const {token,trial_key,localIdea,...pointer}=workerPointer.extend({token:versionKey,trial_key:versionKey.optional(),localIdea:z.literal(true).optional()}).parse(await request.json());
           const current=scopedContext.parse((await app.call("getCollaborationContext",pointer)).data);
-          if(current.waiting.length || current.token!==token || current.context.role==="human")
+          if((localIdea&&pointer.trial) || current.trial_key!==trial_key || current.waiting.length || current.token!==token || current.context.role==="human")
             return json({ok:false,error:"节点尚未就绪或已变化，请刷新后核对。"},409);
-          return json({ok:true,data:await creation.during("projects",()=>draftNode(current.context,request.signal))});
+          const draft=await creation.during("projects",()=>draftNode(localIdea?{...current.context,explore:true}:current.context,request.signal));
+          const proof=trial_key&&pointer.trial&&draft.text?issueDraftProof(trial_key,pointer.trial.side,draft.text):undefined;
+          return json({ok:true,data:{...draft,proof}});
         }
         if (url.pathname === "/api/first-draft") {
           const parsed = firstDraftRequestSchema.safeParse(await request.json().catch(() => null));

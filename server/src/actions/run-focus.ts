@@ -1,3 +1,4 @@
+import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { creativeRequirements, creativeIntent } from "../../../shared/project-imagination";
 import { shotJudgmentReview } from "../../../shared/shot-judgment";
 import { parseShotJudgment, readShotJudgment } from "./lib/shot-judgment";
@@ -50,6 +51,7 @@ export const runFocusActions = {
       run_id: id, project_id: id, status: z.string(),
       guidance: z.object({items:z.array(guidanceSchema),omitted:z.number(),usage:z.string()}).optional(),
       creative_intent: creativeIntent.optional(),
+      creative_path_snapshot:pathSummarySchema.optional(),
       creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       type_style: briefStyleCardSchema.optional(),
@@ -207,6 +209,7 @@ export const runFocusActions = {
         ...(args.style_stage && stageStyle && {stage_style:{stage:args.style_stage,rules:stageStyle}}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(frozenIntent && {creative_intent:frozenIntent}),
+        ...frozenPath(pack),
         ...(requirements && {creative_requirements:requirements}),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),

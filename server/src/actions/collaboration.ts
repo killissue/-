@@ -1,9 +1,12 @@
+import {trends,trialRow} from "../../../shared/creative-trial";
+import { readPathKickoff } from "./creative-path-brief";
+import { pathSummary } from "../../../shared/creative-path-work-order";
 import { describe,extract,samples,suggestions,taskText,topic } from "./lib/review-learning";
 import { sampleValues } from "./lib/backup-tables";
 import { type Sample } from "../../../shared/review-learning";
 import { and,eq } from "drizzle-orm";
 import { defineAction,type ActionsModule,type Ctx,z } from "../../../runtime/actions";
-import { boardSchema,boardView,change,emptyPlan,newTask,nodePointer,phase,scopedContext,type Board,type Handoff } from "../../../shared/collaboration";
+import { boardSchema,boardView,change,emptyPlan,newTask,nodePointer,workerPointer,phase,scopedContext,type Board,type Handoff } from "../../../shared/collaboration";
 import { readImagination } from "../../../shared/project-imagination";
 import * as schema from "../schema";
 import { audited,BusinessError } from "./lib/audit";
@@ -132,6 +135,63 @@ function modify(ctx:Ctx,row:Row,board:Board,op:z.infer<typeof change>,updates:Sa
   board.revision++;
   return boardSchema.parse(board);
 }
+export async function readWorker(ctx:Ctx,args:z.infer<typeof workerPointer>){
+  const {row,board}=load(ctx,args.project_id);
+  const node=find(board,args.node_id);
+  const {context,token,waiting}=evaluate(row,board).get(node.id)!;
+  if(context.role==="human"||waiting.length){
+    if(args.trial)throw new BusinessError("人工确认或等待中的节点不能试演");
+    return {context,token,waiting};
+  }
+  const idea=context.role==="idea";
+  if(!idea&&row.creativePathGroupId){
+    const kickoff=await readPathKickoff(ctx,row.id);
+    if(kickoff){
+      const summary=pathSummary(kickoff.work_order,kickoff.brief_revision);
+      if(node.role!=="director"&&node.role!=="review"){
+        summary.tasks=summary.tasks.filter(t=>!t.uses.length||t.uses.includes(node.role==="sound"?"music":"studio"));
+      }
+      if(summary.tasks.length)context.creative_path=summary;
+    }
+  }
+  const text=taskText(context);
+  const {checks,stats}=context.role==="idea"?{checks:[],stats:[]}:suggestions(ctx,text,context.role,node.model);
+  const meta={token,waiting,candidates:checks,review_stats:stats};
+  const references=readImagination(row.imaginationJson).references;
+  if(args.trial){
+    // Optional sources are the sole difference. Keep the goal, required inputs and constraints.
+    const {factor,side}=args.trial;
+    delete context.references;
+    const variant={...context};
+    if(factor==="reference"){
+      if(!references.trim())throw new BusinessError("请先填写项目参考说明，明确要求应另填在约束中");
+      variant.references=references;
+    }else if(factor==="review"){
+      if(!checks.length)throw new BusinessError("当前节点没有适用的审查问题");
+      variant.review_checks=checks.slice(0,1);
+    }else variant.explore=true;
+    const trial_key=digest([row.id,node.id,token,factor,context,variant]);
+    return {...meta,trial_key,context:side==="base"?context:variant};
+  }
+  const model=node.model??"",group=topic(text);
+  const table=schema.creativeTrials;
+  const records=model ? ctx.db<typeof schema>().select({json:table.recordJson}).from(table)
+    .where(eq(table.profile,JSON.stringify([model,group,node.role]))).all().map(r=>trialRow.parse(JSON.parse(r.json))) : [];
+  const history=trends(records,model,group,context.role);
+  const signal=(key:string)=>node.adaptive?history.find(h=>h.factor===key)?.signal:"unknown";
+  // Advisory material never invalidates an already submitted deliverable.
+  const evidence=checks.find(c=>stats.some(m=>m.id===c.id&&m.matched>0&&m.matched>m.discounted));
+  if(context.role==="review"&&checks.length)context.review_checks=checks;
+  else if(checks.length&&signal("review")!=="less"&&(evidence||signal("review")==="more"))
+    context.review_checks=[evidence??checks[0]!];
+  if(!node.request&&node.adaptive){
+    // An explicit reference selection always wins. Auto may fill only the optional slot.
+    if(!context.references&&references&&signal("reference")==="more")context.references=references;
+    if(signal("explore")==="more"&&!context.references&&!context.review_checks)context.explore=true;
+  }
+  return {...meta,context,trends:history};
+}
+
 export const collaborationActions={
   getCollaborationBoard:defineAction({
     description:"项目总览与协作计划。未配置时返回可编辑的建议排期，不会启动任务。",
@@ -140,16 +200,8 @@ export const collaborationActions={
   }),
   getCollaborationContext:defineAction({
     description:"为单个协作分支读取获选的交稿及约束。review_checks 是自查问题，先独立构思再按需参考，交接只传 context。waiting 为空时可用 token 提交成果。",
-    request:nodePointer,response:scopedContext,
-    async handler(ctx,args){
-      const {row,board}=load(ctx,args.project_id);
-      const node=find(board,args.node_id);
-      const {context,token,waiting}=evaluate(row,board).get(node.id)!;
-      if(context.role==="idea"||context.role==="human"||waiting.length)return {context,token,waiting};
-      // Advice is not part of the input signature. Training another node cannot invalidate a draft.
-      const {checks,stats}=suggestions(ctx,taskText(context),context.role,node.model);
-      return {context:checks.length?{...context,review_checks:checks}:context,review_stats:stats,token,waiting};
-    },
+    request:workerPointer,response:scopedContext,
+    handler:readWorker,
   }),
   changeCollaborationBoard:defineAction({
     description:"调整分支、交稿或返工。request 提取待复核项，人工比对前后稿后用 assess 评价，discount 降低冗余提醒，forget 撤销样本。",

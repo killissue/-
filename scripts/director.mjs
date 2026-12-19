@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput, actionCatalogPath } from "./director-args.mjs";
-import { designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
+import { resourceAtLevel, designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
 
@@ -50,7 +50,7 @@ async function main(){
     result.creative_path="待启动项目：先用 context --project 编号 读指引。仅在用户明确点名启动时调用 startCreativePathProject。";
     result.render_stack="采用创作意图或跳过构思后，用 node scripts/director.mjs render-stack --intent <JSON> 选型：空间镜头用三维模型，SVG 负责平面和叠层。";
     result.capability_matching="先由 AI 独立写镜头判断；高风险镜头用 call reviewRunShotJudgment 做审查池开工前查漏，再 call matchCapabilityNeeds --args-file 需求.json；用 planRunSteps 的 capability_plan 留下路线与理由；复杂镜头从 getRunFocus 读冻结图谱，补 technical_plan，先用 recordRunTechnicalProbe 核实短片。见 docs/capability-matching.md。";
-    result.project_context="context --project <项目编号> 先读原始需求。imagination 阶段自由构思后调用 saveProjectImagination，再读项目上下文。--stage imagination 可随时重新构思。执行时以 context --run 的冻结版本为准。";
+    result.project_context="context --project <项目编号> 先读当前阶段。推理板项目沿开工单继续，已有分镜或执行单则按制作进度接手。imagination 阶段自由构思后调用 saveProjectImagination，再读项目上下文。--stage imagination 可随时重新构思。执行时以 context --run 的冻结版本为准。";
   }
   else if (command === "board-asset") {
     const service=new URL(base), max=15*1024*1024;
@@ -188,14 +188,18 @@ async function main(){
     else if (options.id) {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
-      result = { catalog: localDesignCatalogPath, resource, prompt: designResourceBrief(resource) };
-      const localGuide = resource.reverse_skill && /^[a-z0-9][a-z0-9-]*$/.test(resource.id) ? "methods.md"
-        : /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
-        : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
-      if (localGuide && resource.guide === "/guides/design-assets/"+resource.id+"/"+localGuide) {
-        const source=(await (await get(resource.guide)).text()).trim();
-        const excerpt=source.split(/^\x60\x60\x60/m)[0].trim().slice(0,1600);
-        result.guidance={excerpt,truncated:excerpt.length<source.length,path:"library"+resource.guide};
+      if(options.level!==undefined && options.level<4){
+        result={level:options.level,resource:resourceAtLevel(resource,options.level)};
+      }else{
+        result = { catalog: localDesignCatalogPath, resource, prompt: designResourceBrief(resource) };
+        const localGuide = resource.reverse_skill && /^[a-z0-9][a-z0-9-]*$/.test(resource.id) ? "methods.md"
+          : /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
+          : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
+        if (localGuide && resource.guide === "/guides/design-assets/"+resource.id+"/"+localGuide) {
+          const source=(await (await get(resource.guide)).text()).trim();
+          const excerpt=source.split(/^\x60\x60\x60/m)[0].trim().slice(0,1600);
+          result.guidance={excerpt,truncated:excerpt.length<source.length,path:"library"+resource.guide};
+        }
       }
     } else if (options.query) {
       const [{ searchResources }, { data: favorites }] = await Promise.all([
@@ -204,7 +208,7 @@ async function main(){
       const saved = new Set(favorites.resource_ids);
       const matches = searchResources(resources, options.query, designResourceIds(options.query).length || 12);
       result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(saved.has(item.id) ? { favorite: true } : {}) })),
-        more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
+        more: "resources --id <资源ID> --level 1 看摘要，2 看取舍，3 看入口，4 看完整资料。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
     } else {
       const [{ data: favorites }, { data: usage }] = await Promise.all([
         post("/actions", { action: "getLibraryFavorites", args: {} }),
@@ -216,7 +220,7 @@ async function main(){
       result = {
         total: matches.length,
         results: matches.slice(0, 12).map(({ id, title, kind, summary, author }) => ({ id, title, kind: resourceKinds[kind], summary, author, ...(saved.has(id) ? { favorite: true } : {}) })),
-        more: "resources --id <资源ID>；默认显示前 12 项，可缩小查询范围。",
+        more: "resources --id <资源ID> --level 1 看摘要，2 看取舍，3 看入口，4 看完整资料。",
         catalog: localDesignCatalogPath,
         local_catalog: localDesignCatalogPath,
       };

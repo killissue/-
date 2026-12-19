@@ -39,6 +39,19 @@ function groupContext(ctx:Ctx, projectId:number){
   return {p,group,members,board:creativePathBoardSchema.parse(JSON.parse(group.boardJson)),revision:digest(group.boardJson)};
 }
 const memberSummary=member.omit({version_id:true});
+// One reader for live project context and the immutable production snapshot.
+export async function readPathKickoff(ctx:Ctx,project_id:number){
+  const loaded=groupContext(ctx,project_id);
+  if(!loaded)return null;
+  const {p,group,board,members}=loaded;
+  const registered=creativePathOutputsSchema.parse(JSON.parse(group.outputsJson));
+  const refs=[...board.cards.flatMap(card=>card.asset?[card.asset]:[]),...registered.map(o=>o.asset)];
+  const matched=await checkAssets(ctx,refs);
+  const available=new Set(refs.filter(ref=>refs.every(other=>other.id!==ref.id||matched.has(assetKey(other)))).map(ref=>ref.id));
+  return {group_id:group.id,brief_revision:loaded.revision,members,
+    work_order:compileCreativePathWorkOrder(board,p.projectMode==="reverse"?"reverse":"creative",registered,available)};
+}
+
 export const creativePathActions={
   createCreativePathShell:defineAction({
     description:"从一张推理板派生创作、逆向或同组两支；每个项目各有空白占位，互不合并。重复提交同一快照复用项目，不触发 AI 或制作。",
@@ -140,15 +153,7 @@ export const creativePathActions={
     request:z.strictObject({project_id:id}),
     response:z.object({group_id:id,brief_revision:revision,members:z.array(memberSummary),work_order:creativePathWorkOrderSchema}).nullable(),
     async handler(ctx,{project_id}){
-      const loaded=groupContext(ctx,project_id);
-      if(!loaded)return null;
-      const {p,group,board,members}=loaded;
-      const registered=creativePathOutputsSchema.parse(JSON.parse(group.outputsJson));
-      const refs=[...board.cards.flatMap(card=>card.asset?[card.asset]:[]),...registered.map(o=>o.asset)];
-      const matched=await checkAssets(ctx,refs);
-      const available=new Set(refs.filter(ref=>refs.every(other=>other.id!==ref.id||matched.has(assetKey(other)))).map(ref=>ref.id));
-      return {group_id:group.id,brief_revision:loaded.revision,members,
-        work_order:compileCreativePathWorkOrder(board,p.projectMode==="reverse"?"reverse":"creative",registered,available)};
+      return readPathKickoff(ctx,project_id);
     },
   }),
   recordCreativePathOutput:defineAction({
@@ -166,6 +171,11 @@ export const creativePathActions={
         throw new BusinessError("此项目不是这条先做线指定产物的来源。");
       if(producer==="creative"&&!p.creativePathStarted)throw new BusinessError("项目还未明确启动。");
       if(!(await checkAssets(ctx,[receipt.asset])).has(assetKey(receipt.asset)))throw new BusinessError("未找到实际产物原件，请先上传。");
+      const kickoff=await readPathKickoff(ctx,args.project_id);
+      const task=kickoff?.work_order.tasks.find(t=>t.id===receipt.source);
+      if(task?.state==="waiting"&&!JSON.parse(group.outputsJson).some((o:{source:string;output:string})=>
+        o.source===receipt.source&&o.output===receipt.output))
+        throw new BusinessError("来源任务仍缺少输入或上游产物，不能登记下游依赖。");
       // Prevent releasing a dependency using the inputs the board already references.
       if(board.cards.some(card=>card.asset?.id===receipt.asset.id))throw new BusinessError("不能把板上原素材登记为新产物。");
       const fresh=ctx.db<typeof schema>().transaction(tx=>{

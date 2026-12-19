@@ -1,14 +1,15 @@
+import {TrialReview} from "../CreativeTrials";
 import { useEffect, useRef, useState } from "react";
 import { canCompareFramePreviews, type FramePreview, type FramePreviewInput } from "../../../shared/frame-preview";
 import { around, type Span } from "../../../shared/live-preview";
 import type { Asset, Timeline } from "../review/model";
 import { PairPlayer, RangeEditor } from "./Player";
 
-export type Sources={runId:number; frame:number; asset:Asset|null; videos:Asset[]; timeline:Timeline;
+export type Sources={projectId:number;runId:number; frame:number; asset:Asset|null; videos:Asset[]; timeline:Timeline;
   sketch?:{projectId:number;id:string;fps:number;total:number}};
 type Source=FramePreviewInput["source"];
 
-function Images({a,b}:{a:string;b:string}) {
+function Images({a,b,blind}:{a:string;b:string;blind?:boolean}) {
   const front=useRef<HTMLCanvasElement>(null),back=useRef<HTMLCanvasElement>(null);
   const [error,setError]=useState(false);
   useEffect(()=>{
@@ -33,11 +34,11 @@ function Images({a,b}:{a:string;b:string}) {
     }).catch(()=>{if(!stale) setError(true);});
     return ()=>{stale=true;};
   },[a,b]);
-  return <><figure><canvas ref={front} aria-label="基准取帧"/></figure>
-    <figure><canvas ref={back} aria-label="当前取帧"/></figure>{error&&<span role="alert">图片解码失败</span>}</>;
+  return <><figure><canvas ref={front} aria-label={blind?"A 取帧":"基准取帧"}/></figure>
+    <figure><canvas ref={back} aria-label={blind?"B 取帧":"当前取帧"}/></figure>{error&&<span role="alert">图片解码失败</span>}</>;
 }
 
-export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
+export function Recorded({projectId,runId,frame,asset,videos,timeline,sketch}:Sources) {
   const ordered=[...videos].sort((a,b)=>a.batchIndex-b.batchIndex);
   const b=ordered.find(x=>x.key===asset?.key && ordered.some(v=>v.batchIndex<x.batchIndex))??ordered.at(-1);
   const [before,selectBefore]=useState(ordered.reverse().find(x=>x.ref!==b?.ref && x.batchIndex<=(b?.batchIndex??0))?.key??b?.key??"");
@@ -91,6 +92,8 @@ export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
     if(!sketch)void capture(span);
     return ()=>task.current?.abort();
   },[]);
+  const [voting,setVoting]=useState(false);
+  const left=videos.find(v=>v.key===before),right=videos.find(v=>v.key===after);
   const options=videos.map(v=><option key={v.key} value={v.key}>第 {v.batchIndex+1} 批 · {v.label}</option>);
   return <>
     <p>{sketch?"填写旧修订号，与当前草图同步对照。":"左右画面同步播放，区间需在同一镜头内。"}</p>
@@ -110,7 +113,17 @@ export function Recorded({runId,frame,asset,videos,timeline,sketch}:Sources) {
     </fieldset>
     {busy&&<p role="status">正在核对原始帧和时间戳…</p>}
     {error&&<p role="alert">{error}</p>}
-    {pair&&<PairPlayer span={span} fps={fps} initial={frame} display={{
+    {pair&&!sketch&&left?.batchId&&right?.batchId&&<>
+      <button type="button" className="lp-action" onClick={()=>setVoting(true)}>片段盲评</button>
+      {voting&&<TrialReview project={projectId} initial="version" source={{type:"video",model:"",clip:{
+        run_id:runId,base:{batch:left.batchId,ref:left.ref},variant:{batch:right.batchId,ref:right.ref},...span,fps}}}
+        close={()=>setVoting(false)} display={swap=><div className="lp-dialog">
+          <PairPlayer span={span} fps={fps} initial={frame} display={{
+            a:"",b:"",draw:t=><Images blind a={pair[swap?1:0].stills[t-span.start]!.image}
+              b={pair[swap?0:1].stills[t-span.start]!.image}/>
+          }}/></div>}/>}
+    </>}
+    {pair&&!voting&&<PairPlayer span={span} fps={fps} initial={frame} display={{
       a:"修改前 · "+pair[0].version,b:"修改后 · "+pair[1].version,
       draw:t=><Images a={pair[0].stills[t-span.start]!.image} b={pair[1].stills[t-span.start]!.image}/>
     }}/>}

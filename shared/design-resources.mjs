@@ -154,3 +154,13 @@ export function designResourcePrompt(entries) {
 export function designResourceBrief(entry) {
   return designResourcePrompt([entry]);
 }
+
+/** Only expand the fields requested by the worker. Never infer missing principles. */
+export function resourceAtLevel(resource,level){
+  if(!Number.isInteger(level)||level<0||level>4)throw new RangeError("资料层级应为 0–4");
+  if(level===4)return resource;
+  const {id,title,kind,summary,keep,replace,note,guide,preview,poster}=resource;
+  return {id,title,kind,...(level>=1&&{summary}),...(level>=2&&{
+    keep:keep||null,replace:replace||null,note:note||null
+  }),...(level>=3&&{guide:guide||null,preview:preview||null,poster:poster||null})};
+}

@@ -441,7 +441,7 @@ export function ProjectsModule({
       {pathOpen && <CreativePathBoard onClose={()=>setPathOpen(false)} onShell={(id,members)=>{
         setPathOpen(false);setShowNew(false);invalidate();if(members===1)setOpenId(id);
       }} onTransfer={draft=>{
-        setPathOpen(false);setProjectMode("production");setShowNew(true);
+        setPathOpen(false);setProjectMode("production");setImagineFirst(false);setShowNew(true);
         setName(current=>current.trim()?current:draft.name);
         setGoal(current=>current.trim()?current:draft.goal);
         setScript(current=>current.trim()?current:draft.script);
