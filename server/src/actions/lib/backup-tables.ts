@@ -1,3 +1,4 @@
+import { trainingRow, type Sample } from "../../../../shared/review-learning";
 import { shotJudgmentReview } from "../../../../shared/shot-judgment";
 // 全量备份的「按表登记」：以记录 JSON 存放的表在这里登记一次，导出、导入、备份格式校验都从这份清单生成。
 // 新增这类表时只需在 BACKUP_RECORD_TABLES 里加一项；tests/backup-tables.test.ts 会检查数据库里的每张表
@@ -70,7 +71,20 @@ function recordTable<T, Row>(def: {
 
 const parseJson = (raw: string): unknown => JSON.parse(raw);
 
+export function sampleValues(r:Sample) {
+  return {projectId:r.project,nodeId:r.node,detector:r.detector,model:r.model,pending:Number(r.outcome==="pending"),topic:r.topic,sampleJson:JSON.stringify(r)};
+}
+
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key:"reviewLearning",table:schema.reviewLearning,schema:trainingRow,
+    select:async db=>await db.select().from(schema.reviewLearning).orderBy(
+      asc(schema.reviewLearning.projectId),asc(schema.reviewLearning.nodeId),asc(schema.reviewLearning.detector),asc(schema.reviewLearning.model),asc(schema.reviewLearning.pending)),
+    fromRow:row=>trainingRow.parse(parseJson(row.sampleJson)),
+    remove:db=>db.delete(schema.reviewLearning),
+    insert:(db,records)=>db.insert(schema.reviewLearning).values(records.map(sampleValues)),
+    keep:(record,data)=>backupIds(data,"projects").has(record.project),
+  }),
   recordTable({
     key: "shotJudgmentReviews",table:schema.shotJudgmentReviews,schema:shotJudgmentReview,
     select:async db=>await db.select().from(schema.shotJudgmentReviews)

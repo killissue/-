@@ -1,3 +1,4 @@
+import { suggestions } from "./lib/review-learning";
 import { creativeRequirements, creativeIntent, adoptedIntent, explicitRequirements } from "../../../shared/project-imagination";
 import { findShotJudgmentGaps, shotJudgmentReview, shotJudgmentReviewRequest } from "../../../shared/shot-judgment";
 import { frozenJudgmentInputs, parseShotJudgment, readShotJudgment, reviseShotJudgment } from "./lib/shot-judgment";
@@ -750,10 +751,15 @@ export const runActions = {
         if (args.phase==="capture") {
           if(old) {
             const saved=parseShotJudgment(old.reviewJson);
-            if(stableStringify(saved.original)===stableStringify(args.proposal)) return saved;
+            if((saved.model??"")===(args.model??"")&&stableStringify(saved.original)===stableStringify(args.proposal)) return saved;
             throw Error("AI 原始判断已保存，不可覆盖；请用 revise 保留两版");
           }
+          const advice=suggestions(ctx,[inputs.intent,inputs.motion,args.proposal.viewer_result,
+            ...args.proposal.effects.map(e=>e.outcome)].join("\n"),"review",args.model);
+          const checks=args.proposal.effects.every(e=>e.treatment==="stylized")
+            ?advice.checks.filter(c=>c.id!=="impact"&&c.id!=="residue"):advice.checks;
           const review=shotJudgmentReview.parse({
+            ...(checks.length&&{review_checks:checks}),...(args.model&&{model:args.model}),
             run_id:args.run_id,scene_id:args.scene_id,pool:"review",stage:"preflight",
             standards:activateDesignPool({pool:"review",scene_id:args.scene_id,task:args.proposal.viewer_result,at:now,prompt_budget_chars:700},
               [inputs.intent,inputs.motion,...inputs.direction]),

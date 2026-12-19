@@ -50,6 +50,7 @@ test("review pool preflight preserves the AI draft before claim and suggests res
     const free=await call("reviewRunShotJudgment",{run_id:cartoon.id,scene_id:"cartoon",phase:"capture",
       proposal:{...original,effects:[{...original.effects[0],treatment:"stylized"}]}});
     expect(free.findings).toEqual([]);
+    expect((free.review_checks??[]).map((c:any)=>c.id)).not.toContain("impact");
     await expect(call("reviewRunShotJudgment",{run_id:other.id,scene_id:"wrong",phase:"capture",proposal:original}))
       .rejects.toThrow(/冻结分镜/);
     const refusal=await call("reviewRunShotJudgment",{run_id:other.id,scene_id:"forge",phase:"capture",proposal:original});

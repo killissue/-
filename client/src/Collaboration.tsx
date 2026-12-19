@@ -1,3 +1,4 @@
+import { identifiers, labels, names as checkNames,verdict,type Detector } from "../../shared/review-learning";
 import { useEffect,useId,useRef,useState,type ReactNode } from "react";
 import { useMutation,useQuery,useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
@@ -145,6 +146,7 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
   const [edits,setEdits]=useState<{settings:Settings;rev:number}>();
   const [draft,setDraft]=useState<{text:string;token:string}>();
   const [notice,setNotice]=useState("");
+  const [classification,setClassification]=useState<Detector|"auto"|"skip">("auto");
   const [feedback,setFeedback]=useState("");
   const [target,setTarget]=useState("");
   const [busy,setBusy]=useState(false);
@@ -153,7 +155,7 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
   const state=data.states.find(s=>s.id===n.id)!.status;
   const inputs=data.board.nodes.filter(s=>phase[s.role]<phase[n.role]);
   const {title,instruction,inputs:received,include_goal,include_intent,include_references}=n;
-  const config=edits?.settings??{title,instruction,inputs:received,include_goal,include_intent,include_references};
+  const config=edits?.settings??{model:n.model,title,instruction,inputs:received,include_goal,include_intent,include_references};
   const ctx=useQuery({queryKey:["node-handoff",id,n.id,rev,data.intent_revision,data.goal],
     queryFn:()=>api.getCollaborationContext({project_id:id,node_id:n.id})});
   const edit=(part:Partial<Settings>)=>setEdits({settings:{...config,...part},rev:edits?.rev??rev});
@@ -184,6 +186,8 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
     }catch(e){setNotice((e as Error).message);}
     finally{setAdopting(false);}
   }
+  const learned=data.learned?.filter(s=>s.node===n.id)??[];
+  const rechecks=data.rechecks?.filter(r=>n.role==="review"&&n.inputs.includes(r.target))??[];
   const activeVideo=video && video.startsWith(location.origin+"/") && n.role==="director";
   return <aside className="cg-panel" aria-label="协作节点详情">
     <div className="cg-title"><h3>{n.title}</h3><small>{n.role==="human"&&state==="done"?"已确认":names[state]}</small></div>
@@ -191,10 +195,58 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
     {n.role==="director" && data.intent && <div className="cg-quote"><b>项目意图</b><p>{data.intent}</p></div>}
     {n.request && <p className="cg-warn">返工要求 · {n.request.note}</p>}
     {n.result && <details open={state==="stale"||state==="revision"}><summary>{state==="done"?"已交成果":"上次成果 · 待复核"}</summary><p>{n.result.text}</p></details>}
+    {rechecks.length>0&&<section className="cg-learn" aria-label="返工复核">
+      <h4>返工复核 · {rechecks.length}</h4>
+      {rechecks.map(r=>{
+        const item=data.board.nodes.find(t=>t.id===r.target)!;
+        return <article key={r.target+r.id}>
+          <b>{item.title} · {checkNames[r.id]}</b>
+          <p>{r.question}</p>
+          <small>{r.model||"通用"} · {r.ready?"仅按本次改动判断":"等待重新交稿"}</small>
+          {r.ready&&<><details><summary>对照前后稿</summary>
+            <small>原稿</small><p>{item.previous?.text}</p>
+            <small>修改意见</small><p>{item.previous?.note}</p>
+            <small>新稿</small><p>{item.result?.text}</p>
+          </details>
+          <div className="cg-votes">{verdict.options.map(outcome=><button key={outcome}
+            disabled={pending||busy||!!edits||!!draft||(outcome==="helped"&&item.previous?.text===item.result?.text)}
+            onClick={()=>write({kind:"assess",node_id:r.target,expected_revision:rev,source_revision:r.revision,
+              model:r.model,detector:r.id,outcome},()=>setNotice("已记录复核 · "+labels[outcome]))}>{labels[outcome]}</button>)}</div></>}
+        </article>;
+      })}
+    </section>}
+    {current?.context.review_checks?.length&&<details className="cg-learn">
+      <summary>本地审查池 · {current.context.review_checks.length} 项自查</summary>
+      <small>先独立创作，再按需自查。{n.model||"通用"} · 不限制实现方式</small>
+      {current.context.review_checks.map(c=>{
+        const stat=current.review_stats?.find(s=>s.id===c.id);
+        return <article key={c.id}><b>{c.dimension}</b><p>{c.question}</p>
+          {state==="done"&&(n.result?.model??"")===(n.model??"")&&
+            !learned.some(x=>x.detector===c.id&&x.model===(n.model??""))&&
+            !data.rechecks?.some(x=>x.target===n.id&&x.id===c.id)&&
+            <div className="cg-votes">{(["covered","irrelevant"] as const).map(outcome=>
+              <button key={outcome} disabled={busy||pending||!!draft||!!edits}
+                onClick={()=>write({kind:"discount",node_id:n.id,detector:c.id,expected_revision:rev,outcome},
+                  ()=>setNotice("已降低同类提醒的优先级"))}>{labels[outcome]}</button>)}</div>}
+          {stat&&<small>{stat.confirmed||stat.discounted||stat.annotations?
+            "同类确认 "+stat.confirmed+" · 当前档案 "+stat.matched+" · 降权 "+stat.discounted+" · 问题批注 "+stat.annotations:"基础检查"}</small>}
+        </article>;
+      })}
+    </details>}
+    {learned.length>0&&<details className="cg-learn"><summary>本节点学习记录 · {learned.length}</summary>
+      {learned.map(s=><article key={s.model+":"+s.detector}>
+        <b>{checkNames[s.detector]} · {labels[s.outcome]}</b>
+        <small>{s.model||"通用"}</small>
+        <button disabled={busy||pending||!!draft||!!edits} onClick={()=>write({kind:"forget",node_id:n.id,model:s.model,
+          detector:s.detector,expected_revision:rev},()=>setNotice("已撤销这条学习记录"))}>撤销学习</button>
+      </article>)}
+    </details>}
     {ctx.isError&&<p role="alert">{ctx.error.message}</p>}
     <fieldset disabled={busy||pending||!!draft}>
       <details className="cg-edit"><summary>编辑任务</summary>
         <label>名称<input maxLength={60} value={config.title} onChange={e=>edit({title:e.target.value})}/></label>
+        {n.role!=="idea"&&n.role!=="human"&&<label>模型标识<input maxLength={64} value={config.model??""}
+          placeholder="留空使用通用档案" onChange={e=>edit({model:e.target.value})}/><small>仅区分学习记录，不切换模型。</small></label>}
         <label>任务要求<textarea rows={3} maxLength={1600} value={config.instruction} onChange={e=>edit({instruction:e.target.value})}/></label>
       </details>
       <h4>上下文</h4>
@@ -221,8 +273,17 @@ function Inspector({data,n,write,pending,video,runId,dirty}:{data:BoardView;n:Ta
         <option value="">选择已交稿分支</option>
         {inputs.filter(s=>n.inputs.includes(s.id)&&data.states.find(v=>v.id===s.id)?.status==="done").map(s=><option key={s.id} value={s.id}>{s.title}</option>)}
       </select>
+      <select aria-label="学习维度" value={classification} onChange={e=>setClassification(e.target.value as typeof classification)}>
+        <option value="auto">从修改意见识别检查项</option>
+        {identifiers.map(k=><option key={k} value={k}>{checkNames[k]}</option>)}
+        <option value="skip">本次不学习</option>
+      </select>
       <textarea aria-label="修改意见" maxLength={600} value={feedback} onChange={e=>setFeedback(e.target.value)}/>
-      <button disabled={!feedback.trim()||!target||!!edits||busy||pending||!!draft} onClick={()=>write({kind:"request",expected_revision:rev,node_id:n.id,target,note:feedback},()=>{setTarget("");setFeedback("");setNotice("已发回修改");})}>发回修改</button>
+      <button disabled={!feedback.trim()||!target||!!edits||busy||pending||!!draft} onClick={()=>write({kind:"request",expected_revision:rev,node_id:n.id,target,note:feedback,
+        detectors:classification==="auto"?undefined:classification==="skip"?[]:[classification]},next=>{
+          setTarget("");setFeedback("");setClassification("auto");
+          const count=next.rechecks?.filter(r=>r.target===target).length;
+          setNotice(count?"已发回修改 · "+count+" 项待复核":"已发回修改 · 未新增检查项");})}>发回修改</button>
     </details>}
     {draft&&<label>{n.role==="human"?"确认意见":"成果草稿"}<textarea aria-label="节点成果" maxLength={8000} rows={5} value={draft.text}
       onChange={e=>setDraft({...draft,text:e.target.value})}/></label>}

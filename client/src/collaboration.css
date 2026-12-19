@@ -159,3 +159,11 @@
   .cg-panel .cg-quote{clear:both}
   .cg-panel figure{float:none;width:100%;margin:0}
 }
+
+.cg-panel .cg-learn{margin:10px 0;padding:10px 12px;background:var(--wash);border:1px solid var(--rule);border-radius:10px;overflow-wrap:anywhere}
+.cg-learn article{margin-top:9px;padding-top:9px;border-top:1px solid var(--rule)}
+.cg-learn b,.cg-learn summary{color:var(--green)}
+.cg-learn article p{margin:5px 0;font-size:13px}
+.cg-learn small{display:block;line-height:1.6}
+.cg-votes{display:flex;flex-wrap:wrap;gap:5px}
+.cg .cg-votes button{padding:5px 7px;font-size:12px;min-height:34px}

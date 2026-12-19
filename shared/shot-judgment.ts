@@ -1,3 +1,4 @@
+import { modelProfile,recommendations } from "./review-learning";
 import { z } from "zod";
 import { poolActivationSchema } from "./design-pools";
 
@@ -33,6 +34,7 @@ const finding = z.strictObject({
 const disposition = z.strictObject({ id: ref, decision: z.enum(["incorporate","keep-original"]), reason: note });
 export const shotJudgmentReview = z.strictObject({
   run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160),
+  review_checks:recommendations.optional(),model:modelProfile.optional(),
   pool: z.literal("review"), stage: z.literal("preflight"),
   standards: poolActivationSchema,
   snapshot: z.string().regex(/^[a-f0-9]{64}$/),
@@ -43,7 +45,7 @@ export const shotJudgmentReview = z.strictObject({
   }).optional(),
 });
 export const shotJudgmentReviewRequest = z.discriminatedUnion("phase", [
-  z.strictObject({phase:z.literal("capture"), run_id:z.number().int().positive(), scene_id:z.string().min(1).max(160), proposal:shotJudgment}),
+  z.strictObject({phase:z.literal("capture"),model:modelProfile.optional(), run_id:z.number().int().positive(), scene_id:z.string().min(1).max(160), proposal:shotJudgment}),
   z.strictObject({phase:z.literal("revise"), run_id:z.number().int().positive(), scene_id:z.string().min(1).max(160), proposal:shotJudgment,
     dispositions:z.array(disposition).max(160), snapshot:z.string().regex(/^[a-f0-9]{64}$/)}),
 ]);
