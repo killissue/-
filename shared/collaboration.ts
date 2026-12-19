@@ -1,3 +1,4 @@
+import { detectorId,metrics,modelProfile,recheck,recommendations,verdict } from "./review-learning";
 import { z } from "zod";
 
 export const roles = ["idea","director","art","motion","sound","review","human"] as const;
@@ -11,6 +12,7 @@ export const nodeId=z.string().regex(/^[a-z][a-z0-9-]{0,45}$/);
 export const outcomeText=z.string().trim().min(1).max(8000);
 export const versionKey=z.string().regex(/^[0-9a-f]{64}$/);
 export const nodeSettings=z.strictObject({
+  model:modelProfile.optional(),
   title:z.string().trim().min(1).max(60),
   instruction:z.string().trim().max(1600),
   inputs:z.array(nodeId).max(24),
@@ -18,7 +20,8 @@ export const nodeSettings=z.strictObject({
 });
 const task=nodeSettings.extend({
   id:nodeId,role:z.enum(roles),
-  result:z.strictObject({text:outcomeText,at:z.iso.datetime(),signature:versionKey}).optional(),
+  previous:z.strictObject({signature:versionKey,text:outcomeText,note:z.string().max(600),revision:z.number().int().positive()}).optional(),
+  result:z.strictObject({model:modelProfile.optional(),text:outcomeText,at:z.iso.datetime(),signature:versionKey}).optional(),
   request:z.strictObject({from:nodeId,note:z.string().trim().min(1).max(600),at:z.iso.datetime()}).optional(),
 });
 export type Task=z.infer<typeof task>;
@@ -57,19 +60,25 @@ export const change=z.discriminatedUnion("kind",[
   edit.extend({kind:z.literal("add"),role:z.enum(roles),title:nodeSettings.shape.title}),
   edit.extend({kind:z.literal("remove"),node_id:nodeId}),
   edit.extend({kind:z.literal("configure"),node_id:nodeId,settings:nodeSettings}),
-  edit.extend({kind:z.literal("request"),node_id:nodeId,target:nodeId,note:z.string().trim().min(1).max(600)}),
+  edit.extend({kind:z.literal("discount"),node_id:nodeId,detector:detectorId,outcome:z.enum(["covered","irrelevant"])}),
+  edit.extend({kind:z.literal("forget"),node_id:nodeId,detector:detectorId,model:modelProfile}),
+  edit.extend({kind:z.literal("assess"),node_id:nodeId,detector:detectorId,model:modelProfile,source_revision:z.number().int().positive(),outcome:verdict}),
+  edit.extend({kind:z.literal("request"),detectors:z.array(detectorId).max(3).optional(),node_id:nodeId,target:nodeId,note:z.string().trim().min(1).max(600)}),
   z.strictObject({kind:z.literal("submit"),node_id:nodeId,token:versionKey,text:outcomeText}),
 ]);
 export const handoff=z.strictObject({
   role:z.enum(roles),task:z.string(),instruction:z.string(),constraints:z.string(),
   goal:z.string().optional(),references:z.string().optional(),intent:z.string().optional(),
+  review_checks:recommendations.optional(),
   feedback:z.string().optional(),prior:z.string().optional(),
   inputs:z.array(z.strictObject({id:nodeId,title:z.string(),text:outcomeText})),
 });
-export const scopedContext=z.strictObject({context:handoff,token:versionKey,waiting:z.array(nodeId)});
+export const scopedContext=z.strictObject({context:handoff,review_stats:z.array(metrics).optional(),token:versionKey,waiting:z.array(nodeId)});
 export const boardView=z.strictObject({
   project_id:z.number(),name:z.string(),goal:z.string(),intent:z.string().optional(),intent_revision:z.number(),
   board:boardSchema,
+  rechecks:z.array(recheck).optional(),
+  learned:z.array(z.strictObject({node:nodeId,detector:detectorId,model:modelProfile,outcome:verdict})).optional(),
   states:z.array(z.strictObject({id:nodeId,status:z.enum(["pending","ready","waiting","done","stale","revision"])})),
 });
 export type BoardView=z.infer<typeof boardView>;

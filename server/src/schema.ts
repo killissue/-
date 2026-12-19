@@ -492,3 +492,14 @@ export const lessons = sqliteTable("lessons", {
     .notNull()
     .$defaultFn(() => new Date()),
 }, table => [index("lessons_style_stage_status_idx").on(table.styleStage,table.status)]);
+
+export const reviewLearning = sqliteTable("review_learning", {
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete:"cascade" }),
+  nodeId: text("node_id").notNull(),
+  detector: text("detector").notNull(),
+  model: text("model").notNull(),
+  pending: integer("pending").notNull(),
+  topic: text("topic").notNull(),
+  sampleJson: text("sample_json").notNull(),
+}, t=>[primaryKey({columns:[t.projectId,t.nodeId,t.detector,t.model,t.pending]}),
+  index("review_learning_topic").on(t.topic,t.pending)]);
