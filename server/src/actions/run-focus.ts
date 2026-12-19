@@ -1,3 +1,11 @@
+import { creativeRequirements, creativeIntent } from "../../../shared/project-imagination";
+import { shotJudgmentReview } from "../../../shared/shot-judgment";
+import { parseShotJudgment, readShotJudgment } from "./lib/shot-judgment";
+import { shotTechnicalView } from "../../../shared/shot-technical-plan";
+import { shotTechnicalContext } from "./lib/shot-technical-plan";
+import { capabilityStepViewSchema } from "../../../shared/capability-match";
+import { parseRunSteps } from "../../../shared/execution";
+import { stepCapabilityContext } from "./lib/capability-match";
 import { directorNoteSchema, directorReferenceSchema } from "../../../shared/director-reference";
 import { annotationPaperSchema } from "../../../shared/annotation-paper";
 import { focusGuidance, guidanceSchema } from "./lib/guidance";
@@ -41,6 +49,8 @@ export const runFocusActions = {
     response: z.object({
       run_id: id, project_id: id, status: z.string(),
       guidance: z.object({items:z.array(guidanceSchema),omitted:z.number(),usage:z.string()}).optional(),
+      creative_intent: creativeIntent.optional(),
+      creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       type_style: briefStyleCardSchema.optional(),
       visual_direction: directionSchema.optional(),
@@ -64,6 +74,11 @@ export const runFocusActions = {
         suggested_sample_seconds: z.number().positive().nullable(),
       }).optional(),
       render_relations:sceneRenderContract.optional(),
+      capability_planning_hint: z.string().optional(),
+      shot_judgment: shotJudgmentReview.optional(),
+      technical_planning: z.object({ script_version:id, graph_revision:id.optional(), goals:z.array(shotTechnicalView),
+        omitted:z.number().int().nonnegative(), hint:z.string() }).optional(),
+      capability_matching: z.object({ goals: z.array(capabilityStepViewSchema), omitted: z.number().int().nonnegative() }).optional(),
       scene_plan: z.object({ formats:z.array(z.string()), plan:z.record(z.string(),z.unknown()) }).optional(),
       skill: z.object({ slug: z.string(), name: z.string(), version: z.string() }).nullable(),
       missing: z.array(z.string()), more: z.array(z.object({ action: z.string(), args: z.record(z.string(), z.unknown()) })),
@@ -76,6 +91,8 @@ export const runFocusActions = {
       if (args.annotation_id && !row) throw new BusinessError("该批注不属于当前执行单");
       const note = row ? annotationOut(row) : null;
       const pack = asRecord(JSON.parse(run.taskPackJson));
+      const requirements=creativeRequirements.safeParse(pack?.creative_requirements).data;
+      const frozenIntent=creativeIntent.safeParse(pack?.creative_intent).data;
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const project = asRecord(pack?.project);
       const stageStyle = args.style_stage ? stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[args.style_stage] ?? [] : null;
@@ -104,6 +121,16 @@ export const runFocusActions = {
         : frame !== undefined ? scenes.find(scene => frame >= scene.start && frame < scene.end)
           : scenes.filter(scene => note?.address === scene.id || note?.address.startsWith(scene.id + ".")).sort((a,b) => b.id.length - a.id.length)[0];
       if (args.scene_id && !selected) throw new BusinessError("冻结任务包没有指定场景");
+      const judgment = args.scene_id ? await readShotJudgment(ctx, run.id, args.scene_id) : undefined;
+      const steps = args.scene_id ? parseRunSteps(run.stepsJson) : [];
+      const technicalGoals = steps.flatMap(step => {
+        const view = step.capability_plan?.scene_id === args.scene_id ? shotTechnicalContext(step,batches) : undefined;
+        return view ? [view] : [];
+      });
+      const matches = steps.flatMap(step => {
+        const view = step.capability_plan?.scene_id === args.scene_id ? stepCapabilityContext(step) : undefined;
+        return view ? [view] : [];
+      });
       const rawRender=selected&&asRecord(pack?.render_relations)?.[selected.id];
       const render=rawRender?sceneRenderContract.parse(rawRender):undefined;
       const missing: string[] = [];
@@ -179,6 +206,8 @@ export const runFocusActions = {
         ...masterReview(pack, note ? batch : batches.at(-1), selected?.plan, run.status),
         ...(args.style_stage && stageStyle && {stage_style:{stage:args.style_stage,rules:stageStyle}}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...(frozenIntent && {creative_intent:frozenIntent}),
+        ...(requirements && {creative_requirements:requirements}),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,
@@ -195,6 +224,14 @@ export const runFocusActions = {
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
         source, target, discussion, skill, missing, more,
         ...(render&&{render_relations:render}),
+        ...(judgment&&{shot_judgment:parseShotJudgment(judgment.reviewJson)}),
+        ...(args.scene_id && typeof project?.version === "number" && Number.isSafeInteger(project.version) && project.version > 0 && {technical_planning:{
+          script_version:project.version, ...(render && {graph_revision:render.graph_revision}), goals:technicalGoals.slice(0,6),
+          omitted:Math.max(0,technicalGoals.length-6),
+          hint:"先独立写镜头判断，可用 reviewRunShotJudgment 做审查池开工前查漏，再匹配能力。复杂镜头用 planRunSteps.technical_plan 关联 render_relations 并覆盖必要能力；有高风险只试拍最多三秒，使用 recordRunTechnicalProbe 单独登记。登记使用是回报；批次证据不等于审美验收。" }}),
+        ...(args.scene_id && !matches.length && !["done","failed"].includes(run.status) && {capability_planning_hint:
+          "按冻结场景逐对象写需要的结果，调用 matchCapabilityNeeds。二维叠层与三维主体分开。不要只看触发词。"}),
+        ...(matches.length && {capability_matching:{goals:matches.slice(0,6),omitted:Math.max(0,matches.length-6)}}),
         ...(performanceHandoff && { performance_handoff: performanceHandoff }),
         ...(args.scene_id && selected && {scene_plan:{formats: Array.isArray(pack?.formats) ? pack.formats.filter((v):v is string=>typeof v==="string") : [],plan:sceneWithFeedback(pack, selected.plan)}}) };
     },

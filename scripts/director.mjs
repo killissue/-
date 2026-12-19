@@ -48,8 +48,9 @@ async function main(){
     if(report) result.maintenance={state:report.state,checked:report.at,broken:(report.issues?.length??0)+(report.changed?.length??0),
       duplicates:report.same_archive_hash?.length,archive_errors:maintenance.recent.filter(r=>r.error).length,read:["read","/api/resource-maintenance"]};
     result.creative_path="待启动项目：先用 context --project 编号 读指引。仅在用户明确点名启动时调用 startCreativePathProject。";
-    result.render_stack="先用 node scripts/director.mjs render-stack --intent <JSON> 选型：空间镜头用三维模型，SVG 负责平面和叠层。";
-    result.project_context="context --project <项目编号> 获取当前阶段、规划差异、相关资料和批注。执行时以 context --run 的冻结版本为准。";
+    result.render_stack="采用创作意图或跳过构思后，用 node scripts/director.mjs render-stack --intent <JSON> 选型：空间镜头用三维模型，SVG 负责平面和叠层。";
+    result.capability_matching="先由 AI 独立写镜头判断；高风险镜头用 call reviewRunShotJudgment 做审查池开工前查漏，再 call matchCapabilityNeeds --args-file 需求.json；用 planRunSteps 的 capability_plan 留下路线与理由；复杂镜头从 getRunFocus 读冻结图谱，补 technical_plan，先用 recordRunTechnicalProbe 核实短片。见 docs/capability-matching.md。";
+    result.project_context="context --project <项目编号> 先读原始需求。imagination 阶段自由构思后调用 saveProjectImagination，再读项目上下文。--stage imagination 可随时重新构思。执行时以 context --run 的冻结版本为准。";
   }
   else if (command === "board-asset") {
     const service=new URL(base), max=15*1024*1024;

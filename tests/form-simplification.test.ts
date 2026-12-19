@@ -65,7 +65,7 @@ test("closeout reuses only latest evidenced results and still enforces blocking 
     await set(batch_id, "pass", outputs[0]!.ref);
     await call("completeRun", { id, from_batch_id:batch_id });
     const { runs } = await call("listRuns", { run_id:id });
-    expect(runs[0]).toMatchObject({ status:"done", summary:"交付 1 项产物；验收 1/1 项通过。",
+    expect(runs[0]).toMatchObject({ status:"done", summary:"交付 1 项产物；检查 1/1 项通过。",
       outputs, check_results:[{ check:"检查遮挡", result:"pass", note:"逐帧证据" }] });
   } finally { app.raw.close(); }
 });

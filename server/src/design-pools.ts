@@ -9,7 +9,8 @@ type Activation = z.infer<typeof poolActivationSchema>;
 type RecallRequest = Pick<Activation, "pool" | "task" | "scene_id" | "prompt_budget_chars"> & { batch_id?: string };
 
 export function activationResponse(activation: Activation, reported = false): { activation: Activation; hint?: string } {
-  if (activation.elements.length) return { activation };
+  if (activation.elements.length) return activation.pool==="imagination" && !reported
+    ? {activation,hint:"命中项仅供参考，也可用 @free 提交自己的假设。"} : {activation};
   const label = poolLabels[activation.pool];
   if (reported) return { activation, hint: `${label}未命中，已提交结果。再次探索请用新小目标。` };
   const guidance = activation.pool === "imagination"

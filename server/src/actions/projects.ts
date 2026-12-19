@@ -1,3 +1,4 @@
+import { initialImagination, intentText, readImagination, reopenImagination } from "../../../shared/project-imagination";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type BatchItem } from "drizzle-orm/batch";
@@ -47,6 +48,7 @@ export const projectActions = {
       name: z.string(),
       goal: z.string(),
       script: z.string(),
+      creative_intent: intentText.optional(),
       script_style: scriptStyleSchema.optional(),
       project_mode:z.enum(["production","reverse"]).optional(),
     }),
@@ -65,7 +67,9 @@ export const projectActions = {
           const db = ctx.db<typeof schema>();
           const project = db.transaction(tx => {
             const row = tx.insert(schema.projects)
-              .values({ name: args.name, goal: args.goal, scriptStyle: args.script_style,projectMode:args.project_mode })
+              .values({ name: args.name, goal: args.goal,
+                imaginationJson:args.project_mode==="reverse"?"":JSON.stringify(initialImagination(args.creative_intent)),
+                scriptStyle: args.script_style,projectMode:args.project_mode })
               .returning({ id: schema.projects.id })
               .get();
             if (!row) throw new Error("createProject: insert returned no rows");
@@ -110,15 +114,12 @@ export const projectActions = {
         },
         async (): Promise<z.infer<typeof okResponse>> => {
           const db = ctx.db<typeof schema>();
-          const [old] = await db
-            .select()
-            .from(schema.projects)
-            .where(eq(schema.projects.id, args.id))
-            .limit(1);
-          await db
-            .update(schema.projects)
-            .set({ name: args.name, goal: args.goal, updatedAt: new Date() })
-            .where(eq(schema.projects.id, args.id));
+          const old = db.select().from(schema.projects).where(eq(schema.projects.id,args.id)).get();
+          const reset = old?.imaginationJson && old.goal!==args.goal;
+          db.update(schema.projects)
+            .set({name: args.name, goal: args.goal, updatedAt: new Date(),
+              ...(reset && {imaginationJson:JSON.stringify(reopenImagination(readImagination(old.imaginationJson)))})})
+            .where(eq(schema.projects.id, args.id)).run();
           detail = old
             ? diffSummary(
                 { name: old.name, goal: old.goal },

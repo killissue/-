@@ -99,7 +99,10 @@ export async function beginDelivery(spec,base,path,claim){
   const plan=await renderPlan(call,run_id,scene,claim);
   if(spec.video_output&&(spec.video_output.fps!==plan.fps||spec.video_output.frames!==plan.frames))
     throw Error("渲染规格与冻结分镜不一致");
+  const evidenceOutputs=options?.batch?.outputs??[];
+  if(!Array.isArray(evidenceOutputs) || evidenceOutputs.some(out=>!out?.ref || isVideoOutput(out.ref)))
+    throw Error("自动交付附加产物只接受证据文件，不接受第二个视频");
   return ()=>deliverVideo({...options,auto_guard:{claim,scene,expected:spec.video_output},
-    batch:{...options?.batch,run_id,expected_previous_batch_id:plan.previous,outputs:[{label,ref}],
+    batch:{...options?.batch,run_id,expected_previous_batch_id:plan.previous,outputs:[{label,ref},...evidenceOutputs],
       covers:plan.covers,full_timeline:scene?undefined:true}},base);
 }

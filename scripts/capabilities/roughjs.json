@@ -33,5 +33,23 @@
     "roughjs"
   ],
   "status": "registered-manual",
-  "notes": "【登记 2026-11-23】项目依赖里尚未加入 roughjs，按仅登记处理。使用时在对应渲染工程里安装 npm 包 roughjs（AI 不代为安装，先问用户）。逐帧渲染要固定 seed，否则每帧的抖动不同会闪烁。接通条件：在一个实际镜头里用它出图并回写成片或静帧路径作为证据，再升级为已接通。"
+  "notes": "【登记 2026-11-23】项目依赖里尚未加入 roughjs，按仅登记处理。使用时在对应渲染工程里安装 npm 包 roughjs（AI 不代为安装，先问用户）。逐帧渲染要固定 seed，否则每帧的抖动不同会闪烁。接通条件：在一个实际镜头里用它出图并回写成片或静帧路径作为证据，再升级为已接通。",
+  "contracts": [
+    {
+      "id": "hand-drawn-path",
+      "effect": "planar-graphics",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "svg-path"
+      ],
+      "produces": [
+        "svg"
+      ],
+      "gives": "将几何路径绘为手绘风格的平面 SVG。",
+      "applies_when": "目标是草图、图标或手绘轮廓。",
+      "boundary": "不承担精确文字排版或三维物体侧面。",
+      "check": "固定种子，核对目标尺寸线条与填充可读性。"
+    }
+  ]
 }

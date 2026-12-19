@@ -1,3 +1,4 @@
+import { creativeIntent, creativeRequirements } from "../../../shared/project-imagination";
 import { frozenTells } from "./lib/continuity";
 import { masterReview, hasMasterReview } from "../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
@@ -103,6 +104,8 @@ export const debugLoopActions = {
     response: z.object({
       mode: runModeSchema, policy: runPolicySchema,
       master_review: masterReviewSchema.optional(),
+      creative_intent:creativeIntent.optional(),
+      creative_requirements:creativeRequirements.optional(),
       visual_direction: directionSchema.optional(),
       units: z.object({
         usable: z.array(z.object({ id: z.string(), system_id: z.string(), version: z.string(), status: z.string(), production_ready: z.boolean(), note: z.string() })),
@@ -164,6 +167,8 @@ export const debugLoopActions = {
       const overriddenIds = new Set(record.overrides.map(item => item.unit_id));
       // Legacy runs keep the original full checklist. New runs only surface
       // findings from their own frozen plan, plus explicit override records.
+      const intent=creativeIntent.safeParse(pack?.creative_intent).data;
+      const requirements=creativeRequirements.safeParse(pack?.creative_requirements).data;
       const direction = directionSchema.safeParse(pack?.visual_direction).data;
       const findings = new Map(frozenTells(pack).map(t => [t.unit_id, t]));
       const reflex = standardsInStack.flatMap(({unit, body}) => {
@@ -221,6 +226,8 @@ export const debugLoopActions = {
         ? `小目标 ${escalated.join("、")} 连续失败已超过自动重试次数：保留现场，记录检查点后建议切换到${runModeLabels.debug}定位原因`
         : `小目标 ${escalated.join("、")} 失败：先用受控修改的对照定位原因，必要时回退`);
       return {
+        ...(intent && {creative_intent:intent}),
+        ...(requirements && {creative_requirements:requirements}),
         ...masterReview(pack, parseRunBatches(run.batchesJson).at(-1), undefined, run.status, escalated.length > 0),
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
         ...(direction && pack?.voice_version_id === undefined && { visual_direction: direction }),

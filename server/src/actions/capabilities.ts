@@ -72,6 +72,7 @@ export const capabilityActions = {
             outputs: args.outputs,
             checksJson: JSON.stringify(args.checks),
             triggersJson: JSON.stringify(args.triggers),
+            contractsJson: args.contracts === undefined ? null : JSON.stringify(args.contracts),
             status: args.status,
             notes: args.notes,
           };
@@ -86,7 +87,8 @@ export const capabilityActions = {
             }
             await db
               .update(schema.capabilities)
-              .set({ ...values, updatedAt: new Date() })
+              .set({ ...values, contractsJson: args.contracts === undefined && old?.slug === args.slug && old?.version === args.version && old?.repoUrl === args.repo_url
+                ? old.contractsJson : values.contractsJson, updatedAt: new Date() })
               .where(eq(schema.capabilities.id, args.id));
             logDetail = old
               ? diffSummary(

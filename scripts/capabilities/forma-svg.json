@@ -1,0 +1,25 @@
+{
+  "slug": "forma-svg",
+  "name": "Forma · SVG 平面画面与叠层",
+  "description": "为字幕、线稿和图表创作矢量叠层。可在三维渲染后合成，不改变主体的空间表现。",
+  "version": "local-1",
+  "repo_url": "",
+  "license": "素材与字体遵循各自许可",
+  "attribution": "SVG 浏览器实现与 Forma",
+  "kind": "graphics-rendering",
+  "interfaces": [{"face":"file","note":"将字幕文本和板式编为 SVG 文件，先在目标浏览器渲染检查，再按成片画幅合成。不要用 SVG 拼面代替几何。"}],
+  "inputs": "字幕文本及版式参数",
+  "outputs": "可编辑 SVG，浏览器可渲染叠层",
+  "checks": ["在目标画幅核对字形、行距和安全边界。", "与三维底图合成后核对遮挡和文字锐度。"],
+  "triggers": [],
+  "status": "wired",
+  "notes": "只声明浏览器可渲染的 SVG 文件路线；不承诺现成字幕排版器、字体安装或自动合成。",
+  "contracts": [{
+    "id": "vector-caption",
+    "effect":"caption-overlay","dimension":"2d","mode":"authored","accepts":["caption-text"],"produces":["svg"],
+    "gives":"字幕和独立矢量叠层。",
+    "applies_when":"画面是平面文字或标识，不要求三维空间厚度。",
+    "boundary":"不处理主体网格、三维遮挡或物理碰撞。",
+    "check":"在目标画幅确认字体、对齐和安全边界；检查叠层没有改动主体渲染。"
+  }]
+}

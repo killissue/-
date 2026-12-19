@@ -1,3 +1,4 @@
+import { creativeIntent, adoptedIntent, directionText } from "../../../shared/project-imagination";
 // 项目类型与按类型推荐（借鉴 Leonxlnx/taste-skill：先判断是哪一类片子，再决定风格、标准和特效分寸）。
 import { directionFor } from "./lib/visual-intent";
 import { asc, desc, eq } from "drizzle-orm";
@@ -69,7 +70,7 @@ export const filmTypeActions = {
           duration: { total_seconds: total, note: "还没设项目类型：先选类型，再看推荐" } };
       }
       const { units } = await loadDesignUnits(ctx);
-      const direction = directionFor(project.goal,scenes);
+      const direction = directionFor(directionText(project),scenes);
       const { picked, notFor } = classify(units, type, direction);
       const review = new Set(checkContinuity(scenes, project.fps, type.id, project.goal).tells.map(t=>t.unit_id));
       const standards = type.standards.flatMap(id => {
@@ -126,12 +127,14 @@ export const filmTypeActions = {
   getCreativeBrief: defineAction({
     description: "读取项目的创作简报：项目类型和说明、特效分寸、常见时长与现有总时长对照、制作要点、推荐的段落结构（每段建议秒数）与现有场景、影片风格（优先取设计系统栈，按项目意图推荐）、多维风格线索和可选对照试样、片型常见问题和明确排除项、交付前清单（底线标准、类型建议核对的标准、连贯与节奏提示、规划里的 AI 痕迹、收尾检查）。没设项目类型时 brief 为 null。设了类型的项目，任务包里也带同样的 brief。只读。",
     request: z.object({ project_id: positive }),
-    response: z.object({ brief: briefSchema.nullable() }),
+    response: z.object({ brief: briefSchema.nullable(), creative_intent:creativeIntent.optional() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
       if (!project) throw new BusinessError(`项目 #${args.project_id} 不存在`);
-      if (!findFilmType(project.filmType)) return { brief: null };
+      const intent=adoptedIntent(project.imaginationJson);
+      const direction=intent ? {creative_intent:intent} : {};
+      if (!findFilmType(project.filmType)) return { ...direction,brief: null };
       const scenes = await ensureSceneSlugs(ctx, args.project_id);
       const { units } = await loadDesignUnits(ctx);
       const stack = await readProjectStack(ctx, args.project_id);
@@ -141,7 +144,7 @@ export const filmTypeActions = {
         const resolved = await resolveDesignStack(ctx, stack.stack, stackCorpus(project, latest?.script ?? "", scenes));
         stackStyles = resolved.selected_units.filter(item => item.kind === "style").map(item => ({ id: item.id, system_id: item.system_id }));
       }
-      return { brief: buildCreativeBrief({ goal:project.goal, filmType: project.filmType, fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType,project.goal) }) };
+      return { ...direction,brief: buildCreativeBrief({ goal:directionText(project), filmType: project.filmType, fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType,project.goal) }) };
     },
   }),
 } satisfies ActionsModule;

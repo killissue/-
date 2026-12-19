@@ -1,3 +1,4 @@
+import { adoptedIntent, directionText, explicitRequirements } from "../../../../shared/project-imagination";
 import { parsedAnnotationResources } from "./run";
 import { parsedDirectorReference } from "../../../../shared/director-reference";
 import { directionFor, splitIntent } from "./visual-intent";
@@ -269,18 +270,23 @@ export async function buildPackObject(
   const stageRecord = readStageSelection(p.stageStyleJson);
   const stageSelection = stageRecord.version ? stageRecord.stages : undefined;
   const phasedIds = new Set(Object.values(stageSelection ?? {}).flatMap(ids => ids ?? []));
-  const matched = matchLessonsForScenes(sceneRows, lessonRows.filter(row => row.styleStage === null && (!phasedIds.has(row.id) || row.status === "failed")), p.goal);
+  const directionGoal = directionText(p);
+  const matched = matchLessonsForScenes(sceneRows, lessonRows.filter(row => row.styleStage === null && (!phasedIds.has(row.id) || row.status === "failed")), directionGoal);
   const stageStyle = await readProjectStageStyle(ctx,stageSelection,false,stageRecord.digests ?? {});
   const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, resourceWorkflow ? "" : stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
   const continuity = checkContinuity(sceneRows, p.fps, p.filmType, p.goal);
   // 创作简报：只在设了项目类型时组装并带入任务包，没设类型的项目任务包与以前一致
   const brief = p.filmType
     ? buildCreativeBrief({
-        goal:p.goal, filmType: p.filmType, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
+        goal:directionGoal, filmType: p.filmType, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
         stackStyles: (stackResolved?.selected_units ?? []).filter((item) => item.kind === "style").map((item) => ({ id: item.id, system_id: item.system_id })),
       })
     : null;
+  const creativeIntent = adoptedIntent(p.imaginationJson);
+  const requirements=explicitRequirements(p.imaginationJson);
   const pack = {
+    ...(creativeIntent && {creative_intent:creativeIntent}),
+    ...(requirements && {creative_requirements:requirements}),
     format: "creative-harness/mograph-pack@1",
     model:
       "图层地址 <scene>.<layer>.<路径>，派生时刻 <layer>In/Settled/Out，时间轴与声音使用结构化数据",
@@ -326,7 +332,7 @@ export async function buildPackObject(
           },
         }
       : {}),
-    visual_direction: brief?.direction ?? directionFor(p.goal, sceneRows),
+    visual_direction: brief?.direction ?? directionFor(directionGoal, sceneRows),
     ...(brief ? { brief } : {}),
     ...(stageSelection && { stage_style:stageStyle.phases, stage_style_unavailable:stageStyle.unavailable }),
     ...(stackResolved

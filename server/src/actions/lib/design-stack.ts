@@ -1,3 +1,4 @@
+import { directionText } from "../../../../shared/project-imagination";
 // 设计系统栈解析器（综合体第 4 期）：展开继承链、按栈顺序合并单元与 Token、处理钉选和互斥冲突、算指纹。
 // 只读：不写文件、不改数据库。任务包冻结、预览、执行单复核都调用它。
 import { createHash } from "node:crypto";
@@ -241,6 +242,6 @@ export async function resolveDesignStack(ctx: Ctx, input: DesignStackInput, corp
 }
 
 // 任务包里的匹配语料：项目目标、剧本和场景文本。
-export function stackCorpus(project: { goal: string }, script: string, scenes: { intent: string; style: string; camera: string; motion: string; material: string; sound: string; keep: string; avoid: string }[]): string {
-  return [project.goal, script, ...scenes.flatMap(scene => [scene.intent, scene.style, scene.camera, scene.motion, scene.material, scene.sound, scene.keep])].join("\n").toLowerCase();
+export function stackCorpus(project: { goal: string; imaginationJson?:string }, script: string, scenes: { intent: string; style: string; camera: string; motion: string; material: string; sound: string; keep: string; avoid: string }[]): string {
+  return [directionText(project), script, ...scenes.flatMap(scene => [scene.intent, scene.style, scene.camera, scene.motion, scene.material, scene.sound, scene.keep])].join("\n").toLowerCase();
 }

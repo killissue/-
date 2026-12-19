@@ -31,6 +31,7 @@ export const projects = sqliteTable("projects", {
   scriptStyle: text("script_style").notNull().default(""),
   projectMode: text("project_mode",{enum:["production","reverse"]}).notNull().default("production"),
   stageStyleJson: text("stage_style_json").notNull().default(""),
+  imaginationJson:text("imagination_json").notNull().default(""),
   creativePathJson:text("creative_path_json").notNull().default(""),
   creativePathStarted:integer("creative_path_started",{mode:"boolean"}).notNull().default(false),
   creativePathGroupId:integer("creative_path_group_id").references(()=>creativePathGroups.id,{onDelete:"set null"}),
@@ -213,6 +214,7 @@ export const capabilities = sqliteTable("capabilities", {
   // 验收法与触发关键词，JSON string 数组
   checksJson: text("checks_json").notNull().default("[]"),
   triggersJson: text("triggers_json").notNull().default("[]"),
+  contractsJson: text("contracts_json"),
   status: text("status", { enum: ["registered-manual", "wired"] })
     .notNull()
     .default("registered-manual"),
@@ -257,6 +259,12 @@ export const runs = sqliteTable("runs", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+export const shotJudgmentReviews = sqliteTable("shot_judgment_reviews", {
+  runId: integer("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
+  sceneId: text("scene_id").notNull(),
+  reviewJson: text("review_json").notNull(),
+}, t => [primaryKey({ columns: [t.runId, t.sceneId] })]);
 
 export const lciEvents = sqliteTable("lci_events", {
   id: text("id").primaryKey(),

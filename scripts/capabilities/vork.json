@@ -22,5 +22,24 @@
   ],
   "triggers": ["Vork", "三维镜头渲染", "三维特效", "运镜", "瀑布", "GLB 入镜", "帧序列"],
   "status": "wired",
-  "notes": "由官方 npm 包 @voyager-so/vork@0.7.0 安装在 Forma 项目内。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。"
+  "notes": "由官方 npm 包 @voyager-so/vork@0.7.0 安装在 Forma 项目内。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。",
+  "contracts": [
+    {
+      "id": "scene-video",
+      "effect": "spatial-shot",
+      "dimension": "3d",
+      "mode": "authored",
+      "accepts": [
+        "vork-scene"
+      ],
+      "produces": [
+        "mp4",
+        "png"
+      ],
+      "gives": "把已编排的三维镜头、灯光和动作渲染成帧。",
+      "applies_when": "已编写 Vork v2 场景，外部模型在场景内正确引用。",
+      "boundary": "GLB 不能单独代替场景、时间轨道或特效脚本。",
+      "check": "代表帧检查轴向、光影及机位，完整解码产物。"
+    }
+  ]
 }

@@ -26,7 +26,7 @@ import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
-import { generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
+import { imagineProject, generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { prepareVideoRevision, publishVerifiedVideo } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
@@ -362,6 +362,7 @@ const server = Bun.serve({
           const parsed = firstDraftRequestSchema.safeParse(await request.json().catch(() => null));
           if (!parsed.success) return json({ ok: false, error: "请填写项目名称与创作目标。" }, 400);
           const input = parsed.data;
+          if(input.operation==="imagine") return json({ok:true,data:await creation.during("projects",()=>imagineProject(input,request.signal))});
           const { preferences } = (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null } };
           const slug = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
           let skill: TextAssistSkill | undefined;

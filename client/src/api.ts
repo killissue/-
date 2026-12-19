@@ -33,6 +33,17 @@ export async function requestTextAssist(input: TextAssistRequest, signal: AbortS
   return payload.data;
 }
 
+export async function requestImagination(input:{title:string;goal:string;constraints?:string;references?:string},signal:AbortSignal) {
+  const response=await fetch("/api/first-draft",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"imagine",...input}),
+    signal:AbortSignal.any([signal,AbortSignal.timeout(50_000)]),
+  });
+  const payload=await response.json() as {ok:boolean;data?:{intent:string|null;notice?:string};error?:string};
+  if(!response.ok || !payload.ok || !payload.data?.intent)
+    throw Error(payload.error || payload.data?.notice || "未能生成构思，可以手写或稍后再试。");
+  return payload.data.intent;
+}
+
 export async function requestFirstDraft(input: FirstDraftBrief & { use_default: boolean }, signal: AbortSignal): Promise<FirstDraftResult> {
   const response = await fetch("/api/first-draft", {
     method: "POST", headers: { "Content-Type": "application/json" },
