@@ -50,6 +50,7 @@
     "0047_creative_path_outputs.sql": "7da527373b931b97bd7a3c5745a507d4637208b83f74ee682d3e06b4fc74955a",
     "0048_capability_contracts.sql": "1a0e9eb72891aec1f722aabec0f80f72a770c5790f48be6f89b0274a74cc901b",
     "0049_shot_judgment_reviews.sql": "00ab2de28d7ee6e9ebe84877d04832bee934e9a25d98e63ee9cc370829217838",
-    "0050_project_imagination.sql": "756542e24d813538b1abc1f61010a4c08bc98d2da8fdff928d710000577bd5b0"
+    "0050_project_imagination.sql": "756542e24d813538b1abc1f61010a4c08bc98d2da8fdff928d710000577bd5b0",
+    "0051_collaboration.sql": "63598b9a36fc3a4b56efcbe7340ac3b03e869cce885128d4573a13801f5fb8b5"
   }
 }

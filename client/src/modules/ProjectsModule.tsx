@@ -138,6 +138,7 @@ export function ProjectDetail({
         <div className="flex flex-wrap items-center gap-2">
           <GhostButton onClick={onBack}>← 全部项目</GhostButton>
           {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
+            {project.creative_path_status!=="waiting" && <a className="app-button" href={`?module=overview&project=${projectId}`}>协作甘特图</a>}
             <ProjectPopup title="项目信息">
               {metadata}
               <div className="project-info-section">

@@ -30,7 +30,10 @@
     "recordRunTechnicalProbe",
     "reviewRunShotJudgment",
     "getProjectImagination",
-    "saveProjectImagination"
+    "saveProjectImagination",
+    "getCollaborationBoard",
+    "getCollaborationContext",
+    "changeCollaborationBoard"
   ],
   "changed": [
     "setLogCap",

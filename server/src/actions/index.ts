@@ -1,3 +1,4 @@
+import { collaborationActions } from "./collaboration";
 import { projectImaginationActions } from "./project-imagination";
 import { creativePathActions } from "./creative-path-brief";
 import { creativeDraftActions } from "./creative-draft-operation";
@@ -112,6 +113,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   creativeDraft: creativeDraftActions,
   creativePath:creativePathActions,
   imagination:projectImaginationActions,
+  collaboration:collaborationActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -234,6 +236,7 @@ const actionsImpl = {
   recordRunTechnicalProbe,
   reviewRunShotJudgment,
   ...projectImaginationActions,
+  ...collaborationActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

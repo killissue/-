@@ -31,6 +31,7 @@ export const projects = sqliteTable("projects", {
   scriptStyle: text("script_style").notNull().default(""),
   projectMode: text("project_mode",{enum:["production","reverse"]}).notNull().default("production"),
   stageStyleJson: text("stage_style_json").notNull().default(""),
+  collaborationJson:text("collaboration_json").notNull().default(""),
   imaginationJson:text("imagination_json").notNull().default(""),
   creativePathJson:text("creative_path_json").notNull().default(""),
   creativePathStarted:integer("creative_path_started",{mode:"boolean"}).notNull().default(false),
