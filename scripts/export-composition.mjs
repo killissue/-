@@ -1,11 +1,11 @@
 // Render an editable, timebase-aware Remotion composition from a frozen run, not from an old MP4.
 import { constants } from "node:fs";
 import { copyFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { loadRemotion, remotionWebpack } from "./lib/remotion.mjs";
 import { directorCall } from "./lib/director-api.mjs";
 import { artifactStat, verifyVideoOutput } from "./lib/video-output.mjs";
 import { planVideoExport, videoQualities } from "../shared/export-timing.mjs";
@@ -62,14 +62,12 @@ const scene = spec.scene_id ? sceneExportRanges(pack.scenes ?? [], pack.fps ?? 3
   .find(item => item.scene_id === spec.scene_id) : undefined;
 if (spec.scene_id && !scene) throw new Error("冻结任务包里没有指定镜头");
 if (scene) assertIndependentSceneExport(pack.scenes ?? [], scene.scene_id);
-const fromFixture = createRequire(new URL("../experiments/dual-engine-shot/package.json", import.meta.url));
-const { bundle } = fromFixture("@remotion/bundler");
-const { openBrowser, renderMedia, selectComposition } = fromFixture("@remotion/renderer");
+const {bundler:{bundle},renderer:{openBrowser,renderMedia,selectComposition}} = loadRemotion();
 const inputProps = { ...spec.input_props, directorExport: plan };
 const scratch = await mkdtemp(join(tmpdir(), "director-export-"));
 let browser;
 try {
-  const serveUrl = await bundle({ entryPoint: resolve(spec.entry), outDir: join(scratch, "bundle"),
+  const serveUrl = await bundle({ entryPoint: resolve(spec.entry), outDir: join(scratch, "bundle"), webpackOverride: remotionWebpack,
     ...(spec.public_dir ? { publicDir: resolve(spec.public_dir) } : {}) });
   browser = await openBrowser("chrome", { browserExecutable: process.env.DIRECTOR_RENDER_BROWSER || undefined });
   const composition = await selectComposition({ serveUrl, id: spec.composition, inputProps, puppeteerInstance: browser });

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectSketchRenderer } from "../shared/sketch-appearance.mjs";
 import { sketchRenderFrames } from "../shared/sketch-duration.mjs";
 import { chromium } from "playwright";
+import { loadRemotion, remotionWebpack } from "./lib/remotion.mjs";
 import { mediaTool, renderBrowser } from "./lib/media-tools.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 
@@ -39,11 +39,7 @@ const mode=selectSketchRenderer(input.sketch,options[1]);
 assert(renderFrames>0,"草图没有可导出的片段");
 const dimensions={wide:[1920,1080],portrait:[1080,1920],square:[1080,1080]};
 const [width,height]=dimensions[input.sketch.aspect];
-const fixture=resolve(root,"experiments/dual-engine-shot");
-const require=createRequire(resolve(fixture,"package.json"));
-const {bundle}=require("@remotion/bundler");
-const {openBrowser,selectComposition,renderMedia,renderStill}=require("@remotion/renderer");
-const {version:remotionVersion}=JSON.parse(readFileSync(resolve(fixture,"node_modules/@remotion/renderer/package.json"),"utf8"));
+const {bundler:{bundle},renderer:{openBrowser,selectComposition,renderMedia,renderStill},version:remotionVersion}=loadRemotion();
 let engine={name:"SVG (Forma)"};
 if(mode==="pixi") {
   const manifest=resolve(root,"node_modules/pixi.js/package.json");
@@ -131,11 +127,7 @@ async function mediaArtifact(file,parents=[]) {
 try {
   const media=await observe("remotion",remotionVersion,"sketch-render",async()=>{
     const serveUrl=await bundle({entryPoint:src,outDir:resolve(scratch,"bundle"),enableCaching:false,
-      publicDir:resolve(scratch,"public"),webpackOverride:config=>{
-        config.resolve.modules=[resolve(fixture,"node_modules"),resolve(root,"node_modules"),...(config.resolve.modules??["node_modules"])];
-        config.resolve.alias={...config.resolve.alias,react:resolve(fixture,"node_modules/react"),"react-dom":resolve(fixture,"node_modules/react-dom")};
-        return config;
-      },
+      publicDir:resolve(scratch,"public"),webpackOverride:remotionWebpack,
     });
     const browser=await observe("edge",null,"sketch-browser-start",()=>openBrowser("chrome",{browserExecutable,chromiumOptions:{gl:"angle"}}));
     try {

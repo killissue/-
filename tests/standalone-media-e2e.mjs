@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {execFile,spawn} from "node:child_process";
 import {existsSync} from "node:fs";
-import {mkdir,readFile} from "node:fs/promises";
+import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {dirname,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {promisify} from "node:util";
@@ -53,7 +53,24 @@ try {
   const analysis=JSON.parse((await exec(bun,["--eval",code],{timeout:15_000})).stdout);
   assert.equal(analysis.frames,24);
   assert.ok(analysis.points.some(p=>p.kind==="onset"&&p.hasEvidence),"real exported MP4 should yield motion evidence");
-  console.log(JSON.stringify({passed:true,tools,encodedFrames:24,analyzedFrames:analysis.frames,points:analysis.points}));
+  // Use the existing example as a composition without installing experimental dependencies.
+  const {fps}=await call("listScenes",{project_id});
+  await call("upsertScene",{project_id,slug:"export",title:"出片时钟",intent:"核验合成使用冻结时钟",
+    dur_frames:fps,style:"",camera:"",motion:"",material:"",sound:"",keep:"",avoid:"",layers:[],marks:[],cues:[]});
+  const {id:run_id}=await call("createRun",{project_id});
+  const spec=resolve(dir,"composition.json");
+  await writeFile(spec,JSON.stringify({run_id,fps:30,quality:"480p",entry:"experiments/dual-engine-shot/export-profile.jsx",
+    composition:"DirectorExportClock",output:"composition.mp4"}));
+  const {stdout:compositionLog}=await exec(process.execPath,["scripts/export-composition.mjs",spec],
+    {env:{...process.env,DIRECTOR_URL:base,DIRECTOR_DELIVERABLES_DIR:deliverables,DIRECTOR_RENDER_BROWSER:tools.browser},
+      timeout:180_000,maxBuffer:4_000_000});
+  const exported=JSON.parse(compositionLog.slice(compositionLog.lastIndexOf('\n{')+1));
+  assert.equal(exported.media.frames,30);
+  assert.equal(exported.media.fps,30);
+  assert.equal(exported.media.height,480);
+  assert.ok(existsSync(resolve(deliverables,"composition.mp4")));
+  console.log(JSON.stringify({passed:true,tools,encodedFrames:24,analyzedFrames:analysis.frames,
+    compositionFrames:exported.media.frames,points:analysis.points}));
 } finally{
   if(service.exitCode===null)service.kill();
   await stopped;

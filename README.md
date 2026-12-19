@@ -103,19 +103,21 @@ npm run clean:tests
 ```powershell
 ./scripts/dependencies.ps1 -Scope Core
 ./scripts/dependencies.ps1 -Install
+./scripts/dependencies.ps1 -Install -Scope Render
 ./scripts/dependencies.ps1 -Install -Scope All
 ```
 
-`-Install` 默认只补齐主应用依赖。`-Scope Music` 同时处理共享媒体工具，`-Scope Experiments` 同时处理主应用和共享媒体工具。检查会列出各组的绝对路径、可见的系统工具以及路径或版本问题，并在选定范围存在缺项时返回退出码 1。
+`-Install` 默认只补齐主应用依赖。`-Scope Music` 同时处理共享媒体工具，`-Scope Render` 补齐正式 MP4 渲染所需的主应用、媒体和 Remotion；`-Scope Experiments` 在此基础上再装实验样例依赖（旧命令仍可用）。检查会列出各组的绝对路径、可见的系统工具以及路径或版本问题，并在选定范围存在缺项时返回退出码 1。
 
 | 范围 | 安装位置 | 依赖 |
 | --- | --- | --- |
 | `Core` | `node_modules/` | 主应用、构建和测试，包括 Bun 与可选的旧 PixiJS 草图渲染 |
 | `Media` | `integrations/media/node_modules/` | 独立的 FFmpeg 和 FFprobe |
 | `Music` | `integrations/librosa/venv/` | librosa 及其 Python 依赖，使用独立虚拟环境 |
+| `Render` | `integrations/remotion/node_modules/` | 草图和可编辑合成的 Remotion 导出，可选 |
 | `Experiments` | `experiments/dual-engine-shot/node_modules/` | 实验渲染的 Remotion、Three.js 等 |
 
-npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
+npm 组按各自的 `package-lock.json` 安装，librosa 按 `integrations/librosa/requirements.txt` 安装。Node.js、npm、Python 和浏览器由系统提供。正式导出、实验组和主应用分别使用各自的锁文件，共用媒体组的 FFmpeg 和 FFprobe。已在旧实验目录装过 Remotion 的用户，如需正式导出，更新后运行一次 `-Install -Scope Render`；只使用工作台无需安装此组。媒体下载使用当前命令行代理，也可读取 Windows 的代理设置。
 
 二维草图默认用 SVG：画布、动画预览、静帧和后台草图视频共用绘制组件，运动仍由 GSAP 计算。独立二维地图、图表与线稿优先保留 SVG 路径；照片与粒子可作为独立图层合成。产品可见厚度或需要真实空间表达时先建三维模型，默认 Three.js，合成时再叠 SVG。用 `node scripts/director.mjs render-stack --intent <JSON>` 选型，详见[上下文交接](docs/context-handoff.md)。剧情影棚仍用 Three.js。旧 MP4 不变；需要用旧方式重渲不含材质、纹理或基础 3D 元素的草图时，可显式传 `--renderer pixi`。
 

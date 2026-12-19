@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Core', 'Media', 'Music', 'Experiments', 'All')]
+    [ValidateSet('Core', 'Media', 'Music', 'Render', 'Experiments', 'All')]
     [string]$Scope,
     [switch]$Install
 )
@@ -11,6 +11,7 @@ $groups = [ordered]@{
     Media       = @{ directory = (Join-Path $root 'integrations\media'); location = 'node_modules'; kind = 'npm' }
     Music       = @{ directory = (Join-Path $root 'integrations\librosa'); location = 'venv'; kind = 'python' }
 
+    Render      = @{ directory = (Join-Path $root 'integrations\remotion'); location = 'node_modules'; kind = 'npm' }
     Experiments = @{ directory = (Join-Path $root 'experiments\dual-engine-shot'); location = 'node_modules'; kind = 'npm' }
 }
 $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -28,7 +29,8 @@ $selected = switch ($Scope) {
     Core { 'Core' }
     Media { 'Media' }
     Music { 'Media'; 'Music' }
-    Experiments { 'Core'; 'Media'; 'Experiments' }
+    Render { 'Core'; 'Media'; 'Render' }
+    Experiments { 'Core'; 'Media'; 'Render'; 'Experiments' }
     All { $groups.Keys }
 }
 
@@ -212,7 +214,7 @@ function Install-Group([string]$Name, $Group, [string]$Location) {
         throw 'this Forma is running. Stop it before repairing node_modules.'
     }
     $options = @('--prefix', $Group.directory, 'ci', '--include=dev', '--include=optional', '--no-audit', '--no-fund')
-    if ($Name -eq 'Experiments') { $options += '--ignore-scripts' } else { $options += '--ignore-scripts=false' }
+    if ($Name -in @('Render', 'Experiments')) { $options += '--ignore-scripts' } else { $options += '--ignore-scripts=false' }
     if ($Name -ne 'Media') { Invoke-Installer $npm.Source $options; return }
 
     # ffmpeg-static reads its proxy and binary-path overrides from the child environment.

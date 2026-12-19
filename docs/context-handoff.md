@@ -35,7 +35,7 @@ node scripts/director.mjs inbox --projects
 
 `node scripts/director.mjs render-stack --intent '{"solid_subject":true}'` 返回选型。可声明其余条件 `viewpoint_change`、`depth_relationships`、`spatial_lighting`、`raster_content`。新制作的执行命令可加 `"rendering":{"engine":"three","intent":{"solid_subject":true}}`；执行前会拒绝与空间要求冲突的声明。旧规格及外部成片不自动判定或转换。选型检查不等于查验模型，交付要用同一模型从两个代表性机位核对轮廓、厚度和接触。
 
-在设计画布点「预览动画」直接播放 SVG。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用同一个 SVG 绘制组件绘制冻结关键帧，用 Remotion 逐帧导出，再用 FFmpeg 和 FFprobe 校验。只有为旧的纯二维草图复现旧渲染时才显式加 `--renderer pixi`；它不支持材质、纹理或基础 3D 元素。「预览动画」仍显示默认 SVG，旧版 MP4 不会覆盖。依赖分属 `Core`、`Media` 和 `Experiments`。
+在设计画布点「预览动画」直接播放 SVG。草图提交后，执行 `node scripts/render-sketch.mjs <执行单编号> <草图目标 key>`。脚本用同一个 SVG 绘制组件绘制冻结关键帧，用 Remotion 逐帧导出，再用 FFmpeg 和 FFprobe 校验。只有为旧的纯二维草图复现旧渲染时才显式加 `--renderer pixi`；它不支持材质、纹理或基础 3D 元素。「预览动画」仍显示默认 SVG，旧版 MP4 不会覆盖。可用 `./scripts/dependencies.ps1 -Install -Scope Render` 安装正式导出依赖，Remotion 位于 `integrations/remotion/`。
 
 旁白在工作台外制作，可作为独立音轨随成片交付。既有配音执行单和文件仍按原记录查看。
 
@@ -146,7 +146,7 @@ node scripts/director.mjs produce --run 18 --asset --output deliverables/beep.wa
 node scripts/export-composition.mjs work/export.json
 ```
 
-`output` 是相对于 `deliverables/` 的新 MP4 路径，父目录须已存在。合成通过 `calculateMetadata` 读取 `directorExport`（编辑帧率、导出帧率、帧数、时长与尺寸）并返回 `directorExportAcknowledged: true`；动效用秒数或 `editFrameAtOutputFrame` 采样。参考 `experiments/dual-engine-shot/export-profile.jsx` 的 `DirectorExportClock`，需要已有实验组 Remotion 和本机 FFmpeg/FFprobe。若目标帧率无法整帧精确保留总时长，或合成不兼容，则停止，不自动截断、补帧或覆盖旧交付。导出检查完后，由 Agent 登记新批次供审片，不替用户验收。
+`output` 是相对于 `deliverables/` 的新 MP4 路径，父目录须已存在。合成通过 `calculateMetadata` 读取 `directorExport`（编辑帧率、导出帧率、帧数、时长与尺寸）并返回 `directorExportAcknowledged: true`；动效用秒数或 `editFrameAtOutputFrame` 采样。参考 `experiments/dual-engine-shot/export-profile.jsx` 的 `DirectorExportClock`，需要 `Render` 组的 Remotion 和本机 FFmpeg/FFprobe，无需安装实验组。若目标帧率无法整帧精确保留总时长，或合成不兼容，则停止，不自动截断、补帧或覆盖旧交付。导出检查完后，由 Agent 登记新批次供审片，不替用户验收。
 
 ## 单条审片返工验收 Skill
 
