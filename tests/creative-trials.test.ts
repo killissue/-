@@ -95,7 +95,8 @@ test("可选参考只在所选分支与参考试演中出现，明确要求始�
     const read=(node_id:string,trial?:unknown)=>call("getCollaborationContext",{project_id,node_id,trial});
     expect((await read("idea-a")).context.references).toBeUndefined();
     expect((await read("idea-b")).context.references).toBe("侧面逆光");
-    expect((await read("idea-c")).context.references).toBeUndefined();
+    await call("changeCollaborationBoard",{project_id,change:{kind:"add",role:"idea",title:"独立构思 C",expected_revision:0}});
+    expect((await read("branch-1")).context.references).toBeUndefined();
     const a=await read("idea-b",{side:"base",factor:"reference"});
     const b=await read("idea-b",{side:"variant",factor:"reference"});
     expect(b.context).toEqual({...a.context,references:"侧面逆光"});

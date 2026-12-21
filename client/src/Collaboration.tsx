@@ -1,3 +1,5 @@
+import {DeliveryBoard} from "./DeliveryBoard";
+import {connectedNodes,layoutTitles,layouts,suggestLayout,type Layout as PlanLayout} from "../../shared/collaboration";
 import {TextTrial,TrialHistory} from "./CreativeTrials";
 import {factorLabel} from "../../shared/creative-trial";
 import { identifiers, labels, names as checkNames,verdict,type Detector } from "../../shared/review-learning";
@@ -32,6 +34,7 @@ type Layout={x:number;right:number;y:number;task:Task};
 function Plan({data,active,choose}:{data:BoardView;active:string;choose:(id:string)=>void}){
   const [zoom,setZoom]=useState(false);
   const uid=useId().replaceAll(":","");
+  const connected=connectedNodes(data.board);
   const rows:Layout[]=[];
   const section:{top:number;label:string;kind:string}[]=[];
   let height=40,previous=-1;
@@ -83,7 +86,7 @@ function Plan({data,active,choose}:{data:BoardView;active:string;choose:(id:stri
         </svg>
         {rows.map(({task,x,right,y})=>{
           const status=data.states.find(s=>s.id===task.id)!.status;
-          const label=task.role==="human"&&status==="done"?"已确认":names[status];
+          const label=!connected.has(task.id)?"候选":task.role==="human"&&status==="done"?"已确认":names[status];
           return <button key={task.id} type="button" className="cg-task" data-role={task.role} data-id={task.id} data-state={status}
             style={{top:y-17,left:x+"%",width:(right-x)+"%"}} aria-pressed={active===task.id}
             title={task.title+" · "+label} aria-label={task.title+" · "+label} onClick={()=>choose(task.id)}>
@@ -329,6 +332,23 @@ function Branch({write,rev,pending}:{write:Write;rev:number;pending:boolean}){
     <button className="cg-primary" disabled={pending||!title.trim()}>添加分支</button>
   </form>;
 }
+function Schedule({goal,save,pending}:{goal:string;save:(layout:PlanLayout,chapters:string[])=>void;pending:boolean}){
+  const [layout,setLayout]=useState(()=>suggestLayout(goal));
+  const [titles,setTitles]=useState("");
+  const chapters=titles.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  return <details className="cg-schedule">
+    <summary>排期 · {layoutTitles[suggestLayout(goal)]}</summary>
+    <div className="cg-add">
+      <select aria-label="选择协作排期" value={layout} onChange={e=>setLayout(e.target.value as PlanLayout)}>
+        {layouts.map(l=><option key={l} value={l}>{layoutTitles[l]}</option>)}
+      </select>
+      {layout==="chapters"&&<textarea aria-label="章节标题" placeholder="每行一个章节标题，2 至 19 章" value={titles} onChange={e=>setTitles(e.target.value)}/>}
+      <button className="cg-primary" disabled={pending||(layout==="chapters"&&(chapters.length<2||chapters.length>19||chapters.some(s=>s.length>60)))}
+        onClick={()=>save(layout,chapters)}>采用排期</button>
+      <small>开始交稿后可编辑分支，已保存的计划不会被自动替换。</small>
+    </div>
+  </details>;
+}
 export function Collaboration(props:Props){
   const {id,runId,video}=props;
   const client=useQueryClient();
@@ -349,11 +369,14 @@ export function Collaboration(props:Props){
   const data=query.data;
   useEffect(()=>{
     if(!data||key)return;
-    const initial=data.states.find(s=>s.status==="revision"||s.status==="stale")??data.states.find(s=>s.status==="ready");
+    const selected=connectedNodes(data.board);
+    const active=data.states.filter(s=>selected.has(s.id));
+    const initial=active.find(s=>s.status==="revision"||s.status==="stale")??active.find(s=>s.status==="ready");
     setKey(initial?.id??"direction");
   },[data,key]);
   if(!data)return <p role="status">{query.error?.message??"正在读取协作计划…"}</p>;
   const tasks=data.board.nodes;
+  const connected=connectedNodes(data.board);
   const node=tasks.find(t=>t.id===key)??tasks[0]!;
   function canLeave(){return !mutation.isPending&&(!dirty||confirm("有尚未保存的内容，放弃并切换？"));}
   function choose(next:string){
@@ -365,8 +388,9 @@ export function Collaboration(props:Props){
     });
   }
   const write:Write=(op,cb)=>mutation.mutate(op,{onSuccess:next=>{
+    if(op.kind==="plan"){setDirty(false);setKey(next.board.nodes[0]!.id);setAdding(false);}
     if(op.kind==="add"){setKey("branch-"+next.board.revision);setAdding(false);}
-    if(op.kind==="remove")setKey("direction");
+    if(op.kind==="remove")setKey(next.board.nodes.find(n=>n.role==="director")?.id??next.board.nodes[0]!.id);
     cb?.(next);
   }});
   return <section className="cg" aria-label="项目协作甘特图" ref={box}>
@@ -380,10 +404,15 @@ export function Collaboration(props:Props){
       {showTrials&&<TrialHistory project={id} close={()=>setShowTrials(false)}/>}
       {!history&&<button className="cg-add-btn" disabled={mutation.isPending||tasks.length>=24} onClick={()=>{if(adding||canLeave())setAdding(!adding);}}>{adding?"取消添加":"＋ 新增分支"}</button>}
     </header>
+    <DeliveryBoard id={id} runId={runId} revision={data.board.revision}/>
     {history&&runId?<History {...props}/>:<>
+      {!data.board.revision&&<Schedule goal={data.goal} pending={mutation.isPending} save={(layout,chapters)=>{
+        if(canLeave())write({kind:"plan",layout,expected_revision:0,...(layout==="chapters"&&{chapters})});
+      }}/>}
       {adding&&<Branch write={write} rev={data.board.revision} pending={mutation.isPending}/>}
       <div className="cg-goal"><span>原始需求</span><strong title={data.goal}>{data.goal||"待填写项目目标"}</strong>
-        <small>{data.board.revision===0?"建议计划 · 未启动":data.states.filter(t=>t.status==="done").length+" / "+tasks.length+" 已提交"}</small></div>
+        <small>{data.board.revision===0?"建议计划 · 未启动":data.states.filter(t=>connected.has(t.id)&&t.status==="done").length+" / "+connected.size+" 已提交"+(tasks.length>connected.size?" · 候选 "+(tasks.length-connected.size):"")}</small></div>
+      {!connected.has(node.id)&&<p className="cg-warn">候选分支。选中下游节点并勾选这份输入，才会纳入确认与交付。</p>}
       {mutation.error&&<p role="alert" className="cg-warn">{mutation.error.message}</p>}
       <div className="cg-main">
         <div className="cg-layout">

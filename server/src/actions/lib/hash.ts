@@ -78,6 +78,7 @@ export function packFingerprint(pack: unknown, scopedChecks?: string[]): string 
   if (recipes.length && recipeRefs.length !== recipes.length) return null;
   if (recipeRefs.some(ref => typeof asRecord(ref)?.content_hash !== "string")) return null;
   return sha256Hex(stableStringify({
+    ...(asRecord(o.production_handoff)?.version ? {delivery:asRecord(o.production_handoff)?.version}:{}),
     format: o.format, title: o.title, project: o.project, fps: o.fps, formats: o.formats,
     design: o.design, designSystem: o.designSystem, scenes: o.scenes,
     recipes: recipeRefs, capabilities: o.capabilities, checks: scopedChecks ?? o.checks,

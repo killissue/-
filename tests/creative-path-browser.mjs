@@ -151,7 +151,7 @@ try{
   const saved=await call("getProject",{id:made.id});
   assert.match(saved.project.goal,/不靠旁白/);
   assert.match(saved.versions[0].script,/停半拍再切黑/);
-  await page.getByRole("button",{name:"← 全部项目",exact:true}).click();
+  await page.getByRole("button",{name:"返回全部项目",exact:true}).click();
   await regular.hover();await brain.click();
   await dialog.getByRole("button",{name:"建空壳并关联指引 →",exact:true}).click();
   await dialog.waitFor({state:"hidden"});
@@ -170,6 +170,12 @@ try{
   const summary=cli("context","--project",String(shell.id));
   assert.equal(summary.stage,"awaiting_start");
   assert.equal(summary.creative_path.board.links.length,7);
+  const handoff=summary.creative_path_kickoff.work_order;
+  assert.deepEqual(handoff.tasks,[]);
+  assert.deepEqual(handoff.relations,[]);
+  assert.equal(handoff.notes.length,7);
+  for(const card of summary.creative_path.board.cards)
+    assert.deepEqual(handoff.notes.filter(n=>n.id===card.id).map(n=>n.excerpt),[card.body]);
   assert.deepEqual(summary.creative_path.board.cards.find(c=>c.id==="question").position,savedPosition);
   assert.equal(cli("operate","--project",String(shell.id),"--target","manuscript").state.script,"");
   const first=cli("call","startCreativePathProject","--json",JSON.stringify({

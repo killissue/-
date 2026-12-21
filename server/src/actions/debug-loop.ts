@@ -1,3 +1,4 @@
+import {deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
 import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { creativeIntent, creativeRequirements } from "../../../shared/project-imagination";
 import { frozenTells } from "./lib/continuity";
@@ -106,6 +107,7 @@ export const debugLoopActions = {
       mode: runModeSchema, policy: runPolicySchema,
       master_review: masterReviewSchema.optional(),
       creative_intent:creativeIntent.optional(),
+      delivery:deliverySummary.optional(),
       creative_path_snapshot:pathSummarySchema.optional(),
       creative_requirements:creativeRequirements.optional(),
       visual_direction: directionSchema.optional(),
@@ -229,7 +231,7 @@ export const debugLoopActions = {
         : `小目标 ${escalated.join("、")} 失败：先用受控修改的对照定位原因，必要时回退`);
       return {
         ...(intent && {creative_intent:intent}),
-        ...frozenPath(pack),
+        ...frozenPath(pack),...frozenDelivery(pack),
         ...(requirements && {creative_requirements:requirements}),
         ...masterReview(pack, parseRunBatches(run.batchesJson).at(-1), undefined, run.status, escalated.length > 0),
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,

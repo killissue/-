@@ -1,12 +1,12 @@
 import {trends,trialRow} from "../../../shared/creative-trial";
 import { readPathKickoff } from "./creative-path-brief";
-import { pathSummary } from "../../../shared/creative-path-work-order";
+import { pathNoteCount, pathSummary } from "../../../shared/creative-path-work-order";
 import { describe,extract,samples,suggestions,taskText,topic } from "./lib/review-learning";
 import { sampleValues } from "./lib/backup-tables";
 import { type Sample } from "../../../shared/review-learning";
 import { and,eq } from "drizzle-orm";
 import { defineAction,type ActionsModule,type Ctx,z } from "../../../runtime/actions";
-import { boardSchema,boardView,change,emptyPlan,newTask,nodePointer,workerPointer,phase,scopedContext,type Board,type Handoff } from "../../../shared/collaboration";
+import { boardSchema,boardView,change,connectedNodes,suggestLayout,emptyPlan,newTask,nodePointer,workerPointer,phase,scopedContext,type Board,type Handoff } from "../../../shared/collaboration";
 import { readImagination } from "../../../shared/project-imagination";
 import * as schema from "../schema";
 import { audited,BusinessError } from "./lib/audit";
@@ -21,7 +21,7 @@ function load(ctx:Ctx,id:number){
   if(!row)throw new BusinessError("项目不存在");
   if(row.projectMode==="reverse" || (row.creativePathJson&&!row.creativePathStarted))
     throw new BusinessError("协作计划用于已启动的常规创作项目");
-  const board=row.collaborationJson ? boardSchema.parse(JSON.parse(row.collaborationJson)) : emptyPlan();
+  const board=row.collaborationJson ? boardSchema.parse(JSON.parse(row.collaborationJson)) : emptyPlan(suggestLayout(row.goal));
   return {row,board};
 }
 function find(board:Board,id:string){
@@ -32,7 +32,7 @@ function find(board:Board,id:string){
 const digest=(v:unknown)=>sha256Hex(stableStringify(v));
 
 // Only explicitly linked final texts cross a node boundary. Never pass an upstream prompt or a whole board.
-function evaluate(row:Row,board:Board){
+export function evaluate(row:Row,board:Board){
   const brief=readImagination(row.imaginationJson);
   const views=new Map<string,{context:Handoff;token:string;waiting:string[];signature:string;status:z.infer<typeof boardView>["states"][number]["status"]}>();
   const ordered=[...board.nodes].sort((a,b)=>phase[a.role]-phase[b.role]);
@@ -72,10 +72,15 @@ function view(ctx:Ctx,row:Row,board:Board){
 }
 function modify(ctx:Ctx,row:Row,board:Board,op:z.infer<typeof change>,updates:Sample[]){
   if(op.kind!=="submit" && op.expected_revision!==board.revision)throw new BusinessError("协作计划已更新，请刷新后重试");
+  if(op.kind==="plan"){
+    if(board.revision||row.collaborationJson)throw new BusinessError("已有协作计划，不能覆盖，请在现有计划中调整分支");
+    if(op.layout==="chapters"&&!op.chapters)throw new BusinessError("请提供至少两个章节标题");
+    return boardSchema.parse({...emptyPlan(op.layout,op.chapters),revision:1});
+  }
   if(op.kind==="add"){
     if(op.role==="human" || op.role==="director")throw new BusinessError("每个计划只需一个导演和确认节点");
     const id="branch-"+(board.revision+1);
-    const node=newTask(id,op.role,op.title,phase[op.role]===2?["direction"]:[]);
+    const node=newTask(id,op.role,op.title,phase[op.role]===2&&board.nodes.some(n=>n.id==="direction")?["direction"]:[]);
     board.nodes.push(node);
     board.nodes.sort((a,b)=>phase[a.role]-phase[b.role]);
   }else{
@@ -138,7 +143,8 @@ function modify(ctx:Ctx,row:Row,board:Board,op:z.infer<typeof change>,updates:Sa
 export function firstTrialNode(ctx:Ctx,id:number){
   const {row,board}=load(ctx,id);
   const states=evaluate(row,board);
-  const eligible=board.nodes.filter(n=>n.role!=="human"&&!states.get(n.id)!.waiting.length);
+  const connected=connectedNodes(board);
+  const eligible=board.nodes.filter(n=>connected.has(n.id)&&n.role!=="human"&&!states.get(n.id)!.waiting.length);
   return (eligible.find(n=>!n.result)||eligible[0])?.id;
 }
 
@@ -158,7 +164,7 @@ export async function readWorker(ctx:Ctx,args:z.infer<typeof workerPointer>){
       if(node.role!=="director"&&node.role!=="review"){
         summary.tasks=summary.tasks.filter(t=>!t.uses.length||t.uses.includes(node.role==="sound"?"music":"studio"));
       }
-      if(summary.tasks.length)context.creative_path=summary;
+      if(summary.tasks.length||pathNoteCount(kickoff.work_order))context.creative_path=summary;
     }
   }
   const text=taskText(context);
@@ -208,9 +214,10 @@ export const collaborationActions={
       const {row,board}=load(ctx,args.project_id);
       if(args.view==="compact"||args.view==="next"){
         const states=evaluate(row,board);
+        const connected=connectedNodes(board);
         const nodes=board.nodes.filter(({id})=>{
           const state=states.get(id)!;
-          return args.view!=="next"||(!state.waiting.length&&state.status!=="done");
+          return args.view!=="next"||(connected.has(id)&&!state.waiting.length&&state.status!=="done");
         });
         return {revision:board.revision,nodes:nodes.map(({id,title})=>({id,title,status:states.get(id)!.status}))};
       }
@@ -223,7 +230,7 @@ export const collaborationActions={
     handler:readWorker,
   }),
   changeCollaborationBoard:defineAction({
-    description:"调整分支、交稿或返工。request 提取待复核项，人工比对前后稿后用 assess 评价，discount 降低冗余提醒，forget 撤销样本。",
+    description:"未启动的建议计划可用 plan 选布局，chapters 接收章节标题。调整分支、交稿或返工。request 提取待复核项，人工比对前后稿后用 assess 评价，discount 降低冗余提醒，forget 撤销样本。",
     request:project.extend({change}),response:boardView,
     async handler(ctx,args){
       return audited(ctx,{module:"project",action:"编辑协作计划",targetType:"project",targetId:args.project_id},async()=>{

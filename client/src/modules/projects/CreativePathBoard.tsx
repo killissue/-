@@ -503,7 +503,7 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
           </label>
           <button type="button" className="path-transfer" disabled={!hasClues||!board.name.trim()||shell.isPending||uploading}
             onClick={()=>shell.mutate(board)}>{shell.isPending?"正在保存…":branches==="both"?"创建两项目并成组 →":branches==="reverse"?"创建逆向工程 →":"建空壳并关联指引 →"}</button>
-          <p className="path-handoff">保存这张板为指引，只建空壳，不启动制作。</p>
+          <p className="path-handoff">未盖章的正文会随开工单交接，整叠盖章按用途分流。建空壳不会启动制作。</p>
           {shell.error&&<p role="alert">{shell.error.message}</p>}
           <button type="button" className="path-metal-button" disabled={!authored||uploading} onClick={transfer}>带入新建表单 →</button>
           <p className="path-handoff">已有表单内容优先。</p>

@@ -1,3 +1,4 @@
+import {deliveryActions} from "./lib/delivery";
 import {creativeTrialActions} from "./creative-trials";
 import { collaborationActions } from "./collaboration";
 import { projectImaginationActions } from "./project-imagination";
@@ -116,6 +117,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   imagination:projectImaginationActions,
   collaboration:collaborationActions,
   creativeTrials:creativeTrialActions,
+  delivery:deliveryActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -242,6 +244,7 @@ const actionsImpl = {
   ...collaborationActions,
   ...creativeTrialActions,
   listSketches,
+  ...deliveryActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

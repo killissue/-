@@ -44,6 +44,8 @@ export function buildRunContext(run, annotations, base) {
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
   return {
     ...stageSummary(pack),
+    ...(pack?.production_handoff && {production_handoff:pack.production_handoff,
+      delivery_instruction:"只按本单冻结内容制作。required 逐条对照本批证据，intent 可调整并说明取舍，reference 仅供查阅。用 getDeliveryBoard 传 project_id、run_id 查看证据缺口。"}),
     ...(pack?.creative_path_kickoff && {creative_path_kickoff:pack.creative_path_kickoff,
       creative_path_snapshot:pack.creative_path_snapshot}),
     ...(pack?.creative_requirements && {creative_requirements:pack.creative_requirements}),

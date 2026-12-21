@@ -38,7 +38,8 @@
     "recordCreativeTrial",
     "removeCreativeTrial",
     "prepareCreativeTrial",
-    "listSketches"
+    "listSketches",
+    "getDeliveryBoard"
   ],
   "changed": [
     "claimRun",
@@ -101,6 +102,7 @@
     "buildTaskPack",
     "seedPresets",
     "listCapabilities",
+    "listLogs",
     "upsertCapability"
   ]
 }

@@ -1,5 +1,5 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 1 步，2026-11-22），逻辑未改。
-import { asc, eq, inArray } from "drizzle-orm";
+import { desc, eq, lte } from "drizzle-orm";
 import { type ActionDefinition, type Ctx, z } from "../../../../runtime/actions";
 import * as schema from "../../schema";
 import { clampLogCap, LOG_CAP_DEFAULT } from "../../../../shared/log-cap";
@@ -46,17 +46,9 @@ export async function getLogCap(ctx: Ctx): Promise<number> {
 export async function pruneLogs(ctx: Ctx): Promise<void> {
   const db = ctx.db<typeof schema>();
   const cap = await getLogCap(ctx);
-  const rows = await db
-    .select({ id: schema.opLogs.id })
-    .from(schema.opLogs)
-    .orderBy(asc(schema.opLogs.id));
-  if (rows.length <= cap) return;
-  const excess = rows.slice(0, rows.length - cap).map((r) => r.id);
-  for (let i = 0; i < excess.length; i += 500) {
-    await db
-      .delete(schema.opLogs)
-      .where(inArray(schema.opLogs.id, excess.slice(i, i + 500)));
-  }
+  const [edge] = await db.select({ id: schema.opLogs.id }).from(schema.opLogs)
+    .orderBy(desc(schema.opLogs.id)).offset(cap).limit(1);
+  if (edge) await db.delete(schema.opLogs).where(lte(schema.opLogs.id, edge.id));
 }
 
 export async function logOp(ctx: Ctx, meta: LogMeta, result: LogResult): Promise<void> {
@@ -145,6 +137,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   saveStoryStage: {module:"剧情影棚",action:"保存场景"},
   buildStoryStageEnvironment: {module:"剧情影棚",action:"搭建布景"},
   patchStoryStage: {module:"剧情影棚",action:"定向修改场景"},
+  getDeliveryBoard:{module:"project",action:"读取交付与验收"},
   listSketches:{module:"design",action:"列出画布草图"},
   prepareCreativeTrial:{module:"project",action:"准备同题试演"},
   getDesignPaperRevision: { module: "design", action: "读取设计稿原版本" },
