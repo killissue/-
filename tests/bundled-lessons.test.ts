@@ -25,19 +25,23 @@ test("bundled experience appends to an existing workbench, is searchable, and do
   let app = await createApplication(root, data, false);
   try {
     const { id: own } = (await app.call("upsertLesson", { rule: "旧条目", why: "本机记录", check_text: "不被覆盖", status: "candidate" })).data as { id: number };
-    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹、空间透视、首眼叙事、整段配音、画面丰富度", script: "" })).data as { id: number };
+    const { id: project_id } = (await app.call("createProject", { name: "原项目", goal: "明度、纵深、文案初稿、早期文案改写、落地回弹、空间透视、首眼叙事、整段配音、画面丰富度、接触阴影", script: "" })).data as { id: number };
     expect(await list(app)).toHaveLength(1);
     close(app);
     writeFileSync(resolve(data, "initialized.json"), "{}");
     app = await createApplication(root, data);
     const lessons = await list(app);
-    expect(lessons).toHaveLength(9);
+    expect(lessons).toHaveLength(10);
     expect(existsSync(tensionMarker)).toBe(true);
     expect(existsSync(ballMarker)).toBe(true);
     expect(existsSync(marker)).toBe(true);
     expect(existsSync(colorMarker)).toBe(true);
     expect(existsSync(draftMarker)).toBe(true);
     expect(lessons.find(x => x.id === own)?.rule).toBe("旧条目");
+    const shadow = lessons.find(x => x.source_project.endsWith("visual-element-shadows/layered-contact-shadows"))!;
+    expect(shadow.status).toBe("candidate");
+    const shadowHits = (await app.call("searchLessons", { query: "接触阴影", status: "candidate" })).data as { lessons: Lesson[] };
+    expect(shadowHits.lessons.some(item => item.id === shadow.id)).toBe(true);
     const depthHits = (await app.call("searchLessons", { query: "纵深" })).data as { lessons: Lesson[] };
     expect(depthHits.lessons.some(x => x.source_project.endsWith("paper-archive-20261201/readable-depth"))).toBe(true);
     const colorHits = (await app.call("searchLessons", { query: "明度" })).data as { lessons: Lesson[] };
@@ -64,6 +68,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     const pack = JSON.parse(((await app.call("buildTaskPack", { project_id })).data as { json: string }).json);
     expect(pack.lessons.some((item: { id: number }) => item.id === color.id)).toBe(true);
     expect(pack.lessons.some((item: { id: number }) => item.id === style.id)).toBe(false);
+    expect(pack.lessons.some((item: { id: number }) => item.id === shadow.id)).toBe(false);
 
     expect(pack.lessons.some((item: { id: number }) => draft.some(x => x.id === item.id))).toBe(false);
 
@@ -89,6 +94,7 @@ test("bundled experience appends to an existing workbench, is searchable, and do
     // Simulate retry after the rows were persisted but the completion marker was not.
     close(app);
     rmSync(marker);
+    rmSync(resolve(data, "lesson-pack-visual-element-shadows.json"));
     rmSync(colorMarker);
     rmSync(draftMarker);
     rmSync(ballMarker);
