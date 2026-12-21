@@ -510,3 +510,18 @@ export const creativeTrials=sqliteTable("creative_trials",{
   profile:text("profile").notNull(),
   recordJson:text("record_json").notNull(),
 },t=>[index("creative_trials_profile").on(t.profile),index("creative_trials_project").on(t.projectId)]);
+
+// Existing tables from migrations 0054–0055, shared with JSON backup and restore.
+export const formaContext=sqliteTable("forma_context",{
+  projectId:integer("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
+  scope:integer("scope").notNull(),revision:integer("revision").notNull(),config:text("config").notNull(),
+},t=>[primaryKey({columns:[t.projectId,t.scope]})]);
+export const formaSnapshots=sqliteTable("forma_snapshots",{
+  id:integer("id").primaryKey({autoIncrement:true}),
+  projectId:integer("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
+  scope:integer("scope").notNull(),saved:text("saved").notNull(),digest:text("digest").notNull(),payload:text("payload").notNull(),
+},t=>[index("forma_snapshot_lookup").on(t.projectId,t.scope,t.id)]);
+export const sketchBaselines=sqliteTable("sketch_baselines",{
+  projectId:integer("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
+  sketchId:text("sketch_id").notNull(),version:integer("version").notNull(),baseline:text("baseline").notNull(),
+},t=>[primaryKey({columns:[t.projectId,t.sketchId]})]);

@@ -432,6 +432,25 @@ export const designActions = {
       return view(args.project_id, latest.revision, latest.state, sources);
     },
   }),
+  listSketches:defineAction({
+    description:"列出当前画布草图、标题和可渲染状态。将 render_args 原样传给 queueSketchRender 可冻结该版本。",
+    request:getProjectArgs,
+    response:z.object({items:z.array(z.object({
+      sketch_id:designId,design_revision:projectId,title:z.string(),keyframes:z.number(),renderable:z.boolean(),
+      render_args:getProjectArgs.extend({sketch_id:designId,design_revision:projectId}).optional(),
+    })),hint:z.string().optional()}),
+    async handler(ctx,{project_id}){
+      if(!db(ctx).select({id:schema.projects.id}).from(schema.projects).where(eq(schema.projects.id,project_id)).get())
+        throw Error("项目不存在");
+      const {state}=await readDesignLatest(ctx,project_id);
+      const items=(state.sketches??[]).map(({id:sketch_id,revision:design_revision,sketch})=>{
+        const renderable=sketch.keyframes.some(frame=>frame.shapes.length>0);
+        return {sketch_id,design_revision,title:sketch.title,keyframes:sketch.keyframes.length,renderable,
+          ...(renderable&&{render_args:{project_id,sketch_id,design_revision}})};
+      });
+      return {items,...(!items.length&&{hint:"请在设计画布添加元素并保存草图，再读取版本。"})};
+    },
+  }),
   getDesignPaperRevision: defineAction({
     description:"只读打开项目内指定版本的设计稿，不会返回较新的版本。可按批注的 design_paper 引用读取。",
     request:getProjectArgs.extend(designPaperRevisionSchema.shape),

@@ -135,6 +135,13 @@ function modify(ctx:Ctx,row:Row,board:Board,op:z.infer<typeof change>,updates:Sa
   board.revision++;
   return boardSchema.parse(board);
 }
+export function firstTrialNode(ctx:Ctx,id:number){
+  const {row,board}=load(ctx,id);
+  const states=evaluate(row,board);
+  const eligible=board.nodes.filter(n=>n.role!=="human"&&!states.get(n.id)!.waiting.length);
+  return (eligible.find(n=>!n.result)||eligible[0])?.id;
+}
+
 export async function readWorker(ctx:Ctx,args:z.infer<typeof workerPointer>){
   const {row,board}=load(ctx,args.project_id);
   const node=find(board,args.node_id);
@@ -194,9 +201,21 @@ export async function readWorker(ctx:Ctx,args:z.infer<typeof workerPointer>){
 
 export const collaborationActions={
   getCollaborationBoard:defineAction({
-    description:"项目总览与协作计划。未配置时返回可编辑的建议排期，不会启动任务。",
-    request:project,response:boardView,
-    async handler(ctx,args){const {row,board}=load(ctx,args.project_id);return view(ctx,row,board);},
+    description:"view=next 只看当前可处理节点，传 view=compact 只读节点编号、名称与进度。默认返回项目总览与协作计划。未配置时返回可编辑的建议排期，不会启动任务。",
+    request:project.extend({view:z.enum(["next","compact","full"]).optional()}),
+    response:boardView.or(z.strictObject({revision:z.number(),nodes:z.array(boardView.shape.states.element.extend({title:z.string()}))})),
+    async handler(ctx,args){
+      const {row,board}=load(ctx,args.project_id);
+      if(args.view==="compact"||args.view==="next"){
+        const states=evaluate(row,board);
+        const nodes=board.nodes.filter(({id})=>{
+          const state=states.get(id)!;
+          return args.view!=="next"||(!state.waiting.length&&state.status!=="done");
+        });
+        return {revision:board.revision,nodes:nodes.map(({id,title})=>({id,title,status:states.get(id)!.status}))};
+      }
+      return view(ctx,row,board);
+    },
   }),
   getCollaborationContext:defineAction({
     description:"为单个协作分支读取获选的交稿及约束。review_checks 是自查问题，先独立构思再按需参考，交接只传 context。waiting 为空时可用 token 提交成果。",

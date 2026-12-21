@@ -38,6 +38,7 @@ try{
   const node=k=>board.locator('[data-id="'+k+'"]');
   await board.getByText("建议计划 · 未启动").waitFor();
   assert.equal(await node('idea-a').count(),1);
+  await board.locator('[data-id="idea-a"][aria-pressed="true"]').waitFor();
   await node("idea-a").click();
   await click("手动填写");
   await board.getByLabel("节点成果").fill("已经交付的 A");
@@ -56,6 +57,7 @@ try{
   await board.locator("h3").getByText("试验光影").waitFor();
   await page.reload();
   await board.getByRole("button",{name:/试验光影/}).waitFor();
+  await node("direction").click();
   assert.equal(await board.getByRole("switch",{name:"独立构思 B"}).isChecked(),false);
   await page.setViewportSize({width:390,height:844});
   await click("放大甘特图");

@@ -339,7 +339,3 @@
 .resource-edge-nav .app-button:disabled {opacity:.45;cursor:default}
 .resource-edge-nav .app-button:not(:disabled):hover {background:var(--accent);color:var(--surface)}
 .resource-edge-nav + .motion-resource-results {margin-inline:calc(var(--edge-size) + 5px)}
-@media(min-width:800px){
- .resource-edge-nav {margin-inline:-18px}
- .resource-edge-nav + .motion-resource-results {margin-inline:14px}
-}

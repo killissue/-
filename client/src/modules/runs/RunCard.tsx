@@ -254,7 +254,7 @@ export function RunCard({ run, onTool, onDelete, visible = true, actionHost, hum
       {run.status === "pending" ? (
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <div className="min-w-52 flex-1">
-            <Field label="领取方 claimedBy（必填）" hint="如 Codex / 某位协作者 / 外部工具名">
+            <Field label="领取方 claimed_by（必填）" hint="如 Codex / 某位协作者 / 外部工具名">
               <TextInput
                 aria-label={`执行单${run.id}领取方`}
                 value={claimedBy}

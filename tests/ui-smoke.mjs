@@ -197,9 +197,21 @@ try {
     const newProject = page.getByRole("button", { name: /新建项目/ });
     const createProject = page.getByRole("button", { name: "创建项目", exact: true });
     await newProject.click();
+    const quickGoal="盒子落地，扬起一阵灰尘";
+    assert.equal(await page.getByLabel("新项目原文案").isVisible(),false);
+    await page.getByLabel("新项目创作目标").fill(quickGoal);
+    await createProject.click();
+    await page.waitForURL(/project=\d+/);
+    const quick=await call("getProject",{id:Number(new URL(page.url()).searchParams.get("project"))});
+    assert.equal(quick.project.name,quickGoal);
+    assert.equal(quick.versions[0].script,"");
+    await page.getByRole("button",{name:/全部项目/}).click();
+    await newProject.click();
     await page.getByRole("textbox", { name: "新项目名称" }).fill("文稿风格验证");
     const original = "为什么会下雨？\n原文先按自己的构思写。";
     const script = page.getByRole("textbox", { name: "新项目原文案" });
+    const options=page.getByText("构思、文稿和风格（可选）",{exact:true});
+    await options.click();
     await script.fill(original);
     const creativeIntent = "让雨声先于第一滴可见的雨出现。";
     assert.equal(await page.getByLabel("AI 写初稿前先自由构思").isChecked(),true);
@@ -224,7 +236,9 @@ try {
     const pack = JSON.parse((await call("buildTaskPack", { project_id: styledId })).json);
     assert.equal(pack.creative_intent.intent,creativeIntent);
     const imagination=page.getByRole("region",{name:"项目想象池"});
-    await imagination.getByText(creativeIntent,{exact:true}).waitFor();
+    await imagination.getByRole("button",{name:/想象池/}).click();
+    await imagination.getByLabel("项目创作意图").waitFor();
+    assert.equal(await imagination.getByLabel("项目创作意图").inputValue(),creativeIntent);
     await imagination.getByRole("button",{name:"重新构思"}).click();
     await imagination.getByRole("button",{name:"取回上次构思"}).click();
     assert.equal(await imagination.getByLabel("项目创作意图").inputValue(),creativeIntent);
@@ -235,9 +249,10 @@ try {
 
     await page.getByRole("button", { name: /全部项目/ }).click();
     await newProject.click();
+    await options.click();
     assert.equal(await noStyle.isChecked(), true);
     const createAndDraw = page.getByRole("button", { name: "创建并打开设计画布", exact: true });
-    await createAndDraw.click();
+    assert.equal(await createAndDraw.isDisabled(),true);
     assert.equal(new URL(page.url()).searchParams.has("project"), false);
     await page.getByRole("textbox", { name: "新项目名称" }).fill("无预设文稿验证");
     await createAndDraw.press("Enter");

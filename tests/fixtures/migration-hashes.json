@@ -53,6 +53,8 @@
     "0050_project_imagination.sql": "756542e24d813538b1abc1f61010a4c08bc98d2da8fdff928d710000577bd5b0",
     "0051_collaboration.sql": "63598b9a36fc3a4b56efcbe7340ac3b03e869cce885128d4573a13801f5fb8b5",
     "0052_review_learning.sql": "6f53d68d53e7a06c8e3f09b8819530c2afdb95a65ccf38e37853a6c5f892ec8e",
-    "0053_creative_trials.sql": "3302d95354950b550ef881318e82fd9a4ae7f55144cbe0261912814f42a65e9e"
+    "0053_creative_trials.sql": "3302d95354950b550ef881318e82fd9a4ae7f55144cbe0261912814f42a65e9e",
+    "0054_context.sql": "3cb75d151d654c1c34147b20d1a417a81ccb2ff6bfdb59543a09946b51e7ac84",
+    "0055_sketch_baselines.sql": "edcacf3ba1594f0845805968afdbfcdd1ee44e4c97ddf19be0e1cdfdaa21acec"
   }
 }

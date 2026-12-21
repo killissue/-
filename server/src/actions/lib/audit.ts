@@ -145,6 +145,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   saveStoryStage: {module:"剧情影棚",action:"保存场景"},
   buildStoryStageEnvironment: {module:"剧情影棚",action:"搭建布景"},
   patchStoryStage: {module:"剧情影棚",action:"定向修改场景"},
+  listSketches:{module:"design",action:"列出画布草图"},
+  prepareCreativeTrial:{module:"project",action:"准备同题试演"},
   getDesignPaperRevision: { module: "design", action: "读取设计稿原版本" },
   seedPresets: { module: "system", action: "写入预置数据" },
   listProjects: { module: "project", action: "查询项目列表" },

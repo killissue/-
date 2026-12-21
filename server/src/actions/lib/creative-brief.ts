@@ -21,7 +21,7 @@ function text(unit: UnitDetail): string {
   return [unit.id, unit.name, unit.description, ...unit.tags, ...unit.triggers, suits].join(" ").toLowerCase();
 }
 
-export function classify(units: UnitDetail[], type: FilmTypeDef, direction?: Direction) {
+export function classify(units: UnitDetail[], type: FilmTypeDef | undefined, direction?: Direction) {
   const relevance = new Map<string, number>();
   const picked: z.infer<typeof itemSchema>[] = [];
   const notFor: z.infer<typeof notForSchema>[] = [];
@@ -29,13 +29,15 @@ export function classify(units: UnitDetail[], type: FilmTypeDef, direction?: Dir
     if (unit.status === "deprecated") continue;
     const base = { id: unit.id, system_id: unit.system_id, kind: unit.kind, name: unit.name };
     const avoid = unit.kind === "style" && Array.isArray(unit.body["avoid_for"]) ? (unit.body["avoid_for"] as unknown[]).map(String) : [];
-    const avoided = avoid.filter(item => type.keywords.some(word => item.toLowerCase().includes(word.toLowerCase())) || item.includes(type.label));
-    if (unit.film_types.length && !unit.film_types.includes(type.id)) {
+    // Without a selected type, stay within unrestricted assets and positive project cues.
+    if (!type && (unit.film_types.length || avoid.length)) continue;
+    const avoided = type ? avoid.filter(item => type.keywords.some(word => item.toLowerCase().includes(word.toLowerCase())) || item.includes(type.label)) : [];
+    if (type && unit.film_types.length && !unit.film_types.includes(type.id)) {
       notFor.push({ ...base, reason: `声明只适合：${unit.film_types.map(id => filmTypeLabels[id as keyof typeof filmTypeLabels] ?? id).join("、")}` });
       continue;
     }
     if (avoided.length) { notFor.push({ ...base, reason: `风格写明不适合：${avoided.join("、")}` }); continue; }
-    if (unit.kind === "style" && direction) {
+    if ((unit.kind === "style" || !type) && direction) {
       const features = terms([unit.name, ...unit.tags, ...unit.triggers, unit.description].join(" "));
       const requested = direction.axes.flatMap(axis => axis.values);
       const values = features.flatMap(axis=>axis.values);
@@ -53,6 +55,7 @@ export function classify(units: UnitDetail[], type: FilmTypeDef, direction?: Dir
         continue;
       }
     }
+    if (!type) continue;
     if (unit.film_types.includes(type.id)) { picked.push({ ...base, version: unit.version, status: unit.status, reason: "explicit", matched_by: [type.label] }); continue; }
     const haystack = text(unit);
     const matched = [...new Set([type.label, ...type.keywords].filter(word => word && haystack.includes(word.toLowerCase())))];
