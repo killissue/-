@@ -149,7 +149,7 @@ export const creativePathActions={
     }),
   }),
   getCreativePathWorkOrder:defineAction({
-    description:"读取推理板派生项目的 AI 开工单（创作或逆向均可），包含同组项目编号、素材原件地址、用途、关系与实际等待的产物。只读；不启动项目。普通项目返回 null。",
+    description:"读取推理板派生项目的 AI 开工单（创作或逆向均可），包含同组项目编号、素材原件地址、用途、关系与实际等待的产物。notes 含未盖章的正文，整叠盖章按用途分流。只读；不启动项目。普通项目返回 null。",
     request:z.strictObject({project_id:id}),
     response:z.object({group_id:id,brief_revision:revision,members:z.array(memberSummary),work_order:creativePathWorkOrderSchema}).nullable(),
     async handler(ctx,{project_id}){

@@ -1,3 +1,5 @@
+import {DeliveryPreview} from "../DeliveryBoard";
+import type {Category} from "../../../shared/production-handoff";
 import {SceneDirectorReference} from "./plan/SceneDirectorReference";
 import { fixedRegionSchema } from "../../../shared/style-observation";
 import { useRankedCapabilities } from "../library-favorites";
@@ -320,6 +322,13 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
   const [skipReason, setSkipReason] = useState("");
   useEffect(() => setSkipReason(""), [activeId, sceneList.length]);
   const [requireReview, setRequireReview] = useState(false);
+  const delivery=useQuery({queryKey:["delivery",activeId,"preview"],queryFn:()=>api.getDeliveryBoard({project_id:activeId}),enabled:!reverse});
+  const base=delivery.data?.plan;
+  const [edits,setEdits]=useState<{version:string;values:Record<string,Category>}>();
+  const changed=!!edits&&edits.version!==base?.version;
+  const choices=changed?{}:edits?.values??{};
+  const handoff=base&&{...base,items:base.items.map(i=>({...i,category:choices[i.id]??i.category}))};
+  const inherited=handoff?.items.filter(i=>i.category==="required").map(i=>i.check)??[];
   const [runChecks, setRunChecks] = useState("");
   const [watchRegion, setWatchRegion] = useState(false);
   const [windowFields, setWindowFields] = useState(["","","","","",""]);
@@ -333,16 +342,19 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
   const plannedFrames = sceneList.reduce((sum, scene) => sum + Math.max(0, scene.dur_frames), 0);
   const [newRun, setNewRun] = useState<{ id: number; title: string; projectId: number } | null>(null);
   const createRun = useMutation({
+    onError:()=>{if(!reverse)void delivery.refetch();},
     mutationFn: async (projectId: number) =>
       await api.createRun({ project_id: projectId, title: runTitle,
         ...(!sceneList.length && {scene_skip_reason:skipReason.trim()}),
         acceptance_checks: runCheckList,
+        ...(handoff&&(handoff.items.length||handoff.awaiting_confirmation)&&{delivery:{version:handoff.version,
+          choices:Object.entries(choices).map(([id,category])=>({id,category}))}}),
         ...(requireReview && { require_batch_review: true }),
         ...(watchRegion && region.success && {fixed_region:region.data}) }),
     onSuccess: (r, projectId) => {
       setRunTitle("");
       setSkipReason("");
-      setRunChecks("");
+      setRunChecks("");setEdits(undefined);
       setRequireReview(false);
       setWatchRegion(false);
       setWindowFields(["","","","","",""]);
@@ -1562,6 +1574,9 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
         <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
           {reverse?"新任务会记录已保存的片段、画面标注和分析要求。":"创建任务时会冻结已保存的场景规划和本次验收项。"}
         </p>
+        {handoff&&<DeliveryPreview plan={handoff} choose={(id,category)=>setEdits({version:handoff.version,values:{...choices,[id]:category}})}/>}
+        {changed&&<p role="alert">交接有更新，请核对新版。<button className="app-button" onClick={()=>setEdits(undefined)}>采用最新交接</button></p>}
+        {delivery.isError&&<p role="alert">交接读取失败。<button className="app-button" onClick={()=>void delivery.refetch()}>重新读取</button></p>}
         <details className="mt-3 rounded-md border px-3 py-2" style={{ borderColor:"var(--border)" }}>
           <summary className="cursor-pointer text-sm">自定义执行单{runTitle.trim() || runCheckList.length || watchRegion || requireReview ? " · 已填写" : ""}</summary>
         <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -1613,14 +1628,14 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
               <TextInput aria-label="跳过场景规划的理由" maxLength={500} value={skipReason} onChange={e => setSkipReason(e.target.value)} />
             </Field>}
           {reverse ? <p>{sceneList.length} 个片段 · {sceneList.reduce((n,s)=>n+s.marks.filter(m=>m.source_mark).length,0)} 个原片标记</p>
-            : <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {runCheckList.length + Number(watchRegion)} 条本次验收项</p>}
+            : <p>{sceneList.length} 个场景 · {plannedFrames} 帧（{Number((plannedFrames / fps).toFixed(2))} 秒） · {fps} fps · {new Set([...runCheckList,...inherited]).size + Number(watchRegion)} 条本次验收项</p>}
           {!reverse && sceneList.length ? <details className="mt-1"><summary className="cursor-pointer">查看场景与时长</summary>
             <ul>{sceneList.map(scene => <li key={scene.id}>{scene.title} · {scene.dur_frames} 帧</li>)}</ul>
           </details> : null}
         </div>
         <div className="mt-3">
           <PrimaryButton
-            disabled={(!sceneList.length && (reverse || !skipReason.trim())) || invalidRegion || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
+            disabled={(!sceneList.length && (reverse || !skipReason.trim())) || invalidRegion || changed || (!reverse&&(delivery.isPending||delivery.isError)) || createRun.isPending || sceneResources.busy || scenes.isPending || scenes.isError}
             onClick={() => createRun.mutate(activeId)}
           >
             {reverse?"创建执行单":"创建制作任务"}

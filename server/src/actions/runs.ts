@@ -1,3 +1,5 @@
+import {deliverySelection,deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
+import {selectDelivery} from "./lib/delivery";
 import { recommend, recordFeedback } from "./lib/resource-push";
 import { resourcePushSchema } from "../../../shared/execution";
 import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
@@ -102,13 +104,14 @@ export const runActions = {
 
   createRun: defineAction({
     description:
-      "以项目当前任务包的完整快照生成一张执行单（状态待领取）。需要先验收再结单时传 require_batch_review=true。标题可自定义，缺省为「项目名 · 执行单 #序号」。快照创建后冻结，之后再改规划不影响它。生成时遍历快照全部场景的 marks：带 prompt 或 skillId 的标记各转成一条预置批注挂到新执行单（origin=preset、address=场景.标记名、text=标记备注、kind=change、status=open），普通标记不生成。",
+      "已确认的协作成果随制作单冻结，明确要求自动加入验收。可用 getDeliveryBoard 预览，delivery 传版本与分类覆盖。以项目当前任务包的完整快照生成一张执行单（状态待领取）。需要先验收再结单时传 require_batch_review=true。标题可自定义，缺省为「项目名 · 执行单 #序号」。快照创建后冻结，之后再改规划不影响它。生成时遍历快照全部场景的 marks：带 prompt 或 skillId 的标记各转成一条预置批注挂到新执行单（origin=preset、address=场景.标记名、text=标记备注、kind=change、status=open），普通标记不生成。",
     request: z.object({
       project_id: z.number().int().positive(),
       title: z.string().default(""),
       scene_skip_reason: z.string().trim().max(500).optional()
         .describe("仅限确实无需分镜的制作。说明本次具体用途以及为什么不需要场景规划。已有分镜须先录入。"),
       require_batch_review: z.boolean().optional().describe("为 true 时，须由用户先验收最新交付批次才能结单。"),
+      delivery: deliverySelection.optional(),
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
       voice_version_id: z.number().int().positive().optional(),
       self_check_profile: selfCheckProfile.optional(),
@@ -130,7 +133,12 @@ export const runActions = {
             .from(schema.projects).where(eq(schema.projects.id,args.project_id)).get();
           if(shell?.brief&&!shell.started)throw Error("请先按用户指引启动项目，再创建执行单");
           const basePack = await buildPackObject(ctx, args.project_id);
-          const checks = [...new Set(args.acceptance_checks)];
+          const voice=args.voice_version_id!==undefined;
+          if(voice&&args.delivery)throw Error("配音单不接收制作交接");
+          const plan=voice?undefined:selectDelivery(basePack.production_handoff,args.delivery);
+          const required=plan?.items.filter(item=>item.category==="required").map(item=>item.check)??[];
+          const checks = [...new Set([...args.acceptance_checks,...required])];
+          if(checks.length>50)throw Error("合并后的验收项超过 50 条，请核对分类并拆分执行单");
           if (args.fixed_region) {
             if (!basePack.scenes.length || args.voice_version_id !== undefined)
               throw Error("固定区域检查需要有分镜的制作任务");
@@ -147,6 +155,8 @@ export const runActions = {
             ...(args.require_batch_review && { require_batch_review: true }), index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
+          if(plan)pack.production_handoff=plan;
+          else delete pack.production_handoff;
           // Only read a bounded projection of completed plans at creation.
           // Never let activity on other projects change a frozen handoff.
           const direction = directionSchema.safeParse(pack.visual_direction).data;
@@ -476,6 +486,7 @@ export const runActions = {
         next:z.string(),
       }),
       creative_intent: creativeIntent.optional(),
+      delivery:deliverySummary.optional(),
       creative_path_snapshot:pathSummarySchema.optional(),
       creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
@@ -588,7 +599,7 @@ export const runActions = {
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
         ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(frozenIntent && {creative_intent:frozenIntent}),
-        ...frozenPath(pack),
+        ...frozenPath(pack),...frozenDelivery(pack),
         ...(requirements && {creative_requirements:requirements}),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },

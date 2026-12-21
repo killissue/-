@@ -54,16 +54,20 @@ export function LogsModule() {
   const [capDraft, setCapDraft] = useState("");
   const [msg, setMsg] = useState("");
 
+  const [pages, setPages] = useState<number[]>([]);
+  const before = pages.at(-1);
   const list = useQuery({
-    queryKey: ["logs", moduleFilter, resultFilter, query],
+    queryKey: ["logs", moduleFilter, resultFilter, query, before],
     queryFn: () =>
       api.listLogs({
         module: moduleFilter,
         result: resultFilter,
         query,
-        limit: 200,
+        limit: 50,
+        before_id: before,
       }),
   });
+  const next = list.data?.next_before_id;
   const logs: OpLog[] = list.data?.logs ?? [];
   const counts = list.data?.counts ?? { success: 0, rejected: 0, failed: 0 };
   const totalAll = counts.success + counts.rejected + counts.failed;
@@ -85,6 +89,7 @@ export function LogsModule() {
   const clear = useMutation({
     mutationFn: async () => await api.clearLogs({}),
     onSuccess: () => {
+      setPages([]);
       setConfirmClear(false);
       setExpanded(null);
       setMsg("日志已清空。");
@@ -98,6 +103,7 @@ export function LogsModule() {
         cap: clampLogCap(intOr(capDraft, cap)),
       }),
     onSuccess: () => {
+      setPages([]);
       setCapDraft("");
       setMsg("日志上限已保存，超限部分已按新上限修剪最旧条目。");
       invalidate();
@@ -122,7 +128,7 @@ export function LogsModule() {
           <Select
             aria-label="按模块筛选日志"
             value={moduleFilter}
-            onChange={(e) => setModuleFilter(e.target.value)}
+            onChange={(e) => { setPages([]); setModuleFilter(e.target.value); }}
           >
             <option value="">全部模块</option>
             {Object.entries(LOG_MODULE_LABEL).map(([k, v]) => (
@@ -136,9 +142,10 @@ export function LogsModule() {
           <Select
             aria-label="按结果筛选日志"
             value={resultFilter}
-            onChange={(e) =>
-              setResultFilter(e.target.value as "" | OpLog["result"])
-            }
+            onChange={(e) => {
+              setPages([]);
+              setResultFilter(e.target.value as "" | OpLog["result"]);
+            }}
           >
             <option value="">全部结果</option>
             <option value="success">成功</option>
@@ -151,7 +158,7 @@ export function LogsModule() {
             aria-label="按关键词筛选日志"
             placeholder="动作 / 对象 / 详情关键词"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setPages([]); setQuery(e.target.value); }}
           />
         </Field>
       </div>
@@ -271,12 +278,13 @@ export function LogsModule() {
           })}
         </ul>
       )}
-      {logs.length >= 200 && (list.data?.total ?? 0) > logs.length ? (
-        <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>
-          当前筛选共 {list.data?.total} 条，列表只显示最近 200 条；导出 JSON
-          可拿到全量。
-        </p>
-      ) : null}
+      {(pages.length > 0 || next !== undefined) && (
+        <nav aria-label="操作日志翻页" className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          {pages.length > 0 && <GhostButton onClick={() => setPages(pages.slice(0,-1))}>上一页</GhostButton>}
+          <span>第 {pages.length + 1} 页 · 共 {list.data?.total ?? "…"} 条</span>
+          {next !== undefined && <GhostButton onClick={() => setPages([...pages,next])}>下一页</GhostButton>}
+        </nav>
+      )}
     </div>
   );
 }

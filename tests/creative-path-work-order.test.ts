@@ -16,7 +16,7 @@ const sample=(name="雨夜",kind:"requires"|"borrows"="requires"):CreativePathBo
     {id:"reference",title:"节奏样片",body:"只拆切点",tone:"pale",stamps:[{kind:"reverse",note:"输出节奏表"}]},
     {id:"angle",title:"画面参考",body:"只借构图",tone:"pale",stamps:[{kind:"studio",note:"预演镜头"}]},
     {id:"script",title:"开场稿",body:"先写已有依据的一段",tone:"pale",stamps:[{kind:"script",note:"主体结构"}]},
-    {id:"noise",title:"无关备忘",body:"不该进入开工单",tone:"sage"},
+    {id:"noise",title:"环境备忘",body:"街道远处的雨声",tone:"sage"},
   ],
   bundles:[{id:"clip-scene",title:"影棚参考叠",cardIds:["question","angle"],stamps:[{kind:"studio",note:"只做预演"}]}],
   links:[{a:"reference",b:"clip-scene",kind,note:"节奏表"},{a:"noise",b:"script"}],
@@ -36,10 +36,67 @@ test("只改关系类型会改变依赖；顺序、纸色和既有灰线不改�
   const state=(p:typeof wait)=>Object.fromEntries(p.tasks.map(t=>[t.id,t.state]));
   expect(state(wait)).toEqual({angle:"waiting","clip-scene":"waiting",script:"ready"});
   expect(state(parallel)).toEqual({angle:"ready","clip-scene":"ready",script:"ready"});
-  expect(wait.notes.some(n=>n.id==="noise")).toBe(false);
+  expect(wait.notes.filter(n=>n.id==="noise").map(n=>n.excerpt)).toEqual(["街道远处的雨声"]);
   expect(wait.relations).toHaveLength(1);
   expect(compileCreativePathWorkOrder({...board,cards:[...board.cards].reverse().map(c=>({...c,tone:"sage"})),links:[...board.links].reverse()},"creative")).toEqual(wait);
   expect(compileCreativePathWorkOrder(board,"reverse").tasks.map(t=>t.id)).toEqual(["reference"]);
+});
+
+test("DU-006：建空壳后，灰线和无连线纸片的正文在真实开工单和项目交接中各出现一次",async()=>{
+  const app=await createApplication(root,testDir("creative-path-notes"),false);
+  try{
+    const call=async (name:string,args:unknown)=>(await app.call(name,args)).data as any;
+    const board:CreativePathBoardData={name:"对照与揭示",cards:[
+      {id:"question",title:"核心问题",body:"怎样揭示色差？",tone:"ochre"},
+      {id:"script",title:"文稿骨架",body:"先猜再揭示",tone:"pale"},
+      {id:"image",title:"画面计划",body:"灰度对照+彩色揭示",tone:"pale"},
+      {id:"sound",title:"声音",body:"结尾留白 2 秒",tone:"sage"},
+      {id:"blank",title:"空白",body:"  ",tone:"sage"},
+    ],links:[{a:"question",b:"script"},{a:"script",b:"image",kind:"related"},{a:"image",b:"sound"}]};
+    const shell=await call("createCreativePathShell",{board});
+    const read=async (project_id:number)=>{
+      const packet=await call("getCreativePathWorkOrder",{project_id});
+      const context=await projectAssist({projectId:project_id},localSources(call,async()=>new Response('{"resources":[]}'),()=>({}))) as any;
+      expect(context.creative_path_kickoff).toEqual(packet);
+      expect(packet.work_order.tasks).toEqual([]);
+      expect(packet.work_order.relations).toEqual([]);
+      return packet.work_order.notes.map((n:any)=>[n.id,n.excerpt]);
+    };
+    expect(await read(shell.project_id)).toEqual([
+      ["image","灰度对照+彩色揭示"],["question","怎样揭示色差？"],["script","先猜再揭示"],["sound","结尾留白 2 秒"],
+    ]);
+    const project_id=shell.project_id;
+    await call("startCreativePathProject",{project_id,expected_version_id:shell.version_id,
+      brief_revision:shell.brief_revision,goal:"解释色差",script:""});
+    const readNode=(node_id:string)=>call("getCollaborationContext",{project_id,node_id});
+    for(const node_id of ["idea-a","idea-b"]){
+      const idea=await readNode(node_id);
+      expect(idea.context.creative_path).toBeUndefined();
+      await call("changeCollaborationBoard",{project_id,change:{kind:"submit",node_id,token:idea.token,text:"方案"+node_id}});
+    }
+    const summary=(await readNode("direction")).context.creative_path;
+    expect(summary.tasks).toEqual([]);
+    expect(summary.instruction).toMatch(/4 条文字备注.*getCreativePathWorkOrder.*work_order.notes/);
+    expect(JSON.stringify(summary)).not.toContain("结尾留白");
+    const single=await call("createCreativePathShell",{board:{name:"只写声音",cards:[board.cards[3]],links:[]}});
+    expect(await read(single.project_id)).toEqual([["sound","结尾留白 2 秒"]]);
+  }finally{app.reader.raw.close();app.raw.close();}
+});
+
+test("DU-006：补充正文不改变跨分支用途、任务或依赖，也不把整叠逆向资料带入创作",()=>{
+  const board=sample();
+  board.bundles!.push({id:"reverse-pack",title:"拆解",cardIds:["reference","noise"],stamps:[{kind:"reverse",note:""}]});
+  board.cards.push({id:"extra",title:"色彩",body:"蓝色",tone:"pale"});
+  board.links.push({a:"noise",b:"extra",kind:"supports"});
+  for(const role of ["creative","reverse"] as const){
+    const original=compileCreativePathWorkOrder({...board,cards:board.cards.map(c=>c.id==="extra"?{...c,body:""}:c)},role);
+    const order=compileCreativePathWorkOrder(board,role);
+    expect(order.tasks).toEqual(original.tasks);
+    expect(order.relations).toEqual(original.relations);
+    expect(order.notes.filter(n=>n.id==="extra")).toHaveLength(1);
+    expect(order.notes.filter(n=>n.id==="noise")).toHaveLength(role==="reverse"?1:0);
+    expect(order.notes.some(n=>order.tasks.some(t=>t.id===n.id))).toBe(false);
+  }
 });
 
 test("拒绝重复夹纸、循环等待、空产物和悬空连线",()=>{
@@ -86,13 +143,13 @@ test("双项目读取同一版开工单，实际逆向产物只放行受影响�
     expect(waitIn(live.creative_path_kickoff).state).toBe("waiting");
     expect(live.creative_path_kickoff.work_order.tasks.some((t:any)=>t.state==="ready")).toBe(true);
     const clean=await context({stage:"imagination"});
-    expect(JSON.stringify(clean)).not.toMatch(/只拆切点|只借构图|节奏表|不该进入开工单/);
+    expect(JSON.stringify(clean)).not.toMatch(/只拆切点|只借构图|节奏表|街道远处的雨声/);
     const guided=await context({stage:"imagination",reference:"card:angle"});
     expect(guided.materials).toHaveLength(1);
     expect(guided.materials[0].body).toBe("只借构图");
     await expect(context({stage:"imagination",reference:"card:missing"})).rejects.toThrow("线索卡");
     await call("saveProjectImagination",{...pid,operation:"brief",expected_revision:1,constraints:"必须六秒",references:"可选蓝色滤镜"});
-    for(const node_id of ["idea-a","idea-b","idea-c"]){
+    for(const node_id of ["idea-a","idea-b"]){
       const {context:prompt}=await call("getCollaborationContext",{...pid,node_id});
       expect(prompt.constraints).toBe("必须六秒");
       expect(prompt.creative_path).toBeUndefined();

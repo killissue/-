@@ -1,4 +1,4 @@
-export const LOG_CAP_DEFAULT = 100;
+export const LOG_CAP_DEFAULT = 1000;
 export const LOG_CAP_MIN = 100;
 export const LOG_CAP_MAX = 10000;
 

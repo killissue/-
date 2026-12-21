@@ -134,6 +134,8 @@ node scripts/director.mjs produce --run 18 --asset --output deliverables/beep.wa
 用 execute-goal.mjs 执行分镜生成任务时，将 evidence_file 指向新生成的 shots.md、storyboard.md、分镜.md 或分镜表.md。已登记具体跳过理由且没有冻结场景的制作单，会在完成小目标时同步该表。导入和进度一起提交，失败时不会报完成。它不会扫描其它目录或重写冻结单。后续画面制作需新建执行单。
 
 
+制作前用 `getDeliveryBoard` 传 `project_id` 核对交接。续做时加 `run_id` 读取冻结成果与本批证据。已确认成果、必验项和参考资料的使用见[创作交接与验收](production-handoff.md)。
+
 制作任务先用 `listScenes` 核对项目、帧率和镜头数量。已有分镜请先用 `upsertScene` 录入，再用 `createRun` 冻结。普通制作单没有场景时须用 `scene_skip_reason` 写明具体原因，例如只校对旁白读音，没有画面交付。专用配音和草图预演按各自流程执行。工具只能检查缺填和常见占位词，理由是否符合任务需要人工或 AI 复核。
 
 `context --run <编号>` 的 `planning` 分开显示执行单冻结场景数和项目现有场景数，附已登记的跳过理由、指南及文稿引用数量。场景数量相同也要检查规划是否漂移。用 `--scene <地址>` 读取本镜挂载指南，用 `--annotation <编号>` 查看批注挂载的动画提示词。交接最多摘取四份资料，每份最多 900 字符，批注最多取前三项。摘录来自本机当前资料库。检查 `truncated`、`omitted` 和 `missing`，按路径或 `resources --id <编号>` 查原文。完整摘要 `--full` 保留工作流、文案引用、场景指南、资源选择和标记指令。选中、读到和实际执行需要分别核对。

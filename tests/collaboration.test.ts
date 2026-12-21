@@ -24,11 +24,12 @@ test("独立交接允许并行提交，不泄漏同级构思或旧稿，退回�
    const {id}= (await app.call("createProject",{name:"锻造",goal:"锤击热铁",script:"旧稿内容",creative_intent:"原方向"})).data as {id:number};
    const {board,read,change,submit}=workspace(app,id);
    expect((await board()).board.revision).toBe(0);
-   const a=await read("idea-a"),b=await read("idea-b"),c=await read("idea-c");
+   await change({kind:"add",role:"idea",title:"独立构思 C",expected_revision:0});
+   const a=await read("idea-a"),b=await read("idea-b"),c=await read("branch-1");
    expect(JSON.stringify(a)).not.toMatch(/旧稿内容|原方向|独立构思 B/);
    const d0=await read("direction");
    await expect(submit("direction",d0.token,"抢跑")).rejects.toThrow("等待");
-   await Promise.all([submit("idea-a",a.token,"重量"),submit("idea-b",b.token,"热与冷"),submit("idea-c",c.token,"第三稿不选")]);
+   await Promise.all([submit("idea-a",a.token,"重量"),submit("idea-b",b.token,"热与冷"),submit("branch-1",c.token,"第三稿不选")]);
    await expect(submit("idea-a",a.token,"过时")).rejects.toThrow("变化");
    const d=await read("direction");
    expect(d.context.inputs.map((item:{text:string})=>item.text)).toEqual(["重量","热与冷"]);
@@ -51,7 +52,7 @@ test("独立交接允许并行提交，不泄漏同级构思或旧稿，退回�
    expect((await board()).states.find(n=>n.id==="review")?.status).toBe("stale");
    await expect(change({expected_revision:0,kind:"add",role:"idea",title:"旧版"})).rejects.toThrow("更新");
    const current=await board(),dir=current.board.nodes.find(n=>n.id==="direction")!;
-   const controls={...config(dir),inputs:["idea-c"],include_goal:false,include_intent:true};
+   const controls={...config(dir),inputs:["branch-1"],include_goal:false,include_intent:true};
    await change({kind:"configure",node_id:dir.id,expected_revision:current.board.revision,settings:controls});
    const adjusted=await read("direction");
    expect(adjusted.context.goal).toBeUndefined();
@@ -81,7 +82,7 @@ test("分支配置、备份与恢复、跨项目隔离、上下文变化和旧�
    await app.call("importAll",{json});
    expect((await one.board()).states.find(n=>n.id==="idea-a")?.status).toBe("done");
    await one.change({kind:"remove",expected_revision:2,node_id:"branch-1"});
-   expect((await one.board()).board.nodes).toHaveLength(9);
+   expect((await one.board()).board.nodes).toHaveLength(8);
    await app.call("updateProject",{id:a.id,name:"甲",goal:"木箱"});
    expect((await one.board()).states.find(n=>n.id==="idea-a")?.status).toBe("stale");
    const old=JSON.parse(json);for(const p of old.projects)delete p.collaboration;

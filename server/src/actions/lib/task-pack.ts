@@ -1,3 +1,5 @@
+import {prepareDelivery} from "./delivery";
+import type {ProductionHandoff} from "../../../../shared/production-handoff";
 import { readPathKickoff } from "../creative-path-brief";
 import { pathSummary } from "../../../../shared/creative-path-work-order";
 import { adoptedIntent, directionText, explicitRequirements } from "../../../../shared/project-imagination";
@@ -68,6 +70,7 @@ export async function receiptsSummary(ctx: Ctx, projectId: number) {
 }
 
 export type TaskPackObject = {
+  production_handoff?:ProductionHandoff;
   review_feedback?: Array<{
     review_id: number; scene_id: string; moment: string; problem: string;
     change_needed: string; keep: string; verify: string;
@@ -287,7 +290,9 @@ export async function buildPackObject(
   const kickoff=p.creativePathGroupId ? await readPathKickoff(ctx,projectId) : null;
   const creativeIntent = adoptedIntent(p.imaginationJson);
   const requirements=explicitRequirements(p.imaginationJson);
+  const handoff=prepareDelivery(p,kickoff);
   const pack = {
+    ...((handoff.items.length||handoff.awaiting_confirmation)&&{production_handoff:handoff}),
     ...(kickoff && {creative_path_kickoff:kickoff,
       creative_path_snapshot:pathSummary(kickoff.work_order,kickoff.brief_revision)}),
     ...(creativeIntent && {creative_intent:creativeIntent}),

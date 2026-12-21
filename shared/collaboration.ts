@@ -47,18 +47,52 @@ export type Board=z.infer<typeof boardSchema>;
 export function newTask(id:string,role:Role,title:string,inputs:string[]=[]):Task{
   return {id,role,title,inputs,instruction:"",include_goal:true,include_references:false,include_intent:false};
 }
-export function emptyPlan():Board{
-  return {revision:0,nodes:[
-    newTask("idea-a","idea","独立构思 A"),{...newTask("idea-b","idea","独立构思 B"),include_references:true},newTask("idea-c","idea","独立构思 C"),
-    newTask("direction","director","创作意图",["idea-a","idea-b"]),
-    newTask("art","art","美术与材质",["direction"]),newTask("motion","motion","动作与特效",["direction"]),
-    newTask("sound","sound","声音设计",["direction"]),newTask("review","review","审查与查漏",["art","motion","sound"]),
-    newTask("accept","human","确认",["review"]),
-  ]};
+export const layouts=["studio","effect","audio","art","motion","chapters"] as const;
+export type Layout=typeof layouts[number];
+export const layoutTitles:Record<Layout,string>={
+  studio:"完整创作",effect:"短特效",audio:"只做声音",art:"只做画面",motion:"只做动作",chapters:"分章制作",
+};
+export function suggestLayout(goal:string):Layout{
+  const g=goal.trim();
+  if(/^(?:仅|只)(?:需|要)?(?:改|做|换|调整|修改|替换|制作)?(?:声音|配音|音效|音乐|音频)/.test(g))return "audio";
+  if(/^(?:只|仅)(?:改|做|修改|调整)(?:颜色|画面|材质|配色|光照)/.test(g))return "art";
+  if(/^(?:只|仅)(?:改|做|修改|调整)(?:动作|动效|运动)/.test(g))return "motion";
+  if(/(?:^|[^.\d])[1-9]\s*(?:秒|s\b)/i.test(g)&&/特效|动效/.test(g)&&!/音效|声音|音乐|旁白|配音/.test(g))return "effect";
+  return "studio";
+}
+export function emptyPlan(layout:Layout="studio",chapters:string[]=[]):Board{
+  const full=layout==="studio"||layout==="chapters";
+  const direction=full||layout==="effect";
+  const ideas=full?["idea-a","idea-b"]:direction?["idea-a"]:[];
+  const nodes=ideas.map((id,i)=>({...newTask(id,"idea","独立构思 "+(i?"B":"A")),include_references:i===1}));
+  if(direction)nodes.push(newTask("direction","director","创作意图",ideas));
+  const inputs=direction?["direction"]:[];
+  const production:Task[]=[];
+  if(layout==="chapters"){
+    chapters.forEach((title,i)=>production.push(newTask("chapter-"+(i+1),"motion",title,[...inputs])));
+  }else{
+    if(full||layout==="art")production.push(newTask("art","art","美术与材质",[...inputs]));
+    if(full||layout==="effect"||layout==="motion")production.push(newTask("motion","motion","动作与特效",[...inputs]));
+    if(full||layout==="audio")production.push(newTask("sound","sound","声音设计",[...inputs]));
+  }
+  return {revision:0,nodes:[...nodes,...production,newTask("review","review","审查与查漏",production.map(t=>t.id)),newTask("accept","human","确认",["review"])]};
+}
+// Only work connected to a confirmation is in the delivery queue. Detached
+// experiments remain editable, including legacy idea-c and custom branches.
+export function connectedNodes(board:Board,roots=board.nodes.filter(n=>n.role==="human")){
+  const seen=new Set<string>();
+  const visit=(node:Task)=>{
+    if(seen.has(node.id))return;
+    seen.add(node.id);
+    for(const id of node.inputs)visit(board.nodes.find(n=>n.id===id)!);
+  };
+  roots.forEach(visit);
+  return seen;
 }
 export const nodePointer=z.strictObject({project_id:z.number().int().positive(),node_id:nodeId});
 const edit=z.strictObject({expected_revision:z.number().int().nonnegative()});
 export const change=z.discriminatedUnion("kind",[
+  edit.extend({kind:z.literal("plan"),layout:z.enum(layouts),chapters:z.array(nodeSettings.shape.title).min(2).max(19).optional()}),
   edit.extend({kind:z.literal("add"),role:z.enum(roles),title:nodeSettings.shape.title}),
   edit.extend({kind:z.literal("remove"),node_id:nodeId}),
   edit.extend({kind:z.literal("configure"),node_id:nodeId,settings:nodeSettings}),

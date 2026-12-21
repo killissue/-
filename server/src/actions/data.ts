@@ -1031,11 +1031,12 @@ export const dataActions = {
 
   listLogs: defineAction({
     description:
-      "列出操作日志（时间倒序）：可按模块键、结果（success/rejected/failed）、关键词（动作/对象/详情）筛选；返回总数与各结果计数、当前日志上限。日志模块自身的查询/导出/清空不入日志。",
+      "列出操作日志（时间倒序）：可按模块键、结果（success/rejected/failed）、关键词（动作/对象/详情）筛选；返回总数与各结果计数、当前日志上限。将 next_before_id 传给 before_id 可继续读取更早记录。日志模块自身的查询/导出/清空不入日志。",
     request: z.object({
       module: z.string().default(""),
       result: z.enum(["success", "rejected", "failed", ""]).default(""),
       query: z.string().default(""),
+      before_id: z.number().int().positive().optional(),
       limit: z.number().int().min(1).max(500).default(200),
     }),
     response: z.object({
@@ -1046,6 +1047,7 @@ export const dataActions = {
         failed: z.number(),
       }),
       cap: z.number(),
+      next_before_id: z.number().optional(),
       logs: z.array(
         z.object({
           id: z.number(),
@@ -1086,11 +1088,15 @@ export const dataActions = {
         }
         return true;
       });
+      const before = args.before_id;
+      const remaining = before === undefined ? filtered : filtered.filter(l => l.id < before);
+      const page = remaining.slice(0, args.limit);
       return {
         total: filtered.length,
+        ...(remaining.length > page.length && { next_before_id: page.at(-1)!.id }),
         counts,
         cap: await getLogCap(ctx),
-        logs: filtered.slice(0, args.limit).map((l) => ({
+        logs: page.map((l) => ({
           id: l.id,
           module: l.module,
           action: l.action,
