@@ -5,6 +5,7 @@
   background:var(--surface);
   border-color:var(--border);
   border-inline-start:4px solid var(--project-kind-accent);
+  box-shadow: var(--relief-raised, var(--card-shadow));
 }
 .project-kind-heading {
   border-inline-start:3px solid var(--project-kind-accent);
