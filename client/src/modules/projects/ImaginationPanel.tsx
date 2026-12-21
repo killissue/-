@@ -7,8 +7,12 @@ type Brief = Awaited<ReturnType<typeof api.getProjectImagination>>;
 type Props = {id:number; disabled:boolean};
 
 export function ImaginationPanel({id,disabled}:Props) {
-  const query=useQuery({queryKey:["imagination",id],
+  const [opened,open]=useState(false);
+  const query=useQuery({enabled:opened,queryKey:["imagination",id],
     queryFn:()=>api.getProjectImagination({project_id:id,include_previous:true})});
+  if(!opened||(!query.data&&!query.error))return <section aria-label="项目想象池" className="mb-4 rounded-lg border p-4 text-sm" style={{background:"var(--surface)",borderColor:"var(--border)"}}>
+    <button type="button" className="font-semibold" aria-expanded={opened} onClick={()=>open(true)}>▸ 想象池 · {opened?"读取中…":"AI 参考"}</button>
+  </section>;
   if(query.error) return <p role="alert">{query.error.message}</p>;
   if(!query.data) return null;
   return <Editor id={id} disabled={disabled} brief={query.data}/>;
@@ -18,8 +22,7 @@ function Editor({id,disabled,brief}:Props & {brief:Brief}) {
   const invalidate=useInvalidate();
   const {state}=brief;
   const [draft,setDraft]=useState<Brief["state"]|null>(null);
-  const optional=!!brief.materials||!!brief.has_production;
-  const [expanded,setExpanded]=useState(state.phase==="open"&&!optional);
+  const [expanded,setExpanded]=useState(true);
   const [reference,setReference]=useState("");
   const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
@@ -59,12 +62,12 @@ function Editor({id,disabled,brief}:Props & {brief:Brief}) {
     style={{background:"var(--surface)",borderColor:"var(--border)"}}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className="font-semibold" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-        {expanded?"▾":"▸"} 想象池 · {{open:"自由构思",adopted:"已采用",skipped:"按原需求继续"}[state.phase]}{draft?" · 未保存":""}
+        {expanded?"▾":"▸"} 想象池 · {{open:"AI 参考",adopted:"已采用",skipped:"按原需求继续"}[state.phase]}{draft?" · 未保存":""}
       </button>
       {state.phase!=="open" && <button type="button" className="app-button" disabled={blocked||busy||!!draft}
         onClick={()=>save.mutate("reopen")}>重新构思</button>}
     </div>
-    {optional&&<p className="mt-2" style={{color:"var(--dim)"}}>{brief.materials?"沿创作推理板的用途和依赖继续。":"已有分镜或执行单，按制作进度继续。"}想象池可选，采用构思不会完成制作步骤。</p>}
+    {expanded&&<p className="mt-2" style={{color:"var(--dim)"}}>AI 按需读取参考资料。无需采用或跳过即可继续制作。</p>}
     {!expanded && state.intent && <p className="mt-2 whitespace-pre-wrap break-words">{state.intent}</p>}
     {expanded && <>
       <p className="my-2 whitespace-pre-wrap break-words" style={{color:"var(--dim)"}}>{brief.goal || "先在项目信息里补充创作目标，也可以直接写下构思。"}</p>

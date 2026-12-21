@@ -125,11 +125,11 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
 
   if(requested==="imagination" && (sceneId || project.project_mode==="reverse"))
     throw Error("想象池用于创作项目整体，请去掉场景参数并选择常规项目");
-  const brief=(project.has_imagination || requested==="imagination") && project.project_mode!=="reverse" ? await action("getProjectImagination",args) : null;
-  const state=brief?.state;
   const guided=!!project.creative_path_status||!!project.creative_path_group_id;
   const explore=["context","--project",String(id),"--stage","imagination"];
-  if(brief && (requested==="imagination" || (!guided && !brief.has_production && !requested && !sceneId && !query && state.phase==="open"))){
+  if(requested==="imagination"){
+    const brief=await action("getProjectImagination",args);
+    const state=brief.state;
     const card=reference?.startsWith("card:")?brief.materials?.find(m=>m.id===reference.slice(5)):undefined;
     if(reference?.startsWith("card:")&&!card)throw Error("未找到指定的线索卡");
     const output={
@@ -140,13 +140,14 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
       stage:"imagination", project:{id,name:brief.title,goal:brief.goal},
       constraints:state.constraints,...(reference==="notes"&&{references:state.references}),...(card&&{materials:[card]}),
       discretion:creativeDiscretion("imagination",{reference:!!reference}),
-      instruction:(guided?"只为线索图提供候选表达，保留用途、关系和等待项。":"")+"写出想让观众感受到的效果。按 save 采用意图或跳过，按 resume 继续制作。构思不代替执行和验收。",
+      instruction:(guided?"只为线索图提供候选表达，保留用途、关系和等待项。":"")+"仅供 AI 参考。无需保存或跳过，按 resume 回到当前进度。只有明确采用时才保存创作意图。",
       save:{action:"saveProjectImagination",project_id:id,expected_revision:state.revision,operation:"adopt",field:"intent"},
     };
     const revision=hash(output);
     return revision===since ? {project_id:id,stage:output.stage,revision,unchanged:true} : {...output,revision};
   }
-  const [{scenes,fps},detail]=await Promise.all([action("listScenes",args),action("getProject",{id,include_history_body:false})]);
+  const [{scenes,fps},detail]=await Promise.all([action("listScenes",args),action("getProject",{id,include_history_body:false,include_direction:true})]);
+  const state=detail.direction;
   const scene=sceneId && scenes.find(s=>s.slug===sceneId);
   if(sceneId&&!scene) throw Error("当前项目没有场景 "+sceneId);
   const latest=detail.runs.latest;
@@ -164,11 +165,13 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
     const {revision,intent,constraints,references}=state;
     output.creative_intent={revision,intent,constraints,references};
     output.instruction+=" 以用户要求和已采用的创作意图为依据，候选仅供参考。细节遗漏交给审查池，方向不合可用 --stage imagination 重新构思。";
-  } else if(state && (state.constraints || state.references)) {
-    output.creative_requirements={revision:state.revision,constraints:state.constraints,references:state.references};
+  } else if(state && (state.constraints || state.has_notes)) {
+    output.creative_requirements={revision:state.revision,constraints:state.constraints};
   }
-  if(brief && state.phase==="open" && (guided||brief.has_production)){
-    output.optional_imagination={read:explore,scope:"可选构思，只补充表达方式；保持当前制作进度。"};
+  if(state?.phase==="open"){
+    output.optional_imagination={read:explore,
+      ...(state.has_notes&&{notes:[...explore,"--reference","notes"]}),
+      scope:"仅在需要创意方案、缺少表达方向或用户要求重构时读取。常规制作、局部修改和验收直接继续。"};
   }
   const kickoff=project.creative_path_group_id ? await action("getCreativePathWorkOrder",args) : null;
   if(kickoff){

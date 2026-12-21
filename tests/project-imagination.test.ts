@@ -29,7 +29,7 @@ test("构思输入不带写作预设和上次成稿，初稿才读采用的意�
   expect(await imagineProject(input,signal,async()=>({notice:"离线"}))).toEqual({intent:null,notice:"离线"});
 });
 
-test("项目先构思，随后才检索。重新构思隔离旧稿，冻结单和查漏仍读原方向",async()=>{
+test("默认进入制作，想象池仅作旁路参考。重新构思隔离旧稿，冻结单和查漏仍读原方向",async()=>{
   const app=await createApplication(root,testDir("imagination"),false);
   try {
     const calls:string[]=[];
@@ -43,15 +43,26 @@ test("项目先构思，随后才检索。重新构思隔离旧稿，冻结单�
     const options={projectId:id};
     calls.length=0;
     const first=await projectAssist(options,load()) as any;
+    expect(calls).toContain("listScenes");
+    expect(calls).not.toContain("getProjectImagination");
+    expect(first).toMatchObject({stage:"visual",optional_imagination:{read:["context","--project",String(id),"--stage","imagination"]}});
+    calls.length=0;
+    const side=await projectAssist({...options,stage:"imagination"},load()) as any;
     expect(calls).toEqual(["listProjects","getProjectImagination"]);
-    expect(first).toMatchObject({project:{goal},stage:"imagination",save:{expected_revision:1}});
-    expect(JSON.stringify(first)).not.toContain("已有文案");
+    expect(side.resume).toEqual(["context","--project",String(id)]);
+    expect(side).toMatchObject({project:{goal},stage:"imagination",save:{expected_revision:1}});
+    expect(JSON.stringify(side)).not.toContain("已有文案");
     expect(await projectAssist({...options,since:first.revision},load())).toMatchObject({unchanged:true});
+    const empty=await call("createProject",{name:"空稿",goal,script:""});
+    expect((await projectAssist({projectId:empty.id},load()) as any).stage).toBe("script");
     const save=(operation:string,expected_revision:number,params={})=>call("saveProjectImagination",{project_id,operation,expected_revision,...params});
     await expect(save("adopt",1)).rejects.toThrow("创作意图");
     await save("brief",1,{constraints:"两秒",references:"真实锻打"});
+    calls.length=0;
     const clean=await projectAssist(options,load());
+    expect(calls).not.toContain("getProjectImagination");
     expect(JSON.stringify(clean)).not.toContain("真实锻打");
+    expect(clean).toMatchObject({stage:"visual",creative_requirements:{constraints:"两秒"},optional_imagination:{notes:["context","--project",String(id),"--stage","imagination","--reference","notes"]}});
     const opt=parseDirectorArgs(["context","--project",String(id),"--stage","imagination","--reference","notes"]);
     expect(await projectAssist(opt,load())).toMatchObject({references:"真实锻打",constraints:"两秒"});
     expect(()=>parseDirectorArgs(["context","--project",String(id),"--reference","notes"])).toThrow("imagination");
