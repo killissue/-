@@ -43,31 +43,33 @@ export const projectActions = {
   }),
 
   createProject: defineAction({
-    description: "新建创作项目，并以给定文案生成第 1 个版本。",
+    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。",
     request: z.object({
-      name: z.string(),
-      goal: z.string(),
-      script: z.string(),
+      name: z.string().optional(),
+      goal: z.string().optional(),
+      script: z.string().optional(),
       creative_intent: intentText.optional(),
       script_style: scriptStyleSchema.optional(),
       project_mode:z.enum(["production","reverse"]).optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
+      const goal=args.goal??"";
+      const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
       return audited(
         ctx,
         {
           module: "project",
           action: "新建项目",
           targetType: "project",
-          targetLabel: args.name,
+          targetLabel: name,
         },
         async () => {
-          if (!args.name.trim()) throw new Error("项目名称不能为空");
+          if (!name) throw new Error("请写一句创作目标或项目名称，文稿可以稍后补。");
           const db = ctx.db<typeof schema>();
           const project = db.transaction(tx => {
             const row = tx.insert(schema.projects)
-              .values({ name: args.name, goal: args.goal,
+              .values({ name, goal,
                 imaginationJson:args.project_mode==="reverse"?"":JSON.stringify(initialImagination(args.creative_intent)),
                 scriptStyle: args.script_style,projectMode:args.project_mode })
               .returning({ id: schema.projects.id })
@@ -76,7 +78,7 @@ export const projectActions = {
             tx.insert(schema.projectVersions).values({
               projectId: row.id,
               versionNo: 1,
-              script: args.script,
+              script: args.script??"",
               changeReason: "初始版本",
               sourceVersionNo: null,
             }).run();
@@ -87,7 +89,7 @@ export const projectActions = {
         },
         (r) => ({
           targetId: r.id,
-          detail: `创作目标：${truncVal(args.goal)}；已生成 v1 初始版本`,
+          detail: `创作目标：${truncVal(goal)}；已生成 v1 初始版本`,
         }),
       );
     },

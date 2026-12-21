@@ -14,17 +14,19 @@ import { ensureSceneSlugs } from "./lib/scene";
 import { sceneActions } from "./scenes";
 
 const positive = z.number().int().positive();
-export const filmTypeActions = {
-  listFilmTypes: defineAction({
-    description: "列出可选的项目类型（含创意短片等）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
-    request: z.object({}),
-    response: z.object({ types: z.array(z.object({
+const filmDetails=z.object({
       id: filmTypeSchema, label: z.string(), description: z.string(), duration: z.tuple([z.number(), z.number()]),
       effects: z.enum(["restrained", "moderate", "rich"]), keywords: z.array(z.string()), standards: z.array(z.string()), guidance: z.array(z.string()),
       structure: z.array(z.object({ key: z.string(), title: z.string(), share: z.number(), intent: z.string() })), avoid: z.array(z.string()),
-    })) }),
-    async handler() {
-      return { types: FILM_TYPES };
+    });
+export const filmTypeActions = {
+  listFilmTypes: defineAction({
+    description: "只看名称传 view=names，按 id 可取单项。默认列出可选的项目类型（含创意短片等）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
+    request: z.object({view:z.enum(["names","full"]).optional(),id:filmTypeSchema.optional()}),
+    response:z.object({types:z.array(filmDetails).or(z.array(filmDetails.pick({id:true,label:true})))}),
+    async handler(_,args) {
+      const types=FILM_TYPES.filter(t=>!args.id||t.id===args.id);
+      return {types:args.view==="names"?types.map(({id,label})=>({id,label})):types};
     },
   }),
 
@@ -45,7 +47,7 @@ export const filmTypeActions = {
   }),
 
   recommendForProject: defineAction({
-    description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；先核对片型适用范围，再按项目和分镜的正向风格线索排序，排除冲突材质；风格和其他单元各最多 20 个，以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。项目没设类型时 film_type 为空，只返回类型清单提示。只读。",
+    description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；先核对片型适用范围，再按项目和分镜的正向风格线索排序，排除冲突材质；风格和其他单元各最多 20 个，以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。未选类型时按目标和分镜正向线索少量推荐，不写入片型。只读。",
     request: z.object({ project_id: positive }),
     response: z.object({
       film_type: z.string(),
@@ -65,12 +67,15 @@ export const filmTypeActions = {
         .orderBy(asc(schema.scenes.sortOrder), asc(schema.scenes.id));
       const frames = scenes.reduce((sum, scene) => sum + Math.max(0, scene.durFrames), 0);
       const total = frames > 0 && project.fps > 0 ? Math.round((frames / project.fps) * 10) / 10 : null;
+      const direction = directionFor(directionText(project),scenes);
       if (!type) {
-        return { film_type: "", type: null, standards: [], styles: [], units: [], not_for: [],
-          duration: { total_seconds: total, note: "还没设项目类型：先选类型，再看推荐" } };
+        const picked=direction.axes.length?classify((await loadDesignUnits(ctx)).units,undefined,direction).picked:[];
+        const styles=picked.filter(p=>p.kind==="style").slice(0,3);
+        const units=picked.filter(p=>p.kind!=="style"&&p.kind!=="standard").slice(0,3);
+        return {film_type:"",type:null,standards:[],styles,units,not_for:[],
+          duration:{total_seconds:total,note:styles.length||units.length?"按目标和分镜推荐，未设置片型":"暂未匹配。可补充材质、色彩或动作描述，片型可选。"}};
       }
       const { units } = await loadDesignUnits(ctx);
-      const direction = directionFor(directionText(project),scenes);
       const { picked, notFor } = classify(units, type, direction);
       const review = new Set(checkContinuity(scenes, project.fps, type.id, project.goal).tells.map(t=>t.unit_id));
       const standards = type.standards.flatMap(id => {

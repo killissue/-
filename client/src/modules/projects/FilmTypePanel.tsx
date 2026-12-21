@@ -8,7 +8,7 @@ const EFFECTS_LABEL: Record<string, string> = { restrained: "特效克制", mode
 
 export function FilmTypePanel({ projectId, current }: { projectId: number; current: string }) {
   const invalidate = useInvalidate();
-  const types = useQuery({ queryKey: ["film-types"], queryFn: () => api.listFilmTypes({}), staleTime: Infinity });
+  const types = useQuery({ queryKey: ["film-types"], queryFn: () => api.listFilmTypes({view:"names"}), staleTime: Infinity });
   const rec = useQuery({ queryKey: ["film-type-recommend", projectId, current], queryFn: () => api.recommendForProject({ project_id: projectId }) });
   const [msg, setMsg] = useState("");
   const save = useMutation({
@@ -17,7 +17,10 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
     onError: error => setMsg(`保存失败：${String(error)}`),
   });
   const data = rec.data;
-  const type = types.data?.types.find(item => item.id === current);
+  const details=useQuery({queryKey:["film-type-detail",current],enabled:!!current,staleTime:Infinity,
+    queryFn:()=>api.listFilmTypes({view:"full",id:current as Parameters<typeof api.listFilmTypes>[0]["id"]})});
+  const selected=details.data?.types[0];
+  const type=selected&&"structure" in selected?selected:undefined;
   const [seconds, setSeconds] = useState("");
   const brief = useQuery({ queryKey: ["creative-brief", projectId, current], queryFn: () => api.getCreativeBrief({ project_id: projectId }), enabled: Boolean(current) });
   const direction = brief.data?.brief?.direction;
@@ -32,9 +35,13 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
       <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>项目类型<span className="ml-2 text-xs">参考项目目标和分镜，片型仅提供默认建议</span></span>
       <Select aria-label="项目类型" value={current} disabled={save.isPending} onChange={event => save.mutate(event.target.value)}>
         <option value="">未选择</option>
-        {(types.data?.types ?? []).map(type => <option key={type.id} value={type.id}>{type.label} · {type.description}</option>)}
+        {(types.data?.types ?? []).map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
       </Select>
       {msg ? <p role="alert" className="mt-1 text-xs">{msg}</p> : null}
+      {data&&!data.type&&<div className="mt-2 text-xs" style={{color:"var(--dim)"}}>
+        <p>{data.duration.note}</p>
+        {[...data.styles,...data.units].map(item=><p key={item.system_id+"/"+item.id}>{item.name} · 命中 {item.matched_by.join("、")}</p>)}
+      </div>}
       {data?.type ? <div className="mt-2 grid gap-1 text-xs">
         <p><Badge tone="accent">{EFFECTS_LABEL[data.type.effects] ?? data.type.effects}</Badge> <span style={{ color: "var(--dim)" }}>{data.duration.note}</span></p>
         {data.type.guidance.length ? <ul>{data.type.guidance.map(item => <li key={item}>· {item}</li>)}</ul> : null}

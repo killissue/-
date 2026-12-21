@@ -41,11 +41,31 @@ node scripts/director.mjs inbox --projects
 
 需要在剧情影棚从零摆场时，先用 [AI 快速搭景](剧情影棚.md#ai-快速搭景) 一次生成可编辑的地面、布景、灯光和机位；已有编排时只做局部修改，不重建设定。
 
+## 从想法开始
+
+```sh
+node scripts/director.mjs call createProject --json '{"goal":"盒子落地后扬起一圈灰尘"}'
+```
+
+下面以返回的项目编号 7 为例。各项独立可用，无须依次调用。片型和协作板省略 view 时保留原完整结构。
+
+| 需要什么 | 动作 | 参数 |
+| --- | --- | --- |
+| 按目标和分镜找资料 | recommendForProject | `{"project_id":7}` |
+| 片型编号与名字 | listFilmTypes | `{"view":"names"}` |
+| 单个片型详情 | listFilmTypes | `{"id":"launch"}` |
+| 只看目前能处理的节点 | getCollaborationBoard | `{"project_id":7,"view":"next"}` |
+| 全部节点的简表 | getCollaborationBoard | `{"project_id":7,"view":"compact"}` |
+| 准备同题试演 | prepareCreativeTrial | `{"project_id":7}` |
+| 找画布上已保存的草图 | listSketches | `{"project_id":7}` |
+
+未选择片型时，仅按明确出现的视觉线索推荐通用资料。不会改写项目类型。草图使用自身保存的 design_revision。可渲染草图的 render_args 可直接传给 getDesignPaperRevision 查看，或在需要输出时传给 queueSketchRender。后者会创建或复用执行单。
+
 ## 项目想象池
 
 常规项目可在[项目协作与甘特图](collaboration.md)里独立构思、选择性传稿和定向返工。导演稿采用后进入同一项目意图。
 
-新建常规项目时把原始需求放进 `goal`，没有原稿可以传 `script: ""`。先读 `context --project <编号>`。普通项目无文案时从文案开始，有文案但无分镜时进入视觉规划。想象池仅供 AI 旁路参考，无需先采用或跳过。已有线索图、分镜或执行单时沿原进度继续。需要时另用 `--stage imagination`，可选 `--reference notes` 或 `--reference card:卡片编号`，每次只读选中的一份。此次交接不读分镜、旧文、历史执行单、推荐和审查标准。不要求提案数、镜头表、技术名或固定体裁。用户明确指定的工具、时长、事实和素材用途仍有效。需要额外资料时可主动查阅。
+新建常规项目只传 `goal` 即可。没填名称时取目标第一句的前 32 个字符，不传文稿时建立空白 v1。先读 `context --project <编号>`。普通项目无文案时从文案开始，有文案但无分镜时进入视觉规划。想象池仅供 AI 旁路参考，无需先采用或跳过。已有线索图、分镜或执行单时沿原进度继续。需要时另用 `--stage imagination`，可选 `--reference notes` 或 `--reference card:卡片编号`，每次只读选中的一份。此次交接不读分镜、旧文、历史执行单、推荐和审查标准。不要求提案数、镜头表、技术名或固定体裁。用户明确指定的工具、时长、事实和素材用途仍有效。需要额外资料时可主动查阅。
 
 示例使用第 7 号项目。写入前读取最新的 `save.expected_revision`，它与 `--since` 使用的摘要不同。
 
@@ -230,7 +250,7 @@ node scripts/register-capabilities.mjs director-revision-check
 
 ## 初稿 Skill
 
-新建项目时填名称和目标，正文留空。可先点「AI 自由构思」或手写意图。「AI 写初稿」默认先构思，再把意图交给写作模型。取消勾选可直接写作。模型不可用时不会凭空生成内容，可手填或先创建项目。写作阶段默认使用「文案编辑 → 改写 Skill」设置的技能，也可取消本次使用。生成稿只填入编辑框，点击创建后才成为 v1；已有正文不会被自动改写。
+新建项目时写一句创作目标即可。展开「构思、文稿和风格（可选）」可提前准备初稿。可先点「AI 自由构思」或手写意图。「AI 写初稿」默认先构思，再把意图交给写作模型。取消勾选可直接写作。模型不可用时不会凭空生成内容，可手填或先创建项目。写作阶段默认使用「文案编辑 → 改写 Skill」设置的技能，也可取消本次使用。生成稿只填入编辑框，点击创建后才成为 v1；已有正文不会被自动改写。
 
 Codex 或其他 Agent 从零写第一版（包括给空白项目写首份正文）时，在落笔前查询一次本机上下文：
 

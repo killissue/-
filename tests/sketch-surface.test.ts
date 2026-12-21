@@ -1,3 +1,5 @@
+import {contextHub} from "../runtime/context-hub";
+import {defaults as baselineRules} from "../shared/consistency";
 import { expect,test } from "bun:test";
 import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
@@ -67,9 +69,19 @@ test("saved and frozen paper revisions retain their own surface through backup a
     });
     const first=await save(revisionDoc,0);
     const second=await save(afterDoc,first.revision);
+    const listed=await call<{items:{render_args:unknown;renderable:boolean}[]}>("listSketches",{project_id});
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0]!.renderable).toBe(true);
+    expect(listed.items[0]!.render_args).toEqual({project_id,sketch_id,design_revision:second.revision});
+    const selected=await call<{sketch:SketchDocument}>("getDesignPaperRevision",listed.items[0]!.render_args);
+    expect(selected.sketch).toEqual(afterDoc);
     const {run_id,key}=await call<{run_id:number;key:string}>("queueSketchRender",{project_id,sketch_id,design_revision:first.revision});
     const frozen=await call<{sketch:SketchDocument}>("getSketchRenderRequest",{run_id,key});
     expect(frozen.sketch).toEqual(revisionDoc);
+    contextHub(app.raw,{project:project_id,action:"pin",sketch:sketch_id,version:0,revision:second.revision,rules:baselineRules});
+    const hub=(extra:object)=>contextHub(app.raw,{project:project_id,...extra}) as any;
+    const saved=hub({action:"save",revision:0,draft:{memory:"保留锤痕"}});
+    hub({action:"freeze",digest:saved.digest});
     const {json}=await call<{json:string}>("exportAll",{include_logs:false});
     writing={json,project_id,sketch_id,first:first.revision,second:second.revision};
   } finally { app.raw.close(); }
@@ -81,6 +93,15 @@ test("saved and frozen paper revisions retain their own surface through backup a
     const read=async(design_revision:number)=>(await call<{sketch:SketchDocument}>("getDesignPaperRevision",{project_id,sketch_id,design_revision})).sketch;
     expect(await read(first)).toEqual(revisionDoc);
     expect(await read(second)).toEqual(afterDoc);
+    const hub=(extra:object)=>contextHub(restored.raw,{project:project_id,...extra}) as any;
+    expect(hub({action:"baseline",sketch:sketch_id}).doc).toEqual(afterDoc);
+    const current=hub({action:"read"});
+    expect(current.settings.memory).toBe("保留锤痕");
+    expect(hub({action:"history",snapshot:current.history[0].id}).memory).toBe("保留锤痕");
+    const damaged=JSON.parse(json);
+    damaged.formaSnapshots[0].payload="{}";
+    await expect(call("importAll",{json:JSON.stringify(damaged)})).rejects.toThrow("快照");
+    expect(hub({action:"read"}).settings.memory).toBe("保留锤痕");
   } finally { restored.raw.close(); }
 });
 

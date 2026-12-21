@@ -332,23 +332,32 @@ function Branch({write,rev,pending}:{write:Write;rev:number;pending:boolean}){
 export function Collaboration(props:Props){
   const {id,runId,video}=props;
   const client=useQueryClient();
-  const [key,setKey]=useState("direction");
+  const [key,setKey]=useState("");
   const [adding,setAdding]=useState(false);
   const [showTrials,setShowTrials]=useState(false);
   const [history,setHistory]=useState(false);
   const [dirty,setDirty]=useState(false);
   const box=useRef<HTMLDivElement>(null);
-  const query=useQuery({queryKey:["collaboration",id],queryFn:()=>api.getCollaborationBoard({project_id:id}),refetchInterval:15000});
+  const query=useQuery({queryKey:["collaboration",id],queryFn:async()=>{
+    const full=await api.getCollaborationBoard({project_id:id,view:"full"});
+    if(!("board" in full))throw Error("请刷新协作计划");
+    return full;
+  },refetchInterval:15000});
   const mutation=useMutation({mutationFn:(change:Edit)=>api.changeCollaborationBoard({project_id:id,change}),
     onSuccess:next=>{client.setQueryData(["collaboration",id],next);void client.invalidateQueries({queryKey:["projects"]});},
     onError:()=>void query.refetch()});
   const data=query.data;
+  useEffect(()=>{
+    if(!data||key)return;
+    const initial=data.states.find(s=>s.status==="revision"||s.status==="stale")??data.states.find(s=>s.status==="ready");
+    setKey(initial?.id??"direction");
+  },[data,key]);
   if(!data)return <p role="status">{query.error?.message??"正在读取协作计划…"}</p>;
   const tasks=data.board.nodes;
   const node=tasks.find(t=>t.id===key)??tasks[0]!;
   function canLeave(){return !mutation.isPending&&(!dirty||confirm("有尚未保存的内容，放弃并切换？"));}
   function choose(next:string){
-    if(next!==key&&!canLeave())return;
+    if(next!==node.id&&!canLeave())return;
     setKey(next);setAdding(false);mutation.reset();
     requestAnimationFrame(()=>{
       const panel=box.current?.querySelector<HTMLElement>("aside.cg-panel");

@@ -138,6 +138,7 @@ export function ProjectDetail({
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="app-button" aria-label="返回全部项目" title="返回全部项目" onClick={onBack}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M2 8 13 1v14Z"/></svg></button>
           {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
+            {project.creative_path_status!=="waiting" && <a className="app-button" href={`?module=overview&project=${projectId}`}>协作甘特图</a>}
             <ProjectPopup title="项目信息">
               {metadata}
               <div className="project-info-section">
@@ -281,7 +282,7 @@ export function ProjectsModule({
     setImagining(false);
   }
   async function generateDraft(onlyImagine=false) {
-    if (draftRequest.current || (!onlyImagine && (script.trim() || !name.trim())) || !goal.trim()) return;
+    if (draftRequest.current || (!onlyImagine && script.trim()) || !goal.trim()) return;
     const controller = new AbortController();
     draftRequest.current = controller;
     setDraftPending(true);
@@ -290,13 +291,13 @@ export function ProjectsModule({
       let intent=creativeIntent.trim();
       if(onlyImagine || (!intent && imagineFirst)){
         setImagining(true);
-        intent=await requestImagination({title:name,goal},controller.signal);
+        intent=await requestImagination({title:name.trim()||Array.from(goal.trim()).slice(0,32).join(""),goal},controller.signal);
         if(controller.signal.aborted)return;
         setCreativeIntent(intent);
         setImagining(false);
         if(onlyImagine)return;
       }
-      const result = await requestFirstDraft({ title: name, goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
+      const result = await requestFirstDraft({ title: name.trim()||Array.from(goal.trim()).slice(0,32).join(""), goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
       if (controller.signal.aborted) return;
       if (!result.script) {
         setDraftNotice({ error: true, text: result.notice ?? "未能生成初稿，请重试。" });
@@ -466,29 +467,19 @@ export function ProjectsModule({
             <label className="flex items-center gap-2"><input name="project_mode" type="radio" checked={projectMode==="reverse"} onChange={()=>setProjectMode("reverse")} disabled={draftPending||create.isPending}/>视频逆向工程</label>
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="项目名称（必填）">
-              <TextInput
-                aria-label="新项目名称"
-                      disabled={draftPending}
-                name="name"
-                required
-                pattern={".*\\S.*"}
-                title="项目名称至少包含一个非空白字符"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+            <Field label={projectMode==="reverse"?"分析目标":"想做什么？"}>
+              <TextInput aria-label={projectMode==="reverse"?"新项目分析目标":"新项目创作目标"}
+                disabled={draftPending} name="goal" placeholder={projectMode==="reverse"?"希望拆解哪段画面？":"例如，锤子落下，烧红的铁块留下压痕"}
+                value={goal} onChange={e=>setGoal(e.target.value)}/>
             </Field>
-            <Field label={projectMode==="reverse"?"分析目标":"创作目标"}>
-              <TextInput
-                aria-label={projectMode==="reverse"?"新项目分析目标":"新项目创作目标"}
-                      disabled={draftPending}
-                name="goal"
-                value={goal}
-                onChange={(e) => setGoal(e.target.value)}
-              />
+            <Field label="项目名称（可选）">
+              <TextInput aria-label="新项目名称" disabled={draftPending} name="name"
+                placeholder="留空取目标开头" value={name} onChange={e=>setName(e.target.value)}/>
             </Field>
           </div>
           {projectMode==="production" ? <>
+          <details className="mt-3 text-sm" open={!!script||!!creativeIntent||draftPending||undefined}>
+            <summary className="cursor-pointer font-semibold">构思、文稿和风格（可选）</summary>
           <section className="my-3 rounded-lg border p-3 text-sm" style={{background:"var(--surface2)",borderColor:"var(--border)"}}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <strong>想象池 · 创作意图</strong>
@@ -551,7 +542,7 @@ export function ProjectsModule({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <button type="button" className="app-button" onClick={() => draftPending ? cancelDraft() : void generateDraft()}
-              disabled={!draftPending && (!name.trim() || !goal.trim() || !!script.trim() || create.isPending)}>
+              disabled={!draftPending && (!goal.trim() || !!script.trim() || create.isPending)}>
               {draftPending ? "取消生成" : "AI 写初稿"}
             </button>
             <label className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--dim)" }}>
@@ -562,13 +553,14 @@ export function ProjectsModule({
           </div>
           {draftPending ? <p role="status" className="text-sm">正在写初稿…</p> : null}
           {draftNotice && !draftNotice.error ? <p role="status" className="text-sm">{draftNotice.text}</p> : null}
+          </details>
           </> : <p className="mt-3 text-sm">创建后可在工作台导入原片、划分片段并标注分析重点。</p>}
           <div className="mt-3">
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="app-button is-primary" disabled={create.isPending || draftPending}>
+              <button type="submit" className="app-button is-primary" disabled={create.isPending || draftPending || (!name.trim()&&!goal.trim())}>
                 {create.isPending ? "正在创建…" : projectMode==="reverse" ? "创建并进入逆向工程" : "创建项目"}
               </button>
-              {projectMode==="production" && <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending || draftPending}>
+              {projectMode==="production" && <button type="submit" name="destination" value="design" aria-haspopup="dialog" className="app-button" disabled={create.isPending || draftPending || (!name.trim()&&!goal.trim())}>
                 创建并打开设计画布
               </button>}
             </div>

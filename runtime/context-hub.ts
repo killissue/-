@@ -3,7 +3,7 @@ import type {Database} from "bun:sqlite";
 import {z} from "zod";
 import {createHash} from "node:crypto";
 const id=z.number().int().positive();
-const config=z.object({
+export const contextConfig=z.object({
  memory:z.string().max(3000).default(""), preference:z.string().max(1500).default(""),
  intent:z.string().max(1000).default(""),
  links:z.record(z.string().max(500),z.enum(["主体","风格","节奏","构图","排除"])).default({})
@@ -11,7 +11,7 @@ const config=z.object({
 const request=z.object({sketch:z.string().optional(),rules:rulesSchema.optional(),version:z.number().int().optional(),project:id.optional(),run:id.optional(),scene:id.optional(),
  stage:z.enum(["script","visual","production","review","direction"]).default("visual"),
  action:z.enum(["read","save","freeze","history","preview","baseline","pin","rules"]).default("read"),
- revision:z.number().int().optional(),draft:config.optional(),digest:z.string().optional(),snapshot:id.optional()});
+ revision:z.number().int().optional(),draft:contextConfig.optional(),digest:z.string().optional(),snapshot:id.optional()});
 type Row=Record<string,any>;
 export function contextHub(db:Database,input:unknown){
  const q=request.parse(input);
@@ -32,8 +32,8 @@ export function contextHub(db:Database,input:unknown){
  }
  const get=(key:number)=>one("SELECT revision,config FROM forma_context WHERE project_id=? AND scope=?",pid,key);
  const base=get(0),record=scope?get(scope):base;
- const inherited=config.parse(JSON.parse(base?.config??"{}"));
- let settings=config.parse(JSON.parse(record?.config??"{}")),revision=record?.revision??0;
+ const inherited=contextConfig.parse(JSON.parse(base?.config??"{}"));
+ let settings=contextConfig.parse(JSON.parse(record?.config??"{}")),revision=record?.revision??0;
  const design=one("SELECT revision,state_json FROM design_revisions WHERE project_id=? ORDER BY revision DESC LIMIT 1",pid);
  const state=JSON.parse(design?.state_json??"{}");
  const bases=new Map(many("SELECT sketch_id,baseline FROM sketch_baselines WHERE project_id=?",pid).map(r=>[r.sketch_id as string,JSON.parse(r.baseline) as Baseline]));

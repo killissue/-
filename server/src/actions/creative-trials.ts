@@ -1,10 +1,10 @@
 import {and,eq} from "drizzle-orm";
 import {defineAction,z,type ActionsModule,type Ctx} from "../../../runtime/actions";
-import {judgement,trialRow,videoPair,type TrialRow} from "../../../shared/creative-trial";
-import {nodeId,outcomeText,versionKey} from "../../../shared/collaboration";
+import {factor,judgement,trialRow,videoPair,type TrialRow} from "../../../shared/creative-trial";
+import {handoff,nodeId,outcomeText,versionKey} from "../../../shared/collaboration";
 import {modelProfile} from "../../../shared/review-learning";
 import {checkSpan} from "../../../shared/live-preview";
-import {readWorker} from "./collaboration";
+import {firstTrialNode,readWorker} from "./collaboration";
 import {taskText,topic} from "./lib/review-learning";
 import {parseRunBatches} from "./lib/run";
 import {trialValues} from "./lib/backup-tables";
@@ -80,15 +80,15 @@ async function record(ctx:Ctx,{project_id:pid,source,vote}:z.infer<typeof reques
 export const creativeTrialActions={
   listCreativeTrials:defineAction({
     description:"读取本项目的独立盲评记录，不包含其他项目的稿件。",
-    request:project,response:z.object({items:z.array(trialRow)}),
+    request:project,response:z.object({items:z.array(trialRow),hint:z.string().optional()}),
     async handler(ctx,{project_id}){
       const items=ctx.db<typeof schema>().select().from(t).where(eq(t.projectId,project_id)).all()
         .map(r=>trialRow.parse(JSON.parse(r.recordJson))).sort((a,b)=>b.at.localeCompare(a.at));
-      return {items};
+      return {items,...(!items.length&&{hint:"仅显示已投票记录。常规项目调用 prepareCreativeTrial，只传 project_id 即可准备首个可用节点。视频请从修改前后进入片段盲评。"})};
     },
   }),
   recordCreativeTrial:defineAction({
-    description:"登记用户对一次同题创作或已登记同镜头视频的实际选择。手动稿和视频仅用于复盘。",
+    description:"文字对照先用 prepareCreativeTrial 获取 source，再填 base 和 variant 正文并提交实际 vote。登记用户对一次同题创作或已登记同镜头视频的实际选择。手动稿和视频仅用于复盘。",
     request,response:trialRow,
     async handler(ctx,args){
       return audited(ctx,{module:"project",action:"登记创作对照",targetType:"project",targetId:args.project_id},
@@ -104,6 +104,25 @@ export const creativeTrialActions={
         if(removed)ctx.invalidateQueries();
         return {removed};
       });
+    },
+  }),
+  prepareCreativeTrial:defineAction({
+    description:"读取同题对照的两份独立交接，默认选择可用节点和局部构思。不会生成稿件或登记投票。可用 getCollaborationBoard 的 compact 视图选节点。",
+    request:project.extend({node_id:nodeId.optional(),factor:factor.optional()}),
+    response:z.object({project_id:z.number(),token:versionKey,factor,base:handoff,variant:handoff,
+      source:z.object({type:z.literal("text"),node:nodeId,key:versionKey}),next:z.string()}),
+    async handler(ctx,args){
+      const {project_id}=args;
+      const node_id=args.node_id??firstTrialNode(ctx,project_id);
+      if(!node_id)throw new BusinessError("没有就绪的协作节点，请先查看协作计划");
+      const kind=args.factor??"explore";
+      const read=(side:"base"|"variant")=>readWorker(ctx,{project_id,node_id,trial:{factor:kind,side}});
+      const [a,b]=await Promise.all([read("base"),read("variant")]);
+      if(!("trial_key" in a)||!("trial_key" in b)||!a.trial_key||a.trial_key!==b.trial_key||a.token!==b.token)
+        throw new BusinessError("交接已变动，请重新准备对照");
+      return {project_id,token:a.token,factor:kind,base:a.context,variant:b.context,
+        source:{type:"text" as const,key:a.trial_key,node:node_id},
+        next:"分别起草并随机展示，获得真实选择后调用 recordCreativeTrial。传 project_id、补入 base 和 variant 正文的 source，以及 vote（factor 沿用本次，criterion 可用 quality，preference 为 base/variant/tie/neither，reason 可填空串）。外部稿仅供复盘。"};
     },
   }),
 } satisfies ActionsModule;

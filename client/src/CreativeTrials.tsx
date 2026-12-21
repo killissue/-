@@ -11,10 +11,8 @@ type Plan={key:string;token:string;base:string;variant:string};
 type Document={text:string;proof?:string;ms:number};
 const flip=()=>crypto.getRandomValues(new Uint8Array(1))[0]!%2===1;
 async function prepare(project_id:number,node_id:string,kind:Factor){
-  const side=(side:"base"|"variant")=>api.getCollaborationContext({project_id,node_id,trial:{factor:kind,side}});
-  const [a,b]=await Promise.all([side("base"),side("variant")]);
-  if(!a.trial_key||a.trial_key!==b.trial_key||a.token!==b.token)throw Error("交接已变化，请重新打开");
-  return {key:a.trial_key,token:a.token,base:JSON.stringify(a.context,null,2),variant:JSON.stringify(b.context,null,2)};
+  const pair=await api.prepareCreativeTrial({project_id,node_id,factor:kind});
+  return {key:pair.source.key,token:pair.token,base:JSON.stringify(pair.base,null,2),variant:JSON.stringify(pair.variant,null,2)};
 }
 export async function generateTrial(project_id:number,node_id:string,kind:Factor,plan:Plan,side:"base"|"variant",signal:AbortSignal):Promise<Document>{
   const start=performance.now();

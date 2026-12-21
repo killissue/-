@@ -1,3 +1,7 @@
+import {contextConfig} from "../../../../runtime/context-hub";
+import {rulesSchema} from "../../../../shared/consistency";
+import {sketchDocumentSchema} from "../../../../shared/design-sketch";
+import {sha256Hex} from "./hash";
 import { trialRow,type TrialRow } from "../../../../shared/creative-trial";
 import { trainingRow, type Sample } from "../../../../shared/review-learning";
 import { shotJudgmentReview } from "../../../../shared/shot-judgment";
@@ -79,7 +83,41 @@ export function sampleValues(r:Sample) {
 export function trialValues(r:TrialRow){
   return {id:r.id,projectId:r.project,profile:JSON.stringify([r.model,r.topic,r.role]),recordJson:JSON.stringify(r)};
 }
+const positive=z.number().int().positive();
+const scoped=z.object({projectId:positive,scope:z.number().int().nonnegative()});
+const restoreContext=scoped.extend({revision:positive,config:z.string()}).refine(r=>{
+  try{return contextConfig.safeParse(JSON.parse(r.config)).success;}catch{return false;}
+},"创作上下文格式不正确");
+const restoreSnapshot=scoped.extend({id:positive,saved:z.iso.datetime(),digest:z.string(),payload:z.string()}).refine(r=>{
+  try{
+    const brief=JSON.parse(r.payload);
+    return brief.project===r.projectId&&(brief.run??0)===r.scope&&sha256Hex(r.payload)===r.digest;
+  }catch{return false;}
+},"上下文快照内容与项目、范围或摘要不一致");
+const baselineDoc=z.object({version:positive,revision:positive,rules:rulesSchema,doc:sketchDocumentSchema});
+const restoreBaseline=z.object({projectId:positive,sketchId:z.string().min(1),version:positive,baseline:z.string()}).refine(r=>{
+  try{return baselineDoc.parse(JSON.parse(r.baseline)).version===r.version;}catch{return false;}
+},"草图基准版本或内容不正确");
+const keepProject=(r:{projectId:number},data:Data)=>backupIds(data,"projects").has(r.projectId);
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key:"formaContext",table:schema.formaContext,schema:restoreContext,
+    select:async db=>await db.select().from(schema.formaContext).orderBy(schema.formaContext.projectId,schema.formaContext.scope),
+    fromRow:r=>r,keep:(row,data)=>keepProject(row,data),remove:db=>db.delete(schema.formaContext),
+    insert:(db,rows)=>db.insert(schema.formaContext).values(rows),
+  }),
+  recordTable({
+    key:"formaSnapshots",table:schema.formaSnapshots,schema:restoreSnapshot,
+    select:async db=>await db.select().from(schema.formaSnapshots).orderBy(schema.formaSnapshots.id),
+    fromRow:r=>r,keep:(row,data)=>keepProject(row,data),remove:db=>db.delete(schema.formaSnapshots),
+    insert:(db,rows)=>db.insert(schema.formaSnapshots).values(rows),
+  }),
+  recordTable({
+    key:"sketchBaselines",table:schema.sketchBaselines,schema:restoreBaseline,
+    select:async db=>await db.select().from(schema.sketchBaselines).orderBy(schema.sketchBaselines.projectId,schema.sketchBaselines.sketchId),
+    fromRow:r=>r,keep:(row,data)=>keepProject(row,data),remove:db=>db.delete(schema.sketchBaselines),
+    insert:(db,rows)=>db.insert(schema.sketchBaselines).values(rows),
+  }),
   recordTable({
     key:"creativeTrials",table:schema.creativeTrials,schema:trialRow,
     select:async db=>await db.select().from(schema.creativeTrials).orderBy(asc(schema.creativeTrials.id)),

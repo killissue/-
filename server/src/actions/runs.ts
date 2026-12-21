@@ -397,7 +397,7 @@ export const runActions = {
   }),
 
   queueSketchRender: defineAction({
-    description: "将指定草图版本冻结交给 Codex，在同项目建立独立的草图输出执行单。相同版本重复提交返回原目标。",
+    description: "先用 listSketches 获取 render_args。将指定草图版本冻结交给 Codex，在同项目建立独立的草图输出执行单。相同版本重复提交返回原目标。",
     request: z.object({
       project_id: z.number().int().positive(), sketch_id: designId, design_revision: z.number().int().positive(),
     }),
@@ -983,7 +983,7 @@ export const runActions = {
 
   claimRun: defineAction({
     description:
-      "领取一张待领取的执行单：claimedBy（领取方）必填，自动记录领取时间。只能从「待领取」推进。",
+      "领取执行单，必填 claimed_by（领取方）。自动记录领取时间，返回 resource_push 资源建议。只能从「待领取」推进。",
     request: z.object({
       id: z.number().int().positive(),
       claimed_by: z.string(),
@@ -1001,7 +1001,7 @@ export const runActions = {
         },
         async () => {
           if (!args.claimed_by.trim()) {
-            throw new Error("领取执行单必须填写领取方 claimedBy");
+            throw new Error("领取执行单必须填写领取方 claimed_by");
           }
           const row = await getRunRow(ctx, args.id);
           runTitle = row.title;
