@@ -1,3 +1,5 @@
+import { recommend, recordFeedback } from "./lib/resource-push";
+import { resourcePushSchema } from "../../../shared/execution";
 import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { suggestions } from "./lib/review-learning";
 import { creativeRequirements, creativeIntent, adoptedIntent, explicitRequirements } from "../../../shared/project-imagination";
@@ -112,7 +114,7 @@ export const runActions = {
       self_check_profile: selfCheckProfile.optional(),
       fixed_region: fixedRegionSchema.optional(),
     }),
-    response: z.object({ id: z.number(), title: z.string() }),
+    response: z.object({ id: z.number(), title: z.string(), resource_push:resourcePushSchema }),
     async handler(ctx, args) {
       return audited(
         ctx,
@@ -275,7 +277,7 @@ export const runActions = {
           detail: `任务包快照：${r.pack.scenes.length} 场景、${r.pack.checks.length} 条 checks、经验带入 ${Array.isArray(r.pack.lessons) ? r.pack.lessons.length : 0} 条、失败警告 ${Array.isArray(r.pack.knownFailures) ? r.pack.knownFailures.length : 0} 条${r.presetCount > 0 ? `、带载荷标记转预置批注 ${r.presetCount} 条` : ""}；状态：待领取` +
             (r.pack.scene_skip_reason ? "；跳过场景规划：" + r.pack.scene_skip_reason : ""),
         }),
-      ).then(({ id, title }) => ({ id, title }));
+      ).then(({ id, title, pack }) => ({ id, title, resource_push:recommend(ctx,args.project_id,JSON.stringify(pack)) }));
     },
   }),
 
@@ -466,7 +468,7 @@ export const runActions = {
     request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
-      inferred_stage:z.string().optional(),
+      resource_push:resourcePushSchema.optional(), inferred_stage:z.string().optional(),
       stage_style:z.object({stage:styleStageSchema,rules:z.array(stageStyleRuleSchema)}).optional(),
       planning: z.object({
         frozen_scenes:z.number(), current_scenes:z.number(), changed:z.boolean().optional(), skip_reason:z.string().optional(),
@@ -579,7 +581,7 @@ export const runActions = {
       }) : undefined;
       const phase=styleStageSchema.safeParse(inferred_stage).data;
       const rules=phase && stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[phase];
-      return { ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
+      return { ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         ...(pack?.require_batch_review === true && { require_batch_review: true as const }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
@@ -836,9 +838,9 @@ export const runActions = {
   }),
 
   updateRunStep: defineAction({
-    description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。",
-    request: z.object({ run_id: z.number().int().positive(), key: z.string(), storyboard:boardText.optional(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), usage: z.array(stepUseInputSchema).max(10).optional(), executed_tool: z.string().trim().min(1).max(120).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
-    response: okResponse.extend({ claimed_at: z.iso.datetime().nullable() }),
+    description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。开工读取 resource_push，资料用 resources --id 查阅。完成时可随请求用 resource_feedback 回报 ref 和 used、reference 或 skipped，能力和 Skill 实用仍填 usage。",
+    request: z.object({ run_id: z.number().int().positive(), key: z.string(), storyboard:boardText.optional(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), resource_feedback:z.array(z.object({ref:z.string(),state:z.enum(["used","reference","skipped"])})).max(3).optional(), usage: z.array(stepUseInputSchema).max(10).optional(), executed_tool: z.string().trim().min(1).max(120).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
+    response: okResponse.extend({ claimed_at: z.iso.datetime().nullable(), resource_push:resourcePushSchema.optional() }),
     async handler(ctx, args) {
       return audited(ctx, { module: "run", action: "推进执行小目标", targetType: "run", targetId: args.run_id }, async () => {
         const row = await getRunRow(ctx, args.run_id);
@@ -900,6 +902,9 @@ export const runActions = {
         target.note = args.note;
         if (args.tool) target.tool = args.tool;
         if (args.evidence !== undefined) target.evidence = args.evidence;
+        if (args.status === "running" && !target.resource_push?.length)
+          target.resource_push = recommend(ctx,row.projectId,row.taskPackJson,target);
+        recordFeedback(target,args.resource_feedback);
         const previous = target.updates.at(-1);
         if (!previous || previous.status !== args.status || previous.note !== args.note || previous.tool !== target.tool || previous.evidence !== target.evidence || previous.contact_input_key !== args.contact_input_key || (args.progress && JSON.stringify(previous.progress) !== JSON.stringify(args.progress))) {
           target.updates.push({ at: now, status: args.status, tool: target.tool, note: args.note, evidence: target.evidence, ...(args.contact_input_key ? { contact_input_key: args.contact_input_key } : {}), ...(args.progress ? { progress: args.progress } : {}) });
@@ -929,7 +934,7 @@ export const runActions = {
         const nextUses = new Set(target.usage?.map(item => item.slug));
         const usageChanged = beforeUses.size !== nextUses.size || [...nextUses].some(slug => !beforeUses.has(slug));
         ctx.invalidateQueries([...runProgressQueries, ...(waiting ? ["human-tasks"] : []), ...(usageChanged ? ["capability-usage"] : [])]);
-        return { ok: true as const, claimed_at: row.claimedAt?.toISOString() ?? null };
+        return { ok: true as const, resource_push:target.resource_push, claimed_at: row.claimedAt?.toISOString() ?? null };
       }, () => ({ detail: `${args.key} → ${args.status}；${args.note.slice(0, 120)}` }));
     },
   }),
@@ -983,8 +988,8 @@ export const runActions = {
       id: z.number().int().positive(),
       claimed_by: z.string(),
     }),
-    response: okResponse,
-    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+    response: okResponse.extend({resource_push:resourcePushSchema}),
+    async handler(ctx, args) {
       let runTitle = "";
       return audited(
         ctx,
@@ -994,7 +999,7 @@ export const runActions = {
           targetType: "run",
           targetId: args.id,
         },
-        async (): Promise<z.infer<typeof okResponse>> => {
+        async () => {
           if (!args.claimed_by.trim()) {
             throw new Error("领取执行单必须填写领取方 claimedBy");
           }
@@ -1016,7 +1021,9 @@ export const runActions = {
             })
             .where(eq(schema.runs.id, args.id));
           ctx.invalidateQueries();
-          return { ok: true };
+          const steps = parseRunSteps(row.stepsJson);
+          const next = steps.find(s=>s.status==="pending" && !steps.some(child=>child.parent_key===s.key));
+          return { ok: true as const, resource_push:recommend(ctx,row.projectId,row.taskPackJson,next) };
         },
         () => ({
           targetLabel: runTitle,

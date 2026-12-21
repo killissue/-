@@ -66,7 +66,7 @@ async function main(){
     result.creative_path="待启动项目：先用 context --project 编号 读指引。仅在用户明确点名启动时调用 startCreativePathProject。";
     result.render_stack="采用创作意图或跳过构思后，用 node scripts/director.mjs render-stack --intent <JSON> 选型：空间镜头用三维模型，SVG 负责平面和叠层。";
     result.capability_matching="先由 AI 独立写镜头判断；高风险镜头用 call reviewRunShotJudgment 做审查池开工前查漏，再 call matchCapabilityNeeds --args-file 需求.json；用 planRunSteps 的 capability_plan 留下路线与理由；复杂镜头从 getRunFocus 读冻结图谱，补 technical_plan，先用 recordRunTechnicalProbe 核实短片。见 docs/capability-matching.md。";
-    result.project_context="context --project <项目编号> 先读当前阶段。推理板项目沿开工单继续，已有分镜或执行单则按制作进度接手。imagination 阶段自由构思后调用 saveProjectImagination，再读项目上下文。--stage imagination 可随时重新构思。执行时以 context --run 的冻结版本为准。";
+    result.project_context="context --project <项目编号> 先读当前阶段。推理板项目沿开工单继续，已有分镜或执行单则按制作进度接手。想象池仅供 AI 参考，按需用 --stage imagination 读取，不要求采用或跳过。执行时以 context --run 的冻结版本为准。";
   }
   else if (command === "board-asset") {
     const service=new URL(base), max=15*1024*1024;
@@ -249,14 +249,17 @@ async function main(){
     const input = options.argsFile ? parseActionInput(await readFile(options.argsFile, "utf8")) : options.input;
     result = (await post("/actions", { action: options.action, args: input })).data;
   }
-  if(command==="context" && (options.projectId||options.runId)){
+  if(command==="context" && !result.unchanged && result.stage!=="imagination" && (options.projectId||options.runId)){
     const stage=options.styleStage??result.stage??result.inferred_stage;
     try{
       const hub=await post("/api/context-hub",{project:options.projectId||undefined,run:options.runId||undefined,
         scene:Number(options.sceneId)||undefined,stage:["script","visual","production","review","direction"].includes(stage)?stage:options.runId?"production":"visual"});
       result.context_hub=hub.data.brief;
       if(!options.sceneId&&!options.annotationId)
-        result.resume=handoff(hub.data,options.runId&&!options.full?result:undefined);
+        result[result.resume ? "auto_handoff" : "resume"]=handoff(hub.data,options.runId&&!options.full?result:undefined);
+      if(options.runId&&hub.data.brief.project)result.optional_imagination={
+        read:["context","--project",String(hub.data.brief.project),"--stage","imagination"],
+        scope:"仅参考表达方式，不改变执行进度或冻结版本。"};
     }catch(error){result.context_warning=error.message}
   }
   console.log(JSON.stringify(result, null, 2));

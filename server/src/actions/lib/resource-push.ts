@@ -1,0 +1,97 @@
+import { and, desc, eq } from "drizzle-orm";
+import type { Ctx } from "../../../../runtime/actions";
+import { parseRunSteps, type RunStep } from "../../../../shared/execution";
+import * as schema from "../../schema";
+import { availableDesignResources } from "../design-library";
+import { parseRunBatches } from "./run";
+
+type Item = NonNullable<RunStep["resource_push"]>[number];
+const stages = [
+  /音频|音效|配音|旁白|音乐|audio|sound|tts/,
+  /剪辑|渲染|导出|编码|ffmpeg|render/,
+  /文案|稿件|改写|script|draft/,
+  /视觉|分镜|动画|动效|画面|设计|美术|visual|motion|art|canvas/,
+  /审查|审片|验收|质检|review|qc/
+];
+function terms(text:string) {
+  const result = new Set<string>();
+  for (const word of text.toLowerCase().match(/[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}/g) ?? []) {
+    if (/^[a-z0-9]/.test(word)) result.add(word);
+    else for (let i=1;i<word.length;i++) result.add(word.slice(i-1,i+1));
+  }
+  for (const term of ["动画","动效","设计","视觉","画面","渲染","展示","视频","制作","效果","成片","工具","本地","镜头","风格","code","animation"]) result.delete(term);
+  if (text.includes("雪")) result.add("雪");
+  return result;
+}
+
+// Learn only from the latest accepted delivery of a finished run in this project.
+export function acceptedWeights(history:{stepsJson:string;batchesJson:string}[]) {
+  const weights = new Map<string,number>();
+  for (const row of history) {
+    if (!parseRunBatches(row.batchesJson).at(-1)?.reviewed_at) continue;
+    const used = new Set<string>();
+    for (const step of parseRunSteps(row.stepsJson)) {
+      if (step.status !== "completed") continue;
+      for (const item of step.resource_push ?? []) if (item.state === "used") used.add(item.ref);
+    }
+    for (const ref of used) weights.set(ref,Math.min(2,(weights.get(ref) ?? 0)+1));
+  }
+  return weights;
+}
+
+export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):Item[] {
+  try {
+    const pack = JSON.parse(raw);
+    const task = [step?.title,step?.tool].join(" ").toLowerCase();
+    const goal = [pack.project?.name,pack.project?.goal,pack.title,...(pack.scenes ?? []).slice(0,12).map((s:{motion:string})=>s.motion)].join(" ").toLowerCase().slice(0,1500);
+    const local = terms(task), general = terms(goal);
+    const stage = stages.find(pattern=>pattern.test(task));
+    const db = ctx.db<typeof schema>();
+    const runs = schema.runs;
+    const weights = acceptedWeights(db.select({stepsJson:runs.stepsJson,batchesJson:runs.batchesJson})
+      .from(runs).where(and(eq(runs.projectId,projectId),eq(runs.status,"done")))
+      .orderBy(desc(runs.id)).limit(12).all());
+    const ranked:{item:Item;score:number}[] = [];
+    function add(ref:string,title:string,keywords:string[],base=0) {
+      if (!title || ref.length>220) return;
+      const text = [title,ref.split(":")[1],...keywords].join(" ").toLowerCase();
+      const hits = [...terms(text)].filter(t=>local.has(t)||general.has(t));
+      const direct = hits.filter(t=>local.has(t));
+      const asset = ref.startsWith("resource:");
+      const related = stage?.test(text) && !asset && stage !== stages[3];
+      // A generic medium alone does not establish a thematic match.
+      if (asset && !hits.some(t=>!["配乐","音效","声音","音频","音乐","合成","剪辑","导出","编码","旁白","配音"].includes(t))) return;
+      if (asset && stage && stage !== stages[3] && !direct.length) return;
+      if (stage && !related && !direct.length && !base && !(stage===stages[3] && hits.length && (asset || stages[3]?.test(text)))) return;
+      const score = base + direct.length*5 + hits.length + (related?3:0);
+      if (!score) return;
+      const bonus = weights.get(ref) ?? 0;
+      ranked.push({score:score+bonus,item:{ref,title:title.slice(0,120),state:"pending",
+        reason:[hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
+    }
+    const ids = new Set((pack.capabilities ?? []).map((c:{id:string})=>c.id));
+    const c = schema.capabilities;
+    for (const row of db.select({slug:c.slug,name:c.name,triggers:c.triggersJson,kind:c.kind}).from(c).all()) {
+      if (!ids.has(row.slug)) continue;
+      add((row.kind==="skill"?"skill:":"capability:")+row.slug,row.name,[row.triggers]);
+    }
+    if (!pack.resource_workflow) {
+      for (const lesson of pack.lessons ?? []) add("lesson:"+lesson.id,lesson.rule,[],1);
+      try {
+        for (const asset of availableDesignResources(ctx.paths.library).values())
+          add("resource:"+asset.id,asset.title,[]);
+      } catch { /* The optional catalog can be absent or under repair. */ }
+    }
+    return ranked.sort((a,b)=>b.score-a.score || a.item.ref.localeCompare(b.item.ref)).slice(0,3).map(r=>r.item);
+  } catch { return []; }
+}
+
+export function recordFeedback(step:RunStep, feedback:{ref:string;state:"used"|"reference"|"skipped"}[] = []) {
+  for (const item of step.resource_push ?? []) {
+    const decision = feedback.find(f=>f.ref===item.ref);
+    const capability = /^(skill|capability):/.test(item.ref);
+    if (step.usage?.some(u=>u.kind+":"+u.slug===item.ref)) item.state="used";
+    else if (decision && (!capability || decision.state!=="used")) item.state=decision.state;
+    else if (step.status==="completed" && item.state==="pending") item.state="unreported";
+  }
+}

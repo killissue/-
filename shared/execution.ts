@@ -50,6 +50,10 @@ export const stepUpdateSchema = z.object({
   progress: stepProgressSchema.optional(),
   contact_input_key: timingKeySchema.optional(),
 });
+export const resourcePushSchema = z.array(z.object({
+  ref:z.string(), title:z.string(), reason:z.string(),
+  state:z.enum(["pending","used","reference","skipped","unreported"]),
+})).max(3);
 export const runStepSchema = stepPlanSchema.extend({
   status: stepStatusSchema.default("pending"),
   motion_contacts: motionContactsSchema.optional(),
@@ -61,6 +65,7 @@ export const runStepSchema = stepPlanSchema.extend({
   design_pool: runPoolSchema.optional(),
   design_pools: runPoolsSchema.optional(),
   sketch_request: sketchSubmissionSchema.optional(),
+  resource_push: resourcePushSchema.optional(),
   usage: z.array(stepUseSchema).max(30).optional(),
   capability_match: frozenCapabilityMatchSchema.optional(),
   technical_probes: z.array(technicalProbeEvidence).max(3).optional(),

@@ -347,9 +347,11 @@ export const projectActions = {
   getProject: defineAction({
     description:
       "读取一个项目的详情与全部历史版本（只增不改，倒序），并附该项目执行单的状态计数与最近一张执行单摘要，以及「下一步建议」suggestions：按项目当前状态实时计算（不存状态、无忽略功能），固定顺序——无场景→先建场景（跳视觉规划）；有场景无执行单→生成执行单（跳视觉规划任务包区）；有已完成执行单但无评价→写评价（跳评价中心）；存在无任何时刻验证收据的场景→补执行验证（跳执行收据）；有三维配方但无关联收据→跑端到端回填证据（跳视觉规划三维配方区）；其后追加协同批注两条：本项目有 open 批注→「有 N 条批注待 AI 处理」、有 addressed 未 resolved 批注→「有批注已重渲，待你确认」（均跳执行收据对应执行单，anchor 为 run-<id>）。每条含 key/text/reason/target_module/target_anchor，一条不触发时为空数组。",
-    request: z.object({ id: z.number().int().positive(), include_history_body: z.boolean().default(true) }),
+    request: z.object({ id: z.number().int().positive(), include_history_body: z.boolean().default(true), include_direction:z.boolean().optional() }),
     response: z.object({
       project: projectOutSchema.nullable(),
+      direction:z.object({phase:z.enum(["open","adopted","skipped"]),revision:z.number(),constraints:z.string(),
+        has_notes:z.boolean(),intent:z.string().optional(),references:z.string().optional()}).optional(),
       versions: z.array(versionOutSchema),
       suggestions: z.array(
         z.object({
@@ -523,6 +525,10 @@ export const projectActions = {
       }
       return {
         project: projectOut(p, s.count, s.latest),
+        ...(args.include_direction&&p.imaginationJson&&p.projectMode!=="reverse"?{direction:(()=>{
+          const {phase,revision,constraints,references,intent}=readImagination(p.imaginationJson);
+          return {phase,revision,constraints,has_notes:!!references,...(phase==="adopted"?{intent,references}:{})};
+        })()}:{}),
         suggestions,
         versions: versions.map((v) => ({
           id: v.id,
