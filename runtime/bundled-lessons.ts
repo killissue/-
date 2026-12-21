@@ -37,6 +37,7 @@ const packs: readonly { id: string; sourceLabel: string; revision?: number }[] =
   { id: "visual-tension-20261207", sourceLabel: "今日简报 · 画面张力", revision: 2 },
   { id: "news-story-voice-20261207", sourceLabel: "今日新闻 · 首眼叙事与整段配音", revision: 2 },
   { id: "cross-scene-focus-20261212", sourceLabel: "原创短样 · 观潮跨场验证" },
+  { id: "visual-element-shadows", sourceLabel: "画面元素 · 分层阴影" },
 ] as const;
 
 export async function installBundledLessons(root: string, directory: string, call: LessonCall) {
