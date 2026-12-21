@@ -262,3 +262,23 @@
 @media(prefers-reduced-motion:reduce) {
   .manuscript-sheet[data-front="true"] {animation:none}
 }
+/* Preserve the active palette in both color modes. */
+.text-editor .text-editor-header .text-editor-views {
+  background:radial-gradient(ellipse at 19% 6%,#514941,transparent 70%),#35312e;box-shadow:inset 0 1px 2px #221e1b75;
+}
+.text-editor .text-editor-header .text-editor-views label>span {
+  color:#f4efe6;
+}
+.text-editor .text-editor-header .text-editor-views label:hover input:not(:checked)+span {
+  background:#ffffff18;
+  color:white;
+}
+.text-editor .text-editor-header .text-editor-views input:checked+span {
+  background:color-mix(in srgb,var(--ms-active) 92%,black);
+  color:var(--ms-on-active);
+  box-shadow:inset 0 0 0 1px #fff8;
+  font-weight:600;
+}
+.text-editor .text-editor-header .text-editor-views input:focus-visible+span {
+  outline:2px solid currentColor;outline-offset:-3px;
+}

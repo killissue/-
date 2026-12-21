@@ -41,6 +41,18 @@ async function loadPose(url: string): Promise<PoseTextures> {
 
 function drawGeometry(graphics: Graphics, shape: SketchShape, width: number, height: number, color: string, isShadow: boolean) {
   graphics.clear();
+  if(shape.ink){
+    const {points,width:size}=shape.ink;
+    const [x,y]=points[0]!;
+    if(points.length===1) graphics.circle(x*width/100,y*height/100,size/2).fill(color);
+    else {
+      graphics.moveTo(x*width/100,y*height/100);
+      for(const [u,v] of points.slice(1))graphics.lineTo(u*width/100,v*height/100);
+      if(shape.ink.paint)graphics.fill(isShadow?color:shape.ink.paint);
+      graphics.stroke({color,width:size,cap:"round",join:"round"});
+    }
+    return;
+  }
   if (shape.kind === "rect" || shape.kind === "ellipse") {
     if (shape.kind === "rect") graphics.roundRect(0, 0, width, height, Math.min(width, height, 11));
     else graphics.ellipse(width / 2, height / 2, width / 2, height / 2);

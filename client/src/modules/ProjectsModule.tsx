@@ -136,9 +136,8 @@ export function ProjectDetail({
       <div className="project-desk-heading project-kind-heading" data-project-kind={projectKind(project)}>
         <div className="project-kind-title"><h2>{project.name}</h2><ProjectKindMark project={project}/></div>
         <div className="flex flex-wrap items-center gap-2">
-          <GhostButton onClick={onBack}>← 全部项目</GhostButton>
+          <button type="button" className="app-button" aria-label="返回全部项目" title="返回全部项目" onClick={onBack}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M2 8 13 1v14Z"/></svg></button>
           {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
-            {project.creative_path_status!=="waiting" && <a className="app-button" href={`?module=overview&project=${projectId}`}>协作甘特图</a>}
             <ProjectPopup title="项目信息">
               {metadata}
               <div className="project-info-section">

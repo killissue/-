@@ -1,3 +1,4 @@
+import {Consistency} from "./Consistency";
 import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
@@ -206,6 +207,17 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   const [selection,setSelection] = useState<string[]>([]);
   const keyframeDisclosure = useRef<HTMLDetailsElement>(null);
   const positionControls = useRef<HTMLDivElement>(null);
+  const [brush,setBrush]=useState(false);
+  const [penMode,setPenMode]=useState<"draw"|"erase"|"paint">("draw");
+  const [smooth,setSmooth]=useState(true);
+  const [inkColor,setInkColor]=useState("#ff5936");
+  const [inkWidth,setInkWidth]=useState(6);
+  useEffect(()=>{
+    if(!brush)return;
+    const exit=(e:globalThis.KeyboardEvent)=>{if(e.key==="Escape")setBrush(false)};
+    window.addEventListener("keydown",exit);
+    return ()=>window.removeEventListener("keydown",exit);
+  },[brush]);
   const [boxMode,setBoxMode] = useState(false);
   const [layersOpen,setLayersOpen] = useState(false);
   const [zoom,setZoom] = useState(100);
@@ -325,7 +337,47 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     setBase(saved);setHistory({doc:saved,undo:[],redo:[]});
     setCursor(live.frame);setPlayingPreview(false);setSelection([]);setPreview(null);
   },[saved,live,stale,dirty]);
-  const pictured = preview ? {...frame,shapes:frame.shapes.map(item=>item.id===preview.id ? preview : item)} : frame;
+  function members(item:SketchShape){
+    return item.inkGroup?frame.shapes.filter(s=>s.inkGroup===item.inkGroup):[item];
+  }
+  function translateGroup(original:SketchShape,next:SketchShape){
+    const group=members(original);
+    if(group.some(s=>s.locks.position))return frame.shapes;
+    const dx=clamp(next.x-original.x, -Math.min(...group.map(s=>s.x)),100-Math.max(...group.map(s=>s.x+s.w)));
+    const dy=clamp(next.y-original.y, -Math.min(...group.map(s=>s.y)),100-Math.max(...group.map(s=>s.y+s.h)));
+    return frame.shapes.map(s=>s.inkGroup===original.inkGroup?{...s,x:s.x+dx,y:s.y+dy}:s);
+  }
+  const pictured = preview ? {...frame,shapes:preview.inkGroup&&gesture.current?.mode==="move"?
+    translateGroup(gesture.current.shape,preview):frame.shapes.map(item=>item.id===preview.id ? preview : item)} : frame;
+  function groupInk(join:boolean){
+    const inkGroup=join?frameId():undefined;
+    const ids=new Set(frame.shapes.filter(s=>selectedIds.includes(s.id)).flatMap(s=>members(s).map(v=>v.id)));
+    if(changeFrame({shapes:frame.shapes.map(s=>ids.has(s.id)?{...s,inkGroup}:s)})){
+      setSelection([...ids]);setBoxMode(false);
+    }
+  }
+  function applyInkTool(e:PointerEvent<SVGRectElement>){
+    const nodes=svg.current?.querySelectorAll<SVGGeometryElement>("[data-shape] polyline,[data-shape] circle");
+    if(!nodes)return;
+    for(const node of Array.from(nodes).reverse()){
+      const id=node.closest("[data-shape]")?.getAttribute("data-shape");
+      const item=frame.shapes.find(s=>s.id===id);
+      const m=node.getScreenCTM();
+      if(!item?.ink||!m)continue;
+      const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+      if(penMode==="erase"){
+        if(!node.isPointInStroke(pt)&&!((item.ink.paint||item.ink.points.length===1)&&node.isPointInFill(pt)))continue;
+        if(item.locks.position||item.locks.color||item.locks.order){setMessage("笔画已锁定");return}
+        changeFrame({shapes:frame.shapes.filter(s=>s.id!==id)});
+      }else{
+        if(item.ink.points.length<3||!node.isPointInFill(pt))continue;
+        if(item.locks.color){setMessage("颜色已锁定");return}
+        changeFrame({shapes:frame.shapes.map(s=>s.id===id&&s.ink?{...s,ink:{...s.ink,paint:s.ink.paint===inkColor?undefined:inkColor}}:s)});
+      }
+      return;
+    }
+    setMessage(penMode==="erase"?"请点在笔画上":"请点在单笔围出的区域内");
+  }
 
   useEffect(()=>{
     if (conflict) return;
@@ -452,7 +504,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   }
   function chooseFrame(at:number) { setAppendAction(undefined);gesture.current=null;boxGesture.current=null;setCursor(at);setSelection([]);setMarquee(null);setPreview(null);setPlayingPreview(false); }
   function insertShapes(shapes:SketchShape[],at?:SketchPoint) {
-    if (!canEditFrame || playingPreview || busy.current || conflict || frame.shapes.length+shapes.length>36) return false;
+    if (!canEditFrame || playingPreview || busy.current || conflict || frame.shapes.length+shapes.length>256) return false;
     const copies=(at?placeSketchShapes(shapes,at):shapes).map(item=>({...item,id:frameId()}));
     if (!changeFrame({shapes:[...frame.shapes,...copies]})) return false;
     setSelection(copies.map(item=>item.id));
@@ -462,6 +514,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     if(insertShapes(item.design.shapes,at)) setMessage(`已插入 ${item.title} · ${item.design.shapes.length} 个元素`);
   }
   function add(kind:SketchShape["kind"],at?:SketchPoint,primitiveKind=defaultSketchPrimitive.kind) {
+    setBrush(false);
     const id=frameId(), figure=kind==="figure";
     const offset=Math.min(frame.shapes.length,8)*3;
     const primitive=kind==="primitive3d" ? {...defaultSketchPrimitive,kind:primitiveKind} : undefined;
@@ -511,7 +564,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     if (!at) return;
     event.preventDefault();event.stopPropagation();
     if (event.currentTarget instanceof SVGElement && event.currentTarget.tagName==="g") event.currentTarget.focus();
-    setSelection([item.id]);
+    setSelection(members(item).map(s=>s.id));
     gesture.current={pointer:event.pointerId,shape:item,mode,x:at.x,y:at.y,next:item};
     svg.current?.setPointerCapture(event.pointerId);
   }
@@ -558,7 +611,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     gesture.current=null;setPreview(null);
     if (!cancelled && (drag.next.x!==drag.shape.x || drag.next.y!==drag.shape.y ||
       drag.next.w!==drag.shape.w || drag.next.h!==drag.shape.h || drag.next.rotation!==drag.shape.rotation)) {
-      changeShape(drag.next);
+      if(drag.shape.inkGroup&&drag.mode==="move")changeFrame({shapes:translateGroup(drag.shape,drag.next)});
+      else changeShape(drag.next);
       setMessage(`${drag.shape.name}已${{move:"移动",resize:"缩放",rotate:"旋转"}[drag.mode]}`);
     }
   }
@@ -722,6 +776,12 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     catch(error){setError(error instanceof Error?error.message:String(error));}
     finally{setStopping(false);}
   }
+  const brushButton=<button type="button" className="app-button sketch-icon-button" title="画笔 · Esc 退出" aria-label="画笔" aria-pressed={brush}
+    disabled={!brush&&(!canEditFrame||!!work||conflict)}
+    onClick={()=>{closeAction();setPenMode("draw");setSelection([]);setBoxMode(false);setBrush(!brush)}}>
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M9 13 19 3q3-2 2 2L12 16zM9 13c-6 0-3 6-7 7 6 2 11 0 10-4Z"/></svg></button>;
+  const painting=brush&&editing&&!drawing&&!actionPicking&&!actionPreview;
   const previewAction = !adjusting?<button type="button" className="app-button sketch-preview-action" aria-pressed={playingPreview}
           disabled={!playingPreview&&!doc.keyframes.some(item=>item.shapes.length)}
           onClick={()=>{setSettingsOpen(false);closeAction();setPlayingPreview(open=>!open);}}>
@@ -889,7 +949,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       {fullscreen ? previewAction : null}
       {!drawing?<CanvasTools key={JSON.stringify([frame.id,selectedIds,editing])}
         frame={frame} selection={selectedIds} projectId={projectId} sketchId={sketchId} doc={doc}
-        space={work||!canEditFrame||conflict?0:Math.max(0,36-frame.shapes.length)} add={(kind,primitive)=>add(kind,undefined,primitive)}
+        space={work||!canEditFrame||conflict?0:Math.max(0,256-frame.shapes.length)} add={(kind,primitive)=>add(kind,undefined,primitive)}
         motion={{
           only:!editing,disabled:!!work||conflict,
           choose:id=>{
@@ -932,8 +992,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
         {!playingPreview?<>{(["undo","redo"] as const).map((action,i)=><button type="button" className="app-button sketch-icon-button"
           key={action} title={i?"重做":"撤销"} aria-label={i?"重做":"撤销"} disabled={!history[action].length||!!work||conflict}
           onClick={()=>historyStep(action)}><SketchToolIcon kind={action}/></button>)}</>:null}
-        {editing?<>{!fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode}
-          onClick={()=>setBoxMode(value=>!value)} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button> : null}
+        {editing?<>{!fullscreen&&brushButton}{!fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="框选" aria-pressed={boxMode}
+          onClick={()=>{setBrush(false);setBoxMode(value=>!value)}} title="框选 · 按 Shift 追加到当前选择"><SketchToolIcon kind="box"/></button> : null}
         {fullscreen ? <button type="button" className="app-button sketch-icon-button" aria-label="图层" title="图层" aria-controls={layerId} aria-expanded={showLayers} onClick={()=>{closeAction();setCanvasFocus(false);setLayersOpen(!showLayers);}}><SketchToolIcon kind="layers"/></button> : null}
         <button type="button" className="app-button sketch-icon-button" aria-label={canvasFocus?"显示面板":"专注画布"}
           title={canvasFocus?"显示面板":"专注画布"} aria-pressed={canvasFocus} onClick={() => {closeAction();setCanvasFocus(!canvasFocus)}}>
@@ -993,18 +1053,19 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     </div>
     <div className="sketch-body" data-layers={showLayers||undefined} data-focus={canvasFocus || drawing || playingPreview || undefined} data-motion={adjusting||undefined} data-properties={!!shape || undefined}>
       {fullscreen && editing && !drawing ? <div className="sketch-workspace-rail" role="group" aria-label="画布绘图工具">
-        <button type="button" className="app-button sketch-icon-button" aria-label="选择工具" title="选择与移动" aria-pressed={!boxMode}
-          onClick={()=>{closeAction();setBoxMode(false)}}><SketchToolIcon kind="pointer"/></button>
+        <button type="button" className="app-button sketch-icon-button" aria-label="选择工具" title="选择与移动" aria-pressed={!boxMode&&!brush}
+          onClick={()=>{closeAction();setBrush(false);setBoxMode(false)}}><SketchToolIcon kind="pointer"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="框选" title="框选 · 按 Shift 追加到当前选择" aria-pressed={boxMode}
-          onClick={()=>{closeAction();setBoxMode(!boxMode)}}><SketchToolIcon kind="box"/></button>
+          onClick={()=>{closeAction();setBrush(false);setBoxMode(!boxMode)}}><SketchToolIcon kind="box"/></button>
+        {brushButton}
         {flatKinds.map(kind=>{
-          const enabled=!work&&!conflict&&canEditFrame&&frame.shapes.length<36;
+          const enabled=!work&&!conflict&&canEditFrame&&frame.shapes.length<256;
           return <button key={kind} type="button" className="app-button sketch-icon-button" aria-label={names[kind]} title={names[kind]+" · 点击添加，也可拖入画布"} disabled={!enabled}
             onClick={()=>add(kind)} draggable={enabled}
             onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
             <SketchToolIcon kind={kind}/></button>;
         })}
-        <PrimitiveRail disabled={!!work||conflict||!canEditFrame||frame.shapes.length>=36||actionPicking||actionPreview}
+        <PrimitiveRail disabled={!!work||conflict||!canEditFrame||frame.shapes.length>=256||actionPicking||actionPreview}
           add={kind=>add("primitive3d",undefined,kind)}/>
         <button type="button" className="app-button sketch-icon-button" aria-label="打开时间轴" title="时间轴"
           onClick={()=>{closeAction();setKeyframesOpen(true);openDisclosure(keyframeDisclosure.current);}}><SketchToolIcon kind="frames"/></button>
@@ -1019,10 +1080,26 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           <div>{[0,20,40,60,80,100].map(value=><span key={value}>{value}%</span>)}</div>
           <div>{[0,20,40,60,80,100].map(value=><span key={value}>{value}%</span>)}</div>
         </div> : null}
+        {editing&&!brush&&(selectedIds.length>1||frame.shapes.some(s=>selectedIds.includes(s.id)&&s.inkGroup))&&frame.shapes.filter(s=>selectedIds.includes(s.id)).every(s=>s.ink)?<div className="ink-options">
+          {selectedIds.length>1?<button type="button" className="app-button" onClick={()=>groupInk(true)}>编组</button>:null}
+          {frame.shapes.some(s=>selectedIds.includes(s.id)&&s.inkGroup)?<button type="button" className="app-button" onClick={()=>groupInk(false)}>取消编组</button>:null}
+        </div>:null}
+        {painting?<div className="ink-options">
+          {(["draw","erase","paint"] as const).map((tool,i)=><button type="button" className="app-button" key={tool} aria-pressed={penMode===tool}
+            title={["拖动绘制","点击笔迹擦除整笔","点击单笔轮廓内部，同色再点取消"][i]} onClick={()=>setPenMode(tool)}>{["绘制","橡皮擦","填色"][i]}</button>)}
+          {penMode!=="erase"&&<>
+          <input type="color" title="画笔颜色" aria-label="画笔颜色" value={inkColor} onChange={e=>setInkColor(e.target.value)}/>
+          </>}{penMode==="draw"&&<>
+          <label><input type="checkbox" checked={smooth} onChange={e=>setSmooth(e.target.checked)}/>平滑</label>
+          <input type="range" min="1" max="32" aria-label="画笔粗细" value={inkWidth} onChange={e=>setInkWidth(+e.target.value)}/>
+          <span>{inkWidth}px</span></>}<button type="button" className="app-button" onClick={()=>setBrush(false)}>完成</button>
+        </div>:null}
         {artwork ? <Suspense fallback={renderArtwork(<p role="status">正在加载动画预览…</p>)}>{renderArtwork(artwork)}</Suspense> :
         renderArtwork(actionPreview&&replayAction?<MotionReplay key={"action:"+replayAction.end.id} doc={replayDoc} interval={replayAction} timeOnly/>:
         adjusting&&interval?<MotionReplay key={interval.end.id+":"+interval.start.frame+":"+interval.end.frame}
-          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg}
+          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={painting||boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg}
+          overlay={painting?penMode!=="draw"?<rect width={1000} height={sketchHeights[doc.aspect]} fill="transparent" style={{cursor:"crosshair",touchAction:"none"}} onPointerDown={e=>{if(e.button===0&&e.isPrimary)applyInkTool(e)}}/>:<InkLayer smooth={smooth} key={cursor+":"+doc.aspect} height={sketchHeights[doc.aspect]} width={inkWidth} color={inkColor}
+            commit={item=>{if(insertShapes([item]))setSelection([]);else setMessage(frame.shapes.length>=256?"本帧已达 256 个元素上限":"当前无法添加笔画，请稍后再试")}}/>:null}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
           rotate={(event,item)=>begin(event,item,"rotate")}
           keyShape={keyShape} move={move} finish={finish} clear={startBox} />)}
@@ -1037,8 +1114,8 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       <aside className="sketch-layers" id={layerId} hidden={!showLayers} aria-label="图层与关系">
         <h4 className="desk-caption">图层 · {frame.shapes.length}</h4>
         {frame.shapes.length ? <div className="sketch-layer-list" aria-label="画布元素">
-          {[...frame.shapes].reverse().map(item=><button key={item.id} type="button" className="app-button"
-            aria-pressed={selectedIds.includes(item.id)} onClick={event=>event.shiftKey||boxMode?toggleSelection(item.id):setSelection([item.id])}>{item.name}</button>)}
+          {[...frame.shapes].reverse().filter(item=>!item.inkGroup||members(item)[0]===item).map(item=><button key={item.id} type="button" className="app-button"
+            aria-pressed={selectedIds.includes(item.id)} onClick={event=>event.shiftKey||boxMode?toggleSelection(item.id):setSelection(members(item).map(s=>s.id))}>{item.inkGroup?"笔画组 · "+members(item).length:item.name}</button>)}
         </div> : <p className="cds-muted">点「插入元素」开始画草图。</p>}
         {(liveFrame??frame).layer_relations?.length ? <details className="sketch-layer-relations" open>
           <summary>画面关系</summary>
@@ -1117,6 +1194,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     {stale&&!drawing ? <div className="sketch-tools"><p role="alert">这张草图已有新版本。</p><button className="app-button" type="button" onClick={reset}>载入已保存的版本</button></div> : null}
     <footer className="sketch-footer">
       {fullscreen?timeline:null}
+      <Consistency project={projectId} sketch={sketchId} revision={liveRevision} doc={doc} base={base} dirty={dirty} locate={(at,id)=>{setBrush(false);setBoxMode(false);chooseFrame(at);setSelection(id?[id]:[])}} commit={commit}/>
       <span role="status">{work ? "正在保存草图…" : message}</span>
       {!fullscreen?<button type="button" className="app-button sketch-paper-export" disabled={!!work} onClick={downloadPaper}>存为设计数据</button>:null}
       <button type="button" className="app-button is-primary" disabled={(!dirty && !!saved)||!!work||conflict}
@@ -1124,4 +1202,55 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     </footer>
     </fieldset>
   </section>;
+}
+
+function InkLayer({height,width,color,commit,smooth}:{smooth:boolean;height:number;width:number;color:string;commit:(shape:SketchShape)=>void}){
+  const preview=useRef<SVGPolylineElement>(null);
+  const stroke=useRef<{id:number;pts:SketchPoint[]}|null>(null);
+  function pathPoints(pts:SketchPoint[]){
+    if(!smooth||pts.length<3)return pts;
+    return pts.map((p,i)=>{
+      const a=pts[i-1],b=pts[i+1];
+      if(!a||!b||Math.hypot(a.x-b.x,a.y-b.y)>50)return p;
+      return {x:(a.x+2*p.x+b.x)/4,y:(a.y+2*p.y+b.y)/4};
+    });
+  }
+  function sample(e:PointerEvent<SVGRectElement>){
+    const m=e.currentTarget.getScreenCTM(),s=stroke.current;
+    if(!m||!s||s.id!==e.pointerId)return;
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+    const x=clamp(p.x,0,1000),y=clamp(p.y,0,height),last=s.pts.at(-1);
+    if(last&&Math.hypot(x-last.x,y-last.y)<1)return;
+    if(s.pts.length>=2048)s.pts=s.pts.filter((_,i)=>i%2===0);
+    s.pts.push({x,y});
+    const coords=pathPoints(s.pts).map(q=>q.x+","+q.y).join(" ");
+    preview.current?.setAttribute("points",last?coords:coords+" "+coords);
+  }
+  function end(e:PointerEvent<SVGRectElement>,cancel=false){
+    const s=stroke.current;
+    if(!s||s.id!==e.pointerId)return;
+    if(!cancel)sample(e);
+    stroke.current=null;
+    preview.current?.removeAttribute("points");
+    if(cancel||!s.pts.length)return;
+    function bounds(values:number[],size:number){
+      const lo=Math.min(...values),hi=Math.max(...values);
+      const span=clamp((hi-lo+width)*100/size,2,100);
+      return [clamp((lo+hi)*50/size-span/2,0,100-span),span] as const;
+    }
+    const [x,w]=bounds(s.pts.map(p=>p.x),1000),[y,h]=bounds(s.pts.map(p=>p.y),height);
+    const unit=(v:number)=>Math.round(clamp(v,0,100)*1000)/1000;
+    commit({id:frameId(),kind:"line",name:"画笔",x,y,w,h,fill:color,stroke:color,rotation:0,
+      border:false,shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false},
+      ink:{width,points:pathPoints(s.pts).map(p=>[unit((p.x/10-x)*100/w),unit((p.y*100/height-y)*100/h)])}});
+  }
+  return <>
+    <polyline ref={preview} pointerEvents="none" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>
+    <rect width="1000" height={height} fill="transparent" style={{touchAction:"none",cursor:"crosshair"}}
+      onPointerDown={e=>{
+        if(e.button!==0||stroke.current)return;
+        e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);
+        stroke.current={id:e.pointerId,pts:[]};sample(e);
+      }} onPointerMove={sample} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}/>
+  </>;
 }

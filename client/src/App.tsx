@@ -1,3 +1,4 @@
+import {ContextPanel} from "./ContextPanel";
 import { switchPanel } from "./app/panelTransition";
 import { CreationLabel } from "./CreationLabel";
 import { productName } from "../../shared/product-name";
@@ -507,6 +508,8 @@ export function App() {
             )}
           </div> : null}
         </main>
+        {!canvasOpen&&isProjectModule(module)&&openProjectId?<ContextPanel key={module+openProjectId} project={openProjectId} initial={module==="projects"?"script":"visual"}/>:null}
+        {!canvasOpen&&isRunView&&executionProjectId?<ContextPanel key={executionProjectId+":"+selectedRunId} project={executionProjectId} run={selectedRunId??undefined} initial="review"/>:null}
         <dialog className="studio-tool-dialog" data-sketch-underlay={canvasOpen || undefined} data-stable-content={dialogTool !== null && ["design", "evaluation", "compare", "capabilities"].includes(dialogTool) || undefined} ref={toolDialog} aria-labelledby="studio-tool-title" onClose={() => { if (!canvasOpen && !toolDialog.current?.open) closeStudioTool(); }}>
           <header><div><h2 id="studio-tool-title">{dialogTool ? toolTitles[dialogTool] : "工作台工具"}</h2></div><form method="dialog"><button type="submit" autoFocus>{module === "projects" ? "返回项目 ×" : "返回审片 ×"}</button></form></header>
           <div className="studio-tool-content">
@@ -525,6 +528,7 @@ export function App() {
         </dialog>
       </div>
       {canvasOpen ? <section className="sketch-workspace" ref={canvasWorkspace} aria-labelledby="sketch-workspace-title" tabIndex={-1}>
+        {studioProjectId?<ContextPanel key={studioProjectId} project={studioProjectId} initial="visual"/>:null}
         <header className="sketch-workspace-heading"><span className="sketch-workspace-brand">{productName}</span><h1 id="sketch-workspace-title">设计画布</h1></header>
         <Suspense fallback={<StudioToolLoading label="设计画布" />}>
           <DesignSpace projectId={studioProjectId} runId={studioRunId} startInSketch fullscreen initialFrame={studioInitialFrame} timelineOpen={studioTimelineOpen} />

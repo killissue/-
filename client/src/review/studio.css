@@ -664,3 +664,15 @@
   .project-jumps { flex-wrap:wrap; gap:2px; }
   .project-jumps button { font-size:13px; padding:6px 9px; min-height:40px; }
 }
+.review-library > footer.review-tool-shelf {margin-block-start:auto;padding:5px 9px;flex:none;background:transparent;border-radius:0}
+.review-library > footer .review-more-tools {flex:1;min-width:0}
+.review-library > footer .review-more-tools > summary {justify-content:center}
+.review-library > footer .review-more-tools[open] {z-index:32}
+.review-viewers figure .review-stage {
+  box-shadow:0 -1px 0 #fff9,0 1px 0 1px #30261f88,0 3px 5px #20150d42,0 7px 14px #21170820;
+  isolation:isolate;
+}
+.review-viewers figure .review-stage::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:8;
+  box-shadow:inset 0 1px 0 #fff9,inset 1px 0 0 #fff4,inset 0 -2px 1px #0006,inset 0 0 0 1px #17191880,inset 0 3px 7px #0004;
+}

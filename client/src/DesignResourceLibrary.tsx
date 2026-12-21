@@ -294,10 +294,7 @@ export default function DesignResourceLibrary() {
       ) : <p role="status" className="motion-resource-meta">
         {results.length ? results.length + " 条资源" + (pages > 1 ? " · 第 " + (shownPage + 1) + " / " + pages + " 页" : "") : active === "reverse" && !entries.length ? "暂无逆向 Skill。在逆向工程中点击「导出 Skill」，选择「安装到设计资料库」即可在这里查看。" : onlyFavorites ? "没有符合条件的已收藏资料。点资料卡的星标即可收藏。" : "没有匹配的资源。"}
       </p>}
-      {!catalog.isError && pages > 1 ? <nav className="motion-resource-links" aria-label="资源分页">
-        <button type="button" className="app-button" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>上一页</button>
-        <button type="button" className="app-button" disabled={shownPage + 1 >= pages} onClick={() => setPage(shownPage + 1)}>下一页</button>
-      </nav> : null}
+
     </div>
     {batch && <fieldset className="resource-batch" aria-label="批量管理资料" disabled={manage.isPending}>
       <div className="resource-batch-count" role="status">已选 {picked.length} 条，最多 100 条</div>
@@ -321,6 +318,11 @@ export default function DesignResourceLibrary() {
     </fieldset>}
     {manage.error && <p role="alert">{manage.error.message}</p>}
     {feedback && <p role="status">{feedback}</p>}
+    <div className="resource-page-body">
+      {!catalog.isError && pages > 1 ? <nav className="resource-edge-nav" aria-label="资源分页">
+        <button type="button" className="app-button" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)} aria-label="上一页" title="上一页"><span aria-hidden="true">◀</span></button>
+        <button type="button" className="app-button" disabled={shownPage + 1 >= pages} onClick={() => setPage(shownPage + 1)} aria-label="下一页" title="下一页"><span aria-hidden="true">▶</span></button>
+      </nav> : null}
     <ul className="motion-resource-results" data-layout={layout}
       style={layout === "tiles" ? { gridTemplateColumns: `repeat(auto-fill,minmax(min(100%,${tileSize}rem),1fr))` } : undefined}>
       {catalog.data && visible.map(entry => <ResourceCard key={entry.id + String(batch)} syncLabel={syncLabel(entry.id)}
@@ -331,6 +333,7 @@ export default function DesignResourceLibrary() {
         }}
         onPromote={() => { if (!manage.isPending) manage.mutate({ items: [entry], kind: "promote" }); }} entry={entry} initiallyOpen={entry.id === requested} usageCount={usageCounts[entry.id] ?? 0} favorite={isFavorite(entry)} favoritesReady={favorites.isSuccess} />)}
     </ul>
+    </div>
     </>}
   </section>;
 }

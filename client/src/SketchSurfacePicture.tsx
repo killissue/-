@@ -111,6 +111,13 @@ function SolidPaint({shape,w,h,id}:PaintProps) {
 
 export function SketchSurfacePicture(props: PaintProps) {
   const {shape,w,h,id}=props, surface=shape.surface??defaultSketchSurface;
+  if(shape.ink){
+    const {points,width}=shape.ink;
+    const [x,y]=points[0]!;
+    return points.length===1 ? <circle cx={x*w/100} cy={y*h/100} r={width/2} fill={shape.fill}/> :
+      <polyline points={points.map(([u,v])=>[u*w/100,v*h/100].join(",")).join(" ")}
+        fill={shape.ink.paint??"none"} stroke={shape.fill} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>;
+  }
   if(shape.kind==="primitive3d") return <g data-sketch-surface={surface.material} data-sketch-texture={surface.texture}><SolidPaint {...props}/></g>;
   if(surface.material==="flat" && surface.texture==="none") return layerArt(props,shape.fill);
   const textured=surface.texture!=="none"&&surface.textureStrength>0;

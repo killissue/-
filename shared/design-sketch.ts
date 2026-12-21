@@ -56,6 +56,8 @@ export const sketchShapeSchema = z.object({
   rotation: z.number().min(-180).max(180), fill: color, stroke: color,
   border: z.boolean(), shadow: z.boolean(), opacity: percent,
   text: z.string().max(150), note: z.string().max(500),
+  inkGroup:id.optional(),
+  ink: z.object({paint:color.optional(),width:z.number().min(1).max(32),points:z.array(z.tuple([percent,percent])).min(1).max(2048)}).optional(),
   pose: sketchPoseSchema.optional(),
   // Absence preserves the appearance and serialized data of existing elements.
   surface: sketchSurfaceSchema.optional(),
@@ -67,7 +69,7 @@ export const sketchShapeSchema = z.object({
     skills: z.array(z.string().trim().min(1).max(256)).max(8).refine(items => new Set(items).size === items.length),
   }).optional(),
   locks: z.object({ position: z.boolean(), color: z.boolean(), order: z.boolean() }),
-}).refine(shape => shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
+}).refine(shape => (!shape.ink || shape.kind==="line") && shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效")
   .refine(shape => (shape.kind === "primitive3d") === !!shape.primitive,
     {message:"只有 3D 元素可以包含几何对象，且必须指定形状和旋转", path:["primitive"]});
@@ -77,7 +79,7 @@ export const sketchLayerRelationsSchema=z.array(z.strictObject({
 })).max(12).refine(items=>new Set(items.map(layerPair)).size===items.length,"不能重复指定同一对图层");
 export const sketchKeyframeSchema = z.object({
   id, frame: z.number().int().nonnegative(), section_id: id.optional(), background: color, lockBackground: z.boolean(),
-  note: z.string().max(500), shapes: z.array(sketchShapeSchema).max(36),
+  note: z.string().max(500), shapes: z.array(sketchShapeSchema).max(256),
   layer_relations: sketchLayerRelationsSchema.optional(),
 }).refine(frame => new Set(frame.shapes.map(shape => shape.id)).size === frame.shapes.length, "同帧元素标识重复").refine(frame=>!frame.layer_relations ||
   retainedLayerRelations(frame.shapes,frame.layer_relations).length===frame.layer_relations.length, "图层关系与本帧的叠放顺序不一致");

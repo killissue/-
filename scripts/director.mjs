@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {uniqueScope,handoff} from "./auto-handoff.mjs";
 import { readFile, writeFile, mkdir, open } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +23,12 @@ async function post(path, body, redirect = "follow") {
   return result;
 }
 try {
-  if(process.argv[2]==="produce") await import("./execute-goal.mjs");
+  if(process.argv[2]==="context-snapshot"){
+    const [project,snapshot,run]=process.argv.slice(3).map(Number);
+    if(!project||!snapshot)throw Error("context-snapshot 项目编号 快照编号 [执行单编号]");
+    console.log(JSON.stringify((await post("/api/context-hub",{action:"history",project,run,snapshot})).data,null,2));
+  }
+  else if(process.argv[2]==="produce") await import("./execute-goal.mjs");
   else if(process.argv[2]==="render-stack") {process.argv.splice(2,1);await import("./render-stack.mjs");}
   else await main();
 } catch (error) {
@@ -42,6 +48,16 @@ async function main(){
   const sources=localSources(action,get,probe);
   if (command === "index") {
     result=await action("getIndex");
+    const scope=uniqueScope(result);
+    if(scope){
+      try{
+        const [hub,run]=await Promise.all([
+          post("/api/context-hub",{...scope,stage:scope.run?"review":"visual"}),
+          scope.run?action("getRunBrief",{run_id:scope.run}):undefined
+        ]);
+        result={resume:handoff(hub.data,run),...result};
+      }catch(e){result.resume_warning=e.message}
+    }
     result.automation="制作时用 node scripts/execute-goal.mjs 运行任务或 node scripts/director.mjs produce --run 编号 --output 文件 -- 命令。工程缓存和巡检见 /api/resource-maintenance。";
     const maintenance=await get("/api/resource-maintenance").then(r=>r.json()).then(r=>r.data).catch(()=>null);
     const report=maintenance?.report;
@@ -232,6 +248,16 @@ async function main(){
   else if (command === "call") {
     const input = options.argsFile ? parseActionInput(await readFile(options.argsFile, "utf8")) : options.input;
     result = (await post("/actions", { action: options.action, args: input })).data;
+  }
+  if(command==="context" && (options.projectId||options.runId)){
+    const stage=options.styleStage??result.stage??result.inferred_stage;
+    try{
+      const hub=await post("/api/context-hub",{project:options.projectId||undefined,run:options.runId||undefined,
+        scene:Number(options.sceneId)||undefined,stage:["script","visual","production","review","direction"].includes(stage)?stage:options.runId?"production":"visual"});
+      result.context_hub=hub.data.brief;
+      if(!options.sceneId&&!options.annotationId)
+        result.resume=handoff(hub.data,options.runId&&!options.full?result:undefined);
+    }catch(error){result.context_warning=error.message}
   }
   console.log(JSON.stringify(result, null, 2));
 }

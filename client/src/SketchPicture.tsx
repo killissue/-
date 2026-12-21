@@ -4,6 +4,7 @@ import { sketchHeights, sketchPoseFiles, type SketchDocument, type SketchKeyfram
 import { SketchSurfacePicture } from "./SketchSurfacePicture";
 
 type Props = {
+  overlay?: import("react").ReactNode;
   frame: SketchKeyframe;
   aspect: SketchDocument["aspect"];
   selected?: string;
@@ -24,7 +25,7 @@ type Props = {
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
 };
 
-export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, style, select, resize, rotate, keyShape, move, finish, clear,
+export function SketchPicture({ overlay, frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, style, select, resize, rotate, keyShape, move, finish, clear,
   characterSource = pose => sketchPoseFiles[pose] }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
@@ -51,7 +52,7 @@ export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, l
         aria-pressed={select ? active : undefined} tabIndex={select ? 0 : undefined}
         onKeyDown={event => keyShape?.(event,shape)} onPointerDown={event => select?.(event,shape)}>
         <g transform={`rotate(${shape.rotation} ${w/2} ${h/2})`}>
-          {select ? <rect width={w} height={h} fill="transparent" /> : null}
+          {select && !shape.ink ? <rect width={w} height={h} fill="transparent" /> : null}
           <g opacity={shape.opacity / 100} filter={shape.shadow ? `url(#${id}-shadow)` : undefined}>
             <SketchSurfacePicture shape={shape} w={w} h={h} id={paintId} image={image}/>
           </g>
@@ -70,6 +71,7 @@ export function SketchPicture({ frame, aspect, selected, selectedIds, liveIds, l
       <circle cx={route.to.x*10} cy={route.to.y*scale} r="6" stroke="#2c211d" strokeWidth="2" fill="#f8c789"/>
     </g>:null}
     {marquee ? <rect className="sketch-marquee" x={marquee.x*10} y={marquee.y*scale} width={marquee.w*10} height={marquee.h*scale} vectorEffect="non-scaling-stroke" pointerEvents="none" /> : null}
+    {overlay}
   </svg>;
 }
 

@@ -1,0 +1,30 @@
+button.ctx-launch{position:fixed;right:0;top:46%;z-index:1100;writing-mode:vertical-rl;letter-spacing:3px;border:1px solid #69716d;border-right:0;border-radius:12px 0 0 12px;background:#203731;color:#edfff6;padding:14px 8px;cursor:pointer;font:600 14px system-ui}
+dialog.ctx-panel{position:fixed;inset:0 0 0 auto;margin:0;padding:0 22px 32px;width:min(410px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;box-sizing:border-box;background:#18231f;color:#ebf4ee;border:0;overflow:auto;text-align:left;font:14px/1.6 system-ui;color-scheme:dark}
+.ctx-panel::backdrop{background:#05150e55}
+.ctx-panel header,.ctx-panel .ctx-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}
+.ctx-panel header{position:sticky;top:0;background:#18231f;padding:16px 0;border-bottom:1px solid #41544a;font-size:18px;z-index:1}
+.ctx-panel fieldset{min-width:0;border:0;padding:0;margin:0}
+.ctx-panel small{display:block;color:#adc1b6;font-size:12px}
+.ctx-panel h3{margin:20px 0 5px;font-size:16px}
+.ctx-panel button,.ctx-panel select,.ctx-panel textarea{font:inherit;color:inherit;border:1px solid #455b50;background:#23352e;border-radius:8px;padding:7px 10px;cursor:pointer;max-width:100%}
+.ctx-panel button:hover{border-color:#aff1cb}
+.ctx-panel button:disabled{opacity:.48}
+.ctx-panel .ctx-primary{background:#b1edca;color:#13251b}
+.ctx-panel label{display:block;margin:14px 0 0;overflow-wrap:anywhere}
+.ctx-panel textarea{display:block;width:100%;box-sizing:border-box;margin-top:5px;cursor:text;resize:vertical}
+.ctx-panel select{flex-shrink:0}
+.ctx-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#111b17;padding:12px}
+.ctx-panel summary{cursor:pointer}
+.ctx-panel [role=status]{color:#ffd4a1}
+
+dialog.ctx-panel.ctx-quick{height:fit-content;max-height:90dvh;width:min(358px,95vw);margin:auto 14px auto auto;border-radius:18px;border:1px solid #42544b;padding:0 20px 18px;box-shadow:0 16px 60px #0004}
+.ctx-quick::backdrop{background:#05150e22}
+.ctx-quick header{padding:12px 0;margin:0 0 12px;font-size:16px}
+.ctx-quick header button{border:0;background:none;font-size:22px;padding:0 6px}
+.ctx-quick p{margin:6px 0;overflow-wrap:anywhere}
+.ctx-quick [role=alert]{color:#ffc99c}
+.ctx-quick .ctx-add{color:#b1edca;border:none;background:none;padding:8px 0 0}
+.ctx-quick textarea{margin-bottom:6px}
+.ctx-quick a{color:#b1edca}
+.ctx-quick fieldset>.ctx-row:last-child{margin-bottom:0}
+.ctx-quick fieldset>select{width:100%;margin-top:6px}

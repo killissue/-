@@ -15,7 +15,7 @@ const frame = z.number().int().nonnegative();
 const source = z.object({project_id:z.number().int().positive(),project_name:z.string().max(200)});
 export const collectedShapes = z.object({
   aspect:sketchAspectSchema, frame, sketch_id:z.string().regex(/^[a-z0-9_-]{1,80}$/i),
-  shapes:z.array(sketchShapeSchema).min(1).max(36),
+  shapes:z.array(sketchShapeSchema).min(1).max(256),
 }).refine(item=>new Set(item.shapes.map(shape=>shape.id)).size===item.shapes.length, "元素标识重复");
 const media = z.object({
   file:z.string().regex(collectionMediaKey), bytes:z.number().int().positive(), run_id:z.number().int().positive(),

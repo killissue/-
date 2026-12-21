@@ -319,6 +319,11 @@ const server = Bun.serve({
         if (url.pathname === "/api/debug-joint-loop") {
           return json({ok:true,data:await jointLoop.command(await request.json())});
         }
+        if(url.pathname==="/api/context-hub"){
+          if(!request.headers.get("content-type")?.startsWith("application/json"))return json({ok:false,error:"需要 JSON 请求"},415);
+          const {contextHub}=await import("./context-hub");
+          return json({ok:true,data:contextHub(app.raw,await request.json())});
+        }
         if (url.pathname === "/api/live-preview") {
           const input=await request.json();
           const data=await previewRevision(input,{root,data:editContext.data,identity(id) {

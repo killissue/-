@@ -1,7 +1,7 @@
 import { mediaHref, type Asset, type Batch } from "./model";
 
-export function ReviewLibrary({ assets, batches, selected, onSelect, runId, hidden, query, onQuery }: {
-  assets: Asset[]; batches: Batch[]; selected: Asset | null; onSelect: (asset: Asset) => void; runId: number; hidden?: boolean; query: string; onQuery: (query: string) => void;
+export function ReviewLibrary({ tools, assets, batches, selected, onSelect, runId, hidden, query, onQuery }: {
+  tools?:import("react").ReactNode; assets: Asset[]; batches: Batch[]; selected: Asset | null; onSelect: (asset: Asset) => void; runId: number; hidden?: boolean; query: string; onQuery: (query: string) => void;
 }) {
   const needle = query.trim().toLocaleLowerCase();
   const groups = [...batches].map((batch, index) => ({ ...batch, index })).reverse();
@@ -35,6 +35,6 @@ export function ReviewLibrary({ assets, batches, selected, onSelect, runId, hidd
       {!assets.length ? <p className="review-muted">交付后，图片和视频会出现在这里。</p> : null}
       {needle && !assets.some(asset => `${asset.label} ${asset.ref}`.toLocaleLowerCase().includes(needle)) ? <p className="review-muted">未找到匹配媒体。</p> : null}
     </div>
-    <footer><span className="studio-status-dot" />{assets.length} 件可预览媒体</footer>
+    <footer className="review-tool-shelf" aria-label="审片快捷工具">{tools}</footer>
   </aside>;
 }

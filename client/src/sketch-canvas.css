@@ -297,3 +297,11 @@
   .sketch-surface-range input[type=range], .sketch .sketch-reset-orientation { min-block-size:44px; }
   .sketch-appearance > summary { padding-block:12px; }
 }
+.sketch-stage:has(> .ink-options){position:relative}
+.sketch-stage .ink-options{position:absolute;z-index:5;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:12px;background:var(--surface,#242424);border:1px solid var(--border);box-shadow:0 3px 15px #0003;font-size:13px;white-space:nowrap}
+.sketch-stage .ink-options input[type=color]{width:32px;height:30px;padding:1px;cursor:pointer}
+.sketch-stage .ink-options input[type=range]{width:94px;accent-color:#ff5936}
+.sketch-stage .ink-options{max-width:96%;flex-wrap:wrap;justify-content:center;gap:6px}
+.sketch-stage .ink-options .app-button[aria-pressed=true]{background:#ffcfaf;color:#342015}
+.sketch-stage .ink-options label{display:flex;align-items:center;gap:4px}
+.sketch-stage .ink-options input[type=checkbox]{width:15px;height:15px;accent-color:#d9562c}

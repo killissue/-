@@ -918,6 +918,16 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       ...(sketchId ? { sketchId, frozen: frozenSketch } : inReserve ? { detachedDraftId: `review-${run.id}-extra` } : {}),
     })}><CreationLabel target="sketch">设计画布</CreationLabel></button> : null;
 
+  const moreTools = <details className="review-more-tools"><summary><span aria-hidden="true">▦</span><CreationLabel target={audioFocused || pictureFocused ? "toolsWithSketch" : "tools"}>更多工具</CreationLabel></summary><div>
+          {audioFocused || pictureFocused ? sketchButton : null}
+          {audioFocused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
+          {audioFocused && !compare ? compareButton : null}
+          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}><CreationLabel target={tool.key === "design" ? "designTool" : tool.key}>{tool.label}</CreationLabel> ↗</button>)}
+          <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
+          {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
+            onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
+          <ExportSettings key={run.id} runId={run.id} timeline={timeline} />
+        </div></details>;
   return (
     <div
       ref={workspace}
@@ -992,7 +1002,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       </div>
       </div>
       <div className="review-body" data-library={libraryVisible ? "visible" : "hidden"} data-inspector={inspectorVisible ? "visible" : "hidden"}>
-        {showLibrary || focusLibraryOpen ? <ReviewLibrary assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
+        {showLibrary || focusLibraryOpen ? <ReviewLibrary tools={libraryVisible?moreTools:null} assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
         {reviewingChanges && <Suspense fallback={<span role="status">载入对照…</span>}>
           <RevisionComparison key={run.id} projectId={run.project_id} runId={run.id} frame={frame} asset={asset} timeline={timeline} videos={revisions}
             sketch={sketchId?{id:sketchId,projectId:run.project_id,fps:timeline.fps,total:timeline.total}:undefined}
@@ -1695,20 +1705,11 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             projectId={run.project_id} runId={run.id} batchId={selectedBatch.id}/>
         </Suspense>:null}</div>
       </dialog>:null}
-      <footer className="review-tool-shelf" aria-label="审片快捷工具">
+      {(!libraryVisible || interaction || effectRecipe) ? <footer className="review-tool-shelf" aria-label="审片快捷工具">
         {interaction ? <button className="review-context-tool" type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setInteractionOpen(true); }}>打开交互审阅</button> : null}
         {effectRecipe ? <button className="review-context-tool" type="button" aria-haspopup="dialog" onClick={() => { setPlaying(false); setEffectOpen(true); }}>特效调参</button> : null}
-        <details className="review-more-tools"><summary><span aria-hidden="true">▦</span><CreationLabel target={audioFocused || pictureFocused ? "toolsWithSketch" : "tools"}>更多工具</CreationLabel></summary><div>
-          {audioFocused || pictureFocused ? sketchButton : null}
-          {audioFocused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
-          {audioFocused && !compare ? compareButton : null}
-          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}><CreationLabel target={tool.key === "design" ? "designTool" : tool.key}>{tool.label}</CreationLabel> ↗</button>)}
-          <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
-          {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
-            onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
-          <ExportSettings key={run.id} runId={run.id} timeline={timeline} />
-        </div></details>
-      </footer>
+        {!libraryVisible ? moreTools : null}
+      </footer> : null}
       {visible && asset?.type === "video" ? <section id={`review-references-${run.id}`} className="review-references" aria-label="参考对照" hidden={!referencesOpen}>
         {referencesOpen ? <>
           <MotionCompare key={`motion-${run.id}`} projectId={run.project_id} runId={run.id} asset={asset}
