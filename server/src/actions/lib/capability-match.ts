@@ -1,6 +1,7 @@
 import { type Ctx } from "../../../../runtime/actions";
 import { capabilityContractsSchema, matchCapabilityNeeds, type CapabilityQuery } from "../../../../shared/capability-match";
 import { type RunStep } from "../../../../shared/execution";
+import motion from "../../../../scripts/capabilities/forma-motion.json";
 import forma from "../../../../scripts/capabilities/forma-3d.json";
 import vork from "../../../../scripts/capabilities/vork.json";
 import matter from "../../../../scripts/capabilities/matter-js.json";
@@ -10,7 +11,7 @@ import rough from "../../../../scripts/capabilities/roughjs.json";
 import * as schema from "../../schema";
 import { isRetiredStudioCapability, parseCapabilityContracts } from "./capability";
 
-const bundled = new Map([forma, vork, matter, tone, rough, svg].map(manifest => [manifest.slug, {
+const bundled = new Map([forma, vork, matter, tone, rough, svg, motion].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
