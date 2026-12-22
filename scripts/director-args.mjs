@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -172,7 +172,7 @@ export function parseDirectorArgs(argv) {
   }
   if (command === "storyboard" || (command === "context" && args.includes("--project"))) {
     const values=new Map();
-    const flags=command==="storyboard" ? ["--project","--file"] : ["--project","--scene","--stage","--query","--since","--reference"];
+    const flags=command==="storyboard" ? ["--project","--file"] : ["--project","--scene","--stage","--query","--since","--reference","--explore"];
     for(let i=0;i<args.length;i+=2) {
       const key=args[i], value=args[i+1]?.trim();
       if(!flags.includes(key) || values.has(key) || !value || value.startsWith("--")) fail("无效或重复的项目参数 "+key);
@@ -190,7 +190,10 @@ export function parseDirectorArgs(argv) {
     const reference=values.get("--reference");
     if(reference && (stage!=="imagination"||!/^(notes|card:[a-z][a-z0-9-]{0,47})$/.test(reference)))
       fail("仅在 --stage imagination 时可选择 --reference notes 或 card:卡片编号");
-    return {command,projectId,stage,sceneId:values.get("--scene"),query,since,...(reference&&{reference})};
+    const exploration=values.get("--explore");
+    if(exploration && (stage!=="imagination" || reference || query || exploration.length>1000))
+      fail("--explore 仅用于 --stage imagination；本次要求最多 1000 字符，不与 --reference 或 --query 混用");
+    return {command,projectId,stage,sceneId:values.get("--scene"),query,since,...(reference&&{reference}),...(exploration&&{exploration})};
   }
   if (command === "context" || command === "inbox") {
     let runId;
