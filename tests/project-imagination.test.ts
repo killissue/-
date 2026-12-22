@@ -136,3 +136,40 @@ test("按决策风险给出不同提示，参考和审查不会变成制作门�
   expect(creativeDiscretion("art",{revision:true})).toContain("保留已认可的部分");
   expect(creativeDiscretion("review")).toContain("偏离参考");
 });
+
+test("想象力只按本次请求注入，单镜头最小只读上下文，返回后不污染默认进度",async()=>{
+  const app=await createApplication(root,testDir("imagination-injection"),false);
+  try{
+    const calls:Array<[string,any]>=[];
+    const call=async(name:string,args:Record<string,unknown>={})=>{
+      calls.push([name,args]); return (await app.call(name,args)).data as any;
+    };
+    const load=()=>localSources(call,async()=>new Response('{"resources":[]}'),()=>({}));
+    const {id}=await call("createProject",{name:"影子实验",goal:"让主角与投影不再同步",script:"不注入的旧成稿",creative_intent:"项目原意图"});
+    const ids={project_id:id};
+    await call("saveProjectImagination",{...ids,expected_revision:1,operation:"adopt",intent:"项目原意图",constraints:"无字幕",references:"不注入的参考"});
+    await call("upsertScene",{...ids,slug:"shot-a",title:"开场",dur_frames:48,intent:"让观众看到影子有了自己的动机",keep:"主角不动",avoid:"不闪白",motion:"不注入的旧动作"});
+    await call("upsertScene",{...ids,slug:"shot-b",title:"不注入的相邻镜头",dur_frames:30,intent:"下一段"});
+    const run=await call("createRun",ids);
+    const baseline=await call("getRunBrief",{run_id:run.id});
+    const args=["context","--project",String(id),"--stage","imagination","--scene","shot-a","--explore","试更大胆的空间关系"];
+    const options=parseDirectorArgs(args);
+    calls.length=0;
+    const on=await projectAssist(options,load());
+    expect(calls).toEqual([["listProjects",{}],["getProjectImagination",ids],["listScenes",{...ids,read_only:true}]]);
+    expect(on).toMatchObject({constraints:"无字幕",scope:{kind:"scene",scene_id:"shot-a",intent:"让观众看到影子有了自己的动机",keep:"主角不动",avoid:"不闪白",dur_frames:48},exploration:{request:"试更大胆的空间关系"},resume:["context","--project",String(id),"--scene","shot-a"]});
+    expect(on).not.toHaveProperty("save");
+    expect(JSON.stringify(on)).not.toMatch(/不注入|项目原意图/);
+    expect(await projectAssist({...options,since:on.revision},load())).toMatchObject({unchanged:true});
+    expect((await projectAssist({...options,exploration:"试另一种因果"},load())).revision).not.toBe(on.revision);
+    await expect(projectAssist({...options,sceneId:"missing"},load())).rejects.toThrow("没有场景");
+    expect(()=>parseDirectorArgs(["context","--project",String(id),"--explore","更多想象力"])).toThrow("imagination");
+    expect(()=>parseDirectorArgs([...args,"--reference","notes"])).toThrow("不与");
+    const off=await projectAssist({projectId:id,stage:"imagination"},load());
+    expect(off).not.toHaveProperty("exploration");
+    expect(off).toHaveProperty("save");
+    expect(await projectAssist({projectId:id,sceneId:"shot-a"},load())).not.toHaveProperty("exploration");
+    expect(await call("getRunBrief",{run_id:run.id})).toEqual(baseline);
+    expect((await call("getProjectImagination",ids)).state).toMatchObject({revision:2,phase:"adopted",intent:"项目原意图"});
+  }finally {app.raw.close();app.reader.raw.close();}
+});
