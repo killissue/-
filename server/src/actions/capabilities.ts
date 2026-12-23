@@ -6,7 +6,7 @@ import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { isBuiltInUnitKind } from "../../../shared/skill-kind";
 import { readLibraryFavorites } from "./library-favorites";
 import { audited, BusinessError, diffSummary } from "./lib/audit";
-import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability } from "./lib/capability";
+import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability, isRetiredPresetCapability } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
 
 export const capabilityActions = {
@@ -76,52 +76,67 @@ export const capabilityActions = {
             status: args.status,
             notes: args.notes,
           };
-          if (args.id) {
-            const [old] = await db
-              .select()
-              .from(schema.capabilities)
-              .where(eq(schema.capabilities.id, args.id))
-              .limit(1);
-            if (old && isBuiltInUnitKind(old.kind)) {
-              throw new BusinessError("内置登记由原设计单元维护。");
+          return db.transaction(tx => {
+            const retired = (row:Parameters<typeof isRetiredPresetCapability>[0]&{repoUrl:string})=>isRetiredStudioCapability(row)||isRetiredPresetCapability(row);
+            const sameSlug = tx.select().from(schema.capabilities).where(eq(schema.capabilities.slug,args.slug)).all().filter(row=>retired(row)===retired(values));
+            if (!args.id && sameSlug.length) {
+              const existing = sameSlug[0]!;
+              if (sameSlug.length === 1 && Object.entries(values).every(([key,value]) =>
+                  (key === "contractsJson" && args.contracts === undefined) || existing[key as keyof typeof existing] === value)) {
+                logDetail = "相同能力已登记，保持原编号与历史引用";
+                return {id:existing.id};
+              }
+              throw new BusinessError("能力 slug 已存在："+args.slug+"；记录 "+sameSlug.map(row=>"#"+row.id).join("、")+"。请读取后明确指定 id 编辑，不能重复登记。");
             }
-            await db
-              .update(schema.capabilities)
-              .set({ ...values, contractsJson: args.contracts === undefined && old?.slug === args.slug && old?.version === args.version && old?.repoUrl === args.repo_url
-                ? old.contractsJson : values.contractsJson, updatedAt: new Date() })
-              .where(eq(schema.capabilities.id, args.id));
-            logDetail = old
-              ? diffSummary(
-                  {
-                    name: old.name, slug: old.slug, status: old.status,
-                    version: old.version, kind: old.kind,
-                    description: old.description, inputs: old.inputs,
-                    outputs: old.outputs, notes: old.notes,
-                  },
-                  {
-                    name: args.name, slug: args.slug, status: args.status,
-                    version: args.version, kind: args.kind,
-                    description: args.description, inputs: args.inputs,
-                    outputs: args.outputs, notes: args.notes,
-                  },
-                  [
-                    ["name", "名称"], ["slug", "slug"], ["status", "状态"],
-                    ["version", "版本"], ["kind", "类型"], ["description", "简介"],
-                    ["inputs", "输入"], ["outputs", "输出"], ["notes", "备注"],
-                  ],
-                ) || "无字段变化"
-              : "原记录不存在，仅执行了更新";
+            if (args.id) {
+              if (sameSlug.some(row=>row.id!==args.id)) throw new BusinessError("能力 slug 冲突："+args.slug+"；请先明确解决重复记录，保留已有历史。");
+              const [old] = tx
+                .select()
+                .from(schema.capabilities)
+                .where(eq(schema.capabilities.id, args.id))
+                .limit(1).all();
+              if (!old) throw new BusinessError("能力记录不存在 #"+args.id);
+              if (old && isBuiltInUnitKind(old.kind)) {
+                throw new BusinessError("内置登记由原设计单元维护。");
+              }
+              tx
+                .update(schema.capabilities)
+                .set({ ...values, contractsJson: args.contracts === undefined && old?.slug === args.slug && old?.version === args.version && old?.repoUrl === args.repo_url
+                  ? old.contractsJson : values.contractsJson, updatedAt: new Date() })
+                .where(eq(schema.capabilities.id, args.id)).run();
+              logDetail = old
+                ? diffSummary(
+                    {
+                      name: old.name, slug: old.slug, status: old.status,
+                      version: old.version, kind: old.kind,
+                      description: old.description, inputs: old.inputs,
+                      outputs: old.outputs, notes: old.notes,
+                    },
+                    {
+                      name: args.name, slug: args.slug, status: args.status,
+                      version: args.version, kind: args.kind,
+                      description: args.description, inputs: args.inputs,
+                      outputs: args.outputs, notes: args.notes,
+                    },
+                    [
+                      ["name", "名称"], ["slug", "slug"], ["status", "状态"],
+                      ["version", "版本"], ["kind", "类型"], ["description", "简介"],
+                      ["inputs", "输入"], ["outputs", "输出"], ["notes", "备注"],
+                    ],
+                  ) || "无字段变化"
+                : "原记录不存在，仅执行了更新";
+              ctx.invalidateQueries();
+              return { id: args.id };
+            }
+            const [row] = tx
+              .insert(schema.capabilities)
+              .values(values)
+              .returning({ id: schema.capabilities.id }).all();
+            if (!row) throw new Error("upsertCapability: insert returned no rows");
+            logDetail = `状态：${args.status === "wired" ? "已接通" : "仅登记"}；接口面 ${args.interfaces.length} 个；验收法 ${args.checks.length} 条`;
             ctx.invalidateQueries();
-            return { id: args.id };
-          }
-          const [row] = await db
-            .insert(schema.capabilities)
-            .values(values)
-            .returning({ id: schema.capabilities.id });
-          if (!row) throw new Error("upsertCapability: insert returned no rows");
-          logDetail = `状态：${args.status === "wired" ? "已接通" : "仅登记"}；接口面 ${args.interfaces.length} 个；验收法 ${args.checks.length} 条`;
-          ctx.invalidateQueries();
-          return { id: row.id };
+            return { id: row.id };
+          });
         },
         (r) => ({ targetId: r.id, detail: logDetail }),
       );

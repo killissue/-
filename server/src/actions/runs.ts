@@ -1,3 +1,4 @@
+import {compactCreativeReference} from "../../../shared/creative-reference-brief.mjs";
 import {freezePerformancePlan} from "../../../shared/performance-assets";
 import {verifyPerformanceAssets} from "./lib/performance-assets";
 import {deliverySelection,deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
@@ -56,6 +57,7 @@ import { audited, truncVal } from "./lib/audit";
 import { packFingerprint, stableStringify } from "./lib/hash";
 import { parseInterfaces } from "./lib/capability";
 import { asRecord, okResponse } from "./lib/parse";
+import { parseFormats } from "./lib/scene";
 import { workflowDelivery, activePoolGoal, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runProgressQueries, runPurpose, type RunRow, snapshotInfo } from "./lib/run";
 import { buildPackObject, sceneWithFeedback, type TaskPackObject } from "./lib/task-pack";
 
@@ -565,11 +567,18 @@ export const runActions = {
       // Only flag observed differences. A partial match is not proof of complete equivalence.
       const requirements=creativeRequirements.safeParse(pack?.creative_requirements).data;
       const frozenIntent=creativeIntent.safeParse(pack?.creative_intent).data;
-      const currentProject=db.select({raw:schema.projects.imaginationJson}).from(schema.projects)
+      const currentProject=db.select({raw:schema.projects.imaginationJson,goal:schema.projects.goal,name:schema.projects.name,fps:schema.projects.fps,formats:schema.projects.formatsJson}).from(schema.projects)
         .where(eq(schema.projects.id,run.projectId)).get();
       const intentChanged=!!currentProject && (frozenIntent?.revision!==adoptedIntent(currentProject.raw)?.revision ||
         requirements?.revision!==explicitRequirements(currentProject.raw)?.revision);
-      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (intentChanged || currentScenes!==frozen.length ||
+      const currentVersion=db.select({version:schema.projectVersions.versionNo}).from(schema.projectVersions)
+        .where(eq(schema.projectVersions.projectId,run.projectId)).orderBy(desc(schema.projectVersions.versionNo)).limit(1).get()?.version;
+      const frozenProject=asRecord(pack?.project);
+      const scriptChanged=typeof frozenProject?.version==="number" && currentVersion!==frozenProject.version;
+      const settingsChanged=!!currentProject && !!pack && (currentProject.goal!==frozenProject?.goal ||
+        currentProject.name!==pack.title || currentProject.fps!==pack.fps ||
+        stableStringify(parseFormats(currentProject.formats))!==stableStringify(pack.formats));
+      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (scriptChanged || settingsChanged || intentChanged || currentScenes!==frozen.length ||
         sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>asRecord(frozen[i])?.[key]!==value)));
       const firstScene=asRecord(frozen[0])?.id;
       const references=asRecord(pack?.script_layout)?.references;
@@ -581,6 +590,8 @@ export const runActions = {
         scene_guides:frozen.reduce((n,s)=>n+(Array.isArray(s?.guides)?s.guides.length:0),0),
         script_references:Array.isArray(references)?references.length:0,
         next:pack?.voice_version_id?"配音单按指定文案处理":pack?.purpose==="sketch"?"按冻结草图预演":
+          scriptChanged?"项目文稿版本已变化。旧单保留冻结文稿；按新稿制作请重新建单。":
+          settingsChanged?"项目目标或规格已变化。旧单保留冻结要求；使用新规划请重新建单。":
           intentChanged?"项目构思已变化。旧单保留原意图，采用新方向请重新建单。":
           changed && frozen.length?"项目分镜已变化。旧单仍用冻结场景，按新规划制作需重新建单。":
           frozen.length?"用 context --run "+run.id+" --scene <场景ID> 读该镜意图与指南，--full 查看文案挂载。":
@@ -613,9 +624,9 @@ export const runActions = {
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
         ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
-        ...(frozenIntent && {creative_intent:frozenIntent}),
+        ...(frozenIntent && {creative_intent:compactCreativeReference(frozenIntent,"context --run "+run.id+" --full")}),
         ...frozenPath(pack),...frozenDelivery(pack),
-        ...(requirements && {creative_requirements:requirements}),
+        ...(requirements && {creative_requirements:compactCreativeReference(requirements,"context --run "+run.id+" --full")}),
         progress: { complete, total, current: active ? { key: active.key, title: active.title, tool: active.tool, note: active.note.slice(0, 260),
           evidence: active.evidence, progress: active.progress } : null, ...(next ? { next: { key: next.key, title: next.title, tool: next.tool } } : {}) },
         latest_batch: batch ? { id: batch.id, asset: batch.outputs.find(output => /\.(mp4|webm)$/i.test(output.ref)) ?? batch.outputs[0] ?? null,

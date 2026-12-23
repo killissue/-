@@ -1,3 +1,4 @@
+import {isRetiredPresetCapability} from "../server/src/actions/lib/capability";
 import { installBundledCapability } from "./bundled-capability";
 import { installBundledAura } from "./bundled-aura";
 import { installBundledHardlight } from "./bundled-hardlight";
@@ -97,11 +98,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   async function reconcileCapabilityRecords() {
     const current = (await execute("listCapabilities", {})).data as z.output<typeof Actions.listCapabilities.response>;
     const mark = "【Codex 本地部署】";
-    const retired = (c: typeof current.capabilities[number]) => c.slug === "material-color-utilities"
-      || (c.slug === "piper-voice" && (c.name.includes("小雅") || c.notes.includes("zh_CN-xiao_ya-medium")))
-      || (c.slug === "open-design-design-systems" && c.version === "59e4f2a" && c.description.includes("152 套"))
-      || (c.slug === "open-design" && c.version === "59e4f2a" && c.status === "registered-manual"
-        && c.notes.includes("V0.1 仅登记，执行由 Muse 在任务中手动完成"));
+    const retired = isRetiredPresetCapability;
     const pending = current.capabilities.filter(c => retired(c)
       || (c.slug === "muse-file-distribution" && !c.notes.includes(mark)));
     if (!pending.length) return;

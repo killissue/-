@@ -44,7 +44,8 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
   try {
     const pack = JSON.parse(raw);
     const task = [step?.title,step?.tool].join(" ").toLowerCase();
-    const goal = [pack.project?.name,pack.project?.goal,pack.title,...(pack.scenes ?? []).slice(0,12).map((s:{motion:string})=>s.motion)].join(" ").toLowerCase().slice(0,1500);
+    const shot=step && (pack.scenes??[]).find((s:{id:string})=>s.id===(step.capability_plan?.scene_id??step.key));
+    const goal = [pack.project?.name,pack.project?.goal,pack.title,shot?.why,shot?.motion].join(" ").replace(/(?:不需要|不使用|禁止|不要|无)(?:字幕|文字|旁白|音乐|音效|配音)/g,"").toLowerCase().slice(0,1500);
     const local = terms(task), general = terms(goal);
     const stage = stages.find(pattern=>pattern.test(task));
     const db = ctx.db<typeof schema>();
@@ -63,6 +64,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       // A generic medium alone does not establish a thematic match.
       if (asset && !hits.some(t=>!["配乐","音效","声音","音频","音乐","合成","剪辑","导出","编码","旁白","配音"].includes(t))) return;
       if (asset && stage && stage !== stages[3] && !direct.length) return;
+      if(asset && !direct.length && hits.length<2 && !weights.has(ref))return;
       if (stage && !related && !direct.length && !base && !(stage===stages[3] && hits.length && (asset || stages[3]?.test(text)))) return;
       const score = base + direct.length*5 + hits.length + (related?3:0);
       if (!score) return;

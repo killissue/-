@@ -8,7 +8,7 @@ export const contextConfig=z.object({
  intent:z.string().max(1000).default(""),
  links:z.record(z.string().max(500),z.enum(["主体","风格","节奏","构图","排除"])).default({})
 });
-const request=z.object({sketch:z.string().optional(),rules:rulesSchema.optional(),version:z.number().int().optional(),project:id.optional(),run:id.optional(),scene:id.optional(),
+const request=z.object({sketch:z.string().optional(),rules:rulesSchema.optional(),version:z.number().int().optional(),project:id.optional(),run:id.optional(),scene:z.union([id,z.string().min(1).max(160)]).optional(),annotation:id.optional(),compact:z.boolean().optional(),
  stage:z.enum(["script","visual","production","review","direction"]).default("visual"),
  action:z.enum(["read","save","freeze","history","preview","baseline","pin","rules"]).default("read"),
  revision:z.number().int().optional(),draft:contextConfig.optional(),digest:z.string().optional(),snapshot:id.optional()});
@@ -50,16 +50,21 @@ export function contextHub(db:Database,input:unknown){
  }
  const version=one("SELECT version_no,script FROM project_versions WHERE project_id=? ORDER BY version_no DESC LIMIT 1",pid);
  const frozen=run?JSON.parse(run.task_pack_json):null;
- const scenes:Row[]=frozen?frozen.scenes??[]:many("SELECT id,title,intent,sort_order,dur_frames,motion,camera,sound FROM scenes WHERE project_id=? ORDER BY sort_order",pid);
+ const scenes:Row[]=frozen?frozen.scenes??[]:many("SELECT id,slug,title,intent,sort_order,dur_frames,motion,camera,sound FROM scenes WHERE project_id=? ORDER BY sort_order",pid);
+ const liveScene=q.scene===undefined?undefined:many("SELECT id,slug FROM scenes WHERE project_id=?",pid).find(s=>s.id===q.scene||s.slug===q.scene);
+ const selected=q.scene===undefined?undefined:scenes.find(s=>s.id===q.scene||s.slug===q.scene||(liveScene&&(s.id===liveScene.slug||s.id===liveScene.id)));
+ if(q.scene!==undefined&&!selected)throw Error("当前范围没有指定场景："+q.scene);
+ const sceneKeys=new Set([selected?.id,selected?.slug,liveScene?.id,liveScene?.slug].filter(v=>v!==undefined));
  const assets:Row[]=[];
  for(const {id,revision,sketch:s} of state.sketches??[]){
    const segment=s.anchor?.kind==="segment"?state.segments.find((v:Row)=>v.id===s.anchor.segment_id):null;
    let frame=s.anchor?.kind==="frame"?s.anchor.frame:-1;
-   const timed=frame>=0?scenes.find(v=>(frame-=v.dur_frames??0)<0):null;
+   const timed=frame>=0?scenes.find(v=>(frame-=v.dur_frames??v.dur??0)<0):null;
    assets.push({key:"sketch:"+id,title:s.title,type:"草图",revision,anchor:s.anchor,segment:segment?.title,scene:segment?.scene_id??timed?.id,
      frames:s.keyframes.length,objects:[...new Set(s.keyframes.flatMap((f:Row)=>f.shapes.map((x:Row)=>x.name)))].slice(0,20)});
  }
- for(const row of many("SELECT id,batches_json FROM runs WHERE project_id=? ORDER BY id DESC",pid)){
+ const needsOutputs=!q.compact||Object.keys({...settings.links,...q.draft?.links}).some(k=>k.startsWith("output:"));
+ for(const row of needsOutputs?many("SELECT id,batches_json FROM runs WHERE project_id=? ORDER BY id DESC",pid):[]){
    for(const batch of JSON.parse(row.batches_json??"[]").reverse()){
      for(const [i,o] of (batch.outputs??[]).entries()){
        assets.push({key:"output:"+row.id+":"+batch.id+":"+i,type:"交付",at:batch.at,title:o.label,run:row.id,batch:batch.id,ref:o.ref,
@@ -79,20 +84,20 @@ export function contextHub(db:Database,input:unknown){
  const refs:Row[]=assets.flatMap(a=>{
    const role=settings.links[a.key];
    if(role==="排除")return [];
-   if(role)return [{...a,role,source:"手动指定"}];
-   if(!scope&&a.scene&&(!q.scene||a.scene===q.scene)&&q.stage!=="script"&&q.stage!=="review")return [{...a,role:"构图",source:"草图锚点"}];
+   if(role && (!selected || !a.scene || sceneKeys.has(a.scene)))return [{...a,role,source:"手动指定"}];
+   if(!scope&&a.scene&&(!selected||sceneKeys.has(a.scene))&&q.stage!=="script"&&q.stage!=="review")return [{...a,role:"构图",source:"草图锚点"}];
    return [];
  });
  for(const k of Object.keys(settings.links))if(!assets.some(a=>a.key===k))warnings.push("已失效 "+k);
- const tasks=q.stage==="review"||scope?many("SELECT id,run_id,batch_id,text,req_version FROM annotations WHERE project_id=? AND (?=0 OR run_id=?) AND (status!='resolved' OR handled_req_version<req_version) ORDER BY id DESC LIMIT 21",pid,scope,scope):[];
+ const tasks=q.annotation ? many("SELECT id,run_id,batch_id,text,req_version FROM annotations WHERE project_id=? AND run_id=? AND id=?",pid,scope,q.annotation) : q.compact&&selected ? [] : q.stage==="review"||scope?many("SELECT id,run_id,batch_id,text,req_version FROM annotations WHERE project_id=? AND (?=0 OR run_id=?) AND (status!='resolved' OR handled_req_version<req_version) ORDER BY id DESC LIMIT 21",pid,scope,scope):[];
  if(tasks.length>20)warnings.push("仅显示最新 20 条待处理批注，请补读批注信箱");
- const focus=scenes.filter(s=>!q.scene||s.id===q.scene);
+ const focus=selected?[selected]:q.compact?[]:scenes;
  if(focus.length>12)warnings.push("仅列前 12 镜，按镜头补读完整规划");
  const script:string=frozen?.project?.script??version?.script??"";
- const limit=q.stage==="script"?8000:700;
+ const limit=q.compact&&q.stage!=="script"?0:q.stage==="script"?8000:700;
  const consistency=(state.sketches??[]).flatMap((sheet:Row)=>{
    const baseline=bases.get(sheet.id);
-   if(!baseline||settings.links["sketch:"+sheet.id]==="排除"||(scope&&!refs.some(v=>v.key==="sketch:"+sheet.id)))return [];
+   if(!baseline||(selected&&!refs.some(v=>v.key==="sketch:"+sheet.id))||settings.links["sketch:"+sheet.id]==="排除"||(scope&&!refs.some(v=>v.key==="sketch:"+sheet.id)))return [];
    const diffs=compareSketch(baseline.doc,sheet.sketch,baseline.rules);
    const strict=diffs.filter(v=>v.level==="严格");
    if(strict.length)warnings.push(sheet.sketch.title+" 有 "+strict.length+" 项严格偏差，交付前请核对");
@@ -102,9 +107,10 @@ export function contextHub(db:Database,input:unknown){
  const brief={consistency,project:pid,name:project.name,goal:frozen?.project?.goal??project.goal,fps:frozen?.fps??project.fps,
    run:scope||undefined,stage:q.stage,scriptVersion:frozen?.project?.version??version?.version_no,
    script:script.slice(0,limit),truncated:script.length>limit,
+   ...(q.compact&&script.length?{script_read:scope?"context --run "+scope+" --full":"getProject / getProjectVersion"}:{}),
    memory:notes.memory,preference:notes.preference,intent:settings.intent,runNotes:scope?settings.memory:undefined,
    runPreference:scope?settings.preference:undefined,
-   scenes:focus.slice(0,12).map(s=>({id:s.id,title:s.title,intent:s.intent,...(q.stage==="script"?{}:{motion:s.motion,camera:s.camera,sound:s.sound})})),
+   scenes:focus.slice(0,12).map(s=>({id:s.id,title:s.title,intent:s.intent??s.why,...(q.stage==="script"?{}:{motion:s.motion,camera:s.camera,sound:s.sound})})),
    refs,pending:tasks.slice(0,20),warnings,
    rule:"参考只继承指定属性。BPM 来自交付标签。记忆和偏好不得覆盖冻结要求。"};
  const payload=JSON.stringify(brief),digest=createHash("sha256").update(payload).digest("hex");
@@ -114,6 +120,7 @@ export function contextHub(db:Database,input:unknown){
  }
  const history=many("SELECT id,saved,digest FROM forma_snapshots WHERE project_id=? AND scope=? ORDER BY id DESC LIMIT 30",pid,scope);
  const pendingCount=one("SELECT count(*) AS n FROM annotations WHERE project_id=? AND (?=0 OR run_id=?) AND (status!='resolved' OR handled_req_version<req_version)",pid,scope,scope)?.n;
- return {brief,settings,assets,revision,digest,history,pendingCount};
+ const visibleAssets=q.compact?assets.filter(a=>refs.some(r=>r.key===a.key)||a.type==="草图"&&(!selected||!a.scene||sceneKeys.has(a.scene))).slice(0,Math.max(5,refs.length+5)):assets;
+ return {brief,settings,assets:visibleAssets,revision,digest,history,pendingCount};
  })();
 }

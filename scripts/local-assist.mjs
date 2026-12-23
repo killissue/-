@@ -1,3 +1,4 @@
+import {compactCreativeReference} from "../shared/creative-reference-brief.mjs";
 import {creativeDiscretion} from "../shared/creative-discretion.mjs";
 import { auditResources } from "../shared/resource-audit.mjs";
 export { auditResources };
@@ -5,7 +6,6 @@ export { auditResources };
 import {createHash} from "node:crypto";
 import {searchDirector} from "./ai-search.mjs";
 import {localDesignCatalogPath} from "../shared/design-resources.mjs";
-import {retrievalTerms} from "../shared/retrieval-keywords.mjs";
 
 const short=(s,n=120)=>String(s??"").replace(/\s+/g," ").trim().slice(0,n);
 const hash=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0,20);
@@ -80,8 +80,7 @@ export function runAssist(brief) {
   };
 }
 
-const generic=new Set(["镜头","观众","拍摄","画面","效果","表现","使用","制作","展示","进入","内部","观察","准备","交代","比较","中的","白色","一个","文字","特效","逆向","展开","拆解","通过","出现","可以","需要","动画","视频","让","怎样","出来","看清"]);
-function candidates(sections,stage,projectId,excluded,explicit) {
+function candidates(sections,stage,projectId,excluded) {
   const items=[],seen=new Set(),ids=new Set();
   const order=stage==="script"?["skills","lessons","projects"]:["skills","resources","guides","lessons","units","capabilities","projects"];
   for(const section of order) {
@@ -91,7 +90,7 @@ function candidates(sections,stage,projectId,excluded,explicit) {
       if(excluded.has(row.id)||excluded.has(row.label)||row.status==="deprecated") continue;
       if(section==="guides"&&!/^(scene|characters)\//.test(row.id)) continue;
       const terms=row.matched_terms??[];
-      if(!explicit && terms.length<2 && !terms.some(term=>term.length>=3 || row.label.includes(term))) continue;
+
       const key=JSON.stringify(row.read_more.argv);
       if(seen.has(key)||ids.has(row.id)) continue;
       ids.add(row.id);
@@ -173,7 +172,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   const scene=sceneId && scenes.find(s=>s.slug===sceneId);
   if(sceneId&&!scene) throw Error("当前项目没有场景 "+sceneId);
   const latest=detail.runs.latest;
-  const run=latest && await load.optional("执行单",action("getRunBrief",{run_id:latest.id,auto_guidance:true}),null);
+  const run=latest && await load.optional("执行单",action("getRunBrief",{run_id:latest.id}),null);
   const script=detail.versions.find(v=>v.version_no===project.latest_version_no)?.script;
   const stage=requested??(project.project_mode==="reverse"?"reverse":scene?"production":
     run?.annotations?.some(a=>a.status==="open")?"revision":
@@ -185,7 +184,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   const output={project:snapshot,stage,instruction:instructions[stage],issues:load.issues};
   if(state?.phase==="adopted") {
     const {revision,intent,constraints,references}=state;
-    output.creative_intent={revision,intent,constraints,references};
+    output.creative_intent=compactCreativeReference({revision,intent,constraints,references},"context --project "+id+" --stage imagination --reference notes");
     output.instruction+=" 以用户要求和已采用的创作意图为依据，候选仅供参考。细节遗漏交给审查池，方向不合可用 --stage imagination 重新构思。";
   } else if(state && (state.constraints || state.has_notes)) {
     output.creative_requirements={revision:state.revision,constraints:state.constraints};
@@ -308,14 +307,13 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
       if(output.references?.length===2) break;
     }
   }
-  if(!output.workflow && !["review","delivery","revision"].includes(stage)) {
-    const terms=retrievalTerms([scene?.title,scene?.intent,scene?.motion,state?.intent,project.name,project.goal].filter(Boolean).join(" ")).filter(t=>!generic.has(t));
-    const keywords=query??terms.slice(0,14).join(" ");
+  if(!output.workflow && !["review","delivery","revision"].includes(stage) && query) {
+    const keywords=query;
     if(keywords) {
       const found=await load.optional("候选检索",searchDirector({query:keywords,scope:"all",limit:5},load),null);
       if(found){
         for(const [name,page] of Object.entries(found.sections)) if(page.error) output.issues.push(name+" · "+page.error);
-        const proposed=candidates(found.sections,stage,id,new Set([...selected,...excluded,...attached,...guides]),!!query);
+        const proposed=candidates(found.sections,stage,id,new Set([...selected,...excluded,...attached,...guides]));
         // Search summaries intentionally omit stage bindings. Check only shortlisted lessons.
         const checked=await Promise.all(proposed.map(async item=>{
           if(item.section!=="lessons") return item;
@@ -332,6 +330,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
       }
     }
   }
+  if(!query && !output.workflow && !["review","delivery","revision"].includes(stage)) output.lookup={instruction:"先独立判断当前需求，必要时按具体问题检索；默认不扫描全部资料。",search:["search","--query","<具体需求>"],capabilities:{action:"matchCapabilityNeeds"}};
   const revision=hash([output,scenes,project.updated_at,script,run?.annotations,run?.progress,query]);
   return revision===since&&!output.issues.length ? {project_id:id,stage,revision,unchanged:true} : {...output,revision};
 }

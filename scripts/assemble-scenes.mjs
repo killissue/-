@@ -82,7 +82,7 @@ const specs = video=>JSON.stringify(keys.map(key=>video[key]??null));
 try {
   let sample;
   const lines = [];
-  for (const [index,scene] of scenes.entries()) {
+  async function stageScene(scene,index) {
     const clip = clips[scene.scene_id];
     if (clip.source_batch_id) {
       const source=run.batches.find(b=>b.id===clip.source_batch_id);
@@ -91,16 +91,27 @@ try {
         throw new Error("镜头 "+scene.scene_id+" 的片段不属于指定单镜批次");
     }
     const filename = index+".mp4", stagedClip = join(scratch,filename);
-    await copyFile(await refPath(clip.ref,"existing"),stagedClip);
+    await copyFile(await refPath(clip.ref,"existing"),stagedClip,constants.COPYFILE_FICLONE);
     if (await sha256(stagedClip) !== clip.sha256) throw new Error("场景 "+scene.scene_id+" 的片段内容已变");
     const {streams:[video],streams} = await probeStreams(stagedClip);
     const [num,den] = (video?.avg_frame_rate??"").split("/").map(Number);
     if (streams.length !== 1 || video?.codec_type !== "video" || video.codec_name !== "h264" ||
       Number(video.nb_frames) !== scene.frames || num/den !== fps || !Number.isFinite(Number(video.duration)) || Math.abs(Number(video.duration)-scene.frames/fps) > 0.002 ||
-      Number(video.start_time) !== 0 || (sample && specs(sample)!==specs(video)))
+      Number(video.start_time) !== 0)
       throw new Error("场景 "+scene.scene_id+" 的静音 H.264 片段长度或编码规格不一致；请单镜重新导出");
-    sample ??= video;
-    lines.push("file '"+filename+"'");
+    return {video,filename,scene};
+  }
+  // Bound subprocesses and await every in-flight validation even on rejection,
+  // so scratch cleanup cannot race a failed batch. Preserve frozen order.
+  for (let offset=0;offset<scenes.length;offset+=4) {
+    const group=await Promise.allSettled(scenes.slice(offset,offset+4).map((scene,i)=>stageScene(scene,offset+i)));
+    for (const item of group) {
+      if(item.status==="rejected")throw item.reason;
+      const {video,filename,scene}=item.value;
+      if(sample && specs(sample)!==specs(video))throw new Error("场景 "+scene.scene_id+" 的静音 H.264 片段长度或编码规格不一致；请单镜重新导出");
+      sample??=video;
+      lines.push("file '"+filename+"'");
+    }
   }
   const total = scenes.at(-1).end_frame;
   const args = ["-nostdin","-v","error","-xerror","-f","concat","-safe","1","-i",manifest];
