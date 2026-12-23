@@ -1236,6 +1236,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             <h4>
               批注与跟进 <span>{annotations.length}</span>
             </h4>
+            {canCreateNote ? <button type="button" className="review-add-note" title="新增执行单批注" aria-label="新增执行单批注" disabled={busy} onClick={() => openDraft({
+              assetKey: null, batchId: null, label: "", address: "", frame, anchor: null,
+            })}><span aria-hidden="true">＋</span><span>新增执行单批注</span></button> : null}
             <select
               aria-label={`执行单${run.id}筛选批注`}
               value={filter}
@@ -1248,11 +1251,6 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
               <option value="resolved">{ANNOTATION_STATUS_LABEL.resolved}</option>
             </select>
           </div>
-          {canCreateNote ? <div className="review-action-row">
-            <button type="button" disabled={busy} onClick={() => openDraft({
-              assetKey: null, batchId: null, label: "", address: "", frame, anchor: null,
-            })}>新增执行单批注</button>
-          </div> : null}
           {annotationsQuery.isError ? (
             <p role="alert">批注读取失败，请刷新重试。</p>
           ) : null}
