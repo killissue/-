@@ -17,7 +17,7 @@ import { normalizeProjectPalette } from "../../../shared/project-palette";
 import { parseBackup } from "../../../shared/backup-format";
 import { parseRunSteps, runStepsSchema } from "../../../shared/execution";
 import { lciEventSchema } from "../../../shared/lci-event.mjs";
-import { DEFAULT_PREFERENCES, parsePreferences, preferencesSchema } from "../../../shared/preferences";
+import { parsePreferences, preferencesSchema, storedPreferences } from "../../../shared/preferences";
 import { filmTypeSchema } from "../../../shared/film-types";
 import { scriptStyleSchema } from "../../../shared/script-styles";
 import { textNoteBackupSchema } from "../../../shared/text-review";
@@ -929,7 +929,7 @@ export const dataActions = {
         );
       }
       if (data["appPreferences"]) {
-        const preferences = preferencesSchema.parse({ ...DEFAULT_PREFERENCES, ...z.record(z.string(), z.unknown()).parse(data["appPreferences"]) });
+        const preferences = preferencesSchema.parse(storedPreferences(z.record(z.string(), z.unknown()).parse(data["appPreferences"])));
         stmts.push(db.insert(schema.settings).values({ key: "app_preferences", value: JSON.stringify(preferences) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: JSON.stringify(preferences) } }));
       }
       const lciRows = z.array(lciEventSchema).parse(data["lciEvents"] ?? []).map(lciStoredEvent);

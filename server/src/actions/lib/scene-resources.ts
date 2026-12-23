@@ -221,7 +221,7 @@ export async function readSceneResourcePlans(ctx: Ctx, scenes: readonly Scene[])
 export async function readResourceWorkflow(ctx: Ctx, projectId: number) {
   const [row] = await ctx.db<typeof schema>().select().from(schema.projectResourceWorkflows)
     .where(eq(schema.projectResourceWorkflows.projectId, projectId)).limit(1);
-  return row ? projectResourceWorkflow.parse(JSON.parse(row.recordJson)).resource : null;
+  return row ? projectResourceWorkflow.parse(JSON.parse(row.recordJson)).resource ?? null : null;
 }
 
 export function presentResourcePlan(plan: SceneResourcePlan, scene: Scene) {

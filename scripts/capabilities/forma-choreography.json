@@ -1,0 +1,29 @@
+{
+  "slug":"forma-choreography","name":"Forma · 音乐与群组动效","version":"local-1",
+  "description":"按音乐驱动文字、几何体、粒子、镜头与曝光。可单独使用节拍和错峰回弹，或串联频谱分析、阵列变形和镜头采样。",
+  "repo_url":"","kind":"graphics-rendering","status":"wired",
+  "license":"Forma 独立实现，使用已有的浏览器与 FFmpeg。",
+  "attribution":"数值基准来自用户提供的 Press Play 工程，未打包其音乐、频谱、标志或代码。",
+  "interfaces":[
+    {"face":"module","note":"shared/press-motion.ts 的 motionTrack、spectrumArray；shared/motion-camera.ts 的 motionCamera；client/src/motion/render.ts 的 film。"},
+    {"face":"cli","note":"node scripts/render-motion.mjs 参数.json 新目录。可指定 run_id 和 scene_id 读取项目帧率与场景帧数，scene 指定本地绘制模块。示例见 docs/动效编排.md"}
+  ],
+  "inputs":"按需输入音乐或频谱、拍速、拍点、对象序号、镜头轨迹或场景绘制函数。",
+  "outputs":"可跳帧的动作、音频包络、空间位置、镜头投影、局部或完整 MP4。",
+  "checks":["比对全片与局部渲染的同一帧","检查频段、分裂点、切镜与焦平面","核对输出时长和帧数"],
+  "triggers":[],"notes":"按所需输出单独选用，详见 docs/动效编排.md。场景指南只供参考，独立模块未指定拍速时使用 125 BPM。不会改写已有场景。",
+  "contracts":[
+    {"id":"beat-track","effect":"ext:beat-spring","dimension":"any","mode":"authored","accepts":["tempo"],"produces":["pose-track"],
+      "gives":"按拍点给任意对象编排缓动、分层回弹和冲击波。","applies_when":"按音乐或动作节点编排。","boundary":"适用于匀速拍网，不识别变速节拍。","check":"核对首拍偏移、触发前一帧和振幅衰减。"},
+    {"id":"analyse","effect":"ext:audio-spectrum","dimension":"audio","mode":"authored","accepts":["audio-file"],"produces":["spectrum"],
+      "gives":"本地音轨提取 48 个对数频带。","applies_when":"需要从音频驱动画面。","boundary":"分析混音，不分离乐器。","check":"核对低音、中音、高音和静音响应。"},
+    {"id":"react","effect":"ext:audio-reactive","dimension":"any","mode":"authored","accepts":["spectrum"],"produces":["amplitude-track"],
+      "gives":"按时间和频段插值，分层延迟驱动缩放、颜色、粒子等。","applies_when":"已有频谱或可先分析音轨。","boundary":"需由创作者指定响应属性。","check":"静音时包络衰减，快进后同帧一致。"},
+    {"id":"array","effect":"ext:array-morph","dimension":"3d","mode":"authored","accepts":["tempo"],"produces":["world-anchors"],
+      "gives":"阵列连续分裂、弯曲成环、多层错峰出现和波前传播。","applies_when":"多对象需要共享变形与节奏。","boundary":"输出三维锚点，不模拟物体碰撞。","check":"检查弯曲边界两侧、各层数量和间距。"},
+    {"id":"camera","effect":"spatial-shot","dimension":"3d","mode":"authored","accepts":["world-anchors"],"produces":["screen-points"],
+      "gives":"镜头环绕、推进、滚转和离焦采样。","applies_when":"已有空间点，需按焦距投影。","boundary":"不生成几何体，不自动处理遮挡。","check":"焦平面不漂移，近远面外对象裁除。"},
+    {"id":"exposure","effect":"ext:motion-exposure","dimension":"any","mode":"authored","accepts":["analytic-scene"],"produces":["motion-film"],
+      "gives":"按快门时长多重采样、线性光累积、最后绘制标题。","applies_when":"能在小数帧求值。","boundary":"不直接处理编码视频。","check":"切镜不串帧，标题清晰。"}
+  ]
+}

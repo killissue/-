@@ -77,6 +77,7 @@ export function buildRunContext(run, annotations, base) {
         style: scene.style, camera: scene.camera, motion: scene.motion, material: scene.material, sound: scene.sound, constraints: scene.constraints,
         ...(scene.guides?.length ? {guides:scene.guides} : {}),
         ...(scene.marks?.some(mark=>mark.prompt||mark.skillId) ? {instructions:scene.marks.filter(mark=>mark.prompt||mark.skillId)} : {}),
+        ...(scene.motion_baseline ? {motion_baseline:scene.motion_baseline} : {}),
         ...(scene.resource_selection ? {resource_selection:scene.resource_selection} : {}),
         ...(scene.transition_to_next ? { transition_to_next: scene.transition_to_next } : {}) })) } : null,
     progress: { state: run.workflow?.phase ?? (terminal ? run.status : "active"), completed: leaves.filter(step => state(step) === "completed").length, total: leaves.length,

@@ -34,6 +34,12 @@ export const GUIDES: GuideEntry[] = [
     summary: "给动作准备、发力和停稳三个阶段。适合下拉、推拉、变形、回弹与其他动效。",
   },
   {
+    id: "scene/press-play",
+    category: "动效参考",
+    title: "Press Play 动效",
+    summary: "按场景需要选用音乐节奏、错峰回弹、镜头景深或阵列变形。仅供参考，保留原有动作和时长。",
+  },
+  {
     id: "scene/light-and-color",
     category: "光线与色彩",
     title: "用明暗分出前后层次",

@@ -43,12 +43,13 @@ export const DEFAULT_PREFERENCES: Preferences = {
   lci_capture: true,
   default_rewrite_skill: null,
 };
+// The local defaults preview stored this retired key alongside unrelated UI preferences.
+export function storedPreferences({motion_baseline: _retired, ...values}: Record<string, unknown>) {
+  return { ...DEFAULT_PREFERENCES, ...values };
+}
 export function parsePreferences(raw: string | null | undefined): Preferences {
   try {
-    const parsed = preferencesSchema.safeParse({
-      ...DEFAULT_PREFERENCES,
-      ...JSON.parse(raw || "{}"),
-    });
+    const parsed = preferencesSchema.safeParse(storedPreferences(JSON.parse(raw || "{}")));
     return parsed.success ? parsed.data : { ...DEFAULT_PREFERENCES };
   } catch {
     return { ...DEFAULT_PREFERENCES };
