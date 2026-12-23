@@ -103,6 +103,10 @@ node scripts/director.mjs call inspectResourceKeywords --json '{"project_id":1,"
 
 默认最多 20 个候选（上限 40、附加回执约 2 KiB，能放多少取多少），不强行凑数。建项/领单均可传 `keyword_hints:false` 关闭；建单默认不重复推词，传 `keyword_hints:true` 才附候选。收到 `keyword_revision` 后，可在下一次回执请求传 `keyword_hints:{"known_revision":"上一回执的完整值"}`，或在 inspectResourceKeywords 中传 `known_revision`，相同目录和范围/目标不重发候选，目录变化会重算。临时候选不写入任务包或分镜，不改变已有资源日志。现有独立 `search`、`lessons`、能力契约匹配仍可直接使用。词数命中不是创作品质，选择理由和真实运行结果仍需独立验证。
 
+## 可选功能链观察
+
+宽泛任务可显式传 `diffusion_hints:true` 建项，随后 `getProjectDiffusion`、`updateProjectDiffusion` 补受众/核心信息/规格/风格/场景结构/声音。未填不拦工；真实词表检索回执不代表创作质量。扩散快照随执行单冻结，可按 `getChainReport` 读取九环实际证据。仅在确有需要时登记 `recordChainExpansion`，不重复提交工作台已有分工/试拍/批次。原创无须挂旧来源，历史连续低记录只提示复核，不改变现有制作规则。详见 [功能链拓展](功能链拓展.md)。
+
 ## 本地检索与阶段指引
 
 已有项目可以直接读取当前创作资料。执行单保持建单时冻结的版本。两者有差异时，摘要会提示核对，切勿用今天的规划替换旧单的执行依据。

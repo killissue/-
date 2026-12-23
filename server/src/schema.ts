@@ -33,6 +33,7 @@ export const projects = sqliteTable("projects", {
   stageStyleJson: text("stage_style_json").notNull().default(""),
   collaborationJson:text("collaboration_json").notNull().default(""),
   imaginationJson:text("imagination_json").notNull().default(""),
+  diffusionJson:text("diffusion_json").notNull().default(""),
   creativePathJson:text("creative_path_json").notNull().default(""),
   creativePathStarted:integer("creative_path_started",{mode:"boolean"}).notNull().default(false),
   creativePathGroupId:integer("creative_path_group_id").references(()=>creativePathGroups.id,{onDelete:"set null"}),
@@ -254,6 +255,7 @@ export const runs = sqliteTable("runs", {
   batchesJson: text("batches_json").notNull().default("[]"),
   // AI 主动推进的小目标树；完成一项立即回写，父组进度从子目标派生。
   stepsJson: text("steps_json").notNull().default("[]"),
+  chainJson:text("chain_json").notNull().default(""),
   failureReason: text("failure_reason").notNull().default(""),
   createdAt: ts(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })

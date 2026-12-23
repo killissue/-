@@ -1,3 +1,4 @@
+import {creativeChainActions} from "./creative-chain";
 import {keywordBridgeActions} from "./keyword-bridge";
 import {deliveryActions} from "./lib/delivery";
 import {creativeTrialActions} from "./creative-trials";
@@ -120,6 +121,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   creativeTrials:creativeTrialActions,
   delivery:deliveryActions,
   keywordBridge:keywordBridgeActions,
+  creativeChain:creativeChainActions,
 };
 
 // 运行时重名检查：任意两组出现同名动作即启动失败
@@ -248,6 +250,7 @@ const actionsImpl = {
   listSketches,
   ...deliveryActions,
   ...keywordBridgeActions,
+  ...creativeChainActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

@@ -1,3 +1,4 @@
+import {readDiffusion} from "../../../../shared/creative-chain";
 import {prepareDelivery} from "./delivery";
 import type {ProductionHandoff} from "../../../../shared/production-handoff";
 import { readPathKickoff } from "../creative-path-brief";
@@ -297,7 +298,9 @@ export async function buildPackObject(
   const creativeIntent = adoptedIntent(p.imaginationJson);
   const requirements=explicitRequirements(p.imaginationJson);
   const handoff=prepareDelivery(p,kickoff);
+  const diffusion=readDiffusion(p.diffusionJson);
   const pack = {
+    ...(diffusion&&diffusion.goal===p.goal&&p.projectMode!=="reverse"&&{diffusion}),
     ...(castWarning?{performance_plan_warning:castWarning}:{}),
     ...((handoff.items.length||handoff.awaiting_confirmation)&&{production_handoff:handoff}),
     ...(kickoff && {creative_path_kickoff:kickoff,

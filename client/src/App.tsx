@@ -458,7 +458,7 @@ export function App() {
             actionsRef={setHeaderActionsEl}
           /> : null}
           {module === "overview" ? (
-            <OverviewDashboard humanFocus={humanFocus} projectId={executionProjectId} resolvingProject={resolvingProject} runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); }} />
+            <OverviewDashboard humanFocus={humanFocus} projectId={executionProjectId} resolvingProject={resolvingProject} runId={selectedRunId} onSelectRun={selectRun} onNavigate={navigateModule} onProject={(id) => openProjectModule("projects", id)} onRun={(id,batchId) => { setRunsFocus({runId:id,nonce:Date.now()}); openExecution("review", id); if(batchId)setHumanFocus({nonce:Date.now(),task:{id:"today:"+id+":"+batchId,kind:"batch",run_id:id,run_title:"",title:"审片",batch_id:batchId,at:new Date().toISOString()}}); }} />
           ) : null}
           <Suspense fallback={<p role="status">正在打开项目…</p>}>
             {module === "projects" ? (

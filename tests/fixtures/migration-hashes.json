@@ -1,5 +1,5 @@
 {
-  "note": "已发布迁移文件的 SHA-256（按 LF 换行计算）。迁移一经发布不得修改；新增迁移时把文件名和哈希追加到这里。",
+  "note": "\u5df2\u53d1\u5e03\u8fc1\u79fb\u6587\u4ef6\u7684 SHA-256\uff08\u6309 LF \u6362\u884c\u8ba1\u7b97\uff09\u3002\u8fc1\u79fb\u4e00\u7ecf\u53d1\u5e03\u4e0d\u5f97\u4fee\u6539\uff1b\u65b0\u589e\u8fc1\u79fb\u65f6\u628a\u6587\u4ef6\u540d\u548c\u54c8\u5e0c\u8ffd\u52a0\u5230\u8fd9\u91cc\u3002",
   "migrations": {
     "0001_initial.sql": "f80c5bf6f7a9bf54eda650a2ac2fcc4390051e8c56a52d5be51e5cbf641b7ba9",
     "0002_creative_harness_tables.sql": "17a76ff6f8b66652367d507fcd195e67a08bbee7cd20ff9e31ca8d3a00cbafc3",
@@ -55,6 +55,7 @@
     "0052_review_learning.sql": "6f53d68d53e7a06c8e3f09b8819530c2afdb95a65ccf38e37853a6c5f892ec8e",
     "0053_creative_trials.sql": "3302d95354950b550ef881318e82fd9a4ae7f55144cbe0261912814f42a65e9e",
     "0054_context.sql": "3cb75d151d654c1c34147b20d1a417a81ccb2ff6bfdb59543a09946b51e7ac84",
-    "0055_sketch_baselines.sql": "edcacf3ba1594f0845805968afdbfcdd1ee44e4c97ddf19be0e1cdfdaa21acec"
+    "0055_sketch_baselines.sql": "edcacf3ba1594f0845805968afdbfcdd1ee44e4c97ddf19be0e1cdfdaa21acec",
+    "0056_creative_chain.sql": "7c61ca0f9d76af54d22eab9caba8332aa3de5454f4fc411535fb3cf974a68389"
   }
 }
