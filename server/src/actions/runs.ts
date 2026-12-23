@@ -1,3 +1,4 @@
+import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import {compactCreativeReference} from "../../../shared/creative-reference-brief.mjs";
 import {freezePerformancePlan} from "../../../shared/performance-assets";
 import {verifyPerformanceAssets} from "./lib/performance-assets";
@@ -67,6 +68,10 @@ import { frozenChecks, newSelfChecks, requireSelfCheck, selfCheckProfile } from 
 const isSketchRun = sql`(case when json_valid(${schema.runs.taskPackJson}) then json_extract(${schema.runs.taskPackJson}, '$.purpose') else null end) is 'sketch'`;
 
 // A delayed empty recall must not replace a concurrent hit or submitted result.
+function keywordGoal(pack: unknown,title:string) {
+  const record=asRecord(pack), project=asRecord(record?.project), index=asRecord(record?.index);
+  return (typeof project?.goal==="string"&&project.goal)||(typeof index?.project==="string"&&index.project)||title;
+}
 function savePoolSteps(ctx: Ctx, run: RunRow, steps: z.infer<typeof runStepsSchema>, now: Date) {
   const saved = ctx.db<typeof schema>().update(schema.runs).set({
     stepsJson: JSON.stringify(runStepsSchema.parse(steps)), updatedAt: now,
@@ -120,8 +125,9 @@ export const runActions = {
       voice_version_id: z.number().int().positive().optional(),
       self_check_profile: selfCheckProfile.optional(),
       fixed_region: fixedRegionSchema.optional(),
+      keyword_hints:keywordHintRequest,
     }),
-    response: z.object({ id: z.number(), title: z.string(), resource_push:resourcePushSchema }),
+    response: z.object({ id: z.number(), title: z.string(), resource_push:resourcePushSchema, ...keywordHintReceipt }),
     async handler(ctx, args) {
       return audited(
         ctx,
@@ -296,7 +302,8 @@ export const runActions = {
           detail: `任务包快照：${r.pack.scenes.length} 场景、${r.pack.checks.length} 条 checks、经验带入 ${Array.isArray(r.pack.lessons) ? r.pack.lessons.length : 0} 条、失败警告 ${Array.isArray(r.pack.knownFailures) ? r.pack.knownFailures.length : 0} 条${r.presetCount > 0 ? `、带载荷标记转预置批注 ${r.presetCount} 条` : ""}；状态：待领取` +
             (r.pack.scene_skip_reason ? "；跳过场景规划：" + r.pack.scene_skip_reason : ""),
         }),
-      ).then(({ id, title, pack }) => ({ id, title, resource_push:recommend(ctx,args.project_id,JSON.stringify(pack)) }));
+      ).then(async ({ id, title, pack }) => ({ id, title, resource_push:recommend(ctx,args.project_id,JSON.stringify(pack)),
+        ...(args.keyword_hints ? await keywordHints(ctx,args.project_id,keywordGoal(pack,title),args.keyword_hints) : {}) }));
     },
   }),
 
@@ -866,7 +873,7 @@ export const runActions = {
           throw Error("不得覆盖正式交付；已验收镜头请另开修订执行单");
         if (steps.some(item=>item.technical_probes?.some(probe=>probe.ref===args.ref)))
           throw Error("技术试拍须以新路径保留版本");
-        const proof=await bindTechnicalProbe(ctx,row,step,{key:args.key,ref:args.ref,...(args.review?{review:args.review}:{})});
+        const proof=await bindTechnicalProbe(ctx,row,step,{key:args.key,ref:args.ref,...(args.review?{review:args.review}:{}),...(args.reference_observations?{reference_observations:args.reference_observations}:{})});
         step.technical_probes=[...(step.technical_probes??[]),proof];
         const saved=ctx.db<typeof schema>().update(schema.runs)
           .set({stepsJson:JSON.stringify(runStepsSchema.parse(steps)),updatedAt:new Date()})
@@ -1025,12 +1032,13 @@ export const runActions = {
 
   claimRun: defineAction({
     description:
-      "领取执行单，必填 claimed_by（领取方）。自动记录领取时间，返回 resource_push 资源建议。只能从「待领取」推进。",
+      "领取执行单，必填 claimed_by（领取方）。自动记录领取时间，返回 resource_push 资源建议与本地 candidate_keywords 词表；keyword_hints=false 关闭，known_revision 可略去未变词表。只能从「待领取」推进。",
     request: z.object({
       id: z.number().int().positive(),
       claimed_by: z.string(),
+      keyword_hints:keywordHintRequest,
     }),
-    response: okResponse.extend({resource_push:resourcePushSchema}),
+    response: okResponse.extend({resource_push:resourcePushSchema,...keywordHintReceipt}),
     async handler(ctx, args) {
       let runTitle = "";
       return audited(
@@ -1065,7 +1073,10 @@ export const runActions = {
           ctx.invalidateQueries();
           const steps = parseRunSteps(row.stepsJson);
           const next = steps.find(s=>s.status==="pending" && !steps.some(child=>child.parent_key===s.key));
-          return { ok: true as const, resource_push:recommend(ctx,row.projectId,row.taskPackJson,next) };
+          let goal=row.title;
+          try{goal=keywordGoal(JSON.parse(row.taskPackJson),row.title);}catch{/* legacy invalid pack does not block advisory hint */}
+          return { ok: true as const, resource_push:recommend(ctx,row.projectId,row.taskPackJson,next),
+            ...await keywordHints(ctx,row.projectId,[goal,next?.title].filter(Boolean).join(" "),args.keyword_hints) };
         },
         () => ({
           targetLabel: runTitle,

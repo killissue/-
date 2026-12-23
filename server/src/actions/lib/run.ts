@@ -1,3 +1,4 @@
+import {referenceEvidenceSchema} from "../../../../shared/reference-measurement";
 import {performanceEvidence} from "../../../../shared/performance-evidence";
 import { capabilityEvidenceSchema } from "../../../../shared/capability-match";
 import { directorReferenceSchema, parsedDirectorReference } from "../../../../shared/director-reference";
@@ -94,6 +95,7 @@ export const runBatchSchema = z.object({
   response_versions: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).default({}),
   checks: batchChecksSchema.optional(),
   capability_evidence: capabilityEvidenceSchema.optional(),
+  reference_evidence: referenceEvidenceSchema.optional(),
   performance_evidence: performanceEvidence.optional(),
   scene_assemblies: z.array(sceneAssemblySchema).max(16).optional(),
   contact_audio: contactAudioReceiptSchema.optional(),
@@ -124,6 +126,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
     const checks = batchChecksSchema.safeParse(o.checks);
     const castEvidence=performanceEvidence.safeParse(o.performance_evidence);
     const capEvidence = capabilityEvidenceSchema.safeParse(o.capability_evidence);
+    const referenceEvidence = referenceEvidenceSchema.safeParse(o.reference_evidence);
     const assemblies = z.array(sceneAssemblySchema).max(16).safeParse(o.scene_assemblies);
     const narrationBeats = narrationBeatsSchema.safeParse(o.narration_beats);
     const contactAudio = contactAudioReceiptSchema.safeParse(o.contact_audio);
@@ -147,6 +150,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
         ...(checks.success ? { checks: checks.data } : {}),
         ...(castEvidence.success&&outputs.some(o=>o.ref===castEvidence.data.ref)&&outputs.some(o=>o.ref===castEvidence.data.receipt_ref)?{performance_evidence:castEvidence.data}:{}),
         ...(capEvidence.success ? {capability_evidence:capEvidence.data} : {}),
+        ...(referenceEvidence.success ? {reference_evidence:referenceEvidence.data} : {}),
         ...(assemblies.success ? { scene_assemblies:assemblies.data.filter(item => outputs.some(output=>output.ref===item.output.ref)) } : {}),
         ...(narrationBeats.success && outputs.filter(output => output.ref === narrationBeats.data.ref).length === 1 ? { narration_beats: narrationBeats.data } : {}),
         ...(contactAudio.success && outputs.some(output => output.ref === contactAudio.data.ref) ? { contact_audio: contactAudio.data } : {}),

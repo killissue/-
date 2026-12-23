@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { capabilityChoice } from "./capability-match";
+import { referenceEvidenceSchema, referenceObservationsSchema } from "./reference-measurement";
 import { motionStepKeySchema } from "./motion-handoff";
 
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
@@ -31,12 +32,14 @@ export const shotTechnicalPlan = z.strictObject({
 });
 
 export const technicalProbeReview = z.strictObject({result:z.enum(["pass","fail"]),observation:note});
-export const technicalProbeInput = z.strictObject({
+const technicalProbeBase = z.strictObject({
   key: motionStepKeySchema,
   ref: mediaRef,
   review:technicalProbeReview.optional(),
 }).describe("镜头技术试拍使用本地交付视频，不占用正式交付或审片批次。");
-export const technicalProbeEvidence = technicalProbeInput.extend({
+export const technicalProbeInput=technicalProbeBase.extend({reference_observations:referenceObservationsSchema.optional()});
+export const technicalProbeEvidence = technicalProbeBase.extend({
+  reference_evidence:referenceEvidenceSchema.optional(),
   scene_id: z.string().min(1).max(160),
   start_frame: frame, end_frame: frame,
   fps: id, digest: sha, at: z.iso.datetime(),

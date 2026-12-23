@@ -1,3 +1,4 @@
+import {verifyReferenceReceipts} from "./reference-receipts";
 import {requireSelectedPerformance} from "./performance-evidence";
 import { requireTechnicalReadiness } from "./shot-technical-plan";
 import { requireCapabilityEvidence } from "./capability-evidence";
@@ -22,6 +23,7 @@ export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatc
   await requireTechnicalReadiness(ctx,row,batch,finalOutputs);
   await requireCapabilityEvidence(ctx,row,batch);
   await requireSelectedPerformance(ctx,row,batch);
+  await verifyReferenceReceipts(ctx,row,batch);
   if (!proposedOutputs && batch?.reviewed_at && !region && !mismatch) return;
   const { checks, check_scope } = snapshotInfo(row.taskPackJson);
   const required = check_scope === "run" ? checks : [];

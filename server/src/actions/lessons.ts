@@ -23,7 +23,7 @@ const lessonOutSchema = z.object({
   updated_at: z.string(),
 });
 
-function lessonOut(row: typeof schema.lessons.$inferSelect) {
+export function lessonOut(row: typeof schema.lessons.$inferSelect) {
   return {
     id: row.id,
     rule: row.rule,

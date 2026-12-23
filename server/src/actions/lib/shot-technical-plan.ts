@@ -1,3 +1,5 @@
+import {frozenReferences} from "../../../../shared/reference-measurement";
+import {bindReferenceReceipts} from "./reference-receipts";
 import { stat } from "node:fs/promises";
 import type { Ctx, z } from "../../../../runtime/actions";
 import type { RunStep } from "../../../../shared/execution";
@@ -80,7 +82,17 @@ export async function bindTechnicalProbe(ctx: Ctx, row: RunRow, step: RunStep, r
   if (step.technical_probes?.some(probe => probe.ref === request.ref)) throw Error("技术试拍须以新路径保留版本");
   if(step.technical_plan?.probe?.review_required&&!request.review)throw Error("高风险试拍须先观察实际片段并记录通过或失败");
   const before = await verifyTechnicalFile(ctx, request.ref, range.start_frame, range.end_frame, parseTimeline(row.taskPackJson).fps);
-  return { ...request, scene_id: scene, start_frame: range.start_frame, end_frame: range.end_frame,
+  const {reference_observations,...input}=request;
+  const referenceBatch:RunBatch={id:"probe",at:new Date().toISOString(),note:"试拍建议量尺",outputs:[{label:"试拍",ref:request.ref}],covers:[scene],responds_to:[],response_versions:{}};
+  if(reference_observations?.length){
+    const frozen=frozenReferences(row.taskPackJson);
+    if(reference_observations.some(obs=>obs.output_ref!==request.ref||obs.sha256!==before||
+      !frozen.some(c=>c.id===obs.contract_id&&c.reference_measurement.version===2&&c.reference_scene_slug===scene)))
+      throw Error("试拍量尺须引用本镜头冻结的 v2 参考契约及当前试拍原件哈希");
+    await bindReferenceReceipts(ctx,row,referenceBatch,reference_observations,true);
+  }
+  return { ...input, scene_id: scene, start_frame: range.start_frame, end_frame: range.end_frame,
+    ...(referenceBatch.reference_evidence&&{reference_evidence:referenceBatch.reference_evidence}),
     fps: parseTimeline(row.taskPackJson).fps, digest: before, at:new Date().toISOString() };
 }
 export async function verifyTechnicalFile(ctx: Ctx, ref: string, start: number, end: number, fps: number) {

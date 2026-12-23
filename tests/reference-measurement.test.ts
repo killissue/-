@@ -19,3 +19,13 @@ test("missing measurements stay manual and out-of-bounds marks cannot be verifie
   expect(() => validateReferenceSamples(samples, { width: 720, duration_seconds: 3 })).toThrow("宽度");
   expect(referenceMeasurementSchema.safeParse({ ...reference, ref: "deliverables/../reference.mp4" }).success).toBe(false);
 });
+
+test("v2 optional visual ruler validates window, ROI and explicit pp thresholds",()=>{
+  const visual={version:2,ref:reference.ref,sha256:reference.sha256,samples:{},tolerances:reference.tolerances,
+    visual:{reference_start_ms:0,duration_ms:1000,sample_count:4,roi:[0,0,1,1],tolerances_pp:{dark_ratio:2}}};
+  expect(referenceMeasurementSchema.safeParse(visual).success).toBe(true);
+  expect(referenceMeasurementSchema.safeParse({...visual,visual:{...visual.visual,roi:[.8,0,.5,1]}}).success).toBe(false);
+  expect(referenceMeasurementSchema.safeParse({...visual,visual:{...visual.visual,tolerances_pp:{}}}).success).toBe(false);
+  expect(referenceMeasurementSchema.safeParse({...visual,visual:{...visual.visual,sample_count:13}}).success).toBe(false);
+  expect(referenceMeasurementSchema.safeParse({...visual,version:1}).success).toBe(false);
+});

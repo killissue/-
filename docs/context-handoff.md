@@ -90,6 +90,19 @@ node scripts/director.mjs context --project 7
 - 执行时用 `context --run` 读取冻结方向。缺少局部细节时按镜头查漏，方向本身不合适时回项目重新构思。旧单不会随项目改变，准备按新方案制作时建新单。制作阶段的小目标仍可用 `@free` 提交可验证的自由假设，即便命中要素也可用。审查池保留原有证据要求。
 - 指定场景或后续阶段、主动检索和直接建单仍可使用。推理板派生项目先取得用户启动指令，逆向项目仍按原片分析。
 
+## 本地词表桥接（按需，不是创作门槛）
+
+工作台出真实目录词，AI 做语义。建项、领单回执的 `candidate_keywords` 只是查询线索：有词、来源 ID、字段、状态和 literal/related-source/explore 区别，不代表采用或验证。能力契约、输入输出同样在目录中；例如 forma-motion 的 triggers 为空，但名称「动效编排」与契约 `ext:impact-sync` 可检索。片型词只分类，失败经验只作反例。AI 保留原始需求，自主选词或扩展，不必只用候选词。
+
+```sh
+node scripts/director.mjs call inspectResourceKeywords --json '{"project_id":1,"goal":"冲击联动"}'
+node scripts/director.mjs call inspectResourceKeywords --json '{"project_id":1,"terms":["动效编排","接触帧","冲击联动"],"scopes":["capability","lesson","resource"]}'
+```
+
+第二条一次返回检测与组合查询首屏：逐词真实分域命中数、文字近似候选（有真实命中，非自动同义词、不替换），以及组合 OR 相关性排序的证据/精确补读入口。来源不可读计作 null，而非 0；scope_filtered 表示有目录条目排除，零只表示本次可查范围未命中，不证明能力不存在。工程缓存只在所属工程内推荐，长期资料可跨工程；重复/退役能力不列为候选。目录元数据中的本地引用存在与否不等于引擎可运行；技术路线仍由 AI 决定，必要时使用 `matchCapabilityNeeds` 验证输入输出、模式和边界。
+
+默认最多 20 个候选（上限 40、附加回执约 2 KiB，能放多少取多少），不强行凑数。建项/领单均可传 `keyword_hints:false` 关闭；建单默认不重复推词，传 `keyword_hints:true` 才附候选。收到 `keyword_revision` 后，可在下一次回执请求传 `keyword_hints:{"known_revision":"上一回执的完整值"}`，或在 inspectResourceKeywords 中传 `known_revision`，相同目录和范围/目标不重发候选，目录变化会重算。临时候选不写入任务包或分镜，不改变已有资源日志。现有独立 `search`、`lessons`、能力契约匹配仍可直接使用。词数命中不是创作品质，选择理由和真实运行结果仍需独立验证。
+
 ## 本地检索与阶段指引
 
 已有项目可以直接读取当前创作资料。执行单保持建单时冻结的版本。两者有差异时，摘要会提示核对，切勿用今天的规划替换旧单的执行依据。
