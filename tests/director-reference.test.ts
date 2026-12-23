@@ -44,7 +44,7 @@ test("storyboard and review pin project-local director snapshots through AI hand
     expect(attached).toEqual({ id: scene_id, director_reference: explicit, director_note: source.note });
     expect((await listShot(project_id)).scenes[0]).toMatchObject({ director_reference: explicit, director_note: source.note, motion: "跑到门口" });
 
-    const sample = {id:"starter-door-knock",title:"金属门环三下"};
+    const sample = {id:"vcsl-wood",title:"真实木鱼板｜干脆触点"};
     await expect(call("setSceneDirectorReference",{...shot,sound_resource_ids:["public-sign-figure"]})).rejects.toThrow("本地音频");
     await call("setSceneDirectorReference",{...shot,sound_resource_ids:[sample.id]});
     expect((await listShot(project_id)).scenes[0]?.director_sound_resources).toEqual([sample]);

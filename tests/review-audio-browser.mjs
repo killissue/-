@@ -33,9 +33,9 @@ try {
   }
   const video=["-f","lavfi","-i","testsrc2=size=320x180:rate=30:duration=3"];
   ff("-f","lavfi","-i","sine=frequency=580:duration=0.8",resolve(media,"impact.wav"));
-  const packFolder=resolve("library/guides/design-assets/sfx-cue-starter");
-  await copyFile(resolve(packFolder,"dry-settle.wav"),resolve(media,"door.wav"));
-  assert.deepEqual(await readFile(resolve(media,"door.wav")),await readFile(resolve(packFolder,"dry-settle.wav")));
+  const packFolder=resolve("library/guides/design-assets/vcsl-wood");
+  await copyFile(resolve(packFolder,"wood_click_mp.wav"),resolve(media,"door.wav"));
+  assert.deepEqual(await readFile(resolve(media,"door.wav")),await readFile(resolve(packFolder,"wood_click_mp.wav")));
   ff("-f","lavfi","-i","anoisesrc=color=pink:duration=3:seed=21",resolve(media,"wind.wav"));
   ff(...video,"-i",resolve(media,"impact.wav"),"-i",resolve(media,"door.wav"),"-i",resolve(media,"wind.wav"),
     "-filter_complex","[1:a]adelay=600:all=1[a];[2:a]adelay=800:all=1[b];[3:a]volume=0.05[c];[a][b][c]amix=inputs=3[out]",
@@ -75,13 +75,13 @@ try {
   page.on("pageerror",error=>errors.push(error.message));
   page.on("request",req=>{if(new URL(req.url()).pathname==="/api/review-audio")probes++});
   await page.context().grantPermissions(["clipboard-read","clipboard-write"],{origin:endpoint});
-  const packName="音效基础包 · 四个动作提示";
+  const packName="真实木鱼板｜干脆触点";
   await page.goto(endpoint+"/?module=capabilities&resource=design");
   const library=page.getByRole("region",{name:"设计资料库",exact:true});
   await library.getByRole("combobox",{name:"资源类型",exact:true}).selectOption("sound");
   const card=library.locator(".motion-resource-card").filter({hasText:packName});
   await card.locator("summary").click();
-  const player=card.getByLabel("试听 干落点",{exact:true});
+  const player=card.getByLabel("试听 wood_click_mp",{exact:true});
   await player.evaluate(audio=>audio.play());
   await page.waitForFunction(()=>[...document.querySelectorAll('.motion-sound-previews audio')].some(a=>a.currentTime>0));
   await player.evaluate(audio=>audio.pause());
@@ -90,10 +90,10 @@ try {
   await library.getByRole("button",{name:"已收藏资料",exact:true}).click();
   await favorite.waitFor();
   assert.equal(await favorite.getAttribute("aria-pressed"),"true");
-  assert((await call("getLibraryFavorites",{})).resource_ids.includes("sfx-cue-starter"));
+  assert((await call("getLibraryFavorites",{})).resource_ids.includes("vcsl-wood"));
   await card.getByRole("button",{name:"复制 AI 提示词",exact:true}).click();
-  assert((await page.evaluate(()=>navigator.clipboard.readText())).includes("/guides/design-assets/sfx-cue-starter/dry-settle.wav"));
-  const res=await fetch(endpoint+"/guides/design-assets/sfx-cue-starter/dry-settle.wav",{headers:{Range:"bytes=0-11"}});
+  assert((await page.evaluate(()=>navigator.clipboard.readText())).includes("/guides/design-assets/vcsl-wood/wood_click_mp.wav"));
+  const res=await fetch(endpoint+"/guides/design-assets/vcsl-wood/wood_click_mp.wav",{headers:{Range:"bytes=0-11"}});
   assert.equal(res.status,206);assert.match(res.headers.get("content-type")??"",/^audio\//);
   assert.equal(Buffer.from(await res.arrayBuffer()).toString("utf8",0,4),"RIFF");
   await page.goto(endpoint+`/?module=runs&run=${run_id}`);
@@ -248,7 +248,7 @@ try {
   assert.equal(await second.getAttribute("aria-pressed"),"true");
   assert.equal(await review.locator(".review-zoom span").innerText(),"2×");
   await review.getByText("引用声音采样",{exact:true}).click();
-  const packInput=review.getByRole("checkbox",{name:/音效基础包 · 四个动作提示/});
+  const packInput=review.getByRole("checkbox",{name:/真实木鱼板｜干脆触点/});
   await packInput.waitFor();
   const picker=review.locator(".annotation-resource-picker[open]");
   const filter=picker.getByRole("combobox",{name:"引用类型"});
@@ -258,7 +258,7 @@ try {
   const soundIds=new Set(catalog.resources.filter(item=>item.kind==="sound").map(item=>item.id));
   const verifySoundChoices=async choices=>{
     const ids=await choices.evaluateAll(items=>items.map(item=>item.value));
-    assert.ok(ids.includes("sfx-cue-starter"));
+    assert.ok(ids.includes("vcsl-wood"));
     assert.ok(ids.every(id=>soundIds.has(id)),"音频引用列表不应混入非音效资源");
   };
   assert.equal(await filter.inputValue(),"sound");
@@ -278,7 +278,7 @@ try {
   const clipNote=noteList.find(note=>note.text.startsWith("只替换"));
   assert.deepEqual(timeNote.audio_anchor,{kind:"time",frame:28,output_ref:"deliverables/mix.mp4"});
   assert.deepEqual(clipNote.audio_anchor,{kind:"clip",frame:24,output_ref:"deliverables/mix.mp4",track_id:"sfx",clip_id:"door"});
-  assert.deepEqual(clipNote.design_resources,[{id:"sfx-cue-starter",title:packName}]);
+  assert.deepEqual(clipNote.design_resources,[{id:"vcsl-wood",title:packName}]);
   assert.equal(clipNote.anchor,null); assert.equal(timeNote.anchor,null);
   const context=await call("getRunFocus",{run_id,annotation_id:clipNote.id});
   assert.deepEqual(context.annotation.design_resources,clipNote.design_resources);
@@ -304,7 +304,7 @@ try {
   await review.getByRole("button",{name:"修改要求",exact:true}).click();
   const edit=review.locator(".review-edit-requirement");
   await edit.getByText(/^引用声音采样/).click();
-  await edit.getByRole("checkbox",{name:/音效基础包 · 四个动作提示/}).waitFor();
+  await edit.getByRole("checkbox",{name:/真实木鱼板｜干脆触点/}).waitFor();
   assert.equal(await edit.getByRole("combobox",{name:"引用类型"}).inputValue(),"sound");
   await verifySoundChoices(edit.locator(".annotation-resource-options input"));
   await edit.getByRole("button",{name:"取消修改",exact:true}).click();

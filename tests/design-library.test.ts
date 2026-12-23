@@ -93,7 +93,7 @@ test("deleting a local resource can keep or remove its files and every change is
 test("sound packs use the ordinary local catalog and accept playable attachments", async () => {
   const rhythm={catalog:"design-assets",id:"sound-fixture",expected:null,entry:{...base,kind:"sound",title:"落点音效"}};
   await expect(app.call("saveDesignResource",rhythm)).rejects.toThrow("至少需要一个可试听");
-  const bytes=readFileSync(resolve(root,"library/guides/design-assets/sfx-cue-starter/soft-click.wav"));
+  const bytes=readFileSync(resolve(root,"library/guides/design-assets/vcsl-wood/wood_click_mp.wav"));
   expect(bytes.toString("utf8",0,4)).toBe("RIFF");
   const saved=(await app.call("saveDesignResource",{...rhythm,files:[{role:"file",name:"tap.wav",label:"轻触",data_base64:bytes.toString("base64")}]})).data as {entry:Entry};
   const ref="/guides/design-assets/sound-fixture/tap.wav";
