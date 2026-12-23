@@ -22,7 +22,7 @@ const sourceSchema=z.object({kind:kindSchema, ref:z.string(), field:z.string(), 
 type SourceRef=z.infer<typeof sourceSchema>;
 const candidateSchema=z.object({term:z.string(), sources:z.array(sourceSchema), relation:z.enum(["literal","related-source","explore"])});
 type Candidate=z.infer<typeof candidateSchema>;
-const sourceState=z.object({kind:kindSchema, state:z.enum(["available","unavailable"]), scope_filtered:z.boolean(), note:z.string().optional()});
+const sourceState=z.object({kind:kindSchema, state:z.enum(["available","unavailable"]).optional(), scope_filtered:z.boolean().optional(), note:z.string().optional()});
 const resultSchema=z.object({ref:z.string(),label:z.string(),status:z.string().optional(),system_id:z.string().optional(),
   matched_terms:z.array(z.string()),reason:z.string(),read_more:z.object({argv:z.array(z.string())})});
 type Result=z.infer<typeof resultSchema>;
@@ -41,8 +41,8 @@ export const keywordBridgeRequest=z.strictObject({
   terms:z.array(z.string().trim().min(1).max(80)).max(16).default([]),
   scopes:z.array(kindSchema).min(1).max(kinds.length).optional(),
   candidate_limit:z.number().int().min(1).max(40).default(20),
-  limit:z.number().int().min(1).max(8).default(4), known_revision:revision.optional(),
-}).describe("goal 可为当前镜头或目标；terms 由 AI 自主选择、扩展。只返回当前授权工程资料和长期资料；不冻结、不自动执行。");
+  limit:z.number().int().min(1).max(8).default(2), known_revision:revision.optional(), include_candidates:z.boolean().optional(),
+}).describe("goal 可为当前镜头或目标；terms 由 AI 自主选择、扩展。只返回当前授权工程资料和长期资料；不冻结、不自动执行。带 terms 时默认不重复回候选词，include_candidates=true 才附。");
 export const keywordBridgeResponse=z.object({
   ...keywordHintReceipt, detections:z.array(detectionSchema), search:z.array(pageSchema),
   matching_note:z.string(),
@@ -65,8 +65,10 @@ const plainPage=(page:{total:number;results:SearchItem[];has_more:boolean},statu
     reason:compact(row.evidence?`${row.evidence.field}：${row.evidence.quote}`:"精确标识命中",190),read_more:row.read_more,
   }))
 });
-const safeState=(source:Source):z.infer<typeof sourceState>=>({kind:source.kind,state:source.unavailable?"unavailable":"available",
-  scope_filtered:source.scope_filtered,...(source.note&&{note:source.note})});
+// Omit default state (available) and scope_filtered=false; only unusual states travel. Zero-loss: absence means available/unfiltered.
+const safeState=(source:Source):z.infer<typeof sourceState>=>({kind:source.kind,
+  ...(source.unavailable&&{state:"unavailable" as const}),...(source.scope_filtered&&{scope_filtered:true}),
+  ...(source.note&&{note:source.note})});
 
 function unique<T>(values:T[],id:(value:T)=>string) {
   const counts=new Map<string,number>();
@@ -325,5 +327,6 @@ export async function queryKeywordBridge(ctx:Ctx,args:z.infer<typeof keywordBrid
     const page=s.unavailable?{total:null,has_more:false,results:[]}:s.query(terms.join(" "),args.limit);
     return {...safeState(s),...page};
   }):[];
-  return {...receipt,detections,search,matching_note:"真实目录词命中，不是语义判断；相似词不自动替换。搜索范围外的资料未计入；null=来源不可用。片型只分类，候选/失败/登记能力不等于实际验证或可执行。"};
+  const slimReceipt=terms.length&&!args.include_candidates?{...receipt,candidate_keywords:undefined}:receipt;
+  return {...slimReceipt,detections,search,matching_note:"真实目录词命中，不是语义判断；相似词不自动替换。搜索范围外的资料未计入；null=来源不可用。片型只分类，候选/失败/登记能力不等于实际验证或可执行。"};
 }

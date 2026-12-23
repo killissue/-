@@ -266,5 +266,5 @@ async function main(){
   }
   if(command==="context" && options.projectId && options.since && result.revision===options.since && !result.context_warning && !result.issues?.length)
     result={project_id:options.projectId,stage:result.stage,revision:result.revision,unchanged:true};
-  console.log(JSON.stringify(result, null, 2));
+  console.log(process.env.DIRECTOR_PRETTY?JSON.stringify(result,null,2):JSON.stringify(result));
 }
