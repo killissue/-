@@ -1,3 +1,5 @@
+import { referenceCheckPrefix, referenceObservationsSchema } from "../../../shared/reference-measurement";
+import { bindReferenceReceipts } from "./lib/reference-receipts";
 import {bindPerformanceEvidence,performanceCheck} from "./lib/performance-evidence";
 import { requireReviewedProbes } from "./lib/shot-technical-plan";
 import { capabilityEvidenceInputs } from "../../../shared/capability-match";
@@ -168,6 +170,7 @@ export const batchActions = {
       response_discussion_heads: z.record(z.string(), z.number().int().nonnegative()).optional(),
       full_timeline: z.literal(true).optional(),
       checks: batchChecksSchema.optional(),
+      reference_observations: referenceObservationsSchema.optional(),
       capability_evidence: capabilityEvidenceInputs.optional(),
       narration_beats: narrationBeatsSchema.optional(),
       contact_audio: contactAudioReceiptSchema.optional(),
@@ -201,6 +204,7 @@ export const batchActions = {
           if (outputs.length === 0) {
             throw new Error("追加批次必须至少带一项产物 outputs（分批交付要交得出东西）");
           }
+          if(args.checks?.some(c=>c.check.startsWith(referenceCheckPrefix))) throw Error("参考实测结论由工作台计算，请提交取样数据");
           if (args.checks) verifyBatchCheckRefs(args.checks, outputs);
           const row = await getRunRow(ctx, args.run_id);
           runTitle = row.title;
@@ -396,6 +400,7 @@ export const batchActions = {
             batch.checks=[...(batch.checks??[]),{check:performanceCheck,result:cast.mismatches.length?"fail":"pass",
               note:cast.mismatches.length?cast.mismatches.join("、").slice(0,800):"渲染端首末状态、资产摘要与冻结镜头一致；仍需看画面",evidence:cast.receipt_ref}];
           }
+          await bindReferenceReceipts(ctx,row,batch,args.reference_observations);
           if(args.capability_evidence?.length) batch.capability_evidence=await bindCapabilityEvidence(ctx,row,batch,args.capability_evidence);
           const now = new Date();
           const board=await prepareStoryboard(ctx,row,outputs,!!fullTimeline);
@@ -430,7 +435,7 @@ export const batchActions = {
   }),
 
   recordBatchChecks: defineAction({
-    description: "为已有交付批次补充实测结果和人工审片项，证据必须引用该批次已有产物。",
+    description: "为已有交付批次补充实测结果和人工审片项，证据必须引用该批次已有产物。参考实测等由工作台生成的结果不能覆盖。",
     request: z.object({ run_id: z.number().int().positive(), batch_id: z.string().min(1), checks: batchChecksSchema }),
     response: okResponse,
     async handler(ctx, args) {
@@ -439,6 +444,7 @@ export const batchActions = {
         const batches = parseRunBatches(row.batchesJson);
         const batch = batches.find(item => item.id === args.batch_id);
         if (!batch || batch.reviewed_at || row.status === "failed" || row.status === "done") throw new Error("请在可审阅的历史未验收批次上登记检查");
+        if(args.checks.some(item=>item.check.startsWith(referenceCheckPrefix)))throw Error("参考实测结果由工作台生成，不能覆盖；请提交新版复测");
         if(args.checks.some(item=>item.check===performanceCheck))throw Error("表演状态检查由实际回执生成");
         if(args.checks.some(item=>item.check.startsWith("自检 · "))&&frozenChecks(row.taskPackJson))
           throw Error("自检结果由工作台从实测回执生成");
@@ -449,7 +455,8 @@ export const batchActions = {
         for (const check of args.checks) merged.set(check.check, check);
         batch.checks = batchChecksSchema.parse([...merged.values()]);
         const db = ctx.db<typeof schema>();
-        await db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: new Date() }).where(eq(schema.runs.id, row.id));
+        const saved = db.update(schema.runs).set({ batchesJson: JSON.stringify(batches.map(storedRunBatch)), updatedAt: new Date() }).where(and(eq(schema.runs.id, row.id),eq(schema.runs.batchesJson,row.batchesJson),eq(schema.runs.status,row.status))).returning({id:schema.runs.id}).get();
+        if(!saved)throw Error("批次已变化，请刷新后提交检查");
         ctx.invalidateQueries();
         return { ok: true as const };
       }, () => ({ detail: `${args.batch_id} · ${args.checks.length} 项检查` }));

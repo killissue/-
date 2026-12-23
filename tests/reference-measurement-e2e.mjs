@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { buildRunContext } from "../scripts/run-context.mjs";
@@ -67,7 +67,9 @@ try {
   const wrong=await createMeasuredVideo("wrong",true);
   const unknown=await createMeasuredVideo("unknown");
   const {id:project}=await call("createProject",{name:"从参考到验收",goal:"量化三条动作目标",script:""});
-  await call("upsertScene",{project_id:project,slug:"unfold",title:"展开与收起",intent:"核对动效原件",dur_frames:105,style:"",camera:"",motion:"",material:"",sound:"",keep:"",avoid:"",layers:[],marks:[],cues:[]});
+  const scene=await call("upsertScene",{project_id:project,slug:"unfold",title:"展开与收起",intent:"核对动效原件",dur_frames:105,style:"",camera:"",motion:"",material:"",sound:"",keep:"",avoid:"",layers:[],marks:[],cues:[],carry:{in:"暗场",out:"收束",hold_frames:5}});
+  await call("upsertScene",{project_id:project,id:scene.id,carry:{performance_handoff:false}});
+  assert.deepEqual((await call("listScenes",{project_id:project})).scenes[0].carry,{in:"暗场",out:"收束",hold_frames:5});
   const start=async()=>{
     const {id}=await call("createRun",{project_id:project}); await call("claimRun",{id,claimed_by:"reference-test"}); await call("startRun",{id}); return id;
   };
@@ -111,10 +113,72 @@ try {
   report=JSON.parse(await readFile(resolve(dir,check.evidence.slice(13)),"utf8"));
   assert.equal(check.result,"fail");
   assert.deepEqual(report.checks.map(row=>row.result),["fail","fail","fail"]);
+  const badBatch=run.batches.at(-1);
+  assert.match(await call("recordBatchChecks",{run_id:id,batch_id:badBatch.id,checks:[{...check,result:"pass"}]},false),/不能覆盖/);
+  assert.match(await call("addRunBatch",{run_id:id,outputs:[{label:"伪造",ref:unknown.ref},{label:"证据",ref:check.evidence}],checks:[{...check,result:"pass"}]},false),/工作台计算/);
+  assert.equal((await getRun()).batches.at(-1).checks.find(c=>c.check===check.check).result,"fail");
   await publish(unknown.ref,[]);
   run=await getRun();
   assert.equal(run.batches.at(-1).checks.find(item=>item.check.startsWith("参考实测")).result,"manual");
   assert.deepEqual(buildRunContext(run,[],base).reference_measurements.latest_batch,{pass:0,fail:0,manual:1});
+  // V2 reference is an opt-in advisory measurement of real pixel frames, not a second comparison store.
+  const visual={version:2,ref:reference.ref,sha256:reference.sha256,samples:{},tolerances:{opening_ms:0,width_pp:0,playback_ms:0},
+    visual:{reference_start_ms:400,duration_ms:1400,sample_count:4,roi:[.12,.25,.72,.45],
+      tolerances_pp:{mean_luminance:1,dark_ratio:1,pure_black_ratio:1}}};
+  await apply({kind:"candidate",segment_id:part,candidate:{...candidate,title:"视觉量尺",reference_measurement:visual}});
+  const visualOption=view.state.segments[0].candidates.find(c=>c.title==="视觉量尺");
+  await apply({kind:"select",segment_id:part,option:{id:visualOption.id,revision:visualOption.revision}});
+  await apply({kind:"confirm",segment_id:part});
+  const visualId=view.state.segments[0].confirmation.id;
+  const visualRun=await start();
+  const submitVisual=async (video,start)=>call("addRunBatch",{run_id:visualRun,covers:["unfold"],outputs:[{label:"视觉样片",ref:video.ref}],
+    reference_observations:[{contract_id:visualId,output_ref:video.ref,sha256:video.sha256,samples:{},visual_start_ms:start}]});
+  const latestVisual=async()=>((await call("listRuns",{run_id:visualRun})).runs[0]).batches.at(-1);
+  const visualReport=async batch=>JSON.parse(await readFile(resolve(dir,batch.reference_evidence[0].report_ref.slice(13)),"utf8"));
+  await submitVisual(good,400);
+  let visualBatch=await latestVisual(), measured=await visualReport(visualBatch);
+  assert.equal(measured.visual.status,"measured");
+  assert(measured.visual.checks.every(c=>c.result==="within" && Math.abs(c.delta)<1e-9));
+  assert.equal(visualBatch.checks[0].result,"manual");
+  await submitVisual(unknown,3000);
+  visualBatch=await latestVisual();measured=await visualReport(visualBatch);
+  assert.equal(measured.visual.status,"incomparable");
+  await submitVisual(wrong,400);
+  visualBatch=await latestVisual();measured=await visualReport(visualBatch);
+  assert.equal(measured.visual.status,"measured");
+  assert(measured.visual.checks.some(c=>c.result==="outside"));
+  assert.equal(visualBatch.checks[0].result,"manual","visual delta must never be a blocking fail");
+  console.log("视觉量尺对照",JSON.stringify(measured.visual.checks));
+  const reportFile=resolve(dir,visualBatch.reference_evidence[0].report_ref.slice(13));
+  const reportBytes=await readFile(reportFile);
+  await writeFile(reportFile,Buffer.concat([reportBytes,Buffer.from(" ")]));
+  assert.match(await call("acceptRunBatch",{run_id:visualRun,batch_id:visualBatch.id},false),/实测回执已变化/);
+  await writeFile(reportFile,reportBytes);
+  const movieFile=resolve(dir,wrong.ref.slice(13)), movieBytes=await readFile(movieFile);
+  await writeFile(movieFile,Buffer.concat([movieBytes,Buffer.from(" ")]));
+  assert.match(await call("acceptRunBatch",{run_id:visualRun,batch_id:visualBatch.id},false),/实测成片已变化/);
+  await writeFile(movieFile,movieBytes);
+  await call("acceptRunBatch",{run_id:visualRun,batch_id:visualBatch.id});
+  const {id:probeRun}=await call("createRun",{project_id:project});
+  const probePack=JSON.parse((await call("listRuns",{run_id:probeRun})).runs[0].task_pack_json);
+  const probeFps=probePack.fps;
+  const key="visual-probe";
+  await call("planRunSteps",{run_id:probeRun,steps:[{key,title:"试拍视觉量尺",
+    capability_plan:{scene_id:"unfold",query:{needs:[{key:"visual",effect:"ext:test-visual",dimension:"2d",mode:"authored",subject:"纸片",outcome:"同窗口测量",output:"mp4"}]}},
+    technical_plan:{script_version:probePack.project.version,decisions:[{need:"visual",route:"self-built",approach:"已有本地试样视频"}],
+      probe:{start_frame:0,end_frame:probeFps*2,needs:["visual"],question:"测视觉差值"}}}]});
+  await call("claimRun",{id:probeRun,claimed_by:"reference-test"});await call("startRun",{id:probeRun});
+  await call("updateRunStep",{run_id:probeRun,key,status:"running",note:"测试真实试样"});
+  const probeFile=resolve(dir,"probe.mp4");
+  ff("-i",resolve(dir,good.ref.slice(13)),"-t","2","-vf","fps="+probeFps,"-c:v","libx264rgb","-crf","0","-threads","2",probeFile);
+  const probeRef="deliverables/probe.mp4",probeSha=createHash("sha256").update(await readFile(probeFile)).digest("hex");
+  const proof=await call("recordRunTechnicalProbe",{run_id:probeRun,key,ref:probeRef,reference_observations:[
+    {contract_id:visualId,output_ref:probeRef,sha256:probeSha,samples:{},visual_start_ms:400}]});
+  assert.equal(proof.reference_evidence[0].output.sha256,probeSha);
+  const probeReport=JSON.parse(await readFile(resolve(dir,proof.reference_evidence[0].report_ref.slice(13)),"utf8"));
+  assert.equal(probeReport.visual.status,"measured");
+  assert.equal((await call("listRuns",{run_id:probeRun})).runs[0].batches.length,0);
+
   if (process.env.DIRECTOR_REFERENCE_TEST_BROWSER) {
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ executablePath: process.env.DIRECTOR_REFERENCE_TEST_BROWSER, headless: true, args: ["--no-sandbox"] });
@@ -122,7 +186,8 @@ try {
     page.setDefaultTimeout(12000);
     await page.goto(`${base}/?module=runs&project=${project}`);
     await page.getByRole("button",{name:"设计画布",exact:true}).click();
-    const dialog = page.getByRole("dialog",{name:"设计画布",exact:true});
+    const dialog = page.locator(".sketch-workspace");
+    await dialog.locator(".sketch-workspace-views > summary").click();
     await dialog.getByRole("button",{name:"方案与规则",exact:true}).click();
     await dialog.getByText("参考实测：",{exact:false}).first().waitFor();
     await dialog.getByText("添加候选或保存新版本",{exact:true}).click();

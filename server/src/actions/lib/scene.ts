@@ -866,7 +866,8 @@ export const sceneInput = z.strictObject({
   // 挂载的参考指南 id（指南库索引 id，如 css/fluid-scaling）；更新省略则保留
   guide_ids: z.array(z.string()).optional(),
   // 场景衔接；更新省略则保留
-  carry: carrySchema.optional(),
+  carry: z.strictObject({ in:z.string().trim().max(300).optional(), out:z.string().trim().max(300).optional(),
+    hold_frames:z.number().int().min(0).max(100000).optional(), performance_handoff:z.boolean().optional(), reverse_source:reverseSourceSchema.optional() }).optional(),
 }, {
   error: issue => {
     if (issue.code !== "unrecognized_keys") return undefined;

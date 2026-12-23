@@ -1,3 +1,4 @@
+import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import { initialImagination, intentText, readImagination, reopenImagination } from "../../../shared/project-imagination";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -43,7 +44,7 @@ export const projectActions = {
   }),
 
   createProject: defineAction({
-    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。",
+    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。回执附本地 candidate_keywords，keyword_hints=false 可关闭；用 inspectResourceKeywords 检测 AI 自选的查询词。",
     request: z.object({
       name: z.string().optional(),
       goal: z.string().optional(),
@@ -51,8 +52,9 @@ export const projectActions = {
       creative_intent: intentText.optional(),
       script_style: scriptStyleSchema.optional(),
       project_mode:z.enum(["production","reverse"]).optional(),
+      keyword_hints:keywordHintRequest,
     }),
-    response: z.object({ id: z.number() }),
+    response: z.object({ id: z.number(), ...keywordHintReceipt }),
     async handler(ctx, args) {
       const goal=args.goal??"";
       const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
@@ -91,7 +93,7 @@ export const projectActions = {
           targetId: r.id,
           detail: `创作目标：${truncVal(goal)}；已生成 v1 初始版本`,
         }),
-      );
+      ).then(async project=>({...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints)}));
     },
   }),
 

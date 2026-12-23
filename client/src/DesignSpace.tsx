@@ -257,6 +257,7 @@ function compareMedia(videos: (HTMLVideoElement | null)[], play: boolean) {
 
 function ReferenceSummary({ reference }: { reference: NonNullable<Candidate["reference_measurement"]> }) {
   const measured = measureReferenceSamples(reference.samples);
+  if(reference.version===2) return <small className="cds-muted">参考实测：视觉量尺（仅建议） · 参考窗口 {reference.visual.reference_start_ms}–{reference.visual.reference_start_ms+reference.visual.duration_ms} ms · {reference.visual.sample_count} 个取样点 · 发布时比较同长窗口，不作审美评分。</small>;
   return <small className="cds-muted">参考实测：
     展开 {measured.opening_ms === null ? "待人工" : `${measured.opening_ms} ± ${reference.tolerances.opening_ms} ms`} ·
     主体宽度 {measured.width_pct === null ? "待人工" : `${measured.width_pct.toFixed(1)}%（±${reference.tolerances.width_pp} 个百分点）`} ·

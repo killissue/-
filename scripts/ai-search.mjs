@@ -79,12 +79,26 @@ export function searchResources(records, query, limit) {
   return { total: found.length, has_more: found.length > limit, results, missing_ids: missing };
 }
 
+// Contract text is registered metadata, not an inferred semantic alias. Reuse it
+// in the keyword bridge and normal CLI retrieval; no capability is chosen here.
+export function capabilitySearchFields(entry) {
+  return [["id", entry.slug, 9], ["title", entry.name, 8], ["triggers", entry.triggers.join("、"), 7],
+    ["description", entry.description, 4], ["inputs", entry.inputs, 3], ["outputs", entry.outputs, 3],
+    ["checks", entry.checks.join("、"), 2], ...(entry.contracts ?? []).flatMap(contract => [
+      ["contract.effect", contract.effect, 8],
+      ["contract.gives", contract.gives, 5],
+      ["contract.applies_when", contract.applies_when, 4],
+      ["contract.accepts", contract.accepts.join("、"), 4],
+      ["contract.produces", contract.produces.join("、"), 4],
+      ["contract.check", contract.check, 2],
+    ])];
+}
+
 export function searchCapabilities(records, query, limit) {
   return rank(records, query, limit, entry => ({
     id: entry.slug, label: entry.name, kind: entry.kind, status: entry.status, summary: entry.description, source: entry.repo_url,
     read_more: { argv: ["search", "--scope", "capabilities", "--id", String(entry.id)] },
-    fields: [["id", entry.slug, 9], ["title", entry.name, 8], ["triggers", entry.triggers.join("、"), 7], ["description", entry.description, 4],
-      ["inputs", entry.inputs, 3], ["outputs", entry.outputs, 3], ["checks", entry.checks.join("、"), 2]],
+    fields: capabilitySearchFields(entry),
   }));
 }
 
@@ -111,6 +125,22 @@ export function searchSkills(records, query, limit) {
   });
 }
 
+export function searchDesignUnits(records, query, limit) {
+  return rank(records, query, limit, u=>({
+    id:u.id,label:u.name,kind:u.kind,status:u.status,source:u.ref,system_id:u.system_id,summary:u.tags.join("、"),
+    read_more:{argv:["call","getDesignUnit","--json",JSON.stringify({id:u.id,system_id:u.system_id})]},
+    fields:[["id",u.id,9],["title",u.name,8],["triggers",u.triggers.join("、"),7],["tags",u.tags.join("、"),6]],
+  }));
+}
+
+export function searchFilmTypes(records, query, limit) {
+  return rank(records, query, limit, f=>({
+    id:f.id,label:f.label,kind:"片型分类",summary:f.description,source:"片型目录",
+    read_more:{argv:["call","listFilmTypes","--json",JSON.stringify({id:f.id})]},
+    fields:[["id",f.id,9],["title",f.label,8],["keywords",f.keywords.join("、"),7],["description",f.description,4]],
+  }));
+}
+
 export async function searchDirector({ query, scope, limit }, load) {
   const sources = scope === "all" && designResourceIds(query).length ? ["resources"]
     : scope === "all" ? ["lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].filter(key=>load[key]) : [scope];
@@ -133,11 +163,7 @@ export async function searchDirector({ query, scope, limit }, load) {
       read_more:{argv:["context","--project",String(p.id)]},
       fields:[["id",String(p.id),9],["title",p.name,8],["goal",p.goal,5]],
     })),
-    units: async () => rank(await load.units(),query,limit,u=>({
-      id:u.id,label:u.name,kind:u.kind,status:u.status,source:u.ref,system_id:u.system_id,summary:u.tags.join("、"),
-      read_more:{argv:["call","getDesignUnit","--json",JSON.stringify({id:u.id,system_id:u.system_id})]},
-      fields:[["id",u.id,9],["title",u.name,8],["triggers",u.triggers.join("、"),7],["tags",u.tags.join("、"),6]],
-    })),
+    units: async () => searchDesignUnits(await load.units(),query,limit),
     resources: async () => searchResources(await load.resources(), query, limit),
     capabilities: async () => searchCapabilities(await load.capabilities(), query, limit),
     skills: async () => searchSkills(await load.skills(), query, limit),

@@ -21,4 +21,6 @@ export async function verifyReferenceSource(deliverables: string, measurement: R
   const duration_seconds = Number(video?.duration) || Number(info.format?.duration);
   if (!video?.width || !Number.isFinite(duration_seconds) || duration_seconds <= 0) throw new Error("无法核实参考视频的画面宽度和时长");
   validateReferenceSamples(measurement.samples, { duration_seconds, width: video.width });
+  if(measurement.version===2 && measurement.visual.reference_start_ms+measurement.visual.duration_ms>duration_seconds*1000+1e-6)
+    throw Error("视觉量尺参考窗口超出视频范围");
 }

@@ -175,7 +175,7 @@ export const sceneActions = {
         marks: input.marks ?? (existing ? parseMarks(existing.marksJson) : []),
         cues: input.cues ?? (existing ? parseCues(existing.cuesJson) : []),
         guide_ids: input.guide_ids ?? (existing ? parseGuideIds(existing.guidesJson) : []),
-        carry: input.carry ?? (existing ? parseCarry(existing.carryJson) : { in: "", out: "", hold_frames: 0 }),
+        carry: { ...parseCarry(existing?.carryJson), ...input.carry },
       };
       let slug = args.slug.trim();
       // 新建场景的标题与地址 slug 留空时在下方自动生成；
@@ -261,7 +261,7 @@ export const sceneActions = {
       const carry = { in: carryIn, out, hold_frames, ...(performance ? { performance_handoff: true } : {}),
         ...(reverseSource && {reverse_source:reverseSource}) };
       if (performance && !readPerformanceHandoff(args.intent, args.motion, out)) {
-        throw new Error("表演交接须填写：观众读出什么、靠什么动作看出来（各最多 500 字）、留给下一镜什么。最后一镜可填收束画面。");
+        throw new Error("表演交接须填写 intent（观众读出什么）、motion（靠什么动作看出来，各最多 500 字）、carry.out（留给下一镜什么）。最后一镜可填收束画面。");
       }
       const title = args.title.trim() || `场景 ${siblings.length + 1}`;
       const clash = siblings.find(

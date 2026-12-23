@@ -16,15 +16,24 @@ const bundled = new Map([forma, vork, matter, tone, rough, svg, motion, ...CHAIN
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
-export async function currentCapabilityProviders(ctx: Ctx) {
-  const rows = (await ctx.db<typeof schema>().select().from(schema.capabilities)).filter(row=>!isRetiredStudioCapability(row)&&!isRetiredPresetCapability(row));
+export function activeCapabilityRows(rows: (typeof schema.capabilities.$inferSelect)[]) {
+  rows=rows.filter(row=>!isRetiredStudioCapability(row)&&!isRetiredPresetCapability(row));
   // Duplicate slugs from legacy imports are ambiguous; never suggest selecting one silently.
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.slug, (counts.get(row.slug) ?? 0) + 1);
-  return rows.filter(row => counts.get(row.slug) === 1).flatMap(row => {
-    const manifest = bundled.get(row.slug);
-    const fallback = manifest?.repo_url === row.repoUrl && manifest.version === row.version ? manifest.contracts : [];
-    const contracts = parseCapabilityContracts(row.contractsJson) ?? fallback;
+  return rows.filter(row => counts.get(row.slug) === 1);
+}
+
+export function currentCapabilityContracts(row: typeof schema.capabilities.$inferSelect) {
+  const manifest = bundled.get(row.slug);
+  const fallback = manifest?.repo_url === row.repoUrl && manifest.version === row.version ? manifest.contracts : [];
+  return parseCapabilityContracts(row.contractsJson) ?? fallback;
+}
+
+export async function currentCapabilityProviders(ctx: Ctx) {
+  const rows = activeCapabilityRows(await ctx.db<typeof schema>().select().from(schema.capabilities));
+  return rows.flatMap(row => {
+    const contracts = currentCapabilityContracts(row);
     return contracts.length ? [{ slug: row.slug, name: row.name, version: row.version, status: row.status, contracts }] : [];
   });
 }

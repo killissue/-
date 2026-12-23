@@ -133,7 +133,10 @@ export function loadArchivedUnits(unit: RegistryUnit, libraryDir = DESIGN_LIBRAR
   return out;
 }
 
-export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegistry {
+// For keyword discovery only: validate the very same registry/index and
+// manifest metadata, without reading or hashing referenced images/archives.
+// This projection must never replace the full evidence-bearing registry cache.
+export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR, metadataOnly = false): DesignRegistry {
   const issues: string[] = [];
   const vendored = loadVendoredIndex(libraryDir);
   const systems: RegistrySystem[] = vendored.map((entry): RegistrySystem => ({
@@ -168,12 +171,12 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR): DesignRegis
       try { unit = unitManifestSchema.parse(JSON.parse(unitText)); }
       catch (error) { issues.push(`${where}/unit.json：${describeError(error)}`); continue; }
       if (unitIds.includes(unit.id)) { issues.push(`${where}/unit.json：单元 id「${unit.id}」在 ${name} 内重复`); continue; }
-      const hashed = unitContentHash(resolve(dir, unitDir), unitText, unit, projectRoot);
+      const hashed = metadataOnly ? {hash:sha256(unitText),problems:[]} : unitContentHash(resolve(dir, unitDir), unitText, unit, projectRoot);
       issues.push(...hashed.problems.map(problem => `${where}/unit.json：${problem}`));
       unitIds.push(unit.id);
       units.push({ system_id: name, dir: where, origin: "manifest", ref: `library/design-systems/${where}/unit.json`, manifest: unit, content_hash: hashed.hash });
     }
-    for (const source of manifest.catalogs) {
+    for (const source of metadataOnly?[]:manifest.catalogs) {
       const projected = catalogUnits(source, resolve(libraryDir, ".."));
       issues.push(...projected.issues);
       for (const unit of projected.units) {
