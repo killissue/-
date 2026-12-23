@@ -60,6 +60,11 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
     ],
     inputs: "任务包的声音 cue 表（AudioCue 的时刻 / 时长 / 类型）与时长、情绪要求",
     outputs: "WAV / MP3 音频文件（配乐 / 音效 / 旁白混音底）",
+    contracts: [{id:"procedural-wave",effect:"audio-synthesis",dimension:"audio",mode:"authored",accepts:["audio-cues"],produces:["wav"],
+      gives:"按绝对时间 cue 编写并合成波形、包络或配乐。",
+      applies_when:"自制音乐、拟音或代码生成声轨，无需采样素材。",
+      boundary:"手动检查 Python/NumPy 或 Web Audio 环境；不证明拟音真实性，不生成自然人声。",
+      check:"实测 WAV 长度、采样率、电平；抽检 cue 同步。"}],
     checks: [
       "生成一段音频后核对时长、采样率与峰值电平（如峰值约 -3 dBFS）",
       "试听确认节拍与情绪和画面时刻对齐",

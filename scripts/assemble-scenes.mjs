@@ -12,7 +12,7 @@ import { requireReusableContactAudio } from "../shared/contact-audio.mjs";
 import { assemblyClipSchema, assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../shared/scene-assembly.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../shared/scene-export.mjs";
 
-const clipMap = z.record(z.string().min(1),assemblyClipSchema);
+const clipMap = z.record(z.string().min(1),assemblyClipSchema.extend({source_batch_id:z.string().min(1).max(200).optional()}));
 const common = {run_id:z.number().int().positive(), output:assemblyVideoRef, original_audio_from:assemblyClipSchema.optional()};
 const specSchema = z.union([
   z.object({...common,fps:z.number().int().positive().max(120).optional(),clips:clipMap}).strict(),
@@ -51,7 +51,7 @@ if ("base" in spec) {
   base=sceneAssemblySchema.safeParse(batch.scene_assemblies?.find(item=>item.output.ref===spec.base.ref)).data;
   if (!base || base.run_id!==run.id || base.pack_sha256!==packHash)
     throw new Error("原片没有同执行单的组装凭据；请用源镜头完整组装并交付一次，不能从成片猜切片");
-  inherited = Object.fromEntries(base.shots.map(({scene_id,ref,sha256})=>[scene_id,{ref,sha256}]));
+  inherited = Object.fromEntries(base.shots.map(({scene_id,ref,sha256,source_batch_id})=>[scene_id,{ref,sha256,...(source_batch_id?{source_batch_id}:{})}]));
   if (Object.keys(spec.replace).some(id=>!Object.hasOwn(inherited,id))) throw new Error("要替换的镜头不在底稿中");
   if (base.shots.length!==frozenScenes.length || base.shots.some((shot,i)=>shot.scene_id!==frozenScenes[i]?.id))
     throw new Error("底稿的镜头顺序与冻结规划不一致");
@@ -84,6 +84,12 @@ try {
   const lines = [];
   for (const [index,scene] of scenes.entries()) {
     const clip = clips[scene.scene_id];
+    if (clip.source_batch_id) {
+      const source=run.batches.find(b=>b.id===clip.source_batch_id);
+      if(!source || source.full_timeline || source.covers.length!==1 || source.covers[0]!==scene.scene_id || source.outputs.filter(o=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(o.ref)).length!==1 ||
+         !source.outputs.some(item=>item.ref===clip.ref))
+        throw new Error("镜头 "+scene.scene_id+" 的片段不属于指定单镜批次");
+    }
     const filename = index+".mp4", stagedClip = join(scratch,filename);
     await copyFile(await refPath(clip.ref,"existing"),stagedClip);
     if (await sha256(stagedClip) !== clip.sha256) throw new Error("场景 "+scene.scene_id+" 的片段内容已变");
@@ -120,10 +126,18 @@ try {
     const sound=compareUnchangedAudio(await fingerprintAudio(audio,0),await fingerprintAudio(staged,media.start_seconds));
     if (sound.result!=="pass") throw new Error("无法确认原音轨及其起点一致："+sound.note);
   }
-  if (audioFrom || base) {
+  if (audioFrom || base || Object.values(clips).some(clip=>clip.source_batch_id)) {
     const refreshed = await getRun();
     if (!refreshed || refreshed.task_pack_json!==run.task_pack_json)
       throw new Error("执行单已变，请重新核对本次组装");
+    for(const scene of scenes){
+      const clip=clips[scene.scene_id];
+      if(!clip.source_batch_id)continue;
+      const source=refreshed.batches.find(b=>b.id===clip.source_batch_id);
+      if(!source||source.full_timeline||source.covers.length!==1||source.covers[0]!==scene.scene_id||source.outputs.filter(o=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(o.ref)).length!==1||
+         !source.outputs.some(item=>item.ref===clip.ref)||await sha256(await refPath(clip.ref,"existing"))!==clip.sha256)
+        throw new Error("镜头批次或原件已变化："+scene.scene_id);
+    }
     if (base) {
       await verifyLiveTimeline(refreshed);
       const original = refreshed.batches.find(b=>b.id===spec.base.batch_id);

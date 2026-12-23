@@ -1,3 +1,6 @@
+import {performanceContinuityView} from "../../../shared/performance-evidence";
+import {performanceContinuity} from "./lib/performance-evidence";
+import {performanceSceneSchema} from "../../../shared/performance-assets";
 import {deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
 import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { creativeRequirements, creativeIntent } from "../../../shared/project-imagination";
@@ -44,7 +47,7 @@ export const runFocusActions = {
   getRunFocus: defineAction({
     description: "低上下文接手：只读一个冻结场景或一条指定批注。带简短的冻结项目方向及该镜头意图，以及其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；不注入素材、全片任务包、历史或关键词经验。",
     request: z.object({ run_id: id, scene_id: z.string().min(1).max(160).optional(), annotation_id: id.optional(),
-      style_stage: styleStageSchema.optional(),
+      style_stage: styleStageSchema.optional(), review_neighbors: z.literal(true).optional(),
       discussion_before: id.optional(), discussion_full: z.boolean().optional(),
       skill_slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/).optional() })
       .refine(value => Boolean(value.scene_id) !== Boolean(value.annotation_id), "必须且只能选择一个场景或批注"),
@@ -78,11 +81,17 @@ export const runFocusActions = {
         suggested_sample_seconds: z.number().positive().nullable(),
       }).optional(),
       render_relations:sceneRenderContract.optional(),
+      performance_assets:performanceSceneSchema.optional(),
+      performance_continuity:performanceContinuityView.optional(),
       capability_planning_hint: z.string().optional(),
       shot_judgment: shotJudgmentReview.optional(),
       technical_planning: z.object({ script_version:id, graph_revision:id.optional(), goals:z.array(shotTechnicalView),
         omitted:z.number().int().nonnegative(), hint:z.string() }).optional(),
       capability_matching: z.object({ goals: z.array(capabilityStepViewSchema), omitted: z.number().int().nonnegative() }).optional(),
+      continuity_review: z.object({hint:z.string(),shots:z.array(z.object({
+        scene_id:z.string(), title:z.string(), intent:z.string(), style:z.string(), first_frame:z.number(), end_frame:z.number(),
+        status:z.enum(["adopted","latest-preview","missing"]), source:z.object({batch_id:z.string(),ref:z.string(),sha256:z.string().optional()}).nullable(),
+      })).max(3)}).optional(),
       scene_plan: z.object({ formats:z.array(z.string()), plan:z.record(z.string(),z.unknown()) }).optional(),
       skill: z.object({ slug: z.string(), name: z.string(), version: z.string() }).nullable(),
       missing: z.array(z.string()), more: z.array(z.object({ action: z.string(), args: z.record(z.string(), z.unknown()) })),
@@ -171,6 +180,22 @@ export const runFocusActions = {
         ...(Array.isArray(shape?.keep) ? shape.keep.map(x => "保留：" + String(x)) : []),
         ...(Array.isArray(shape?.avoid) ? shape.avoid.map(x => "避免：" + String(x)) : []),
       ]).filter((item): item is string => typeof item === "string");
+      // Only when the AI explicitly requests continuity review. Return the current
+      // and adjacent frozen shots, with the exact adopted source when a linked
+      // assembly exists; otherwise distinguish the latest preview from a choice.
+      const continuityReview = args.review_neighbors && selected ? {
+        hint:"先比较这些实际镜头中的人物、道具、动作或声画是否冲突；风格切换可以是有意的。没有画面证据只记录预测，不自动改变镜头。发现可见问题请用原批注或批次检查定位并仅返工受影响范围。",
+        shots:scenes.slice(Math.max(0,scenes.indexOf(selected)-1),scenes.indexOf(selected)+2).map(scene=>{
+          const assembly=batches.at(-1)?.scene_assemblies?.length===1 ? batches.at(-1)!.scene_assemblies![0] : undefined;
+          const shot=assembly?.shots.find(item=>item.scene_id===scene.id);
+          const chosen=shot?.source_batch_id && batches.find(b=>b.id===shot.source_batch_id && b.covers.length===1 && b.covers[0]===scene.id && b.outputs.some(o=>o.ref===shot.ref));
+          const preview=[...batches].reverse().find(b=>!b.full_timeline&&b.covers.length===1&&b.covers[0]===scene.id&&b.outputs.filter(o=>/\.mp4$/i.test(o.ref)).length===1);
+          const ref=chosen&&shot ? {batch_id:chosen.id,ref:shot.ref,sha256:shot.sha256}
+            : preview ? {batch_id:preview.id,ref:preview.outputs.find(o=>/\.mp4$/i.test(o.ref))!.ref} : null;
+          return {scene_id:scene.id,title:shorten(scene.plan.title,100),intent:shorten(scene.plan.why,240),style:shorten(scene.plan.style,120),
+            first_frame:scene.start,end_frame:scene.end,status:chosen?"adopted" as const:preview?"latest-preview" as const:"missing" as const,source:ref};
+        }),
+      } : undefined;
       const relationReview = render && ["claimed","running"].includes(run.status) && (await loadRecord(ctx,run)).record.mode==="debug";
       const more = [
         ...(relationReview && render
@@ -193,6 +218,7 @@ export const runFocusActions = {
         intent:String(selected.plan.why ?? ""), keep:String(constraintsForShot?.keep ?? ""),
         avoid:String(constraintsForShot?.avoid ?? ""),
       }]) : undefined;
+      const castContinuity=args.review_neighbors&&selected?await performanceContinuity(ctx,run,batches,selected.id):undefined;
       const reverseSource = reverseSourceSchema.safeParse(selected?.plan.reverse_source).data;
       const guidance=await focusGuidance(ctx.paths.library,selected?.plan.guides,note?.design_resources.slice(0,3)??[]);
       for (const item of guidance.items) if (item.unavailable) missing.push("未能读取挂载资料："+item.path);
@@ -228,12 +254,15 @@ export const runFocusActions = {
           director_reference: note.director_reference,
           omitted_design_resources: Math.max(0, note.design_resources.length - 3) } : null,
         source, target, discussion, skill, missing, more,
+        ...(continuityReview&&{continuity_review:continuityReview}),
+        ...(castContinuity&&{performance_continuity:castContinuity}),
         ...(render&&{render_relations:render}),
+        ...(selected?.plan.performance_assets?{performance_assets:performanceSceneSchema.parse(selected.plan.performance_assets)}:{}),
         ...(judgment&&{shot_judgment:parseShotJudgment(judgment.reviewJson)}),
         ...(args.scene_id && typeof project?.version === "number" && Number.isSafeInteger(project.version) && project.version > 0 && {technical_planning:{
           script_version:project.version, ...(render && {graph_revision:render.graph_revision}), goals:technicalGoals.slice(0,6),
           omitted:Math.max(0,technicalGoals.length-6),
-          hint:"先独立写镜头判断，可用 reviewRunShotJudgment 做审查池开工前查漏，再匹配能力。复杂镜头用 planRunSteps.technical_plan 关联 render_relations 并覆盖必要能力；有高风险只试拍最多三秒，使用 recordRunTechnicalProbe 单独登记。登记使用是回报；批次证据不等于审美验收。" }}),
+          hint:"先独立写镜头判断；需要主体动作的镜头可声明 motion_intent=subject-action，描述真实部位或状态改变、时序与抽帧检查（不指定引擎，也允许有意静止）。可用 reviewRunShotJudgment 做审查池开工前查漏，再匹配能力。复杂镜头用 planRunSteps.technical_plan 关联 render_relations 并覆盖必要能力；有高风险可设 probe.review_required=true，先试拍最多三秒并以 recordRunTechnicalProbe.review 记录实际观察；失败只暂停该镜正式渲染。登记使用是回报；批次证据不等于审美验收。" }}),
         ...(args.scene_id && !matches.length && !["done","failed"].includes(run.status) && {capability_planning_hint:
           "按冻结场景逐对象写需要的结果，调用 matchCapabilityNeeds。二维叠层与三维主体分开。不要只看触发词。"}),
         ...(matches.length && {capability_matching:{goals:matches.slice(0,6),omitted:Math.max(0,matches.length-6)}}),

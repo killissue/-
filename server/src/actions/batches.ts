@@ -1,3 +1,5 @@
+import {bindPerformanceEvidence,performanceCheck} from "./lib/performance-evidence";
+import { requireReviewedProbes } from "./lib/shot-technical-plan";
 import { capabilityEvidenceInputs } from "../../../shared/capability-match";
 import { bindCapabilityEvidence } from "./lib/capability-evidence";
 import { prepareStoryboard, insertStoryboard } from "./storyboard";
@@ -133,6 +135,16 @@ async function readBatchAssembly(ctx:Ctx, row: Awaited<ReturnType<typeof getRunR
           source.shots.length!==assembly.shots.length || assembly.shots.some((shot,i)=>shot.scene_id!==source.shots[i]?.scene_id ||
             shot.reused!==(shot.sha256===source.shots[i]?.sha256))) throw new Error("局部重拼凭据与底稿记录不一致");
     }
+    for(const shot of assembly.shots){
+      if(!shot.source_batch_id)continue;
+      const source=batches.find(batch=>batch.id===shot.source_batch_id);
+      if(!source||source.full_timeline||source.covers.length!==1||source.covers[0]!==shot.scene_id||source.outputs.filter(o=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(o.ref)).length!==1||
+          !source.outputs.some(item=>item.ref===shot.ref))
+        throw new Error("组装镜头不属于指定单镜批次："+shot.scene_id);
+      const original=await originalFile(ctx,shot.ref);
+      if(original.status!=="ready"||await fileDigest(original.path)!==shot.sha256)
+        throw new Error("组装镜头原件与凭据不一致："+shot.scene_id);
+    }
     const movie=await originalFile(ctx,output.ref);
     if (movie.status!=="ready" || await fileDigest(movie.path)!==assembly.output.sha256)
       throw new Error("组装成片内容与凭据不一致");
@@ -149,7 +161,7 @@ export const batchActions = {
     request: z.object({
       run_id: z.number().int().positive(),
       note: z.string().default(""),
-      outputs: z.array(z.object({ label: z.string(), ref: z.string() })),
+      outputs: z.array(z.object({ label: z.string({error:"outputs 每项必须包含 label（给人看的名称）"}).describe("产物名称，必填"), ref: z.string({error:"outputs 每项必须包含 ref（产物路径）"}).describe("产物引用，必填") })),
       covers: z.array(z.string()).default([]),
       responds_to: z.array(z.number().int().positive()).default([]),
       response_versions: z.record(z.string(), z.number().int().positive()).default({}),
@@ -251,6 +263,7 @@ export const batchActions = {
           const coversFrozen=checkVideo&&(!args.covers.length ||
             parseTimeline(row.taskPackJson).scenes.every(scene=>args.covers.some(item=>item.trim()===scene.id)));
           const fullTimeline = args.full_timeline || assemblyCoversFull || coversFrozen || undefined;
+          if(hasVideo)await requireReviewedProbes(ctx,row,args.covers.map(c=>c.trim()),!!fullTimeline);
           const selfChecks: NonNullable<typeof args.checks> = [];
           if (args.checks?.some(item=>item.check.startsWith("自检 · ")) && hasSelfChecks)
             throw Error("自检结果由工作台从实测回执生成");
@@ -375,6 +388,14 @@ export const batchActions = {
             ...(args.audio_timeline ? { audio_timeline:args.audio_timeline } : {}),
             ...(fullTimeline ? { full_timeline: true } : {}),
           };
+          if(args.checks?.some(c=>c.check===performanceCheck))throw Error("表演状态检查由实际回执生成");
+          const cast=await bindPerformanceEvidence(ctx,row,batch);
+          if(cast){
+            if((batch.checks?.length??0)>=50)throw Error("批次检查总数上限为50");
+            batch.performance_evidence=cast;
+            batch.checks=[...(batch.checks??[]),{check:performanceCheck,result:cast.mismatches.length?"fail":"pass",
+              note:cast.mismatches.length?cast.mismatches.join("、").slice(0,800):"渲染端首末状态、资产摘要与冻结镜头一致；仍需看画面",evidence:cast.receipt_ref}];
+          }
           if(args.capability_evidence?.length) batch.capability_evidence=await bindCapabilityEvidence(ctx,row,batch,args.capability_evidence);
           const now = new Date();
           const board=await prepareStoryboard(ctx,row,outputs,!!fullTimeline);
@@ -418,6 +439,7 @@ export const batchActions = {
         const batches = parseRunBatches(row.batchesJson);
         const batch = batches.find(item => item.id === args.batch_id);
         if (!batch || batch.reviewed_at || row.status === "failed" || row.status === "done") throw new Error("请在可审阅的历史未验收批次上登记检查");
+        if(args.checks.some(item=>item.check===performanceCheck))throw Error("表演状态检查由实际回执生成");
         if(args.checks.some(item=>item.check.startsWith("自检 · "))&&frozenChecks(row.taskPackJson))
           throw Error("自检结果由工作台从实测回执生成");
         if (args.checks.some(item => item.check === regionCheck) && frozenRegion(row.taskPackJson))

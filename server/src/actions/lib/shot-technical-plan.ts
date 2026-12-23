@@ -9,6 +9,7 @@ import { inspectDeliveryVideo, probeStreams } from "../../../../scripts/lib/vide
 import { localRenderFile, renderFileHash, sceneRenderContract } from "./render-relations";
 import { asRecord } from "./parse";
 import type { RunBatch, RunRow } from "./run";
+import { capabilityEvidenceBatch } from "./capability-evidence";
 
 export function validateShotTechnicalPlan(step: RunStep, raw: string, match: z.output<typeof capabilityMatchResult>) {
   const plan = step.technical_plan;
@@ -77,11 +78,12 @@ export async function bindTechnicalProbe(ctx: Ctx, row: RunRow, step: RunStep, r
     throw Error("技术试拍须绑定本单已开始的镜头技术方案");
   if ((step.technical_probes?.length ?? 0) >= 3) throw Error("同一路线最多试拍三次；请另开修订执行单");
   if (step.technical_probes?.some(probe => probe.ref === request.ref)) throw Error("技术试拍须以新路径保留版本");
+  if(step.technical_plan?.probe?.review_required&&!request.review)throw Error("高风险试拍须先观察实际片段并记录通过或失败");
   const before = await verifyTechnicalFile(ctx, request.ref, range.start_frame, range.end_frame, parseTimeline(row.taskPackJson).fps);
   return { ...request, scene_id: scene, start_frame: range.start_frame, end_frame: range.end_frame,
     fps: parseTimeline(row.taskPackJson).fps, digest: before, at:new Date().toISOString() };
 }
-async function verifyTechnicalFile(ctx: Ctx, ref: string, start: number, end: number, fps: number) {
+export async function verifyTechnicalFile(ctx: Ctx, ref: string, start: number, end: number, fps: number) {
   const file = await localRenderFile(ctx, ref);
   if ((await stat(file)).size > 64 * 1024 * 1024) throw Error("技术试拍视频最大 64 MiB");
   const report = await probeStreams(file, 10_000);
@@ -111,6 +113,7 @@ export async function requireTechnicalReadiness(ctx: Ctx, row: RunRow, batch: Ru
     if (!step.technical_plan!.probe) continue;
     const probe = step.technical_probes?.at(-1);
     if (!probe) throw Error("缺少冻结技术方案的试拍：" + step.key);
+    if(step.technical_plan!.probe.review_required&&probe.review?.result!=="pass")throw Error("高风险试拍尚未通过："+step.key);
     if (await verifyTechnicalFile(ctx, probe.ref, probe.start_frame, probe.end_frame, probe.fps) !== probe.digest)
       throw Error("技术试拍证据文件已变化：" + step.key);
   }
@@ -120,7 +123,11 @@ export function shotTechnicalContext(step: RunStep, batches: RunBatch[]): z.outp
   const plan = step.technical_plan;
   if (!plan || !step.capability_plan) return undefined;
   const probe = step.technical_probes?.at(-1);
-  const batch = batches.at(-1);
+  const latest=batches.at(-1);
+  const scene=step.capability_plan.scene_id;
+  const batch=latest?.full_timeline ? capabilityEvidenceBatch(batches,latest,scene)
+    : scene ? [...batches].reverse().find(b=>!b.full_timeline&&b.covers.length===1&&b.covers[0]===scene)??latest
+    : latest;
   return { key: step.key, plan, bindings: plan.decisions.map(decision => {
     const chosen = step.capability_plan?.choices.find(choice => choice.need === decision.need);
     const candidate = step.capability_match?.results.find(item => item.need.key === decision.need)?.candidates.find(c =>
@@ -132,4 +139,17 @@ export function shotTechnicalContext(step: RunStep, batches: RunBatch[]): z.outp
       choice: chosen, provider_use_reported: reported,
       ...(batch && proof && { batch_evidence: { batch_id: batch.id, ref: proof.ref } }) };
   }), ...(probe && { probe }) };
+}
+
+/** Optional guarded probes are checked at actual production entry, scoped to
+ * selected scenes. Other independent shots keep running. */
+export async function requireReviewedProbes(ctx:Ctx,row:RunRow,covers:string[],full:boolean){
+  for(const step of parseRunSteps(row.stepsJson)){
+    if(!step.technical_plan?.probe?.review_required||!step.capability_plan?.scene_id||
+      (!full&&!covers.includes(step.capability_plan.scene_id)))continue;
+    const latest=step.technical_probes?.at(-1);
+    if(latest?.review?.result!=="pass")throw Error("高风险试拍尚未通过："+step.key);
+    if(await verifyTechnicalFile(ctx,latest.ref,latest.start_frame,latest.end_frame,latest.fps)!==latest.digest)
+      throw Error("试拍原件已变化："+step.key);
+  }
 }

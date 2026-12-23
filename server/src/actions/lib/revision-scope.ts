@@ -8,7 +8,7 @@ export const revisionScopeSchema=z.object({
   reason:z.string(),
 });
 type Shot={id:string;dur:number;carry?:{in?:string;out?:string;hold_frames?:number};
-  performance_handoff?:unknown;transition_to_next?:unknown};
+  performance_handoff?:unknown;transition_to_next?:unknown;performance_assets?:{actors?:{asset?:{id:string};inherited_from?:string;keys?:unknown[]}[]}};
 
 // Suggestions only. Assembly still checks the receipt, source hashes, live
 // timeline and audio. Unmapped notes cannot justify a local replacement.
@@ -26,6 +26,20 @@ export function revisionScope(shots:Shot[], marked:string[], ready:boolean, hasR
       linked=true;
       review.add(shot.id);
       review.add(next.id);
+    }
+  }
+  // A changed end pose may affect a later appearance even across an inserted cut.
+  // Flag dependent scenes for review, never automatically rerender them.
+  const carried=new Set<string>();
+  for(const shot of shots)for(const actor of shot.performance_assets?.actors??[]){
+    const id=actor.asset?.id;
+    if(actor.inherited_from&&(affected.has(shot.id)||affected.has(actor.inherited_from)||
+       (id!==undefined&&carried.has(actor.inherited_from+"/"+id)))){
+      linked=true;review.add(shot.id);review.add(actor.inherited_from);
+      // A no-key appearance passes its entrance pose through unchanged.
+      // A later explicitly authored end pose may reconverge, so stop automatic
+      // propagation there; the reviewer can inspect that shot separately.
+      if(id!==undefined&&Array.isArray(actor.keys)&&!actor.keys.length)carried.add(shot.id+"/"+id);
     }
   }
   const result={affected:marked,review_scenes:shots.filter(s=>review.has(s.id)).map(s=>s.id),boundaries};

@@ -1,3 +1,4 @@
+import {performanceEvidence} from "../../../../shared/performance-evidence";
 import { capabilityEvidenceSchema } from "../../../../shared/capability-match";
 import { directorReferenceSchema, parsedDirectorReference } from "../../../../shared/director-reference";
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../../shared/annotation-paper";
@@ -93,6 +94,7 @@ export const runBatchSchema = z.object({
   response_versions: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).default({}),
   checks: batchChecksSchema.optional(),
   capability_evidence: capabilityEvidenceSchema.optional(),
+  performance_evidence: performanceEvidence.optional(),
   scene_assemblies: z.array(sceneAssemblySchema).max(16).optional(),
   contact_audio: contactAudioReceiptSchema.optional(),
   narration_beats: narrationBeatsSchema.optional(),
@@ -120,6 +122,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
     const ids = Array.isArray(o.respondsTo) ? o.respondsTo : Array.isArray(o.responds_to) ? o.responds_to : [];
     const respondsTo = ids.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0);
     const checks = batchChecksSchema.safeParse(o.checks);
+    const castEvidence=performanceEvidence.safeParse(o.performance_evidence);
     const capEvidence = capabilityEvidenceSchema.safeParse(o.capability_evidence);
     const assemblies = z.array(sceneAssemblySchema).max(16).safeParse(o.scene_assemblies);
     const narrationBeats = narrationBeatsSchema.safeParse(o.narration_beats);
@@ -142,6 +145,7 @@ export function parseRunBatches(raw: string): RunBatch[] {
         responds_to: respondsTo,
         response_versions: responseVersions(o.response_versions ?? o.responseVersions, respondsTo),
         ...(checks.success ? { checks: checks.data } : {}),
+        ...(castEvidence.success&&outputs.some(o=>o.ref===castEvidence.data.ref)&&outputs.some(o=>o.ref===castEvidence.data.receipt_ref)?{performance_evidence:castEvidence.data}:{}),
         ...(capEvidence.success ? {capability_evidence:capEvidence.data} : {}),
         ...(assemblies.success ? { scene_assemblies:assemblies.data.filter(item => outputs.some(output=>output.ref===item.output.ref)) } : {}),
         ...(narrationBeats.success && outputs.filter(output => output.ref === narrationBeats.data.ref).length === 1 ? { narration_beats: narrationBeats.data } : {}),

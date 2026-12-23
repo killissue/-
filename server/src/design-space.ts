@@ -1,3 +1,5 @@
+import {freezePerformancePlan} from "../../shared/performance-assets";
+import {pinPerformanceAssets} from "./actions/lib/performance-assets";
 import { designPaperRevisionSchema, type AnnotationPaper, type AnnotationPaperPointer } from "../../shared/annotation-paper";
 import { sketchDocumentSchema } from "../../shared/design-sketch";
 import { motionReferences } from "../../shared/sketch-motion";
@@ -287,6 +289,14 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
           part.motion_reference={collection_id:collection.id,title:collection.title,analysis:collection.motion,target_start_frame:op.reference.target_start_frame};
         } else delete part.motion_reference;
         result.touched=[part.id];
+      } else if(op.kind==="performance_plan"){
+        if(op.plan){
+          if(op.plan.script_version!==sources.version?.versionNo)throw Error("文稿版本已变化，请先重读源文稿");
+          const saved=await pinPerformanceAssets(ctx,op.plan,loaded.revision+1);
+          freezePerformancePlan(saved,sources.version?.versionNo,sources.fps,sources.scenes.map(s=>({id:s.slug,dur:s.durFrames})));
+          state.performance_plan=saved;
+          result.touched=saved.shots.map(s=>s.scene_id);
+        } else delete state.performance_plan;
       } else if(op.kind==="script_relation_graph"){
         if(op.graph.script_version!==sources.version?.versionNo)throw Error("文稿版本已变化，请先重读源文稿");
         state.script_relation_graph={...op.graph,graph_revision:loaded.revision+1};
@@ -474,7 +484,7 @@ export const designActions = {
     },
   }),
   applyDesignSpace: defineAction({
-    description: "追加一次连续设计修订，包含段落、关键帧草图、候选、确认、例外、关系或迁移。需要当前修订号，AI 可拟方案、提出软规则，或在已指定草图调用 sketch_draw 逐步修改。",
+    description: "追加一次连续设计修订，包含段落、关键帧草图、候选、确认、例外、关系、跨镜头可复用表演资产（performance_plan）或迁移。需要当前修订号，AI 可拟方案、提出软规则，或在已指定草图调用 sketch_draw 逐步修改。",
     request: designSpaceApplyRequest,
     response: designViewSchema,
     handler:(ctx,args)=>applyDesignSpaceEdit(ctx,args),

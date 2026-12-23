@@ -7,7 +7,7 @@ const ref = z.string().regex(/^[a-z][a-zA-Z0-9:_-]{0,119}$/);
 const sourceIds = z.array(ref).max(120);
 const effect = z.strictObject({
   key: z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),
-  kind: z.enum(["permanent-contact", "other"]),
+  kind: z.enum(["permanent-contact", "subject-action", "other"]),
   outcome: note,
   treatment: z.enum(["realistic", "stylized"]).optional(),
   cause: note.optional(),
@@ -17,6 +17,7 @@ const effect = z.strictObject({
 });
 export const shotJudgment = z.strictObject({
   viewer_result: note,
+  motion_intent: z.enum(["subject-action", "intentional-still", "camera-only"]).optional(),
   approach: note,
   effects: z.array(effect).min(1).max(12).refine(xs => new Set(xs.map(x => x.key)).size === xs.length,"效果 key 不能重复"),
   covered_sources: sourceIds.refine(xs => new Set(xs).size === xs.length,"来源不可重复").default([]),
@@ -27,7 +28,7 @@ const source = z.strictObject({
 });
 const finding = z.strictObject({
   id: ref, category: z.literal("predicted_risk"),
-  kind: z.enum(["unaddressed-source", "missing-cause", "missing-region", "missing-preservation", "missing-check"]),
+  kind: z.enum(["unaddressed-source", "missing-cause", "missing-region", "missing-preservation", "missing-check", "missing-subject-action"]),
   basis: z.string().min(1).max(1500),
   suggestion: note,
 });
@@ -58,7 +59,20 @@ export function findShotJudgmentGaps(proposal: ShotJudgment, sources: ShotJudgme
   const findings: ShotJudgmentReview["findings"] = sources.filter(item=>!proposal.covered_sources.includes(item.id))
     .map(item=>({id:item.id,category:"predicted_risk",kind:"unaddressed-source",basis:item.description,
       suggestion:"写清本方案如何落实这条冻结要求；不需要换工具。"}));
+  if (proposal.motion_intent === "subject-action" && !proposal.effects.some(item => item.kind === "subject-action")) findings.push({
+    id:"gap:subject-action", category:"predicted_risk", kind:"missing-subject-action", basis:proposal.viewer_result,
+    suggestion:"写清主体、道具或世界状态实际怎样变化；运镜、全图缩放与装饰粒子不能替代剧情动作。若本镜有意静止，请说明并保留原案。",
+  });
   for (const item of proposal.effects) {
+    if (item.kind === "subject-action") {
+      const push=(part: string,kind: ShotJudgmentReview["findings"][number]["kind"],suggestion: string) => findings.push({
+        id:`gap:${item.key}:${part}`,category:"predicted_risk",kind,basis:item.outcome,suggestion,
+      });
+      if (!item.region) push("region","missing-region","指出实际独立运动的主体部位、物件或图形关系，以及从起态到终态的变化。");
+      if (!item.cause) push("cause","missing-cause","指出动作的时间次序与触发关系；无需为抽象动画虚构物理因果。");
+      if (!item.check) push("check","missing-check","选取具体前、中、后画面，确认主体内部变化而非只有画面整体移动；有意静止的段落不必增加动作。");
+      continue;
+    }
     if (item.kind !== "permanent-contact" || item.treatment === "stylized") continue;
     const push=(part: string,kind: ShotJudgmentReview["findings"][number]["kind"],suggestion: string) => findings.push({
       id:`gap:${item.key}:${part}`,category:"predicted_risk",kind,basis:item.outcome,suggestion,

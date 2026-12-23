@@ -1,3 +1,6 @@
+import {createHash} from "node:crypto";
+import {createReadStream} from "node:fs";
+import {realpath,stat} from "node:fs/promises";
 import {basename,relative,resolve,isAbsolute,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {parseArgs} from "node:util";
@@ -24,6 +27,24 @@ function client(base){
   };
 }
 
+// Only verify the frozen bytes; the AI renderer must still use the asset and
+// its states, and reviewers must inspect the actual performance.
+async function verifyCast(covers){
+  const unique=new Map();
+  for(const shot of covers) for(const actor of shot.performance_assets?.actors??[]){
+    const a=actor.asset;unique.set(a.snapshot_ref,a);
+  }
+  if(!unique.size)return;
+  const folder=await realpath(resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR||"deliverables"));
+  for(const a of unique.values()){
+    if(!/^deliverables\/performance-assets\/[0-9a-f]{64}\.(json|svg|glb|blend|zip)$/.test(a.snapshot_ref))throw Error("无效表演资产快照");
+    const file=await realpath(resolve(folder,a.snapshot_ref.slice("deliverables/".length)));
+    const rel=relative(folder,file);
+    if(isAbsolute(rel)||rel===".."||rel.startsWith(".."+sep)||(await stat(file)).size!==a.bytes)throw Error("表演资产快照已变化："+a.id);
+    const hash=createHash("sha256");for await(const chunk of createReadStream(file))hash.update(chunk);
+    if(hash.digest("hex")!==a.sha256)throw Error("表演资产快照已变化："+a.id);
+  }
+}
 // Recheck the same claim, project and previous batch before registering a real output.
 export async function renderPlan(call,run_id,scene,claim){
   const [{runs},brief]=await Promise.all([call("listRuns",{run_id}),call("getRunBrief",{run_id})]);
@@ -43,6 +64,20 @@ export async function renderPlan(call,run_id,scene,claim){
   const covers=scene?scenes.filter(s=>s.id===scene):scenes;
   if(covers.some(s=>s.resource_selection?.unavailable?.length)) throw Error("冻结场景含失效资料，请核对引用");
   if(!covers.length)throw Error("指定镜头未列入本执行单");
+  await verifyCast(covers);
+  for(const step of run.steps??[]){
+    const p=step.technical_plan?.probe;
+    if(!p?.review_required||!covers.some(s=>s.id===step.capability_plan?.scene_id))continue;
+    const proof=step.technical_probes?.at(-1);
+    if(proof?.review?.result!=="pass")throw Error("高风险试拍尚未通过："+step.key);
+    const folder=await realpath(resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR||"deliverables"));
+    const parts=proof.ref.split("/");
+    if(parts.shift()!=="deliverables"||!parts.length||parts.some(p=>!p||p==="."||p===".."||/[\\?#:%]/.test(p)))throw Error("试拍路径无效");
+    const file=await realpath(resolve(folder,...parts)),rel=relative(folder,file);
+    if(isAbsolute(rel)||rel===".."||rel.startsWith(".."+sep)||(await stat(file)).size>64*1024*1024)throw Error("试拍路径或大小无效");
+    const hash=createHash("sha256");for await(const chunk of createReadStream(file))hash.update(chunk);
+    if(hash.digest("hex")!==proof.digest)throw Error("试拍原件已变化："+step.key);
+  }
   return {fps:pack.fps,frames:covers.reduce((sum,s)=>sum+s.dur,0),covers:covers.map(s=>s.id),
     previous:run.batches.at(-1)?.id??null,claim:run.claimed_at};
 }
@@ -102,7 +137,7 @@ export async function beginDelivery(spec,base,path,claim){
   const evidenceOutputs=options?.batch?.outputs??[];
   if(!Array.isArray(evidenceOutputs) || evidenceOutputs.some(out=>!out?.ref || isVideoOutput(out.ref)))
     throw Error("自动交付附加产物只接受证据文件，不接受第二个视频");
-  return ()=>deliverVideo({...options,auto_guard:{claim,scene,expected:spec.video_output},
+  return async()=>{await renderPlan(call,run_id,scene,claim);return deliverVideo({...options,auto_guard:{claim,scene,expected:spec.video_output},
     batch:{...options?.batch,run_id,expected_previous_batch_id:plan.previous,outputs:[{label,ref},...evidenceOutputs],
-      covers:plan.covers,full_timeline:scene?undefined:true}},base);
+      covers:plan.covers,full_timeline:scene?undefined:true}},base);};
 }

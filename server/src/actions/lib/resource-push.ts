@@ -4,6 +4,7 @@ import { parseRunSteps, type RunStep } from "../../../../shared/execution";
 import * as schema from "../../schema";
 import { availableDesignResources } from "../design-library";
 import { parseRunBatches } from "./run";
+import { parseStringArray } from "./parse";
 
 type Item = NonNullable<RunStep["resource_push"]>[number];
 const stages = [
@@ -76,7 +77,27 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       add((row.kind==="skill"?"skill:":"capability:")+row.slug,row.name,[row.triggers]);
     }
     if (!pack.resource_workflow) {
-      for (const lesson of pack.lessons ?? []) add("lesson:"+lesson.id,lesson.rule,[],1);
+      const liveLessons=new Map(db.select({id:schema.lessons.id,rule:schema.lessons.rule,triggers:schema.lessons.triggersJson}).from(schema.lessons).all().map(l=>[l.id,l]));
+      for (const lesson of pack.lessons ?? []) {
+        // Frozen trigger matches are evidence of relevance, but a clearly
+        // format-scoped experience must not be pushed into the opposite
+        // single-format project. General lessons mentioning both survive.
+        const tags=Array.isArray(lesson.matchedBy)?lesson.matchedBy.filter((x:unknown)=>typeof x==="string"):[];
+        // Only consult the current record when its rule is identical to
+        // the frozen one. This is advisory ranking, not a new pack field:
+        // existing execution fingerprints remain unchanged.
+        const current=liveLessons.get(lesson.id);
+        const declared=current&&current.rule===lesson.rule?parseStringArray(current.triggers):tags;
+        const formats=Array.isArray(pack.formats)?pack.formats:[];
+        const onlyWide=formats.length===1&&formats[0]==="wide";
+        const onlyVertical=formats.length===1&&formats[0]==="vertical";
+        const taggedVertical=(declared.some((x:string)=>/^(竖屏|纵屏|vertical|portrait|9:16)$/i.test(x.trim()))&&/竖屏|纵屏|vertical|portrait|9:16/i.test(lesson.rule))||
+          /竖屏专用|仅适用于竖屏/.test(lesson.rule);
+        const taggedWide=(declared.some((x:string)=>/^(横屏|宽屏|wide|landscape|16:9)$/i.test(x.trim()))&&/横屏|宽屏|wide|landscape|16:9/i.test(lesson.rule))||
+          /横屏专用|仅适用于横屏/.test(lesson.rule);
+        if((onlyWide&&taggedVertical&&!taggedWide)||(onlyVertical&&taggedWide&&!taggedVertical))continue;
+        add("lesson:"+lesson.id,lesson.rule,tags,1);
+      }
       try {
         for (const asset of availableDesignResources(ctx.paths.library).values())
           add("resource:"+asset.id,asset.title,[]);
