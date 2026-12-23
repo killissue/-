@@ -55,10 +55,16 @@ export const sceneResourcePlan = z.object({
 export type SceneResource = z.infer<typeof sceneResourceSchema>;
 export type SceneResourcePlan = z.infer<typeof sceneResourcePlan>;
 
+// Preview builds could save a project motion choice without a workflow.
+// Accept these old backup rows but never promote them to a workflow or a guide.
 export const projectResourceWorkflow = z.object({
   project_id: z.number().int().positive(),
-  resource: sceneResourceSchema,
-});
+  resource: sceneResourceSchema.optional(),
+  motion: z.object({
+    mode: z.enum(["press-play", "light", "off"]).optional(),
+    bpm: z.number().min(10).max(400).optional(),
+  }).optional(),
+}).refine(item => item.resource || item.motion, "缺少项目资源设置");
 
 export const frozenResourceWorkflowSummary = sceneResourceSchema.pick({
   title: true, scope: true, version: true, ref: true, guide: true, source: true, content_hash: true,

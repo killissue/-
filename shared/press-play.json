@@ -1,0 +1,13 @@
+{
+  "width":1920, "height":1080, "fps":60, "bpm":125, "beats":29,
+  "shutterSeconds":0.007142857142857143, "samples":32, "proofSamples":12,
+  "camera":{"distance":2400,"near":40,"far":9000,"ringAperture":9,"drumAperture":34},
+  "cues":{"click":12,"split":13.55,"bend":14.6,"closed":16.35,"fill":15.5,"drop":20,"open":21.62,"cover":22,"signature":27},
+  "springs":{
+    "standard":[2.2,0.55],"tap":[3,0.32],"layer":[1.5,0.6],
+    "camera":[2.1,0.42],"drum":[2.4,0.6],"signature":[2.3,0.56]
+  },
+  "array":{"counts":[128,112,97,81,66],"radius":640,"gap":78,"width":1790,"splitBeats":0.235,
+    "layerBeats":0.14,"delaySeconds":0.018,"waveSpeed":1150,"letterBeats":0.08},
+  "spectrum":{"fps":60,"bands":48,"lowHz":42,"highHz":13000,"sampleRate":48000,"window":4096,"release":0.86,"rangeDb":30,"percentile":0.98}
+}

@@ -21,8 +21,8 @@ export async function checkInteractionMotion(browser, base, call, projectId) {
     const navButton = page.locator(".app-menu-toggle");
     const mobileMenu = page.locator("#app-module-menu");
     const cards = page.locator(".plan-scene-card");
-    const first = cards.first().locator("summary");
-    const second = cards.nth(1).locator("summary");
+    const first = cards.first().locator(":scope > summary");
+    const second = cards.nth(1).locator(":scope > summary");
     const saw = name => page.waitForFunction(name => window.motionStarts.includes(name), name);
 
     await navButton.click();

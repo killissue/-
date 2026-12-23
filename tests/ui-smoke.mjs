@@ -1931,7 +1931,7 @@ try {
     assert.equal(notes[0].skill_id, "verify-cap-skill");
     assert.equal(notes[0].origin, "preset");
     const scene = page.locator(".plan-scene-card").filter({ has: page.locator("summary").filter({ hasText: "开场测试 Skill" }) });
-    await scene.locator("summary").click();
+    await scene.locator(":scope > summary").click();
     const edit = scene.getByRole("button", { name: "编辑场景", exact: true });
     const editHeading = page.getByRole("heading", { name: "编辑场景卡", exact: true });
     for (const viewport of [{ width: 1560, height: 1100 }, { width: 390, height: 844 }]) {
