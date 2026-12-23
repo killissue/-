@@ -9,11 +9,15 @@ import { testDir } from "../scripts/lib/test-work.mjs";
 import { directorCall } from "../scripts/lib/director-api.mjs";
 const fixture=testDir("sound-samples");
 const library=resolve(fixture,"library"), folder=resolve(library,"guides/design-assets"), root=resolve("library/guides/design-assets");
-const builtIns={ "starter-rain":"sample.ogg", "starter-door-knock":"sample.ogg", "starter-doorbell":"sample.ogg", "starter-interface-click":"sample.wav" };
+const provenance=JSON.parse(await readFile(resolve(root,"real-sample-provenance.json"),"utf8"));
+const builtIns=new Set(provenance.entries.map(entry=>entry.resource_id));
+assert.equal(builtIns.size,11);assert.equal(provenance.entries.length,30);
 await mkdir(folder,{recursive:true});
 await copyFile(resolve(root,"catalog.json"),resolve(folder,"catalog.json"));
-for(const [id,name] of Object.entries(builtIns)){
-  await mkdir(resolve(folder,id));await copyFile(resolve(root,id,name),resolve(folder,id,name));
+for(const item of provenance.entries){
+  const file=item.ref.split("/").at(-1);
+  await mkdir(resolve(folder,item.resource_id),{recursive:true});
+  await copyFile(resolve(root,item.resource_id,file),resolve(folder,item.resource_id,file));
 }
 const deliverables=resolve(fixture,"deliverables");await mkdir(deliverables);
 const port=process.env.DIRECTOR_SOUNDS_TEST_PORT??"18981",base="http://127.0.0.1:"+port;
@@ -56,14 +60,15 @@ try{
   assert.equal(await favorite.getAttribute("aria-pressed"),"false");
   assert.equal(await samples.getAttribute("aria-pressed"),"true","clearing favorites restores the previous shelf");
   const shelf=page.getByRole("region",{name:"声音采样库",exact:true});
-  await shelf.getByRole("link",{name:"下载 金属门环三下"}).waitFor();
-  assert.equal(await shelf.getByRole("link",{name:"原始来源",exact:true}).count(),4);
-  await shelf.getByRole("button",{name:"环境声",exact:true}).click();
-  await shelf.getByRole("link",{name:"下载 大雨环境底声"}).waitFor();
-  assert.equal(await shelf.getByRole("link",{name:"下载 金属门环三下"}).count(),0);
+  await shelf.getByRole("link",{name:"下载 wood_click_mp",exact:true}).waitFor();
+  assert.equal(await shelf.getByRole("link",{name:/下载/}).count(),30);
+  assert.equal(await shelf.getByRole("link",{name:"下载 金属门环三下",exact:true}).count(),0);
+  await shelf.getByRole("button",{name:"音乐片段",exact:true}).click();
+  await shelf.getByRole("link",{name:"下载 EWHarp_Normal_C3_v2_RR1",exact:true}).waitFor();
+  assert.equal(await shelf.getByRole("link",{name:"下载 wood_click_mp",exact:true}).count(),0);
   await shelf.getByRole("button",{name:"导入采样",exact:true}).click();
-  await shelf.getByLabel("音频文件").setInputFiles({name:"桌面敲击.wav",mimeType:"audio/wav",buffer:await readFile(resolve(root,"starter-interface-click","sample.wav"))});
-  await shelf.getByLabel("来源与授权").fill("测试素材：Kenney / CC0 1.0");
+  await shelf.getByLabel("音频文件").setInputFiles({name:"桌面敲击.wav",mimeType:"audio/wav",buffer:await readFile(resolve(root,"vcsl-wood","wood_click_mp.wav"))});
+  await shelf.getByLabel("来源与授权").fill("测试素材：VCSL / CC0 1.0");
   await shelf.getByRole("button",{name:"保存采样",exact:true}).click();
   await shelf.getByText("已保存「桌面敲击」",{exact:true}).waitFor();
   const player=shelf.getByLabel("试听 桌面敲击",{exact:true});
@@ -116,7 +121,7 @@ try{
     assert.match(await row.getByRole("link",{name:"桌面敲击",exact:true}).getAttribute("href"),new RegExp(id));
   }
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({passed:true,duration,starters:Object.keys(builtIns).length,noteSources:4}));
+  console.log(JSON.stringify({passed:true,duration,starters:builtIns.size,noteSources:4}));
 }finally{
   await browser?.close();if(service.exitCode===null)service.kill();await stopped;
   await rm(fixture,{recursive:true,force:true});
