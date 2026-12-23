@@ -8,7 +8,7 @@ import { sketchSubmissionSchema } from "./design-sketch";
 
 export const RECENT_RUN_PICKER_LIMIT = 5;
 
-export const stepStatusSchema = z.enum(["pending", "running", "completed", "waiting", "failed"]);
+export const stepStatusSchema = z.enum(["pending", "running", "completed", "waiting", "failed"], {error:"小目标状态须为 pending/running/completed/waiting/failed；完成用 completed（不是 done，done 是执行单状态）。"});
 export type StepStatus = z.infer<typeof stepStatusSchema>;
 export const stepProgressSchema = z.object({
   done: z.number().int().nonnegative(), total: z.number().int().positive(), unit: z.string().trim().min(1).max(20),

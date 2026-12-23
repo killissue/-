@@ -6,7 +6,7 @@ import { z, type Ctx } from "../../../../runtime/actions";
 import { capabilityEvidenceInputs, type capabilityNeedSchema, type capabilityEvidenceSchema } from "../../../../shared/capability-match";
 import { parseRunSteps } from "../../../../shared/execution";
 import { asRecord } from "./parse";
-import type { RunBatch, RunRow } from "./run";
+import { parseRunBatches, type RunBatch, type RunRow } from "./run";
 
 type Request = z.output<typeof capabilityEvidenceInputs>[number];
 type Receipt = z.output<typeof capabilityEvidenceSchema>[number];
@@ -167,22 +167,71 @@ export async function bindCapabilityEvidence(ctx:Ctx,row:RunRow,batch:RunBatch,r
   return result;
 }
 
+// For a native assembly use exactly the source batch selected by that shot.
+// Direct deliveries and old manifests keep the original same-batch semantics.
+export function capabilityEvidenceBatch(batches:RunBatch[], batch:RunBatch|undefined, scene:string|undefined) {
+  if(!batch||!scene) return batch;
+  const assemblies=batch.scene_assemblies??[];
+  const linked=assemblies.some(a=>a.shots.some(s=>s.source_batch_id));
+  if(!linked)return batch;
+  if(assemblies.length!==1)return undefined;
+  const shot=assemblies[0]!.shots.find(s=>s.scene_id===scene);
+  const source=batches.find(b=>b.id===shot?.source_batch_id);
+  return source && !source.full_timeline && source.covers.length===1 && source.covers[0]===scene && source.outputs.filter(o=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(o.ref)).length===1 &&
+    source.outputs.some(o=>o.ref===shot?.ref) ? source : undefined;
+}
+
 export function capabilityAcceptanceProgress(row:RunRow,batch:RunBatch|undefined) {
   const required=[...demands(row).values()].filter(item=>item.need.priority==="required");
   if(!required.length)return undefined;
-  const existing=batch?.capability_evidence??[];
-  const missing=required.filter(item=>!existing.some(r=>r.goal_key===item.goal&&r.need===item.need.key))
+  const batches=parseRunBatches(row.batchesJson);
+  const missing=required.filter(item=>!capabilityEvidenceBatch(batches,batch,item.scene)?.capability_evidence?.some(r=>r.goal_key===item.goal&&r.need===item.need.key))
     .map(item=>({goal:item.goal,need:item.need.key,subject:item.need.subject,outcome:item.need.outcome}));
-  return {required:required.length,recorded:required.length-missing.length,missing};
+  // During production expose the most recent independently covered scene as
+  // progress only. It is not the final adopted source and cannot unlock closeout.
+  const previewSources=new Map<string,RunBatch>();
+  for(const item of batches)if(!item.full_timeline&&item.covers.length===1)previewSources.set(item.covers[0]!,item);
+  const preview_recorded=required.filter(item=>(item.scene?previewSources.get(item.scene):batch)?.capability_evidence?.some(r=>r.goal_key===item.goal&&r.need===item.need.key)).length;
+  return {required:required.length,recorded:required.length-missing.length,missing,
+    ...(previewSources.size?{preview_recorded}:{})};
 }
 
 export async function requireCapabilityEvidence(ctx:Ctx,row:RunRow,batch:RunBatch|undefined) {
   const progress=capabilityAcceptanceProgress(row,batch);
   if(!progress)return;
   if(progress.missing.length||!batch)throw Error("本批缺少必需能力证据："+progress.missing.map(item=>item.subject+" / "+item.outcome).join("；"));
-  const existing=batch.capability_evidence??[];
-  // Revalidate bytes and links on final closeout, not only when the preview is added.
-  const current=await bindCapabilityEvidence(ctx,row,batch,existing);
-  if(current.some((r,i)=>r.digest!==existing[i]?.digest || r.kind!==existing[i]?.kind || r.receipt_digest!==existing[i]?.receipt_digest))
-    throw Error("能力证据文件已变化，请用新批次重新提交。");
+  const batches=parseRunBatches(row.batchesJson);
+  const assembly=batch.scene_assemblies?.find(a=>a.shots.some(s=>s.source_batch_id));
+  if(assembly){
+    if(batch.scene_assemblies?.length!==1 || !batch.full_timeline ||
+       batch.outputs.filter(o=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(o.ref)).length!==1 ||
+       !batch.outputs.some(o=>o.ref===assembly.output.ref) ||
+       assembly.run_id!==row.id || assembly.pack_sha256!==createHash("sha256").update(row.taskPackJson).digest("hex"))
+       throw Error("最终组装凭据不唯一或不属于本单");
+    // The stored assembly is bound to the delivered bytes, not merely the file name.
+    const movie=await local(ctx,assembly.output.ref,Number.MAX_SAFE_INTEGER);
+    if(await digestFrom(movie.file)!==assembly.output.sha256)throw Error("组装成片内容已变化");
+    for(const shot of assembly.shots){
+      if(!shot.source_batch_id)continue;
+      const source=capabilityEvidenceBatch(batches,batch,shot.scene_id);
+      if(!source)throw Error("组装镜头缺少选中的原批次："+shot.scene_id);
+      const original=await local(ctx,shot.ref,512*MiB);
+      if(await digestFrom(original.file)!==shot.sha256)throw Error("组装镜头原件已变化："+shot.scene_id);
+    }
+  }
+  const sources=new Map<string,RunBatch>();
+  for(const item of demands(row).values()){
+    const source=capabilityEvidenceBatch(batches,batch,item.scene);
+    if(source)sources.set(source.id,source);
+  }
+  // Revalidate each distinct source once, including its optional upstream dependencies.
+  for(const source of sources.values()){
+    if(source.id!==batch.id && source.checks?.some(check=>check.result==="fail"))
+      throw Error("选定镜头批次仍有未通过的检查："+source.id);
+    const existing=source.capability_evidence??[];
+    // Only requests are passed through; never trust a historical digest when re-reading.
+    const current=await bindCapabilityEvidence(ctx,row,source,existing);
+    if(current.some((r,i)=>r.digest!==existing[i]?.digest || r.kind!==existing[i]?.kind || r.receipt_digest!==existing[i]?.receipt_digest))
+      throw Error("能力证据文件已变化，请用新批次重新提交。");
+  }
 }

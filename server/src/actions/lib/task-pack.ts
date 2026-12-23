@@ -17,7 +17,8 @@ import { builtInUnitRef, isBuiltInUnitKind } from "../../../../shared/skill-kind
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { type Ctx } from "../../../../runtime/actions";
 import { findScriptStyle } from "../../../../shared/script-styles";
-import { readDesignContracts } from "../../design-space";
+import { readDesignContracts, readDesignLatest } from "../../design-space";
+import { freezePerformancePlan } from "../../../../shared/performance-assets";
 import { findDesignSystem } from "../../design-systems";
 import { findGuide } from "../../guides";
 import * as schema from "../../schema";
@@ -215,6 +216,11 @@ export async function buildPackObject(
     }
   }
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
+  const performancePlan=(await readDesignLatest(ctx,projectId)).state.performance_plan;
+  let cast:ReturnType<typeof freezePerformancePlan>|undefined, castWarning:string|undefined;
+  if(performancePlan)try{
+    cast=freezePerformancePlan(performancePlan,latest?.versionNo,p.fps,sceneRows.map(s=>({id:s.slug,dur:s.durFrames})));
+  }catch(error){castWarning=error instanceof Error?error.message:"表演计划已过期";}
   const resourceWorkflow = await readResourceWorkflow(ctx, projectId);
   const pending = await db.select().from(schema.reviews)
     .where(and(eq(schema.reviews.projectId, projectId), isNotNull(schema.reviews.nextSceneId)))
@@ -292,6 +298,7 @@ export async function buildPackObject(
   const requirements=explicitRequirements(p.imaginationJson);
   const handoff=prepareDelivery(p,kickoff);
   const pack = {
+    ...(castWarning?{performance_plan_warning:castWarning}:{}),
     ...((handoff.items.length||handoff.awaiting_confirmation)&&{production_handoff:handoff}),
     ...(kickoff && {creative_path_kickoff:kickoff,
       creative_path_snapshot:pathSummary(kickoff.work_order,kickoff.brief_revision)}),
@@ -481,6 +488,7 @@ export async function buildPackObject(
         ...(carryIsEmpty(carry) ? {} : { carry }),
         ...(reverse_source && {reverse_source}),
         ...(performance ? { performance_handoff: performance, performance_scene_id: s.id } : {}),
+        ...(cast&&Object.hasOwn(cast,s.slug)?{performance_assets:cast[s.slug]}:{}),
         ...(transition && next ? { transition_to_next: { scene_id: next.slug, resource: transition.resource } } : {}),
       };
     }),

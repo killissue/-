@@ -1,0 +1,40 @@
+{
+  "slug": "procedural-raster",
+  "name": "程序化位图合成（Pillow / FFmpeg）",
+  "description": "本机代码编排独立图像、遮罩、平面运动、粒子与字幕，输出可单独验收的镜头。由创作 AI 编写并执行脚本。",
+  "version": "manual-1",
+  "repo_url": "",
+  "license": "脚本及素材遵循各自许可",
+  "attribution": "项目自编合成脚本；Pillow / FFmpeg",
+  "kind": "graphics-rendering",
+  "interfaces": [{"face":"cli","note":"手动确认 Python、Pillow、所需字体、FFmpeg/FFprobe 已安装；按镜头执行自编脚本。"}],
+  "inputs": "素材图像、目标画幅、时间轴、编排参数和文本",
+  "outputs": "逐镜 MP4，配套原稿及检查帧",
+  "checks": ["核对冻结帧数、分辨率、起点和可解码性", "抽查动作、字幕安全区和原画连续性"],
+  "triggers": [],
+  "status": "registered-manual",
+  "notes": "仅登记可选的自编代码路线，并非 Forma 内置渲染器或已安装 Pillow。禁止用于声称真实三维或物理模拟；AI 可自由选择其他路线。",
+  "contracts": [{
+    "id": "raster-composite",
+    "effect": "ext:raster-composite",
+    "dimension": "2d",
+    "mode": "authored",
+    "accepts": ["image"],
+    "produces": ["mp4"],
+    "gives": "保留独立画面素材的位图合成、逐帧运镜与遮罩动画。",
+    "applies_when": "现有二维素材需要按时间轴合成运动或叠层。",
+    "boundary": "不产生真实三维几何、骨骼表演或物理求解。",
+    "check": "抽查同镜素材保留、时间轴帧数与叠层遮挡；验证输出 MP4。"
+  },{
+    "id":"raster-caption",
+    "effect":"caption-overlay",
+    "dimension":"2d",
+    "mode":"authored",
+    "accepts":["caption-text"],
+    "produces":["mp4"],
+    "gives":"在指定时间段绘制清晰、可编辑源脚本控制的字幕。",
+    "applies_when":"字幕需要嵌入已编排的位图镜头。",
+    "boundary":"需人工核对语义、字体与可读性；不自动生成旁白或字幕。",
+    "check":"检查第一个和最后一个字幕时间段、字形边界和画面遮挡。"
+  }]
+}

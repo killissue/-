@@ -1,3 +1,5 @@
+import {freezePerformancePlan} from "../../../shared/performance-assets";
+import {verifyPerformanceAssets} from "./lib/performance-assets";
 import {deliverySelection,deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
 import {selectDelivery} from "./lib/delivery";
 import { recommend, recordFeedback } from "./lib/resource-push";
@@ -204,6 +206,11 @@ export const runActions = {
             const graph=state.script_relation_graph;
             const render=graph&&freezeRenderRelations(graph,asRecord(pack.project)?.version,pack.fps,pack.scenes);
             if(render)pack.render_relations=render;
+            if(state.performance_plan){
+              await verifyPerformanceAssets(ctx,state.performance_plan);
+              const planned=freezePerformancePlan(state.performance_plan,asRecord(pack.project)?.version,pack.fps,pack.scenes);
+              pack.scenes=pack.scenes.map(raw=>{const s=asRecord(raw);return s&&typeof s.id==="string"&&Object.hasOwn(planned,s.id)?{...s,performance_assets:planned[s.id]}:raw;});
+            }
           }
           if (!pack.scenes.length && args.voice_version_id === undefined) {
             const reason = args.scene_skip_reason?.trim();
@@ -494,9 +501,10 @@ export const runActions = {
       master_review: masterReviewSchema.optional(),
       contact_handoff: motionHandoffSchema.optional(),
       capability_matching: capabilityStepViewSchema.optional(),
-      capability_acceptance: z.object({required:z.number(),recorded:z.number(),
+      capability_acceptance: z.object({required:z.number(),recorded:z.number(),preview_recorded:z.number().optional(),
         missing:z.array(z.object({goal:z.string(),need:z.string(),subject:z.string(),outcome:z.string()}))}).optional(),
       capability_planning_hint: z.string().optional(),
+      risk_trials:z.object({pending:z.number().int().nonnegative(),items:z.array(z.object({key:z.string(),scene_id:z.string(),question:z.string(),start_frame:z.number(),end_frame:z.number(),status:z.enum(["pending","failed","passed"])})).max(8)}).optional(),
       progress: z.object({ complete: z.number(), total: z.number(), current: z.object({ key: z.string(), title: z.string(), tool: z.string(),
         note: z.string(), evidence: z.string(), progress: stepProgressSchema.optional() }).nullable(),
         next: z.object({ key: z.string(), title: z.string(), tool: z.string() }).optional() }),
@@ -592,7 +600,14 @@ export const runActions = {
       }) : undefined;
       const phase=styleStageSchema.safeParse(inferred_stage).data;
       const rules=phase && stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[phase];
-      return { ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
+      const trials=steps.flatMap(step=>{
+        const p=step.technical_plan?.probe,scene_id=step.capability_plan?.scene_id;
+        if(!p?.review_required||!scene_id)return [];
+        const state=step.technical_probes?.at(-1)?.review?.result;
+        return [{key:step.key,scene_id,question:p.question,start_frame:p.start_frame,end_frame:p.end_frame,
+          status:state==="pass"?"passed" as const:state==="fail"?"failed" as const:"pending" as const}];
+      }).sort((a,b)=>Number(a.status==="passed")-Number(b.status==="passed"));
+      return { ...(trials.length&&{risk_trials:{pending:trials.filter(t=>t.status!=="passed").length,items:trials.slice(0,8)}}), ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         ...(pack?.require_batch_review === true && { require_batch_review: true as const }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
@@ -693,7 +708,7 @@ export const runActions = {
   }),
 
   planRunSteps: defineAction({
-    description: "AI 开始工作前拆分小目标树。制作叶目标宜带 capability_plan：从当前意图按对象拆需求，先用 matchCapabilityNeeds 找路线，choices 写版本和原因；复杂镜头的 technical_plan 复用冻结分镜和图谱，记录唯一主路线、缺口和限时试拍；不自动执行。已交付执行单收到新批注后可用 append 追加返工目标，旧目标及结果保留。分组由子目标自动汇总。",
+    description: "AI 开始工作前拆分小目标树。制作叶目标宜带 capability_plan：从当前意图按对象拆需求，先用 matchCapabilityNeeds 找路线，choices 写版本和原因；复杂镜头的 technical_plan 复用冻结分镜和图谱，记录唯一主路线、缺口和限时试拍。AI 判断高风险时可设 probe.review_required=true，先试演记录实测观察，再进入该镜正式制作；不自动执行。已交付执行单收到新批注后可用 append 追加返工目标，旧目标及结果保留。分组由子目标自动汇总。",
     request: z.object({ run_id: z.number().int().positive(), steps: z.array(stepPlanSchema).min(1).max(100), append: z.boolean().default(false) }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
@@ -736,15 +751,20 @@ export const runActions = {
           }
         }
         if (args.steps.some(step=>step.capability_plan)) {
-          // Bound the production evidence set before freezing, including optional upstream dependencies.
-          const proofCount=steps.reduce((total,step)=>{
-            if (step.capability_match?.evidence_gate!==1 || !step.capability_plan) return total;
+          // Keep each independently deliverable scene within the existing 32-proof batch
+          // boundary; a long film can contain many such groups. Unscoped plans keep
+          // the same limit. The final assembled movie resolves the selected batches.
+          const proofCounts=new Map<string,number>();
+          for(const step of steps){
+            if (step.capability_match?.evidence_gate!==1 || !step.capability_plan) continue;
             const needed=new Set(step.capability_plan.query.needs.filter(n=>n.priority==="required").map(n=>n.key));
             for(const n of [...step.capability_plan.query.needs].reverse()) if(needed.has(n.key))
               for(const link of n.inputs_from??[])needed.add(link.need);
-            return total+needed.size;
-          },0);
-          if (proofCount>32) throw new Error("一张执行单最多冻结 32 份必需能力证据（含上游），请按镜头拆单");
+            const scope=step.capability_plan.scene_id??"";
+            proofCounts.set(scope,(proofCounts.get(scope)??0)+needed.size);
+          }
+          if ([...proofCounts.values()].some(count=>count>32))
+            throw new Error("同一镜头最多冻结 32 份必需能力证据（含上游）；请拆分过长镜头");
         }
         const db = ctx.db<typeof schema>();
         await db.update(schema.runs).set({ stepsJson: JSON.stringify(steps), updatedAt: new Date() }).where(eq(schema.runs.id, args.run_id));
@@ -818,7 +838,7 @@ export const runActions = {
   }),
 
   recordRunTechnicalProbe: defineAction({
-    description: "登记既有执行目标的风险试拍：按冻结范围解码并绑定本地视频原件。不会新增制作批次、证明审美或把候选记成调用。",
+    description: "登记既有执行目标的风险试拍：按冻结范围解码并绑定本地视频原件。可记录本次试拍的 review 通过/失败与观察，高风险声明必须先通过再正式制作；不会新增制作批次、证明审美或把候选记成调用。",
     request: technicalProbeInput.extend({run_id:z.number().int().positive()}),
     response: technicalProbeEvidence,
     async handler(ctx,args) {
@@ -835,7 +855,7 @@ export const runActions = {
           throw Error("不得覆盖正式交付；已验收镜头请另开修订执行单");
         if (steps.some(item=>item.technical_probes?.some(probe=>probe.ref===args.ref)))
           throw Error("技术试拍须以新路径保留版本");
-        const proof=await bindTechnicalProbe(ctx,row,step,{key:args.key,ref:args.ref});
+        const proof=await bindTechnicalProbe(ctx,row,step,{key:args.key,ref:args.ref,...(args.review?{review:args.review}:{})});
         step.technical_probes=[...(step.technical_probes??[]),proof];
         const saved=ctx.db<typeof schema>().update(schema.runs)
           .set({stepsJson:JSON.stringify(runStepsSchema.parse(steps)),updatedAt:new Date()})
@@ -1085,7 +1105,7 @@ export const runActions = {
       summary: z.string().optional(),
       from_batch_id: z.string().min(1).optional(),
       outputs: z.array(
-        z.object({ label: z.string().min(1), ref: z.string().min(1) }),
+        z.object({ label: z.string({error:"outputs 每项必须包含 label（给人看的名称）"}).min(1).describe("产物名称，必填"), ref: z.string().min(1).describe("产物引用，必填") }),
       ).optional(),
       check_results: z.array(
         z.object({

@@ -1,0 +1,14 @@
+{
+ "slug":"finn-qhd","name":"kutzergast · Finn QHD Canvas 渲染","kind":"graphics-rendering","version":"local-1","description":"可发现的 Finn QHD 原工作流适配：源包摘要校验、独立工程创建、依赖预检、2560×1440 30fps 导出；未准备原包和浏览器时不能执行。",
+ "repo_url":"","license":"用户提供的 Finn 原始资料（无独立许可）；保留署名，Forma 本地适配","attribution":"Finn V6；Forma QHD 接入",
+ "interfaces":[{"face":"cli","note":"先 node integrations/finn/cli.mjs doctor，再 node integrations/finn/cli.mjs prepare <新工程目录> [--install]；在新工程运行 node render-qhd.cjs check custom、frames custom 0.5 或 render custom --audio beats.wav --name qhd。"}],
+ "inputs":"已校验的 kutzergast.zip 和 finn-light.zip、独立 custom 工程、Node >=22.12、锁定 puppeteer-core、可运行 Chrome/Chromium、FFmpeg/ffprobe；正式视频需等长混音。",
+ "outputs":"QHD 静帧 JPEG、960×540 试演、2560×1440/30fps MP4。",
+ "checks":["doctor 区分 ZIP 缺失/损坏和依赖未安装","实际浏览器 check 及静帧尺寸","正式出片实际帧数、音轨时长","独立目录防覆盖；QHD 不使用 1080p edge.py"],
+ "triggers":["Finn","QHD","kutzergast","2560x1440","高清Canvas导出"],
+ "status":"registered-manual","notes":"登记不代表本机就绪。按 README 预检、安装与 check；任何缺失先报告，不要自动推荐成可运行能力。独立光色/节奏模块可在没有原包时使用。",
+ "contracts":[
+  {"id":"render","effect":"ext:canvas-qhd-export","dimension":"2d","mode":"authored","accepts":["finn-project","mixed-audio"],"produces":["mp4"],"gives":"在 Finn Canvas 2.5D 自编排工程输出 QHD 30fps 视频。","applies_when":"本机完整准备自包含工程及混音，doctor 和 check 通过。","boundary":"不从文案自动产生画面；依赖原包、浏览器和 FFmpeg，未安装需先处理。","check":"实际解码 2560×1440、30fps、预期帧数和音频长度。"},
+  {"id":"still","effect":"ext:canvas-qhd-still","dimension":"2d","mode":"authored","accepts":["finn-project"],"produces":["jpg"],"gives":"同一实际 QHD 画布输出无须缩小的静帧检查。","applies_when":"工程和浏览器已就绪。","boundary":"不检查风格、真实3D或音画节奏。","check":"实际 JPEG 尺寸 2560×1440。"}
+ ]
+}

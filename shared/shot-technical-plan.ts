@@ -26,13 +26,15 @@ export const shotTechnicalPlan = z.strictObject({
   probe: z.strictObject({
     start_frame: frame, end_frame: frame,
     needs: z.array(key).min(1).max(12),
-    question: note, fallback: note.optional(),
+    question: note, fallback: note.optional(), review_required: z.literal(true).optional(),
   }).optional().describe("只有需要先验证的高风险结果才设试拍。镜头内相对帧号，[起帧, 结束帧)，不超过 3 秒。"),
 });
 
+export const technicalProbeReview = z.strictObject({result:z.enum(["pass","fail"]),observation:note});
 export const technicalProbeInput = z.strictObject({
   key: motionStepKeySchema,
   ref: mediaRef,
+  review:technicalProbeReview.optional(),
 }).describe("镜头技术试拍使用本地交付视频，不占用正式交付或审片批次。");
 export const technicalProbeEvidence = technicalProbeInput.extend({
   scene_id: z.string().min(1).max(160),

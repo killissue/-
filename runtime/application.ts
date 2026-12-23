@@ -33,6 +33,8 @@ export interface ApplicationOptions {
   writeGate?: () => Promise<void>;
   // 测试用：资料库目录（默认为项目下的 library/），设计资料管理动作在这里读写。
   libraryDir?: string;
+  // 测试用：显式隔离实际媒体目录，避免测试之间修改进程级环境变量。
+  deliverablesDir?: string;
 }
 
 function isReadOnlyViolation(error: unknown) {
@@ -59,7 +61,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     let fullInvalidation = false;
     const keys = new Set<string>();
     const ctx: Ctx = {
-      paths: { root, data:dataDirectory, deliverables:resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables"), library:options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library") },
+      paths: { root, data:dataDirectory, deliverables:options.deliverablesDir?resolve(options.deliverablesDir):resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables"), library:options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library") },
       db: <T extends Record<string, unknown>>() => (readOnly ? reader.db : database.db) as unknown as LocalDatabase<T>,
       invalidateQueries(scopes) {
         invalidated = true;
@@ -153,7 +155,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   if (restore) {
     try { await installBundledLessons(root, dataDirectory, call); }
     catch (error) { console.warn("内置经验包尚未导入，下次启动会重试：", error); }
-    for (const slug of ["rewrite-video-draft", "the-master-prompt", "forma-motion"] as const) {
+    for (const slug of ["rewrite-video-draft", "the-master-prompt", "forma-motion", "forma-svg", "finn-light-rhythm", "finn-qhd"] as const) {
       try { await installBundledCapability(slug, root, dataDirectory, call); }
       catch (error) { console.warn(slug, "尚未登记，下次启动会重试", error); }
     }

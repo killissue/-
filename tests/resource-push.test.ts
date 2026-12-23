@@ -41,3 +41,18 @@ test("reference, skip and silence stay distinct from execution",()=>{
   recordFeedback(step,[{ref:"resource:d3",state:"reference"},{ref:"resource:k7",state:"skipped"},{ref:"skill:example",state:"used"}]);
   expect(step.resource_push?.map(item=>item.state)).toEqual(["reference","skipped","unreported"]);
 });
+
+test("single landscape project does not push a clearly portrait-scoped frozen lesson; general light advice remains",async()=>{
+ const app=await createApplication(resolve(import.meta.dir,".."),testDir("push-format"),false);
+ try{
+ const call=async(name:string,args:object)=>(await app.call(name,args)).data as any;
+ const vertical=await call("upsertLesson",{rule:"竖屏专用 光色安排",why:"竖屏布局",check_text:"9:16",triggers:["竖屏","光色"],status:"verified"});
+ const general=await call("upsertLesson",{rule:"光色分离",why:"主体对比",check_text:"检查",triggers:["光色"],status:"verified"});
+ const {id:project_id}=await call("createProject",{name:"光色",goal:"光色",script:"光色"});
+ await call("setProjectFormats",{project_id,formats:["wide"]});
+ await call("upsertScene",{project_id,slug:"light",title:"光色",intent:"光色",dur_frames:30});
+ const run=await call("createRun",{project_id});
+ expect(run.resource_push.some((x:any)=>x.ref==="lesson:"+general.id)).toBe(true);
+ expect(run.resource_push.some((x:any)=>x.ref==="lesson:"+vertical.id)).toBe(false);
+ }finally{app.reader.raw.close();app.raw.close();}
+});

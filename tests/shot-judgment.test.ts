@@ -59,3 +59,27 @@ test("review pool preflight preserves the AI draft before claim and suggests res
     expect(kept.revision.remaining).toHaveLength(5);
   } finally {app.reader.raw.close();app.raw.close();rmSync(work,{recursive:true,force:true});}
 });
+
+test("motion-intent review distinguishes story action from camera movement without banning deliberate stills",async()=>{
+  const work=mkdtempSync(join(tmpdir(),"forma-action-judgment-"));
+  const app=await createApplication(root,work,false);
+  try {
+    const call=async(name:string,args:Record<string,unknown>)=>(await app.call(name,args)).data as any;
+    const {id:project_id}=await call("createProject",{name:"修表试演",goal:"主体动作",script:"修表人拨动齿轮，表恢复走动"});
+    await call("upsertScene",{project_id,slug:"repair",title:"修表",intent:"表恢复",motion:"腕部转动，齿轮随后转动",dur_frames:192});
+    const {id:run_id}=await call("createRun",{project_id});
+    const base={viewer_result:"看到修表过程",approach:"静态插画加运镜",motion_intent:"subject-action",effects:[{key:"zoom",kind:"other",outcome:"推近"}]};
+    const first=await call("reviewRunShotJudgment",{run_id,scene_id:"repair",phase:"capture",proposal:base});
+    expect(first.findings.map((g:any)=>g.kind)).toEqual(["missing-subject-action"]);
+    const proposal={...base,approach:"独立的工具、手臂和机械层",
+      effects:[{key:"repair",kind:"subject-action",outcome:"表恢复走动",region:"腕部和工具独立运动，接触后齿轮转动",cause:"先接触再启动齿轮，随后抬手",check:"同机位比对启动前、中、后实际帧"}]};
+    const revised=await call("reviewRunShotJudgment",{run_id,scene_id:"repair",phase:"revise",proposal,snapshot:first.snapshot,
+      dispositions:[{id:first.findings[0].id,decision:"incorporate",reason:"以主体动作替代运镜"}]});
+    expect(revised.revision.remaining).toEqual([]);
+    expect(revised.original).toEqual(first.original);
+    const still=await call("createRun",{project_id});
+    const free=await call("reviewRunShotJudgment",{run_id:still.id,scene_id:"repair",phase:"capture",
+      proposal:{...base,motion_intent:"intentional-still"}});
+    expect(free.findings).toEqual([]);
+  } finally {app.reader.raw.close();app.raw.close();rmSync(work,{recursive:true,force:true});}
+});
