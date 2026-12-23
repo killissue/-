@@ -1,3 +1,4 @@
+import {diffusionKeys} from "../../../shared/creative-chain";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import { initialImagination, intentText, readImagination, reopenImagination } from "../../../shared/project-imagination";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
@@ -53,8 +54,9 @@ export const projectActions = {
       script_style: scriptStyleSchema.optional(),
       project_mode:z.enum(["production","reverse"]).optional(),
       keyword_hints:keywordHintRequest,
+      diffusion_hints:z.boolean().optional().describe("显式需要需求扩散架子时返回六格入口，不写入未知决定"),
     }),
-    response: z.object({ id: z.number(), ...keywordHintReceipt }),
+    response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number()}),fields:z.array(z.enum(diffusionKeys))}).optional() }),
     async handler(ctx, args) {
       const goal=args.goal??"";
       const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
@@ -93,7 +95,7 @@ export const projectActions = {
           targetId: r.id,
           detail: `创作目标：${truncVal(goal)}；已生成 v1 初始版本`,
         }),
-      ).then(async project=>({...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints)}));
+      ).then(async project=>({...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints),...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}})}));
     },
   }),
 

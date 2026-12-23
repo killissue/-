@@ -1,3 +1,4 @@
+import {CreativeChainPanel,TodayWorkspace} from "./CreativeChainPanel";
 import { Collaboration } from "./Collaboration";
 import type { HumanTaskFocus } from "../../shared/human-tasks";
 import { mediaFormat } from "../../shared/media";
@@ -311,7 +312,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   humanFocus?: HumanTaskFocus | null;
   onNavigate: (key: "projects" | "runs" | "plan" | "capabilities" | "lessons") => void;
   onProject: (id: number) => void;
-  onRun: (id: number) => void;
+  onRun: (id: number,batchId?:string) => void;
   projectId: number | null;
   resolvingProject: boolean;
   runId: number | null;
@@ -428,6 +429,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <button type="button" aria-expanded={queue==="awaiting"} onClick={() => setQueue(queue==="awaiting" ? null : "awaiting")}><strong>{awaiting}</strong> 条待确认批注</button>
     </div>
     {queue && <AnnotationQueue runs={allRuns} kind={queue} />}
+    <TodayWorkspace runs={allRuns} onProject={onProject} onRun={onRun}/>
+    {projectId!==null&&project?.project_mode!=="reverse"&&<CreativeChainPanel key={projectId+":"+(selected?.id??"draft")} projectId={projectId} runId={selected?.id}/>}
     {project && !resolvingProject && project.project_mode!=="reverse" && project.creative_path_status!=="waiting" &&
       <Collaboration key={project.id} id={project.id} runId={selected?.id} steps={steps} terminal={terminal} video={videoUrl} onStep={selectNode}/>}
     <section className="execution-panel" aria-labelledby="execution-title">

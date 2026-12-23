@@ -218,6 +218,10 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   listProjectAddresses: { module: "scene", action: "查询项目地址" },
   listCapabilities: { module: "capability", action: "查询能力" },
   inspectResourceKeywords: {module:"capability",action:"检测资源词表"},
+  getProjectDiffusion:{module:"project",action:"读取需求扩散"},
+  updateProjectDiffusion:{module:"project",action:"保存需求扩散"},
+  recordChainExpansion:{module:"run",action:"登记功能链拓展"},
+  getChainReport:{module:"run",action:"读取功能链仪表"},
   matchCapabilityNeeds: { module: "capability", action: "匹配能力需求" },
   getRunStepCapabilities: { module: "capability", action: "查询小目标能力" },
   recordRunStepCapability: { module: "run", action: "登记小目标能力" },
@@ -326,6 +330,29 @@ export function formatIssuePath(path: readonly PropertyKey[]): string {
   return out || "（根）";
 }
 
+// Translate stock Zod issues, preserving specific author-written Chinese or
+// business error messages. Never echo the value itself into the operation log.
+const typeLabels:Record<string,string>={string:"字符串",number:"数字",int:"整数",boolean:"布尔值",object:"对象",array:"数组",undefined:"未填写",null:"null",bigint:"大整数"};
+function friendlyIssue(issue:z.core.$ZodIssue):string{
+  const original=issue.message;
+  if(/[\p{Script=Han}]/u.test(original)||issue.code==="custom")return original;
+  const standard=/^(?:Invalid input|Invalid option|Invalid value|Invalid string|Invalid key|Invalid element|Too small|Too big|Unrecognized key|Number must|Invalid number|Invalid format)/i;
+  if(!standard.test(original))return original;
+  switch(issue.code){
+    case "invalid_type":{
+      const received=/received (\w+)/.exec(original)?.[1]??"";
+      return "期望"+(typeLabels[issue.expected]??issue.expected)+"，收到"+(typeLabels[received]??(received||"其他类型"))+"；请按此字段的类型填写";
+    }
+    case "too_small":return "期望"+(issue.origin==="string"?"字符数":issue.origin==="array"?"项数":"数值")+(issue.inclusive?"不少于 ":"大于 ")+String(issue.minimum)+"；请补足";
+    case "too_big":return "期望"+(issue.origin==="string"?"字符数":issue.origin==="array"?"项数":"数值")+(issue.inclusive?"不超过 ":"小于 ")+String(issue.maximum)+"；请缩减";
+    case "invalid_value":return "期望以下允许值之一："+issue.values.slice(0,8).map(v=>String(v)).join("、")+(issue.values.length>8?" 等（完整见动作参数定义）":"");
+    case "unrecognized_keys":return "不支持字段 "+issue.keys.join("、")+"；请使用动作参数定义中的名称";
+    case "invalid_union":return "参数不符合任一允许结构；请按动作参数定义填写";
+    case "invalid_format":return "格式不符合 "+issue.format+"；请按动作参数定义填写";
+    default:return "参数值不符合动作参数定义；请核对此字段";
+  }
+}
+
 // 给一个动作包上参数层拒绝日志：request 换成「严格 schema ∪ 任意值兜底」，
 // handler 入口复检——不过则经 audited() 落一条 rejected（detail = 字段路径 + 错误
 // 原文 + 问题计数）后原样抛出，过则把严格解析结果交回原 handler。
@@ -347,7 +374,7 @@ export function withParamRejectLog<Req extends z.ZodType, Res extends z.ZodType>
         const detail =
           `参数校验拒绝（共 ${issues.length} 个字段问题）：` +
           issues
-            .map((i) => `${formatIssuePath(i.path)}：${i.message}`)
+            .map((i) => `${formatIssuePath(i.path)}：${friendlyIssue(i)}`)
             .join("；");
         return audited(ctx, { ...meta }, async (): Promise<never> => {
           throw new Error(detail);

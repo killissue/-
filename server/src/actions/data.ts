@@ -1,3 +1,4 @@
+import {chainRecord,diffusionState,readChain,readDiffusion} from "../../../shared/creative-chain";
 import { boardSchema } from "../../../shared/collaboration";
 import { imaginationState, readImagination } from "../../../shared/project-imagination";
 import { capabilityContractsSchema } from "../../../shared/capability-match";
@@ -139,6 +140,7 @@ export const dataActions = {
           ...(p.creativePathGroupId!==null&&{creative_path_group_id:p.creativePathGroupId}),
           ...(p.collaborationJson && {collaboration:boardSchema.parse(JSON.parse(p.collaborationJson))}),
           ...(p.imaginationJson && {imagination:readImagination(p.imaginationJson)}),
+          ...(p.diffusionJson&&{diffusion:readDiffusion(p.diffusionJson)}),
           ...(p.creativePathJson && {creative_path:JSON.parse(p.creativePathJson),creative_path_started:p.creativePathStarted}),
           film_type: p.filmType,
           ...(p.scriptStyle ? { script_style: p.scriptStyle } : {}),
@@ -216,6 +218,7 @@ export const dataActions = {
           // 分批交付批次：随执行单走（batch 内 respondsTo 为批注 id，批注段同批导出、id 保留）
           batches: parseRunBatches(r.batchesJson).map(storedRunBatch),
           steps: parseRunSteps(r.stepsJson),
+          ...(r.chainJson&&{chain:readChain(r.chainJson)}),
           failure_reason: r.failureReason,
           created_at: r.createdAt.toISOString(),
           updated_at: r.updatedAt.toISOString(),
@@ -461,6 +464,7 @@ export const dataActions = {
             projectMode:p["project_mode"] === "reverse" ? "reverse" : "production",
             collaborationJson:p["collaboration"]===undefined?"":JSON.stringify(boardSchema.parse(p["collaboration"])),
             imaginationJson:p["imagination"]===undefined?"":JSON.stringify(imaginationState.parse(p["imagination"])),
+            diffusionJson:p["diffusion"]===undefined?"":JSON.stringify(diffusionState.parse(p["diffusion"])),
             creativePathJson:p["creative_path"]===undefined?"":JSON.stringify(creativePathBoardSchema.parse(p["creative_path"])),
             creativePathStarted:p["creative_path"]!==undefined&&p["creative_path_started"]===true,
             creativePathGroupId:validPathGroupIds.has(num(p,"creative_path_group_id"))?num(p,"creative_path_group_id"):null,
@@ -706,6 +710,7 @@ export const dataActions = {
             finishedAt: tsOrNull("finished_at"),
             summary: str(r, "summary"),
             stepsJson: JSON.stringify(runStepsSchema.parse(r["steps"] ?? [])),
+            chainJson:r["chain"]===undefined?"":JSON.stringify(chainRecord.parse(r["chain"])),
             outputsJson: JSON.stringify(
               Array.isArray(r["outputs"]) ? r["outputs"] : [],
             ),

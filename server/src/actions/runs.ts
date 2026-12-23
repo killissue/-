@@ -1,3 +1,4 @@
+import {makeChainSummary} from "./lib/creative-chain";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import {compactCreativeReference} from "../../../shared/creative-reference-brief.mjs";
 import {freezePerformancePlan} from "../../../shared/performance-assets";
@@ -65,6 +66,12 @@ import { buildPackObject, sceneWithFeedback, type TaskPackObject } from "./lib/t
 import { frozenChecks, newSelfChecks, requireSelfCheck, selfCheckProfile } from "./lib/self-check";
 
 // Match runPurpose(): only the literal "sketch" in a valid snapshot is a sketch.
+const runIdFields={id:z.number({error:"id 须为正整数"}).int().positive().optional(),run_id:z.number({error:"run_id 须为正整数"}).int().positive().optional()};
+function validRunId(x:{id?:number;run_id?:number},ctx:z.RefinementCtx){
+  if(x.id===undefined&&x.run_id===undefined)ctx.addIssue({code:"custom",path:["run_id"],message:"请填写执行单编号 run_id（旧字段 id 也可）"});
+  if(x.id!==undefined&&x.run_id!==undefined&&x.id!==x.run_id)ctx.addIssue({code:"custom",path:["run_id"],message:"run_id 与 id 不一致，请只指定同一执行单"});
+}
+const chainSummaryReceipt=z.object({summary:z.string(),read_more:z.object({action:z.literal("getChainReport"),args:z.object({run_id:z.number().int()})})}).optional();
 const isSketchRun = sql`(case when json_valid(${schema.runs.taskPackJson}) then json_extract(${schema.runs.taskPackJson}, '$.purpose') else null end) is 'sketch'`;
 
 // A delayed empty recall must not replace a concurrent hit or submitted result.
@@ -127,7 +134,7 @@ export const runActions = {
       fixed_region: fixedRegionSchema.optional(),
       keyword_hints:keywordHintRequest,
     }),
-    response: z.object({ id: z.number(), title: z.string(), resource_push:resourcePushSchema, ...keywordHintReceipt }),
+    response: z.object({ id: z.number(), title: z.string(), resource_push:resourcePushSchema, ...keywordHintReceipt,chain:chainSummaryReceipt }),
     async handler(ctx, args) {
       return audited(
         ctx,
@@ -303,7 +310,8 @@ export const runActions = {
             (r.pack.scene_skip_reason ? "；跳过场景规划：" + r.pack.scene_skip_reason : ""),
         }),
       ).then(async ({ id, title, pack }) => ({ id, title, resource_push:recommend(ctx,args.project_id,JSON.stringify(pack)),
-        ...(args.keyword_hints ? await keywordHints(ctx,args.project_id,keywordGoal(pack,title),args.keyword_hints) : {}) }));
+        ...(args.keyword_hints ? await keywordHints(ctx,args.project_id,keywordGoal(pack,title),args.keyword_hints) : {}),
+        ...(pack.diffusion?{chain:makeChainSummary(await getRunRow(ctx,id))}:{}) }));
     },
   }),
 
@@ -889,7 +897,7 @@ export const runActions = {
   updateRunStep: defineAction({
     description: "AI 实际执行时主动推进一个叶目标：开始设 running，实际完成后设 completed 并填写结果 note；每次完成立即通知总览。等待用户设 waiting，失败设 failed。note 可作为执行中的心跳与当前操作说明。实际使用 Skill 或能力后才回报 usage（登记 slug 和 kind），不要记录计划候选。开工读取 resource_push，资料用 resources --id 查阅。完成时可随请求用 resource_feedback 回报 ref 和 used、reference 或 skipped，能力和 Skill 实用仍填 usage。",
     request: z.object({ run_id: z.number().int().positive(), key: z.string(), storyboard:boardText.optional(), expected_claimed_at: z.iso.datetime().optional(), status: stepStatusSchema, note: z.string().trim().min(1).max(2000), tool: z.string().trim().min(1).max(200).optional(), evidence: z.string().max(2000).optional(), progress: stepProgressSchema.optional(), resource_feedback:z.array(z.object({ref:z.string(),state:z.enum(["used","reference","skipped"])})).max(3).optional(), usage: z.array(stepUseInputSchema).max(10).optional(), executed_tool: z.string().trim().min(1).max(120).optional(), motion_contacts: motionContactsInputSchema.optional(), contact_input_key: timingKeySchema.optional() }),
-    response: okResponse.extend({ claimed_at: z.iso.datetime().nullable(), resource_push:resourcePushSchema.optional() }),
+    response: okResponse.extend({ claimed_at: z.iso.datetime().nullable(), resource_push:resourcePushSchema.optional(),chain:chainSummaryReceipt }),
     async handler(ctx, args) {
       return audited(ctx, { module: "run", action: "推进执行小目标", targetType: "run", targetId: args.run_id }, async () => {
         const row = await getRunRow(ctx, args.run_id);
@@ -983,7 +991,8 @@ export const runActions = {
         const nextUses = new Set(target.usage?.map(item => item.slug));
         const usageChanged = beforeUses.size !== nextUses.size || [...nextUses].some(slug => !beforeUses.has(slug));
         ctx.invalidateQueries([...runProgressQueries, ...(waiting ? ["human-tasks"] : []), ...(usageChanged ? ["capability-usage"] : [])]);
-        return { ok: true as const, resource_push:target.resource_push, claimed_at: row.claimedAt?.toISOString() ?? null };
+        return { ok: true as const, resource_push:target.resource_push, claimed_at: row.claimedAt?.toISOString() ?? null,
+          chain:makeChainSummary({...row,stepsJson:persist.stepsJson}) };
       }, () => ({ detail: `${args.key} → ${args.status}；${args.note.slice(0, 120)}` }));
     },
   }),
@@ -1032,14 +1041,15 @@ export const runActions = {
 
   claimRun: defineAction({
     description:
-      "领取执行单，必填 claimed_by（领取方）。自动记录领取时间，返回 resource_push 资源建议与本地 candidate_keywords 词表；keyword_hints=false 关闭，known_revision 可略去未变词表。只能从「待领取」推进。",
+      "领取执行单，填 run_id 或旧字段 id，必填 claimed_by（领取方）。自动记录领取时间，返回 resource_push 资源建议与本地 candidate_keywords 词表；keyword_hints=false 关闭，known_revision 可略去未变词表。只能从「待领取」推进。",
     request: z.object({
-      id: z.number().int().positive(),
-      claimed_by: z.string(),
+      ...runIdFields,
+      claimed_by: z.string({error:"claimed_by 必须填写领取方名称"}),
       keyword_hints:keywordHintRequest,
-    }),
-    response: okResponse.extend({resource_push:resourcePushSchema,...keywordHintReceipt}),
+    }).superRefine(validRunId),
+    response: okResponse.extend({resource_push:resourcePushSchema,...keywordHintReceipt,chain:chainSummaryReceipt}),
     async handler(ctx, args) {
+      const runId=args.id??args.run_id!;
       let runTitle = "";
       return audited(
         ctx,
@@ -1047,13 +1057,13 @@ export const runActions = {
           module: "run",
           action: "领取执行单",
           targetType: "run",
-          targetId: args.id,
+          targetId: runId,
         },
         async () => {
           if (!args.claimed_by.trim()) {
             throw new Error("领取执行单必须填写领取方 claimed_by");
           }
-          const row = await getRunRow(ctx, args.id);
+          const row = await getRunRow(ctx, runId);
           runTitle = row.title;
           if (row.status !== "pending") {
             throw new Error(
@@ -1069,14 +1079,15 @@ export const runActions = {
               claimedAt: new Date(),
               updatedAt: new Date(),
             })
-            .where(eq(schema.runs.id, args.id));
+            .where(eq(schema.runs.id, runId));
           ctx.invalidateQueries();
           const steps = parseRunSteps(row.stepsJson);
           const next = steps.find(s=>s.status==="pending" && !steps.some(child=>child.parent_key===s.key));
           let goal=row.title;
           try{goal=keywordGoal(JSON.parse(row.taskPackJson),row.title);}catch{/* legacy invalid pack does not block advisory hint */}
           return { ok: true as const, resource_push:recommend(ctx,row.projectId,row.taskPackJson,next),
-            ...await keywordHints(ctx,row.projectId,[goal,next?.title].filter(Boolean).join(" "),args.keyword_hints) };
+            ...await keywordHints(ctx,row.projectId,[goal,next?.title].filter(Boolean).join(" "),args.keyword_hints),
+            chain:makeChainSummary({...row,status:"claimed"}) };
         },
         () => ({
           targetLabel: runTitle,
@@ -1087,21 +1098,22 @@ export const runActions = {
   }),
 
   startRun: defineAction({
-    description: "开始执行一张已领取的执行单，自动记录开始时间。只能从「已领取」推进。",
-    request: z.object({ id: z.number().int().positive() }),
+    description: "开始执行一张已领取的执行单，填 run_id 或旧字段 id，自动记录开始时间。只能从「已领取」推进。",
+    request: z.object(runIdFields).superRefine(validRunId),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const runId=args.id??args.run_id!;
       return audited(
         ctx,
         {
           module: "run",
           action: "开始执行",
           targetType: "run",
-          targetId: args.id,
+          targetId: runId,
           detail: "状态：已领取 → 执行中",
         },
         async (): Promise<z.infer<typeof okResponse>> => {
-          const row = await getRunRow(ctx, args.id);
+          const row = await getRunRow(ctx, runId);
           if (row.status !== "claimed") {
             throw new Error(
               `执行单当前状态是「${row.status}」，只有已领取的执行单可以开始`,
@@ -1111,7 +1123,7 @@ export const runActions = {
           await db
             .update(schema.runs)
             .set({ status: "running", startedAt: new Date(), updatedAt: new Date() })
-            .where(eq(schema.runs.id, args.id));
+            .where(eq(schema.runs.id, runId));
           ctx.invalidateQueries();
           return { ok: true };
         },
@@ -1121,9 +1133,9 @@ export const runActions = {
 
   completeRun: defineAction({
     description:
-      "开启 require_batch_review 时须先验收最新批次。完成一张执行中的执行单并回写收据：摘要可由系统生成；省略产物和结果时只复用最新批次中有依据的记录；产物至少一项且须与最新批次匹配。check_results 必须逐项覆盖任务包快照里的全部 checks 且每项有 result（pass/fail），缺任何一项拒绝并指明缺项；失败或最新批次缺少通过证据时拒绝结单；另有协同批注闭环校验——本单存在 blocking 的未处理批注时禁止完成并点名条数（实时批注 open 恒阻断；预置批注带 prompt 的指令型 open 阻断、仅带 skillId 的强调型 open 不阻断），addressed 未 resolved 不拦；再加要求版本不变式：addressed/resolved 但 handled_req_version < req_version（处理针对旧版本要求）的批注同样阻断并点名 id 与当前 req_version。自动记录完成时间。",
+      "填 run_id 或旧字段 id。开启 require_batch_review 时须先验收最新批次。完成一张执行中的执行单并回写收据：摘要可由系统生成；省略产物和结果时只复用最新批次中有依据的记录；产物至少一项且须与最新批次匹配。check_results 必须逐项覆盖任务包快照里的全部 checks 且每项有 result（pass/fail），缺任何一项拒绝并指明缺项；失败或最新批次缺少通过证据时拒绝结单；另有协同批注闭环校验——本单存在 blocking 的未处理批注时禁止完成并点名条数（实时批注 open 恒阻断；预置批注带 prompt 的指令型 open 阻断、仅带 skillId 的强调型 open 不阻断），addressed 未 resolved 不拦；再加要求版本不变式：addressed/resolved 但 handled_req_version < req_version（处理针对旧版本要求）的批注同样阻断并点名 id 与当前 req_version。自动记录完成时间。",
     request: z.object({
-      id: z.number().int().positive(),
+      ...runIdFields,
       summary: z.string().optional(),
       from_batch_id: z.string().min(1).optional(),
       outputs: z.array(
@@ -1136,9 +1148,10 @@ export const runActions = {
           note: z.string(),
         }),
       ).optional(),
-    }),
+    }).superRefine(validRunId),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const runId=args.id??args.run_id!;
       let runTitle = "";
       let completed: { summary: string; outputsCount: number; pass: number; count: number; review: string };
       return audited(
@@ -1147,10 +1160,10 @@ export const runActions = {
           module: "run",
           action: "完成执行单",
           targetType: "run",
-          targetId: args.id,
+          targetId: runId,
         },
         async (): Promise<z.infer<typeof okResponse>> => {
-          const row = await getRunRow(ctx, args.id);
+          const row = await getRunRow(ctx, runId);
           runTitle = row.title;
           if (row.status !== "running") {
             throw new Error(
@@ -1176,7 +1189,7 @@ export const runActions = {
             const final = outputs.filter(output=>/\.(mp4|mov|webm|mkv|avi|m4v|ogv)$/i.test(output.ref));
             if(checked.length!==1 || final.length!==1 || checked[0]!.ref!==final[0]!.ref)
               throw Error("自检单必须先登记已完成复测的整片批次");
-            await requireSelfCheck(ctx,args.id,row.taskPackJson,final[0]!.ref);
+            await requireSelfCheck(ctx,runId,row.taskPackJson,final[0]!.ref);
           }
           const renderedRelations=await requireRenderReceipt(ctx,row.taskPackJson,row.id,outputs.map(o=>o.ref));
           const goals = parseRunSteps(row.stepsJson);
@@ -1196,7 +1209,7 @@ export const runActions = {
           const openAnns = await db
             .select()
             .from(schema.annotations)
-            .where(eq(schema.annotations.runId, args.id));
+            .where(eq(schema.annotations.runId, runId));
           const staleList = openAnns.filter((a) => annotationStaleHandled(a));
           const openList = openAnns.filter(
             (a) => a.status === "open" && annotationBlocking(a),
@@ -1217,12 +1230,12 @@ export const runActions = {
           const review = finalBatch ? `${finalBatch.id} · ${finalBatch.reviewed_at ? "用户已验收" : "用户未验收"}` : "无交付批次";
           completed = { summary, outputsCount: outputs.length, pass, count: checkResults.length, review };
           db.transaction(tx => {
-            const current = tx.select().from(schema.runs).where(eq(schema.runs.id, args.id)).get();
+            const current = tx.select().from(schema.runs).where(eq(schema.runs.id, runId)).get();
             if (!current || current.status !== "running" || current.batchesJson !== row.batchesJson
               || current.taskPackJson !== row.taskPackJson || current.stepsJson !== row.stepsJson) {
               throw new Error("执行单或批次已变，请刷新后重新结单");
             }
-            const notes = tx.select().from(schema.annotations).where(eq(schema.annotations.runId, args.id)).all();
+            const notes = tx.select().from(schema.annotations).where(eq(schema.annotations.runId, runId)).all();
             if (notes.some(note => annotationStaleHandled(note) || (note.status === "open" && annotationBlocking(note)))) {
               throw new Error("结单期间出现待处理批注，请先复核");
             }
@@ -1234,7 +1247,7 @@ export const runActions = {
               checkResultsJson: JSON.stringify(checkResults),
               finishedAt: new Date(),
               updatedAt: new Date(),
-            }).where(eq(schema.runs.id, args.id)).run();
+            }).where(eq(schema.runs.id, runId)).run();
           });
           ctx.invalidateQueries();
           return { ok: true };

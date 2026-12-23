@@ -1,0 +1,2 @@
+ALTER TABLE projects ADD COLUMN diffusion_json TEXT NOT NULL DEFAULT '';
+ALTER TABLE runs ADD COLUMN chain_json TEXT NOT NULL DEFAULT '';
