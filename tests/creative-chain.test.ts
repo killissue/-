@@ -1,4 +1,7 @@
 import {test,expect} from "bun:test";
+import {eq} from "drizzle-orm";
+import {runs} from "../server/src/schema";
+import {buildChainReport} from "../server/src/actions/lib/creative-chain";
 import {resolve} from "node:path";
 import {createApplication} from "../runtime/application";
 import {testDir} from "../scripts/lib/test-work.mjs";
@@ -88,9 +91,9 @@ test("optional six-grid and evidence-backed nine-ring report freeze decisions, n
 test("historical warnings only compare explicit records, never infer creativity from absent paperwork",async()=>{
   const app=await createApplication(root,testDir("chain-history"),false);
   const call=async<N extends keyof typeof Actions>(name:N,args:unknown)=>(await app.call(name,args)).data as Result<N>;
-  async function make(name:string,tracked:boolean,finish:boolean){
+  async function make(name:string,tracked:boolean,finish:boolean,status:"filled"|"pending"|"needs_you"="filled"){
     const p=await call("createProject",{goal:name,keyword_hints:false});
-    if(tracked)await call("updateProjectDiffusion",{project_id:p.id,expected_revision:0,fields:{style:{status:"filled",value:"冷青色产品剪影",keywords:[]}}});
+    if(tracked)await call("updateProjectDiffusion",{project_id:p.id,expected_revision:0,fields:{style:{status,value:"冷青色产品剪影",keywords:[]}}});
     const r=await call("createRun",{project_id:p.id,scene_skip_reason:"一项测试交付"});
     await call("claimRun",{run_id:r.id,claimed_by:"fixture",keyword_hints:false});await call("startRun",{run_id:r.id});
     if(tracked)await call("recordChainExpansion",{run_id:r.id,expected_revision:0,ring:"resources",state:"done",state_note:"明确未增加资源决定"});
@@ -98,17 +101,75 @@ test("historical warnings only compare explicit records, never infer creativity 
     return r.id;
   }
   try{
-    await make("作品甲",true,true);await make("作品乙",true,true);
+    const first=await make("作品甲",true,true);await make("作品乙",true,true);
     const third=await make("作品丙",true,true);
     const report=await call("getChainReport",{run_id:third});
     expect(report.repeated_style?.count).toBe(3);
     expect(report.zero_expansion_history?.find(x=>x.ring==="resources")?.count).toBe(3);
     const opt=await call("getChainReport",{run_id:third,include_style_history:false,include_zero_history:false});
     expect(opt.repeated_style).toBeUndefined();expect(opt.zero_expansion_history).toBeUndefined();
+    const undecided=await make("风格待用户确认",true,true,"needs_you");
+    expect((await call("getChainReport",{run_id:undecided})).repeated_style).toBeUndefined();
+    await make("沿用同一段待定文字",true,true,"pending");
+    const confirmed=await make("重新确认",true,true);
+    expect((await call("getChainReport",{run_id:confirmed})).repeated_style).toBeUndefined();
+    const earlier=await call("getChainReport",{run_id:first});
+    expect(earlier.repeated_style).toBeUndefined();
+    expect(earlier.zero_expansion_history).toBeUndefined();
+    expect((await call("getChainReport",{run_id:third})).repeated_style).toEqual(report.repeated_style);
     await make("作品丁，无登记",false,true);
     const fifth=await make("作品戊",true,false);
     const quiet=await call("getChainReport",{run_id:fifth});
     expect(quiet.zero_expansion_history).toBeUndefined();expect(quiet.repeated_style).toBeUndefined();
     expect(quiet.rings.find(x=>x.ring==="resources")?.observed.state).toBe("pending");
+  }finally{app.reader.raw.close();app.raw.close();}
+},20000);
+
+test("manual choices are visible without implying use, and removed choices disappear",async()=>{
+  const app=await createApplication(root,testDir("chain-choice"),false);
+  const call=async<N extends keyof typeof Actions>(name:N,args:unknown)=>(await app.call(name,args)).data as Result<N>;
+  try{
+    await call("upsertCapability",motion);
+    const {id:project_id}=await call("createProject",{goal:"对照选用和实际回报",keyword_hints:false});
+    const {id:run_id}=await call("createRun",{project_id,scene_skip_reason:"测试选择"});
+    const key="sample",slug=motion.slug;
+    await call("planRunSteps",{run_id,steps:[{key,title:"试算节拍"}]});
+    await call("claimRun",{run_id,claimed_by:"fixture",keyword_hints:false});
+    await call("startRun",{run_id});
+    const resources=async()=>(await call("getChainReport",{run_id})).rings.find(r=>r.ring==="resources")!.observed;
+    const choose=(selected:boolean)=>call("recordRunStepCapability",{run_id,key,slug,change:{kind:"choose",selected}});
+    await choose(true);
+    const selected=await resources();
+    expect(selected.state).toBe("active");
+    expect(selected.count).toBe(1);
+    expect(selected.evidence[0]).toContain(slug);
+    await choose(false);
+    expect((await resources()).state).toBe("pending");
+    await choose(true);
+    await call("updateRunStep",{run_id,key,status:"running",note:"验证登记"});
+    await call("recordRunStepCapability",{run_id,key,slug,change:{kind:"use",evidence:"测试使用回报"}});
+    expect((await resources()).state).toBe("done");
+  }finally{app.reader.raw.close();app.raw.close();}
+},20000);
+
+test("only the newest video batch determines the render state, even after document-only deliveries",async()=>{
+  const app=await createApplication(root,testDir("chain-render"),false);
+  try{
+    const {id:project_id}=(await app.call("createProject",{goal:"渲染批次对照",keyword_hints:false})).data as Result<"createProject">;
+    const {id}=(await app.call("createRun",{project_id,scene_skip_reason:"测试批次"})).data as Result<"createRun">;
+    const row=app.db.select().from(runs).where(eq(runs.id,id)).get()!;
+    const observe=(...batches:unknown[])=>buildChainReport({...row,batchesJson:JSON.stringify(batches)})
+      .rings.find(r=>r.ring==="render")!.observed;
+    const output=(id:string,ext="mp4")=>({id,outputs:[{label:id,ref:"deliverables/"+id+"."+ext}]});
+    const checks=(result:string,evidence:string)=>[{check:"FFmpeg 完整解码",result,evidence,note:"模拟回执"}];
+    const old={...output("old"),checks:checks("pass","deliverables/old.mp4")};
+    const doc=output("notes","txt"),fresh=output("new");
+    expect(observe(old,doc).state).toBe("done");
+    const pending=observe(old,fresh,doc);
+    expect(pending.state).toBe("active");
+    expect(pending.evidence[0]).toContain("new.mp4");
+    expect(observe(old,{...fresh,checks:old.checks}).state).toBe("active");
+    expect(observe(old,{...fresh,checks:checks("fail","deliverables/new.mp4")}).state).toBe("broken");
+    expect(observe(old,{...fresh,checks:checks("pass","deliverables/new.mp4")}).state).toBe("done");
   }finally{app.reader.raw.close();app.raw.close();}
 },20000);

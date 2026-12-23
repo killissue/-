@@ -2,7 +2,7 @@ import type {z} from "../../../../runtime/actions";
 import {type ChainReport, type ChainRecord, type DiffusionState, chainReportSchema, diffusionState, diffusionStatus, readChain, rings, ringLabels, diffusionLabels} from "../../../../shared/creative-chain";
 import {parseRunSteps} from "../../../../shared/execution";
 import {isVideoOutput} from "../../../../scripts/lib/video-output.mjs";
-import {parseRunBatches,parseRunOutputs,type RunRow} from "./run";
+import {parseRunBatches,parseRunOutputs,type RunBatch,type RunRow} from "./run";
 
 const compact=(value:string,max=130)=>Array.from(value).slice(0,max).join("");
 function packOf(row:RunRow){try{return JSON.parse(row.taskPackJson)||{};}catch{return {};}}
@@ -28,20 +28,39 @@ function diffusionExpansions(d:DiffusionState|null):Expansion[]{
   });
 }
 
+// A document-only follow-up does not replace the last video. Never carry a
+// decode receipt from an earlier cut over to a new video batch.
+function videoStatus(batch:RunBatch){
+  const check=batch.checks?.find(c=>c.check==="FFmpeg 完整解码");
+  if(check?.result==="fail")return "broken";
+  if(check?.result==="pass"&&check.evidence&&batch.outputs.some(o=>o.ref===check.evidence))return "done";
+  return "active";
+}
+
 export function buildChainReport(row:RunRow,record:ChainRecord=readChain(row.chainJson),blocking=0):ChainReport{
   const pack=packOf(row),diffusion=frozenDiffusion(row);
   const steps=parseRunSteps(row.stepsJson),leaves=steps.filter(s=>!steps.some(child=>child.parent_key===s.key));
   const batches=parseRunBatches(row.batchesJson),latest=batches.at(-1);
   const probes=steps.flatMap(s=>(s.technical_probes??[]).map(p=>({key:s.key,p})));
   const videoBatches=batches.filter(b=>b.outputs.some(o=>isVideoOutput(o.ref)));
-  const verifiedVideo=videoBatches.some(b=>b.checks?.some(c=>c.check==="FFmpeg 完整解码"&&c.result==="pass"&&c.evidence));
+  const currentVideo=videoBatches.at(-1);
+  const videoLabels={active:"待核验",done:"完整解码通过",broken:"解码未通过"};
   const adopted=leaves.flatMap(s=>[
     ...(s.usage??[]).map(u=>u.kind+":"+u.slug+"（实际使用回报）"),
     ...(s.resource_push??[]).filter(p=>p.state==="used"||p.state==="reference").map(p=>p.ref+"（"+p.state+"）"),
   ]);
-  const choices=leaves.flatMap(s=>s.capability_plan?.choices.map(c=>c.slug+"/"+c.route+"（选用，非运行）")??[]);
+  const planned=leaves.flatMap(s=>s.capability_plan?.choices??[]);
+  const plannedSlugs=new Set(planned.map(c=>c.slug));
+  const choices=[
+    ...planned.map(c=>c.slug+"/"+c.route+"（选用，非运行）"),
+    ...leaves.flatMap(s=>s.capability_choices??[]).filter(slug=>!plannedSlugs.has(slug)).map(slug=>slug+"（手动选用，非运行）"),
+  ];
   const requiredGaps=leaves.flatMap(s=>(s.capability_match?.results??[]).filter(r=>r.need.priority==="required"&&!!r.gap&&r.gap!=="needs-input").filter(r=>!s.technical_plan?.decisions.some(d=>d.need===r.need.key&&d.route==="self-built")).map(r=>s.key+"/"+r.need.key+" "+r.gap));
-  const plannedScenes=Array.isArray(pack.scenes)?pack.scenes.flatMap((s:{id?:string;title?:string})=>s?.id?[s.id+" "+(s.title??"")]:[]):[];
+  const plannedScenes=Array.isArray(pack.scenes)?pack.scenes.flatMap((s:{id?:string;title?:string;guides?:{title?:string}[]})=>{
+    if(!s?.id)return [];
+    const guides=Array.isArray(s.guides)?s.guides.map(g=>g?.title).filter(Boolean):[];
+    return [s.id+" "+(s.title??"")+(guides.length?" · 场景参考："+guides.join("、"):"")];
+  }):[];
   const done=row.status==="done",running=row.status==="claimed"||row.status==="running";
   const observations:Record<Ring,Observed>={
     direction:observation(pack.project?.goal?"done":"pending",pack.project?.goal?[String(pack.project.goal)]:[],"原始目标，未用 AI 生成内容替换用户输入"),
@@ -58,9 +77,9 @@ export function buildChainReport(row:RunRow,record:ChainRecord=readChain(row.cha
       probes.length?"done":steps.some(s=>s.technical_plan?.probe)?"active":"pending",
       probes.map(({key,p})=>key+" "+p.ref+(p.review?" · "+p.review.result:"")+(p.reference_evidence?.length?" · 参考实测报告":"")),
       "已有试拍凭据，未计划试拍不算失败"),
-    render:observation(verifiedVideo?"done":running||videoBatches.length?"active":"pending",
-      videoBatches.map(b=>b.id+" "+b.outputs.filter(o=>isVideoOutput(o.ref)).map(o=>o.ref).join("、")),
-      "实际登记的成片；仅带完整解码检查的批次才声称经过解码"),
+    render:observation(currentVideo?videoStatus(currentVideo):running?"active":"pending",
+      videoBatches.reverse().map(b=>b.id+" · "+videoLabels[videoStatus(b)]+" · "+b.outputs.filter(o=>isVideoOutput(o.ref)).map(o=>o.ref).join("、")),
+      currentVideo?"以最新视频批次 "+currentVideo.id+" 为准，补充文档不改变视频核验结果。":"尚无视频批次。"),
     review:observation(blocking||latest?.checks?.some(c=>c.result==="fail")?"broken":latest?.reviewed_at?"done":latest?"active":"pending",
       latest?[...(latest.checks??[]).map(c=>c.check+"："+c.result),...(latest.reviewed_at?["用户验收："+latest.id]:[])]:[],
       "采用真实批次检查、阻断批注及用户验收；视觉量尺建议不作为失败"),

@@ -43,6 +43,9 @@ test("Press Play 只在主动挂载的场景提供参考，取消后原执行单
     expect(guide.truncated).toBe(false);
     for(const text of ["节奏","运动","镜头","群组",profile.bpm+" BPM",profile.array.letterBeats+" 拍","1/"+Math.round(1/profile.shutterSeconds)+" 秒","forma-choreography"])
       expect(guide.excerpt).toContain(text);
+    const report=await call("getChainReport",{run_id:during});
+    expect(report.rings.find((r:{ring:string})=>r.ring==="scene").observed.evidence.join(" ")).toContain("Press Play");
+    expect(report.rings.find((r:{ring:string})=>r.ring==="resources").state).toBe("pending");
     const job={scene:"resonance",scene_id:"ring",bpm:106,samples:3};
     for(const run_id of [before,during,after]){
       const result=await resolveMotionJob({...job,run_id},call);

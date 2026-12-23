@@ -1,4 +1,4 @@
-import {and,desc,eq,sql} from "drizzle-orm";
+import {and,desc,eq,lt,ne,or,sql} from "drizzle-orm";
 import {type Ctx,defineAction,z,type ActionsModule} from "../../../runtime/actions";
 import {chainReportSchema,chainRecord,chainRing,diffusionFieldPatch,diffusionCell,diffusionKeys,diffusionState,diffusionStatus,expansionInput,
   expansionRecord,readChain,readDiffusion,ringState} from "../../../shared/creative-chain";
@@ -137,23 +137,28 @@ export const creativeChainActions={
       const report=buildChainReport(row,current,anns.filter(annotationBlocking).length);
       // Look at explicitly saved style decisions, not whether a model filed paperwork.
       // No style data => no claim. Exact wording only; semantic comparison belongs to AI.
-      const style=report.diffusion?.snapshot.fields.style?.value;
-      if(style&&args.include_style_history){
-        const r=schema.runs;
-        const history=db.select({project_id:r.projectId,style:sql<string|null>`case when json_valid(${r.taskPackJson}) then json_extract(${r.taskPackJson},'$.diffusion.fields.style.value') end`}).from(r)
-          .where(and(eq(r.status,"done"),sql`${r.projectId} <> ${row.projectId}`)).orderBy(desc(r.finishedAt),desc(r.id)).limit(24).all();
+      const style=report.diffusion?.snapshot.fields.style;
+      const r=schema.runs;
+      // Match the history order, including the id tie-breaker for same-ms completions.
+      const cutoff=row.finishedAt??row.createdAt;
+      const earlier=and(eq(r.status,"done"),ne(r.projectId,row.projectId),
+        or(lt(r.finishedAt,cutoff),and(eq(r.finishedAt,cutoff),lt(r.id,row.id))));
+      if(style?.status==="filled"&&args.include_style_history){
+        const history=db.select({project_id:r.projectId,style:sql<string|null>`case when json_valid(${r.taskPackJson}) then
+          case when json_extract(${r.taskPackJson},'$.diffusion.fields.style.status') = 'filled'
+          then json_extract(${r.taskPackJson},'$.diffusion.fields.style.value') end end`}).from(r)
+          .where(earlier).orderBy(desc(r.finishedAt),desc(r.id)).limit(24).all();
         const seen=new Set<number>(),same=[row.projectId];
         for(const item of history){if(seen.has(item.project_id))continue;seen.add(item.project_id);
-          if(!item.style||normalized(item.style)!==normalized(style))break;
+          if(typeof item.style!=="string"||normalized(item.style)!==normalized(style.value))break;
           same.push(item.project_id);if(same.length>=6)break;}
         if(same.length>=3)report.repeated_style={count:same.length,project_ids:same,note:"最近不同作品的明确风格决策文字一致。只提示复核是否有意延续，不判断创意重复。"};
       }
       if(args.include_zero_history){
         const zero=report.rings.filter(r=>current.rings[r.ring]?.state==="done"&&r.expansion_count===0);
         if(zero.length){
-          const r=schema.runs;
           const history=db.select({project_id:r.projectId,chain:r.chainJson,diffusion:sql<string|null>`case when json_valid(${r.taskPackJson}) then json_extract(${r.taskPackJson},'$.diffusion') end`}).from(r)
-            .where(and(eq(r.status,"done"),sql`${r.projectId} <> ${row.projectId}`)).orderBy(desc(r.finishedAt),desc(r.id)).limit(24).all();
+            .where(earlier).orderBy(desc(r.finishedAt),desc(r.id)).limit(24).all();
           const signals=[];
           for(const z of zero){
             const seen=new Set<number>(),projects=[row.projectId];
