@@ -1,3 +1,4 @@
+import {compactCreativeReference} from "../../../shared/creative-reference-brief.mjs";
 import {deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
 import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { creativeIntent, creativeRequirements } from "../../../shared/project-imagination";
@@ -230,9 +231,9 @@ export const debugLoopActions = {
         ? `小目标 ${escalated.join("、")} 连续失败已超过自动重试次数：保留现场，记录检查点后建议切换到${runModeLabels.debug}定位原因`
         : `小目标 ${escalated.join("、")} 失败：先用受控修改的对照定位原因，必要时回退`);
       return {
-        ...(intent && {creative_intent:intent}),
+        ...(intent && {creative_intent:compactCreativeReference(intent,"context --run "+run.id+" --full")}),
         ...frozenPath(pack),...frozenDelivery(pack),
-        ...(requirements && {creative_requirements:requirements}),
+        ...(requirements && {creative_requirements:compactCreativeReference(requirements,"context --run "+run.id+" --full")}),
         ...masterReview(pack, parseRunBatches(run.batchesJson).at(-1), undefined, run.status, escalated.length > 0),
         mode: record.mode, policy: record.policy, units: { usable, blocked }, review_pending: reviewPending, baseline_checks: baseline,
         ...(direction && pack?.voice_version_id === undefined && { visual_direction: direction }),

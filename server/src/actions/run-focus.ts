@@ -1,3 +1,4 @@
+import {compactCreativeReference} from "../../../shared/creative-reference-brief.mjs";
 import {performanceContinuityView} from "../../../shared/performance-evidence";
 import {performanceContinuity} from "./lib/performance-evidence";
 import {performanceSceneSchema} from "../../../shared/performance-assets";
@@ -236,9 +237,9 @@ export const runFocusActions = {
         ...masterReview(pack, note ? batch : batches.at(-1), selected?.plan, run.status),
         ...(args.style_stage && stageStyle && {stage_style:{stage:args.style_stage,rules:stageStyle}}),
         ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
-        ...(frozenIntent && {creative_intent:frozenIntent}),
+        ...(frozenIntent && {creative_intent:compactCreativeReference(frozenIntent,"context --run "+run.id+" --full")}),
         ...frozenPath(pack),...frozenDelivery(pack),
-        ...(requirements && {creative_requirements:requirements}),
+        ...(requirements && {creative_requirements:compactCreativeReference(requirements,"context --run "+run.id+" --full")}),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,

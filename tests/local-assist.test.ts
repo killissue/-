@@ -60,7 +60,7 @@ test("同一次检索只读取一次目录和注册表，逆向 Skill 的详情�
 
 test("项目指引按阶段隔离，去重，保留已选指南，内容变化使上次摘要失效",async()=>{
   const {source,state}=fixture();
-  const options={projectId:7,sceneId:"intro",stage:"production"};
+  const options={projectId:7,sceneId:"intro",stage:"production",query:"图墙"};
   const focus=await projectAssist(options,source());
   expect(focus).toMatchObject({guidance:[{excerpt:"已挂载的画面指南"}],pinned:[{rule:"制作规则"}]});
   expect(JSON.stringify(focus).match(/"id":"visual-kit"/g)).toHaveLength(1);

@@ -106,3 +106,14 @@ export async function capabilityNameBySlug(
 export function isRetiredStudioCapability(row: { slug: string; repoUrl: string }) {
   return row.slug === "viz3d" && /^https:\/\/github\.com\/codepawl\/viz3d(?:\.git)?\/?$/i.test(row.repoUrl.trim());
 }
+
+// Shared with startup/restore reconciliation. Retired preset records remain
+// addressable until the existing backup-backed cleanup; they must not reserve
+// the identity of a newly wired, user-owned capability.
+export function isRetiredPresetCapability(c:{slug:string;version:string;name:string;description:string;status:string;notes:string}) {
+  return c.slug === "material-color-utilities"
+    || (c.slug === "piper-voice" && (c.name.includes("小雅") || c.notes.includes("zh_CN-xiao_ya-medium")))
+    || (c.slug === "open-design-design-systems" && c.version === "59e4f2a" && c.description.includes("152 套"))
+    || (c.slug === "open-design" && c.version === "59e4f2a" && c.status === "registered-manual"
+      && c.notes.includes("V0.1 仅登记，执行由 Muse 在任务中手动完成"));
+}

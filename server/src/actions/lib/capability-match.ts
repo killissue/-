@@ -10,18 +10,18 @@ import tone from "../../../../scripts/capabilities/tone-js.json";
 import svg from "../../../../scripts/capabilities/forma-svg.json";
 import rough from "../../../../scripts/capabilities/roughjs.json";
 import * as schema from "../../schema";
-import { isRetiredStudioCapability, parseCapabilityContracts } from "./capability";
+import { isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([forma, vork, matter, tone, rough, svg, motion, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length)].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
 export async function currentCapabilityProviders(ctx: Ctx) {
-  const rows = await ctx.db<typeof schema>().select().from(schema.capabilities);
+  const rows = (await ctx.db<typeof schema>().select().from(schema.capabilities)).filter(row=>!isRetiredStudioCapability(row)&&!isRetiredPresetCapability(row));
   // Duplicate slugs from legacy imports are ambiguous; never suggest selecting one silently.
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.slug, (counts.get(row.slug) ?? 0) + 1);
-  return rows.filter(row => counts.get(row.slug) === 1 && !isRetiredStudioCapability(row)).flatMap(row => {
+  return rows.filter(row => counts.get(row.slug) === 1).flatMap(row => {
     const manifest = bundled.get(row.slug);
     const fallback = manifest?.repo_url === row.repoUrl && manifest.version === row.version ? manifest.contracts : [];
     const contracts = parseCapabilityContracts(row.contractsJson) ?? fallback;

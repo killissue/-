@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createHash} from "node:crypto";
 import {uniqueScope,handoff} from "./auto-handoff.mjs";
 import { readFile, writeFile, mkdir, open } from "node:fs/promises";
 import { basename, resolve } from "node:path";
@@ -124,7 +125,7 @@ async function main(){
       if(sources.issues.length) result.issues=sources.issues;
     }
   }
-  else if (command==="context" && options.projectId) result=await projectAssist(options,sources);
+  else if (command==="context" && options.projectId) result=await projectAssist({...options,since:undefined},sources);
   else if (command==="storyboard") {
     const project=(await sources.projects()).find(p=>p.id===options.projectId);
     if(!project) throw Error("项目不存在");
@@ -253,8 +254,9 @@ async function main(){
     const stage=options.styleStage??result.stage??result.inferred_stage;
     try{
       const hub=await post("/api/context-hub",{project:options.projectId||undefined,run:options.runId||undefined,
-        scene:Number(options.sceneId)||undefined,stage:["script","visual","production","review","direction"].includes(stage)?stage:options.runId?"production":"visual"});
+        scene:options.sceneId??(options.annotationId?result.scene?.id:undefined),annotation:options.annotationId,compact:true,stage:["script","visual","production","review","direction"].includes(stage)?stage:options.runId?"production":"visual"});
       result.context_hub=hub.data.brief;
+      if(options.projectId && result.revision) result.revision=createHash("sha256").update(JSON.stringify([result.revision,hub.data.digest,options.sceneId?null:hub.data.assets])).digest("hex").slice(0,20);
       if(!options.sceneId&&!options.annotationId)
         result[result.resume ? "auto_handoff" : "resume"]=handoff(hub.data,options.runId&&!options.full?result:undefined);
       if(options.runId&&hub.data.brief.project)result.optional_imagination={
@@ -262,5 +264,7 @@ async function main(){
         scope:"仅参考表达方式，不改变执行进度或冻结版本。"};
     }catch(error){result.context_warning=error.message}
   }
+  if(command==="context" && options.projectId && options.since && result.revision===options.since && !result.context_warning && !result.issues?.length)
+    result={project_id:options.projectId,stage:result.stage,revision:result.revision,unchanged:true};
   console.log(JSON.stringify(result, null, 2));
 }
