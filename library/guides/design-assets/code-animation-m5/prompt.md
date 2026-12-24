@@ -13,3 +13,7 @@
 ### 参考
 
 [照片打印 App 发布片](https://prompt-motion.com/twoclipping-221cab)、[网页 3D 飞越](https://prompt-motion.com/twoclipping-d89be5)、[外卖 App 发布片](https://prompt-motion.com/ultimaxbt-2ddf1e)
+
+## Forma 可选扩展
+
+[节奏性短叙事导演方法](short-narrative.md)，包含各阶段的资源选择和可选节拍对账模块；不强制一镜到底。

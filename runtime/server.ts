@@ -1,3 +1,4 @@
+import {matchResourceStages} from "../server/src/actions/lib/resource-stage-guidance";
 import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
 import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
 import { resourceSyncStatus } from "./resource-sync";
@@ -322,7 +323,7 @@ const server = Bun.serve({
         if(url.pathname==="/api/context-hub"){
           if(!request.headers.get("content-type")?.startsWith("application/json"))return json({ok:false,error:"需要 JSON 请求"},415);
           const {contextHub}=await import("./context-hub");
-          return json({ok:true,data:contextHub(app.raw,await request.json())});
+          return json({ok:true,data:contextHub(app.raw,await request.json(),libraryDir)});
         }
         if (url.pathname === "/api/live-preview") {
           const input=await request.json();
@@ -381,17 +382,19 @@ const server = Bun.serve({
           const input = parsed.data;
           if(input.operation==="imagine") return json({ok:true,data:await creation.during("projects",()=>imagineProject(input,request.signal))});
           const { preferences } = (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null } };
-          const slug = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
+          const resourceGuidance=input.operation==="generate"?matchResourceStages(libraryDir,input.title+" "+input.goal,"script"):[];
+          const preferred = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
+          const slug=preferred||(input.operation==="generate"&&input.use_default?resourceGuidance.find(g=>g.skill_slug)?.skill_slug:null);
           let skill: TextAssistSkill | undefined;
           if (slug) {
             const catalog = (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] };
             const resolved = await resolveTextAssistSkills([slug], catalog.capabilities,
               resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills"), root);
             skill = resolved?.[0];
-            if (!skill) return json({ ok: false, error: "默认改写 Skill 已不可用。请换一个默认 Skill，或明确取消本次使用。" }, 400);
+            if (!skill&&preferred) return json({ ok: false, error: "默认改写 Skill 已不可用。请换一个默认 Skill，或明确取消本次使用。" }, 400);
           }
           if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
-          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill)) });
+          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill, undefined,resourceGuidance)) });
         }
         if (url.pathname === "/api/script-relation-graph") {
           const id=z.number().int().positive();
@@ -424,7 +427,9 @@ const server = Bun.serve({
           const catalog = slugs.length ? (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] } : undefined;
           const skills = catalog ? await resolveTextAssistSkills(slugs, catalog.capabilities, resolve(process.env["CODEX_HOME"] || resolve(homedir(), ".codex"), "skills"), root) : [];
           if (!skills) return json({ ok: false, error: "所选 Skill 已移除、版本已变化或正文无法读取，请检查追加项。" }, 400);
-          return json({ ok: true, data: await creation.during("projects", () => reviewText(input.data, request.signal, skills)) });
+          const scoped=input.data.project_id?app.reader.raw.query("SELECT goal,project_mode FROM projects WHERE id=?").get(input.data.project_id) as {goal:string,project_mode:string}|null:null;
+          const guides=scoped?.project_mode==="production"?matchResourceStages(libraryDir,scoped.goal,"script",input.data.project_id):[];
+          return json({ ok: true, data: await creation.during("projects", () => reviewText(input.data, request.signal, skills,undefined,guides)) });
         }
         if (url.pathname === "/api/creative-suggestions") {
           const input = creativeContextSchema.safeParse(await request.json().catch(() => null));

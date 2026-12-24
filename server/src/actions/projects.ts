@@ -1,3 +1,4 @@
+import {matchResourceStages,resourceStageGuidanceSchema} from "./lib/resource-stage-guidance";
 import {diffusionKeys} from "../../../shared/creative-chain";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import { loadStyleNodes } from "./lib/style-tree";
@@ -47,7 +48,7 @@ export const projectActions = {
   }),
 
   createProject: defineAction({
-    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。回执附本地 candidate_keywords，keyword_hints=false 可关闭；用 inspectResourceKeywords 检测 AI 自选的查询词。",
+    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。回执附匹配的文稿阶段资源指引（如有）与本地 candidate_keywords，keyword_hints=false 可关闭；用 inspectResourceKeywords 检测 AI 自选的查询词。",
     request: z.object({
       name: z.string().optional(),
       goal: z.string().optional(),
@@ -59,7 +60,7 @@ export const projectActions = {
       diffusion_hints:z.boolean().optional().describe("显式需要需求扩散架子时返回六格入口，不写入未知决定"),
     }),
     response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number()}),fields:z.array(z.enum(diffusionKeys))}).optional(),
-      style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string(),favorite:z.literal(true).optional(),favorite_resource_id:z.string().optional()})).max(3).optional() }),
+      resource_stage_guidance:z.array(resourceStageGuidanceSchema).max(2).optional(),style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string(),favorite:z.literal(true).optional(),favorite_resource_id:z.string().optional()})).max(3).optional() }),
     async handler(ctx, args) {
       const goal=args.goal??"";
       const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
@@ -105,7 +106,8 @@ export const projectActions = {
           const ranked=rankStylesBySemantic(goal||name,loadStyleNodes(ctx)).slice(0,3);
           if(ranked.length)styleCandidates=ranked.map(row=>({ref:row.node.ref,name:row.node.name,family:row.node.semantic.family,grade:row.node.semantic.grade,via:row.via,...(row.node.favorite&&{favorite:true as const,favorite_resource_id:row.node.favorite_resource_id})}));
         }catch{/* 风格树不可读不拦建项 */}}
-        return {...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints??(args.project_mode==="reverse"?false:undefined)),
+        const guides=args.project_mode!=="reverse"&&args.keyword_hints!==false?matchResourceStages(ctx.paths.library,goal||name,"script",project.id):[];
+        return {...project,...(guides.length?{resource_stage_guidance:guides}:{}),...await keywordHints(ctx,project.id,goal||name,args.keyword_hints??(args.project_mode==="reverse"?false:undefined)),
           ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}}),
           ...(styleCandidates&&{style_candidates:styleCandidates})};
       });

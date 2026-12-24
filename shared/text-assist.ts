@@ -11,6 +11,7 @@ export const textAssistSkillSlugsSchema = z.array(z.string().min(1).max(256)).ma
 
 export const textAssistRequestSchema = z.object({
   mode: z.enum(["diagnose", "rewrite"]),
+  project_id:z.number().int().positive().optional(),
   selected: z.string().max(textAssistLimits.selection).refine(value => !!value.trim()),
   before: z.string().max(textAssistLimits.context),
   after: z.string().max(textAssistLimits.context),

@@ -35,3 +35,6 @@ SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可�
 用户提供 `gong-gong-biao-zhi-xiao-ren-biao-zhun-shi-li.html`。压缩包保存原始字节，SHA-256 为 `54b79dc46985c8e3008e6260920fcd707c2e971bcd729a891c50a27a59b83d0a`。三个 SVG 由源文件的人物构建函数提取，移除了诊断叠层。
 
 自定义动作统一由 `motion/index.mjs` 的 `drawJointChain` 绘制手臂；不要把上臂和前臂两段 SVG 分别盖在肘点。连续换向和接触目标的用法见[调用说明](/guides/design-assets/public-sign-figure/motion/README.md#自定义动作只传关节点不叠画两段手臂)。
+
+### 短叙事的立体受光和手部接触
+复用同一原件的 `style:'lit'`；静态支撑且需拿取/推压明确物件时，可用 `motion/spatial/anchored-pose.mjs` 对局部握点求解。脚底不随手位漂移、达不到目标时拒绝；可配合 K26 实体光影模块和 V5 Blender 方案，不是通用蒙皮或物理碰撞。

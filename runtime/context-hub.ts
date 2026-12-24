@@ -1,3 +1,4 @@
+import {matchResourceStages} from "../server/src/actions/lib/resource-stage-guidance";
 import {compareSketch,rulesSchema,type Baseline} from "../shared/consistency";
 import type {Database} from "bun:sqlite";
 import {z} from "zod";
@@ -13,7 +14,7 @@ const request=z.object({sketch:z.string().optional(),rules:rulesSchema.optional(
  action:z.enum(["read","save","freeze","history","preview","baseline","pin","rules"]).default("read"),
  revision:z.number().int().optional(),draft:contextConfig.optional(),digest:z.string().optional(),snapshot:id.optional()});
 type Row=Record<string,any>;
-export function contextHub(db:Database,input:unknown){
+export function contextHub(db:Database,input:unknown,library?:string){
  const q=request.parse(input);
  return db.transaction(()=>{
  const one=(sql:string,...args:number[])=>db.query(sql).get(...args) as Row|undefined;
@@ -23,7 +24,7 @@ export function contextHub(db:Database,input:unknown){
  if(scope&&!run)throw Error("执行单不存在");
  const pid:number=q.project??run?.project_id;
  if(!pid||run&&pid!==run.project_id)throw Error("项目不匹配");
- const project=one("SELECT id,name,goal,fps FROM projects WHERE id=?",pid);
+ const project=one("SELECT id,name,goal,fps,project_mode FROM projects WHERE id=?",pid);
  if(!project)throw Error("项目不存在");
  if(q.action==="history"){
    const hit=one("SELECT payload FROM forma_snapshots WHERE project_id=? AND scope=? AND id=?",pid,scope,q.snapshot??0);
@@ -50,7 +51,7 @@ export function contextHub(db:Database,input:unknown){
  }
  const version=one("SELECT version_no,script FROM project_versions WHERE project_id=? ORDER BY version_no DESC LIMIT 1",pid);
  const frozen=run?JSON.parse(run.task_pack_json):null;
- const scenes:Row[]=frozen?frozen.scenes??[]:many("SELECT id,slug,title,intent,sort_order,dur_frames,motion,camera,sound FROM scenes WHERE project_id=? ORDER BY sort_order",pid);
+ const scenes:Row[]=frozen?frozen.scenes??[]:many("SELECT id,slug,title,intent,sort_order,dur_frames,motion,camera,sound,style,material,avoid FROM scenes WHERE project_id=? ORDER BY sort_order",pid);
  const liveScene=q.scene===undefined?undefined:many("SELECT id,slug FROM scenes WHERE project_id=?",pid).find(s=>s.id===q.scene||s.slug===q.scene);
  const selected=q.scene===undefined?undefined:scenes.find(s=>s.id===q.scene||s.slug===q.scene||(liveScene&&(s.id===liveScene.slug||s.id===liveScene.id)));
  if(q.scene!==undefined&&!selected)throw Error("当前范围没有指定场景："+q.scene);
@@ -104,7 +105,10 @@ export function contextHub(db:Database,input:unknown){
    return [{sketch:sheet.id,title:sheet.sketch.title,baseline:baseline.revision,current:sheet.revision,rules:baseline.rules,
      strict:strict.length,total:diffs.length,details:[...strict,...diffs.filter(v=>v.level!=="严格")].slice(0,15)}];
  });
- const brief={consistency,project:pid,name:project.name,goal:frozen?.project?.goal??project.goal,fps:frozen?.fps??project.fps,
+ const resourceIds=(selected?.resource_selection?.selected??[]).flatMap((r:Row)=>typeof r.unit_id==="string"&&r.unit_id.startsWith("templates/assets.")?[r.unit_id.slice("templates/assets.".length)]:[]);
+ const sceneText = selected?[selected.title,selected.intent??selected.why,selected.motion,selected.camera,selected.style,selected.material,...(selected.avoid?["不要"+selected.avoid]:[])].filter(Boolean).join("。"):"";
+ const resourceGuide=library&&project.project_mode!=="reverse"&&!frozen?.resource_workflow?matchResourceStages(library,frozen?.project?.goal??project.goal,q.stage,pid,sceneText,resourceIds):[];
+ const brief={...(resourceGuide.length?{resource_stage_guidance:resourceGuide}:{}),consistency,project:pid,name:project.name,goal:frozen?.project?.goal??project.goal,fps:frozen?.fps??project.fps,
    run:scope||undefined,stage:q.stage,scriptVersion:frozen?.project?.version??version?.version_no,
    script:script.slice(0,limit),truncated:script.length>limit,
    ...(q.compact&&script.length?{script_read:scope?"context --run "+scope+" --full":"getProject / getProjectVersion"}:{}),
