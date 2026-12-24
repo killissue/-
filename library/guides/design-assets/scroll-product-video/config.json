@@ -1,0 +1,17 @@
+{
+  "brand": "Low Tide",
+  "menu": ["Beans", "Our roast", "Recipes", "Visit"],
+  "bag": "Bag (1)",
+  "button": "Shop the beans",
+  "hero": ["Worth", "the wait."],
+  "hero_note": "Iced coffee, roasted and poured the slow way.",
+  "steps": [
+    {"rail": "Roast",  "title": ["Roast", "it dark."],      "text": "Fourteen minutes in the drum, until the second crack."},
+    {"rail": "Ice",    "title": ["Ice goes", "first."],     "text": "Three big cubes. They melt slowly, so the last sip is as strong as the first."},
+    {"rail": "Coffee", "title": ["Then the", "coffee."],    "text": "A double shot, poured straight over."},
+    {"rail": "Milk",   "title": ["Milk", "goes last."],     "text": "Pour it cold, and don’t stir it yet."},
+    {"rail": "Sip",    "title": ["Now drink", "it slowly."],"text": "Same beans, same glass, every morning."}
+  ],
+  "labels": ["Three big cubes", "60 ml cold milk", "Double shot"],
+  "footer": "Low Tide is a made-up coffee brand."
+}
