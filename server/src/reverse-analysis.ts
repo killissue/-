@@ -1,9 +1,9 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {createHash,randomUUID} from "node:crypto";
+import {randomUUID} from "node:crypto";
 import {readFile,writeFile,rename,rm,stat} from "node:fs/promises";
 import {resolve} from "node:path";
-import {getReverseClip} from "./reverse-video";
+import {getReverseClip,referenceHash} from "./reverse-video";
 import {mediaTool} from "../../scripts/lib/video-output.mjs";
 
 const exec=promisify(execFile);
@@ -74,7 +74,7 @@ async function generate(folder:string,id:string,key:string):Promise<Report>{
   const clip=await getReverseClip(folder,id);
   if(!clip) throw Error("参考片不存在");
   const source=resolve(folder,id+"."+clip.format);
-  if((await stat(source)).size!==clip.bytes||createHash("sha256").update(await readFile(source)).digest("hex")!==id)
+  if((await stat(source)).size!==clip.bytes||await referenceHash(source)!==id)
     throw Error("参考片发生变化，请重新导入");
   try{
     const report=JSON.parse(await readFile(key+".json","utf8"));

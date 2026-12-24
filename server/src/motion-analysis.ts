@@ -126,7 +126,12 @@ export function motionThumbnail(frame: Buffer, w=width, h=height) {
 export async function analyzeMotionVideo(root: string, file: string, range: MotionRange) {
   const { duration, aspect } = await probeMotionVideo(root, file);
   if (range.end > duration + 0.0001) throw new Error(`片段终点超出视频时长（${duration.toFixed(3)} 秒）`);
-  const { frames, frameAt, box } = await decodeMotionRange(localMediaTool(root, "ffmpeg"), file, range);
+  return analyzeDecoded(await decodeMotionRange(localMediaTool(root, "ffmpeg"), file, range),range,aspect);
+}
+
+// Reuse the exact decoded pixels for the evidence view if object isolation fails.
+export function analyzeDecoded(decoded:Awaited<ReturnType<typeof decodeMotionRange>>,range:MotionRange,aspect:number) {
+  const { frames, frameAt, box } = decoded;
   const { left, top, right, bottom } = box;
   const pixels = (right - left) * (bottom - top);
   const activity = [0], displacement = [0];

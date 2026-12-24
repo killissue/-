@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { ReviewCaseRecord } from "../../shared/review-case";
-import { studyInput, studyMotion, type MotionStudy } from "./reverse-motion";
+import { UntrackedMotion, studyInput, studyMotion, type MotionStudy } from "./reverse-motion";
 
 const text = (path:string) => readFileSync(new URL(path,import.meta.url),"utf8");
 const runtime = text("../../shared/trajectory.mjs");
@@ -80,10 +80,17 @@ export async function proposeMotion(study:MotionStudy,projectId:number,caseId:nu
 
 export async function motionRequest(folder:string,projectId:number,body:unknown,call:Call) {
   const {proposal,...input}=requestSchema.parse(body);
-  const study=await studyMotion(folder,input);
+  let study:MotionStudy;
+  try {study=await studyMotion(folder,input);}
+  catch(error){
+    // A timing observation must never supply a trajectory or bypass proposal validation.
+    if(proposal || !(error instanceof UntrackedMotion))throw error;
+    return {mode:"timing",source:input.source,reason:error.message,evidence:error.evidence,stills:error.stills,
+      key:null,kit:null,preview:null,check:null};
+  }
   if (proposal) {
     if(proposal.key!==study.key) throw Error("轨迹已变化，请重新分析。");
     return proposeMotion(study,projectId,proposal.caseId,proposal.license,call);
   }
-  return {key:study.key,check:study.check,preview:motionPreview(study),kit:study.usable?motionKit(study):null};
+  return {mode:"trajectory",key:study.key,check:study.check,preview:motionPreview(study),kit:study.usable?motionKit(study):null};
 }

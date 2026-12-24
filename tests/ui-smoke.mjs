@@ -960,7 +960,8 @@ try {
       assert.equal(await size.inputValue(), "28");
       assert.ok(await library.locator(".motion-resource-result").evaluateAll(rows =>
         rows.every(row => row.querySelector(".resource-purpose[data-purpose] .resource-purpose-label")?.textContent?.trim())));
-      assert.equal(await categories.getByRole("button").count(), 5);
+      assert.deepEqual((await categories.getByRole("button").allTextContents()).map(text=>text.replace(/（\d+）$/,"")),
+        ["长期资料","工程文件资料","逆向 Skill","声音采样库","三维模型库","收藏"]);
       assert.equal(await library.getByRole("button", { name: "资源目录", exact: true }).count(), 0);
       await add.click();
       await library.getByRole("button", { name: "取消", exact: true }).click();
@@ -1151,7 +1152,7 @@ try {
     await systems.getByRole("button", { name: /核心设计系统/ }).click();
     await page.getByLabel("单元类型").selectOption("style");
     await page.getByRole("button", { name: /剪纸分层/ }).first().click();
-    await page.getByText(/影片风格 · 传统工艺/).first().waitFor();
+    await page.getByText(/影片风格 · 纸艺/).first().waitFor();
     await page.getByText(/本质（不能改）/).first().waitFor();
   });
   await step("项目类型与设计系统栈", async () => {

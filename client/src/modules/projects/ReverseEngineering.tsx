@@ -1,3 +1,5 @@
+import {ReverseSegment} from "./ReverseSegment";
+import { referenceChunk, referenceLimit, referenceLimitMiB, proxyThreshold } from "../../../../shared/reverse-upload";
 import { SkillExport } from "./ReversePackage";
 import { api } from "../../api";
 import { clipScenes, clipMarks, contains, decodeMark, encodeMark, gapSource, writeFocus, type Draft, type Focus } from "./ReferenceFocus";
@@ -30,8 +32,25 @@ export function ReverseEngineering({projectId,visible,actionHost}:{
   const [selected,setSelected]=useState(entry.get("clip") ?? "");
   const [editing,setEditing]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
+  const [progress,setProgress]=useState(0);
   const upload=useMutation({mutationFn:async(file:File)=>{
-    if(file.size>12*1024*1024) throw Error("文件超过 12 MiB，请先压缩或截取片段再导入。");
+    setProgress(0);
+    if(file.size>referenceLimit)throw Error(`文件超过 ${referenceLimitMiB} MiB，请截取片段再导入。`);
+    if(file.size>proxyThreshold){
+      let token="";
+      for(let offset=0;offset<file.size;offset+=referenceChunk){
+        const body=new FormData();
+        body.append("file",file.slice(offset,offset+referenceChunk),file.name);
+        body.append("offset",String(offset));body.append("total",String(file.size));body.append("token",token);
+        const part=await request<{clip:ReverseClip}|{offset:number;token:string}>(
+          "/api/reverse-video/chunk?project="+projectId,{method:"POST",body});
+        if("clip" in part)return part.clip;
+        if(part.offset!==offset+referenceChunk)throw Error("上传进度异常，请重新选择文件");
+        token=part.token;
+        setProgress(Math.floor(part.offset/file.size*100));
+      }
+      throw Error("未收到参考片导入结果");
+    }
     const body=new FormData();body.append("file",file);
     return request<ReverseClip>(url,{method:"POST",body});
   },onSuccess:async clip=>{await list.refetch();setSelected(clip.id)}});
@@ -53,8 +72,8 @@ export function ReverseEngineering({projectId,visible,actionHost}:{
     {!clip && <div className="review-stage"><div className="review-stage-empty">
       <strong>导入参考片，标出希望 AI 分析的画面</strong>
       <button type="button" className="app-button is-primary" disabled={list.isPending || upload.isPending}
-        onClick={()=>fileInput.current?.click()}>{list.isPending?"读取中…":upload.isPending?"导入中…":"选择参考视频"}</button>
-      <span>MP4 或 WebM · 最多 12 MiB，最长 3 分钟</span></div></div>}
+        onClick={()=>fileInput.current?.click()}>{list.isPending?"读取中…":upload.isPending?"导入中 "+progress+"%":"选择参考视频"}</button>
+      <span>MP4 或 WebM · 最多 {referenceLimitMiB} MiB，最长 3 分钟，大文件自动准备预览</span></div></div>}
     {clip && <ReferencePlayer visible={visible} key={clip.id} projectId={projectId} clip={clip} entry={entry} setEditing={setEditing} uploading={upload.isPending}/>}
   </section>;
 }
@@ -129,6 +148,8 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
   const initial=linked? Math.min(clip.duration,Math.max(0,Number(entry.get("second"))||0)):0;
   const [time,setTime]=useState(initial);
   const [sceneId,setSceneId]=useState(linked?Number(entry.get("scene")):0);
+  const [segment,setSegment]=useState<number>();
+  const [notice,setNotice]=useState("");
   const [draft,setDraft]=useState<Draft>();
   const [ready,setReady]=useState(false);
   const invalidate=useInvalidate();
@@ -174,6 +195,19 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:clip.id,format:target})}),
     onSuccess:data=>{setFailed(false);setReady(false);setFormat(data.format)},
   });
+  const autoProxy=useQuery({
+    queryKey:["reverse-proxy",projectId,clip.id],
+    enabled:visible && clip.bytes>proxyThreshold && !format,
+    staleTime:Infinity,retry:false,
+    queryFn:()=>request<{format:Format}>("/api/reverse-video/preview?project="+projectId,{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:clip.id,format:
+        document.createElement("video").canPlayType('video/mp4; codecs="avc1.42E01E"')?"mp4":"webm"})}),
+  });
+  useEffect(()=>{
+    if(autoProxy.data && !format && !playing && !draft && !preview.isPending){
+      setReady(false);setFormat(autoProxy.data.format);setFailed(false);
+    }
+  },[autoProxy.data,format,playing,draft,preview.isPending]);
   function convert(video?:HTMLVideoElement) {
     if(preview.isPending || draft) return;
     setPlaying(false);
@@ -263,7 +297,9 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
           </button>
         </div>
         <div className="review-viewers"><figure>
-          <figcaption><span className="reverse-title" title={clip.title}>原片 · {clip.title}</span><span>{t.toFixed(2)} 秒</span></figcaption>
+          <figcaption><span className="reverse-title" title={clip.title}>{format?"预览":autoProxy.isFetching?"原片 · 准备预览中":"原片"} · {clip.title}</span><span>{t.toFixed(2)} 秒</span>
+            <button className="reverse-cut" type="button" disabled={locked||!!draft||!list.data}
+              onClick={()=>{setPlaying(false);setNotice("");setSegment(t);setEditing(true)}}>转为分镜</button></figcaption>
           <MediaStage asset={asset} frame={frame} fps={fps} total={total} playing={playing && visible} muted={muted} rate={rate} primary
             reference={{projectId,clipId:clip.id,format,second:t,onReady:()=>setReady(true),
               onError:video=>{setReady(false);if(format) setFailed(true);else if(!preview.isError) convert(video)}}}
@@ -304,6 +340,7 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
               onChange={e=>setDraft({...draft,prompt:e.target.value})}/></label>
             <label>元素名称（选填）<input placeholder="例如，卫星" value={draft.note}
               onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
+            <small>同一分镜内，在不同帧用相同名称点选或框选同一物体，可生成手动位置轨迹。</small>
             <div className="flex flex-wrap gap-2">
               <button className="app-button is-primary" type="button"
                 disabled={!!mode || !draft.region || !draft.prompt.trim() || save.isPending}
@@ -321,6 +358,10 @@ function ReferencePlayer({projectId,clip,entry,setEditing,uploading,visible}:{
         {save.isSuccess && <p role="status">{save.variables.remove?"已删除标注":"标注已保存"}</p>}
       </aside>}
     </div>
+    {segment!==undefined&&<ReverseSegment projectId={projectId} clip={clip} second={segment} fps={fps} marks={marks}
+      close={()=>{setSegment(undefined);setEditing(false)}}
+      created={(id,start,message)=>{setSegment(undefined);setEditing(false);seek(start,id);setNotice(message);void refresh()}}/>}
+    {notice&&<footer className="review-tool-shelf"><span role="status">{notice}</span><GhostButton onClick={()=>setNotice("")}>关闭提示</GhostButton></footer>}
     {(preview.isPending || preview.isError || failed) && <footer className="review-tool-shelf">
       {preview.isPending ? <span role="status">正在准备播放…</span> : <>
         <span role="alert">{preview.error?.message ?? "当前视频无法播放。"}</span>

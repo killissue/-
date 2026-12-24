@@ -19,3 +19,35 @@ export const sourceMarkSchema = z.object({
   roi: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().positive().max(1), z.number().positive().max(1)])
     .refine(([x,y,w,h])=>x+w<=1 && y+h<=1).optional(),
 });
+
+// Only measured point/rectangle centres from the SAME named subject and scene.
+// Hold both endpoints. These are portable screen coordinates, never evidence of
+// successful tracking, depth, contact, or camera compensation.
+export const annotatedTrackSchema=z.object({
+  name:z.string(),basis:z.literal("manual"),fps:z.number(),frames:z.number(),
+  keys:z.array(z.tuple([z.number(),z.number(),z.number()]))
+});
+export function annotatedTracks(source:ReverseSource,fps:number,frames:number,marks:unknown){
+  const rows=z.array(z.object({note:z.string().optional(),frame:z.number().int(),source_mark:sourceMarkSchema.optional()})).safeParse(marks);
+  if(!rows.success||frames<2)return [];
+  const groups=new Map<string,Map<number,[number,number]>>();
+  const conflicts=new Set<string>();
+  for(const {note,frame,source_mark:m} of rows.data){
+    const name=note?.trim();
+    if(!name||!m?.roi||m.id!==source.id||m.second<source.start||m.second>=source.end||
+       frame<0||frame>=frames||m.drawing?.kind==="stroke"||m.drawing?.kind==="frame")continue;
+    const [x,y,w,h]=m.roi;
+    const point:[number,number]=m.drawing?.kind==="point"?[m.drawing.x,m.drawing.y]:[x+w/2,y+h/2];
+    const group=groups.get(name)??new Map<number,[number,number]>();
+    if(group.has(frame))conflicts.add(name);
+    group.set(frame,point);groups.set(name,group);
+  }
+  return [...groups].flatMap(([name,group])=>{
+    if(group.size<2||conflicts.has(name))return [];
+    const keys=[...group].sort(([a],[b])=>a-b).map(([f,[x,y]]):[number,number,number]=>[f,x,y]);
+    const first=keys[0]!,last=keys[keys.length-1]!;
+    if(first[0]>0)keys.unshift([0,first[1],first[2]]);
+    if(last[0]<frames-1)keys.push([frames-1,last[1],last[2]]);
+    return [{name,basis:"manual" as const,fps,frames,keys}];
+  });
+}

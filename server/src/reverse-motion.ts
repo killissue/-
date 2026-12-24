@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { mediaTool } from "../../scripts/lib/video-output.mjs";
 import { motionFps, motionRegion } from "../../shared/motion-reference";
 import { reverseSourceSchema } from "../../shared/reverse-engineering";
 import { position } from "../../shared/trajectory.mjs";
-import { decodeMotionRange, motionThumbnail, subjectCenter } from "./motion-analysis";
-import { getReverseClip } from "./reverse-video";
+import { analyzeDecoded, decodeMotionRange, motionThumbnail, subjectCenter } from "./motion-analysis";
+import { getReverseClip,referenceHash } from "./reverse-video";
 
 export const studyInput = z.strictObject({ source: reverseSourceSchema, region: motionRegion });
 type Input = z.output<typeof studyInput>;
@@ -51,6 +50,10 @@ export function fitTrajectory(samples:Sample[], width:number, height:number) {
   return {track, check, turns};
 }
 
+export class UntrackedMotion extends Error {
+  constructor(message:string, readonly evidence:ReturnType<typeof analyzeDecoded>,readonly stills:{frame:number;thumbnail:string}[]) {super(message);}
+}
+
 const busy = new Set<string>();
 export async function studyMotion(folder:string, input:Input) {
   const {source,region} = studyInput.parse(input);
@@ -62,9 +65,12 @@ export async function studyMotion(folder:string, input:Input) {
   busy.add(folder);
   try {
     const file = resolve(folder,id+"."+clip.format);
-    if (hash(await readFile(file))!==id) throw Error("参考视频已改变，请重新导入。");
-    const {frames, frameAt, box, width, height} = await decodeMotionRange(mediaTool("ffmpeg"),file,
+    if (await referenceHash(file)!==id) throw Error("参考视频已改变，请重新导入。");
+    const decoded = await decodeMotionRange(mediaTool("ffmpeg"),file,
       {start,end,region},clip.format==="mp4"?"mov":"matroska");
+    const {frames, frameAt, box, width, height}=decoded;
+    const untracked=(message:string)=>new UntrackedMotion(message,analyzeDecoded(decoded,{start,end,region},Math.min(40,Math.max(1/40,clip.width/clip.height))),
+      [0,Math.floor(frames/2),frames-1].map(frame=>({frame,thumbnail:motionThumbnail(frameAt(frame))})));
     if (frames < 10 || frames < (end-start)*motionFps-1.01) throw Error("片段解码不完整，请缩短范围。");
     const offset=(box.top*width+box.left)*3;
     const background=Array.from(frameAt(0).subarray(offset,offset+3));
@@ -72,14 +78,14 @@ export async function studyMotion(folder:string, input:Input) {
     let min=Infinity, max=0;
     for (let i=0;i<frames;i++) {
       const point = subjectCenter(frameAt(i),box,background);
-      if (!point) throw Error(`第 ${i} 帧无法分离主体。请框住完整路径，四周留出纯色背景，避开切镜和遮挡。`);
+      if (!point) throw untracked(`第 ${i} 帧无法分离主体。请框住完整路径，四周留出纯色背景，避开切镜和遮挡。`);
       min=Math.min(min,point.count);
       max=Math.max(max,point.count);
-      if (max>min*1.3) throw Error(`第 ${i} 帧主体面积变化超过 30%，请避开缩放或遮挡。`);
+      if (max>min*1.3) throw untracked(`第 ${i} 帧主体面积变化超过 30%，请避开缩放或遮挡。`);
       samples.push([i,rounding((point.x+.5)/width),rounding((point.y+.5)/height)]);
     }
     if (Math.max(...samples.map(([,x,y])=>Math.hypot((x-samples[0]![1])*width,(y-samples[0]![2])*height)))<3)
-      throw Error("未检测到足够位移，请换一个运动更明显的片段。");
+      throw untracked("未检测到足够位移，请换一个运动更明显的片段。");
     const fit=fitTrajectory(samples,width,height);
     const {check}=fit;
     const usable=check.heldOutRms<=1.5 && check.max<=3;

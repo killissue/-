@@ -1,3 +1,5 @@
+import {draftReverseSegment} from "../server/src/reverse-segment";
+import {receiveReference} from "../server/src/reverse-upload";
 import {CanvasWriteError} from "../shared/canvas-write-error";
 import {matchResourceStages} from "../server/src/actions/lib/resource-stage-guidance";
 import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
@@ -8,8 +10,8 @@ import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
 import { installRequest, installReverseSkill } from "./reverse-skill-install";
 import { motionRequest } from "../server/src/motion-kit";
 import { type ReviewCaseRecord, reviewCaseRecordSchema } from "../shared/review-case";
-import { reverseSourceSchema, sourceMarkSchema, roiFormat } from "../shared/reverse-engineering";
-import { reverseSkillPoster, prepareReversePreview, previewName, getReverseClip, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
+import { annotatedTracks, reverseSourceSchema, sourceMarkSchema, roiFormat } from "../shared/reverse-engineering";
+import { reverseSkillPoster, prepareReversePreview, previewName, importReverseVideo, listReverseVideos, reverseVideoDir, reverseVideoFile } from "../server/src/reverse-video";
 import { clientReadiness, clientUnavailable } from "./client-readiness";
 import { previewRevision } from "./live-preview";
 import { JointDebugLoop } from "./joint-debug-loop";
@@ -158,7 +160,7 @@ async function readReversePacket(project_id:number,folder:string) {
     scenes:layout.scenes.filter(s=>s.carry?.reverse_source || transferScenes.has(s.slug)).map(s=>{
       const source=reverseSourceSchema.safeParse(s.carry?.reverse_source).data ?? null;
       return {id:s.slug,title:s.title,source,style_goals:{intent:s.intent,style:s.style,camera:s.camera,
-        material:s.material,keep:s.keep,avoid:s.avoid},production:{motion:s.motion,sound:s.sound},
+        material:s.material,keep:s.keep,avoid:s.avoid},production:{motion:s.motion,sound:s.sound,...(source&&{fps:layout.fps,frames:s.dur_frames,manual_tracks:annotatedTracks(source,layout.fps,s.dur_frames,s.marks),objects:s.layers.map(({id,content,at}:{id:string;content:string;at:unknown})=>({id,content,at}))})},
         focus:s.marks.map((m:{name:string;frame:number;note:string;prompt:string;skillId?:string;source_mark?:unknown})=>{
           const anchor=sourceMarkSchema.safeParse(m.source_mark).data;
           return {name:m.name,frame:m.frame,source_second:anchor?.second ?? null,
@@ -253,15 +255,17 @@ const server = Bun.serve({
             return json({ok:false,error:"没有保存素材，请检查本机存储。"},500);
           }
         }
-        if (url.pathname === "/api/reverse-video") {
+        if (url.pathname === "/api/reverse-video" || url.pathname === "/api/reverse-video/chunk") {
           const folder=reverseFolder();
           if (!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地参考视频"},415);
-          const file=(await request.formData()).get("file");
+          const form=await request.formData(),file=form.get("file");
           if (!(file instanceof File)) return json({ok:false,error:"请选择本地参考视频"},400);
-          const clip=await importReverseVideo(folder,file);
+          const part=url.pathname.endsWith("/chunk")?await receiveReference(folder,form):null;
+          if(part && !part.clip)return json({ok:true,data:part});
+          const clip=part?.clip??await importReverseVideo(folder,file);
           void reverseAnalysis(folder,clip.id).then(()=>broadcastUpdate({keys:["reverse-package"]}))
             .catch(e=>console.warn("参考片预处理失败",clip.id,e.message));
-          return json({ok:true,data:clip});
+          return json({ok:true,data:part??clip});
         }
         if (url.pathname === "/api/reverse-video/style") {
           if(!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"风格请求须为 JSON"},415);
@@ -289,16 +293,11 @@ const server = Bun.serve({
           const folder=reverseFolder();
           if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ok:false,error:"片段请求须为 JSON"},415);
           const input=await request.json();
-          const source=reverseSourceSchema.parse(input?.source);
-          const clip=await getReverseClip(folder,source.id);
-          if (!clip || source.end>clip.duration || source.end-source.start<.1) return json({ok:false,error:"请选择本项目原片内至少 0.1 秒的片段"},400);
           const project_id=Number(url.searchParams.get("project"));
           const {fps}=await editContext.call("listScenes",{project_id}) as {fps:number};
-          const title=typeof input.title==="string" ? input.title.trim().slice(0,90) : "";
-          const result=await editContext.call("upsertScene",{project_id,title:title || `参考 ${source.start.toFixed(2)}–${source.end.toFixed(2)}s`,
-            dur_frames:Math.max(1,Math.round((source.end-source.start)*fps)),
-            intent:"观察这段参考的表达方法（待提炼）",carry:{reverse_source:source}});
-          return json({ok:true,data:result});
+          const {scene,warnings}=await draftReverseSegment(root,folder,fps,input);
+          const result=await editContext.call("upsertScene",{project_id,...scene});
+          return json({ok:true,data:result,warnings});
         }
         if (url.pathname === "/api/music-analysis") {
           if(!request.headers.get("content-type")?.startsWith("multipart/form-data;")) return json({ok:false,error:"请选择本地音频文件"},415);

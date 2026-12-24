@@ -107,7 +107,8 @@ export function contextHub(db:Database,input:unknown,library?:string){
  });
  const resourceIds=(selected?.resource_selection?.selected??[]).flatMap((r:Row)=>typeof r.unit_id==="string"&&r.unit_id.startsWith("templates/assets.")?[r.unit_id.slice("templates/assets.".length)]:[]);
  const sceneText = selected?[selected.title,selected.intent??selected.why,selected.motion,selected.camera,selected.style,selected.material,...(selected.avoid?["不要"+selected.avoid]:[])].filter(Boolean).join("。"):"";
- const resourceGuide=library&&project.project_mode!=="reverse"&&!frozen?.resource_workflow?matchResourceStages(library,frozen?.project?.goal??project.goal,q.stage,pid,sceneText,resourceIds):[];
+ const making=selected && (q.stage==="production"||q.stage==="review");
+ const resourceGuide=library&&(project.project_mode!=="reverse"||making)&&!frozen?.resource_workflow?matchResourceStages(library,frozen?.project?.goal??project.goal,q.stage,pid,sceneText,resourceIds):[];
  const brief={...(resourceGuide.length?{resource_stage_guidance:resourceGuide}:{}),consistency,project:pid,name:project.name,goal:frozen?.project?.goal??project.goal,fps:frozen?.fps??project.fps,
    run:scope||undefined,stage:q.stage,scriptVersion:frozen?.project?.version??version?.version_no,
    script:script.slice(0,limit),truncated:script.length>limit,

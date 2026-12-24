@@ -102,3 +102,16 @@
   }
   .is-studio .runs-module:has(.reverse-work) .runs-current-picker { grid-column:1/-1; }
 }
+
+.reverse-segment { margin:auto; width:min(440px,94vw); max-height:90dvh; overflow:auto; padding:20px; border-radius:16px; background:var(--review-panel,#202433); color:inherit; border:1px solid var(--review-line); }
+.reverse-segment::backdrop { background:#0b10256b; }
+.reverse-segment fieldset,.reverse-segment label { display:grid; min-width:0; gap:6px; }
+.reverse-segment fieldset { border:0; padding:0; margin:0; gap:12px; font-size:13px; }
+.reverse-segment h3 { font-size:17px; font-weight:650; }
+.reverse-segment :is(input:not([type=checkbox]),textarea) { width:100%; min-width:0; border:1px solid var(--review-line); border-radius:7px; padding:8px; }
+.reverse-segment .reverse-range {display:grid; grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.reverse-segment .reverse-buttons,.reverse-segment label.reverse-check {display:flex;gap:8px;align-items:center;}
+.reverse-segment .reverse-buttons {justify-content:flex-end;}
+.reverse-segment small {color:var(--dim);}
+.reverse-segment [role=alert] {color:var(--danger);}
+.reverse-work .reverse-cut {flex:none;color:var(--review-accent);font-weight:600;padding:3px 6px;}
