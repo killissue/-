@@ -1,3 +1,9 @@
+import { readFile, stat } from "node:fs/promises";
+import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { renderBrowser } from "../../../../scripts/lib/media-tools.mjs";
+import { findCapabilityPaths, type capabilityPathInput } from "../../../../shared/capability-paths";
+import type { z } from "zod";
 import { type Ctx } from "../../../../runtime/actions";
 import { capabilityContractsSchema, matchCapabilityNeeds, type CapabilityQuery } from "../../../../shared/capability-match";
 import { type RunStep } from "../../../../shared/execution";
@@ -53,4 +59,47 @@ export function stepCapabilityContext(step: RunStep) {
       usage: step.usage?.find(item => item.slug === choice.slug && item.version === choice.version) ?? null,
     })),
   };
+}
+
+
+// Known local entry points only. No network, no execution, no checking paths
+// extracted from untrusted manifests. Presence is weaker than render readiness.
+async function probePath(root:string,slug:string,version:string){
+  const manifest=bundled.get(slug);
+  if(manifest?.version!==version)return {state:"unknown" as const,detail:"无对应版本的可信本机检查器。"};
+  try{
+    if(slug==="forma-motion"){
+      const file=await stat(resolve(root,"shared/motion-score.ts"));
+      return file.isFile()&&file.size>0?{state:"files-found" as const,detail:"本机动效编排源码可读；仍需接入及试演。"}:{state:"missing" as const,detail:"缺少本机编排源码。"};
+    }
+    if(slug==="forma-svg"){
+      renderBrowser();
+      return {state:"files-found" as const,detail:"找到本机浏览器；字体、叠层原件与实际输出仍需核验。"};
+    }
+    if(slug==="matter-js"){
+      const require=createRequire(resolve(root,"package.json"));
+      const file=require.resolve("matter-js/package.json");
+      const actual=(JSON.parse(await readFile(file,"utf8")) as {version?:string}).version;
+      return actual===version?{state:"files-found" as const,detail:"当前项目可解析对应版本；尚未运行刚体求解。"}:{state:"unknown" as const,detail:"当前项目解析到不同版本，需确认手动工具。"};
+    }
+    return {state:"unknown" as const,detail:"无此工具版本的可信本机检查器；不推断已安装。"};
+  }catch(error){
+    const e=error as NodeJS.ErrnoException;
+    if(slug==="matter-js"&&e.code==="MODULE_NOT_FOUND")return {state:"unknown" as const,detail:"当前项目模块未解析到 Matter.js；手动安装路径未知。"};
+    if(e.code==="ENOENT"||/找不到本机/.test(e.message))return {state:"missing" as const,detail:"当前项目已知入口或本机浏览器缺失；不自动安装。"};
+    return {state:"unknown" as const,detail:"本机检查异常；请人工核对环境。"};
+  }
+}
+export async function findRegisteredCapabilityPaths(ctx:Ctx,input:z.output<typeof capabilityPathInput>){
+  const providers=await currentCapabilityProviders(ctx);
+  const result=findCapabilityPaths(input,providers);
+  const checked=new Map<string,Promise<Awaited<ReturnType<typeof probePath>>>>();
+  for(const route of result.routes)for(const check of route.checks){
+    const choice=route.plan.choices.find(c=>c.need===check.need)!;
+    const key=JSON.stringify([choice.slug,choice.version]);
+    let pending=checked.get(key);
+    if(!pending){pending=probePath(ctx.paths.root,choice.slug,choice.version);checked.set(key,pending);}
+    check.local_probe=await pending;
+  }
+  return result;
 }

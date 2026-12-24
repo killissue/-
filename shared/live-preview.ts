@@ -6,6 +6,8 @@ export type Control = {
   key:string; label:string; min:number; max:number; step:number; initial:number;
   // First simulation step OR pixel this control can affect. Omit if unknown.
   from?:number;
+  // Exclusive end of a proven stateless pixel influence. Never truncate a simulation.
+  until?:number;
 };
 export type SceneInfo = {
   title:string; fps:number; frames:number; width:number; height:number;
@@ -42,7 +44,8 @@ export function defaults(scene:SceneInfo):Values {
   for(const c of controls) {
     if(!key.test(c.key)||c.key in values||![c.min,c.max,c.initial,c.step].every(Number.isFinite)||c.step<=0||
       c.min>=c.max||c.initial<c.min||c.initial>c.max||
-      (c.from!==undefined&&(!Number.isSafeInteger(c.from)||c.from<0||c.from>=frames))) throw new Error("参数声明无效 "+c.key);
+      (c.from!==undefined&&(!Number.isSafeInteger(c.from)||c.from<0||c.from>=frames))||
+      (c.until!==undefined&&(c.from===undefined||!Number.isSafeInteger(c.until)||c.until<=c.from||c.until>frames))) throw new Error("参数声明无效 "+c.key);
     values[c.key]=c.initial;
   }
   return checkedValues(scene,values);

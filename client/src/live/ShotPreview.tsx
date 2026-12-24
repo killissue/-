@@ -95,6 +95,7 @@ function Trial({details,control,refresh}:Editing&{control:Details["controls"][nu
         onChange={e=>{const next=[...draft];next[i]=e.target.value;edit(next);setResult(undefined);setError("");}}/></label>)}
       <button type="button" className="lp-action" onClick={()=>void prepare()}>{busy?"核对中…":"生成对照"}</button>
     </fieldset>
+    {(start>from||end<(control.until??details.scene_span![1]))&&<p role="status">试演仅覆盖部分影响帧；采用会更新整个镜头参数，正式交付前须核对未试演区间。</p>}
     <p>只改 {names[control.object_id]} · 保留 {others.map(id=>names[id]??id).join("、")} · 未采用的试调可直接关闭</p>
     {error&&<p role="alert">{error}</p>}
     {result&&<Compare details={details} refresh={refresh} preview={result} fps={fps} initial={initial} label={key}/>}

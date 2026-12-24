@@ -332,7 +332,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
       }
     }
   }
-  if(!query && !output.workflow && !["review","delivery","revision"].includes(stage)) output.lookup={instruction:"先独立判断当前需求，必要时按具体问题检索；默认不扫描全部资料。",search:["search","--query","<具体需求>"],capabilities:{action:"matchCapabilityNeeds"}};
+  if(!query && !output.workflow && !["review","delivery","revision"].includes(stage)) output.lookup={instruction:"先独立判断当前需求，必要时按具体问题检索；默认不扫描全部资料。",search:["search","--query","<具体需求>"],capabilities:{action:"matchCapabilityNeeds",path_search:"findCapabilityPaths（缺上游输入时按同一对象反查）"}};
   const revision=hash([output,scenes,project.updated_at,script,run?.annotations,run?.progress,query]);
   return revision===since&&!output.issues.length ? {project_id:id,stage,revision,unchanged:true} : {...output,revision};
 }

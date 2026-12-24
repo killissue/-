@@ -11,7 +11,9 @@ export const shotScenes:Record<"shelter"|"fiber",ShotInfo>={
     title:"风与根 · 落罩",width:216,height:384,fps:30,frames:60,focus:29,
     objects:["dust","actor","camera","glass"],
     controls:[{key:"impact",label:"扬尘范围",unit:"倍",object_id:"dust",affects:["dust"],
-      initial:1,min:0,max:2,step:.1,from:24}],
+      // dust() is active only for 2.31 < (frame+45)/30 < 2.86.
+      // Conservative integer envelope [24,41); this is derived from source, not observed differences.
+      initial:1,min:0,max:2,step:.1,from:24,until:41}],
   },
   fiber:{
     title:"棉线拉伸与断裂",width:800,height:520,fps:24,frames:144,focus:74,

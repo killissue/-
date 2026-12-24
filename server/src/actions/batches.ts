@@ -6,7 +6,7 @@ import { capabilityEvidenceInputs } from "../../../shared/capability-match";
 import { bindCapabilityEvidence } from "./lib/capability-evidence";
 import { prepareStoryboard, insertStoryboard } from "./storyboard";
 import { frozenRegion, measureRegion, regionCheck, singleMovie } from "./lib/fixed-region";
-import {revisionScope,revisionScopeSchema} from "./lib/revision-scope";
+import {revisionScope,revisionScopeSchema,revisionDependencies} from "./lib/revision-scope";
 import { requireRunAcceptance } from "./lib/run-acceptance";
 import { frozenChecks, requireSelfCheck } from "./lib/self-check";
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
@@ -550,7 +550,8 @@ export const batchActions = {
 
   getRunRevisionPlan: defineAction({
     description: "读取待返工批注的当前要求及全片帧范围。使用冻结场景顺序和批注画面锚点；无锚点时按时刻地址定位。end_frame 为开区间，不包含该帧。",
-    request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100), candidate_ref:z.string().min(1).optional() }),
+    request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100), candidate_ref:z.string().min(1).optional(),
+      dependency_changes:z.strictObject({asset_ids:z.array(z.string().min(1).max(80)).max(48).default([]),contact_step_keys:z.array(z.string().min(1).max(64)).max(100).default([])}).optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), fps: z.number(), total_frames: z.number(),
       source_batch: runBatchSchema.nullable(), source_outputs: z.array(revisionSourceSchema), annotations: z.array(annotationOutSchema),
@@ -632,7 +633,11 @@ export const batchActions = {
       const crossSceneStyle=/跨场|跨镜|换场|换景|前后两景|转场/.test(JSON.stringify(style??{}));
       const ready=!!source && !unmapped.length && snapshot.purpose!=="sketch" &&
         annotations.every(note=>!note.audio_anchor && note.kind!=="keep" && targets[String(note.id)]!=null);
-      const revision_scope=revisionScope(shots,scoped.map(s=>s.id),ready,verifiedPlan,crossSceneStyle);
+      const dependencies=args.dependency_changes?revisionDependencies(shots,parseRunSteps(run.stepsJson),scoped.map(s=>s.id),args.dependency_changes):undefined;
+      const scopePlan=revisionScope(shots,dependencies?.marked??scoped.map(s=>s.id),
+        ready&&!dependencies?.dependency_changes.untracked_steps.length,verifiedPlan,crossSceneStyle);
+      const revision_scope=dependencies?{...scopePlan,dependency_changes:dependencies.dependency_changes,
+        ...(dependencies.dependency_changes.audio_review&&{mode:"review" as const,reason:"触地点变更需核对依赖的音画目标，不可直接沿用旧音轨及成片凭据。"})}:scopePlan;
       return { run_id: run.id, project_id: run.projectId, fps, total_frames: end, revision_scope,
         source_batch: source ? { ...source, audio_timeline:undefined, outputs: [first!.output!] } : null, source_outputs, annotations,
         response_versions: Object.fromEntries(annotations.map(annotation => [String(annotation.id), annotation.req_version])),

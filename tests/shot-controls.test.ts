@@ -8,7 +8,7 @@ const binding={scene_id:"cover",adapter:"shelter"};
 async function sample(check:(ctx:{call:(name:string,args:object)=>Promise<any>;dir:string;project_id:number})=>Promise<void>) {
   const old=process.env.DIRECTOR_SHOT_CONTROLS;
   const dir=mkdtempSync(join(root,"work/shot-control-"));
-  for(const path of ["drizzle","client/src/live","shared"]) cpSync(join(root,path),join(dir,path),{recursive:true});
+  for(const path of ["drizzle","client/src/live","shared","scripts","package-lock.json"]) cpSync(join(root,path),join(dir,path),{recursive:true});
   mkdirSync(join(dir,"data"));
   const app=await createApplication(dir,join(dir,"data"),false,{libraryDir:join(root,"library")});
   try {
@@ -60,6 +60,11 @@ test("检查时钟、候选、保留对象、版本、依赖与只读计划",()=
   const args={...shot,object_id:"dust",expected_revision:revision,control:"impact",variants:[.3,.7,1.5],
     preserve:["actor","camera"],intent:"只改扬尘范围",timebase:"scene",fps:30,span:[0,60],target:"canvas"};
   const plan=(overrides={})=>call("planShotChange",{...args,...overrides});
+  const short=await plan({span:[24,30],variants:[1.5]});
+  expect(short.effect_span).toEqual([24,41]);
+  expect(short.unverified_spans).toEqual([[30,41]]);
+  expect(short.next).toContain("未验证影响区间");
+  await expect(plan({span:[42,60]})).rejects.toThrow(/结束/);
   const before=await call("getRunFocus",shot);
   expect(await plan()).toMatchObject({status:"checked",global_span:[45,105],frames_per_trial:60,trial_count:3,
     preview:{scene:"shelter",start:0,end:60,base:{impact:1},trials:[{impact:.3},{impact:.7},{impact:1.5}]}});
@@ -92,6 +97,7 @@ test("布料试改沿用有状态采样器参数，三秒边界按 24 fps 检查
   const request={...shot,control:"threshold",variants:[110,134],timebase:"scene",fps:24,expected_revision:revision,
     intent:"调整断裂时机",target:"canvas",preserve:["fabric","camera"]};
   await expect(call("planShotChange",{...request,span:[30,103]})).rejects.toThrow(/3 秒/);
-  const {preview}=await call("planShotChange",{...request,span:[30,102]});
+  const {preview,effect_span,unverified_spans}=await call("planShotChange",{...request,span:[30,102]});
+  expect(effect_span).toEqual([40,144]);expect(unverified_spans).toEqual([[102,144]]);
   expect(preview.trials).toEqual([110,134].map(threshold=>({fibers:44,threshold,spring:.2,drag:.21})));
 }));

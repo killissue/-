@@ -16,6 +16,7 @@ export const evidence=z.strictObject({
   plan_hash:hash,media_hash:hash,environment_hash:hash,trial:number.min(1).max(5),
   fps:number.positive(),start:number,end:number,changed_frames:number,
   control:z.string(),object_id:z.string(),preserve:z.array(z.string()),intent:z.string(),
+  effect_span:z.tuple([number,number]).optional(),unverified_spans:z.array(z.tuple([number,number])).max(2).optional(),
 });
 export const entry=z.strictObject({...shotTarget,sequence:number.positive(),revision:hash,parent:hash,
   origin:hash,source_hash:hash,adapter:z.enum(["fiber","shelter"]),

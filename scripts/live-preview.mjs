@@ -1,4 +1,5 @@
 // Trusted local scenes only. HTTP requests can never choose or execute an entry point.
+import { renderCache } from "./lib/render-cache.mjs";
 import { shotSource, shotRuntime } from "./lib/shot-source.mjs";
 import { renderBrowser } from "./lib/media-tools.mjs";
 import { existsSync } from "node:fs";
@@ -35,13 +36,19 @@ const spec=z.strictObject({
 }).parse(plan?{scene:plan.preview.scene,start:plan.preview.start,end:plan.preview.end,
   base:plan.preview.base,trials:plan.preview.trials}:input);
 async function verifySource() {
-  if(plan&&await shotSource(root,spec.scene)!==plan.preview.source_hash)
+  if(plan&&(await shotSource(root,spec.scene)!==plan.preview.source_hash||shotRuntime(root).environment_hash!==plan.environment_hash))
     throw Error("本机源码与冻结镜头不一致，请核对后重新建单");
 }
 await verifySource();
 const output=resolve(folder);
 const managed=plan&&process.env.DIRECTOR_SHOT_MANAGED==="1";
+function orphaned() {
+  const pid=Number(process.env.DIRECTOR_SHOT_PARENT_PID);
+  if(!managed||!Number.isSafeInteger(pid)||pid<=0)return false;
+  try {process.kill(pid,0);return false;}catch(e){return e.code==="ESRCH";}
+}
 function cancelled() {
+  if(orphaned())throw Error("管理服务已退出，停止旧试演");
   if(managed&&existsSync(join(output,"..","cancel")))throw Error("已取消试演");
 }
 const scenePath=join(root,"client/src/live/scenes",spec.scene+".live.ts");
@@ -67,6 +74,8 @@ if(spec.save&&(!previous||spec.save.expected!==previous.latest||spec.save.trial>
 if(previous?.receipt&&previous.receipt.hash!==hash&&!spec.base) throw new Error("源码已更新，须显式指定新基准参数");
 const base=spec.base??previous?.receipt?.values??{};
 const {start,end}=spec;
+// Trial-only, opt-in. A cold pixel comparison is mandatory for every candidate.
+const boundedIntervals=spec.verify&&process.env.DIRECTOR_SHOT_INTERVAL_CACHE==="1";
 const entry=normalizePath(join(root,"work/director-local-preview.js"));
 const local=path=>JSON.stringify(normalizePath(resolve(root,path)));
 const result=await build({
@@ -82,6 +91,8 @@ const result=await build({
     rollupOptions:{output:{inlineDynamicImports:true}}},
 });
 const code=(Array.isArray(result)?result[0]:result).output.find(chunk=>chunk.isEntry).code;
+const digestCode=createHash("sha256").update(code).digest("hex");
+const scriptDigest=createHash("sha256").update(await readFile(fileURLToPath(import.meta.url))).digest("hex");
 if(await readFile(scenePath,"utf8")!==source) throw new Error("构建期间源码变化，请重试");
 await verifySource();
 await mkdir(output);
@@ -92,20 +103,20 @@ try {
   const page=await browser.newPage();
   await page.route("**/*",route=>route.abort());
   await page.addScriptTag({content:code});
-  const info=await page.evaluate(({start,end,base,trials})=>{
+  const info=await page.evaluate(({start,end,base,trials,boundedIntervals})=>{
     const {create,Sampler,checkedValues,defaults,checkSpan}=window.SceneAPI;
     const scene=create();
     checkSpan({start,end},scene.frames,scene.fps);
     const baseline=checkedValues(scene,{...defaults(scene),...base});
     const cases=trials.map(v=>checkedValues(scene,{...baseline,...v}));
-    const left=new Sampler(scene),right=new Sampler(create());
+    const left=new Sampler(scene),right=new Sampler(create(),640,boundedIntervals);
     left.update(baseline);
     const pair=document.createElement("canvas");
     pair.width=2*left.width;pair.height=left.height+(left.height%2);
     window.live={left,right,pair,cases};
     return {fps:scene.fps,frames:scene.frames,width:pair.width,height:pair.height,base:baseline,
       cases,assets:scene.assets??[],controls:scene.controls,environment:navigator.userAgent};
-  },{start,end,base,trials:spec.trials});
+  },{start,end,base,trials:spec.trials,boundedIntervals:boundedIntervals&&!spec.stills_only});
   const reports=[];
   for(const [index,values] of info.cases.entries()) {
     if(managed&&index<Number(process.env.DIRECTOR_SHOT_COMPLETED||0))continue;
@@ -135,6 +146,24 @@ try {
       reports.push({trial:index+1,values,stills,sheet,render_ms:Math.round(performance.now()-time),verification,verified_samples:spec.verify,full_interval_verified:false});
       continue;
     }
+    const names=[prefix+".mp4",...[...new Set([start,Math.floor((start+end)/2),end-1])].map(t=>prefix+"-f"+t+".jpg")];
+    const cache=spec.verify&&exe&&["fiber","shelter"].includes(spec.scene)&&!spec.save?await renderCache({
+      root,browser:exe,renderer:"live-canvas",allowReuse:true,inputs:{code:digestCode,scene:spec.scene,
+        source_hash:plan?.preview.source_hash,start,end,base:info.base,values,fps:info.fps,width:info.width,height:info.height,
+        renderer_script:scriptDigest,output:"silent-pair-h264-crf16",names,interval:boundedIntervals}
+    }):null;
+    const hit=await cache?.restore(output,names,{fps:info.fps,frames:end-start,width:info.width,height:info.height});
+    if(hit){
+      const {stats:cached_stats,...proof}=hit.report;
+      const report={...proof,trial:index+1,values,media:hit.media,render_ms:0,drawn_frames:[0,0],cached_stats,
+        cache:"reused-verified",cache_key:cache.key,video:names[0]};
+      reports.push(report);
+      await verifySource();cancelled();
+      if(managed)console.log(JSON.stringify(report));
+      continue;
+    }
+    const pixels=cache?createHash("sha256"):null;
+    if(managed)console.log(JSON.stringify({trial:index+1,phase:"rendering"}));
     const before=await page.evaluate(()=>[window.live.left.stats,window.live.right.stats]);
     const scratch=join(output,"frames-"+index);
     await mkdir(scratch);
@@ -142,16 +171,17 @@ try {
     try {
       for(let t=start;t<end;t++) {
         cancelled();
-        const jpeg=await page.evaluate(({index,t})=>{
+        const rendered=await page.evaluate(({index,t,signature})=>{
           const {left,right,cases,pair}=window.live;
           const ctx=pair.getContext("2d");
           right.update(cases[index]);
           ctx.clearRect(0,0,pair.width,pair.height);
           ctx.drawImage(left.at(t),0,0);
           ctx.drawImage(right.at(t),left.width,0);
-          return pair.toDataURL("image/jpeg",.95).split(",")[1];
-        },{index,t});
-        const data=Buffer.from(jpeg,"base64");
+          return {jpeg:pair.toDataURL("image/jpeg",.95).split(",")[1],png:signature?pair.toDataURL():null};
+        },{index,t,signature:!!pixels});
+        if(pixels)pixels.update(rendered.png);
+        const data=Buffer.from(rendered.jpeg,"base64");
         await writeFile(join(scratch,(t-start)+".jpg"),data);
         if(t===start||t===Math.floor((start+end)/2)||t===end-1)
           await writeFile(join(output,prefix+"-f"+t+".jpg"),data);
@@ -160,6 +190,7 @@ try {
       const render_ms=Math.round(performance.now()-time);
       // Snapshot the render pass only. Exclude previous candidates and verification redraws.
       const drawn_frames=[stats.a.draws-before[0].draws,stats.b.draws-before[1].draws];
+      if(managed)console.log(JSON.stringify({trial:index+1,phase:"verifying"}));
       const difference=spec.verify ? await page.evaluate(({start,end,values})=>{
         const {create,Sampler}=window.SceneAPI;
         const cold=new Sampler(create());
@@ -184,15 +215,24 @@ try {
         return {frames:changed.length,first:changed[0]??null,last:changed.at(-1)??null,repeat_seek:{frames:order,identical:true,cache_bypassed:true}};
       },{start,end,values}):null;
       cancelled();
+      if(managed)console.log(JSON.stringify({trial:index+1,phase:"encoding"}));
       const video=join(output,prefix+".mp4");
       await runFfmpeg(["-nostdin","-loglevel","error","-n","-framerate",String(info.fps),"-i",join(scratch,"%d.jpg"),
         "-c:v","libx264","-crf","16","-pix_fmt","yuv420p","-movflags","+faststart",video]);
       const media=await verifyVideoOutput(video,{fps:info.fps,frames:end-start,width:info.width,height:info.height});
-      reports.push({trial:index+1,values,render_ms,media,stats,drawn_frames,difference,verified:spec.verify,video:prefix+".mp4"});
+      await verifySource();cancelled();
+      const completed={trial:index+1,values,render_ms,media,stats,drawn_frames,difference,verified:spec.verify,video:prefix+".mp4"};
+      if(cache){
+        completed.cache=await cache.save(output,names,pixels.digest("hex"),completed);
+        completed.cache_key=cache.key;
+      }
+      reports.push(completed);
+      await verifySource();
+      cancelled();
       if(managed)console.log(JSON.stringify(reports.at(-1)));
     } finally {await rm(scratch,{recursive:true,force:true});}
   }
-  const report={scene:spec.scene,run_id:spec.run_id??plan?.execution.shot_change.run_id,
+  const report={scene:spec.scene,interval_cache:boundedIntervals&&!spec.stills_only?"shadow-verified":"suffix",run_id:spec.run_id??plan?.execution.shot_change.run_id,
     ...(plan&&{execution:plan.execution,environment_hash:plan.environment_hash,source_hash:plan.preview.source_hash,global_span:plan.global_span}),baseline_revision:previous?.latest,hash,start,end,...info,reports};
   await writeFile(join(output,"report.json"),JSON.stringify(report,null,2));
   if(spec.save) {
@@ -203,4 +243,11 @@ try {
     await writeFile(join(output,"report.json"),JSON.stringify(report,null,2));
   }
   if(!managed)console.log(JSON.stringify(report,null,2));
-} finally {await browser.close();}
+} finally {
+  await browser.close();
+  // A killed service cannot clean its own managed scratch. Only remove the
+  // specific generated directory when our parent has actually exited.
+  if(orphaned()&&/^shot-trial-[a-zA-Z0-9]{6}$/.test(output.split(/[\\/]/).at(-2)??"")&&
+     output.split(/[\\/]/).at(-1)==="output")
+    await rm(join(output,".."),{recursive:true,force:true,maxRetries:3});
+}

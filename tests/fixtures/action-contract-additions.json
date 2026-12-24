@@ -6,15 +6,18 @@
     "planShotChange",
     "runShotTrials",
     "getShotTrial",
+    "listShotTrials",
     "cancelShotTrial",
     "adoptShotTrial",
     "restoreShotRevision",
-    "listShotRevisions"
+    "listShotRevisions",
+    "findCapabilityPaths"
   ],
   "changed": [
     "createRun",
     "getRunFocus",
     "getDesignSpace",
-    "applyDesignSpace"
+    "applyDesignSpace",
+    "getRunRevisionPlan"
   ]
 }

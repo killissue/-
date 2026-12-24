@@ -1,6 +1,6 @@
 // Start a real local service, discard its entire data directory, and restore solely from JSON.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, rm } from "node:fs/promises";
@@ -20,7 +20,7 @@ async function stop(){
 }
 async function start(name){
   const data=resolve(dir,name);
-  await mkdir(data);
+  await mkdir(data,{recursive:true});
   server=spawn(process.env.DIRECTOR_BUN||resolve("node_modules/bun/bin/bun.exe"),["runtime/server.ts"],{stdio:"inherit",
     env:{...process.env,DIRECTOR_PORT:"18858",DIRECTOR_DATA_DIR:data,DIRECTOR_DELIVERABLES_DIR:resolve(dir,"deliverables"),
       DIRECTOR_SHOT_CONTROLS:"1",DIRECTOR_SHOT_ADOPTION:"1"}});
@@ -71,11 +71,28 @@ try {
   assert.equal((await call("cancelShotTrial",{job_id:cancelled.job_id})).status,"cancelled");
   const first=await poll(job_id,j=>j.completed.length>0);
   assert.equal(first.completed.length,1);
-  await call("cancelShotTrial",{job_id});
-  await poll(job_id,j=>j.status==="cancelled");
+  await stop();
+  await start("original");
+  const interrupted=await call("getShotTrial",{job_id});
+  assert.equal(interrupted.status,"cancelled");
+  assert.equal(interrupted.completed[0].media_hash,first.completed[0].media_hash);
+  const discovered=await call("listShotTrials",shot);
+  assert.equal(discovered.jobs.find(j=>j.job_id===job_id).request_key,submit.request_key);
+  assert.equal((await call("getShotTrial",{job_id,trial:1})).completed[0].media_hash,first.completed[0].media_hash);
   assert.equal((await read()).sequence,0);
   assert.equal((await call("runShotTrials",{...submit,resume:true})).job_id,job_id);
-  const ready=await poll(job_id,j=>j.status==="ready");
+  let ready=await poll(job_id,j=>j.status==="ready");
+  await stop();
+  // Fault injection only in the isolated test database; do not trust corrupt checkpoints.
+  execFileSync(process.env.DIRECTOR_BUN||resolve("node_modules/bun/bin/bun.exe"),["-e",
+    'import {Database} from "bun:sqlite"; const d=new Database(process.argv[1]); d.query("UPDATE candidates SET bytes=? WHERE job_id=? AND trial=2").run(new Uint8Array([1,2,3]),process.argv[2]); d.close();',
+    resolve(dir,"original","shot-trials.sqlite"),job_id]);
+  await start("original");
+  assert.equal((await call("getShotTrial",{job_id})).status,"ready");
+  await assert.rejects(call("getShotTrial",{job_id,trial:2}),/原件损坏/);
+  await call("runShotTrials",{...submit,resume:true});
+  ready=await poll(job_id,j=>j.status==="ready");
+  assert.equal(ready.completed[0].media_hash,first.completed[0].media_hash);
   assert.equal(ready.completed[0].media_hash,first.completed[0].media_hash);
   assert.equal(ready.completed.length,2);
   const actor={...shot,actor:"user",reason:"保留人物与机位"};
@@ -83,6 +100,8 @@ try {
   await assert.rejects(call("adoptShotTrial",{...pick,media_hash:"0".repeat(64)}),/原件/);
   const chosen=await call("adoptShotTrial",pick);
   assert.equal(chosen.sequence,1);
+  assert.deepEqual(chosen.evidence.effect_span,[24,41]);
+  assert.deepEqual(chosen.evidence.unverified_spans,[]);
   assert.equal((await read()).controls[0].value,1.5);
   assert.deepEqual(await call("adoptShotTrial",pick),chosen);
   await assert.rejects(call("adoptShotTrial",{...pick,reason:"不同请求"}),/幂等/);
@@ -128,7 +147,7 @@ try {
     await page.getByLabel("审片布局",{exact:true}).selectOption("shot");
     const panel=page.getByRole("region",{name:"试改镜头对象"});
     await panel.getByText("当前修订 3",{exact:true}).waitFor();
-    return panel;
+    return Object.assign(panel,{ownerPage:page});
   }
   try {
     const desktop=await review(1400,1000),mobile=await review(390,844);
@@ -143,7 +162,15 @@ try {
       await panel.getByText("生成对照").click();
       await panel.getByText("候选 2 · 0.7").click();
     }
+    const observer=await review(1280,900);
+    await observer.getByText("生成对照").click();
+    await observer.getByText("候选 2 · 0.7").click();
     await desktop.getByText("验证候选 2").click();
+    await desktop.getByRole("button",{name:"取消验证"}).waitFor();
+    await observer.getByText("验证候选 2").click();
+    await observer.getByRole("button",{name:"取消验证"}).waitFor();
+    // Leaving a viewer must not silently cancel another viewer's durable job.
+    await observer.ownerPage.close();
     const choose=desktop.getByRole("button",{name:/采用候选 2/});
     await choose.waitFor({timeout:90000});
     assert.ok(await choose.isDisabled());
@@ -157,6 +184,13 @@ try {
     assert.ok(await mobile.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await mobile.getByText("撤销本次修订").click();
     await mobile.getByText("当前修订 5",{exact:true}).waitFor();
+    const overview=await browser.newPage({viewport:{width:1400,height:1000}});
+    await overview.goto(url+"/?module=overview&run="+run_id);
+    await overview.getByRole("button",{name:"执行记录",exact:true}).click();
+    const progress=overview.getByRole("region",{name:"镜头试演进度"});
+    await progress.getByText("cover · impact",{exact:true}).first().waitFor();
+    await progress.getByText("1 / 1 已核对",{exact:true}).first().waitFor();
+    await overview.close();
     assert.equal((await read()).controls[0].value,1.5);
     await call("claimRun",{id:run_id,claimed_by:"fixture"});
     await call("startRun",{id:run_id});
@@ -167,6 +201,25 @@ try {
     assert.equal((await read()).sequence,5);
     assert.deepEqual(errors,[]);
     console.log("PASS archived playback, explicit adoption, live two-window conflict notice and mobile undo");
+    // A trial slice verifies only the slice. Adoption changes the entire control
+    // map; the real full cold replay must expose later affected pixels.
+    const shortRun=await call("createRun",{project_id,shot_bindings:[{scene_id:"cover",adapter:"shelter"}]});
+    const shortTarget={run_id:shortRun.id,scene_id:"cover"};
+    const shortControls=await call("listShotControls",shortTarget);
+    const shortArgs={...args,...shortTarget,expected_revision:shortControls.revision,span:[24,30],variants:[1.5]};
+    const shortPlan=await call("planShotChange",shortArgs);
+    assert.deepEqual(shortPlan.unverified_spans,[[30,41]]);
+    const tiny=await call("runShotTrials",{execution:shortPlan.execution,request_key:randomUUID()});
+    const tinyReady=await poll(tiny.job_id,j=>j.status==="ready");
+    const adopted=await call("adoptShotTrial",{...actor,...shortTarget,expected_revision:shortControls.revision,
+      job_id:tiny.job_id,trial:1,media_hash:tinyReady.completed[0].media_hash,request_key:randomUUID()});
+    assert.deepEqual(adopted.evidence.unverified_spans,[[30,41]]);
+    const full=await call("planShotChange",{...shortArgs,expected_revision:adopted.revision,span:[0,60],variants:[1]});
+    assert.deepEqual(full.unverified_spans,[]);
+    const fullJob=await call("runShotTrials",{execution:full.execution,request_key:randomUUID()});
+    const checked=await poll(fullJob.job_id,j=>j.status==="ready");
+    assert.deepEqual([checked.completed[0].first,checked.completed[0].last,checked.completed[0].changed_frames],[25,40,16]);
+    console.log("PASS partial preview adoption preserves unverified influence and full cold replay detects later changes");
   } catch(e) {
     for(const c of browser.contexts())for(const page of c.pages())console.error((await page.locator("body").innerText()).slice(-1200));
     throw e;

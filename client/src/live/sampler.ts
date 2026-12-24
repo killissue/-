@@ -12,7 +12,7 @@ export class Sampler<S> {
   readonly height:number;
   readonly stats={steps:0,draws:0,hits:0,restores:0};
 
-  constructor(private scene:LiveScene<S>, maxSide=640) {
+  constructor(private scene:LiveScene<S>, maxSide=640, private boundedIntervals=false) {
     this.values=defaults(scene);
     this.state=scene.initial(this.values);
     // Fit a complete three-second loop per side. A cache one frame too small
@@ -28,13 +28,17 @@ export class Sampler<S> {
 
   update(next:Values) {
     const values=checkedValues(this.scene,next);
-    let first=this.scene.frames;
-    for(const c of this.scene.controls)
-      if(this.values[c.key]!==values[c.key]) first=Math.min(first,c.from??0);
-    if(first===this.scene.frames) return;
+    const changed=this.scene.controls.filter(c=>this.values[c.key]!==values[c.key]);
+    if(!changed.length)return;
+    const first=Math.min(...changed.map(c=>c.from??0));
     this.values=values;
-    for(const frame of this.pixels.keys()) if(frame>=first) this.drop(frame);
+    // Only opt-in, stateless adapters may have a finite influence interval.
+    // For simulation the state can propagate beyond any visual event end.
+    const affected=(frame:number)=>this.boundedIntervals&&!this.scene.step
+      ?changed.some(c=>frame>=(c.from??0)&&frame<(c.until??this.scene.frames)):frame>=first;
+    for(const frame of this.pixels.keys()) if(affected(frame)) this.drop(frame);
     for(const t of this.snapshots.keys()) if(t>first) this.snapshots.delete(t);
+    if(!this.scene.step){this.state=this.scene.initial(this.values);return;}
     if(!first||this.cursor>first) this.rewind(first);
   }
 

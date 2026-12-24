@@ -141,7 +141,7 @@ for (const [group, mod] of Object.entries(actionGroups)) {
   }
 }
 
-const { matchCapabilityNeeds, ...existingWorkflowCapabilities } = workflowCapabilityActions;
+const { matchCapabilityNeeds, findCapabilityPaths, ...existingWorkflowCapabilities } = workflowCapabilityActions;
 
 const {listSketches,...existingDesignActions}=designActions;
 const { recordRunTechnicalProbe, reviewRunShotJudgment, ...existingRunActions } = runActions;
@@ -260,6 +260,7 @@ const actionsImpl = {
   ...styleReverseActions,
   ...shotControlActions,
   ...shotRevisionActions,
+  findCapabilityPaths,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

@@ -1,5 +1,6 @@
 import { capabilityMatchInput, capabilityMatchResult } from "../../../shared/capability-match";
-import { matchRegisteredCapabilities } from "./lib/capability-match";
+import { capabilityPathInput, capabilityPathResult } from "../../../shared/capability-paths";
+import { findRegisteredCapabilityPaths, matchRegisteredCapabilities } from "./lib/capability-match";
 import { toolSlugs } from "../../../shared/capability-tools.mjs";
 import { desc, eq, sql } from "drizzle-orm";
 import { defineAction, type ActionsModule, type Ctx, z } from "../../../runtime/actions";
@@ -90,6 +91,12 @@ export const workflowCapabilityActions = {
     request: capabilityMatchInput,
     response: capabilityMatchResult,
     handler: matchRegisteredCapabilities,
+  }),
+
+  findCapabilityPaths: defineAction({
+    description: "只读反向能力寻路：按同一对象的目标效果和已有输入查找最多三条类型契约连通方案，自动生成拓扑 inputs_from 与可选 choices。只查询当前登记能力，缺口、循环、预算和环境待核对显式返回；由 AI 选择，不会自动安装、执行或写记录。",
+    request: capabilityPathInput, response: capabilityPathResult,
+    handler:findRegisteredCapabilityPaths,
   }),
 
   getRunStepCapabilities: defineAction({
