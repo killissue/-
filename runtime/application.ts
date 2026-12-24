@@ -23,7 +23,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "listScenes", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
   "listSceneTransitions",
   "listSceneResourcePlans", "getStoryStage",
-  "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
+  "getShotTrial", "listShotRevisions", "planShotChange", "listShotControls", "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
   "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
   "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",
   "listIntentContracts", "getIntentContract", "listChangeRequests", "listAnnotationTags", "getRunMode", "checkProjectContinuity", "listFilmTypes", "recommendForProject", "getCreativeBrief", "getDesignSystem", "getProjectDesignStack", "previewDesignStack", "checkRunDesignStack", "compareChange", "getRunExecutionPlan", "listUnitVersions", "listCapabilityProposals", "listDesignSystemCatalog", "getUnitManifest", "getDesignUnitUsage",

@@ -1,3 +1,4 @@
+import { bindings, freezeShots } from "./lib/shot-controls";
 import {makeChainSummary} from "./lib/creative-chain";
 import {resolveSelectedStyle,selectedStyleSchema} from "./lib/style-tree";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
@@ -128,6 +129,7 @@ export const runActions = {
       scene_skip_reason: z.string().trim().max(500).optional()
         .describe("仅限确实无需分镜的制作。说明本次具体用途以及为什么不需要场景规划。已有分镜须先录入。"),
       require_batch_review: z.boolean().optional().describe("为 true 时，须由用户先验收最新交付批次才能结单。"),
+      shot_bindings: bindings.optional().describe("将可信 Canvas 镜头与当前参数冻结到制作单，仅支持原速等长镜头"),
       delivery: deliverySelection.optional(),
       acceptance_checks: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
       voice_version_id: z.number().int().positive().optional(),
@@ -173,6 +175,10 @@ export const runActions = {
             ...(args.require_batch_review && { require_batch_review: true }), index: {
             ...asRecord(basePack.index), checks_total: checks.length, checks_by_capability: [],
           }, run_intent: runIntentDefault };
+          if(args.shot_bindings) {
+            if(voice)throw Error("配音单不接收镜头绑定");
+            pack.shot_bindings=await freezeShots(ctx.paths.root,pack,args.shot_bindings);
+          }
           if(plan)pack.production_handoff=plan;
           else delete pack.production_handoff;
           // Only read a bounded projection of completed plans at creation.

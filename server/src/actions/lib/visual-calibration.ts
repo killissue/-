@@ -4,13 +4,13 @@ import {promisify} from "node:util";
 import {ffmpegVersion, mediaTool, probeStreams} from "../../../../scripts/lib/video-output.mjs";
 import {displayLumaCode} from "../../../../shared/display-luma";
 import type {VisualCalibration} from "../../../../shared/reference-measurement";
-import {measurePalette,verifyPalette,type PaletteEntry,type Rgb} from "../../../../shared/color-measurement";
+import {measurePalette,verifyPalette,type Rgb} from "../../../../shared/color-measurement";
 
 const exec = promisify(execFile);
 const width=128, height=72, bytes=width*height*3;
 const method="ffmpeg-seek-first-frame-area-rgb24-code709/v1";
 type VideoInfo={width:number;height:number;duration_seconds:number;sample_aspect_ratio:string;color:string;hdr:boolean};
-type Metric=keyof VisualCalibration["tolerances_pp"];
+type Metric="mean_luminance"|"dark_ratio"|"pure_black_ratio";
 type Values=Record<Metric,number>;
 export async function calibrationInfo(file:string):Promise<VideoInfo> {
   const info=await probeStreams(file);

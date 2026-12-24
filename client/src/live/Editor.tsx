@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { around, checkSpan, checkedValues, defaults, type LiveScene, type PreviewCommand, type PreviewRevision,
   type Receipt, type Span, type Values } from "../../../shared/live-preview";
 import { PairPlayer, RangeEditor } from "./Player";
+import { Canvas } from "./Canvas";
 import { Sampler } from "./sampler";
 
 type Factory=()=>LiveScene<unknown>;
@@ -32,26 +33,6 @@ async function open({runId,name}:Target):Promise<Session> {
   const scene=create();
   defaults(scene);
   return {scene,source,hash,previous,left:new Sampler(scene),right:new Sampler(create())};
-}
-
-function Canvas({sampler,frame,values,label}:{sampler:Sampler<unknown>;frame:number;values:Values;label:string}) {
-  const node=useRef<HTMLCanvasElement>(null);
-  const [error,setError]=useState("");
-  useLayoutEffect(()=>{
-    const out=node.current!;
-    const ctx=out.getContext("2d")!;
-    ctx.clearRect(0,0,out.width,out.height);
-    try {
-      sampler.update(values);
-      ctx.drawImage(sampler.at(frame),0,0);
-      out.dataset.frame=String(frame);
-      out.dataset.draws=String(sampler.stats.draws);
-      out.dataset.hits=String(sampler.stats.hits);
-      setError("");
-    } catch(e) {delete out.dataset.frame;setError((e as Error).message);}
-  },[frame,sampler,values]);
-  return <figure><canvas ref={node} aria-label={label} width={sampler.width} height={sampler.height}/>
-    {error&&<span role="alert">{error}</span>}</figure>;
 }
 
 function download(name:string,receipt:Receipt) {

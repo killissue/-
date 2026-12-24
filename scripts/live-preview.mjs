@@ -1,4 +1,7 @@
 // Trusted local scenes only. HTTP requests can never choose or execute an entry point.
+import { shotSource, shotRuntime } from "./lib/shot-source.mjs";
+import { renderBrowser } from "./lib/media-tools.mjs";
+import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { mkdir,readFile,writeFile,rm } from "node:fs/promises";
 import { resolve,join } from "node:path";
@@ -12,6 +15,15 @@ const root=fileURLToPath(new URL("..",import.meta.url));
 const [file,folder,...extra]=process.argv.slice(2);
 if(!file||!folder||extra.length) throw new Error("用法：node scripts/live-preview.mjs 试验.json 新输出目录");
 const params=z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/),z.number().finite());
+const input=JSON.parse(await readFile(file,"utf8"));
+let plan;
+if(input?.shot_change) {
+  const envelope=z.strictObject({shot_change:z.record(z.string(),z.unknown()),plan_hash:z.string().regex(/^[a-f0-9]{64}$/)}).parse(input);
+  plan=await localRequest("/actions",{action:"planShotChange",args:envelope.shot_change});
+  if(plan.status!=="checked"||plan.execution?.plan_hash!==envelope.plan_hash||
+     plan.environment_hash!==shotRuntime(root).environment_hash)
+    throw Error("计划或运行环境已变化，请重新预检 "+(plan.missing??[]).join("、"));
+}
 const spec=z.strictObject({
   scene:z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
   start:z.number().int().nonnegative(),end:z.number().int().positive(),
@@ -20,17 +32,30 @@ const spec=z.strictObject({
   save:z.strictObject({trial:z.number().int().min(1),expected:z.number().int().nonnegative()}).optional(),
   verify:z.boolean().default(true),
   stills_only:z.boolean().default(false).describe("仅渲染最多六个实拍姿态，先验证构图，不编码视频或保存为已通过试演"),
-}).parse(JSON.parse(await readFile(file,"utf8")));
+}).parse(plan?{scene:plan.preview.scene,start:plan.preview.start,end:plan.preview.end,
+  base:plan.preview.base,trials:plan.preview.trials}:input);
+async function verifySource() {
+  if(plan&&await shotSource(root,spec.scene)!==plan.preview.source_hash)
+    throw Error("本机源码与冻结镜头不一致，请核对后重新建单");
+}
+await verifySource();
 const output=resolve(folder);
+const managed=plan&&process.env.DIRECTOR_SHOT_MANAGED==="1";
+function cancelled() {
+  if(managed&&existsSync(join(output,"..","cancel")))throw Error("已取消试演");
+}
 const scenePath=join(root,"client/src/live/scenes",spec.scene+".live.ts");
 const source=await readFile(scenePath,"utf8");
 const hash=createHash("sha256").update(source).digest("hex");
-async function action(fields) {
+function action(fields) {
+  return localRequest("/api/live-preview",{run_id:spec.run_id,scene:spec.scene,...fields});
+}
+async function localRequest(path,body) {
   const server=new URL(process.env.DIRECTOR_URL??"http://127.0.0.1:18735");
   if(server.protocol!=="http:"||!["127.0.0.1","localhost"].includes(server.hostname)||server.username||server.password)
     throw new Error("只能调用本机 Forma");
-  const r=await fetch(new URL("/api/live-preview",server),{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({run_id:spec.run_id,scene:spec.scene,...fields}),signal:AbortSignal.timeout(15000)});
+  const r=await fetch(new URL(path,server),{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(15000)});
   const reply=await r.json();
   if(!r.ok||!reply.ok) throw new Error(reply.error||"试演版本请求失败");
   return reply.data;
@@ -58,9 +83,10 @@ const result=await build({
 });
 const code=(Array.isArray(result)?result[0]:result).output.find(chunk=>chunk.isEntry).code;
 if(await readFile(scenePath,"utf8")!==source) throw new Error("构建期间源码变化，请重试");
+await verifySource();
 await mkdir(output);
 await writeFile(join(output,spec.scene+".live.ts"),source);
-const exe=process.env.DIRECTOR_DEBUG_BROWSER;
+const exe=plan?renderBrowser():process.env.DIRECTOR_DEBUG_BROWSER;
 const browser=await chromium.launch({headless:true,...(exe?{executablePath:exe}:{channel:"msedge"})});
 try {
   const page=await browser.newPage();
@@ -82,6 +108,8 @@ try {
   },{start,end,base,trials:spec.trials});
   const reports=[];
   for(const [index,values] of info.cases.entries()) {
+    if(managed&&index<Number(process.env.DIRECTOR_SHOT_COMPLETED||0))continue;
+    cancelled();
     const prefix="trial-"+(index+1);
     if(spec.stills_only){
       const count=Math.min(6,end-start),frames=count===1?[start]:Array.from({length:count},(_,i)=>start+Math.round(i*(end-start-1)/(count-1)));
@@ -107,11 +135,13 @@ try {
       reports.push({trial:index+1,values,stills,sheet,render_ms:Math.round(performance.now()-time),verification,verified_samples:spec.verify,full_interval_verified:false});
       continue;
     }
+    const before=await page.evaluate(()=>[window.live.left.stats,window.live.right.stats]);
     const scratch=join(output,"frames-"+index);
     await mkdir(scratch);
     const time=performance.now();
     try {
       for(let t=start;t<end;t++) {
+        cancelled();
         const jpeg=await page.evaluate(({index,t})=>{
           const {left,right,cases,pair}=window.live;
           const ctx=pair.getContext("2d");
@@ -128,6 +158,8 @@ try {
       }
       const stats=await page.evaluate(()=>({a:window.live.left.stats,b:window.live.right.stats}));
       const render_ms=Math.round(performance.now()-time);
+      // Snapshot the render pass only. Exclude previous candidates and verification redraws.
+      const drawn_frames=[stats.a.draws-before[0].draws,stats.b.draws-before[1].draws];
       const difference=spec.verify ? await page.evaluate(({start,end,values})=>{
         const {create,Sampler}=window.SceneAPI;
         const cold=new Sampler(create());
@@ -151,14 +183,17 @@ try {
         }}finally{cold.dispose();}
         return {frames:changed.length,first:changed[0]??null,last:changed.at(-1)??null,repeat_seek:{frames:order,identical:true,cache_bypassed:true}};
       },{start,end,values}):null;
+      cancelled();
       const video=join(output,prefix+".mp4");
       await runFfmpeg(["-nostdin","-loglevel","error","-n","-framerate",String(info.fps),"-i",join(scratch,"%d.jpg"),
         "-c:v","libx264","-crf","16","-pix_fmt","yuv420p","-movflags","+faststart",video]);
       const media=await verifyVideoOutput(video,{fps:info.fps,frames:end-start,width:info.width,height:info.height});
-      reports.push({trial:index+1,values,render_ms,media,stats,difference,verified:spec.verify,video:prefix+".mp4"});
+      reports.push({trial:index+1,values,render_ms,media,stats,drawn_frames,difference,verified:spec.verify,video:prefix+".mp4"});
+      if(managed)console.log(JSON.stringify(reports.at(-1)));
     } finally {await rm(scratch,{recursive:true,force:true});}
   }
-  const report={scene:spec.scene,run_id:spec.run_id,baseline_revision:previous?.latest,hash,start,end,...info,reports};
+  const report={scene:spec.scene,run_id:spec.run_id??plan?.execution.shot_change.run_id,
+    ...(plan&&{execution:plan.execution,environment_hash:plan.environment_hash,source_hash:plan.preview.source_hash,global_span:plan.global_span}),baseline_revision:previous?.latest,hash,start,end,...info,reports};
   await writeFile(join(output,"report.json"),JSON.stringify(report,null,2));
   if(spec.save) {
     const {fps,frames,assets,environment}=info;
@@ -167,5 +202,5 @@ try {
     report.revision=saved.revision;
     await writeFile(join(output,"report.json"),JSON.stringify(report,null,2));
   }
-  console.log(JSON.stringify(report,null,2));
+  if(!managed)console.log(JSON.stringify(report,null,2));
 } finally {await browser.close();}

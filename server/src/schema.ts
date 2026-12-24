@@ -265,6 +265,16 @@ export const runs = sqliteTable("runs", {
     .$defaultFn(() => new Date()),
 });
 
+export const shotRevisions=sqliteTable("shot_revisions",{
+  runId:integer("run_id").notNull().references(()=>runs.id,{onDelete:"cascade"}),
+  sceneId:text("scene_id").notNull(),
+  sequence:integer("sequence").notNull(),
+  requestKey:text("request_key").notNull(),
+  recordJson:text("record_json").notNull(),
+  archiveJson:text("archive_json"),
+},t=>[primaryKey({columns:[t.runId,t.sceneId,t.sequence]}),
+  uniqueIndex("shot_revision_request").on(t.runId,t.sceneId,t.requestKey)]);
+
 export const shotJudgmentReviews = sqliteTable("shot_judgment_reviews", {
   runId: integer("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
   sceneId: text("scene_id").notNull(),

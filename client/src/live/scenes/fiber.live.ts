@@ -1,3 +1,4 @@
+import { shotScenes } from "../../../../shared/shot-scenes";
 import type { LiveScene } from "../../../../shared/live-preview";
 
 // A reproducible tear study. The random-looking irregularities only depend on the
@@ -41,13 +42,7 @@ function fabric(side:number) {
 export default function create():LiveScene<Thread[]> {
   const left=fabric(-1),right=fabric(1);
   return {
-    title:"棉线拉伸与断裂",width:800,height:520,fps:24,frames:144,focus:74,
-    controls:[
-      {key:"fibers",label:"纤维束数",min:8,max:96,step:1,initial:44},
-      {key:"threshold",label:"断裂伸长",min:40,max:180,step:2,initial:124,from:40},
-      {key:"spring",label:"回缩力度",min:.02,max:.4,step:.01,initial:.15,from:40},
-      {key:"drag",label:"阻尼",min:.04,max:.6,step:.01,initial:.21,from:40}
-    ],
+    ...shotScenes.fiber,
     initial:p=>Array.from({length:p.fibers!},()=>({x:0,v:0,broken:false})),
     step(threads,t,p) {
       const length=gap(t);
