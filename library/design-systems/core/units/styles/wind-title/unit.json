@@ -1,0 +1,294 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/wind-title",
+  "kind": "style",
+  "name": "风吹立体字",
+  "version": "1.0.0",
+  "description": "风驱动独立字形质量点，邻字弹簧和阻尼连续传递惯性；前字的渐淡四层投影压在后字字面，逐字深度差产生真实层叠。原版算法已在画布复现，适合短标题。",
+  "source": {
+    "origin": "用户提供风吹标题场景 HTML；Forma 本地复现",
+    "url": "",
+    "license": "用户授权本地复用；公开发行许可未另核对",
+    "attribution": "用户构思及原算法，Forma 原生画布复现"
+  },
+  "tags": [
+    "影片风格",
+    "插画图形",
+    "文字动效",
+    "大标题",
+    "风吹立体字",
+    "逐字弹簧耦合",
+    "风吹入场",
+    "投影遮挡",
+    "渐变减淡",
+    "逐字深度差",
+    "惯性挤压回弹",
+    "立体字",
+    "文字排版"
+  ],
+  "triggers": [
+    "风吹立体字",
+    "风吹标题",
+    "立体标题",
+    "动感标题",
+    "文字入场",
+    "逐字回弹",
+    "惯性重叠",
+    "wind title",
+    "逐字弹簧耦合",
+    "风吹入场",
+    "投影遮挡",
+    "渐变减淡",
+    "逐字深度差",
+    "惯性挤压回弹",
+    "立体字",
+    "文字排版"
+  ],
+  "io": {
+    "input": "canvas.json"
+  },
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/guides/design-assets/wind-title/STYLE.md",
+    "requires": [
+      "Forma 原生 wind 动作脚本（shared/sketch-wind.ts）"
+    ]
+  },
+  "checks": [
+    "真实逐字运动连续、无分段速度突跳",
+    "前字渐淡投影覆盖后字、深度首尾不同",
+    "挤压与反弹时字形适当遮挡，最终可读",
+    "改变字数或参数后重新测 actual frame"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": [],
+    "compatible": [],
+    "implements": []
+  },
+  "status": "candidate",
+  "film_types": [],
+  "status_history": [
+    {
+      "at": "2026-12-24T19:52:06.922Z",
+      "kind": "intake",
+      "from": null,
+      "to": "candidate",
+      "reason": "用户明确要求将定版风吹立体字加入设计资料库；保存实际画布、连续物理量尺与GIF预览。",
+      "evidence": [],
+      "version": "1.0.0"
+    }
+  ],
+  "body": {
+    "category": "插画图形",
+    "look": {
+      "palette": "暖象牙字面与深色投影；可随新项目改变背景和字面色",
+      "typography": "单字独立字框，大标题，前后字的相互遮挡",
+      "materials": "实体感的层叠挤出与四层软投影，非实物网格",
+      "rendering": "Forma 原生 wind 脚本逐字 480Hz 积分，同一轨迹决定 X/Y/旋转；SVG 实际画布输出"
+    },
+    "sound": "无声画布试拍，不固定音乐/配乐或音效",
+    "signature_moves": [
+      "相邻字被连续风力推动，逐字叠合与回弹",
+      "四层渐淡投影压在下一字字面",
+      "随受力增减厚度、旋转及字形纵向摆动"
+    ],
+    "suits": [
+      "有惯性表达的短标题",
+      "风吹入场标题",
+      "逐字立体动效",
+      "章节标题"
+    ],
+    "avoid_for": [
+      "长段落阅读",
+      "无需要的静态字幕"
+    ],
+    "essence": [
+      "风驱动独立字形质量点，邻字弹簧和阻尼连续传递惯性；前字的渐淡四层投影压在后字字面，逐字深度差产生真实层叠",
+      "投影造成遮挡，而非仅压缩字距",
+      "连续物理轨迹，不拼入场/重叠/回弹分段曲线"
+    ],
+    "adjustable": [
+      {
+        "key": "wind",
+        "label": "风力",
+        "description": "默认 0.85，可调 0.3–1.4；改变推动速度和压缩程度"
+      },
+      {
+        "key": "overlap",
+        "label": "重叠",
+        "description": "默认 0.65，可调 0–1.3；调邻字受力梯度"
+      },
+      {
+        "key": "shadow-depth",
+        "label": "阴影深度差",
+        "description": "默认 0.85，可调 0–1.25；保留前深后浅的层次"
+      },
+      {
+        "key": "fade",
+        "label": "渐变减淡",
+        "description": "默认 0.8，可调 0–1；越远投影越淡"
+      },
+      {
+        "key": "title",
+        "label": "文案与排版",
+        "description": "替换不同短标题，核对字数与字距"
+      },
+      {
+        "key": "palette",
+        "label": "颜色和背景",
+        "description": "按新项目调整，不绑定参考图片"
+      },
+      {
+        "key": "timing",
+        "label": "时长",
+        "description": "完整默认过程 4.8s，帧率变化通过秒换算，复测连续性"
+      }
+    ],
+    "semantic": {
+      "family": "插画图形",
+      "techniques": [
+        "逐字弹簧耦合",
+        "风吹入场",
+        "投影遮挡",
+        "渐变减淡",
+        "逐字深度差",
+        "惯性挤压回弹",
+        "立体字",
+        "文字排版"
+      ],
+      "grade": "candidate",
+      "measure_targets": [
+        "默认参考：峰值逐对相邻间距 0.611@1.07s，回弹峰值 1.083@1.67s；新参数重新测",
+        "默认参考：最大逐帧速度变化 148.38px/s；不把机械门槛当通用审美评分",
+        "前字投影覆盖后字，远端减淡且首尾阴影深度有区别",
+        "标题末态缩略图可读，实际帧无非意图越界"
+      ],
+      "evidence_projects": [
+        1
+      ],
+      "resource_ids": [
+        "wind-title"
+      ]
+    },
+    "frame": {
+      "width": 720,
+      "height": 1280,
+      "fps": 30
+    },
+    "canvas_source": {
+      "project_id": 1,
+      "sketch_id": "wind-title",
+      "design_revision": 1,
+      "sha256": "212897a9bb4bb9f0a0af2a57ec48ee43495cb595ea6f0205f6faddb755377384",
+      "file": "canvas.json",
+      "fps": 30,
+      "frames": 145,
+      "keyframe_count": 1
+    },
+    "canvas_measure": {
+      "status": "sampled",
+      "samples": [
+        {
+          "frame": 0,
+          "basis": "evaluated-sketch-box-and-sdr-code/v1",
+          "shape_count": 85,
+          "visible_count": 85,
+          "overlap_count": 872,
+          "overflow_count": 85
+        },
+        {
+          "frame": 144,
+          "basis": "evaluated-sketch-box-and-sdr-code/v1",
+          "shape_count": 85,
+          "visible_count": 85,
+          "overlap_count": 1539,
+          "overflow_count": 0
+        }
+      ],
+      "note": "只记录抽样帧的盒体与名义色值代理；非真实像素、非完整成片验收。"
+    },
+    "canvas_parameters": {
+      "aspect": "portrait",
+      "fps": 30,
+      "frames": 145,
+      "shape_kinds": [
+        "text"
+      ],
+      "script_effects": [
+        "wind"
+      ],
+      "script_count": 1,
+      "script_parameters": [
+        {
+          "id": "wind-title",
+          "anchor_id": "frame-0",
+          "targets": 5,
+          "effect": "wind",
+          "params": {
+            "curve": 0,
+            "start": 0,
+            "gap": 0,
+            "duration": 144,
+            "direction": "forward",
+            "on": true
+          },
+          "wind_options": {
+            "wind": 0.85,
+            "overlap": 0.65,
+            "shadowDepth": 0.85,
+            "fade": 0.8
+          }
+        }
+      ]
+    },
+    "camera": "固定或由项目独立编排",
+    "rhythm": "一次连贯风力入场、逐字挤压、回弹与平稳落位",
+    "character": [],
+    "demo": {
+      "stills": [],
+      "note": "实际画布动图和145帧视频见关联长期设计资料 wind-title；候选未作正式成片验收。"
+    },
+    "continuity_measurement": {
+      "source": "用户提供场景HTML原连续积分公式",
+      "implementation": "Forma native wind",
+      "fps": 30,
+      "frames": 145,
+      "reference_width": 1080,
+      "reference_height": 1920,
+      "physics_hz": 480,
+      "min_adjacent_gap": {
+        "ratio": 0.6107653989527658,
+        "seconds": 1.0666666666666667
+      },
+      "rebound_gap": {
+        "ratio": 1.0831712584432347,
+        "seconds": 1.6666666666666667
+      },
+      "max_velocity_delta_px_s": 148.37939882624903,
+      "max_position_error_px": {
+        "x": 3.410605131648481e-13,
+        "y": 1.1368683772161603e-13
+      },
+      "max_rotation_error_deg": 8.881784197001252e-15,
+      "qa": "实际画布冻结帧全解码；不是已验收的交付批次",
+      "preview_sha256": "ea0bb8a806b21c305c5adcce011afa76ba4a44f7be4c0d474d8f899b2836dba8"
+    }
+  },
+  "evidence": [
+    {
+      "role": "implementation",
+      "locator": "冻结稿纸原件及 wind 参数",
+      "kind": "file",
+      "ref": "canvas.json"
+    },
+    {
+      "role": "review",
+      "locator": "原算法逐帧核对、速度跳变与字距倍率",
+      "kind": "file",
+      "ref": "measurement.json"
+    }
+  ],
+  "constraint": "exploratory"
+}

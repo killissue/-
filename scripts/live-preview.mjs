@@ -19,6 +19,7 @@ const spec=z.strictObject({
   run_id:z.number().int().positive().optional(),
   save:z.strictObject({trial:z.number().int().min(1),expected:z.number().int().nonnegative()}).optional(),
   verify:z.boolean().default(true),
+  stills_only:z.boolean().default(false).describe("仅渲染最多六个实拍姿态，先验证构图，不编码视频或保存为已通过试演"),
 }).parse(JSON.parse(await readFile(file,"utf8")));
 const output=resolve(folder);
 const scenePath=join(root,"client/src/live/scenes",spec.scene+".live.ts");
@@ -35,6 +36,7 @@ async function action(fields) {
   return reply.data;
 }
 const previous=spec.run_id?await action({action:"read"}):null;
+if(spec.stills_only&&spec.save)throw Error("静帧试演不作为整段已验证候选保存");
 if(spec.save&&(!previous||spec.save.expected!==previous.latest||spec.save.trial>spec.trials.length))
   throw new Error("请核对执行单、最新试演版本与候选序号");
 if(previous?.receipt&&previous.receipt.hash!==hash&&!spec.base) throw new Error("源码已更新，须显式指定新基准参数");
@@ -81,6 +83,30 @@ try {
   const reports=[];
   for(const [index,values] of info.cases.entries()) {
     const prefix="trial-"+(index+1);
+    if(spec.stills_only){
+      const count=Math.min(6,end-start),frames=count===1?[start]:Array.from({length:count},(_,i)=>start+Math.round(i*(end-start-1)/(count-1)));
+      const time=performance.now(),stills=[];
+      for(const t of frames){
+        const jpeg=await page.evaluate(({index,t})=>{
+          const {left,right,cases,pair}=window.live;right.update(cases[index]);const c=pair.getContext("2d");
+          c.clearRect(0,0,pair.width,pair.height);c.drawImage(left.at(t),0,0);c.drawImage(right.at(t),left.width,0);
+          return pair.toDataURL("image/jpeg",.95).split(",")[1];
+        },{index,t});
+        const filename=prefix+"-f"+t+".jpg";await writeFile(join(output,filename),Buffer.from(jpeg,"base64"));stills.push({frame:t,file:filename});
+      }
+      const verification=spec.verify?await page.evaluate(({frames,values})=>{
+        const {create,Sampler}=window.SceneAPI;const fresh=new Sampler(create());fresh.update(values);
+        const expected=new Map(frames.map(t=>[t,fresh.at(t).toDataURL()]));
+        const order=[...frames].reverse().concat(frames[0]);
+        try{for(const t of order)if(window.live.right.redrawAt(t).toDataURL()!==expected.get(t))throw Error("静帧重复取帧不一致，帧 "+t);}
+        finally{fresh.dispose();}
+        return {frames:order,identical:true,cache_bypassed:true};
+      },{frames,values}):null;
+      const html=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'"><title>局部静帧比较</title><style>body{background:#171b21;color:#fff;font:14px system-ui}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}img{width:100%;display:block}</style><h1>静帧对照：左基准，右候选</h1><main>${stills.map(x=>`<section><p>帧 ${x.frame}</p><img src="${x.file}" alt="帧 ${x.frame}"></section>`).join("")}</main>`;
+      const sheet=prefix+"-sheet.html";await writeFile(join(output,sheet),html);
+      reports.push({trial:index+1,values,stills,sheet,render_ms:Math.round(performance.now()-time),verification,verified_samples:spec.verify,full_interval_verified:false});
+      continue;
+    }
     const scratch=join(output,"frames-"+index);
     await mkdir(scratch);
     const time=performance.now();
@@ -107,16 +133,23 @@ try {
         const cold=new Sampler(create());
         cold.update(values);
         const changed=[];
+        const anchors=[...new Set([start,Math.floor((start+end)/2),end-1])];
+        const anchorPng=new Map();
         // Independent forward replay, including the unrendered lead-in.
         for(let t=0;t<end;t++) {
           const expected=cold.at(t);
           if(t<start)continue;
           const actual=expected.toDataURL();
+          if(anchors.includes(t))anchorPng.set(t,actual);
           if(actual!==window.live.right.at(t).toDataURL())throw new Error("局部与顺序重算结果不同，帧 "+t);
           if(actual!==window.live.left.at(t).toDataURL())changed.push(t);
         }
-        cold.dispose();
-        return {frames:changed.length,first:changed[0]??null,last:changed.at(-1)??null};
+        // Reorder and actually redraw, not merely hit the cached pixels.
+        const order=[anchors.at(-1),anchors[0],anchors.at(-1),anchors[1]??anchors[0],anchors[0]];
+        try{for(const t of order){
+          if(window.live.right.redrawAt(t).toDataURL()!==anchorPng.get(t))throw new Error("非顺序重复取帧不一致，帧 "+t);
+        }}finally{cold.dispose();}
+        return {frames:changed.length,first:changed[0]??null,last:changed.at(-1)??null,repeat_seek:{frames:order,identical:true,cache_bypassed:true}};
       },{start,end,values}):null;
       const video=join(output,prefix+".mp4");
       await runFfmpeg(["-nostdin","-loglevel","error","-n","-framerate",String(info.fps),"-i",join(scratch,"%d.jpg"),

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { framePreviewWindow, canCompareFramePreviews } from "../shared/frame-preview";
+import { framePreviewWindow, canCompareFramePreviews,requestedFrames,framePreviewRequest } from "../shared/frame-preview";
 import { previewFrames } from "../server/src/frame-preview";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 
@@ -12,6 +12,12 @@ test("证据帧在镜头内裁切，不复制越界帧",()=>{
   expect(framePreviewWindow(91,6,90,210)).toEqual([90,91,92,93,94,95,96,97]);
   expect(framePreviewWindow(479,6,330,480)).toEqual([473,474,475,476,477,478,479]);
   expect(()=>framePreviewWindow(480,6,330,480)).toThrow();
+});
+test("离散接触表按冻结镜头抽取六帧；严格拒绝重复、无序或跨镜",()=>{
+  expect(requestedFrames(14,0,9,39,30,undefined,{count:6,width:320})).toEqual([9,15,21,26,32,38]);
+  expect(requestedFrames(14,0,9,39,30,undefined,{frames:[10,15,38],width:320})).toEqual([10,15,38]);
+  for(const frames of [[8,10],[10,10],[15,10],[10,39]])expect(()=>requestedFrames(14,0,9,39,30,undefined,{frames,width:320})).toThrow("冻结镜头");
+  expect(framePreviewRequest.safeParse({source:{kind:"sketch",project_id:1,sketch_id:"x"},at:{frame:2},sheet:{},length:2}).success).toBe(false);
 });
 test("真实 MP4：项目帧、视频帧、裁切端点与同帧指纹一致",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"frame-preview-test-"));
@@ -32,6 +38,10 @@ test("真实 MP4：项目帧、视频帧、裁切端点与同帧指纹一致",as
     const b=await previewFrames({source,at:{frame:14}},ctx);
     expect(b.stills[0]?.image).toBe(a.stills.find(f=>f.frame===14)?.image);
     expect(b.stills[0]?.image.startsWith("data:image/jpeg;base64,")).toBe(true);
+    const sheet=await previewFrames({source,at:{frame:14},sheet:{count:6,width:320},loop_check:true},ctx);
+    expect(sheet.stills.map(s=>s.frame)).toEqual([9,15,21,26,32,38]);expect(sheet.preview_width).toBe(320);
+    expect(sheet.loop_diagnostics?.frames).toBe(30);
+    await expect(previewFrames({source,at:{frame:14},sheet:{frames:[8,14]}},ctx)).rejects.toThrow("冻结镜头");
     const clip=await previewFrames({source,at:{frame:10},length:29},ctx);
     expect(clip.stills.map(s=>s.frame)).toEqual(Array.from({length:29},(_,i)=>10+i));
     await expect(previewFrames({source,at:{frame:10},length:30},ctx)).rejects.toThrow("区间");

@@ -6,8 +6,9 @@ import type { RunStep } from "../../../../shared/execution";
 import { parseRunSteps } from "../../../../shared/execution";
 import { parseTimeline } from "../../../../shared/review-timeline";
 import type { capabilityMatchResult } from "../../../../shared/capability-match";
-import type { shotTechnicalView, technicalProbeInput } from "../../../../shared/shot-technical-plan";
+import {loopDiagnosticsSchema,type shotTechnicalView,type technicalProbeInput} from "../../../../shared/shot-technical-plan";
 import { inspectDeliveryVideo, probeStreams } from "../../../../scripts/lib/video-output.mjs";
+import {inspectLoopVideo} from "../../../../scripts/lib/loop-diagnostics.mjs";
 import { localRenderFile, renderFileHash, sceneRenderContract } from "./render-relations";
 import { asRecord } from "./parse";
 import type { RunBatch, RunRow } from "./run";
@@ -66,6 +67,7 @@ export function validateShotTechnicalPlan(step: RunStep, raw: string, match: z.o
     const { start_frame, end_frame, needs: probes } = plan.probe;
     if (end_frame <= start_frame || end_frame > shot.dur || end_frame - start_frame > 3 * timeline.fps)
       throw Error("技术试拍须在冻结镜头内且最长 3 秒");
+    if(plan.probe.loop_check&&end_frame-start_frame<3)throw Error("循环量尺至少需要三帧");
     if (new Set(probes).size !== probes.length || probes.some(key => {
       const route = decisions.get(key)?.route;
       return route !== "registered" && route !== "self-built";
@@ -91,7 +93,14 @@ export async function bindTechnicalProbe(ctx: Ctx, row: RunRow, step: RunStep, r
       throw Error("试拍量尺须引用本镜头冻结的 v2 参考契约及当前试拍原件哈希");
     await bindReferenceReceipts(ctx,row,referenceBatch,reference_observations,true);
   }
-  return { ...input, scene_id: scene, start_frame: range.start_frame, end_frame: range.end_frame,
+  let loop_diagnostics;
+  if(range.loop_check){
+    const file=await localRenderFile(ctx,request.ref);
+    if(await renderFileHash(file)!==before)throw Error("试拍原件已变化，须重新登记");
+    loop_diagnostics=loopDiagnosticsSchema.parse(await inspectLoopVideo(file,range.end_frame-range.start_frame));
+    if(await renderFileHash(file)!==before)throw Error("量尺检测期间试拍已变化，须重新登记");
+  }
+  return { ...input, ...(loop_diagnostics&&{loop_diagnostics}), scene_id: scene, start_frame: range.start_frame, end_frame: range.end_frame,
     ...(referenceBatch.reference_evidence&&{reference_evidence:referenceBatch.reference_evidence}),
     fps: parseTimeline(row.taskPackJson).fps, digest: before, at:new Date().toISOString() };
 }

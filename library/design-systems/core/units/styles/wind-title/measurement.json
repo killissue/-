@@ -1,0 +1,25 @@
+{
+  "source": "用户提供场景HTML原连续积分公式",
+  "implementation": "Forma native wind",
+  "fps": 30,
+  "frames": 145,
+  "reference_width": 1080,
+  "reference_height": 1920,
+  "physics_hz": 480,
+  "min_adjacent_gap": {
+    "ratio": 0.6107653989527658,
+    "seconds": 1.0666666666666667
+  },
+  "rebound_gap": {
+    "ratio": 1.0831712584432347,
+    "seconds": 1.6666666666666667
+  },
+  "max_velocity_delta_px_s": 148.37939882624903,
+  "max_position_error_px": {
+    "x": 3.410605131648481e-13,
+    "y": 1.1368683772161603e-13
+  },
+  "max_rotation_error_deg": 8.881784197001252e-15,
+  "qa": "实际画布冻结帧全解码；不是已验收的交付批次",
+  "preview_sha256": "ea0bb8a806b21c305c5adcce011afa76ba4a44f7be4c0d474d8f899b2836dba8"
+}

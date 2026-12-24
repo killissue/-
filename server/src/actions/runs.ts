@@ -743,7 +743,7 @@ export const runActions = {
   }),
 
   planRunSteps: defineAction({
-    description: "AI 开始工作前拆分小目标树。制作叶目标宜带 capability_plan：从当前意图按对象拆需求，先用 matchCapabilityNeeds 找路线，choices 写版本和原因；复杂镜头的 technical_plan 复用冻结分镜和图谱，记录唯一主路线、缺口和限时试拍。AI 判断高风险时可设 probe.review_required=true，先试演记录实测观察，再进入该镜正式制作；不自动执行。已交付执行单收到新批注后可用 append 追加返工目标，旧目标及结果保留。分组由子目标自动汇总。",
+    description: "AI 开始工作前拆分小目标树。制作叶目标宜带 capability_plan：从当前意图按对象拆需求，先用 matchCapabilityNeeds 找路线，choices 写版本和原因；复杂镜头的 technical_plan 复用冻结分镜和图谱，记录唯一主路线、缺口和限时试拍。AI 判断高风险时可设 probe.review_required=true，先试演记录实测观察；完整循环试拍可选 probe.loop_check=true，自动计算接缝量尺，其他镜头不强制循环，再进入该镜正式制作；不自动执行。已交付执行单收到新批注后可用 append 追加返工目标，旧目标及结果保留。分组由子目标自动汇总。",
     request: z.object({ run_id: z.number().int().positive(), steps: z.array(stepPlanSchema).min(1).max(100), append: z.boolean().default(false) }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
@@ -873,7 +873,7 @@ export const runActions = {
   }),
 
   recordRunTechnicalProbe: defineAction({
-    description: "登记既有执行目标的风险试拍：按冻结范围解码并绑定本地视频原件。可记录本次试拍的 review 通过/失败与观察，高风险声明必须先通过再正式制作；不会新增制作批次、证明审美或把候选记成调用。",
+    description: "登记既有执行目标的风险试拍：按冻结范围解码并绑定本地视频原件。可记录本次试拍的 review 通过/失败与观察，高风险声明必须先通过再正式制作；声明 loop_check 的完整周期试拍会自动测接缝与运动差分并保留提示，不新增制作批次、证明审美或把候选记成调用。",
     request: technicalProbeInput.extend({run_id:z.number().int().positive()}),
     response: technicalProbeEvidence,
     async handler(ctx,args) {

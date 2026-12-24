@@ -1,5 +1,6 @@
 import {z} from "zod";
 import type {SketchDocument, SketchKeyframe, SketchShape} from "./design-sketch";
+import {windTitlePoses,defaultWind} from "./sketch-wind";
 
 const id=z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const paramsSchema=z.strictObject({
@@ -9,7 +10,8 @@ const paramsSchema=z.strictObject({
 });
 export const staggerFileSchema=z.strictObject({format:z.literal("forma-stagger-study/1"),params:paramsSchema});
 export const motionScriptSchema=z.strictObject({
-  id,anchor_id:id.describe("起始关键帧 ID（例如 frame-0），不是元素 ID；目标必须在该帧存在"),targets:z.array(id).min(1).max(256).describe("该关键帧中的元素 ID，数组顺序用于错峰"),effect:z.enum(["blind","lamp","fade"]).describe("百叶收拢、灯柱生长、淡入"),params:paramsSchema,
+  id,anchor_id:id.describe("起始关键帧 ID（例如 frame-0），不是元素 ID；目标必须在该帧存在"),targets:z.array(id).min(1).max(256).describe("该关键帧中的元素 ID，数组顺序用于错峰"),effect:z.enum(["blind","lamp","fade","wind"]).describe("百叶收拢、灯柱生长、淡入、风吹立体字"),params:paramsSchema,
+  wind_options:z.strictObject({wind:z.number().min(.3).max(1.4),overlap:z.number().min(0).max(1.3),shadowDepth:z.number().min(0).max(1.25),fade:z.number().min(0).max(1)}).optional(),
 });
 export type MotionScript=z.infer<typeof motionScriptSchema>;
 // Input-only seconds representation. Persist the same native frame-based
@@ -126,16 +128,25 @@ function pose(shape:SketchShape,effect:MotionScript["effect"],v:number):SketchSh
 export function applyScripts(doc:SketchDocument,base:SketchKeyframe,time:number):SketchKeyframe{
   if(!doc.motion_scripts?.length||!base.shapes.length)return base;
   const poses=new Map<string,{effect:MotionScript["effect"];v:number}>();
+  const wind=new Map<string,SketchShape[]>();
   for(const script of doc.motion_scripts){
     if(!script.params.on)continue;
     const anchor=doc.keyframes.find(k=>k.id===script.anchor_id);
     if(!anchor||anchor.section_id!==base.section_id||time<anchor.frame)continue;
+    if(script.effect==="wind"){
+      const glyphs=script.targets.map(id=>base.shapes.find(s=>s.id===id));
+      if(glyphs.some(g=>!g||g.kind!=="text"||g.locks.color||g.locks.position))continue;
+      const sec=Math.min(4.8,Math.max(0,(time-anchor.frame-script.params.start)/script.params.duration*4.8));
+      for(const [id,layers] of windTitlePoses(doc,glyphs as SketchShape[],sec,script.wind_options??defaultWind))wind.set(id,layers);
+      continue;
+    }
     script.targets.forEach((id,i)=>poses.set(id,{effect:script.effect,v:sample(script.params,i,time-anchor.frame,script.targets.length)}));
   }
-  if(!poses.size)return base;
-  return {...base,shapes:base.shapes.map(shape=>{
+  if(!poses.size&&!wind.size)return base;
+  return {...base,shapes:base.shapes.flatMap(shape=>{
+    const layers=wind.get(shape.id);if(layers)return layers;
     const action=poses.get(shape.id);
-    return action?pose(shape,action.effect,action.v):shape;
+    return [action?pose(shape,action.effect,action.v):shape];
   })};
 }
 

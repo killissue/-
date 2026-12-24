@@ -28,6 +28,7 @@ export const shotTechnicalPlan = z.strictObject({
     start_frame: frame, end_frame: frame,
     needs: z.array(key).min(1).max(12),
     question: note, fallback: note.optional(), review_required: z.literal(true).optional(),
+    loop_check:z.literal(true).optional().describe("仅当这段完整试拍本身是循环周期时声明；自动计算最后帧到首帧及运动差分，提示而不自动否决。"),
   }).optional().describe("只有需要先验证的高风险结果才设试拍。镜头内相对帧号，[起帧, 结束帧)，不超过 3 秒。"),
 });
 
@@ -38,7 +39,13 @@ const technicalProbeBase = z.strictObject({
   review:technicalProbeReview.optional(),
 }).describe("镜头技术试拍使用本地交付视频，不占用正式交付或审片批次。");
 export const technicalProbeInput=technicalProbeBase.extend({reference_observations:referenceObservationsSchema.optional()});
+export const loopDiagnosticsSchema=z.strictObject({
+  method:z.literal("decode-rgb24-area-loop/v1"),grid:z.tuple([z.literal(96),z.literal(54)]),frames:z.number().int().min(3).max(1800),
+  seam_delta_pp:z.number().min(0),interior_delta_p90_pp:z.number().min(0),seam_velocity_before_pp:z.number().min(0),seam_velocity_after_pp:z.number().min(0),interior_velocity_p90_pp:z.number().min(0),tolerance_pp:z.number().min(0),
+  position_outlier:z.boolean(),movement_outlier:z.boolean(),static_proxy:z.boolean(),note:z.string().max(500),
+});
 export const technicalProbeEvidence = technicalProbeBase.extend({
+  loop_diagnostics:loopDiagnosticsSchema.optional(),
   reference_evidence:referenceEvidenceSchema.optional(),
   scene_id: z.string().min(1).max(160),
   start_frame: frame, end_frame: frame,
