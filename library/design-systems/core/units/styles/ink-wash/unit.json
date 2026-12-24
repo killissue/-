@@ -111,6 +111,11 @@
         "墨色明度层次≥3档",
         "平均亮度偏高登记"
       ],
+      "resource_ids": [
+        "code-animation-c1",
+        "code-animation-z1",
+        "code-animation-l19"
+      ],
       "evidence_projects": [
         27
       ]

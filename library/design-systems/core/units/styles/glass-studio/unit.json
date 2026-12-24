@@ -112,6 +112,9 @@
         "产品与棚底明度差ΔL≥0.15",
         "平均亮度登记"
       ],
+      "resource_ids": [
+        "code-animation-l59"
+      ],
       "evidence_projects": [
         29
       ]

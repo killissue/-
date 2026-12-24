@@ -110,6 +110,11 @@
         "纯黑占比不过高",
         "长片场景接续连续性"
       ],
+      "resource_ids": [
+        "code-animation-m12",
+        "code-animation-z7",
+        "code-animation-l24"
+      ],
       "evidence_projects": [
         28
       ]

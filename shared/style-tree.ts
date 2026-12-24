@@ -42,6 +42,8 @@ export type StyleSemantic = {
   grade: StyleGrade;
   measure_targets: string[];
   evidence_projects: number[];
+  // 仅登记完整风格参考资源的稳定 ID；通用手法不在此挂位。
+  resource_ids?: string[];
 };
 
 export type StyleNode = {
@@ -52,6 +54,8 @@ export type StyleNode = {
   triggers: string[];
   tags: string[];
   semantic: StyleSemantic;
+  favorite?: boolean;
+  favorite_resource_id?: string;
 };
 
 const norm = (s: string) => s.normalize("NFKC").toLowerCase().trim();
@@ -76,7 +80,7 @@ export function rankStylesBySemantic(query: string, nodes: StyleNode[]) {
   return nodes
     .map((node) => ({ node, ...styleSemanticScore(query, node) }))
     .filter((row) => row.score > 0)
-    .sort((a, b) => b.score - a.score || a.node.ref.localeCompare(b.node.ref));
+    .sort((a, b) => b.score - a.score || Number(!!b.node.favorite) - Number(!!a.node.favorite) || a.node.ref.localeCompare(b.node.ref));
 }
 
 // 大类地图（渐进披露第一屏）：只给大类与中类名，手法/旋钮按需展开。

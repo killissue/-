@@ -113,6 +113,11 @@
         "相邻纸色明度差ΔL≥0.15",
         "缩略图下主体可辨"
       ],
+      "resource_ids": [
+        "code-animation-k23",
+        "code-animation-v9",
+        "code-animation-x9"
+      ],
       "evidence_projects": [
         25
       ]

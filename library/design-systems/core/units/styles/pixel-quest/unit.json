@@ -111,6 +111,11 @@
         "色板颜色数登记",
         "缩略图下精灵可辨"
       ],
+      "resource_ids": [
+        "code-animation-k28",
+        "code-animation-l49",
+        "code-animation-v13"
+      ],
       "evidence_projects": [
         26
       ]

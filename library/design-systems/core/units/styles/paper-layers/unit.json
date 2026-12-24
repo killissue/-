@@ -141,6 +141,10 @@
         "层阴影明度差登记",
         "同画面强调色≤1"
       ],
+      "resource_ids": [
+        "code-animation-e2",
+        "code-animation-k20"
+      ],
       "evidence_projects": []
     }
   },
