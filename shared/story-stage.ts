@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
 const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
@@ -9,7 +10,7 @@ const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSche
 const cameraPose=z.strictObject({position,target:position});
 const objectId=z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
 const objectKey=objectPose.extend({time,scale:scale.optional(),cue:z.string().trim().max(160).optional()});
-const cameraKey=cameraPose.extend({time});
+const cameraKey=cameraPose.extend({time,ease:z.enum(["linear","smooth","smoother"]).optional(),cut:z.boolean().optional(),fov:z.number().min(15).max(85).optional()});
 // A library pointer pins an immutable byte version, not a mutable catalogue title or URL.
 export const storyStageModelSchema=z.strictObject({
   resource_id:z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/),
@@ -60,12 +61,8 @@ function adjacent<T extends {time:number}>(base:T,keys:readonly T[],at:number){
 }
 export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
  const at=Math.max(0,Math.min(stage.duration,Number.isFinite(requestedTime)?requestedTime:0));
- const c=adjacent({time:0,position:stage.camera.position,target:stage.camera.target},stage.camera.keys,at);
- const target=vector(c.left.target,c.right.target,c.t);
- let cameraPosition=vector(c.left.position,c.right.position,c.t);
- // At a singular camera sample, keep the preceding valid view direction.
- if(distance(cameraPosition,target)<.001)cameraPosition=[target[0]+c.left.position[0]-c.left.target[0],target[1]+c.left.position[1]-c.left.target[1],target[2]+c.left.position[2]-c.left.target[2]];
- return {camera:{position:cameraPosition,target,fov:stage.camera.fov},objects:stage.objects.map(object=>{
+ const camera=sampleStoryCamera(stage.camera,stage.camera.keys,at);
+ return {camera:{position:camera.position,target:camera.target,fov:camera.fov??stage.camera.fov},objects:stage.objects.map(object=>{
   const o=adjacent({time:0,position:object.position,rotation:object.rotation},object.keys,at);
   let gesture:StoryStageGesture=object.gesture??"idle";
   for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}

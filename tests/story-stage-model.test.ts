@@ -73,3 +73,18 @@ test("the persisted studio rejects stale edits, commits batches atomically, and 
     app.reader.raw.close();app.raw.close();imported.reader.raw.close();imported.raw.close();
   }
 });
+
+test("camera keys support eased moves, explicit edits and local lens changes without affecting actors",()=>{
+ const doc=createDemoStoryStage();
+ const staged=applyStoryStageOperations(doc,[
+  {kind:"set_camera_key",key:{time:1,position:[2,2,7],target:[0,1,0],ease:"smooth",fov:50}},
+  {kind:"set_camera_key",key:{time:2,position:[-2,2,7],target:[0,1,0],cut:true,fov:28}},
+ ]);
+ const early=evaluateStoryStage(staged,.25).camera;
+ expect(early.position[0]).toBeCloseTo(.3125,7);
+ expect(early.fov).toBeGreaterThan(doc.camera.fov);
+ expect(evaluateStoryStage(staged,1.99).camera.position[0]).toBe(2);
+ expect(evaluateStoryStage(staged,2).camera.position[0]).toBe(-2);
+ expect(evaluateStoryStage(staged,2).camera.fov).toBe(28);
+ expect(evaluateStoryStage(staged,2.4).objects).toEqual(evaluateStoryStage(doc,2.4).objects);
+});

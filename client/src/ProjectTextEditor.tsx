@@ -417,7 +417,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
     setAssistance({ target, status: "pending" });
     if(row)requestAnimationFrame(()=>document.getElementById(group+"-result")?.scrollIntoView({block:"nearest"}));
     try {
-      const result = await requestTextAssist({ mode,
+      const result = await requestTextAssist({ mode,project_id:projectId,
         ...(row ? {direction:{instruction:row.message,materials:row.refs}} : {}),
         selected: text.slice(start, end),
         before: text.slice(Math.max(0, start - textAssistLimits.context), start),

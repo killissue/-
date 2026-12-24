@@ -101,3 +101,7 @@ Cinema 4D + Redshift/Octane 或 Blender 渲染的实体质感动画：软胶、�
 video.mp4, plus a short report: the concept in two sentences; a beat sheet with timecodes; how each signature feature is
 realised; the tech route; check numbers (duration, resolution, fps, loudness, true peak); your honest top-3 weaknesses.
 ```
+
+## Forma 可选扩展
+
+[物理材质、参与介质和刚体工具](physical-look.md) 提供 Blender 原生调用入口；不要把距离雾误当体积光。

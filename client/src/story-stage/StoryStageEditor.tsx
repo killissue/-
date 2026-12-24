@@ -133,10 +133,10 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   }
   edit([{kind:"set_object_key",id,key:{time:at,position:current.position,rotation:current.rotation,...change}}]);
  }
- function cameraPoint(change:Partial<Pick<StoryStage["camera"],"position"|"target">>={}){
+ function cameraPoint(change:Partial<Pick<StoryStage["camera"],"position"|"target"|"fov">>={}){
   if(!stage||!sample)return;
   if(at===0&&!stage.camera.keys.some(k=>k.time===0)){edit([{kind:"update_camera",changes:change}]);return;}
-  edit([{kind:"set_camera_key",key:{time:at,position:sample.camera.position,target:sample.camera.target,...change}}]);
+  edit([{kind:"set_camera_key",key:{time:at,position:sample.camera.position,target:sample.camera.target,fov:sample.camera.fov,...change}}]);
  }
  function walk(){
   if(!active||!pose||!stage)return;
@@ -298,9 +298,9 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       <div className="story-entity"><span>视角</span><h3>镜头</h3></div>
       <fieldset><legend>相机位置</legend><VectorFields label="机位" value={sample.camera.position} change={position=>cameraPoint({position})}/></fieldset>
       <fieldset><legend>取景目标</legend><VectorFields label="目标" value={sample.camera.target} change={target=>cameraPoint({target})}/></fieldset>
-      <Numeric label="视野角（°）" value={stage.camera.fov} min={15} max={85} step={1} change={fov=>edit([{kind:"update_camera",changes:{fov}}])}/>
+      <Numeric label="视野角（°）" value={sample.camera.fov} min={15} max={85} step={1} change={fov=>cameraPoint({fov})}/>
       <div className="story-inspector-tools"><button type="button" className="app-button" onClick={()=>{
-       edit([{kind:"set_camera_key",key:{time:at,position:sample.camera.position,target:sample.camera.target}}]);
+       edit([{kind:"set_camera_key",key:{time:at,position:sample.camera.position,target:sample.camera.target,fov:sample.camera.fov}}]);
       }}>记录机位</button>
        <button type="button" className="app-button" disabled={!stage.camera.keys.some(k=>k.time===at)} onClick={()=>edit([{kind:"remove_camera_key",time:at}])}>移除当前点</button>
       </div>

@@ -1,3 +1,4 @@
+import {stageMetadataSchema} from "../../../shared/resource-stage-guidance";
 import { designResourceKindSchema } from "../../../shared/design-resource-kind";
 import { ne, like } from "drizzle-orm";
 // 设计资料库管理：新增、编辑、删除资料目录里的条目。
@@ -34,6 +35,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const entryInputSchema = z.object({
   kind: designResourceKindSchema,
+  stage_guidance: stageMetadataSchema.nullable().optional().describe("可选阶段方法与适用分类；省略保留，null 清除。"),
   reverse_skill: z.object({ kind: z.enum(["visual","script"]), signature: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
   storage: z.enum(["project_cache", "long_term"]).optional().describe("工程产出存为 project_cache，资料库长期文件用 long_term。两类均能引用，编辑省略则保留。"),
   project_id: z.number().int().positive().optional().describe("从工程保存可复用资源时传来源项目编号，默认归入工程文件资料。"),
@@ -340,6 +342,7 @@ export const designLibraryActions = {
           if (args.entry.complete_workflow) next["complete_workflow"] = true;
           else delete next["complete_workflow"];
         }
+        if(args.entry.stage_guidance!==undefined){if(args.entry.stage_guidance===null)delete next.stage_guidance;else next.stage_guidance=args.entry.stage_guidance;}
         next["kind"] = args.entry.kind;
         next["title"] = args.entry.title;
         next["summary"] = args.entry.summary;
