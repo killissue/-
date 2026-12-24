@@ -1,3 +1,4 @@
+import {backupRevision,checkJournal} from "./shot-journal";
 import {contextConfig} from "../../../../runtime/context-hub";
 import {rulesSchema} from "../../../../shared/consistency";
 import {sketchDocumentSchema} from "../../../../shared/design-sketch";
@@ -61,6 +62,7 @@ function recordTable<T, Row>(def: {
   remove(db: Db): Statement;
   insert(db: Db, records: T[]): Statement;
   keep?(record: T, data: Data): boolean;
+  validate?(records:T[],data:Data):void;
 }): BackupTable {
   return {
     key: def.key,
@@ -69,6 +71,7 @@ function recordTable<T, Row>(def: {
     importStatements(db, data) {
       if (!Object.hasOwn(data, def.key)) return [];
       const records = z.array(def.schema).parse(data[def.key]).filter(record => def.keep?.(record, data) ?? true);
+      def.validate?.(records,data);
       return [def.remove(db), ...chunks(records, def.chunk ?? 50).map(part => def.insert(db, part))];
     },
   };
@@ -100,6 +103,15 @@ const restoreBaseline=z.object({projectId:positive,sketchId:z.string().min(1),ve
 },"草图基准版本或内容不正确");
 const keepProject=(r:{projectId:number},data:Data)=>backupIds(data,"projects").has(r.projectId);
 export const BACKUP_RECORD_TABLES: BackupTable[] = [
+  recordTable({
+    key:"shotRevisions",table:schema.shotRevisions,schema:backupRevision,chunk:4,
+    select:async db=>await db.select().from(schema.shotRevisions)
+      .orderBy(schema.shotRevisions.runId,schema.shotRevisions.sceneId,schema.shotRevisions.sequence),
+    fromRow:row=>backupRevision.parse(row),
+    remove:db=>db.delete(schema.shotRevisions),
+    insert:(db,rows)=>db.insert(schema.shotRevisions).values(rows),
+    validate:checkJournal,
+  }),
   recordTable({
     key:"formaContext",table:schema.formaContext,schema:restoreContext,
     select:async db=>await db.select().from(schema.formaContext).orderBy(schema.formaContext.projectId,schema.formaContext.scope),

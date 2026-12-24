@@ -65,7 +65,7 @@ function kmeans(pixels: Rgb[], k: number, iters = 24): Cluster[] {
       }
       if (assign[p] !== best) { assign[p] = best; moved = true; }
     }
-    const sums = Array.from({ length: kk }, () => [0, 0, 0, 0]);
+    const sums: [number,number,number,number][] = Array.from({ length: kk }, () => [0, 0, 0, 0]);
     for (let p = 0; p < pixels.length; p++) {
       const s = sums[assign[p]]!, px = pixels[p]!;
       s[0] += px[0]; s[1] += px[1]; s[2] += px[2]; s[3]++;
@@ -114,7 +114,7 @@ export function measurePalette(pixels: Rgb[], k = 8): PaletteEntry[] {
   return assignRoles(mergeSimilar(kmeans(pixels, kk)));
 }
 export const COLOR_THRESHOLDS = { mean_delta_e: 5, max_delta_e: 20, coverage_drift: 0.35, significant_coverage: 0.005 } as const;
-export function verifyPalette(spec: PaletteEntry[], actual: PaletteEntry[], thresholds = COLOR_THRESHOLDS) {
+export function verifyPalette(spec: PaletteEntry[], actual: PaletteEntry[], thresholds: Record<keyof typeof COLOR_THRESHOLDS,number> = COLOR_THRESHOLDS) {
   const entries = spec.map(s => {
     let nearest: PaletteEntry | null = null, best = Infinity;
     for (const a of actual) { const d = deltaE(parseHex(s.hex), parseHex(a.hex)); if (d < best) { best = d; nearest = a; } }

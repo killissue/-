@@ -24,3 +24,8 @@
 .lp-dialog canvas {width:100%;display:block;max-height:45dvh;object-fit:contain}
 .lp-dialog [data-zoom=true] canvas {transform-origin:var(--lp-focus);transform:scale(2)}
 @media(max-width:710px){.lp-dialog .lp-controls{grid-template-columns:1fr}.lp-dialog .lp-row{gap:6px}.lp-dialog header span{display:none}.lp-dialog{font-size:13px}}
+.lp-dialog .lp-revision {border-top:1px solid #36404d;padding-top:12px}
+.lp-dialog .lp-revision summary {cursor:pointer;color:#9be9d3}
+.lp-dialog .lp-entry {padding:8px 0}
+.lp-dialog .lp-evidence {width:100%;max-height:45dvh;background:#0b1018;border-radius:8px}
+.lp-dialog .lp-reason {box-sizing:border-box;max-width:100%;padding:7px;border:1px solid #46515e;border-radius:6px;background:#212933;color:inherit}

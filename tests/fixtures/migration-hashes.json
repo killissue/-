@@ -57,6 +57,7 @@
     "0054_context.sql": "3cb75d151d654c1c34147b20d1a417a81ccb2ff6bfdb59543a09946b51e7ac84",
     "0055_sketch_baselines.sql": "edcacf3ba1594f0845805968afdbfcdd1ee44e4c97ddf19be0e1cdfdaa21acec",
     "0056_creative_chain.sql": "7c61ca0f9d76af54d22eab9caba8332aa3de5454f4fc411535fb3cf974a68389",
-    "0057_scene_style_ref.sql": "c1c9fe92899a2056c2444b88c602146dda373f7f359d05a2e6a2b07adcf21897"
+    "0057_scene_style_ref.sql": "c1c9fe92899a2056c2444b88c602146dda373f7f359d05a2e6a2b07adcf21897",
+    "0058_shot_revisions.sql": "dcf9738a94f20200236a67e261f474ebba04436e5ce8f4e87293fd111814a5e2"
   }
 }

@@ -1,3 +1,4 @@
+import { shotRevisionActions } from "./shot-revisions";
 import {creativeChainActions} from "./creative-chain";
 import {keywordBridgeActions} from "./keyword-bridge";
 import {deliveryActions} from "./lib/delivery";
@@ -55,6 +56,7 @@ import { skillReleaseActions } from "./skill-release";
 import { designAdminActions } from "./design-admin";
 import { workflowCapabilityActions } from "./workflow-capabilities";
 import { reusableUnitActions } from "./reusable-units";
+import { shotControlActions } from "./shot-controls";
 import { styleReverseActions } from "./style-reverse";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
@@ -110,6 +112,8 @@ export const actionGroups: Record<string, ActionsModule> = {
   libraryFavorites: libraryFavoriteActions,
   sceneTransitions: sceneTransitionActions,
   styleReverse: styleReverseActions,
+  shotControls: shotControlActions,
+  shotRevisions: shotRevisionActions,
   sceneGuides: sceneGuideActions,
   reusableUnits: reusableUnitActions,
   palettePresets: palettePresetActions,
@@ -254,6 +258,8 @@ const actionsImpl = {
   ...keywordBridgeActions,
   ...creativeChainActions,
   ...styleReverseActions,
+  ...shotControlActions,
+  ...shotRevisionActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。

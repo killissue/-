@@ -75,6 +75,7 @@ import "./studio.css";
 import "./audio-timeline.css";
 
 const CeramicReview = lazy(() => import("./CeramicReview"));
+const ShotPreview = lazy(() => import("../live/ShotPreview"));
 const RevisionComparison = lazy(() => import("../live/LivePreview"));
 const EffectTuning = lazy(() => import("./EffectTuning"));
 const ceramicRecipePath = /^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.interaction\.json$/i;
@@ -146,7 +147,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     () => assetsFor(run.batches, run.outputs, planned),
     [run.batches, run.outputs, planned],
   );
-  const [revisionOpen,setRevisionOpen] = useState(false);
+  const [revisionOpen,setRevisionOpen] = useState<false|"changes"|"shot">(false);
+  const boundShots=useMemo(()=>{
+    try {
+      const items=JSON.parse(run.task_pack_json)?.shot_bindings;
+      return Array.isArray(items)?planned.scenes.filter(scene=>items.some(item=>item?.scene_id===scene.id)):[];
+    } catch {return [];}
+  },[run.task_pack_json,planned]);
   const sketchStep = run.steps.find(step => step.sketch_request);
   const sketchRequest = sketchStep?.sketch_request;
   const sketchId = sketchRequest?.sketch_id;
@@ -388,7 +395,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     .find(scene => Math.abs(scene.start - draft.frame) <= 3);
   const revisions=assets.filter(a=>a.type==="video"&&/^(?:deliverables|viz3d-run)\/.+\.mp4$/i.test(a.ref));
   const canReviewChanges=Boolean(sketchId)||new Set(revisions.map(a=>a.ref)).size>1;
-  const reviewingChanges=revisionOpen && visible && !editingVideo && !audioFocused && canReviewChanges;
+  const reviewingChanges=revisionOpen && visible && !editingVideo && !audioFocused &&
+    (revisionOpen==="shot"?boundShots.length>0:canReviewChanges);
   useEffect(()=>setRevisionOpen(false),[run.id,asset?.key,editingVideo,audioFocused,visible,canReviewChanges]);
   useEffect(()=>{if(playing)setRevisionOpen(false);},[playing]);
   const workbenchActions = <>
@@ -396,8 +404,13 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       value="" onChange={event => {
         const layout = event.currentTarget.value;
         if (!layout) return;
-        setRevisionOpen(layout==="changes");
-        if(layout==="changes"){setPlaying(false);setCompare(false);return;}
+        setRevisionOpen(layout==="changes"||layout==="shot"?layout:false);
+        if(layout==="changes"||layout==="shot"){
+          // Pending runs may have a collapsed viewer while the toolbar is in a portal.
+          const panel=workspace.current?.closest("details");
+          if(panel)panel.open=true;
+          setPlaying(false);setCompare(false);return;
+        }
         if (layout === "evaluation" || layout === "compare") { void openViewerTool(layout); return; }
         if (layout === "dual") { setCompare(true); setPlaying(false); return; }
         setShowLibrary(false);
@@ -407,6 +420,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       <option value="" disabled>审片布局</option>
       <option value="watch">专注观看</option>
       <option value="notes">审片批注</option>
+      {boundShots.length>0 && <option value="shot">试改镜头对象</option>}
       {canReviewChanges && <option value="changes">修改前后对照</option>}
       {compareAssets.length > 1 && <option value="dual">双画面对照</option>}
       {onTool && <option value="compare">方案对比</option>}
@@ -1004,9 +1018,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       <div className="review-body" data-library={libraryVisible ? "visible" : "hidden"} data-inspector={inspectorVisible ? "visible" : "hidden"}>
         {showLibrary || focusLibraryOpen ? <ReviewLibrary tools={libraryVisible?moreTools:null} assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
         {reviewingChanges && <Suspense fallback={<span role="status">载入对照…</span>}>
-          <RevisionComparison key={run.id} projectId={run.project_id} runId={run.id} frame={frame} asset={asset} timeline={timeline} videos={revisions}
+          {revisionOpen==="shot"?<ShotPreview key={run.id} runId={run.id} shots={boundShots} frame={frame}
+            close={()=>setRevisionOpen(false)}/>:<RevisionComparison key={run.id} projectId={run.project_id} runId={run.id} frame={frame} asset={asset} timeline={timeline} videos={revisions}
             sketch={sketchId?{id:sketchId,projectId:run.project_id,fps:timeline.fps,total:timeline.total}:undefined}
-            close={()=>setRevisionOpen(false)}/>
+            close={()=>setRevisionOpen(false)}/>}
         </Suspense>}
         <div className="review-viewer-column" style={reviewingChanges?{display:"none"}:undefined}>
           {!editingVideo && <div className="review-corner-actions" role="group" aria-label="预览窗口角标入口">
