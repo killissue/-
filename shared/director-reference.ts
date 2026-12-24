@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { evaluateStoryStage, storyStageGestureSchema, storyStageKindSchema, type StoryStage } from "./story-stage";
+import { evaluateStoryStage, storyStageGestureSchema, storyStageKindSchema, storyStageModelSchema, type StoryStage } from "./story-stage";
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
 const vec = z.tuple([z.number(), z.number(), z.number()]);
@@ -16,10 +16,10 @@ export const directorReferenceSchema = directorReferencePointerSchema.extend({
   camera: z.strictObject({ position: vec, target: vec, fov: z.number().min(15).max(85) }),
   object: z.strictObject({
     id, name: z.string().trim().min(1).max(100), kind: storyStageKindSchema,
-    position: vec, rotation: vec, gesture: storyStageGestureSchema.optional(),
+    position: vec, rotation: vec, scale:vec.optional(), model:storyStageModelSchema.optional(), gesture: storyStageGestureSchema.optional(),
     cue: z.string().trim().max(160).optional(),
   }).optional(),
-}).refine(ref => ref.object_id === ref.object?.id, { message: "导演数据对象与来源不匹配" });
+}).refine(ref => !ref.object || (ref.object.kind==="model")===!!ref.object.model,{message:"导演数据模型原件不完整"}).refine(ref => ref.object_id === ref.object?.id, { message: "导演数据对象与来源不匹配" });
 export type DirectorReference = z.infer<typeof directorReferenceSchema>;
 export const directorNoteSchema = z.string().trim().max(2000);
 
@@ -44,6 +44,7 @@ export function snapshotDirectorReference(stage: StoryStage, pointer: DirectorRe
     ...(object && { object: {
       id: object.id, name: object.name, kind: object.kind, position: object.position, rotation: object.rotation,
       ...(object.kind === "actor" && { gesture: object.gesture }),
+      ...(object.model&&{model:object.model,scale:object.scale}),
       ...(cue && { cue }),
     } }),
   });

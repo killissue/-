@@ -1,7 +1,7 @@
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  isProjectCache, findDesignResources, getResourceLayer, isLocalSoundFile, designResourcePrompt, designResourceIds, designResourceToken, resourceKinds, resourceLayers,
+  isProjectCache, findDesignResources, getResourceLayer, isLocalSoundFile, isLocalModelFile, designResourcePrompt, designResourceIds, designResourceToken, resourceKinds, resourceLayers,
   type MotionResource, type ResourceKind, type ResourceLayer,
 } from "../../shared/design-resources.mjs";
 import { api } from "./api";
@@ -14,6 +14,7 @@ import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
 import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
 import "./design-resource-library.css";
 
+const ModelPreview = lazy(()=>import("./ModelResourcePreview"));
 const pageSize = 12;
 const durationFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
@@ -43,6 +44,7 @@ function CopyResourcePrompt({ entries, batch = false }: { entries: MotionResourc
 function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
   syncLabel: string; batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
   const [editing, setEditing] = useState(false);
+  const [showModel,setShowModel]=useState(false);
   const [deleting, setDeleting] = useState(false);
   const refresh = useRefreshDesignCatalog();
   const remove = useMutation({
@@ -55,12 +57,13 @@ function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, f
   const skillMap = entry.reverse_skill && entry.files?.find(file => file.ref === "/guides/design-assets/" + entry.id + "/skill-map.html");
   const layer = getResourceLayer(entry.kind);
   const soundFiles = entry.kind === "sound" ? (entry.files ?? []).filter(file => isLocalSoundFile(file.ref)) : [];
+  const modelFile=entry.kind==="model"?entry.files?.find(file=>isLocalModelFile(file.ref)):undefined;
   const localPreview = entry.preview?.startsWith("/guides/design-assets/") ? entry.preview : undefined;
   return <li className="motion-resource-result" data-picked={selected}>
     {batch && <label className="resource-pick">
       <input type="checkbox" aria-label={"选择 " + entry.title} checked={selected} onChange={onSelect} />选择
     </label>}
-    <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined}>
+    <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined} onToggle={event=>{if(!event.currentTarget.open)setShowModel(false)}}>
       <summary>
         <span className="motion-resource-summary">
           {entry.poster && <img className="resource-thumb" loading="lazy" alt="" src={entry.poster} />}
@@ -94,6 +97,11 @@ function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, f
         {localPreview ? <video src={localPreview} poster={entry.poster} controls playsInline preload="none" width="640" height="360"
           aria-label={entry.title + "无声预览"} />
           : entry.poster ? <img src={entry.poster} alt={entry.title + "预览"} width="640" height="360" loading="lazy" /> : null}
+        {modelFile?.model && <div>
+          <p className="motion-resource-meta">GLB · {Math.round(modelFile.model.bytes/1024)} KB · {modelFile.model.meshes} 网格 · {modelFile.model.nodes} 节点</p>
+          <button type="button" className="app-button" aria-expanded={showModel} onClick={()=>setShowModel(value=>!value)}>{showModel?"关闭三维预览":"旋转查看模型"}</button>
+          {showModel&&<Suspense fallback={<p role="status">载入三维预览…</p>}><ModelPreview key={modelFile.ref} refPath={modelFile.ref} sha256={modelFile.model.sha256} /></Suspense>}
+        </div>}
         <p>{entry.summary}</p>
         {(entry.keep || entry.replace || entry.note) ? <dl>
           {entry.keep ? <div><dt>保留</dt><dd>{entry.keep}</dd></div> : null}
@@ -119,7 +127,7 @@ function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, f
         </div>
         {remove.isSuccess ? <p className="motion-resource-meta" role="status">已删除{deletedFileCount ? "，同时删除了 " + deletedFileCount + " 个本地文件" : ""}，列表正在刷新。</p>
           : deleting ? <div className="motion-resource-links" role="group" aria-label="确认删除">
-          <p className="motion-resource-meta">删除资料「{entry.title}」？共享文件和未登记文件会保留。</p>
+          <p className="motion-resource-meta">删除资料「{entry.title}」？共享文件、影棚已引用的模型原件和未登记文件会保留。</p>
           {remove.isPending ? <span className="motion-resource-meta" role="status">正在删除…</span> : null}
           <button type="button" className="app-button is-danger" disabled={remove.isPending} onClick={() => remove.mutate(true)}>删除资料和本地文件</button>
           <button type="button" className="app-button is-danger" disabled={remove.isPending} onClick={() => remove.mutate(false)}>只从目录移除，保留文件</button>
@@ -133,7 +141,7 @@ function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, f
   </li>;
 }
 
-type LibraryCategory = "cache" | "long" | "reverse";
+type LibraryCategory = "cache" | "long" | "reverse" | "model";
 
 export default function DesignResourceLibrary() {
   const heading = useId();
@@ -156,17 +164,18 @@ export default function DesignResourceLibrary() {
   const allEntries = catalog.data?.resources ?? [];
   const [category, setCategory] = useState<LibraryCategory | undefined>(() => {
     const value = new URLSearchParams(window.location.search).get("storage");
-    return value === "cache" || value === "reverse" || value === "long" ? value : undefined;
+    return value === "cache" || value === "reverse" || value === "long" || value === "model" ? value : undefined;
   });
   const target = allEntries.find(item => item.id === requested);
-  const active = category ?? (target?.reverse_skill ? "reverse" : target && isProjectCache(target) ? "cache" : "long");
+  const active = category ?? (target?.kind==="model" ? "model" : target?.reverse_skill ? "reverse" : target && isProjectCache(target) ? "cache" : "long");
   const cache = active === "cache";
   const cachedCount = allEntries.filter(isProjectCache).length;
   // A shortcut to existing resources, independent of cache/promote status.
   const reverseSkills = allEntries.filter(item => item.reverse_skill);
+  const models=allEntries.filter(item=>item.kind==="model");
   const pastedIds = new Set(designResourceIds(query));
   const entries = pastedIds.size ? allEntries.filter(item => pastedIds.has(item.id))
-    : active === "reverse" ? reverseSkills : allEntries.filter(item => isProjectCache(item) === cache);
+    : active === "reverse" ? reverseSkills : active==="model"?models:allEntries.filter(item => isProjectCache(item) === cache);
   const [batch, setBatch] = useState(false);
   const [picked, setPicked] = useState<MotionResource[]>([]);
   const [confirm, setConfirm] = useState(false);
@@ -223,6 +232,7 @@ export default function DesignResourceLibrary() {
         <button type="button" aria-pressed={!mine && samples} onClick={() => {
           resetSelection(); setBatch(false); setAdding(false); setMine(false); setSamples(true);
         }}>声音采样库</button>
+        <button type="button" aria-pressed={directory && active==="model"} onClick={()=>switchCategory("model")}>三维模型库</button>
         <button type="button" aria-pressed={mine} onClick={() => {
           resetSelection(); setBatch(false); setAdding(false); setMine(current => !current);
         }}>收藏{mine && <span className="resource-favorites-check" aria-hidden="true">✓</span>}</button>
@@ -244,7 +254,7 @@ export default function DesignResourceLibrary() {
       按引用跨分类查找，找到 {entries.length} / {pastedIds.size} 条。
       {entries.length < pastedIds.size && "部分资源已移除或不在本机目录。"}
     </p> : cache && <p className="motion-resource-meta">工程中保存的可复用资源归为缓存。缓存和长期资料都可引用，转正不移动文件。</p>}
-    {adding ? <DesignResourceEditor entry={null} initialCache={cache} initialKind={kind||undefined} onClose={() => setAdding(false)} /> : null}
+    {adding ? <DesignResourceEditor entry={null} initialCache={cache} initialKind={active==="model"?"model":kind||undefined} onClose={() => setAdding(false)} /> : null}
     <search className="motion-resource-filter" aria-label="搜索设计资料">
       <div className="motion-resource-field">
         <label htmlFor={queryId}>关键词</label>
@@ -254,13 +264,13 @@ export default function DesignResourceLibrary() {
             if (!ids.length) return;
             event.preventDefault();
             const matches = allEntries.filter(item => ids.includes(item.id));
-            switchCategory(matches.length && matches.every(item => item.reverse_skill) ? "reverse"
+            switchCategory(matches.length && matches.every(item=>item.kind==="model")?"model":matches.length && matches.every(item => item.reverse_skill) ? "reverse"
               : matches.length && matches.every(isProjectCache) ? "cache" : "long");
             setQuery(ids.map(designResourceToken).join(" "));
           }}
           placeholder={active === "reverse" ? "风格名称、画面手法或粘贴引用…" : "关键词、资源 ID 或粘贴提示词…"} onChange={event => { resetSelection(); setQuery(event.target.value); setPage(0); }} />
       </div>
-      <div className="motion-resource-field">
+      {active!=="model"&&<div className="motion-resource-field">
         <label htmlFor={typeId}>资源类型</label>
         <select id={typeId} value={kind} onChange={event => { resetSelection(); setKind(event.target.value as ResourceKind | ""); setPage(0); }}>
           <option value="">全部资源（{entries.length}）</option>
@@ -268,7 +278,7 @@ export default function DesignResourceLibrary() {
             <option key={type} value={type}>{resourceKinds[type]}（{count(type)}）</option>
           ))}
         </select>
-      </div>
+      </div>}
       <div className="motion-resource-field">
         <label htmlFor={sortId}>排序</label>
         <select id={sortId} value={sortBy} onChange={event => { setSortBy(event.target.value as "default" | "usage"); setPage(0); }}>
@@ -299,7 +309,7 @@ export default function DesignResourceLibrary() {
     {batch && <fieldset className="resource-batch" aria-label="批量管理资料" disabled={manage.isPending}>
       <div className="resource-batch-count" role="status">已选 {picked.length} 条，最多 100 条</div>
       {confirm ? <div role="group" aria-label="确认批量删除">
-        <p>确定移除这 {picked.length} 条资料吗？删除本地文件可能影响已有工程。共享文件和未登记文件会保留。</p>
+        <p>确定移除这 {picked.length} 条资料吗？删除本地文件可能影响已有工程。共享文件、影棚已引用的模型原件和未登记文件会保留。</p>
         <ul>{picked.map(item => <li key={item.id}>{item.title}</li>)}</ul>
         <div className="motion-resource-links">
           <button type="button" className="app-button" onClick={() => setConfirm(false)}>取消</button>

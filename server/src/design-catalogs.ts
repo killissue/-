@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { UNIT_SCHEMA, unitManifestSchema, type CatalogSource, type UnitManifest } from "../../shared/design-unit";
 import { GUIDES, guideScope } from "./guides";
+import { isLocalModelFile } from "../../shared/design-resources.mjs";
 import { designAssetComponent } from "../../shared/scene-resources";
 
 export interface CatalogUnit {
@@ -37,6 +38,7 @@ interface CatalogEntry {
   complete_workflow?: boolean;
   storage?: string;
   project_id?: number;
+  files?: {label:string;ref:string;model?:{sha256:string;bytes:number;meshes:number;nodes:number}}[];
 }
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -100,6 +102,7 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
   if (source === "design-assets") {
     const catalog = readCatalog("guides/design-assets/catalog.json");
     for (const { storage, project_id, ...entry } of catalog?.resources ?? []) {
+      const modelFiles=entry.kind==="model"?(entry.files??[]).filter(file=>isLocalModelFile(file.ref)):[];
       add({
         schema: UNIT_SCHEMA, id: `templates/assets.${slug(entry.id)}`, kind: "template",
         name: clip(entry.title, 120), version: "0.0.0+local", description: clip(entry.summary, 2000),
@@ -107,13 +110,14 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
         tags: tagsOf(entry.keywords ?? []), status: "candidate",
         body: { catalog: "design-assets", entry_id: entry.id, resource_kind: entry.kind,
           catalog_source: entry.source,
+          ...(modelFiles.length&&{model_files:modelFiles}),
           ...(entry.complete_workflow === true && { complete_workflow: true }),
           components: (Array.isArray(entry.components) ? entry.components : []).flatMap(component => {
             const parsed = designAssetComponent.safeParse(component);
             return parsed.success ? [parsed.data] : [];
           }),
           ...pick(entry, ["guide", "archive", "poster", "sha256", "archiveSha256"]) },
-      }, sha256(stable(entry)), localRef(entry.archive ?? entry.guide ?? entry.source));
+      }, sha256(stable(entry)), localRef(modelFiles[0]?.ref ?? entry.archive ?? entry.guide ?? entry.source));
     }
   }
   return { units, issues };

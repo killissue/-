@@ -3,6 +3,7 @@ import {z,defineAction,type Ctx} from "../../../runtime/actions";
 import {applyStoryStageOperations,createEmptyStoryStage,storyStageOperationsSchema,storyStageSchema,type StoryStage} from "../../../shared/story-stage";
 import {buildStoryEnvironment,storyEnvironmentInputSchema} from "../../../shared/story-environment";
 import * as schema from "../schema";
+import { verifyStoryModelBindings } from "./lib/story-models";
 import {audited,BusinessError} from "./lib/audit";
 
 const address=z.strictObject({project_id:z.number().int().positive()});
@@ -19,6 +20,7 @@ export async function readStoryStage(ctx:Ctx,projectId:number){
  return row?{revision:row.revision,stage:storyStageSchema.parse(JSON.parse(row.stageJson))}:{revision:0,stage:createEmptyStoryStage()};
 }
 async function save(ctx:Ctx,projectId:number,previous:Awaited<ReturnType<typeof readStoryStage>>,stage:StoryStage){
+ verifyStoryModelBindings(ctx,projectId,previous.stage,stage);
  const stageJson=JSON.stringify(stage);
  if(previous.revision>0&&stageJson===JSON.stringify(previous.stage))return previous;
  const revision=previous.revision+1;
@@ -32,7 +34,7 @@ async function save(ctx:Ctx,projectId:number,previous:Awaited<ReturnType<typeof 
  return {revision,stage};
 }
 export const storyStageActions={
- getStoryStage:defineAction({description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒。",request:address,response,handler:(ctx,args)=>readStoryStage(ctx,args.project_id)}),
+ getStoryStage:defineAction({description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。",request:address,response,handler:(ctx,args)=>readStoryStage(ctx,args.project_id)}),
  saveStoryStage:defineAction({
   description:"用当前修订号保存完整剧情影棚。AI 局部改动优先用 patchStoryStage。",
   request:write.extend({stage:storyStageSchema}),response,
@@ -41,7 +43,7 @@ export const storyStageActions={
   }),
  }),
  patchStoryStage:defineAction({
-  description:"按稳定对象 ID 和秒数原子化编辑剧情影棚；匹配当前修订才保存，未指明的对象、镜头和表演不变。",
+  description:"按稳定对象 ID 和秒数原子化编辑剧情影棚；匹配当前修订才保存，未指明的对象、镜头和表演不变。模型先用 resources --id <资源ID> --level 3 取得原件 ref、sha256、bytes，add_object kind=model，model.resource_id 为资源 ID；scale 是原件米制倍率，set_object_key 可带 scale。",
   request:write.extend({operations:storyStageOperationsSchema}),response,
   handler:(ctx,args)=>audited(ctx,{module:"剧情影棚",action:"定向修改场景",targetType:"project",targetId:args.project_id},async()=>{
    const before=await readStoryStage(ctx,args.project_id);if(before.revision!==args.expected_revision)throw conflict();

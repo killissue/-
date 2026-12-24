@@ -5,11 +5,12 @@ import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {refPath,sha256} from "../scripts/review-revision.mjs";
 import {mediaTool} from "../scripts/lib/video-output.mjs";
+import { resourceInScope } from "../shared/design-resources.mjs";
 import {auditResources} from "../scripts/local-assist.mjs";
 
 type Call=(name:string,args:unknown)=>Promise<unknown>;
 type Output={ref:string;label:string};
-type Entry={id:string;archiveSha256?:string;archive?:string;source?:string};
+type Entry={id:string;archiveSha256?:string;archive?:string;source?:string;storage?:string;project_id?:number;files?:{ref:string;model?:{sha256:string}}[]};
 type Receipt={run:number;batch:string;ref:string;id?:string;error?:string;sha256?:string};
 const exec=promisify(execFile);
 const err=(e:unknown)=>String(e instanceof Error?e.message:e).slice(0,220);
@@ -21,6 +22,7 @@ const inside=(base:string,path:string)=>{
 export function cacheKind(ref:string){
   if(/\.(wav|mp3|m4a|ogg|opus|flac)$/i.test(ref))return "sound";
   if(/\.zip$/i.test(ref))return "local";
+  if(/\.glb$/i.test(ref))return "model";
   if(/\.(png|jpg|jpeg|webp|gif|mp4|webm)$/i.test(ref))return "reference";
   if(/\/(shots|storyboard|分镜|分镜表)\.md$/i.test(ref))return "recipe";
   return null;
@@ -51,18 +53,21 @@ export function resourceMaintenance(data:string,library:string,call:Call) {
       const info=await stat(await local(path));
       return !info.isFile()?"not_file":info.size?"ok":"empty";
     });
-    const changed:string[]=[];
+    const changed=new Set<string>();
+    const hashes=new Map<string,Promise<string|null>>();
+    const fileHash=(ref:string)=>{if(!hashes.has(ref))hashes.set(ref,local(ref).then(sha256).catch(()=>null));return hashes.get(ref)!;};
     for(const item of entries) {
       if(item.archiveSha256 && item.archive?.startsWith("/guides/")) {
-        const hash=await local(item.archive).then(sha256).catch(()=>null);
-        if(hash!==item.archiveSha256)changed.push(item.id);
+        const hash=await fileHash(item.archive);
+        if(hash!==item.archiveSha256)changed.add(item.id);
       }
-      if(item.id.startsWith("auto-") && item.source?.startsWith("deliverables/")){
+      for(const file of item.files??[])if(file.model?.sha256&&file.ref.startsWith("/guides/")&&await fileHash(file.ref)!==file.model.sha256)changed.add(item.id);
+      if(item.id.startsWith("auto-") && item.source?.startsWith("deliverables/") && !item.files?.some(file=>file.model?.sha256) && !item.archiveSha256){
         const exists=await refPath(item.source,"existing").then(()=>true,()=>false);
-        if(!exists) changed.push(item.id);
+        if(!exists) changed.add(item.id);
       }
     }
-    report={...checks,changed,at:new Date().toISOString(),state:"ready"};
+    report={...checks,changed:[...changed],at:new Date().toISOString(),state:"ready"};
     await store("audit",report);
   }
   let working:Promise<void>|undefined;
@@ -82,9 +87,15 @@ export function resourceMaintenance(data:string,library:string,call:Call) {
     const path=await refPath(ref,"existing");
     const hash=await sha256(path);
     receipt.sha256=hash;
-    const id="auto-"+hash;
-    const match=(await catalog()).find(e=>e.id===id || (kind==="local" && e.archiveSha256===hash));
+    const entries=await catalog(), globalId="auto-"+hash;
+    const projectId="auto-p"+project_id.toString(36)+"-"+hash;
+    const match=entries.find(e=>resourceInScope(e,project_id)&&(
+      e.id===globalId||e.id===projectId||(kind==="local"&&e.archiveSha256===hash)||
+      (kind==="model"&&e.files?.some(file=>file.model?.sha256===hash))));
     if(match){receipt.id=match.id;return}
+    // Equal bytes in another private project are not a usable hit in this project.
+    // Preserve earlier auto IDs and create a scoped entry only when necessary.
+    const id=entries.some(e=>e.id===globalId)?projectId:globalId;
     if((await stat(resolve(library,"guides/design-assets",id)).catch(()=>null)))
       throw Error("缓存目录已存在但未登记，保留原文件");
     const files:{role:string;name:string;data_base64:string;label:string}[]=[];
@@ -99,8 +110,8 @@ export function resourceMaintenance(data:string,library:string,call:Call) {
       if(!stdout.length)throw Error("无法生成封面");
       add("poster","poster.jpg",stdout,"画面预览");
     }
-    const copy=size<=9*1024*1024;
-    if(copy) add(kind==="local"?"archive":"file","asset"+suffix,await readFile(path),item.label.slice(0,80)||"工程产物");
+    const copy=size<=(kind==="model"?64:9)*1024*1024;
+    if(copy&&kind!=="model") add(kind==="local"?"archive":"file","asset"+suffix,await readFile(path),item.label.slice(0,80)||"工程产物");
     const source={...receipt,project_id,size,kind};
     add("file","source.json",Buffer.from(JSON.stringify(source)),"来源与指纹");
     if(await sha256(path)!==hash) throw Error("归档时文件发生变化");
@@ -109,7 +120,7 @@ export function resourceMaintenance(data:string,library:string,call:Call) {
       title:(title+" · "+item.label).slice(0,160),
       summary:"项目 #"+project_id+" 执行单 #"+receipt.run+" "+receipt.batch+" 的工程资料。"+(copy?"附原文件。":"大文件沿用交付路径。"),
       keywords:[title.slice(0,60),item.label.slice(0,60),suffix.slice(1)].filter(Boolean),
-    },files}) as {id:string};
+    },files,...(kind==="model"&&copy&&{model_ref:ref})}) as {id:string};
     receipt.id=saved.id;
   }
   let queue=Promise.resolve();
@@ -133,7 +144,7 @@ export function resourceMaintenance(data:string,library:string,call:Call) {
     }
   }
   function after(name:string,args:unknown,value:unknown){
-    if(["saveDesignResource","deleteDesignResource","deleteDesignResources"].includes(name))schedule();
+    if(["saveDesignResource","deleteDesignResource","manageDesignResources"].includes(name))schedule();
     if(name!=="addRunBatch"&&name!=="completeRun")return;
     const input=args as {run_id?:number;id?:number};
     const run=input.run_id??input.id;

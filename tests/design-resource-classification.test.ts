@@ -30,7 +30,7 @@ test("design systems filter projected records by their original catalog kind wit
   try {
     const get = async (action: string, args: Record<string, unknown>) => (await app.call(action, args)).data as any;
     const all = await get("listDesignUnits", { system_id: "core" });
-    expect(all.total).toBe(15);
+    expect(all.total).toBe(1 + 2 * Object.keys(resourceKinds).length);
     for (const kind of Object.keys(resourceKinds)) {
       const result = await get("listDesignUnits", { system_id: "core", resource_kind: kind, query: "分类", limit: 1, offset: 1 });
       expect(result.total).toBe(2);
@@ -39,7 +39,7 @@ test("design systems filter projected records by their original catalog kind wit
       expect(unit.resource_kind).toBe(kind);
     }
     expect((await get("listDesignUnits", { system_id: "core", kind: "template", resource_kind: null })).units.map((unit: any) => unit.id)).toEqual([template]);
-    expect((await get("listDesignUnits", { system_id: "core", kind: "template" })).total).toBe(15);
+    expect((await get("listDesignUnits", { system_id: "core", kind: "template" })).total).toBe(1 + 2 * Object.keys(resourceKinds).length);
   } finally { app.reader.raw.close(); app.raw.close(); await removeTestDirectory(dir); }
 });
 

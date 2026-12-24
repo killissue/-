@@ -1,19 +1,25 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createStoryModelPool } from "./story-model-pool";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { DEFAULT_STORY_STAGE_ENVIRONMENT, evaluateStoryStage, type StoryStage, type StoryStageEnvironment, type StoryStageVector } from "../../../shared/story-stage";
 
 type Sample = ReturnType<typeof evaluateStoryStage>["objects"][number];
 export type StoryViewportView = "editor" | "shot";
-export type StoryTransformTool = "translate" | "rotate";
-export type StoryTransformPose = {position:StoryStageVector;rotation:StoryStageVector};
+export type StoryTransformTool = "translate" | "rotate" | "scale";
+export type StoryTransformPose = {position:StoryStageVector;rotation:StoryStageVector;scale?:StoryStageVector};
 export type StoryTransformCallback = (id:string, pose:StoryTransformPose, final:boolean) => void;
 export type StoryInspectionCamera = {position:StoryStageVector;target:StoryStageVector;fov:number};
 type Pose = (gesture: Sample["gesture"], time: number) => void;
 type StageNode = {
   object: THREE.Group;
   kind: Sample["kind"];
-  material: THREE.MeshStandardMaterial;
+  material?: THREE.MeshStandardMaterial;
+  modelKey?:string;
+  modelState?:"loading"|"ready"|"error";
+  modelError?:string;
+  ready?:Promise<void>;
+  releaseModel?:()=>void;
   pose?: Pose;
 };
 const DEG = Math.PI / 180;
@@ -162,6 +168,7 @@ function createArt(scene: THREE.Scene) {
   function build(sample: Sample): StageNode {
     const object = new THREE.Group();
     object.userData.storyId = sample.id;
+    if(sample.kind==="model")return {object,kind:"model"};
     const material = new THREE.MeshStandardMaterial({ color: sample.color, roughness: sample.kind === "actor" ? .74 : .67 });
     const pose = sample.kind === "actor" ? buildActor(object,material) : undefined;
     if (sample.kind !== "actor") mesh(shapes[sample.kind], material,object).position.y = .5;
@@ -187,6 +194,7 @@ export function createStoryViewport(
   onPick: (id: string | null) => void,
   onAvailability: (available: boolean) => void,
   onTransform: StoryTransformCallback,
+  onModels?: (loading:number,errors:string[])=>void,
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -265,6 +273,7 @@ export function createStoryViewport(
   orbit.update();
 
   const nodes = new Map<string, StageNode>();
+  const models=createStoryModelPool();
   const box = new THREE.Box3();
   const outline = new THREE.Box3Helper(box, "#f1b573");
   scene.add(outline);
@@ -284,6 +293,7 @@ export function createStoryViewport(
   const poseOf=(object:THREE.Object3D):StoryTransformPose=>({
     position:vector(object.position.x,object.position.y,object.position.z),
     rotation:vector(object.rotation.x/DEG,object.rotation.y/DEG,object.rotation.z/DEG),
+    ...(transform.mode==="scale"&&{scale:vector(...([object.scale.x,object.scale.y,object.scale.z].map(value=>Math.min(40,Math.max(.05,value))) as StoryStageVector))}),
   });
   function cancelTransform() {
     if (!activeTransform) return;
@@ -308,7 +318,7 @@ export function createStoryViewport(
     const camera = drawingCamera();
     host.dataset.storyCamera = camera.position.toArray().map(value=>value.toFixed(3)).join(",");
     const selection = activeId ? nodes.get(activeId) : undefined;
-    outline.visible = mode==="editor" && !!selection;
+    outline.visible = mode==="editor" && !!selection && (!selection.modelState||selection.modelState==="ready");
     if (outline.visible && selection) box.setFromObject(selection.object).expandByScalar(.031);
     art.grid.visible = mode === "editor";
     renderer.render(scene,camera);
@@ -333,8 +343,9 @@ export function createStoryViewport(
     activeTransform=null;
     if (!drag) return;
     const next=poseOf(drag.object);
+    if(next.scale)drag.object.scale.fromArray(next.scale);
     if (next.position.some((value,i)=>value!==drag.initial.position[i]) ||
-      next.rotation.some((value,i)=>value!==drag.initial.rotation[i])) onTransform(drag.id,next,true);
+      next.rotation.some((value,i)=>value!==drag.initial.rotation[i]) || next.scale?.some((value,i)=>value!==drag.initial.scale?.[i])) onTransform(drag.id,next,true);
   });
 
   const pointerDown = (event:PointerEvent) => {
@@ -364,9 +375,33 @@ export function createStoryViewport(
   canvas.addEventListener("webglcontextlost",lose);
   canvas.addEventListener("webglcontextrestored",restore);
 
+  function modelStatus(){
+    const states=[...nodes.values()];
+    const loading=states.filter(node=>node.modelState==="loading").length;
+    const errors=states.flatMap(node=>node.modelState==="error"?[node.modelError??"模型加载失败"]:[]);
+    host.dataset.storyModels=errors.length?"error":loading?"loading":"ready";
+    onModels?.(loading,errors);
+    return {loading,errors};
+  }
   function release(node:StageNode) {
     scene.remove(node.object);
-    node.material.dispose();
+    if(node.modelKey)node.object.traverse(child=>{if(child instanceof THREE.SkinnedMesh)child.skeleton.dispose();});
+    node.releaseModel?.();
+    node.material?.dispose();
+  }
+  function mountModel(node:StageNode,sample:Sample){
+    if(!sample.model)return;
+    node.modelState="loading";
+    const handle=models.acquire(sample.model);
+    node.releaseModel=handle.release;
+    node.ready=handle.ready.then(instance=>{
+      if(disposed||nodes.get(sample.id)!==node)return;
+      node.object.add(instance);node.modelState="ready";modelStatus();schedule();
+    }).catch(error=>{
+      if(disposed||nodes.get(sample.id)!==node)return;
+      node.modelState="error";node.modelError=sample.name+"："+(error instanceof Error?error.message:String(error));
+      modelStatus();schedule();
+    });
   }
   return {
     update(stage:StoryStage, time:number, view:StoryViewportView, selection:string|null,
@@ -378,13 +413,15 @@ export function createStoryViewport(
       orbit.enabled=view==="editor" && !transform.dragging;
       transform.enabled=enableTransform;
       if (transform.mode!==tool) transform.setMode(tool);
+
       applyEnvironment(stage.environment);
       const frame=evaluateStoryStage(stage,time);
       const existing = new Set<string>();
       for (const sample of frame.objects) {
         existing.add(sample.id);
         let node=nodes.get(sample.id);
-        if (!node || node.kind!==sample.kind) {
+        const modelKey=sample.model?sample.model.ref+":"+sample.model.sha256:undefined;
+        if (!node || node.kind!==sample.kind || node.modelKey!==modelKey) {
           if (node) {
             if (transform.object===node.object) {cancelTransform();transform.detach();}
             release(node);
@@ -392,13 +429,15 @@ export function createStoryViewport(
           node=art.build(sample);
           nodes.set(sample.id,node);
           scene.add(node.object);
+          node.modelKey=modelKey;
+          if(sample.kind==="model")mountModel(node,sample);
         }
-        node.material.color.set(sample.color);
+        node.material?.color.set(sample.color);
         if (node.object!==activeTransform?.object) {
           node.object.position.fromArray(sample.position);
           node.object.rotation.set(sample.rotation[0]*DEG,sample.rotation[1]*DEG,sample.rotation[2]*DEG);
+          node.object.scale.fromArray(sample.scale);
         }
-        node.object.scale.fromArray(sample.scale);
         node.pose?.(sample.gesture,time);
       }
       for (const [id,node] of nodes) if (!existing.has(id)) {
@@ -417,10 +456,15 @@ export function createStoryViewport(
         camera.fov=frame.camera.fov;
         camera.updateProjectionMatrix();
       }
-      schedule();
+      modelStatus();schedule();
+    },
+    async waitForModels(){
+      await Promise.all([...nodes.values()].flatMap(node=>node.ready?[node.ready]:[]));
+      const status=modelStatus();
+      if(status.loading||status.errors.length)throw Error(status.errors.join("；")||"模型尚未加载完成");
     },
     captureShot(): string | null {
-      if (mode!=="shot" || disposed || contextLost || !host.clientWidth || !host.clientHeight) return null;
+      if (mode!=="shot" || disposed || contextLost || !host.clientWidth || !host.clientHeight || [...nodes.values()].some(node=>node.modelState&&node.modelState!=="ready")) return null;
       // Read in the same turn as render; WebGL may discard its drawing buffer
       // after compositing. The editor still uses its usual rAF rendering.
       cancelAnimationFrame(pending);

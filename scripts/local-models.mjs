@@ -1,6 +1,7 @@
 import {readFileSync,realpathSync,statSync} from "node:fs";
 import {resolve,sep} from "node:path";
 import {fileURLToPath} from "node:url";
+import {inspectGlbBuffer} from "../shared/glb-inspect.mjs";
 import {createHash} from "node:crypto";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
@@ -21,7 +22,7 @@ function card(x){
   return {id:"boris."+x.id.toLowerCase(),title:x.name,source:"Boris 3D",summary:["GLB",x.kind,x.licence].join(" · "),author:x.author};
 }
 export function modelCandidates(query){
-  if(!/低模|低多边形|三维|3d|glb|low[ -]?poly|boris/i.test(query)||/不要3d|纯二维|纯2d|不使用模型/i.test(query)) return [];
+  if(!/低模|低多边形|三维|3d|glb|low[ -]?poly|boris/i.test(query)||/不要\s*3d|不要三维|纯二维|纯2d|不使用模型/i.test(query)) return [];
   try{
     const {base,entries}=library();
     const words=new Set(query.toLowerCase().match(/[a-z]{2,}/g));
@@ -42,12 +43,14 @@ export function readModel(id,level=4){
   const matches=entries.filter(x=>card(x).id===id);
   if(matches.length!==1) throw Error("模型不存在或 ID 不唯一 "+id);
   const x=matches[0],file=fileFor(base,x);
-  const resource={...card(x),licence:x.licence,credit:x.credit_text,source_url:x.source_url};
-  if(level>=2) Object.assign(resource,{size_m:x.size_m,forward:x.forward,poly_count:x.poly_count});
+  let validated;
   if(level>=3){
     const data=readFileSync(file);
-    if(data.toString("ascii",0,4)!=="glTF" || "sha256:"+createHash("sha256").update(data).digest("hex")!==x.hash) throw Error("GLB 校验失败 "+id);
-    Object.assign(resource,{file,hash:x.hash,native_id:x.id});
+    inspectGlbBuffer(data);
+    if("sha256:"+createHash("sha256").update(data).digest("hex")!==x.hash) throw Error("GLB 校验失败 "+id);
+    validated={file,hash:x.hash,native_id:x.id};
   }
+  const resource={...card(x),licence:x.licence,credit:x.credit_text,source_url:x.source_url,
+    ...(level>=2&&{size_m:x.size_m,forward:x.forward,poly_count:x.poly_count}),...validated};
   return {level,resource};
 }

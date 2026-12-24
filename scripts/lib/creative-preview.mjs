@@ -46,14 +46,18 @@ const queryPage=(base,module,projectId,extra={})=>{
   url.search=new URLSearchParams({module,project:String(projectId),...extra}).toString();
   return url.href;
 };
-async function guardedContext(browser,base,allowApp,studioOnly=false) {
+async function guardedContext(browser,base,allowApp,studioOnly=false,modelPaths=new Set()) {
   const context=await browser.newContext({viewport:{width:1400,height:1000},deviceScaleFactor:1,reducedMotion:"reduce",acceptDownloads:false,serviceWorkers:"block"});
   if (typeof context.routeWebSocket==="function") await context.routeWebSocket("**/*",socket=>socket.close());
   await context.route("**/*",async route=>{
     try {
       const req=route.request(), url=new URL(req.url()), method=req.method();
+      // Embedded GLB textures are decoded from browser-local object URLs.
+      // These do not reach the network; never route.fetch a blob/data URL.
+      if(studioOnly && method==="GET" && (url.protocol==="data:" || (url.protocol==="blob:" && url.origin===base.origin)))
+        return await route.continue();
       if (!allowApp || url.origin!==base.origin) return await route.abort();
-      if (studioOnly && (method!=="GET" || !(url.pathname==="/story-still.html" || url.pathname.startsWith("/assets/"))))
+      if (studioOnly && (method!=="GET" || !(url.pathname==="/story-still.html" || url.pathname.startsWith("/assets/") || (!url.search && modelPaths.has(url.pathname)))))
         return await route.abort();
       let postData;
       if (url.pathname==="/actions") {
@@ -174,13 +178,24 @@ async function studioInput(base,projectId,locator,time,frame) {
   if(current!==revision) stop("preview_studio_version_changed","影棚当前版本不等于请求版本，请重新读取场景。");
   if(!stage || !Number.isFinite(stage.duration) || seconds>stage.duration)
     stop("preview_position_invalid","指定秒数超出影棚时长。");
-  return {stage,seconds,revision};
+  const modelPaths=new Set((stage.objects??[]).flatMap(o=>o.kind==="model"&&typeof o.model?.ref==="string"&&/^\/guides\/design-assets\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\.glb$/i.test(o.model.ref)?[o.model.ref]:[]));
+  return {stage,seconds,revision,modelPaths};
 }
 async function studioPage(base,{stage,seconds,revision},page) {
   const response=await page.goto(new URL("/story-still.html",base).href,{waitUntil:"load"});
   if(!response?.ok() || !(await page.evaluate(()=>typeof window.formaCaptureStoryShot==="function")))
     stop("preview_studio_build_required","缺少影棚取图页面，请重新构建 Forma 界面。");
-  const png=await page.evaluate(({stage,seconds})=>window.formaCaptureStoryShot(stage,seconds),{stage,seconds});
+  const png=await page.evaluate(async ({stage,seconds})=>{
+    let timer;
+    try { return await Promise.race([
+      window.formaCaptureStoryShot(stage,seconds),
+      new Promise(resolve=>{timer=setTimeout(()=>{window.formaStoryCaptureError="影棚模型载入超时";resolve(null);},25_000);}),
+    ]); } finally { clearTimeout(timer); }
+  },{stage,seconds});
+  if(!png&&(stage.objects??[]).some(o=>o.kind==="model")) {
+    const issue=await page.evaluate(()=>window.formaStoryCaptureError);
+    if(issue)stop("preview_model_unavailable","影棚模型原件无效或无法载入，未生成缺失模型的镜头。");
+  }
   if(typeof png!=="string" || png.length>8_000_000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(png))
     stop("preview_webgl_unavailable","本机 Chromium 无法绘制剧情影棚 WebGL。");
   const bytes=Buffer.from(png.slice("data:image/png;base64,".length),"base64");
@@ -216,7 +231,7 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
       "--disable-background-networking","--disable-component-update","--disable-sync",
       ...(target==="studio"?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[]),
     ]}).catch(()=>stop("preview_browser_unavailable","无法启动本机 Chromium 进行预览。"));
-    const context=await guardedContext(browser,url,!image,target==="studio");
+    const context=await guardedContext(browser,url,!image,target==="studio",studio?.modelPaths??new Set());
     const page=await context.newPage();
     page.setDefaultTimeout(10_000);
     const result=image?{bytes:await paintData(page,image.image),metadata:image.metadata}:target==="studio"?

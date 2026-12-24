@@ -4,6 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {modelCandidates,readModel} from "../scripts/local-models.mjs";
+import {sampleGlb} from "./helpers/model-glb";
 import {searchResources} from "../scripts/ai-search.mjs";
 
 test("optional local GLB lookup respects scope, IDs and file integrity",()=>{
@@ -15,9 +16,9 @@ test("optional local GLB lookup respects scope, IDs and file integrity",()=>{
     const base=join(root,"pack/engines/lowpoly/library");
     mkdirSync(base,{recursive:true});
     const file=join(base,"plane.glb");
-    writeFileSync(file,"glTF1");
-    const plane={id:"vehicle.plane",kind:"vehicle",file:"plane.glb",name:"Airplane",bytes:5,
-      hash:"sha256:"+createHash("sha256").update("glTF1").digest("hex")};
+    const glb=sampleGlb();writeFileSync(file,glb);
+    const plane={id:"vehicle.plane",kind:"vehicle",file:"plane.glb",name:"Airplane",bytes:glb.length,
+      hash:"sha256:"+createHash("sha256").update(glb).digest("hex")};
     writeFileSync(join(base,"index.json"),JSON.stringify({entries:[plane,{...plane,id:"anim",kind:"animation"}]}));
     expect(modelCandidates("剪纸飞机")).toEqual([]);
     expect(searchResources([],"低模飞机",3).total).toBe(0);
@@ -28,7 +29,7 @@ test("optional local GLB lookup respects scope, IDs and file integrity",()=>{
     expect(readModel(id,1).resource.file).toBeUndefined();
     expect(readModel(id).resource.file).toBe(file);
     expect(()=>readModel("boris.unknown")).toThrow();
-    writeFileSync(file,"glTF2");
+    writeFileSync(file,sampleGlb(1));
     expect(()=>readModel(id)).toThrow();
   } finally {
     if(prev===undefined) delete process.env.FORMA_BORIS_DIR;

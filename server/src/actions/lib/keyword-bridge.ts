@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
-import { type MotionResource, isProjectCache } from "../../../../shared/design-resources.mjs";
+import { type MotionResource, resourceInScope } from "../../../../shared/design-resources.mjs";
 import { FILM_TYPES } from "../../../../shared/film-types";
 import { searchLessonResources } from "../../../../shared/lesson-search";
 import { normalizeKeywordText as normalize, retrievalTerms, keywordPosition } from "../../../../shared/retrieval-keywords.mjs";
@@ -115,7 +115,7 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
       if(!Array.isArray(raw?.resources))throw Error("资料目录格式无效");
       const all:MotionResource[]=raw.resources.filter((r:unknown):r is MotionResource=>!!r&&typeof r==="object"
         && typeof (r as MotionResource).id==="string"&&typeof (r as MotionResource).title==="string");
-      const records=unique(all.filter(r=>!isProjectCache(r)||projectId!==undefined&&r.project_id===projectId),r=>r.id).map(r=>({
+      const records=unique(all.filter(r=>resourceInScope(r,projectId)),r=>r.id).map(r=>({
         ...r,summary:typeof r.summary==="string"?r.summary:"",source:typeof r.source==="string"?r.source:"",
         keywords:Array.isArray(r.keywords)?r.keywords.filter(v=>typeof v==="string"):[],
         author:typeof r.author==="string"?r.author:undefined,keep:typeof r.keep==="string"?r.keep:undefined,
@@ -123,7 +123,7 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
         files:Array.isArray(r.files)?r.files.filter(f=>f&&typeof f.ref==="string"):[],
       }));
       const statuses=new Map(records.map(r=>[r.id,resourceStatus(r,ctx.paths.library)]));
-      const items=records.map(r=>({ref:r.id,label:r.title,status:statuses.get(r.id),fields:[field("id",r.id,9,true),field("title",r.title,8,true),field("keywords",r.keywords,7,true),
+      const items=records.map(r=>({ref:r.id,label:r.title,status:statuses.get(r.id),fields:[field("id",r.id,9,true),field("title",r.title,8,true),field("keywords",r.keywords,7,true),...(r.kind==="model"?[field("kind","三维模型 3D GLB",2,true)]:[]),
         field("summary",r.summary,4),field("keep",r.keep,3),field("replace",r.replace,3),field("note",r.note,2),field("source",r.source,1),field("author",r.author,1)]}));
       return {items,scope_filtered:records.length!==raw.resources.length,query:(q,l)=>plainPage(searchResources(records,q,l,undefined,entry=>savedResources.has(entry.id)&&statuses.get(entry.id)!=="metadata-missing-local-file"),statuses)};
     },
@@ -295,7 +295,7 @@ async function loaded(ctx:Ctx,projectId:number|undefined,goal:string,scopes:Kind
   // Normal sources are implied on the automatic short receipt; only unusual
   // source states must travel with project/claim. The explicit inspection still
   // reports all source states and actual counts.
-  if(!refresh)receipt.keyword_sources=receipt.keyword_sources.filter(s=>s.state!=="available"||s.scope_filtered);
+  if(!refresh)receipt.keyword_sources=receipt.keyword_sources.filter(s=>s.state==="unavailable"||s.scope_filtered);
   if(knownRevision===keywordRevision)return {sources,receipt:{...receipt,keyword_unchanged:true as const},vocab:undefined};
   const vocab=vocabulary(sources,goal);
   const overhead=Buffer.byteLength(JSON.stringify({...receipt,candidate_keywords:[]}));

@@ -4,8 +4,8 @@ import { open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { z, type Ctx } from "../../../../runtime/actions";
 import { capabilityEvidenceInputs, type capabilityNeedSchema, type capabilityEvidenceSchema } from "../../../../shared/capability-match";
+import { inspectGlbParts } from "../../../../shared/glb-inspect.mjs";
 import { parseRunSteps } from "../../../../shared/execution";
-import { asRecord } from "./parse";
 import { parseRunBatches, type RunBatch, type RunRow } from "./run";
 
 type Request = z.output<typeof capabilityEvidenceInputs>[number];
@@ -55,28 +55,9 @@ async function inspectGlb(file:string,size:number) {
   };
   try {
     if(size<32)throw Error("GLB 数据不完整");
-    const header=await read(20,0);
-    const n=header.readUInt32LE(12);
-    if(header.toString("ascii",0,4)!=="glTF" || header.readUInt32LE(4)!==2 || header.readUInt32LE(8)!==size ||
-      header.toString("ascii",16,20)!=="JSON" || !n || n%4 || n>MiB || n+28>size)
-      throw Error("能力缓存包含无效的 GLB 网格");
-    const doc=JSON.parse((await read(n,20)).toString("utf8"));
-    const binary=await read(8,n+20), dataLen=binary.readUInt32LE(0);
-    if(binary.toString("ascii",4,8)!=="BIN\0" || !dataLen || n+28+dataLen!==size ||
-      doc.buffers?.length!==1 || doc.buffers[0].uri!==undefined || doc.asset?.version!=="2.0")
-      throw Error("GLB 应含完整内嵌网格，不支持外部缓存");
-    const int=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
-    const hasMesh=Array.isArray(doc.meshes) && doc.meshes.some((mesh:{primitives?:unknown[]})=>Array.isArray(mesh.primitives)&&mesh.primitives.some((raw)=>{
-      const primitive=asRecord(raw);
-      const ix=asRecord(primitive?.attributes)?.POSITION;
-      const ac= int(ix) && doc.accessors?.[ix];
-      const view=ac && int(ac.bufferView) && doc.bufferViews?.[ac.bufferView];
-      const a=ac?.byteOffset??0,v=view?.byteOffset??0,b=view?.byteLength,stride=view?.byteStride??12;
-      return ac?.type==="VEC3" && ac.componentType===5126 && !ac.sparse && int(ac.count) && ac.count>=3 &&
-        view?.buffer===0 && int(a) && int(v) && int(b) && int(stride) && stride>=12 &&
-        v+b<=dataLen && a+(ac.count-1)*stride+12<=b;
-    }));
-    if (!hasMesh) throw Error("GLB 缺少有效网格顶点");
+    const header=await read(20,0), n=header.readUInt32LE(12);
+    if(!n||n>MiB||n+28>size)throw Error("无效的 GLB 网格");
+    inspectGlbParts(header,await read(n,20),await read(8,n+20),size);
   } finally {await handle.close();}
 }
 

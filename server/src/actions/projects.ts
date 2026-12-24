@@ -105,7 +105,7 @@ export const projectActions = {
           const ranked=rankStylesBySemantic(goal||name,loadStyleNodes(ctx)).slice(0,3);
           if(ranked.length)styleCandidates=ranked.map(row=>({ref:row.node.ref,name:row.node.name,family:row.node.semantic.family,grade:row.node.semantic.grade,via:row.via,...(row.node.favorite&&{favorite:true as const,favorite_resource_id:row.node.favorite_resource_id})}));
         }catch{/* 风格树不可读不拦建项 */}}
-        return {...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints),
+        return {...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints??(args.project_mode==="reverse"?false:undefined)),
           ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}}),
           ...(styleCandidates&&{style_candidates:styleCandidates})};
       });

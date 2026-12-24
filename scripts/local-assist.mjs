@@ -312,7 +312,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   if(!output.workflow && !["review","delivery","revision"].includes(stage) && query) {
     const keywords=query;
     if(keywords) {
-      const found=await load.optional("候选检索",searchDirector({query:keywords,scope:"all",limit:5},load),null);
+      const found=await load.optional("候选检索",searchDirector({query:keywords,scope:"all",limit:5,projectId:id},load),null);
       if(found){
         for(const [name,page] of Object.entries(found.sections)) if(page.error) output.issues.push(name+" · "+page.error);
         const proposed=candidates(found.sections,stage,id,new Set([...selected,...excluded,...attached,...guides]));

@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] [--project 编号] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 [--project 编号] | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -100,24 +100,30 @@ export function parseDirectorArgs(argv) {
   if (command === "resources") {
     if (!args.length) return { command, query: "" };
     if(args.length===1 && args[0]==="--audit") return {command,audit:true};
+    let projectId;
+    const projectIndex=args.indexOf("--project");
+    if(projectIndex>=0){
+      if(args[0]!=="--query"||args.length!==4||projectIndex!==2)fail("resources --project 只能与 --query 合用");
+      projectId=integerOption(args[projectIndex+1],"--project",1);args.splice(projectIndex,2);
+    }
     const projection = args.length===4 && args[0]==="--id" && args[2]==="--level"
       ? {level:integerOption(args.splice(2)[1],"--level",0,4)} : {};
     const [option, value, ...extra] = args;
     const refs = designResourceIds(value ?? "");
     if (!extra.length && refs.length && refs.length <= 100) {
       if (option === "--id" && refs.length === 1) return { command, ...projection, id: refs[0] };
-      if (option === "--query") return { command, query: refs.map(designResourceToken).join(" ") };
+      if (option === "--query") return { command, query: refs.map(designResourceToken).join(" "),...(projectId!==undefined&&{projectId}) };
     }
     if (extra.length || !value?.trim() || value.startsWith("--") || value.length > 150) fail("resources 需要一个资源 ID 或搜索词");
     if (option === "--id" && /^[a-z0-9][a-z0-9_.-]*$/.test(value)) return { command, ...projection, id: value };
-    if (option === "--query") return { command, query: value.trim() };
+    if (option === "--query") return { command, query: value.trim(),...(projectId!==undefined&&{projectId}) };
     fail("resources 只接受 --query 关键词或 --id 资源ID");
   }
   if (command === "search") {
     const values = new Map();
     for (let i = 0; i < args.length; i += 2) {
       const [flag, value] = [args[i], args[i + 1]];
-      if (!["--query", "--scope", "--limit", "--id"].includes(flag) || values.has(flag)) fail(`未知或重复参数：${flag}`);
+      if (!["--query", "--scope", "--limit", "--id", "--project"].includes(flag) || values.has(flag)) fail(`未知或重复参数：${flag}`);
       if (!value?.trim() || value.startsWith("--")) fail(`${flag} 缺少参数值`);
       values.set(flag, value);
     }
@@ -132,7 +138,7 @@ export function parseDirectorArgs(argv) {
     if (refs.length && refs.length <= 100 && ["all","resources"].includes(scope)) query = refs.map(designResourceToken).join(" ");
     else if (!query || query.length > 500) fail("search 需要 1..500 字符的 --query 查询");
     const limit = values.has("--limit") ? integerOption(values.get("--limit"), "--limit", 1, 8) : 4;
-    return { command, query, scope, limit };
+    return { command, query, scope, limit, ...(values.has("--project")&&{projectId:integerOption(values.get("--project"),"--project",1)}) };
   }
   if (command === "lessons") {
     const seen = new Set();

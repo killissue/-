@@ -1,18 +1,20 @@
 import { designResourceKindSchema } from "../../../shared/design-resource-kind";
-import { ne } from "drizzle-orm";
+import { ne, like } from "drizzle-orm";
 // 设计资料库管理：新增、编辑、删除资料目录里的条目。
 // - 本地设计资料（library/guides/design-assets/catalog.json）：可新增、编辑、删除，可上传海报、源码包和附件；
 // 目录文件仍是资料的真源，写入保留原有排版（紧凑或两格缩进）。
 // 并发保护：编辑、删除须带上读取时的条目原样（expected），与当前条目逐字比较，不一致即拒绝。
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
-import { isLocalSoundFile, isProjectCache } from "../../../shared/design-resources.mjs";
+import { isLocalSoundFile, isLocalModelFile, isProjectCache, resourceInScope } from "../../../shared/design-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
+import { collectPinnedModelRefs } from "../../../shared/story-stage";
+import { inspectGlbBuffer } from "../../../shared/glb-inspect.mjs";
 import { stableStringify } from "./lib/hash";
 import { parsedAnnotationResources } from "./lib/run";
 
@@ -57,7 +59,7 @@ const expectedSchema = z.record(z.string(), z.unknown());
 const EXTENSIONS: Record<Role, readonly string[]> = {
   poster: ["png", "jpg", "jpeg", "webp", "gif", "svg"],
   archive: ["zip"],
-  file: ["png", "jpg", "jpeg", "webp", "gif", "svg", "mp4", "webm", "zip", "md", "json", "html", "txt", "wav", "mp3", "m4a", "ogg", "opus", "flac"],
+  file: ["png", "jpg", "jpeg", "webp", "gif", "svg", "mp4", "webm", "zip", "md", "json", "html", "txt", "wav", "mp3", "m4a", "ogg", "opus", "flac", "glb"],
 };
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const OPTIONAL_KEYS = ["author", "source", "guide", "keep", "replace", "note"] as const;
@@ -85,11 +87,15 @@ export function installedStyleGuides(library: string) {
   return ids;
 }
 
+// Single scoped directory reader for annotations and recommendation. No binary scans.
+export function designResourceRecords(library:string,scope?:{projectId?:number}) {
+  if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return [];
+  return readCatalog(library,"design-assets").data.resources.filter(entry=>!scope||resourceInScope(entry,scope.projectId));
+}
+
 export function availableDesignResources(library: string, scope?: { projectId?: number }): Map<string, AnnotationDesignResource> {
   const items = new Map<string, AnnotationDesignResource>();
-  if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return items;
-  for (const entry of readCatalog(library, "design-assets").data.resources) {
-    if (scope && isProjectCache(entry) && (scope.projectId === undefined || entry["project_id"] !== scope.projectId)) continue;
+  for (const entry of designResourceRecords(library,scope)) {
     const title = entry["title"];
     if (typeof title === "string" && title.trim()) items.set(entry.id, { id: entry.id, title: title.trim() });
   }
@@ -175,6 +181,10 @@ function retainedFiles(library: string, catalog: Catalog): Set<string> {
   return refs;
 }
 
+function pathPresent(path:string) {
+  try { lstatSync(path); return true; } catch(error) { if((error as NodeJS.ErrnoException).code==="ENOENT") return false; throw error; }
+}
+
 function ownedPath(base: string, full: string): boolean {
   if (!inside(base, full) || !existsSync(full)) return false;
   // 不通过目录链接删除目标文件。
@@ -229,7 +239,22 @@ function afterWrite(ctx: Ctx) {
 }
 
 // 所有版本都匹配后才改写一次目录，按剩余条目保护共享文件。
-function deleteEntries(library: string, catalog: Catalog, entries: Entry[], deleteFiles: boolean) {
+function retainStoryModelFiles(ctx:Ctx,retained:Set<string>){
+  const db=ctx.db<typeof schema>();
+  const refs=new Set<string>();
+  // Only run this on actual GLB deletion; no scan on ordinary saves or retrieval.
+  const rows=[
+    ...db.select({json:schema.projectStoryStages.stageJson}).from(schema.projectStoryStages).where(like(schema.projectStoryStages.stageJson,'%"model"%')).all(),
+    ...db.select({json:schema.scenes.directorReferenceJson}).from(schema.scenes).where(like(schema.scenes.directorReferenceJson,'%"model"%')).all(),
+    ...db.select({json:schema.annotations.directorReferenceJson}).from(schema.annotations).where(like(schema.annotations.directorReferenceJson,'%"model"%')).all(),
+    ...db.select({json:schema.annotationComments.directorReferenceJson}).from(schema.annotationComments).where(like(schema.annotationComments.directorReferenceJson,'%"model"%')).all(),
+    ...db.select({json:schema.runs.taskPackJson}).from(schema.runs).where(like(schema.runs.taskPackJson,'%"model"%')).all(),
+  ];
+  for(const row of rows)try{collectPinnedModelRefs(JSON.parse(row.json),refs);}catch{/* Unreadable legacy data is handled by existing backup/repair; do not infer a path. */}
+  for(const ref of refs){const path=localFile(ctx.paths.library,ref);if(path){retained.add(pathKey(path));if(existsSync(path))retained.add(pathKey(realpathSync(path)));}}
+}
+function deleteEntries(ctx: Ctx, catalog: Catalog, entries: Entry[], deleteFiles: boolean) {
+  const library=ctx.paths.library;
   const targets = new Set(entries);
   catalog.data.resources = catalog.data.resources.filter(item => !targets.has(item));
   writeCatalog(catalog);
@@ -237,6 +262,7 @@ function deleteEntries(library: string, catalog: Catalog, entries: Entry[], dele
   if (!deleteFiles) return removed;
   const base = resolve(library, CATALOGS["design-assets"].dir);
   const retained = retainedFiles(library, catalog);
+  if(entries.some(entry=>entryRefs(entry).some(isLocalModelFile)))retainStoryModelFiles(ctx,retained);
   for (const current of entries) {
     const owner = resolve(base, current.id);
     if (!ownedPath(library, base) || !ownedPath(base, owner)) continue;
@@ -252,12 +278,13 @@ const entryRecordSchema = z.record(z.string(), z.unknown());
 
 export const designLibraryActions = {
   saveDesignResource: defineAction({
-    description: "新增或编辑设计资料库条目。expected 为 null 表示新增，只能新增到本地设计资料（design-assets）；编辑时 expected 须为读取时的条目原样，条目已被他人修改则拒绝。本地资料可上传海报（poster）、源码包（archive，自动记录 SHA-256）和附件（file），合计不超过 10MB，文件保存在 library/guides/design-assets/<标识>/；被替换的旧海报或源码包若不再被引用会一并删除。",
+    description: "新增或编辑设计资料库条目。expected 为 null 表示新增，只能新增到本地设计资料（design-assets）；编辑时 expected 须为读取时的条目原样，条目已被他人修改则拒绝。本地资料可上传海报（poster）、源码包（archive，自动记录 SHA-256）和附件（file），合计不超过 10MB；三维模型支持 model_ref 直接归档交付目录内 GLB（64 MiB），文件保存在 library/guides/design-assets/<标识>/；被替换的旧海报或源码包若不再被引用会一并删除。",
     request: z.object({
       catalog: catalogSchema,
       id: idSchema,
       expected: expectedSchema.nullable(),
       entry: entryInputSchema,
+      model_ref: z.string().regex(/^deliverables\/(?:[^/\\?#:%]+\/)*[^/\\?#:%]+\.glb$/i).optional().describe("直接归档已生成的本机交付目录 GLB，最多64 MiB，不需要把模型数据放进 AI 上下文"),
       files: z.array(fileInputSchema).max(10).default([]),
     }),
     response: z.object({ id: z.string(), entry: entryRecordSchema, reused: z.boolean().optional(), removed_files: z.array(z.string()) }),
@@ -283,10 +310,27 @@ export const designLibraryActions = {
         } else {
           ({ index, current } = findEntry(catalog, args.id, args.expected));
         }
-        const uploads = args.files.map(file => ({ ...file, name: safeName(file.name, file.role), bytes: Buffer.from(file.data_base64, "base64") }));
+        function prepareUpload(file:{role:Role;name:string;label:string},bytes:Buffer){
+          const name=safeName(file.name,file.role);
+          if(file.role==="file"&&name.endsWith(".glb")){
+            const metadata=inspectGlbBuffer(bytes),sha256=createHash("sha256").update(bytes).digest("hex");
+            return {...file,name:"model-"+sha256+".glb",label:file.label||name,bytes,model:{...metadata,sha256,bytes:bytes.length}};
+          }
+          return {...file,name,bytes,model:undefined};
+        }
+        const uploads = args.files.map(file => prepareUpload(file,Buffer.from(file.data_base64,"base64")));
         if (uploads.some(file => !file.bytes.length)) throw new BusinessError("上传的文件为空");
         const total = uploads.reduce((sum, file) => sum + file.bytes.length, 0);
         if (total > MAX_UPLOAD_BYTES) throw new BusinessError(`上传文件合计 ${(total / 1048576).toFixed(1)}MB，超过 10MB 上限`);
+        if(args.model_ref){
+          if(args.entry.kind!=="model"||uploads.some(file=>file.model))throw new BusinessError("model_ref 只用于三维模型资料，不与 GLB 上传混用");
+          const parts=args.model_ref.split("/").slice(1);
+          if(parts.some(part=>part==="."||part===".."))throw new BusinessError("模型路径越界");
+          const path=resolve(ctx.paths.deliverables,...parts);
+          if(!ownedPath(ctx.paths.deliverables,path)||!lstatSync(path).isFile()||lstatSync(path).size>64*1024*1024)throw new BusinessError("找不到交付目录内的 GLB，或超过64 MiB");
+          uploads.push(prepareUpload({role:"file",name:basename(path),label:basename(path)},readFileSync(path)));
+        }
+        if(new Set(uploads.map(file=>pathKey(file.name))).size!==uploads.length)throw new BusinessError("上传文件名重复，避免互相覆盖");
         const roles = uploads.filter(file => file.role !== "file").map(file => file.role);
         if (new Set(roles).size !== roles.length) throw new BusinessError("一次只能上传一张海报和一个源码包");
 
@@ -319,18 +363,48 @@ export const designLibraryActions = {
             throw new BusinessError("音效包至少需要一个可试听的本地音频附件");
         }
 
+        if(args.entry.kind==="model") {
+          const glbs=uploads.filter(file=>file.model);
+          if(glbs.length>1)throw new BusinessError("每条模型资料保存一个 GLB 原件；其他模型请分开登记");
+          const existing=Array.isArray(next["files"])?(next["files"] as {ref:string;label:string;model?:{sha256:string;bytes:number;meshes:number;nodes:number}}[]).filter(file=>isLocalModelFile(file.ref)):[];
+          if(!glbs.length) {
+            if(existing.length!==1)throw new BusinessError("三维模型必须含一个本地 GLB 原件");
+            const path=localFile(library,existing[0]!.ref);
+            if(!path||!existsSync(path)||!ownedPath(resolve(library,"guides"),path)||lstatSync(path).size>64*1024*1024)throw new BusinessError("模型原件缺失或越界");
+            const bytes=readFileSync(path),metadata=inspectGlbBuffer(bytes),sha256=createHash("sha256").update(bytes).digest("hex");
+            if(existing[0]!.model&&existing[0]!.model.sha256!==sha256)throw new BusinessError("模型原件已被修改，请重新归档");
+            next["files"]=(next["files"] as typeof existing).map(file=>file.ref===existing[0]!.ref?{...file,model:{...metadata,sha256,bytes:bytes.length}}:file);
+          } else if(Array.isArray(next["files"])) {
+            // Prior immutable original stays on disk for already pinned references.
+            next["files"]=(next["files"] as {ref:string}[]).filter(file=>!isLocalModelFile(file.ref));
+          }
+        }
+
         const directory = resolve(library, CATALOGS["design-assets"].dir, args.id);
         if (uploads.length && !inside(resolve(library, CATALOGS["design-assets"].dir), directory)) throw new BusinessError("资料目录越界");
+        if(uploads.length) {
+          const base=resolve(library,CATALOGS[args.catalog].dir);
+          if(!ownedPath(library,base)||(pathPresent(directory)&&!ownedPath(base,directory)))throw new BusinessError("资料目录含异常链接");
+          const others=retainedFiles(library,{...catalog,data:{...catalog.data,resources:resources.filter(entry=>entry!==current)}});
+          for(const file of uploads){
+            const dest=resolve(directory,file.name);
+            if(pathPresent(dest)){
+              if(!ownedPath(directory,dest)||!lstatSync(dest).isFile())throw new BusinessError("附件路径含异常链接");
+              if((file.model||others.has(pathKey(dest)))&&!readFileSync(dest).equals(file.bytes))throw new BusinessError("此附件仍被其他资料引用，请换文件名，避免覆盖共享原件");
+            }
+          }
+        }
         const replaced: string[] = [];
         const written: string[] = [];
         for (const file of uploads) {
           mkdirSync(directory, { recursive: true });
-          writeFileSync(resolve(directory, file.name), file.bytes);
+          const destination=resolve(directory,file.name);
+          if(!existsSync(destination)||!readFileSync(destination).equals(file.bytes))writeFileSync(destination,file.bytes);
           const url = `/guides/design-assets/${args.id}/${file.name}`;
           written.push(url);
           if (file.role === "file") {
             const kept = Array.isArray(next["files"]) ? (next["files"] as { label: string; ref: string }[]).filter(item => item.ref !== url) : [];
-            next["files"] = [...kept, { label: file.label || file.name, ref: url }];
+            next["files"] = [...kept, { label: file.label || file.name, ref: url, ...(file.model&&{model:file.model}) }];
           } else {
             const old = next[file.role];
             if (typeof old === "string" && old !== url) replaced.push(old);
@@ -360,7 +434,7 @@ export const designLibraryActions = {
         const library = ctx.paths.library;
         const catalog = readCatalog(library, args.catalog);
         const { current } = findEntry(catalog, args.id, args.expected);
-        const removed_files = deleteEntries(library, catalog, [current], args.delete_files);
+        const removed_files = deleteEntries(ctx, catalog, [current], args.delete_files);
         afterWrite(ctx);
         return { removed_files };
       }, result => ({ detail: args.delete_files ? `删除文件 ${result.removed_files.length} 个` : "只移出目录，保留文件" }));
@@ -409,7 +483,7 @@ export const designResourceManagementActions = {
           for (const entry of entries) entry["storage"] = "long_term";
           writeCatalog(catalog);
         } else {
-          removed_files = deleteEntries(library, catalog, entries, operation.delete_files);
+          removed_files = deleteEntries(ctx, catalog, entries, operation.delete_files);
         }
         afterWrite(ctx);
         return { count: entries.length, removed_files };
