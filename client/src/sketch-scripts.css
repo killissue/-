@@ -1,0 +1,54 @@
+dialog.motion-scripts {
+  color-scheme:dark; color:#f8efe6; background:#211d1e; border:1px solid #625047;
+  border-radius:14px; padding:0; width:min(1100px,96vw); max-height:94dvh;
+  margin:auto; font-size:14px; line-height:1.45; box-shadow:0 24px 90px #0009;
+}
+.motion-scripts::backdrop {background:#09080acd}
+.motion-scripts header,.motion-scripts footer,.motion-scripts .ms-row {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.motion-scripts header,.motion-scripts footer,.motion-scripts>p {padding:13px 18px}
+.motion-scripts header {border-bottom:1px solid #54433c}
+.motion-scripts strong {font-size:17px; margin-right:auto}
+.motion-scripts footer {border-top:1px solid #54433c; background:#211d1e}
+.motion-scripts footer small {flex:1}
+.motion-scripts :is(button,select,input[type=number]) {
+  font:inherit; font-size:13px; color:inherit; background:#30292a; border:1px solid #625048;
+  padding:5px 9px; min-height:34px; border-radius:7px; min-width:0; width:auto; cursor:pointer;
+}
+.motion-scripts button:disabled {opacity:.45;cursor:default}
+.motion-scripts button:enabled:hover,.motion-scripts button[aria-pressed=true] {background:#523b30;border-color:#e5a06f}
+.motion-scripts .ms-primary:enabled {background:#f2b37d;color:#241919;font-weight:650;padding-inline:16px}
+.motion-scripts :is(input[type=checkbox],input[type=range]) {accent-color:#f3b785;cursor:pointer;min-width:0;margin:0}
+.motion-scripts input[type=range] {width:100%;padding:0}
+.motion-scripts input[type=checkbox] {width:16px;height:16px;flex:none}
+.motion-scripts small {font-size:12px;color:#cfbfb2;font-variant-numeric:tabular-nums}
+.motion-scripts small[role=alert] {color:#ff9991}
+.ms-body {display:grid;grid-template-columns:minmax(0,1fr) 360px;max-height:calc(94dvh - 130px)}
+.ms-player {display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:13px;padding:18px;background:#161415;min-height:0}
+.ms-pictures {display:flex;align-items:stretch;gap:12px;min-height:0}
+.ms-pictures>div {flex:1;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px}
+.ms-pictures .sketch-picture {width:100%;height:100%;min-height:0;background:none;border:none}
+.ms-player small {margin-left:auto}
+.ms-options {display:grid;align-content:start;gap:12px;padding:18px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.ms-options textarea {width:100%;font:13px/1.5 monospace;color:inherit;background:#161415;padding:8px;border:1px solid #625048;border-radius:6px;margin-top:8px}
+.ms-options summary {cursor:pointer;color:#f1c49e}
+.ms-options label {display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.ms-options details>.ms-row {margin:8px 0}
+.ms-targets {display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:130px;overflow:auto;margin-bottom:8px}
+.ms-slider {display:grid;grid-template-columns:34px 1fr 76px;gap:9px;align-items:center}
+.ms-presets {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+@media(max-width:780px){
+  .ms-body {display:flex;flex-direction:column;max-height:calc(94dvh - 128px)}
+  .ms-player {padding:9px 12px;gap:6px;flex:none}
+  .ms-pictures {height:clamp(100px,25dvh,235px)}
+  .ms-options {padding:12px;gap:9px}
+  .motion-scripts header,.motion-scripts footer {padding:9px 12px}
+  .motion-scripts header select {max-width:50%}
+  .motion-scripts :is(button,select) {padding-inline:7px}
+}
+@media(max-height:540px){
+  .ms-body {max-height:none}
+  .ms-pictures {min-height:150px}
+  .ms-options {max-height:340px}
+}

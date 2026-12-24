@@ -3,6 +3,8 @@ import { z } from "zod";
 import { annotationDesignResourcesSchema } from "./annotation-resources";
 import { layerPair, retainedLayerRelations } from "./sketch-layer-relations";
 
+import {motionScriptSchema,validBindings} from "./sketch-scripts";
+
 const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const percent = z.number().min(0).max(100);
 const color = z.string().regex(/^#[a-f0-9]{6}$/i);
@@ -94,9 +96,11 @@ export const sketchDocumentSchema = z.object({
   fps: z.number().int().min(1).max(120),
   frames: z.number().int().min(2).max(14400),
   keyframes: z.array(sketchKeyframeSchema).min(1).max(24),
+  motion_scripts: z.array(motionScriptSchema).max(24).optional(),
   // 不存在时沿用旧草图：frames 同时是片段和导出的长度。
   sections: z.array(z.object({ id, start: z.number().int().nonnegative(), end: z.number().int().positive() })).max(24).optional(),
-}).refine(sketch => sketch.keyframes[0]?.frame === 0 &&
+}).refine(validBindings,"动作脚本须绑定起始帧已有元素，同片段内一个元素只能绑定一次")
+  .refine(sketch => sketch.keyframes[0]?.frame === 0 &&
   sketch.keyframes.every((frame, i) => frame.frame < sketch.frames && (!i || frame.frame > sketch.keyframes[i-1]!.frame)) &&
   new Set(sketch.keyframes.map(frame => frame.id)).size === sketch.keyframes.length, "关键帧须从第 0 帧开始，时间连续递增且在片段范围内")
   .refine(sketch => {

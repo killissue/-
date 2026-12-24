@@ -1,5 +1,6 @@
 import {defaultSketchSurface,type SketchDocument,type SketchKeyframe,type SketchShape} from "./design-sketch";
 
+import {applyScripts} from "./sketch-scripts";
 import {progressAt,verticalPosition} from "./sketch-motion";
 
 const mix = (a:number,b:number,t:number) => a+(b-a)*t;
@@ -64,7 +65,7 @@ export function sketchEditSpace(doc: SketchDocument, frames: number): SketchDocu
 }
 
 /** 片段内保持最后一帧；片段间和尾部预留区不继承任何元素或插值。 */
-export function sketchFrameAt(doc:SketchDocument,time:number,interpolate:typeof mix=mix):SketchKeyframe {
+export function sketchBaseFrameAt(doc:SketchDocument,time:number,interpolate:typeof mix=mix):SketchKeyframe {
   const section = sketchSectionAt(doc, time);
   if (doc.sections && !section) return {
     id: doc.keyframes[0]!.id, frame: Math.floor(time), background: sketchBlankBackground, lockBackground: false, note: "", shapes: [],
@@ -82,4 +83,8 @@ export function sketchFrameAt(doc:SketchDocument,time:number,interpolate:typeof 
   });
   for(const shape of to.shapes) if(!previous.has(shape.id)) shapes.push({...shape,opacity:interpolate(0,shape.opacity,progress)});
   return {...from,background:mixColor(from.background,to.background,progress,interpolate),shapes};
+}
+
+export function sketchFrameAt(doc:SketchDocument,time:number,interpolate:typeof mix=mix):SketchKeyframe {
+  return applyScripts(doc,sketchBaseFrameAt(doc,time,interpolate),time);
 }
