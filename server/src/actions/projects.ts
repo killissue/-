@@ -59,7 +59,7 @@ export const projectActions = {
       diffusion_hints:z.boolean().optional().describe("显式需要需求扩散架子时返回六格入口，不写入未知决定"),
     }),
     response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number()}),fields:z.array(z.enum(diffusionKeys))}).optional(),
-      style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string()})).max(3).optional() }),
+      style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string(),favorite:z.literal(true).optional(),favorite_resource_id:z.string().optional()})).max(3).optional() }),
     async handler(ctx, args) {
       const goal=args.goal??"";
       const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
@@ -103,7 +103,7 @@ export const projectActions = {
         let styleCandidates;
         if(args.project_mode!=="reverse"){try{
           const ranked=rankStylesBySemantic(goal||name,loadStyleNodes(ctx)).slice(0,3);
-          if(ranked.length)styleCandidates=ranked.map(row=>({ref:row.node.ref,name:row.node.name,family:row.node.semantic.family,grade:row.node.semantic.grade,via:row.via}));
+          if(ranked.length)styleCandidates=ranked.map(row=>({ref:row.node.ref,name:row.node.name,family:row.node.semantic.family,grade:row.node.semantic.grade,via:row.via,...(row.node.favorite&&{favorite:true as const,favorite_resource_id:row.node.favorite_resource_id})}));
         }catch{/* 风格树不可读不拦建项 */}}
         return {...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints),
           ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}}),

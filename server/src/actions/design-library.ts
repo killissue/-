@@ -85,10 +85,11 @@ export function installedStyleGuides(library: string) {
   return ids;
 }
 
-export function availableDesignResources(library: string): Map<string, AnnotationDesignResource> {
+export function availableDesignResources(library: string, scope?: { projectId?: number }): Map<string, AnnotationDesignResource> {
   const items = new Map<string, AnnotationDesignResource>();
   if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return items;
   for (const entry of readCatalog(library, "design-assets").data.resources) {
+    if (scope && isProjectCache(entry) && (scope.projectId === undefined || entry["project_id"] !== scope.projectId)) continue;
     const title = entry["title"];
     if (typeof title === "string" && title.trim()) items.set(entry.id, { id: entry.id, title: title.trim() });
   }

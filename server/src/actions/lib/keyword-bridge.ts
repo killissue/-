@@ -11,6 +11,7 @@ import { capabilitySearchFields, searchCapabilities, searchResources, searchDesi
 import { loadDesignRegistry } from "../../design-registry";
 import * as schema from "../../schema";
 import { lessonOut } from "../lessons";
+import { readFavoriteIds } from "../library-favorites";
 import { loadStyleNodes, toStyleOption, styleOptionSchema } from "./style-tree";
 import { rankStylesBySemantic } from "../../../../shared/style-tree";
 import { capOut } from "./capability";
@@ -26,7 +27,7 @@ const candidateSchema=z.object({term:z.string(), sources:z.array(sourceSchema), 
 type Candidate=z.infer<typeof candidateSchema>;
 const sourceState=z.object({kind:kindSchema, state:z.enum(["available","unavailable"]).optional(), scope_filtered:z.boolean().optional(), note:z.string().optional()});
 const resultSchema=z.object({ref:z.string(),label:z.string(),status:z.string().optional(),system_id:z.string().optional(),
-  matched_terms:z.array(z.string()),reason:z.string(),read_more:z.object({argv:z.array(z.string())})});
+  matched_terms:z.array(z.string()),reason:z.string(),favorite:z.literal(true).optional(),read_more:z.object({argv:z.array(z.string())})});
 type Result=z.infer<typeof resultSchema>;
 const pageSchema=sourceState.extend({total:z.number().int().nonnegative().nullable(), results:z.array(resultSchema), has_more:z.boolean()});
 const detectionSchema=z.object({term:z.string(), counts:z.array(sourceState.extend({total:z.number().int().nonnegative().nullable()})),
@@ -57,7 +58,7 @@ type Entry={ref:string;label:string;status?:string;system_id?:string;fields:Fiel
 type Source={kind:Kind;items:Entry[];scope_filtered:boolean;note?:string;unavailable?:boolean;
   query:(query:string,limit:number)=>{total:number;results:Result[];has_more:boolean}};
 type SearchItem={id:string|number;label:string;status?:string;system_id?:string;matched_terms?:string[];
-  evidence?:{field:string;quote:string};read_more:{argv:string[]}};
+  evidence?:{field:string;quote:string};favorite?:boolean;read_more:{argv:string[]}};
 const compact=(value:string,max:number)=>Array.from(value).slice(0,max).join("");
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const cmp=(a:string,b:string)=>a<b?-1:a>b?1:0;
@@ -65,7 +66,7 @@ const field=(name:string,value:unknown,weight:number,declared=false):Field=>({fi
 const plainPage=(page:{total:number;results:SearchItem[];has_more:boolean},statuses?:Map<string,string>)=>({
   total:page.total,has_more:page.has_more,results:page.results.map(row=>({
     ref:String(row.id),label:compact(row.label,80),status:statuses?.get(String(row.id))??row.status,
-    system_id:row.system_id,matched_terms:row.matched_terms??[],
+    system_id:row.system_id,matched_terms:row.matched_terms??[],...(row.favorite&&{favorite:true as const}),
     reason:compact(row.evidence?`${row.evidence.field}：${row.evidence.quote}`:"精确标识命中",190),read_more:row.read_more,
   }))
 });
@@ -90,13 +91,14 @@ function resourceStatus(entry:MotionResource,library:string) {
 
 async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Promise<Source[]>{
   const db=ctx.db<typeof schema>();
+  const favorites=readFavoriteIds(ctx), savedResources=new Set(favorites.resource_ids), savedCapabilities=new Set(favorites.capability_ids);
   const load:Record<Kind,()=>Promise<Omit<Source,"kind">>>={
     capability:async()=>{
       const all=await db.select().from(schema.capabilities);
       const records=activeCapabilityRows(all).map(row=>({...capOut(row),contracts:currentCapabilityContracts(row)}));
       const items=records.map(r=>({ref:r.slug,label:r.name,status:r.status,fields:capabilitySearchFields(r).map(([key,value,weight]:[string,unknown,number])=>
         field(key==="title"?"name":key==="id"?"slug":key,value,weight,["id","title","triggers","contract.effect","contract.accepts","contract.produces"].includes(key)))}));
-      return {items,scope_filtered:records.length!==all.length,query:(q,l)=>plainPage(searchCapabilities(records,q,l))};
+      return {items,scope_filtered:records.length!==all.length,query:(q,l)=>plainPage(searchCapabilities(records,q,l,entry=>savedCapabilities.has(entry.id)))};
     },
     lesson:async()=>{
       const records=(await db.select().from(schema.lessons)).map(lessonOut);
@@ -123,7 +125,7 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
       const statuses=new Map(records.map(r=>[r.id,resourceStatus(r,ctx.paths.library)]));
       const items=records.map(r=>({ref:r.id,label:r.title,status:statuses.get(r.id),fields:[field("id",r.id,9,true),field("title",r.title,8,true),field("keywords",r.keywords,7,true),
         field("summary",r.summary,4),field("keep",r.keep,3),field("replace",r.replace,3),field("note",r.note,2),field("source",r.source,1),field("author",r.author,1)]}));
-      return {items,scope_filtered:records.length!==raw.resources.length,query:(q,l)=>plainPage(searchResources(records,q,l),statuses)};
+      return {items,scope_filtered:records.length!==raw.resources.length,query:(q,l)=>plainPage(searchResources(records,q,l,undefined,entry=>savedResources.has(entry.id)&&statuses.get(entry.id)!=="metadata-missing-local-file"),statuses)};
     },
     unit:async()=>{
       // No duplicate catalog projections (resources and capability rows have their own source).
@@ -131,13 +133,13 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
       // Read fresh so external additions/removals are visible and revision invalidation is reliable.
       const reg=loadDesignRegistry(resolve(ctx.paths.library,"design-systems"),true);
       const all=reg.units.filter(u=>u.origin==="manifest");
-      const styleSemantic=new Map(loadStyleNodes(ctx).map(node=>[node.system_id+":"+node.ref,node.semantic]));
+      const styleSemantic=new Map(loadStyleNodes(ctx,reg).map(node=>[node.system_id+":"+node.ref,node]));
       const records=unique(all.filter(u=>u.manifest.status!=="deprecated").map(u=>{
         const semantic=styleSemantic.get(u.system_id+":"+u.manifest.id);
         return {
         id:u.manifest.id,name:u.manifest.name,kind:u.manifest.kind,status:u.manifest.status,
         ref:u.ref,system_id:u.system_id,triggers:u.manifest.triggers,tags:u.manifest.tags,
-        ...(semantic&&{semantic_family:semantic.family,semantic_techniques:semantic.techniques}),
+        ...(semantic&&{semantic_family:semantic.semantic.family,semantic_techniques:semantic.semantic.techniques,...(semantic.favorite&&{favorite:true})}),
         };
       }),r=>r.system_id+":"+r.id);
       const items=records.map(r=>({ref:r.id,label:r.name,status:r.status,system_id:r.system_id,fields:[
@@ -347,5 +349,5 @@ export async function queryKeywordBridge(ctx:Ctx,args:z.infer<typeof keywordBrid
   })();
   return {...slimReceipt,detections,search,
     ...(styleSemantic.length&&{style_semantic:styleSemantic}),
-    matching_note:"真实目录词命中；style_semantic 按语义风格树距离排（同中类>同大类>手法标签>字面），优先于字面命中。相似词不自动替换。搜索范围外的资料未计入；null=来源不可用。片型只分类，候选/失败/登记能力不等于实际验证或可执行。"};
+    matching_note:"真实目录词命中；style_semantic 按语义风格树距离排（同中类>同大类>手法标签>字面；同级收藏参考优先），优先于字面命中。相似词不自动替换。搜索范围外的资料未计入；null=来源不可用。片型只分类，候选/失败/登记能力不等于实际验证或可执行。"};
 }

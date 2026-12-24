@@ -20,13 +20,17 @@ const favoritesSchema = z.object({
   picker_stats: pickerStatsSchema,
 });
 
-export async function readLibraryFavorites(ctx: Ctx) {
-  const [row] = await ctx.db<typeof schema>().select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, key));
+export function readFavoriteIds(ctx: Ctx) {
+  const row = ctx.db<typeof schema>().select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, key)).get();
   try {
     const result = favoritesSchema.omit({ picker_stats: true }).safeParse(JSON.parse(row?.value ?? "null"));
-    if (result.success) return { ...result.data, picker_stats: readPickerStats(ctx.db<typeof schema>()) };
+    if (result.success) return result.data;
   } catch { /* 兼容缺失或无效的历史设置。 */ }
-  return { resource_ids: [] as string[], capability_ids: [] as number[], picker_stats: readPickerStats(ctx.db<typeof schema>()) };
+  return { resource_ids: [] as string[], capability_ids: [] as number[] };
+}
+
+export async function readLibraryFavorites(ctx: Ctx) {
+  return {...readFavoriteIds(ctx), picker_stats: readPickerStats(ctx.db<typeof schema>())};
 }
 
 export const libraryFavoriteActions = {
@@ -79,7 +83,7 @@ export const libraryFavoriteActions = {
         }
         const value = JSON.stringify(current);
         await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
-        ctx.invalidateQueries(["library-favorites", "capabilities", "step-capabilities", "logs"]);
+        ctx.invalidateQueries(["library-favorites", "capabilities", "step-capabilities", "design-units", "project-diffusion", "film-type-recommend", "logs"]);
         return { ...current, picker_stats: readPickerStats(db) };
       });
     },

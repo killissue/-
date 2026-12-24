@@ -3,6 +3,8 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { designResourceKindSchema } from "../../../shared/design-resource-kind";
 import { unitKindSchema, unitStatusSchema } from "../../../shared/design-unit";
 import { filmTypeSchema } from "../../../shared/film-types";
+import { loadStyleNodes } from "./lib/style-tree";
+import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { findDesignUnit, loadDesignUnits, unitDetailSchema, unitSummarySchema } from "./lib/design-unit-lookup";
 
 export const designUnitActions = {
@@ -21,7 +23,7 @@ export const designUnitActions = {
       offset: z.number().int().nonnegative().default(0),
       refresh: z.boolean().default(false),
     }),
-    response: z.object({ total: z.number().int().nonnegative(), issues: z.array(z.string()), units: z.array(unitSummarySchema) }),
+    response: z.object({ total: z.number().int().nonnegative(), issues: z.array(z.string()), units: z.array(unitSummarySchema.extend({favorite:z.literal(true).optional(),semantic_family:z.string().optional(),semantic_techniques:z.array(z.string()).optional()})) }),
     async handler(ctx, args) {
       const { registry, units } = await loadDesignUnits(ctx, { refresh: args.refresh, systemId: args.system_id });
       const words = args.query.normalize("NFKC").toLowerCase().split(/\s+/u).filter(Boolean);
@@ -35,7 +37,17 @@ export const designUnitActions = {
         const haystack = [unit.id, unit.name, unit.description, ...unit.tags, ...unit.triggers].join(" ").normalize("NFKC").toLowerCase();
         return words.every(word => haystack.includes(word));
       });
-      return { total: matched.length, issues: registry.issues, units: matched.slice(args.offset, args.offset + args.limit) };
+      const styles=matched.some(unit=>unit.kind==="style")?new Map(loadStyleNodes(ctx,registry).map(node=>[node.system_id+":"+node.ref,node])):new Map();
+      const byFamily=new Map<string,typeof matched>();
+      for(const unit of matched){const family=styles.get(unit.system_id+":"+unit.id)?.semantic.family;if(family)byFamily.set(family,[...(byFamily.get(family)??[]),unit]);}
+      for(const [family,rows] of byFamily)byFamily.set(family,favoriteFirst(rows,unit=>!!styles.get(unit.system_id+":"+unit.id)?.favorite));
+      const page=matched.map(unit=>{const family=styles.get(unit.system_id+":"+unit.id)?.semantic.family;return family?byFamily.get(family)!.shift()!:unit;}).slice(args.offset,args.offset+args.limit)
+        .map(unit=>{
+          const node=styles.get(unit.system_id+":"+unit.id);
+          return node?{...unit,semantic_family:node.semantic.family,semantic_techniques:node.semantic.techniques,
+            ...(node.favorite&&{favorite:true as const})}:unit;
+        });
+      return { total: matched.length, issues: registry.issues, units: page };
     },
   }),
 

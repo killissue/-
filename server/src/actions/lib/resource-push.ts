@@ -2,6 +2,9 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Ctx } from "../../../../runtime/actions";
 import { parseRunSteps, type RunStep } from "../../../../shared/execution";
 import * as schema from "../../schema";
+import { favoriteFirst } from "../../../../shared/library-ranking.mjs";
+import { loadStyleNodes } from "./style-tree";
+import { readFavoriteIds } from "../library-favorites";
 import { availableDesignResources } from "../design-library";
 import { parseRunBatches } from "./run";
 import { parseStringArray } from "./parse";
@@ -54,7 +57,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       .from(runs).where(and(eq(runs.projectId,projectId),eq(runs.status,"done")))
       .orderBy(desc(runs.id)).limit(12).all());
     const ranked:{item:Item;score:number}[] = [];
-    function add(ref:string,title:string,keywords:string[],base=0) {
+    function add(ref:string,title:string,keywords:string[],base=0,styleMatch=false) {
       if (!title || ref.length>220) return;
       const text = [title,ref.split(":")[1],...keywords].join(" ").toLowerCase();
       const hits = [...terms(text)].filter(t=>local.has(t)||general.has(t));
@@ -62,15 +65,15 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       const asset = ref.startsWith("resource:");
       const related = stage?.test(text) && !asset && stage !== stages[3];
       // A generic medium alone does not establish a thematic match.
-      if (asset && !hits.some(t=>!["配乐","音效","声音","音频","音乐","合成","剪辑","导出","编码","旁白","配音"].includes(t))) return;
+      if (asset && !styleMatch && !hits.some(t=>!["配乐","音效","声音","音频","音乐","合成","剪辑","导出","编码","旁白","配音"].includes(t))) return;
       if (asset && stage && stage !== stages[3] && !direct.length) return;
-      if(asset && !direct.length && hits.length<2 && !weights.has(ref))return;
+      if(asset && !styleMatch && !direct.length && hits.length<2 && !weights.has(ref))return;
       if (stage && !related && !direct.length && !base && !(stage===stages[3] && hits.length && (asset || stages[3]?.test(text)))) return;
       const score = base + direct.length*5 + hits.length + (related?3:0);
       if (!score) return;
       const bonus = weights.get(ref) ?? 0;
       ranked.push({score:score+bonus,item:{ref,title:title.slice(0,120),state:"pending",
-        reason:[hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
+        reason:[styleMatch?"当前已选风格的收藏参考":hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
     }
     const ids = new Set((pack.capabilities ?? []).map((c:{id:string})=>c.id));
     const c = schema.capabilities;
@@ -78,6 +81,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       if (!ids.has(row.slug)) continue;
       add((row.kind==="skill"?"skill:":"capability:")+row.slug,row.name,[row.triggers]);
     }
+    const saved=new Set(readFavoriteIds(ctx).resource_ids);
     if (!pack.resource_workflow) {
       const liveLessons=new Map(db.select({id:schema.lessons.id,rule:schema.lessons.rule,triggers:schema.lessons.triggersJson}).from(schema.lessons).all().map(l=>[l.id,l]));
       for (const lesson of pack.lessons ?? []) {
@@ -101,11 +105,25 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
         add("lesson:"+lesson.id,lesson.rule,tags,1);
       }
       try {
-        for (const asset of availableDesignResources(ctx.paths.library).values())
-          add("resource:"+asset.id,asset.title,[]);
+        const styleRef=shot?.style_ref||pack.selected_style?.ref||pack.diffusion?.fields?.style?.ref;
+        const style=styleRef&&saved.size&&(!stage||stage===stages[3])
+          ?loadStyleNodes(ctx).find(node=>node.ref===styleRef):undefined;
+        const linked=new Set(style?.favorite ? style.semantic.resource_ids?.filter(id=>saved.has(id)) : []);
+        for (const asset of availableDesignResources(ctx.paths.library,{projectId}).values()) {
+          const classMatch=linked.has(asset.id);
+          add("resource:"+asset.id,asset.title,[],classMatch?3:0,classMatch);
+        }
       } catch { /* The optional catalog can be absent or under repair. */ }
     }
-    return ranked.sort((a,b)=>b.score-a.score || a.item.ref.localeCompare(b.item.ref)).slice(0,3).map(r=>r.item);
+    const sorted=ranked.sort((a,b)=>b.score-a.score || a.item.ref.localeCompare(b.item.ref));
+    // Only reorder matched visual material; never displace a capability or lesson slot.
+    const assets=favoriteFirst(sorted.filter(row=>row.item.ref.startsWith("resource:")),row=>saved.has(row.item.ref.slice(9)));
+    let index=0;
+    return sorted.slice(0,3).map(row=>{
+      if(!row.item.ref.startsWith("resource:"))return row.item;
+      const item=assets[index++]!.item;
+      return saved.has(item.ref.slice(9))?{...item,reason:item.reason+" · 收藏优先"}:item;
+    });
   } catch { return []; }
 }
 

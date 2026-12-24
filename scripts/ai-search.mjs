@@ -15,7 +15,7 @@ function excerpt(value, index) {
   return `${start ? "…" : ""}${compact(points.slice(start).join(""), start ? 149 : 150)}`;
 }
 
-function rank(records, query, limit, describe) {
+function rank(records, query, limit, describe, favorite = (_entry) => false, preferenceTieOnly = false) {
   const terms = retrievalTerms(query);
   const phrase = normalize(query).trim().replace(/\s+/gu, " ");
   const ranked = [];
@@ -44,15 +44,15 @@ function rank(records, query, limit, describe) {
       weight += match.weight;
     }
     best ??= phraseMatch;
-    ranked.push({ exact, fullPhrase: Boolean(phraseMatch), coverage: byTerm.size, weight,
+    ranked.push({ exact, favorite: favorite(record) === true, fullPhrase: Boolean(phraseMatch), coverage: byTerm.size, weight,
       item, best, matchedTerms: terms.filter(term => byTerm.has(term)) });
   }
-  ranked.sort((a, b) => b.exact - a.exact || b.coverage - a.coverage || Number(b.fullPhrase) - Number(a.fullPhrase)
-    || b.weight - a.weight || compareId(a.item.id, b.item.id));
-  const results = ranked.slice(0, limit).map(({ exact, item, best, matchedTerms }) => {
+  ranked.sort((a, b) => b.exact - a.exact || (!preferenceTieOnly ? Number(b.favorite) - Number(a.favorite) : 0) || b.coverage - a.coverage || Number(b.fullPhrase) - Number(a.fullPhrase)
+    || b.weight - a.weight || (preferenceTieOnly ? Number(b.favorite) - Number(a.favorite) : 0) || compareId(a.item.id, b.item.id));
+  const results = ranked.slice(0, limit).map(({ exact, item, best, matchedTerms, favorite }) => {
     const evidence = exact === 2 ? { field: "id", quote: item.id } : exact === 1 ? { field: "title", quote: compact(item.label, 150) }
       : { field: best.field, quote: excerpt(best.value, best.index) };
-    return { ...item, label: compact(item.label, 100), summary: compact(item.summary), source: compact(item.source, 120), matched_terms: matchedTerms, evidence };
+    return { ...item, ...(favorite && { favorite: true }), label: compact(item.label, 100), summary: compact(item.summary), source: compact(item.source, 120), matched_terms: matchedTerms, evidence };
   });
   return { total: ranked.length, has_more: ranked.length > limit, results };
 }
@@ -69,21 +69,21 @@ function describeResource(entry) {
   };
 }
 
-export function searchResources(records, query, limit, models = undefined) {
+export function searchResources(records, query, limit, models = undefined, favorite = (_entry) => false) {
   const ids = designResourceIds(query);
   if (!ids.length) {
     const extra = models?.(query) ?? [];
-    if (!extra.length) return rank(records, query, limit, describeResource);
+    if (!extra.length) return rank(records, query, limit, describeResource, favorite);
     const local = new Set(extra);
     return rank([...records,...extra], query, limit, entry => {
       const row = describeResource(entry);
       return local.has(entry) ? {...row,kind:"GLB",storage:"local_model"} : row;
-    });
+    }, favorite);
   }
   const byId = new Map(records.map(entry => [entry.id, entry]));
   const found = ids.filter(id => byId.has(id));
   const missing = ids.filter(id => !byId.has(id));
-  const results = found.slice(0, limit).flatMap(id => rank([byId.get(id)], id, 1, describeResource).results);
+  const results = found.slice(0, limit).flatMap(id => rank([byId.get(id)], id, 1, describeResource, favorite).results);
   return { total: found.length, has_more: found.length > limit, results, missing_ids: missing };
 }
 
@@ -102,15 +102,15 @@ export function capabilitySearchFields(entry) {
     ])];
 }
 
-export function searchCapabilities(records, query, limit) {
+export function searchCapabilities(records, query, limit, favorite = (_entry) => false) {
   return rank(records, query, limit, entry => ({
     id: entry.slug, label: entry.name, kind: entry.kind, status: entry.status, summary: entry.description, source: entry.repo_url,
     read_more: { argv: ["search", "--scope", "capabilities", "--id", String(entry.id)] },
     fields: capabilitySearchFields(entry),
-  }));
+  }), entry => entry.status !== "deprecated" && favorite(entry));
 }
 
-export function searchSkills(records, query, limit) {
+export function searchSkills(records, query, limit, favorite = (_entry) => false) {
   return rank(records.filter(entry => entry.status !== "deprecated"), query, limit, entry => {
     if (entry.reverse_skill) return {
       id:entry.id, label:entry.title, kind:"逆向 Skill", reverse_kind:entry.reverse_skill.kind, status:"candidate",
@@ -130,7 +130,7 @@ export function searchSkills(records, query, limit) {
     fields: [["id", entry.id, 9], ["title", entry.name, 8], ["triggers", entry.triggers.join("、"), 7],
       ["tags", entry.tags.join("、"), 6]],
     };
-  });
+  }, favorite);
 }
 
 export function searchDesignUnits(records, query, limit) {
@@ -139,7 +139,7 @@ export function searchDesignUnits(records, query, limit) {
     read_more:{argv:["call","getDesignUnit","--json",JSON.stringify({id:u.id,system_id:u.system_id})]},
     fields:[["id",u.id,9],["title",u.name,8],["triggers",u.triggers.join("、"),7],["tags",u.tags.join("、"),6],
       ...(u.semantic_family?[["semantic.family",u.semantic_family,8],["semantic.techniques",(u.semantic_techniques??[]).join("、"),8]]:[])],
-  }));
+  }), u=>u.favorite===true, true);
 }
 
 export function searchFilmTypes(records, query, limit) {
@@ -153,6 +153,10 @@ export function searchFilmTypes(records, query, limit) {
 export async function searchDirector({ query, scope, limit }, load) {
   const sources = scope === "all" && designResourceIds(query).length ? ["resources"]
     : scope === "all" ? ["lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].filter(key=>load[key]) : [scope];
+  const favorites = sources.some(key => ["resources","capabilities","skills","guides"].includes(key))
+    ? await Promise.resolve().then(() => load.favorites?.()).catch(() => undefined) : undefined;
+  const resourceIds = new Set(favorites?.resource_ids ?? []), capabilityIds = new Set(favorites?.capability_ids ?? []);
+  const savedResource = entry => !isProjectCache(entry) && resourceIds.has(entry.id);
   const operations = {
     lessons: async () => {
       const page = await load.lessons(query, limit);
@@ -166,16 +170,16 @@ export async function searchDirector({ query, scope, limit }, load) {
       id:g.id,label:g.title,kind:g.category,summary:g.summary,source:"指南库",
       read_more:{argv:["read","/guides/"+g.id+".md"]},
       fields:[["id",g.id,9],["title",g.title,8],["category",g.category,6],["summary",g.summary,4]],
-    })),
+    }), g => favorites?.picker_stats?.guide?.[g.id]?.favorite === true),
     projects: async () => rank(await load.projects(),query,limit,p=>({
       id:String(p.id),label:p.name,kind:p.project_mode??"production",summary:p.goal,source:"本地项目",
       read_more:{argv:["context","--project",String(p.id)]},
       fields:[["id",String(p.id),9],["title",p.name,8],["goal",p.goal,5]],
     })),
     units: async () => searchDesignUnits(await load.units(),query,limit),
-    resources: async () => searchResources(await load.resources(), query, limit, load.modelCandidates),
-    capabilities: async () => searchCapabilities(await load.capabilities(), query, limit),
-    skills: async () => searchSkills(await load.skills(), query, limit),
+    resources: async () => searchResources(await load.resources(), query, limit, load.modelCandidates, savedResource),
+    capabilities: async () => searchCapabilities(await load.capabilities(), query, limit, c => capabilityIds.has(c.id)),
+    skills: async () => searchSkills(await load.skills(), query, limit, s => s.slug ? capabilityIds.has(s.id) : s.reverse_skill ? savedResource(s) : false),
   };
   const pages = await Promise.allSettled(sources.map(source => operations[source]()));
   if (pages.every(page => page.status === "rejected")) throw new Error(`检索来源不可用：${sources.join("、")}。${compact(pages[0].reason?.message || String(pages[0].reason))}`);

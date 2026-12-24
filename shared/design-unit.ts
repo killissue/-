@@ -94,6 +94,7 @@ export const filmStyleBodySchema = z.object({
     grade: z.enum(STYLE_GRADES).default("candidate"),
     measure_targets: z.array(label(200)).max(12).default([]),
     evidence_projects: z.array(z.number().int().positive()).max(20).default([]),
+    resource_ids: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/)).max(20).optional(),
   }).optional(),
   frame: z.object({ width: z.number().int().min(16).max(7680), height: z.number().int().min(16).max(7680), fps: z.number().min(1).max(120) }).optional(),
   // 样片与剧照（相对单元目录）；扫描时检查文件存在，并计入内容哈希

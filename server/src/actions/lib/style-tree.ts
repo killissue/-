@@ -7,21 +7,30 @@ import {
   STYLE_FAMILIES, STYLE_GRADES, rankStylesBySemantic, styleFamilyMap,
   type StyleNode,
 } from "../../../../shared/style-tree";
-import { loadDesignRegistry } from "../../design-registry";
+import { readFavoriteIds } from "../library-favorites";
+import { availableDesignResources } from "../design-library";
+import { favoriteFirst } from "../../../../shared/library-ranking.mjs";
+import { loadDesignRegistry, type DesignRegistry } from "../../design-registry";
 import type { Ctx } from "../../../../runtime/actions";
 
-export function loadStyleNodes(ctx: Ctx): StyleNode[] {
-  const reg = loadDesignRegistry(resolve(ctx.paths.library, "design-systems"), true);
+export function loadStyleNodes(ctx: Ctx, registry?: DesignRegistry): StyleNode[] {
+  const reg = registry ?? loadDesignRegistry(resolve(ctx.paths.library, "design-systems"), true);
   const nodes: StyleNode[] = [];
+  const favorites = new Set(readFavoriteIds(ctx).resource_ids);
+  // A deleted or project-only resource cannot promote a global style.
+  let available = new Set<string>();
+  if (favorites.size) try { available = new Set(availableDesignResources(ctx.paths.library, {}).keys()); } catch { /* advisory only */ }
   for (const unit of reg.units) {
     const m = unit.manifest;
     if (unit.origin !== "manifest" || m.kind !== "style" || m.status === "deprecated") continue;
     const body = filmStyleBodySchema.safeParse(m.body ?? {});
     const semantic = body.success ? body.data.semantic : undefined;
     if (!semantic) continue; // 未挂树的旧风格不进语义层，仍可字面检索
+    const preferred = semantic.resource_ids?.find(id => favorites.has(id) && available.has(id));
     nodes.push({
       ref: m.id, system_id: unit.system_id, name: m.name, status: m.status,
       triggers: m.triggers, tags: m.tags, semantic,
+      ...(preferred && { favorite: true, favorite_resource_id: preferred }),
     });
   }
   return nodes.sort((a, b) => a.ref.localeCompare(b.ref));
@@ -32,6 +41,8 @@ export const styleOptionSchema = z.object({
   family: z.enum(STYLE_FAMILIES), grade: z.enum(STYLE_GRADES),
   techniques: z.array(z.string()), measure_targets: z.array(z.string()),
   evidence_projects: z.array(z.number()),
+  favorite: z.literal(true).optional(),
+  favorite_resource_id: z.string().optional(),
 });
 export type StyleOption = z.infer<typeof styleOptionSchema>;
 
@@ -40,6 +51,7 @@ export const toStyleOption = (node: StyleNode): StyleOption => ({
   family: node.semantic.family, grade: node.semantic.grade,
   techniques: node.semantic.techniques, measure_targets: node.semantic.measure_targets,
   evidence_projects: node.semantic.evidence_projects,
+  ...(node.favorite && { favorite: true as const, favorite_resource_id: node.favorite_resource_id }),
 });
 
 export const selectedStyleSchema = z.object({
@@ -86,7 +98,9 @@ export function buildStyleOptions(
   const siblings = nodes
     .filter((node) => hitFamilies.has(node.semantic.family) && !ranked.some((row) => row.node.ref === node.ref))
     .map((node) => ({ node, score: 3, via: `同大类 ${node.semantic.family} 备选` }));
-  const candidates = [...ranked, ...siblings].slice(0, 8)
+  const selected = selectedRef ? byRef.get(selectedRef) : undefined;
+  const other = [...ranked, ...favoriteFirst(siblings, row => !!row.node.favorite)].filter(row => row.node.ref !== selectedRef);
+  const candidates = [...(selected ? [{ node: selected, via: "已选风格" }] : []), ...other].slice(0, 8)
     .map((row) => ({ ...toStyleOption(row.node), via: row.via }));
   const recentNamed = recent
     .filter((row) => byRef.has(row.ref))
@@ -101,6 +115,6 @@ export function buildStyleOptions(
       ? { repeated_style: { ref: selectedRef, name: byRef.get(selectedRef)!.name, count: repeatCount + 1,
           note: "与最近作品风格相同。只提示复核是否有意延续，未指定风格时应轮换。" } }
       : {}),
-    note: "选风格时把 ref 存进扩散 style 格（fields.style.ref）；candidates 按语义距离排（同中类>同大类>手法标签），手法与量尺目标随候选给出，essence/旋钮用 getDesignUnit 展开。",
+    note: "选风格时把 ref 存进扩散 style 格（fields.style.ref）；candidates 按语义距离排（同中类>同大类>手法标签；同级收藏参考优先），手法与量尺目标随候选给出，essence/旋钮用 getDesignUnit 展开。",
   };
 }

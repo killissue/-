@@ -11,6 +11,7 @@ import { checkContinuity } from "./lib/continuity";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./lib/design-stack";
 import { loadDesignUnits } from "./lib/design-unit-lookup";
 import { loadStyleNodes } from "./lib/style-tree";
+import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { rankStylesBySemantic } from "../../../shared/style-tree";
 import { readDiffusion } from "../../../shared/creative-chain";
 import { ensureSceneSlugs } from "./lib/scene";
@@ -81,18 +82,37 @@ export const filmTypeActions = {
         const rows=[
           ...(selected?[{node:selected,via:`扩散 style 格已选 ref（${selected.semantic.family}）`}]:[]),
           ...ranked.filter(row=>row.node.ref!==selected?.ref).map(row=>({node:row.node,via:row.via})),
-          ...(selected?styleNodes.filter(node=>node.semantic.family===selected.semantic.family&&node.ref!==selected.ref)
+          ...(selected?favoriteFirst(styleNodes.filter(node=>node.semantic.family===selected.semantic.family&&node.ref!==selected.ref),node=>!!node.favorite)
             .map(node=>({node,via:`同大类 ${selected.semantic.family} 备选`})):[]),
         ];
         const seen=new Set<string>();
         return rows.filter(row=>!seen.has(row.node.ref)&&seen.add(row.node.ref)).map(row=>({
           id:row.node.ref,system_id:row.node.system_id,kind:"style",name:row.node.name,version:"1.0.0",
-          status:row.node.status,reason:"keyword" as const,matched_by:[row.via,...row.node.semantic.techniques.slice(0,3)],
+          status:row.node.status,reason:"keyword" as const,...(row.node.favorite&&{favorite:true as const,favorite_resource_id:row.node.favorite_resource_id}),matched_by:[row.via,...row.node.semantic.techniques.slice(0,3)],
         }));
       })();
+      // When the visual direction alone matched existing styles, keep the
+      // match strength/film applicability, and reorder only equal class slots.
+      const styleKey=(item:z.infer<typeof itemSchema>)=>item.system_id+":"+item.id;
+      const byRef=new Map(styleNodes.map(node=>[node.system_id+":"+node.ref,node]));
+      function rankPickedStyles(picked:z.infer<typeof itemSchema>[]) {
+        const rows=picked.filter(item=>item.kind==="style");
+        const group=(item:z.infer<typeof itemSchema>)=>{
+          const node=byRef.get(styleKey(item));
+          return node?JSON.stringify([node.semantic.family,item.reason,[...item.matched_by].sort()]):"";
+        };
+        const groups=new Map<string,typeof rows>();
+        for(const row of rows){const key=group(row);if(key)groups.set(key,[...(groups.get(key)??[]),row]);}
+        for(const [key,items] of groups)groups.set(key,favoriteFirst(items,item=>!!byRef.get(styleKey(item))?.favorite));
+        return rows.map(row=>{
+          const item=groups.get(group(row))?.shift()??row;
+          const node=byRef.get(styleKey(item));
+          return node?.favorite?{...item,favorite:true as const,favorite_resource_id:node.favorite_resource_id}:item;
+        });
+      }
       if (!type) {
         const picked=direction.axes.length?classify((await loadDesignUnits(ctx)).units,undefined,direction).picked:[];
-        const styles=[...semanticStyles,...picked.filter(p=>p.kind==="style"&&!semanticStyles.some(s=>s.id===p.id))].slice(0,5);
+        const styles=[...semanticStyles,...rankPickedStyles(picked).filter(p=>!semanticStyles.some(s=>s.id===p.id))].slice(0,5);
         const units=picked.filter(p=>p.kind!=="style"&&p.kind!=="standard").slice(0,3);
         return {film_type:"",type:null,standards:[],styles,units,not_for:[],
           duration:{total_seconds:total,note:styles.length||units.length?"按扩散风格/目标和分镜推荐，未设置片型":"暂未匹配。可补充材质、色彩或动作描述，片型可选。"}};
@@ -109,7 +129,7 @@ export const filmTypeActions = {
         film_type: type.id,
         type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: [...direction.axes.map(a=>a.axis+" · "+a.values.join("、")), ...type.guidance] },
         standards,
-        styles: [...semanticStyles, ...picked.filter(item => item.kind === "style" && !semanticStyles.some(s => s.id === item.id))].slice(0, LIMIT),
+        styles: [...semanticStyles.filter(item=>item.id===styleCell?.ref || !notFor.some(row=>row.id===item.id&&row.system_id===item.system_id)), ...rankPickedStyles(picked).filter(item => !semanticStyles.some(s => s.id === item.id))].slice(0, LIMIT),
         units: picked.filter(item => item.kind !== "style" && item.kind !== "standard").slice(0, LIMIT),
         not_for: notFor.slice(0, LIMIT),
         duration: { total_seconds: total, note },

@@ -73,7 +73,13 @@ test("paired briefs pick relevant material, freeze local directions and never in
       expect(plan.baseline_checks.map((c:{title:string})=>c.title)).toContain("不编造事实和数字");
       expect(plan.visual_direction).toEqual(brief.direction);
       expect(focus.visual_direction.axes).toEqual(brief.direction.axes);
-      if (style===looks[1]) expect(rec.styles).toEqual([]);
+      // The latest registry now contains a glass style; keep it first for
+      // explicit glass material. A brand-only alternative is still advisory.
+      if (style===looks[1]) {
+        expect(rec.styles[0]).toMatchObject({id:"styles/glass-studio",matched_by:["玻璃"]});
+        expect(rec.styles.map((item:{id:string})=>item.id)).toEqual(type.id==="brand"?["styles/glass-studio","styles/particle-type"]:["styles/glass-studio"]);
+        for(const candidate of rec.styles) expect((await call("getDesignUnit",{id:candidate.id,system_id:candidate.system_id})).unit.kind).toBe("style");
+      }
       if (style===looks[0] && type.id==="social") expect(rec.styles[0].matched_by).toContain("纸艺");
       results.push([rec.type.guidance,brief.direction.trials]);
     }

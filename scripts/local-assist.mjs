@@ -17,6 +17,7 @@ function once(fn) {
 
 export function localSources(action,get,probe) {
   const resources=once(async()=>(await (await get(localDesignCatalogPath)).json()).resources);
+  const favorites=once(()=>action("getLibraryFavorites"));
   const capabilities=once(async()=>(await action("listCapabilities")).capabilities);
   const projects=once(async()=>(await action("listProjects")).projects);
   const guides=once(async()=>(await action("listGuides")).guides);
@@ -34,7 +35,7 @@ export function localSources(action,get,probe) {
     try {return await promise}
     catch(e){issues.push(name+" · "+short(e.message));return fallback}
   }
-  return {action,get,probe,modelCandidates,resources,capabilities,projects,guides,issues,optional,
+  return {action,get,probe,modelCandidates,resources,capabilities,projects,guides,favorites,issues,optional,
     lessons:(query,limit)=>action("searchLessons",{query,limit}),
     units:async()=>(await registry()).filter(u=>!["skill","guide","tool"].includes(u.kind)),
     skills:async()=>{

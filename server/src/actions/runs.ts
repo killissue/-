@@ -596,7 +596,11 @@ export const runActions = {
         currentProject.name!==pack.title || currentProject.fps!==pack.fps ||
         stableStringify(parseFormats(currentProject.formats))!==stableStringify(pack.formats));
       const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (scriptChanged || settingsChanged || intentChanged || currentScenes!==frozen.length ||
-        sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>asRecord(frozen[i])?.[key]!==value)));
+        sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>{
+          const prior=asRecord(frozen[i])?.[key];
+          // The new style_ref is optional in frozen packs; an unset live value is not a change.
+          return key==="style_ref"?(prior??"")!==(value??""):prior!==value;
+        })));
       const firstScene=asRecord(frozen[0])?.id;
       const references=asRecord(pack?.script_layout)?.references;
       const skip=typeof pack?.scene_skip_reason==="string" ? pack.scene_skip_reason : undefined;
