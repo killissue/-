@@ -3,7 +3,8 @@ import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
-import { sketchFrameAt } from "./gsap-sketch";
+import {pruneBindings} from "../../shared/sketch-scripts";
+import { sketchBaseFrameAt } from "./gsap-sketch";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
 import {linearMotion,motionIntervals} from "../../shared/sketch-motion";
 import type {SketchMotion} from "../../shared/design-sketch";
@@ -20,6 +21,7 @@ import { copySketchKeyframe, serializeSketchPaper } from "../../shared/sketch-pa
 import "./sketch-canvas.css";
 
 const CollectionLibrary=lazy(()=>import("./CollectionLibrary"));
+const SketchScripts=lazy(()=>import("./SketchScripts"));
 const SketchPlayback=lazy(()=>import("./SketchPlayback"));
 
 function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:SketchKeyframe;selection:string[];projectId:number;sketchId:string;doc:SketchDocument}) {
@@ -276,6 +278,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     const stage=actionControls.current?.closest(".sketch-body")?.querySelector(".sketch-stage");
     stage?.scrollIntoView({block:"start"});
   },[actionMode,actionPreview,fullscreen]);
+  const [scriptsOpen,setScriptsOpen]=useState(false);
   const [playingPreview,setPlayingPreview]=useState(false);
   const [canvasFocus,setCanvasFocus]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
@@ -305,7 +308,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   useEffect(()=>{setCopyAt("");setCopyError("");},[position]);
   const storedFrame = doc.keyframes.find(item => item.frame === position);
   const section = doc.sections?.find(item => item.id === storedFrame?.section_id) ?? sketchSectionAt(doc,position);
-  const frame = storedFrame ?? { ...sketchFrameAt(doc,position), id:"unsaved-timeline-position", frame:position, note:"" };
+  const frame = storedFrame ?? { ...sketchBaseFrameAt(doc,position), id:"unsaved-timeline-position", frame:position, note:"" };
   const renderFrames = sketchRenderFrames(doc);
   const reserve = !!doc.sections && !section;
   const canEditFrame = !!storedFrame || doc.keyframes.length < 24;
@@ -390,7 +393,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
 
   function commit(next:SketchDocument) {
     if (busy.current || conflict) return;
-    setHistory(previous=>({doc:next,undo:[...previous.undo.slice(-39),previous.doc],redo:[]}));
+    setHistory(previous=>({doc:pruneBindings(next),undo:[...previous.undo.slice(-39),previous.doc],redo:[]}));
     setMessage("");
   }
   function buildAction(target:SketchPoint,settings:ActionFeel) {
@@ -455,7 +458,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     const edited = {...frame, ...fields, id:storedFrame?.id ?? frameId(), ...(sectionId ? {section_id:sectionId} : {})};
     if(edited.layer_relations)edited.layer_relations=retainedLayerRelations(edited.shapes,edited.layer_relations);
     const next = {...doc, ...(sections ? {sections} : {}), keyframes:[...doc.keyframes.filter(item => item.id !== storedFrame?.id), edited].sort((a,b)=>a.frame-b.frame)};
-    if (!sketchDocumentSchema.safeParse(next).success) { setError("该帧不能保存，请检查元素数量、位置和绑定。"); return false; }
+    if (!sketchDocumentSchema.safeParse(pruneBindings(next)).success) { setError("该帧不能保存，请检查元素数量、位置和绑定。"); return false; }
     setError("");
     commit(next);
     if (at !== position) setCursor(at);
@@ -944,6 +947,10 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       {drawing?<button type="button" className="app-button" disabled={stopping} onClick={()=>void halt()}>停止作画</button>:null}
     </div>:null}
     {error?<p role="alert">{error}</p>:null}
+    {scriptsOpen&&!drawing&&!conflict&&!work?<Suspense fallback={<p role="status">正在打开动作脚本…</p>}>
+      <SketchScripts doc={doc} position={position} selection={selectedIds} close={()=>setScriptsOpen(false)}
+        apply={next=>{commit(next);setScriptsOpen(false);setMessage("动作脚本已更新。预览动画可查看效果，保存草图后保留。")}}/>
+    </Suspense>:null}
     <fieldset className="sketch-inline-controls" disabled={drawing}>
     <div className="sketch-toolbar sketch-editor-toolbar">
       {fullscreen ? previewAction : null}
@@ -964,6 +971,9 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           }
         }}
         insert={item=>insertCollection(item)} drag={item=>{draggedCollection.current=item;}}/>:null}
+      {editing&&!actionMode&&!drawing?<button type="button" className="app-button" aria-label="动作脚本" aria-haspopup="dialog"
+        disabled={!!work||conflict} onClick={()=>{setSettingsOpen(false);setBrush(false);setScriptsOpen(true)}}>
+        动作脚本{doc.motion_scripts?.length?" · "+doc.motion_scripts.length:""}</button>:null}
       {adjusting?<div className="sketch-tools sketch-focus-actions" role="group" aria-label="编辑动作">
         {interval?<><button type="button" className="app-button" onClick={()=>editEndpoint(interval.start)}>调整起点</button>
           <button type="button" className="app-button" onClick={()=>editEndpoint(interval.end)}>调整终点</button></>:null}

@@ -84,6 +84,18 @@ try {
   assert.ok((await rail.boundingBox()).x<board.x);
   assert.ok((await canvas.getByRole("button",{name:"撤销",exact:true}).boundingBox()).y<board.y);
   if(process.env.DIRECTOR_SKETCH_PROOF)await page.screenshot({path:resolve(process.env.DIRECTOR_SKETCH_PROOF,"Forma-全屏画布-桌面实测.png")});
+  await picture.locator('[data-shape="sun"]').click();
+  await canvas.getByRole("button",{name:"动作脚本",exact:true}).click();
+  const scripts=page.getByRole("dialog",{name:"动作脚本",exact:true});
+  await scripts.getByText(/绑定元素 · 1 \/ 5/).waitFor();
+  await scripts.getByRole("button",{name:"固定对照"}).click();
+  assert.equal(await scripts.locator(".ms-pictures svg").count(),2);
+  await page.keyboard.press("Escape");
+  await scripts.waitFor({state:"hidden"});
+  await workspace.waitFor();
+  assert.equal(await canvas.getByRole("button",{name:"撤销",exact:true}).isDisabled(),true);
+  await picture.click({position:{x:12,y:12}});
+  await picture.locator(".sketch-selection").waitFor({state:"detached"});
   await canvas.getByRole("button",{name:"放大画布",exact:true}).click();
   assert.equal(await canvas.getByRole("combobox",{name:"画布缩放"}).inputValue(),"125");
   assert.ok((await picture.boundingBox()).width>board.width);
