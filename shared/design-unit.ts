@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { filmTypeSchema } from "./film-types";
 import { STYLE_FAMILIES, STYLE_GRADES } from "./style-tree";
+import { styleDnaSchema } from "./style-dna";
 
 // 设计系统综合体：设计系统与单元的清单格式（docs/设计系统综合体方案.md §2–3）。
 // - 上游设计系统（OpenDesign、官方、底座）只读，登记在 library/design-systems/registry.json；
@@ -96,6 +97,8 @@ export const filmStyleBodySchema = z.object({
     evidence_projects: z.array(z.number().int().positive()).max(20).default([]),
     resource_ids: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/)).max(20).optional(),
   }).optional(),
+  // 风格 DNA（逆向登记）：tokens/定性/效果三维全填+motion 时序，见 shared/style-dna.ts
+  dna: styleDnaSchema.optional(),
   frame: z.object({ width: z.number().int().min(16).max(7680), height: z.number().int().min(16).max(7680), fps: z.number().min(1).max(120) }).optional(),
   // 样片与剧照（相对单元目录）；扫描时检查文件存在，并计入内容哈希
   demo: z.object({ film: relPathSchema.optional(), stills: z.array(relPathSchema).max(12).default([]), note: z.string().trim().max(300).default("") }).optional(),

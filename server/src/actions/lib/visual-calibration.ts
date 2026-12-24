@@ -4,6 +4,7 @@ import {promisify} from "node:util";
 import {ffmpegVersion, mediaTool, probeStreams} from "../../../../scripts/lib/video-output.mjs";
 import {displayLumaCode} from "../../../../shared/display-luma";
 import type {VisualCalibration} from "../../../../shared/reference-measurement";
+import {measurePalette,verifyPalette,type PaletteEntry,type Rgb} from "../../../../shared/color-measurement";
 
 const exec = promisify(execFile);
 const width=128, height=72, bytes=width*height*3;
@@ -42,6 +43,7 @@ export function visualFrameValues(data:Uint8Array,roi:VisualCalibration["roi"]):
 async function sample(file:string,start:number,plan:VisualCalibration){
   const offsets=Array.from({length:plan.sample_count},(_,i)=>Math.floor((i+.5)*plan.duration_ms/plan.sample_count));
   const frames:{requested_ms:number;values:Values}[]=[];
+  const pixels:Rgb[]=[];
   for(const offset of offsets){
     const at_ms=start+offset;
     const {stdout}=await exec(mediaTool("ffmpeg"),["-v","error","-xerror","-nostdin","-protocol_whitelist","file,pipe",
@@ -50,10 +52,14 @@ async function sample(file:string,start:number,plan:VisualCalibration){
       {timeout:12000,maxBuffer:bytes*2,encoding:"buffer",windowsHide:true});
     if(stdout.length!==bytes)throw Error("指定视觉窗口没有可解码画面");
     frames.push({requested_ms:at_ms,values:visualFrameValues(stdout,plan.roi)});
+    const [rx,ry,rw,rh]=plan.roi;
+    for(let row=Math.floor(ry*height);row<Math.min(height,Math.ceil((ry+rh)*height));row++)
+      for(let col=Math.floor(rx*width);col<Math.min(width,Math.ceil((rx+rw)*width));col++){
+        const k=(row*width+col)*3;pixels.push([stdout[k]!,stdout[k+1]!,stdout[k+2]!]);}
   }
   const metrics=Object.fromEntries(Object.keys(frames[0]!.values).map(key=>[key,
     frames.reduce((sum,item)=>sum+item.values[key as Metric],0)/frames.length])) as Values;
-  return {frames,metrics};
+  return {frames,metrics,palette:measurePalette(pixels)};
 }
 export async function calibrateVisual(reference:string,output:string,plan:VisualCalibration,start:number) {
   const [a,b]=await Promise.all([calibrationInfo(reference),calibrationInfo(output)]);
@@ -66,12 +72,23 @@ export async function calibrateVisual(reference:string,output:string,plan:Visual
     return {...metadata,status:"incomparable" as const,reason:"双方无法覆盖同长度取样窗口；未打分"};
   const expected=await sample(reference,plan.reference_start_ms,plan);
   const actual=await sample(output,start,plan);
-  const checks=Object.entries(plan.tolerances_pp).map(([key,tolerance])=>{
+  const colorKeys=["mean_delta_e","max_delta_e","coverage_drift"] as const;
+  const checks=Object.entries(plan.tolerances_pp)
+    .filter(([key])=>!(colorKeys as readonly string[]).includes(key))
+    .map(([key,tolerance])=>{
     const target=expected.metrics[key as Metric], value=actual.metrics[key as Metric], delta=value-target;
     return {metric:key,unit:"percentage-point",target,actual:value,delta,tolerance,
       result:Math.abs(delta)<=tolerance+1e-9?"within":"outside"};
   });
-  return {...metadata,status:"measured" as const,ffmpeg_version:await ffmpegVersion(),reference:expected,actual,checks,
+  const color=verifyPalette(expected.palette,actual.palette);
+  for(const key of colorKeys){
+    const tolerance=plan.tolerances_pp[key];
+    if(tolerance===undefined)continue;
+    const value=color[key];
+    checks.push({metric:key,unit:key==="coverage_drift"?"fraction":"delta-e",target:0,actual:value,delta:value,tolerance,
+      result:value<=tolerance+1e-9?"within":"outside"});
+  }
+  return {...metadata,status:"measured" as const,ffmpeg_version:await ffmpegVersion(),reference:expected,actual,checks,color_verify:color,
     // RGB code-value luma estimate, neither linear-light luminance nor an aesthetic grade.
     note:"同长窗口等距中心点向后取第一解码帧、编码画面方向、面积缩采样。亮度为显示 RGB 编码值 Y′ 代理量；暗部及纯黑阈值固定。仅建议，不是审美评分。"};
 }

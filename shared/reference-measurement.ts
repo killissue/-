@@ -34,6 +34,10 @@ export const visualCalibrationSchema = z.strictObject({
     mean_luminance: z.number().min(0).max(100).optional(),
     dark_ratio: z.number().min(0).max(100).optional(),
     pure_black_ratio: z.number().min(0).max(100).optional(),
+    // 色值量尺（design-dna 借鉴）：ΔE 均值/最大值与覆盖率漂移上限
+    mean_delta_e: z.number().min(0).max(100).optional(),
+    max_delta_e: z.number().min(0).max(100).optional(),
+    coverage_drift: z.number().min(0).max(1).optional(),
   }).refine(x => Object.values(x).some(v=>v!==undefined), "至少选择一个视觉度量"),
 });
 export const referenceMeasurementSchema = z.discriminatedUnion("version", [

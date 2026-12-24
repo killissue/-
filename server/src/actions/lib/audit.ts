@@ -289,6 +289,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   deleteDesignSystem: { module: "designsystem", action: "删除设计系统" },
   intakeUnit: { module: "designsystem", action: "吸纳单元" },
   saveSketchAsStyle: {module:"designsystem",action:"将稿纸保存为候选风格"},
+  auditReverseStyle: {module:"designsystem",action:"逆向审计环量差"},
   updateUnit: { module: "designsystem", action: "修改单元" },
   removeUnit: { module: "designsystem", action: "删除单元" },
   getScriptRelationGraph: { module: "design", action: "读取编导图谱" },

@@ -55,6 +55,7 @@ import { skillReleaseActions } from "./skill-release";
 import { designAdminActions } from "./design-admin";
 import { workflowCapabilityActions } from "./workflow-capabilities";
 import { reusableUnitActions } from "./reusable-units";
+import { styleReverseActions } from "./style-reverse";
 
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
@@ -108,6 +109,7 @@ export const actionGroups: Record<string, ActionsModule> = {
   humanTasks: humanTaskActions,
   libraryFavorites: libraryFavoriteActions,
   sceneTransitions: sceneTransitionActions,
+  styleReverse: styleReverseActions,
   sceneGuides: sceneGuideActions,
   reusableUnits: reusableUnitActions,
   palettePresets: palettePresetActions,
@@ -251,6 +253,7 @@ const actionsImpl = {
   ...deliveryActions,
   ...keywordBridgeActions,
   ...creativeChainActions,
+  ...styleReverseActions,
 } satisfies ActionsModule;
 
 // 统一包装：每个动作包上参数层拒绝日志。
