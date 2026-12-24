@@ -1,4 +1,5 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 1 步，2026-11-22），逻辑未改。
+import {CanvasWriteError,canvasSubmittedIds} from "../../../../shared/canvas-write-error";
 import { desc, eq, lte } from "drizzle-orm";
 import { type ActionDefinition, type Ctx, z } from "../../../../runtime/actions";
 import * as schema from "../../schema";
@@ -133,6 +134,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   getCreativePathBrief: {module:"project",action:"读取创作指引"},
   startCreativePathProject: {module:"project",action:"按创作指引启动项目"},
   operateCreativeDraft: {module:"project",action:"AI 操作创作草稿"},
+  applyDesignSpace:{module:"design",action:"连续设计修订"},
   getStoryStage: {module:"剧情影棚",action:"读取场景"},
   saveStoryStage: {module:"剧情影棚",action:"保存场景"},
   buildStoryStageEnvironment: {module:"剧情影棚",action:"搭建布景"},
@@ -286,6 +288,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   updateDesignSystem: { module: "designsystem", action: "修改设计系统" },
   deleteDesignSystem: { module: "designsystem", action: "删除设计系统" },
   intakeUnit: { module: "designsystem", action: "吸纳单元" },
+  saveSketchAsStyle: {module:"designsystem",action:"将稿纸保存为候选风格"},
   updateUnit: { module: "designsystem", action: "修改单元" },
   removeUnit: { module: "designsystem", action: "删除单元" },
   getScriptRelationGraph: { module: "design", action: "读取编导图谱" },
@@ -353,6 +356,9 @@ function friendlyIssue(issue:z.core.$ZodIssue):string{
   }
 }
 
+export function readableParameterIssues(issues:readonly z.core.$ZodIssue[]){
+ return issues.slice(0,12).map(i=>formatIssuePath(i.path)+"："+friendlyIssue(i)).join("；")+(issues.length>12?"；其余 "+(issues.length-12)+" 项省略":"");
+}
 // 给一个动作包上参数层拒绝日志：request 换成「严格 schema ∪ 任意值兜底」，
 // handler 入口复检——不过则经 audited() 落一条 rejected（detail = 字段路径 + 错误
 // 原文 + 问题计数）后原样抛出，过则把严格解析结果交回原 handler。
@@ -373,10 +379,12 @@ export function withParamRejectLog<Req extends z.ZodType, Res extends z.ZodType>
         const issues = reparsed.error.issues;
         const detail =
           `参数校验拒绝（共 ${issues.length} 个字段问题）：` +
-          issues
-            .map((i) => `${formatIssuePath(i.path)}：${friendlyIssue(i)}`)
-            .join("；");
+          readableParameterIssues(issues);
         return audited(ctx, { ...meta }, async (): Promise<never> => {
+          const raw=args as {operation?:{kind?:string};target?:string;intent?:string;edit?:{kind?:string}}|null;
+          if((name==="applyDesignSpace"&&["sketch","sketch_draw"].includes(raw?.operation?.kind??""))||(name==="operateCreativeDraft"&&raw?.target==="canvas"&&raw?.intent==="apply")){
+            throw new CanvasWriteError({code:"canvas_invalid_parameters",message_zh:detail,field:issues.slice(0,12).map(i=>formatIssuePath(i.path)),rejected:canvasSubmittedIds(args).length?canvasSubmittedIds(args):["本次画布提交"],fix_hint:"未写入任何元素；使用动作子 schema 核对字段、关键帧 ID 与目标后重试。"});
+          }
           throw new Error(detail);
         });
       }

@@ -6,7 +6,7 @@ import { favoriteFirst } from "../../../../shared/library-ranking.mjs";
 import { loadStyleNodes } from "./style-tree";
 import { readFavoriteIds } from "../library-favorites";
 import { designResourceRecords } from "../design-library";
-import { splitIntent } from "./visual-intent";
+import { splitIntent,terms as visualTerms } from "./visual-intent";
 import { parseRunBatches } from "./run";
 import { parseStringArray } from "./parse";
 
@@ -58,7 +58,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       .from(runs).where(and(eq(runs.projectId,projectId),eq(runs.status,"done")))
       .orderBy(desc(runs.id)).limit(12).all());
     const ranked:{item:Item;score:number}[] = [];
-    function add(ref:string,title:string,keywords:string[],base=0,styleMatch=false) {
+    function add(ref:string,title:string,keywords:string[],base=0,styleMatch="") {
       if (!title || ref.length>220) return;
       const text = [title,ref.split(":")[1],...keywords].join(" ").toLowerCase();
       const hits = [...terms(text)].filter(t=>local.has(t)||general.has(t));
@@ -74,7 +74,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       if (!score) return;
       const bonus = weights.get(ref) ?? 0;
       ranked.push({score:score+bonus,item:{ref,title:title.slice(0,120),state:"pending",
-        reason:[styleMatch?"当前已选风格的收藏参考":hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
+        reason:[styleMatch||hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
     }
     const ids = new Set((pack.capabilities ?? []).map((c:{id:string})=>c.id));
     const c = schema.capabilities;
@@ -107,17 +107,22 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       }
       try {
         const styleRef=shot?.style_ref||pack.selected_style?.ref||pack.diffusion?.fields?.style?.ref;
-        const style=styleRef&&saved.size&&(!stage||stage===stages[3])
+        const style=styleRef&&(!stage||stage===stages[3])
           ?loadStyleNodes(ctx).find(node=>node.ref===styleRef):undefined;
-        const linked=new Set(style?.favorite ? style.semantic.resource_ids?.filter(id=>saved.has(id)) : []);
-        const spatial=splitIntent([goal,task,shot?.style,shot?.camera,shot?.material].join(" ")).positive;
+        const linked=new Set(style?.semantic.resource_ids??[]);
+        const styleReason=style?"当前已选风格："+style.name+"（"+style.ref+"）关联参考":"";
+        const visual=splitIntent([goal,task,shot?.style,shot?.camera,shot?.material].join(" "));
+        const spatial=visual.positive;
+        const positive=new Set(visualTerms(spatial).flatMap(axis=>axis.values));
+        const excluded=new Set(visualTerms(visual.negative).flatMap(axis=>axis.values).filter(term=>!positive.has(term)));
         const wantsModel=/三维|3d|glb|建模|立体场景/i.test(spatial);
         for (const asset of designResourceRecords(ctx.paths.library,{projectId})) {
           const classMatch=linked.has(asset.id);
           if(typeof asset["title"]!=="string")continue;
+          if(classMatch&&excluded.size&&visualTerms([asset["title"],asset["summary"],...(Array.isArray(asset["keywords"])?asset["keywords"]:[])].join(" ")).some(axis=>axis.values.some(term=>excluded.has(term))))continue;
           if(asset["kind"]==="model"&&(!wantsModel||stage&&stage!==stages[3]))continue;
           const keywords=asset["kind"]==="model"&&Array.isArray(asset["keywords"])?asset["keywords"].filter((x):x is string=>typeof x==="string"):[];
-          add("resource:"+asset.id,asset["title"],keywords,classMatch?3:0,classMatch);
+          add("resource:"+asset.id,asset["title"],keywords,classMatch?3:0,classMatch?styleReason:"");
         }
       } catch { /* The optional catalog can be absent or under repair. */ }
     }

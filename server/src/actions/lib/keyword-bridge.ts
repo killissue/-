@@ -33,11 +33,12 @@ const pageSchema=sourceState.extend({total:z.number().int().nonnegative().nullab
 const detectionSchema=z.object({term:z.string(), counts:z.array(sourceState.extend({total:z.number().int().nonnegative().nullable()})),
   total:z.number().int().nonnegative(), similar:z.array(z.object({term:z.string(),total:z.number().int().positive(),sources:z.array(sourceSchema),reason:z.string()}))});
 const revision=z.string().regex(/^[a-f0-9]{64}$/);
-const hintOptions=z.object({known_revision:revision.optional(),limit:z.number().int().min(1).max(40).optional()});
-export const keywordHintRequest=z.union([z.boolean(),hintOptions]).optional().describe("词表提示可关闭 false；传上次 keyword_revision 为 known_revision 以省略未变词表。仅发现资源，不指定技术路线。");
+const hintOptions=z.object({known_revision:revision.optional(),limit:z.number().int().min(1).max(40).optional(),compact:z.boolean().optional()});
+export const keywordHintRequest=z.union([z.boolean(),hintOptions]).optional().describe("词表提示可关闭 false；传上次 keyword_revision 为 known_revision 以省略未变词表。传 compact:true 得到前 8 个或更少的短词表，keyword_has_more 提示可展开。仅发现资源，不指定技术路线。");
 export const keywordHintReceipt={
   candidate_keywords:z.array(candidateSchema).optional(), catalog_revision:revision.optional(), keyword_revision:revision.optional(),
   keyword_sources:z.array(sourceState).optional(), keyword_unchanged:z.literal(true).optional(),
+  keyword_has_more:z.boolean().optional(), keyword_read_more:z.object({action:z.literal("inspectResourceKeywords"),args:z.object({project_id:z.number().int().positive(),candidate_limit:z.number().int().min(1).max(40),goal:z.string().max(2000).optional()})}).optional(),
 };
 export const keywordBridgeRequest=z.strictObject({
   project_id:z.number().int().positive().optional(), goal:z.string().max(2000).optional(),
@@ -236,7 +237,7 @@ function vocabulary(sources:Source[],goal:string) {
   return [...collected.values()].sort((a,b)=>
     (b.score-Math.log2(b.sourceKeys.size)*5)-(a.score-Math.log2(a.sourceKeys.size)*5)||cmp(a.term,b.term));
 }
-function candidates(vocab:TermInfo[],limit:number,budget:number) {
+function candidates(vocab:TermInfo[],limit:number,budget:number,oneSource=false) {
   const result:Candidate[]=[],perKind=new Map<Kind,number>(),perRef=new Map<string,number>();
   let explore=0;
   // Reserve a small diverse shortlist before global ranking, so a large
@@ -258,7 +259,7 @@ function candidates(vocab:TermInfo[],limit:number,budget:number) {
     if((perKind.get(primary.kind)??0)>=Math.max(3,Math.ceil(limit*.45))||(perRef.get(key)??0)>=3)continue;
     // Only a small marked exploration quota; do not pad with arbitrary frequent terms.
     if(t.relation==="explore"&&(explore>=Math.min(5,Math.ceil(limit*.25))||t.sourceKeys.size<2))continue;
-    let next={term:t.term,sources:t.sources.slice(0,2),relation:t.relation};
+    let next={term:t.term,sources:t.sources.slice(0,oneSource?1:2),relation:t.relation};
     if(Buffer.byteLength(JSON.stringify([...result,next]))>budget)next={...next,sources:next.sources.slice(0,1)};
     if(Buffer.byteLength(JSON.stringify([...result,next]))>budget)continue;
     result.push(next);
@@ -287,11 +288,12 @@ function nearScore(a:string,b:string){
   return edits===1?1:0;
 }
 
-async function loaded(ctx:Ctx,projectId:number|undefined,goal:string,scopes:Kind[],limit:number,knownRevision:string|undefined,refresh=false){
+async function loaded(ctx:Ctx,projectId:number|undefined,goal:string,scopes:Kind[],limit:number,knownRevision:string|undefined,refresh=false,compactReceipt=false){
   const sources=await loadSources(ctx,projectId,scopes);
   const catalogRevision=hash(sources.map(s=>[safeState(s),[...s.items].sort((a,b)=>cmp((a.system_id??"")+":"+a.ref,(b.system_id??"")+":"+b.ref))]));
-  const keywordRevision=hash([catalogRevision,projectId??null,normalize(goal),limit]);
-  const receipt={catalog_revision:catalogRevision,keyword_revision:keywordRevision,keyword_sources:sources.map(safeState)};
+  const keywordRevision=hash([catalogRevision,projectId??null,normalize(goal),limit,...(compactReceipt?["compact"]:[])]);
+  const allSourceStates=sources.map(safeState);
+  const receipt={catalog_revision:catalogRevision,keyword_revision:keywordRevision,keyword_sources:allSourceStates};
   // Normal sources are implied on the automatic short receipt; only unusual
   // source states must travel with project/claim. The explicit inspection still
   // reports all source states and actual counts.
@@ -299,14 +301,29 @@ async function loaded(ctx:Ctx,projectId:number|undefined,goal:string,scopes:Kind
   if(knownRevision===keywordRevision)return {sources,receipt:{...receipt,keyword_unchanged:true as const},vocab:undefined};
   const vocab=vocabulary(sources,goal);
   const overhead=Buffer.byteLength(JSON.stringify({...receipt,candidate_keywords:[]}));
-  return {sources,receipt:{...receipt,candidate_keywords:candidates(vocab,limit,Math.max(2,1950-overhead+2))},vocab};
+  if(!compactReceipt)return {sources,receipt:{...receipt,candidate_keywords:candidates(vocab,limit,Math.max(2,1950-overhead+2))},vocab};
+  // Count what the regular explicit inspection can actually disclose, not all
+  // vocabulary strings (which may be intentionally filtered for relevance).
+  const expandedOverhead=Buffer.byteLength(JSON.stringify({...receipt,keyword_sources:allSourceStates,candidate_keywords:[]}));
+  const expanded=candidates(vocab,40,Math.max(2,1950-expandedOverhead+2));
+  const candidate_keywords=candidates(vocab,Math.min(limit,8),Math.max(2,900-overhead),true);
+  const selected=new Set(candidate_keywords.map(c=>c.term));
+  const keyword_has_more=expanded.some(c=>!selected.has(c.term));
+  // The continuation reconstructs the actual hint goal (a run's local goal
+  // may differ from its project's). Avoid repeating ordinary project goals.
+  const project=keyword_has_more&&projectId!==undefined?ctx.db<typeof schema>().select({goal:schema.projects.goal,name:schema.projects.name})
+    .from(schema.projects).where(eq(schema.projects.id,projectId)).get():undefined;
+  return {sources,receipt:{...receipt,candidate_keywords,keyword_has_more,
+    ...(keyword_has_more&&projectId!==undefined&&{keyword_read_more:{action:"inspectResourceKeywords" as const,args:{
+      project_id:projectId,candidate_limit:40,...((project?.goal||project?.name||"")!==goal&&{goal}),
+    }}})},vocab};
 }
 
 // Read-only advisory; a damaged optional catalog must not make create/claim fail.
 export async function keywordHints(ctx:Ctx,projectId:number,goal:string,options:z.infer<typeof keywordHintRequest>){
   if(options===false)return {};
   const cfg=typeof options==="object"?options:{};
-  try{return (await loaded(ctx,projectId,compact(goal,2000),[...kinds],cfg.limit??20,cfg.known_revision)).receipt;}
+  try{return (await loaded(ctx,projectId,compact(goal,2000),[...kinds],cfg.compact?Math.min(cfg.limit??8,8):cfg.limit??20,cfg.known_revision,false,cfg.compact===true)).receipt;}
   catch{return {keyword_sources:kinds.map(kind=>({kind,state:"unavailable" as const,scope_filtered:false,note:"词表暂不可读；不影响创作"}))};}
 }
 

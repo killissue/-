@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { defaultSketchSurface, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
+import { measureSketchText } from "../../shared/sketch-typography";
 import { mixSketchColor, projectSketchPrimitive } from "./sketch-primitive";
 
 type PaintProps = { shape: SketchShape; w: number; h: number; id: string; image: string };
@@ -74,8 +75,14 @@ function layerArt({shape,w,h,id,image}:PaintProps, fill:string, mask=false): Rea
         {arrow?<path d={`M ${w-bar*2.4} ${mid-bar*1.6} L ${w} ${mid} L ${w-bar*2.4} ${mid+bar*1.6} Z`} fill={fill}/>:null}
       </>;
     }
-    case "text":
-      return <text x={0} y={h*.7} fontSize={Math.min(h*.65,w/Math.max(1,shape.text.length)*1.55)} fontWeight={650} fill={fill}>{shape.text}</text>;
+    case "text": {
+      const text=measureSketchText(shape,w,h);
+      const authored=shape.font!==undefined||shape.fontSize!==undefined||shape.fontWeight!==undefined||
+        shape.letterSpacing!==undefined||shape.textAlign!==undefined;
+      return <text x={text.x} y={text.baseline} fontSize={text.fontSize} fontWeight={text.fontWeight} fill={fill}
+        fontFamily={shape.font} letterSpacing={shape.letterSpacing} textAnchor={shape.textAlign?text.textAnchor:undefined}
+        xmlSpace={authored?"preserve":undefined}>{shape.text}</text>;
+    }
     case "figure":
       return mask ? <image href={image} width={w} height={h}/> : <>
         <mask id={id} x={0} y={0} width={w} height={h} maskUnits="userSpaceOnUse" style={{maskType:"alpha"}}>

@@ -17,6 +17,67 @@ function describeSelection(actions: ActionsModule, names: string[], schema: bool
   });
 }
 
+function subSchema(actions:ActionsModule,name:string,part:string){
+ const action=actions[name];if(!action)throw Error("未知动作："+name);
+ const [kind,phase]=part.split(".");
+ const field=name==="applyDesignSpace"?"operation":name==="operateCreativeDraft"?"edit":undefined;
+ if(!field)throw Error("此动作暂无子 schema；请用完整 schema");
+ const request=action.publicRequest??action.request;
+ if(!(request instanceof z.ZodObject))throw Error("子动作结构不可用");
+ let union=request.shape[field];
+ if(union instanceof z.ZodOptional)union=union.unwrap();
+ if(!(union instanceof z.ZodDiscriminatedUnion))throw Error("子动作结构不可用");
+ const variants=union.options.filter(v=>v instanceof z.ZodObject);
+ let selected=variants.find(v=>v instanceof z.ZodObject&&v.shape.kind?.safeParse(kind).success);
+ if(!(selected instanceof z.ZodObject))throw Error("未知子动作："+kind);
+ const shape={id:"box",kind:"rect",name:"标题底板",x:10,y:20,w:42,h:10,rotation:0,fill:"#aabbcc",stroke:"#000000",border:false,shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false}};
+ const sketch={title:"示例",anchor:null,aspect:"portrait",fps:24,frames:120,keyframes:[{id:"frame-0",frame:0,background:"#101820",lockBackground:false,note:"",shapes:[shape]}]};
+ const drawingExample=(step:Record<string,unknown>)=>({project_id:1,expected_revision:1,actor:"ai",operation:{kind:"sketch_draw",sketch_id:"draft",session_id:"draw",step}});
+ let example:unknown=kind==="put_sketch"?{project_id:1,target:"canvas",intent:"apply",edit:{kind,expected_revision:0,expected_sketch_revision:null,sketch_id:"draft",sketch}}:
+ kind==="sketch_draw"?drawingExample({phase:"stroke",step_id:"step1",label:"放置底板",frame:0,shapes:[shape]}):undefined;
+ if(kind==="sketch_draw"&&["shape","changes","script"].includes(phase??"")){
+  const steps=selected.shape.step;
+  if(!(steps instanceof z.ZodDiscriminatedUnion))throw Error("无法读取作画字段");
+  const stroke=steps.options.find(v=>v instanceof z.ZodObject&&v.shape.phase?.safeParse("stroke").success);
+  if(!(stroke instanceof z.ZodObject))throw Error("无法读取作画笔触");
+  const fieldSchema=phase==="shape"?stroke.shape.shapes.unwrap().element:phase==="changes"?stroke.shape.updates.unwrap().element.shape.changes:stroke.shape.motion_scripts.unwrap().element;
+  const fieldExample=phase==="shape"?shape:phase==="changes"?{x:15,fill:"#77aaee"}:{id:"fade1",anchor_id:"frame-0",targets:["box"],effect:"fade",params:{curve:0,start:0,gap:2,duration:18,direction:"forward",on:true}};
+  return {actions:[{name,part,description:"作画字段子 schema；坐标百分比，时间以帧表示，锚点为关键帧 ID。",request:z.toJSONSchema(fieldSchema,{io:"input",unrepresentable:"any"}),example:fieldExample}]};
+ }
+ if(kind==="put_sketch"&&["text_layouts","chart_layouts","group_layouts"].includes(phase??"")){
+  const detail=selected.shape[phase!];if(!detail)throw Error("当前版本未登记此排版字段");
+  const fieldExample=phase==="group_layouts"?[{frame_id:"frame-0",group_id:"objects",targets:["box","title"],at:{x:50,y:50}}]:phase==="text_layouts"?[{frame_id:"frame-0",layout:{text:"示例",region:{x:10,y:10,w:80,h:15},idPrefix:"title",mode:"glyphs",align:"center",fill:"#ffffff"}}]:
+   [{frame_id:"frame-0",layout:{idPrefix:"sales",region:{x:10,y:30,w:80,h:60},data:[{label:"A",value:3},{label:"B",value:5}]}}];
+  return {actions:[{name,part,description:"整稿声明式排版字段；生成常规可编辑形状，原子提交。",request:z.toJSONSchema(detail,{io:"input",unrepresentable:"any"}),example:fieldExample}]};
+ }
+ if(phase){
+  const steps=selected.shape.step;
+  if(!(steps instanceof z.ZodDiscriminatedUnion))throw Error("此子动作无阶段");
+  const chosen=steps.options.find(v=>v instanceof z.ZodObject&&v.shape.phase?.safeParse(phase).success);
+  if(!chosen)throw Error("未知子阶段："+phase);
+  selected=selected.safeExtend({step:chosen});
+  if(kind==="sketch_draw"&&phase!=="stroke")example=drawingExample(phase==="begin"?{phase,title:"新稿",aspect:"portrait",fps:24,frames:120}:{phase});
+ }
+ const narrowed=request.safeExtend({[field]:selected});
+ const requestSchema=z.toJSONSchema(narrowed,{io:"input",unrepresentable:"any"});
+ // Large repeated element structures are exposed on demand, not silently
+ // dropped. JSON Schema refs identify the exact sub-schema in this catalog.
+ const ref=(part:string)=>({$ref:"/api/actions?schema=1&name=applyDesignSpace&part=sketch_draw."+part+"#/actions/0/request"});
+ function splitFields(node:unknown){
+  if(!node||typeof node!=="object")return;
+  if(Array.isArray(node)){node.forEach(splitFields);return;}
+  const obj=node as Record<string,any>,p=obj.properties;
+  if(p?.shapes?.items)p.shapes.items=ref("shape");
+  if(p?.motion_scripts?.items)p.motion_scripts.items=ref("script");
+  if(p?.updates?.items?.properties?.changes)p.updates.items.properties.changes=ref("changes");
+  for(const name of ["text_layouts","chart_layouts","group_layouts"])if(p?.[name])p[name]={$ref:`/api/actions?schema=1&name=operateCreativeDraft&part=put_sketch.${name}#/actions/0/request`};
+  for(const val of Object.values(obj))splitFields(val);
+ }
+ if(kind==="sketch_draw"||kind==="put_sketch")splitFields(requestSchema);
+ const next=kind==="sketch_draw"&&!phase?["begin","stroke","finish","stop"].map(p=>`actions --name applyDesignSpace --schema sketch_draw.${p}`):undefined;
+ return {actions:[{name,description:action.description,part,request:requestSchema,...(example?{example}:{}),...(!next?{}:{next}),response_note:"响应契约不变；需要完整响应 schema 时省略子动作名。AI 大批量整稿用 operateCreativeDraft --schema put_sketch，按需读取图像和量尺。",...((kind==="sketch_draw"||kind==="put_sketch")?{field_schemas:[...["shape","changes","script"].map(p=>`actions --name applyDesignSpace --schema sketch_draw.${p}`),...(kind==="put_sketch"?["text_layouts","chart_layouts","group_layouts"].map(p=>`actions --name operateCreativeDraft --schema put_sketch.${p}`):[])]}:{})}]};
+}
+
 function pageNumber(params: URLSearchParams, key: "limit" | "offset") {
   const value = params.get(key);
   if (value === null) return undefined;
@@ -31,6 +92,8 @@ export function readActionCatalog(actions: ActionsModule, groups: Record<string,
   const name = params.get("name") ?? undefined;
   const group = params.get("group");
   const paged = params.has("offset") || params.has("limit");
+  const part=params.get("part");
+  if(part!==null){if(!schema||!name||group!==null||paged||params.has("groups")||params.getAll("part").length!==1)throw Error("子 schema 需指定单个动作与 schema");return subSchema(actions,name,part);}
   for (const key of ["group", "groups", "offset", "limit"]) {
     if (params.getAll(key).length > 1) throw new Error(`重复的动作目录参数：${key}`);
   }

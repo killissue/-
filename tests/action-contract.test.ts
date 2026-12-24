@@ -71,7 +71,7 @@ test("action key order matches the recorded insertion order", () => {
 // 参数层拒绝日志只对登记在 PARAM_LOG_META 的动作生效；漏登记会静默失去参数审计。
 // 下列动作目前未登记（exportLogs / clearLogs 按既有口径不入日志，其余为历史遗留，补登记后从名单删除）。
 // 新增动作必须登记，或有意加入此名单。
-const UNLOGGED_ACTIONS = new Set(["recordLciEvents", "getLciDiagnostics", "getMusicAnalysis", "getDesignScriptComparison", "getDesignSpace", "listDesignSources", "applyDesignSpace", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts", "listCollections", "getCollection", "getCollectionMotion", "probeCollectionMotion", "analyzeCollectionMotion", "collectReviewMedia", "collectSketchShapes", "updateCollection", "removeCollection", "getProjectVersion", "queueSketchRender", "getSketchRenderRequest", "listSketchRenders", "getRunBrief", "activateRunPool", "recordRunPoolResult", "getRunRevisionPlan", "exportLogs", "clearLogs"]);
+const UNLOGGED_ACTIONS = new Set(["recordLciEvents", "getLciDiagnostics", "getMusicAnalysis", "getDesignScriptComparison", "getDesignSpace", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts", "listCollections", "getCollection", "getCollectionMotion", "probeCollectionMotion", "analyzeCollectionMotion", "collectReviewMedia", "collectSketchShapes", "updateCollection", "removeCollection", "getProjectVersion", "queueSketchRender", "getSketchRenderRequest", "listSketchRenders", "getRunBrief", "activateRunPool", "recordRunPoolResult", "getRunRevisionPlan", "exportLogs", "clearLogs"]);
 
 test("every action is registered for parameter rejection logging unless explicitly exempted", () => {
   const names = Object.keys(Actions);

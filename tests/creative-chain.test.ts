@@ -30,7 +30,8 @@ test("optional six-grid and evidence-backed nine-ring report freeze decisions, n
       fields:{structure:field("杯子亮相→功能→收束",["接触帧"]),audio:field("音乐待定",[],"pending")},open_questions:[]});
     expect(ready.status).toBe("ready");expect(ready.snapshot?.fields.audience?.value).toBe("通勤人群");
     expect(ready.snapshot?.keyword_checks.find(k=>k.term==="动效编排")?.total).toBeGreaterThan(0);
-    expect((await call("recommendForProject",{project_id:project})).type?.label).toBeTruthy();
+    const recommendation=await call("recommendForProject",{project_id:project});
+    expect("type" in recommendation&&recommendation.type?.label).toBeTruthy();
     const s=await call("upsertScene",{project_id:project,slug:"cup",intent:"让用户了解产品",dur_frames:60});
     expect(s.id).toBeGreaterThan(0);
     const run=await call("createRun",{project_id:project});

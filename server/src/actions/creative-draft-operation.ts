@@ -1,8 +1,13 @@
+import {applySketchGroupLayouts} from "../../../shared/sketch-group-layout";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { defineAction, type ActionsModule } from "../../../runtime/actions";
 import { creativeDraftRequestSchema, creativeDraftResultSchema, type CreativeDraftResult } from "../../../shared/creative-draft-operation";
 import { applyDesignSpaceEdit, readDesignLatest } from "../design-space";
+import { inspectSketchFrame } from "../../../shared/sketch-inspection";
+import { CanvasWriteError } from "../../../shared/canvas-write-error";
+import { applySketchTextLayouts } from "../../../shared/sketch-text-layouts";
+import { applySketchChartLayouts } from "../../../shared/sketch-chart";
 import * as schema from "../schema";
 import { BusinessError } from "./lib/audit";
 import { parseFormats, sceneDraftRevision, sceneOut } from "./lib/scene";
@@ -13,7 +18,7 @@ import { readStoryStage, storyStageActions } from "./story-stage";
 
 export const creativeDraftActions={
  operateCreativeDraft:defineAction({
-  description:"AI 脚本直接读取或编辑 Forma 现有稿件、分镜、设计画布和剧情影棚。单次只读或修改一个目标，必须指定已存在的项目与精确的当前版本。不允许新建/删除项目、执行 shell、发布、出片或外部访问。",
+  description:"AI 脚本直接读取或编辑 Forma 现有稿件、分镜、设计画布和剧情影棚。单次只读或修改一个目标，必须指定已存在的项目与精确的当前版本。画布可选 inspection 读取实际插值脚本帧及量尺而非整稿。不允许新建/删除项目、执行 shell、发布、出片或外部访问。",
   request:creativeDraftRequestSchema,response:creativeDraftResultSchema,
   async handler(ctx,args):Promise<CreativeDraftResult>{
    const db=ctx.db<typeof schema>(), p=schema.projects, v=schema.projectVersions, s=schema.scenes;
@@ -62,6 +67,14 @@ export const creativeDraftActions={
        result.locator.sketch_revision=sketches[0]!.revision;
       }
       result.revision=revision;
+      if(args.inspection){
+       if(sketches.length!==1)throw new BusinessError("帧检查需要唯一画布，请明确指定 sketch_id。");
+       const doc=sketches[0]!.sketch;
+       result.locator.fps=doc.fps;
+       try{result.inspection=inspectSketchFrame(doc,args.inspection);}
+       catch(error){throw new BusinessError(error instanceof Error?error.message:"无法检查画布帧。");}
+       return result;
+      }
       result.state={sketches};
       return result;
      }
@@ -100,11 +113,35 @@ export const creativeDraftActions={
      return resultOfVersion(currentManuscript());
     }
     case "put_sketch": {
+     let sketch=edit.sketch;
+     if(edit.text_layouts){
+      try{sketch=applySketchTextLayouts(sketch,edit.text_layouts);}
+      catch(error){throw new CanvasWriteError({code:"canvas_write_rejected",message_zh:error instanceof Error?error.message:"无法排版文字。",
+       field:["edit.text_layouts"],rejected:[edit.sketch_id],fix_hint:"整稿未保存；请核对文字区域、元素 ID 和脚本目标后重试。"});}
+     }
+     if(edit.chart_layouts){
+      try{sketch=applySketchChartLayouts(sketch,edit.chart_layouts);}
+      catch(error){throw new CanvasWriteError({code:"canvas_write_rejected",message_zh:error instanceof Error?error.message:"无法生成图表。",
+       field:["edit.chart_layouts"],rejected:[edit.sketch_id],fix_hint:"整稿未保存；请核对区域、数据与图表元素 ID 后重试。"});}
+     }
+     if(edit.group_layouts){
+      try{sketch=applySketchGroupLayouts(sketch,edit.group_layouts);}
+      catch(error){throw new CanvasWriteError({code:"canvas_write_rejected",message_zh:error instanceof Error?error.message:"无法编组。",
+       field:["edit.group_layouts"],rejected:[edit.sketch_id],fix_hint:"整稿未保存；请核对关键帧、元素 ID 与锁定项后重试。"});}
+     }
+     // Inspection is preflighted on the validated incoming document: a bad
+     // frame must fail before a write, never after the revision has advanced.
+     let inspection:CreativeDraftResult["inspection"];
+     try{inspection=args.inspection?inspectSketchFrame(sketch,args.inspection):undefined;}
+     catch(error){throw new CanvasWriteError({code:"canvas_write_rejected",message_zh:error instanceof Error?error.message:"无法检查画布帧。",
+      field:["inspection"],rejected:[edit.sketch_id],fix_hint:"整稿未保存；请核对草图帧率与有效片段后重试。"});}
      const saved=await applyDesignSpaceEdit(ctx,{...at,actor:"ai",expected_revision:edit.expected_revision,
-      operation:{kind:"sketch",sketch_id:edit.sketch_id,sketch:edit.sketch}},edit.expected_sketch_revision);
+      operation:{kind:"sketch",sketch_id:edit.sketch_id,sketch}},edit.expected_sketch_revision,edit.replace_live===true);
      result.revision=saved.revision;
      result.locator.sketch_id=edit.sketch_id;
      result.locator.sketch_revision=saved.revision;
+     result.locator.fps=sketch.fps;
+     if(inspection){result.inspection=inspection;result.locator.fps=sketch.fps;}
      return result;
     }
     case "build_environment": {

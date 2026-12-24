@@ -1,3 +1,4 @@
+import {CanvasWriteError} from "../shared/canvas-write-error";
 import {matchResourceStages} from "../server/src/actions/lib/resource-stage-guidance";
 import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
 import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
@@ -540,7 +541,7 @@ const server = Bun.serve({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`${new Date().toISOString()} ${request.method} ${url.pathname}: ${message}`);
-      return json({ ok: false, error: message }, 400);
+      return json({ ok: false, error: message, ...(error instanceof CanvasWriteError?{error_detail:error.detail}:{}) }, 400);
     }
   },
 });

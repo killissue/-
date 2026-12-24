@@ -2,7 +2,8 @@ import {performancePlanInput,performancePlanSchema} from "./performance-assets";
 import {scriptRelationGraphInput, scriptRelationGraphSchema} from "./script-relation-graph";
 import { z } from "zod";
 import {sketchDrawingOperation} from "./draw-sketch";
-import { sketchDocumentSchema, sketchDraftSchema } from "./design-sketch";
+import {sketchWriteDocumentSchema} from "./sketch-write-validation";
+import { sketchDraftSchema } from "./design-sketch";
 import { motionReferenceSchema, targetStartFrame } from "./motion-reference";
 import { musicReferenceSchema, musicReferenceInput } from "./music-timing";
 import { effectTuningSchema } from "./effect-tuning";
@@ -81,7 +82,7 @@ export const designOperationSchema = z.discriminatedUnion("kind", [
   sketchDrawingOperation,
   z.object({kind:z.literal("performance_plan"),plan:performancePlanInput.nullable()}),
   z.object({kind:z.literal("script_relation_graph"),graph:scriptRelationGraphInput}),
-  z.object({ kind: z.literal("sketch"), sketch_id: designId, sketch: sketchDocumentSchema }),
+  z.strictObject({ kind: z.literal("sketch"), sketch_id: designId, sketch: sketchWriteDocumentSchema }),
   z.object({ kind: z.literal("music_reference"), ...id, reference:musicReferenceInput.nullable() }),
   z.object({ kind: z.literal("effect_tuning"), ...id, tuning:effectTuningSchema }),
   z.object({ kind: z.literal("motion_reference"), ...id, reference: z.object({

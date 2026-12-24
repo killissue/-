@@ -23,7 +23,7 @@ function CollectionCard({item,insert,drag,space}: {item:CollectionView;insert?:(
       <summary><ResourcePurpose kind={purposes[item.kind]} /><strong>{item.title}</strong>
         {item.tags.length&&!expanded?<span className="collection-summary-tags">{item.tags.slice(0,3).join(" · ")}</span>:null}</summary>
       {expanded?<div className="collection-content">
-        <div className="collection-preview">{item.kind==="shapes" ? <SketchPicture aspect={item.design.aspect}
+        <div className="collection-preview">{item.kind==="shapes" ? <SketchPicture aspect={item.design.aspect} light={item.design.light}
           frame={{id:item.id,frame:0,background:"#263B52",lockBackground:false,note:"",shapes:item.design.shapes}}/>
           : !item.available ? <p role="status">本机收藏媒体文件缺失。</p>
           : item.kind==="image" ? <img src={src} alt={item.title} width={320} height={180} loading="lazy"/>

@@ -26,7 +26,7 @@ export default function SketchPlayback({ doc, startFrame }: { doc: SketchDocumen
   }, [doc.fps, last, playFrom]);
 
   return <>
-    <SketchPicture frame={picture} aspect={doc.aspect} />
+    <SketchPicture frame={picture} aspect={doc.aspect} light={doc.light} />
     <div className="sketch-tools sketch-playback">
       <button type="button" className="app-button"
         onClick={() => setPlayFrom(playFrom === null ? (current === last ? 0 : current) : null)}>

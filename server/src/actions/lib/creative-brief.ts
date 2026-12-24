@@ -11,7 +11,7 @@ import type { UnitDetail } from "./design-unit-lookup";
 export const itemSchema = z.object({
   id: z.string(), system_id: z.string(), kind: z.string(), name: z.string(), version: z.string(), status: z.string(),
   // explicit：单元声明适合该类型；keyword：名称、说明、标签、触发词或影片风格的适用场景命中类型关键词
-  reason: z.enum(["explicit", "keyword"]), matched_by: z.array(z.string()), favorite: z.literal(true).optional(), favorite_resource_id: z.string().optional(),
+  reason: z.enum(["explicit", "keyword"]), matched_by: z.array(z.string()), favorite: z.literal(true).optional(), favorite_resource_id: z.string().optional(), measure_targets:z.array(z.string()).max(4).optional(),
 });
 export const notForSchema = z.object({ id: z.string(), system_id: z.string(), kind: z.string(), name: z.string(), reason: z.string() });
 export const LIMIT = 20;

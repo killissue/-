@@ -16,7 +16,9 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
     onSuccess: () => { setMsg(""); invalidate(); },
     onError: error => setMsg(`保存失败：${String(error)}`),
   });
-  const data = rec.data;
+  // The interactive panel always requests the complete view; a compact AI
+  // receipt is a different response shape and has no full narrative fields.
+  const data = rec.data && "duration" in rec.data ? rec.data : undefined;
   const details=useQuery({queryKey:["film-type-detail",current],enabled:!!current,staleTime:Infinity,
     queryFn:()=>api.listFilmTypes({view:"full",id:current as Parameters<typeof api.listFilmTypes>[0]["id"]})});
   const selected=details.data?.types[0];

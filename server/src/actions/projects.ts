@@ -23,10 +23,20 @@ import { resolveTextReferences } from "./lib/text-notes";
 
 export const projectActions = {
   listProjects: defineAction({
-    description: "列出全部创作项目（含版本数与最新版本号），按最近更新倒序。",
-    request: z.object({}),
-    response: z.object({ projects: z.array(projectOutSchema), creative_path_groups:z.array(z.object({id:z.number().int().positive(),name:z.string()})).optional() }),
-    async handler(ctx) {
+    description: "默认列出全部创作项目（完整记录，兼容现有界面），按最近更新倒序。AI 可传 fields=summary，返回 project_summaries（projects 为空）及分页信息；默认最多 8 条，摘要按字节预算可能少返回，按 page.next_offset 翻页；详情按 id 调 getProject。fields=full 可显式分页完整记录。",
+    request: z.object({fields:z.enum(["full","summary"]).optional(),limit:z.number().int().min(1).max(50).optional(),offset:z.number().int().nonnegative().max(1000000).optional()}),
+    response: z.object({
+      projects:z.array(projectOutSchema),
+      project_summaries:z.array(z.object({
+        id:z.number(),name:z.string(),name_truncated:z.literal(true).optional(),goal_excerpt:z.string(),goal_truncated:z.literal(true).optional(),
+        fps:z.number(),film_type:z.string(),project_mode:z.literal("reverse").optional(),creative_path_group_id:z.number().int().positive().optional(),
+        creative_path_status:z.enum(["waiting","started"]).optional(),latest_version_no:z.number().nullable(),updated_at:z.string(),
+      })).optional(),
+      page:z.object({fields:z.enum(["full","summary"]),total:z.number().int().nonnegative(),limit:z.number().int().positive(),
+        offset:z.number().int().nonnegative(),has_more:z.boolean(),next_offset:z.number().int().nonnegative().optional()}).optional(),
+      creative_path_groups:z.array(z.object({id:z.number().int().positive(),name:z.string(),name_truncated:z.literal(true).optional()})).optional(),
+    }),
+    async handler(ctx,args) {
       const db = ctx.db<typeof schema>();
       const versions = schema.projectVersions;
       const summaries = db.select({
@@ -34,21 +44,50 @@ export const projectActions = {
         count: sql<number>`count(*)`.as("version_count"),
         latest: sql<number>`max(${versions.versionNo})`.as("latest_version_no"),
       }).from(versions).groupBy(versions.projectId).as("version_summaries");
-      const rows = await db
+      const fields=args.fields??"full",paged=fields==="summary"||args.limit!==undefined||args.offset!==undefined;
+      const limit=args.limit??(fields==="summary"?8:20),offset=args.offset??0;
+      const query=db
         .select({ project: schema.projects, count: summaries.count, latest: summaries.latest })
         .from(schema.projects)
         .leftJoin(summaries, eq(summaries.projectId, schema.projects.id))
-        .orderBy(desc(schema.projects.updatedAt));
+        .orderBy(desc(schema.projects.updatedAt),desc(schema.projects.id));
+      const rows=paged ? await query.limit(limit).offset(offset) : await query;
+      const total=paged ? Number(db.select({total:sql<number>`count(*)`}).from(schema.projects).get()?.total??0):0;
       const ids=new Set(rows.flatMap(({project})=>project.creativePathGroupId===null?[]:[project.creativePathGroupId]));
       const group=schema.creativePathGroups;
-      const groups=ids.size ? db.select({id:group.id,name:group.name}).from(group).all().filter(item=>ids.has(item.id)) : [];
-      return { projects: rows.map(({ project, count, latest }) => projectOut(project, count ?? 0, latest ?? null)),
-        ...(groups.length&&{creative_path_groups:groups}) };
+      const groups=ids.size ? db.select({id:group.id,name:group.name}).from(group).where(inArray(group.id,[...ids])).all() : [];
+      const full=rows.map(({project,count,latest})=>projectOut(project,count??0,latest??null));
+      const short=(value:string,max:number)=>Array.from(value).slice(0,max).join("");
+      const projectSummaries=fields==="summary"?full.map(p=>{
+        const name=short(p.name,72),goal_excerpt=short(p.goal,48);
+        return {id:p.id,name,...(name!==p.name&&{name_truncated:true as const}),goal_excerpt,
+          ...(goal_excerpt!==p.goal&&{goal_truncated:true as const}),fps:p.fps,film_type:p.film_type,
+          project_mode:p.project_mode,creative_path_group_id:p.creative_path_group_id,
+          creative_path_status:p.creative_path_status,latest_version_no:p.latest_version_no,updated_at:p.updated_at};
+      }):undefined;
+      const pageFor=(count:number)=>{
+        const has_more=count>0&&offset+count<total;
+        return {fields,total,limit,offset,has_more,...(has_more&&{next_offset:offset+count})};
+      };
+      if(projectSummaries){
+        // Bound actual wire bytes as well as row count. A long record cannot
+        // consume the agent's whole context, and next_offset uses what was
+        // returned rather than the requested limit (never skips clipped rows).
+        const summaryGroups=()=>groups.filter(group=>projectSummaries.some(p=>p.creative_path_group_id===group.id)).map(group=>{
+          const name=short(group.name,48);
+          return {...group,name,...(name!==group.name&&{name_truncated:true as const})};
+        });
+        const result=()=>{const gs=summaryGroups();return {projects:[],project_summaries:projectSummaries,
+          page:pageFor(projectSummaries.length),...(gs.length&&{creative_path_groups:gs})};};
+        while(projectSummaries.length>1&&Buffer.byteLength(JSON.stringify(result()))>2800)projectSummaries.pop();
+        return result();
+      }
+      return {projects:full,...(paged&&{page:pageFor(rows.length)}),...(groups.length&&{creative_path_groups:groups})};
     },
   }),
 
   createProject: defineAction({
-    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。回执附匹配的文稿阶段资源指引（如有）与本地 candidate_keywords，keyword_hints=false 可关闭；用 inspectResourceKeywords 检测 AI 自选的查询词。",
+    description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。回执附匹配的文稿阶段资源指引（如有）与本地 candidate_keywords，keyword_hints=false 可关闭，view=compact 默认给较短词表且扩散入口自带初始修订号，可直接更新；keyword_hints={compact:true} 只回前 8 个或更少并标记是否可展开；用 inspectResourceKeywords 检测 AI 自选的查询词。",
     request: z.object({
       name: z.string().optional(),
       goal: z.string().optional(),
@@ -57,9 +96,10 @@ export const projectActions = {
       script_style: scriptStyleSchema.optional(),
       project_mode:z.enum(["production","reverse"]).optional(),
       keyword_hints:keywordHintRequest,
+      view:z.enum(["full","compact"]).optional().describe("compact 默认使用短词表并为扩散提示附初始修订号；未指定保持原回执"),
       diffusion_hints:z.boolean().optional().describe("显式需要需求扩散架子时返回六格入口，不写入未知决定"),
     }),
-    response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number()}),fields:z.array(z.enum(diffusionKeys))}).optional(),
+    response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number(),view:z.literal("compact").optional()}),revision:z.literal(0).optional(),fields:z.array(z.enum(diffusionKeys))}).optional(),
       resource_stage_guidance:z.array(resourceStageGuidanceSchema).max(2).optional(),style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string(),favorite:z.literal(true).optional(),favorite_resource_id:z.string().optional()})).max(3).optional() }),
     async handler(ctx, args) {
       const goal=args.goal??"";
@@ -106,9 +146,11 @@ export const projectActions = {
           const ranked=rankStylesBySemantic(goal||name,loadStyleNodes(ctx)).slice(0,3);
           if(ranked.length)styleCandidates=ranked.map(row=>({ref:row.node.ref,name:row.node.name,family:row.node.semantic.family,grade:row.node.semantic.grade,via:row.via,...(row.node.favorite&&{favorite:true as const,favorite_resource_id:row.node.favorite_resource_id})}));
         }catch{/* 风格树不可读不拦建项 */}}
-        const guides=args.project_mode!=="reverse"&&args.keyword_hints!==false?matchResourceStages(ctx.paths.library,goal||name,"script",project.id):[];
-        return {...project,...(guides.length?{resource_stage_guidance:guides}:{}),...await keywordHints(ctx,project.id,goal||name,args.keyword_hints??(args.project_mode==="reverse"?false:undefined)),
-          ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}}),
+        const hintOptions=args.keyword_hints===false||args.project_mode==="reverse"&&args.keyword_hints===undefined?false:
+          args.view==="compact"?{...(typeof args.keyword_hints==="object"?args.keyword_hints:{}),compact:typeof args.keyword_hints==="object"?args.keyword_hints.compact??true:true}:args.keyword_hints;
+        const guides=args.project_mode!=="reverse"&&hintOptions!==false?matchResourceStages(ctx.paths.library,goal||name,"script",project.id):[];
+        return {...project,...(guides.length?{resource_stage_guidance:guides}:{}),...await keywordHints(ctx,project.id,goal||name,hintOptions),
+          ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id,...((args.view==="compact"||typeof hintOptions==="object"&&hintOptions.compact)&&{view:"compact" as const})},...(args.view==="compact"&&{revision:0 as const}),fields:[...diffusionKeys]}}),
           ...(styleCandidates&&{style_candidates:styleCandidates})};
       });
     },

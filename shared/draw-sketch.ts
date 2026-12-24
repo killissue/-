@@ -1,33 +1,36 @@
 import {z} from "zod";
-import {sketchAspectSchema, sketchShapeSchema, sketchDocumentSchema, sketchLayerRelationsSchema, type SketchDocument} from "./design-sketch";
+import {sketchAspectSchema, sketchLayerRelationsSchema, type SketchDocument} from "./design-sketch";
 import {sketchBaseFrameAt, sketchSectionAt} from "./sketch-playback";
 import {layerPair, orderSketchLayers} from "./sketch-layer-relations";
+import {sketchWriteShapeSchema,sketchWriteDocumentSchema} from "./sketch-write-validation";
+import {bindScripts,motionScriptInputSchema,normalizeMotionScript} from "./sketch-scripts";
 import type {DesignState} from "./design-space";
 
 const key=z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const label=z.string().trim().min(1).max(80);
 const color=z.string().regex(/^#[a-f0-9]{6}$/i);
-const editableShape = z.strictObject(sketchShapeSchema.shape).omit({id:true,kind:true,references:true,locks:true}).partial()
+const editableShape = z.strictObject(sketchWriteShapeSchema.shape).omit({id:true,kind:true,references:true,locks:true}).partial()
  .refine(changes=>Object.keys(changes).length>0,"请指定要修改的属性");
 export const sketchDrawingStepSchema=z.discriminatedUnion("phase",[
- z.object({phase:z.literal("begin"),title:label.optional(),aspect:sketchAspectSchema.default("wide"),
+ z.strictObject({phase:z.literal("begin"),restart:z.boolean().default(false).describe("明确结束同一草图已有会话并开启新会话，保留已保存元素"),title:label.optional(),aspect:sketchAspectSchema.default("wide"),
    fps:z.number().int().min(1).max(120).default(24),frames:z.number().int().min(2).max(14400).default(120),background:color.default("#101820")}),
- z.object({phase:z.literal("stroke"),step_id:key,label,frame:z.number().int().min(0).max(14399).default(0),
-   shapes:z.array(sketchShapeSchema).max(8).default([]),updates:z.array(z.object({id:key,changes:editableShape})).max(8).default([]),background:color.optional(),layer_relations:sketchLayerRelationsSchema.optional()})
-   .refine(q=>{const ids=[...q.shapes,...q.updates].map(x=>x.id);const touched=new Set([...ids,...(q.layer_relations??[]).flatMap(r=>[r.front,r.behind])]);return (ids.length>0||!!q.background||q.layer_relations!==undefined)&&touched.size<=8&&new Set(ids).size===ids.length;},"一笔至少包含一个改动，最多 8 个元素，ID 不得重复"),
- z.object({phase:z.literal("finish"),label:label.default("作画完成")}),
- z.object({phase:z.literal("stop"),label:label.default("已停止作画")}),
+ z.strictObject({phase:z.literal("stroke"),step_id:key,label,frame:z.number().int().min(0).max(14399).default(0),
+   shapes:z.array(sketchWriteShapeSchema).max(8).default([]),updates:z.array(z.strictObject({id:key,changes:editableShape})).max(8).default([]),background:color.optional(),layer_relations:sketchLayerRelationsSchema.optional(),motion_scripts:z.array(motionScriptInputSchema).max(8).optional().describe("同笔新增或按 ID 更新绑定；锚点为关键帧 ID，如 frame-0；所有目标须在锚点存在；params 为帧，可改用 params_seconds 按草图 fps 换算")})
+   .refine(q=>{const ids=[...q.shapes,...q.updates].map(x=>x.id);const touched=new Set([...ids,...(q.layer_relations??[]).flatMap(r=>[r.front,r.behind]),...(q.motion_scripts??[]).flatMap(s=>s.targets)]);return (ids.length>0||!!q.background||q.layer_relations!==undefined||!!q.motion_scripts?.length)&&touched.size<=8&&new Set(ids).size===ids.length;},"一笔至少包含一个改动，最多 8 个元素，ID 不得重复"),
+ z.strictObject({phase:z.literal("finish"),label:label.default("作画完成")}),
+ z.strictObject({phase:z.literal("stop"),label:label.default("已停止作画")}),
 ]);
-export const sketchDrawingOperation=z.object({kind:z.literal("sketch_draw"),sketch_id:key,session_id:key,step:sketchDrawingStepSchema});
+export const sketchDrawingOperation=z.strictObject({kind:z.literal("sketch_draw"),sketch_id:key,session_id:key,step:sketchDrawingStepSchema});
 type Operation=z.infer<typeof sketchDrawingOperation>;
-export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",revision:number){
+export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",revision:number,stepDigest?:string){
  const drafts=state.sketches??[];
  const current=drafts.find(x=>x.id===op.sketch_id);
  const step=op.step;
  if(actor!=="ai"&&step.phase!=="stop")throw Error("这条动作只能由 AI 作画流程调用");
  if(step.phase==="begin"){
    if(!current&&!step.title)throw Error("新画布需要标题");
-   if(drafts.some(x=>x.live?.status==="drawing"))throw Error("本项目已有 AI 作画，可先停止当前作画");
+   const active=drafts.find(x=>x.live?.status==="drawing");
+   if(active&&(!step.restart||active.id!==op.sketch_id||active.live?.session===op.session_id))throw Error("本项目已有 AI 作画，可先停止当前作画；同一草图可用新的 session_id 和 restart:true 重启并保留已保存内容");
    const sketch:SketchDocument=current?.sketch??{
      title:step.title!,aspect:step.aspect,anchor:null,fps:step.fps,frames:step.frames,
      keyframes:[{id:"frame-0",frame:0,background:step.background,lockBackground:false,note:"",shapes:[]}]
@@ -58,8 +61,8 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
    let shapes=existing.map(x=>{
      const patch=changes.get(x.id);
      if(!patch)return x;
-     if((x.locks.position&&["x","y","w","h","rotation","pose","primitive"].some(k=>Object.hasOwn(patch,k)))||
-        (x.locks.color&&["fill","stroke","border","shadow","opacity","surface"].some(k=>Object.hasOwn(patch,k))))throw Error("不修改锁定的属性");
+     if((x.locks.position&&["x","y","w","h","rotation","pose","primitive","motion","fontSize","letterSpacing","textAlign"].some(k=>Object.hasOwn(patch,k)))||
+        (x.locks.color&&["fill","stroke","border","shadow","opacity","surface","font","fontWeight","cast"].some(k=>Object.hasOwn(patch,k))))throw Error("不修改锁定的属性");
      return {...x,...patch};
    }).concat(step.shapes);
    const previousRelations=picture.layer_relations??[];
@@ -69,14 +72,16 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
      [...previousRelations.filter(item=>!updatedPairs.has(layerPair(item))),...submitted] : [];
    if(layerRelations.length)shapes=orderSketchLayers(shapes,layerRelations,existing);
    const changed=[...new Set([...step.shapes.map(x=>x.id),...step.updates.map(x=>x.id),
-     ...(submitted??[]).flatMap(item=>[item.front,item.behind])])];
+     ...(submitted??[]).flatMap(item=>[item.front,item.behind]),...(step.motion_scripts??[]).flatMap(script=>script.targets)])];
    const generatedId="frame-"+step.frame;
    const id=keyframe?.id??(draft.keyframes.some(x=>x.id===generatedId)?crypto.randomUUID():generatedId);
    const frame={id,frame:step.frame,...(section?{section_id:section}:{}),
      background:step.background??picture.background,
      lockBackground:picture.lockBackground,note:keyframe?.note??"",shapes,...(layerRelations.length?{layer_relations:layerRelations}:{})};
-   current.sketch=sketchDocumentSchema.parse({...draft,keyframes:[...draft.keyframes.filter(x=>x.frame!==step.frame),frame].sort((a,b)=>a.frame-b.frame)});
-   current.live={status:"drawing",session:op.session_id,count:prior.count+1,frame:step.frame,label:step.label,changed,steps:[...prior.steps,{id:step.step_id,label:step.label,frame:step.frame}]};
+   const candidate={...draft,keyframes:[...draft.keyframes.filter(x=>x.frame!==step.frame),frame].sort((a,b)=>a.frame-b.frame)};
+   const bound=step.motion_scripts?.length?bindScripts(candidate,step.motion_scripts.map(script=>normalizeMotionScript(script,candidate.fps))):candidate;
+   current.sketch=sketchWriteDocumentSchema.parse(bound);
+   current.live={status:"drawing",session:op.session_id,count:prior.count+1,frame:step.frame,label:step.label,changed,steps:[...prior.steps,{id:step.step_id,label:step.label,frame:step.frame,...(stepDigest?{digest:stepDigest}:{})}]};
  }
  current.revision=revision;
 }

@@ -2,6 +2,7 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {ffmpegVersion, mediaTool, probeStreams} from "../../../../scripts/lib/video-output.mjs";
+import {displayLumaCode} from "../../../../shared/display-luma";
 import type {VisualCalibration} from "../../../../shared/reference-measurement";
 
 const exec = promisify(execFile);
@@ -29,7 +30,7 @@ export function visualFrameValues(data:Uint8Array,roi:VisualCalibration["roi"]):
   let n=0,sum=0,dark=0,black=0;
   for(let row=top;row<bottom;row++)for(let col=left;col<right;col++){
     const k=(row*width+col)*3,r=data[k]!,g=data[k+1]!,b=data[k+2]!;
-    const code=.2126*r+.7152*g+.0722*b;
+    const code=displayLumaCode(r,g,b);
     sum+=code;
     if(code<=32)dark++;
     if(Math.max(r,g,b)<=4)black++;

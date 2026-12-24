@@ -1,3 +1,6 @@
+import {CanvasWriteError} from "../../shared/canvas-write-error";
+import {resolveSketchCast} from "../../shared/sketch-light";
+import {readableParameterIssues} from "./actions/lib/audit";
 import {freezePerformancePlan} from "../../shared/performance-assets";
 import {pinPerformanceAssets} from "./actions/lib/performance-assets";
 import { designPaperRevisionSchema, type AnnotationPaper, type AnnotationPaperPointer } from "../../shared/annotation-paper";
@@ -159,7 +162,7 @@ export const scriptRelationGraphActions = {
   }),
 };
 
-const designSpaceApplyRequest=getProjectArgs.extend({ expected_revision: z.number().int().nonnegative(), actor: z.enum(["user", "ai"]).default("user"), operation: designOperationSchema });
+const designSpaceApplyRequest=getProjectArgs.extend({ expected_revision: z.number().int().nonnegative(), actor: z.enum(["user", "ai"]).default("user"), operation: designOperationSchema }).strict();
 
 function assertSketchLocksUnchanged(previous:z.infer<typeof sketchDocumentSchema>,next:z.infer<typeof sketchDocumentSchema>) {
   for(const before of previous.keyframes) {
@@ -172,30 +175,45 @@ function assertSketchLocksUnchanged(previous:z.infer<typeof sketchDocumentSchema
       const replacement=frame?.shapes.find(item=>item.id===shape.id);
       if(!frame||!replacement||frame.frame!==before.frame||frame.section_id!==before.section_id||replacement.kind!==shape.kind)
         throw new Error("AI 不能移除已锁定的画布元素或移动其关键帧");
-      if(locks.position&&(!replacement.locks.position||JSON.stringify([shape.x,shape.y,shape.w,shape.h,shape.rotation,shape.primitive,shape.pose,shape.motion])
-        !==JSON.stringify([replacement.x,replacement.y,replacement.w,replacement.h,replacement.rotation,replacement.primitive,replacement.pose,replacement.motion])))
+      if(locks.position&&(!replacement.locks.position||JSON.stringify([shape.x,shape.y,shape.w,shape.h,shape.rotation,shape.primitive,shape.pose,shape.motion,shape.fontSize,shape.letterSpacing,shape.textAlign,shape.inkGroup])
+        !==JSON.stringify([replacement.x,replacement.y,replacement.w,replacement.h,replacement.rotation,replacement.primitive,replacement.pose,replacement.motion,replacement.fontSize,replacement.letterSpacing,replacement.textAlign,replacement.inkGroup])))
         throw new Error("AI 不能修改已锁定的位置或动作");
-      if(locks.color&&(!replacement.locks.color||JSON.stringify([shape.fill,shape.stroke,shape.opacity,shape.surface])
-        !==JSON.stringify([replacement.fill,replacement.stroke,replacement.opacity,replacement.surface])))
+      if(locks.color&&(!replacement.locks.color||JSON.stringify([shape.fill,shape.stroke,shape.opacity,shape.surface,shape.border,shape.shadow,shape.font,shape.fontWeight,shape.cast])
+        !==JSON.stringify([replacement.fill,replacement.stroke,replacement.opacity,replacement.surface,replacement.border,replacement.shadow,replacement.font,replacement.fontWeight,replacement.cast])))
         throw new Error("AI 不能修改已锁定的颜色或质感");
-      if(locks.order&&(!replacement.locks.order||frame.shapes.indexOf(replacement)!==index))
+      if(locks.color&&JSON.stringify(resolveSketchCast(previous.light,shape))!==JSON.stringify(resolveSketchCast(next.light,replacement)))
+        throw new Error("统一光源会改变已锁定元素的投影，请先确认或解锁该元素");
+      if(locks.order&&(!replacement.locks.order||frame.shapes.indexOf(replacement)!==index||shape.inkGroup!==replacement.inkGroup))
         throw new Error("AI 不能修改已锁定的图层顺序");
     });
   }
 }
 
-export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSpaceApplyRequest>,aiSketchRevision?:number|null) {
+export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSpaceApplyRequest>,aiSketchRevision?:number|null,replaceLive=false) {
       const database = db(ctx);
       const [project] = await database.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, args.project_id));
       if (!project) throw new Error("项目不存在");
       const [loaded, sources] = await Promise.all([readDesignLatest(ctx, args.project_id), readSources(ctx, args.project_id)]);
       const { operation: op, actor } = args;
+      const canvas=op.kind==="sketch"||op.kind==="sketch_draw";
+      const beforeDraft=canvas?loaded.state.sketches?.find(d=>d.id===op.sketch_id):undefined;
+      const beforeReceipt=beforeDraft?{sketch_revision:beforeDraft.revision,...(beforeDraft.live?{session:{id:beforeDraft.live.session,status:beforeDraft.live.status}}:{})}:{};
+      const rejected=op.kind==="sketch_draw"&&op.step.phase==="stroke"?[...new Set([...op.step.shapes.map(s=>s.id),...op.step.updates.map(s=>s.id),...(op.step.motion_scripts??[]).map(s=>s.id)])].slice(0,24):canvas?[op.sketch_id]:[];
+      let persisted=false;
+      try {
       if(actor==="ai"&&op.kind==="sketch_draw"&&op.step.phase==="stroke"){
         const id=op.step.step_id;
         const draft=loaded.state.sketches?.find(x=>x.id===op.sketch_id);
-        if(draft?.live?.session===op.session_id&&draft.live.steps.some(x=>x.id===id))return view(args.project_id,loaded.revision,loaded.state,sources);
+        const saved=draft?.live?.session===op.session_id?draft.live.steps.find(x=>x.id===id):undefined;
+        if(saved){
+         if(saved.digest===designHash(op.step))return view(args.project_id,loaded.revision,loaded.state,sources);
+         throw new Error(saved.digest?"step_id 已被不同内容使用："+id+"；请换新 ID 后提交":"旧版 step_id 无内容指纹："+id+"；请先核对已保存画布再继续，不盲目重试");
+        }
       }
-      if (loaded.revision !== args.expected_revision) throw new Error("设计空间已有新修订，请刷新后再提交");
+      if (loaded.revision !== args.expected_revision) {
+        if(canvas)throw new CanvasWriteError({code:"canvas_revision_conflict",message_zh:"设计空间已有新修订：当前 "+loaded.revision+"，提交 "+args.expected_revision+"。本次未写入。",expected:loaded.revision,got:args.expected_revision,revision:loaded.revision,...beforeReceipt,rejected,fix_hint:"用当前 revision 重读或恢复目标会话后再提交；不要重复添加已保存的元素。"});
+        throw new Error("设计空间已有新修订，请刷新后再提交");
+      }
       let state = loaded.state;
       const at = new Date().toISOString();
       let result = { touched: [] as string[], mapping: {} as Record<string, string[]> };
@@ -310,7 +328,7 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
           const edge=graph.edges.find(item=>item.id===layer.source?.edge_id);
           if(!edge||!["occludes","in_front"].includes(edge.kind))throw Error("不能把非空间顺序关系绑定为叠放");
         }
-        updateDrawing(state,op,actor,loaded.revision+1);
+        updateDrawing(state,op,actor,loaded.revision+1,op.step.phase==="stroke"?designHash(op.step):undefined);
         result.touched=[op.sketch_id];
       } else if (op.kind === "sketch") {
         if (actor !== "user" && aiSketchRevision === undefined) throw new Error("草图由用户保存");
@@ -320,7 +338,7 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
           if ((stored?.revision ?? null)!==aiSketchRevision) throw new Error("草图目标已有变化，请重新读取");
           if (stored) assertSketchLocksUnchanged(stored.sketch,op.sketch);
         }
-        if(stored?.live?.status==="drawing")throw new Error("AI 正在这份草图作画，请先停止作画");
+        if(stored?.live?.status==="drawing"&&!(actor==="ai"&&replaceLive&&aiSketchRevision===stored.revision))throw new Error("AI 正在这份草图作画；先停止作画，或在当前修订用 put_sketch 的 replace_live:true 原子替换整稿");
         if (anchor?.kind === "segment" && !state.segments.some(item => item.id === anchor.segment_id) &&
           !(stored?.sketch.anchor?.kind === "segment" && stored.sketch.anchor.segment_id === anchor.segment_id)) {
           throw new Error("所引用的段落不在当前项目中");
@@ -371,9 +389,16 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
         database.insert(schema.opLogs).values({ module: "design", action: "连续设计修订", targetType: "project", targetId: args.project_id,
           detail: `修订 ${revision} · ${op.kind} · ${event.affected.length} 段` }),
       ]);
+      persisted=true;
       if(op.kind==="sketch_draw")ctx.invalidateQueries(["design-space","design-revisions"]);
       else ctx.invalidateQueries();
       return view(args.project_id, revision, state, sources);
+      } catch(error) {
+        if(!canvas||persisted||error instanceof CanvasWriteError)throw error;
+        const message=error instanceof z.ZodError?readableParameterIssues(error.issues):
+          error instanceof Error&&/[一-鿿]/.test(error.message)?error.message:"画布写入未完成";
+        throw new CanvasWriteError({code:"canvas_write_rejected",message_zh:message+"。本次未写入任何元素。",revision:loaded.revision,...beforeReceipt,rejected:rejected.length?rejected:["本次画布提交"],fix_hint:"保留当前 revision 和会话；按错误字段修正后再提交。"});
+      }
 }
 
 export const designActions = {

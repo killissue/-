@@ -28,7 +28,7 @@ export function loadStyleNodes(ctx: Ctx, registry?: DesignRegistry): StyleNode[]
     if (!semantic) continue; // 未挂树的旧风格不进语义层，仍可字面检索
     const preferred = semantic.resource_ids?.find(id => favorites.has(id) && available.has(id));
     nodes.push({
-      ref: m.id, system_id: unit.system_id, name: m.name, status: m.status,
+      ref: m.id, system_id: unit.system_id, name: m.name, status: m.status, version:m.version,
       triggers: m.triggers, tags: m.tags, semantic,
       ...(preferred && { favorite: true, favorite_resource_id: preferred }),
     });

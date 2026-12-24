@@ -48,7 +48,7 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     }));
     let bytes=0;
     const stills=frames.map(frame=>{
-      const svg=renderToStaticMarkup(<SketchPicture frame={sketchFrameAt(doc,frame)} aspect={doc.aspect} characterSource={pose=>sources.get(pose)??""}/>)
+      const svg=renderToStaticMarkup(<SketchPicture frame={sketchFrameAt(doc,frame)} aspect={doc.aspect} light={doc.light} characterSource={pose=>sources.get(pose)??""}/>)
         .replace(/^<svg /,'<svg xmlns="http://www.w3.org/2000/svg" ');
       bytes+=Buffer.byteLength(svg);
       if(bytes>9_000_000||Buffer.byteLength(svg)>900_000) throw new Error("草图帧过大，请先单帧预览或简化元素");

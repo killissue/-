@@ -10,6 +10,7 @@ import { chromium } from "playwright";
 import { loadRemotion, remotionWebpack } from "./lib/remotion.mjs";
 import { mediaTool, renderBrowser } from "./lib/media-tools.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
+import { writeSketchSource, writeSketchManifest } from "./lib/sketch-export.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const [runNumber,key,...options]=process.argv.slice(2);
@@ -73,7 +74,7 @@ const painter=mode==="svg"?`
 import {SketchPicture} from ${pathForImport("client/src/SketchPicture.tsx")};
 function Frame() {
   const frame=sketchFrameAt(data.doc,useCurrentFrame());
-  return <AbsoluteFill><SketchPicture frame={frame} aspect={data.doc.aspect} characterSource={pose=>data.poses[pose]}
+  return <AbsoluteFill><SketchPicture frame={frame} aspect={data.doc.aspect} light={data.doc.light} characterSource={pose=>data.poses[pose]}
     style={{width:"100%",height:"100%"}}/></AbsoluteFill>;
 }
 `:`
@@ -125,6 +126,9 @@ async function mediaArtifact(file,parents=[]) {
 }
 
 try {
+  // Keep the frozen parameter source and editable paper with the rendered batch.
+  const source=await writeSketchSource(input,delivery,run.project_id);
+  await writeSketchManifest(delivery,source);
   const media=await observe("remotion",remotionVersion,"sketch-render",async()=>{
     const serveUrl=await bundle({entryPoint:src,outDir:resolve(scratch,"bundle"),enableCaching:false,
       publicDir:resolve(scratch,"public"),webpackOverride:remotionWebpack,
@@ -147,12 +151,14 @@ try {
     assert.deepEqual([probe.width,probe.height,probe.r_frame_rate,Number(probe.nb_read_frames)],[width,height,`${input.sketch.fps}/1`,renderFrames]);
     writeFileSync(resolve(delivery,"render.json"),JSON.stringify({run_id,key,sketch_id:input.sketch_id,design_revision:input.design_revision,anchor:input.anchor,
       editable_frames:input.sketch.frames, rendered_frames:renderFrames,
+      sketch_source:{document_sha256:source.document_sha256,manifest:artifacts+"sketch-source.json"},
       engine,motion_engine:{name:basicMotion.engine,version:basicMotion.version},
       remotion_version:remotionVersion,probe},null,2),{flag:"wx"});
     return {probe,artifact:await mediaArtifact("render.json",[media[0].id])};
   }, result=>({evidence:proof,artifacts:[result.artifact]}));
   const {batch_id}=await call("addRunBatch",{run_id,note:`「${input.title}」草图预演 · 修订 ${input.design_revision} · ${input.keyframe_count} 张关键帧。`,
-    outputs:[{label:"草图首帧",ref:artifacts+"first-frame.png"},{label:"媒体检查",ref:proof},{label:"草图预演",ref:artifacts+"preview.mp4"}],
+    outputs:[{label:"草图首帧",ref:artifacts+"first-frame.png"},{label:"媒体检查",ref:proof},{label:"草图预演",ref:artifacts+"preview.mp4"},
+      {label:"可编辑稿纸",ref:artifacts+"sketch-paper.json"},{label:"参数采样模块",ref:artifacts+"sketch-sampler.mjs"},{label:"草图参数指纹",ref:artifacts+"sketch-source.json"}],
     checks:[{check:"草图预演可解码",result:"pass",note:`${width} × ${height}，${renderFrames} 帧`,evidence:proof}]});
   await progress("completed",`已交付草图预演 ${batch_id}。关键帧按提交修订重建。`,artifacts+"preview.mp4");
   console.log(JSON.stringify({run_id,key,batch_id,ref:artifacts+"preview.mp4",engine,probe}));

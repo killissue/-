@@ -52,12 +52,41 @@ export const sketchMotionSchema=z.object({
   authored:z.object({start_id:id,section_end:z.number().int().positive().optional()}).optional(),
 });
 export type SketchMotion=z.infer<typeof sketchMotionSchema>;
+// Typography is opt-in. Font families are local/system CSS family names only;
+// no URLs, CSS declarations or external font fetches are accepted.
+export const sketchFontSchema=z.string().trim().min(1).max(120).regex(/^[\p{L}\p{N} _,\-]+$/u,"字体请填写本地字体族，如 Noto Sans CJK SC, sans-serif");
+export const sketchTextAlignSchema=z.enum(["left","center","right"]);
+export const sketchFontSizeSchema=z.number().min(1).max(1000);
+export const sketchFontWeightSchema=z.number().int().min(100).max(900);
+export const sketchLetterSpacingSchema=z.number().min(-20).max(100);
+export const sketchLightSchema=z.strictObject({
+  dx:z.number().min(-200).max(200).describe("投影横向偏移，画布宽1000的 SVG 坐标单位；正值向右"),
+  dy:z.number().min(-200).max(200).describe("投影纵向偏移，同 SVG 坐标单位；正值向下"),
+  blur:z.number().min(0).max(80).describe("高斯模糊标准差，同 SVG 坐标单位"),
+  opacity:unit.describe("投影不透明度，0–1"),
+  color:color.describe("投影颜色"),
+});
+export type SketchLight=z.infer<typeof sketchLightSchema>;
+export const defaultSketchLight:Readonly<SketchLight>={dx:4,dy:8,blur:6,opacity:.52,color:"#120f18"};
+export const sketchCastSchema=z.strictObject({
+  enabled:z.boolean().optional().describe("可覆盖旧 shadow 开关；省略沿用 shadow"),
+  strength:z.number().min(0).max(4).optional().describe("不透明度倍率，最终不超过1"),
+  distance:z.number().min(0).max(4).optional().describe("全局投影偏移倍率"),
+  blur:z.number().min(0).max(4).optional().describe("全局模糊倍率"),
+});
+export type SketchCast=z.infer<typeof sketchCastSchema>;
 export const sketchShapeSchema = z.object({
   id, kind: sketchKindSchema, name: z.string().trim().min(1).max(80),
   x: percent, y: percent, w: percent.min(2), h: percent.min(2),
   rotation: z.number().min(-180).max(180), fill: color, stroke: color,
   border: z.boolean(), shadow: z.boolean(), opacity: percent,
   text: z.string().max(150), note: z.string().max(500),
+  font: sketchFontSchema.optional().describe("文字元素的本地字体族；省略沿用原稿字体"),
+  fontSize: sketchFontSizeSchema.optional().describe("文字字号，1000宽 SVG 视图单位，不是百分比或成片像素；省略随文字框自动计算"),
+  fontWeight: sketchFontWeightSchema.optional().describe("字体粗细100–900，省略650"),
+  letterSpacing: sketchLetterSpacingSchema.optional().describe("字距，1000宽 SVG 视图单位；省略保留原间距"),
+  textAlign: sketchTextAlignSchema.optional().describe("文字在自身框内左对齐/居中/右对齐"),
+  cast: sketchCastSchema.optional().describe("可选的单元素投影覆盖；不写保留旧 shadow 语义"),
   inkGroup:id.optional(),
   ink: z.object({paint:color.optional(),width:z.number().min(1).max(32),points:z.array(z.tuple([percent,percent])).min(1).max(2048)}).optional(),
   pose: sketchPoseSchema.optional(),
@@ -73,6 +102,8 @@ export const sketchShapeSchema = z.object({
   locks: z.object({ position: z.boolean(), color: z.boolean(), order: z.boolean() }),
 }).refine(shape => (!shape.ink || shape.kind==="line") && shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效")
+  .refine(shape => shape.kind==="text" || [shape.font,shape.fontSize,shape.fontWeight,shape.letterSpacing,shape.textAlign].every(v=>v===undefined),
+    {message:"字体、字号、字重、字距和文字对齐仅适用于 text 元素",path:["font"]})
   .refine(shape => (shape.kind === "primitive3d") === !!shape.primitive,
     {message:"只有 3D 元素可以包含几何对象，且必须指定形状和旋转", path:["primitive"]});
 
@@ -97,6 +128,7 @@ export const sketchDocumentSchema = z.object({
   frames: z.number().int().min(2).max(14400),
   keyframes: z.array(sketchKeyframeSchema).min(1).max(24),
   motion_scripts: z.array(motionScriptSchema).max(24).optional(),
+  light: sketchLightSchema.optional().describe("稿纸统一投影光源，可选；不写时旧稿保持原有投影表现"),
   // 不存在时沿用旧草图：frames 同时是片段和导出的长度。
   sections: z.array(z.object({ id, start: z.number().int().nonnegative(), end: z.number().int().positive() })).max(24).optional(),
 }).refine(validBindings,"动作脚本须绑定起始帧已有元素，同片段内一个元素只能绑定一次")
@@ -130,7 +162,7 @@ export const motionPointerSchema=z.object({
 export const motionReferenceSchema=motionPointerSchema.extend({
   title:sketchDocumentSchema.shape.title,aspect:sketchAspectSchema,fps:sketchDocumentSchema.shape.fps,
   start:z.number().int().nonnegative(),end:z.number().int().positive(),
-  from:sketchShapeSchema,to:sketchShapeSchema,background:color,
+  from:sketchShapeSchema,to:sketchShapeSchema,background:color,light:sketchLightSchema.optional(),
 }).refine(r=>r.start<r.end && r.end<14400 && r.from.id===r.shape_id && r.to.id===r.shape_id && r.from.kind===r.to.kind);
 export type MotionPointer=z.infer<typeof motionPointerSchema>;
 export type MotionReference=z.infer<typeof motionReferenceSchema>;
@@ -138,7 +170,7 @@ export const sketchLiveSchema=z.object({
   session:id,
   status:z.enum(["drawing","completed","stopped"]),count:z.number().int().min(0).max(48),
   frame:z.number().int().min(0).max(14399),label:z.string().max(80),changed:z.array(id).max(8),
-  steps:z.array(z.object({id,label:z.string().max(80),frame:z.number().int().min(0).max(14399)})).max(48),
+  steps:z.array(z.object({id,label:z.string().max(80),frame:z.number().int().min(0).max(14399),digest:z.string().regex(/^[a-f0-9]{64}$/).optional()})).max(48),
 });
 export const sketchDraftSchema = z.object({ id, revision: sketchSubmissionSchema.shape.design_revision, sketch: sketchDocumentSchema,live:sketchLiveSchema.optional() });
 

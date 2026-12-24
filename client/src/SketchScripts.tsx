@@ -181,8 +181,8 @@ function Player({doc,reference,from}:{doc:SketchDocument;reference?:SketchDocume
   function go(t:number){play(false);seek(Math.min(end,Math.max(from,t)))}
   return <div className="ms-player">
     <div className="ms-pictures">
-      {reference&&<div><small>对照</small><SketchPicture aspect={doc.aspect} frame={sketchFrameAt(reference,Math.min(other,at))}/></div>}
-      <div><small>当前</small><SketchPicture aspect={doc.aspect} frame={sketchFrameAt(doc,Math.min(last,at))}/></div>
+      {reference&&<div><small>对照</small><SketchPicture aspect={reference.aspect} light={reference.light} frame={sketchFrameAt(reference,Math.min(other,at))}/></div>}
+      <div><small>当前</small><SketchPicture aspect={doc.aspect} light={doc.light} frame={sketchFrameAt(doc,Math.min(last,at))}/></div>
     </div>
     <input type="range" aria-label="脚本预览帧" min={from} max={end} value={at} onChange={e=>go(e.target.valueAsNumber)}/>
     <div className="ms-row">

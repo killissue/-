@@ -7,8 +7,8 @@ export const defaults:Rules={造型:"严格",颜色:"严格",位置:"自由",时
 export type Baseline={version:number;revision:number;rules:Rules;doc:SketchDocument};
 type Group=keyof Rules;
 export type Diff={group:Group;level:Rules[Group];where:string;detail:string;frame?:string;item?:string};
-function style(s:SketchShape){return {fill:s.fill,stroke:s.stroke,opacity:s.opacity,shadow:s.shadow,border:s.border,surface:s.surface,paint:s.ink?.paint}}
-function form(s:SketchShape){return {w:s.w,h:s.h,kind:s.kind,text:s.text,pose:s.pose,primitive:s.primitive,width:s.ink?.width,points:s.ink?.points}}
+function style(s:SketchShape){return {fill:s.fill,stroke:s.stroke,opacity:s.opacity,shadow:s.shadow,border:s.border,surface:s.surface,cast:s.cast,paint:s.ink?.paint}}
+function form(s:SketchShape){return {w:s.w,h:s.h,kind:s.kind,text:s.text,font:s.font,fontSize:s.fontSize,fontWeight:s.fontWeight,letterSpacing:s.letterSpacing,textAlign:s.textAlign,pose:s.pose,primitive:s.primitive,width:s.ink?.width,points:s.ink?.points}}
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 function reference(base:SketchDocument,f:SketchDocument["keyframes"][number]){
  return base.keyframes.find(k=>k.id===f.id)??base.keyframes.filter(k=>k.section_id===f.section_id&&k.frame<=f.frame).sort((l,r)=>r.frame-l.frame)[0];
@@ -19,6 +19,7 @@ export function compareSketch(base:SketchDocument,now:SketchDocument,rules:Rules
    if(rules[group]!=="自由")out.push({group,level:rules[group],where,detail,frame,item});
  }
  if(base.aspect!==now.aspect)add("造型","画布",base.aspect+" → "+now.aspect);
+ if(!equal(base.light,now.light))add("颜色","画布","统一投影光源变化");
  if(base.fps!==now.fps||base.frames!==now.frames)add("时间","时间轴",base.fps+" fps / "+base.frames+" 帧 → "+now.fps+" fps / "+now.frames+" 帧");
  const old=new Map(base.keyframes.map(f=>[f.id,f]));
  for(const f of now.keyframes){
@@ -48,6 +49,10 @@ export function compareSketch(base:SketchDocument,now:SketchDocument,rules:Rules
  return out;
 }
 export function repair(base:SketchDocument,doc:SketchDocument,d:Diff){
+ if(!d.frame&&d.group==="颜色"&&d.where==="画布"){
+   const {light:_light,...rest}=doc;
+   return sketchDocumentSchema.parse(base.light?{...rest,light:base.light}:rest);
+ }
  const b=reference(base,doc.keyframes.find(f=>f.id===d.frame)!)!;
  const keyframes=doc.keyframes.map(f=>{
   if(f.id!==d.frame)return f;
@@ -57,8 +62,8 @@ export function repair(base:SketchDocument,doc:SketchDocument,d:Diff){
     if(s.id!==d.item)return s;
     if(d.group==="位置")return {...s,x:a.x,y:a.y,rotation:a.rotation};
     if(d.group==="时间")return {...s,motion:a.motion};
-    if(d.group==="颜色")return {...s,fill:a.fill,stroke:a.stroke,border:a.border,shadow:a.shadow,opacity:a.opacity,surface:a.surface,ink:s.ink&&{...s.ink,paint:a.ink?.paint}};
-    return {...s,w:a.w,h:a.h,kind:a.kind,primitive:a.primitive,pose:a.pose,text:a.text,ink:a.ink&&{...a.ink,paint:s.ink?.paint}};
+    if(d.group==="颜色")return {...s,fill:a.fill,stroke:a.stroke,border:a.border,shadow:a.shadow,opacity:a.opacity,surface:a.surface,cast:a.cast,ink:s.ink&&{...s.ink,paint:a.ink?.paint}};
+    return {...s,w:a.w,h:a.h,kind:a.kind,primitive:a.primitive,pose:a.pose,text:a.text,font:a.font,fontSize:a.fontSize,fontWeight:a.fontWeight,letterSpacing:a.letterSpacing,textAlign:a.textAlign,ink:a.ink&&{...a.ink,paint:s.ink?.paint}};
   })};
  });
  return sketchDocumentSchema.parse({...doc,keyframes});
