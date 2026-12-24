@@ -1,6 +1,6 @@
 import {z} from "zod";
 import {sketchAspectSchema, sketchShapeSchema, sketchDocumentSchema, sketchLayerRelationsSchema, type SketchDocument} from "./design-sketch";
-import {sketchFrameAt, sketchSectionAt} from "./sketch-playback";
+import {sketchBaseFrameAt, sketchSectionAt} from "./sketch-playback";
 import {layerPair, orderSketchLayers} from "./sketch-layer-relations";
 import type {DesignState} from "./design-space";
 
@@ -49,7 +49,7 @@ export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",r
    // A stored end frame remains editable even when playback has left its section.
    const section=keyframe?.section_id??sketchSectionAt(draft,step.frame)?.id;
    if(draft.sections&&!section)throw Error("目标帧在独立片段外，请先在画布上建立片段");
-   const picture=keyframe??sketchFrameAt(draft,step.frame);
+   const picture=keyframe??sketchBaseFrameAt(draft,step.frame);
    const existing=picture.shapes;
    if(step.shapes.some(x=>existing.some(y=>y.id===x.id)))throw Error("已有元素须通过 updates 修改，不能替换整个元素");
    if(step.updates.some(x=>!existing.some(y=>y.id===x.id)))throw Error("要修改的元素不在当前帧");

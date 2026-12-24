@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type PointerEvent} from "react";
 import type {MotionReference,SketchDocument,SketchMotion} from "../../shared/design-sketch";
 import {progressAt,verticalPosition,type motionIntervals} from "../../shared/sketch-motion";
+import {applyScripts} from "../../shared/sketch-scripts";
 import {blendShape,sketchFrameAt} from "../../shared/sketch-playback";
 import {SketchPicture} from "./SketchPicture";
 
@@ -183,7 +184,7 @@ export function MotionReplay({doc,interval,reference,timeOnly}:{doc?:SketchDocum
   const t=(frame-start)/(end-start);
   const picture=reference?{id:"motion",frame,background:reference.background,lockBackground:false,note:"",
     shapes:[blendShape(reference.from,reference.to,t,(end-start)/fps)]}:
-    frame===end?interval!.end:sketchFrameAt(doc!,frame);
+    frame===end?applyScripts(doc!,interval!.end,frame):sketchFrameAt(doc!,frame);
   return <div className="motion-replay">
     <SketchPicture frame={picture} aspect={reference?.aspect??doc!.aspect}/>
     <div className="sketch-tools sketch-playback">

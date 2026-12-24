@@ -95,8 +95,8 @@ function PaperTimeline({doc,paper}:{doc:SketchDocument;paper:AnnotationPaper}){
   const last=Math.max(0,sketchRenderFrames(doc)-1);
   const [frame,seek]=useState(Math.min(first.frame,last));
   return <>
-    <SketchPicture frame={frame===first.frame?first:sketchFrameAt(doc,frame)} aspect={doc.aspect}/>
-    {doc.keyframes.length>1&&last>0?<label className="review-paper-line"><span>{(frame/doc.fps).toFixed(2)} 秒</span>
+    <SketchPicture frame={frame===first.frame&&!doc.motion_scripts?.length?first:sketchFrameAt(doc,frame)} aspect={doc.aspect}/>
+    {(doc.keyframes.length>1||doc.motion_scripts?.some(s=>s.params.on))&&last>0?<label className="review-paper-line"><span>{(frame/doc.fps).toFixed(2)} 秒</span>
       <input type="range" aria-label="浏览设计稿时间" min={0} max={last} value={frame} onChange={e=>seek(e.target.valueAsNumber)}/>
     </label>:null}
   </>;
