@@ -11,19 +11,21 @@ export async function saveFramePreview(input,outPath,previousPath) {
     request.at={frame:before.center};
     request.radius=before.radius;
     request.length=before.length;
+    request.sheet=before.sheet;
+    request.loop_check=before.loop_check;
   }
   const response=await fetch(new URL("/api/frame-preview",server),{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(request),signal:AbortSignal.timeout(25_000)});
   const result=await response.json();
   if(!response.ok||!result.ok) throw new Error(result.error??"取帧失败");
   const current=result.data;
-  if(before && (before.source!==current.source||before.timelineKey!==current.timelineKey||before.center!==current.center||
+  if(before && (before.source!==current.source||before.timelineKey!==current.timelineKey||before.center!==current.center||before.preview_width!==current.preview_width||
     before.stills.length!==current.stills.length||current.stills.some((s,i)=>s.frame!==before.stills[i]?.frame))) {
     throw new Error("版本时间轴或取帧范围不同，拒绝把不同的帧当作对照");
   }
   const folder=resolve(outPath);
   await mkdir(folder);
-  const manifest={...current,radius:request.radius??0,length:request.length,stills:[]};
+  const manifest={...current,radius:request.radius??0,length:request.length,sheet:request.sheet,loop_check:request.loop_check,stills:[]};
   const safeImage=/^data:image\/(jpeg|svg\+xml);base64,([a-z0-9+/]+={0,2})$/i;
   for(const still of current.stills) {
     const data=safeImage.exec(still.image);
@@ -35,6 +37,8 @@ export async function saveFramePreview(input,outPath,previousPath) {
   await writeFile(resolve(folder,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx"});
   const escape=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const rows=[];
+  const loop=current.loop_diagnostics;
+  const loopNote=loop?`<p>循环接缝差值 ${loop.seam_delta_pp}pp（片内p90 ${loop.interior_delta_p90_pp}pp）；相邻差分突变 ${loop.position_outlier||loop.movement_outlier?"建议复核":"未见明显离群"}。这是提示而非验收结论。</p>`:"";
   for(const [i,still] of current.stills.entries()) {
     let prior="";
     if(before) {
@@ -45,8 +49,8 @@ export async function saveFramePreview(input,outPath,previousPath) {
     }
     rows.push(`<section><h2>第 ${still.frame} 帧 · ${still.seconds.toFixed(3)} 秒</h2><div>${prior}<img alt="当前" src="${escape(still.image)}"></div></section>`);
   }
-  await writeFile(resolve(folder,"compare.html"),`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>指定帧预览</title><style>body{background:#141923;color:white;font-family:system-ui;max-width:1400px;margin:20px auto;padding:0 16px}section div{display:flex;gap:8px}img{min-width:0;max-width:640px;flex:1;object-fit:contain}</style><h1>${escape(current.label)}</h1><p>${before?`左：${escape(before.version)}　右：`:""}${escape(current.version)}${before&&before.version===current.version?"（同一版本）":""}</p>${rows.join("")}</html>\n`,{flag:"wx"});
-  return {ok:true,version:current.version,center:current.center,frames:manifest.stills.map(s=>s.frame),output:folder};
+  await writeFile(resolve(folder,"compare.html"),`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>指定帧预览</title><style>body{background:#141923;color:white;font-family:system-ui;max-width:1400px;margin:20px auto;padding:0 16px}main{display:${request.sheet&&!before?"grid":"block"};grid-template-columns:repeat(auto-fit,minmax(min(100%,${current.preview_width??320}px),1fr));gap:12px}section div{display:flex;gap:8px}img{min-width:0;max-width:${current.preview_width??640}px;width:100%;flex:1;object-fit:contain}</style><h1>${escape(current.label)}</h1><p>${before?`左：${escape(before.version)}　右：`:""}${escape(current.version)}${before&&before.version===current.version?"（同一版本）":""}</p>${loopNote}<main>${rows.join("")}</main></html>\n`,{flag:"wx"});
+  return {ok:true,version:current.version,center:current.center,frames:manifest.stills.map(s=>s.frame),...(loop&&{loop_diagnostics:loop}),output:folder};
 }
 
 // Only an explicit response to the current requirement can supply the comparison.

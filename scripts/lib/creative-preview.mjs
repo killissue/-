@@ -181,17 +181,17 @@ async function studioInput(base,projectId,locator,time,frame) {
   const modelPaths=new Set((stage.objects??[]).flatMap(o=>o.kind==="model"&&typeof o.model?.ref==="string"&&/^\/guides\/design-assets\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\.glb$/i.test(o.model.ref)?[o.model.ref]:[]));
   return {stage,seconds,revision,modelPaths};
 }
-async function studioPage(base,{stage,seconds,revision},page) {
+async function studioPage(base,{stage,seconds,revision},page,pass) {
   const response=await page.goto(new URL("/story-still.html",base).href,{waitUntil:"load"});
   if(!response?.ok() || !(await page.evaluate(()=>typeof window.formaCaptureStoryShot==="function")))
     stop("preview_studio_build_required","缺少影棚取图页面，请重新构建 Forma 界面。");
-  const png=await page.evaluate(async ({stage,seconds})=>{
+  const png=await page.evaluate(async ({stage,seconds,pass})=>{
     let timer;
     try { return await Promise.race([
-      window.formaCaptureStoryShot(stage,seconds),
+      window.formaCaptureStoryShot(stage,seconds,pass),
       new Promise(resolve=>{timer=setTimeout(()=>{window.formaStoryCaptureError="影棚模型载入超时";resolve(null);},25_000);}),
     ]); } finally { clearTimeout(timer); }
-  },{stage,seconds});
+  },{stage,seconds,pass});
   if(!png&&(stage.objects??[]).some(o=>o.kind==="model")) {
     const issue=await page.evaluate(()=>window.formaStoryCaptureError);
     if(issue)stop("preview_model_unavailable","影棚模型原件无效或无法载入，未生成缺失模型的镜头。");
@@ -202,7 +202,7 @@ async function studioPage(base,{stage,seconds,revision},page) {
   if(bytes.length<33 || bytes.subarray(0,8).toString("hex")!=="89504e470d0a1a0a" ||
       bytes.readUInt32BE(16)!==960 || bytes.readUInt32BE(20)!==540)
     stop("preview_image_invalid","影棚未返回有效的 960 × 540 画面。");
-  return {bytes,metadata:{stage_revision:revision,seconds}};
+  return {bytes,metadata:{stage_revision:revision,seconds,...(pass&&{diagnostic_pass:pass})}};
 }
 
 /** Paint the exact saved artifact; no writes to project state or publishing. */
@@ -225,10 +225,11 @@ async function saveCanvasVector(image,outputDir){
   catch{stop("preview_output_unavailable","无法写入新的本地 SVG 预览；不会覆盖已有文件。");}
   return {ready:true,target:"canvas",preview:file,format:"svg",rasterized:false,note:"无可用 Chromium，保存原帧 SVG；未进行 PNG 栅格化，文字显示取决于本机字体。",...image.metadata};
 }
-export async function previewCreativeArtifact({base,projectId,target,locator={},time,frame},outputDir) {
+export async function previewCreativeArtifact({base,projectId,target,locator={},time,frame,pass},outputDir) {
   let browser,canvasSource;
   try {
     const url=localBase(base);
+    if(pass!==undefined&&(target!=="studio"||!["beauty","clay","wire"].includes(pass)))stop("preview_pass_invalid","诊断材质仅适用于影棚 beauty/clay/wire。");
     if(target==="design") target="canvas";
     if(!Object.hasOwn(fileNames,target)||!positive(projectId)||!locator||typeof locator!=="object"||Array.isArray(locator))
       stop("preview_target_invalid","请指定有效项目及可预览的 Forma 创作对象。");
@@ -255,7 +256,7 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
     const page=await context.newPage();
     page.setDefaultTimeout(10_000);
     const result=image?{bytes:await paintData(page,image.image),metadata:image.metadata}:target==="studio"?
-      await studioPage(url,studio,page):target==="manuscript"?
+      await studioPage(url,studio,page,pass):target==="manuscript"?
       await manuscriptPage(url,projectId,locator,page):await storyboardPage(url,projectId,locator,page);
     const file=fileNames[target];
     try { await writeFile(join(outputDir,file),result.bytes,{flag:"wx",mode:0o600}); } catch {

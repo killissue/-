@@ -6,6 +6,7 @@ import { DEFAULT_STORY_STAGE_ENVIRONMENT, evaluateStoryStage, type StoryStage, t
 
 type Sample = ReturnType<typeof evaluateStoryStage>["objects"][number];
 export type StoryViewportView = "editor" | "shot";
+export type StoryDiagnosticPass="beauty"|"clay"|"wire";
 export type StoryTransformTool = "translate" | "rotate" | "scale";
 export type StoryTransformPose = {position:StoryStageVector;rotation:StoryStageVector;scale?:StoryStageVector};
 export type StoryTransformCallback = (id:string, pose:StoryTransformPose, final:boolean) => void;
@@ -463,14 +464,25 @@ export function createStoryViewport(
       const status=modelStatus();
       if(status.loading||status.errors.length)throw Error(status.errors.join("；")||"模型尚未加载完成");
     },
-    captureShot(): string | null {
+    captureShot(pass:StoryDiagnosticPass="beauty"): string | null {
       if (mode!=="shot" || disposed || contextLost || !host.clientWidth || !host.clientHeight || [...nodes.values()].some(node=>node.modelState&&node.modelState!=="ready")) return null;
       // Read in the same turn as render; WebGL may discard its drawing buffer
       // after compositing. The editor still uses its usual rAF rendering.
       cancelAnimationFrame(pending);
-      draw();
-      const png=canvas.toDataURL("image/png");
-      return renderer.getContext().isContextLost() || !png.startsWith("data:image/png;base64,") ? null : png;
+      // Temporary diagnostic materials, never saved or assigned to the meshes.
+      const oldMaterial=scene.overrideMaterial,oldBackground=scene.background;
+      const debug=pass==="clay"?new THREE.MeshStandardMaterial({color:"#a6a6a6",roughness:.85,metalness:0}):
+        pass==="wire"?new THREE.MeshBasicMaterial({color:"#ecece5",wireframe:true}):null;
+      try{
+        if(debug)scene.overrideMaterial=debug;
+        if(pass==="wire")scene.background=new THREE.Color("#20262c");
+        draw();
+        const png=canvas.toDataURL("image/png");
+        return renderer.getContext().isContextLost() || !png.startsWith("data:image/png;base64,") ? null : png;
+      }finally{
+        scene.overrideMaterial=oldMaterial;scene.background=oldBackground;debug?.dispose();
+        if(debug)schedule();
+      }
     },
     getInspectionCamera():StoryInspectionCamera|null {
       if (contextLost || disposed || mode!=="editor") return null;

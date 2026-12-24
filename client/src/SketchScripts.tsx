@@ -5,7 +5,7 @@ import {sketchBaseFrameAt,sketchFrameAt} from "./gsap-sketch";
 import {SketchPicture} from "./SketchPicture";
 import "./sketch-scripts.css";
 
-const effects={blind:"百叶开合",lamp:"灯柱升起",fade:"逐个渐显"};
+const effects={blind:"百叶开合",lamp:"灯柱升起",fade:"逐个渐显",wind:"风吹立体字"};
 const directions={forward:"从左到右",back:"从右到左",out:"中心向外",in:"两侧向内"};
 const fields=[["start","起步",0,24],["gap","间隔",0,12],["duration","时长",1,60]] as const;
 type Props={doc:SketchDocument;position:number;selection:string[];close:()=>void;apply:(doc:SketchDocument)=>void};
@@ -105,7 +105,7 @@ function Editor({doc,position,selection,apply,current,anchor}:Props&{current?:Mo
         </details>
         <div className="ms-row">
           <label><input type="checkbox" checked={p.on} onChange={e=>update({on:e.target.checked})}/>启用</label>
-          <select aria-label="作用方式" value={effect} onChange={e=>set({...draft,effect:e.target.value as MotionScript["effect"]})}>
+          <select aria-label="作用方式" value={effect} onChange={e=>{const value=e.target.value as MotionScript["effect"];set({...draft,effect:value,...(value==="wind"?{targets:targets.filter(id=>available.find(s=>s.id===id)?.kind==="text"),params:{...p,gap:0,direction:"forward",duration:doc.fps*4.8}}:{})})}}>
             {Object.entries(effects).map(([key,title])=><option key={key} value={key}>{title}</option>)}
           </select>
           <select aria-label="方向" value={p.direction} onChange={e=>update({direction:e.target.value as StaggerParams["direction"]})}>

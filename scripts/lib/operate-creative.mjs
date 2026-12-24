@@ -33,7 +33,7 @@ async function temporaryPreviewDir() {
 const blockedPreview=(message,code="preview_failed")=>({ready:false,issues:[{code,message}]});
 export async function operateCreative(options,base,action) {
   const endpoint=validateBase(base);
-  const {projectId,target,apply,preview,inspect,frame,time}=options;
+  const {projectId,target,apply,preview,inspect,frame,time,pass}=options;
   const selection={...(options.sceneId!==undefined?{scene_id:options.sceneId}:{}),...(options.sketchId?{sketch_id:options.sketchId}:{})};
   // Canvas preview already knows the exact frame. Reuse the numeric
   // inspection contract with the same locator instead of hauling the full
@@ -70,7 +70,7 @@ export async function operateCreative(options,base,action) {
     if(target==="canvas"&&!result.locator.sketch_id)return {...result,preview:blockedPreview("没有唯一可打开的设计稿，指定 --sketch 后单独预览。","choose_sketch")};
     directory=await temporaryPreviewDir();
     const {previewCreativeArtifact}=await import("./creative-preview.mjs");
-    const evidence=await previewCreativeArtifact({base:endpoint,projectId,target,locator:result.locator,frame,time},directory);
+    const evidence=await previewCreativeArtifact({base:endpoint,projectId,target,locator:result.locator,frame,time,pass},directory);
     if(!evidence?.ready){await rm(directory,{recursive:true,force:true});return {...result,preview:evidence??blockedPreview("未得到有效预览。")};}
     if(result.inspection&&evidence.frame!==result.inspection.frame)
       throw new Error("数字量尺与画面取样不是同一帧。");

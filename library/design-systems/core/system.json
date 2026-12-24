@@ -35,7 +35,8 @@
     "units/styles/pixel-quest",
     "units/styles/ink-wash",
     "units/styles/shadow-puppet",
-    "units/styles/glass-studio"
+    "units/styles/glass-studio",
+    "units/styles/wind-title"
   ],
   "source": {
     "origin": "director-desk",

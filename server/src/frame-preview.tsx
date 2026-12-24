@@ -12,6 +12,8 @@ import { sketchRenderFrames } from "../../shared/sketch-playback";
 import { sketchFrameAt } from "../../client/src/gsap-sketch";
 import { SketchPicture } from "../../client/src/SketchPicture";
 import { refPath } from "../../scripts/review-revision.mjs";
+import {inspectLoopVideo} from "../../scripts/lib/loop-diagnostics.mjs";
+import {loopDiagnosticsSchema} from "../../shared/shot-technical-plan";
 import { mediaTool, probeStreams } from "../../scripts/lib/video-output.mjs";
 import { parseRunBatches, parseRunOutputs } from "./actions/lib/run";
 
@@ -30,7 +32,7 @@ type Context = {
 
 let running=0;
 export async function previewFrames(input:unknown,ctx:Context):Promise<FramePreview> {
-  const {source,at,radius,length}=framePreviewRequest.parse(input);
+  const {source,at,radius,length,sheet,loop_check}=framePreviewRequest.parse(input);
   if (source.kind==="sketch") {
     const draft=sketchDraftSchema.parse(await ctx.readSketch(source.project_id,source.sketch_id,source.revision));
     const doc=draft.sketch, fps=doc.fps;
@@ -39,7 +41,7 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     const end=sketchRenderFrames(doc);
     const section=doc.sections?.find(x=>x.start<=center&&center<x.end);
     if (doc.sections?.length && !section) throw new Error("当前帧不在草图的有效片段内");
-    const frames=requestedFrames(center,radius,section?.start??0,section?.end??end,fps,length);
+    const frames=requestedFrames(center,radius,section?.start??0,section?.end??end,fps,length,sheet);
     const sources=new Map<keyof typeof sketchPoseFiles,string>();
     const poses=new Set(doc.keyframes.flatMap(f=>f.shapes.flatMap(s=>s.kind==="figure"?[s.pose??"front"]:[])));
     await Promise.all([...poses].map(async pose=>{
@@ -56,7 +58,7 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     });
     if(stills.reduce((sum,f)=>sum+f.image.length,0)>(length?12_000_000:5_000_000)) throw new Error("证据图组过大，请改用单帧");
     return {source:"sketch",label:doc.title,version:`草图 r${draft.revision} · ${digest([doc,[...sources].sort()]).slice(0,12)}`,
-      timelineKey:digest([source.project_id,draft.id,doc.anchor,doc.aspect,fps,end,doc.sections]),fps,center,scene:section?.id??draft.id,stills};
+      timelineKey:digest([source.project_id,draft.id,doc.anchor,doc.aspect,fps,end,doc.sections]),fps,center,scene:section?.id??draft.id,...(sheet&&{preview_width:sheet.width}),stills};
   }
   const row=ctx.findRun(source.run_id);
   if(!row) throw new Error("找不到执行单");
@@ -96,19 +98,20 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
     const start=singleScene?.start??0,end=unsegmented?count:(singleScene?.end??total);
     if(!num||!den||num/den!==fps||!Number.isSafeInteger(count)||count<1||count!==end-start)
       throw new Error("视频帧率或帧数与冻结范围不匹配，不能做指定帧对照");
-    const frames=requestedFrames(center,radius,Math.max(start,scene?.start??0),scene?Math.min(end,scene.start+scene.dur):end,fps,length);
+    const frames=requestedFrames(center,radius,Math.max(start,scene?.start??0),scene?Math.min(end,scene.start+scene.dur):end,fps,length,sheet);
     const videoStart=Number(video?.start_time??0);
     dir=await mkdtemp(join(tmpdir(),"director-frame-"));
     const lo=frames[0]!-start,hi=frames.at(-1)!-start;
-    const scale=length?"scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2":"scale=w='min(iw,640)':h=-1";
+    const scale=sheet?`scale=w='min(iw,${sheet.width})':h=-1`:length?"scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2":"scale=w='min(iw,640)':h=-1";
+    const selector=sheet?frames.map(frame=>`eq(n\\,${frame-start})`).join("+"):`between(n\\,${lo}\\,${hi})`;
     const {stderr}=await exec(mediaTool("ffmpeg"),[
       "-nostdin","-hide_banner","-loglevel","info","-xerror","-copyts","-protocol_whitelist","file,pipe","-threads","2","-i",file,
-      "-map","0:V:0","-an","-sn","-dn","-filter_threads","1","-vf",`select=between(n\\,${lo}\\,${hi}),showinfo,${scale}`,
+      "-map","0:V:0","-an","-sn","-dn","-filter_threads","1","-vf",`select=${selector},showinfo,${scale}`,
       "-frames:v",String(frames.length),"-fps_mode","passthrough","-threads","1","-q:v","3",join(dir,"%03d.jpg"),
     ],{timeout:15_000,maxBuffer:512_000,windowsHide:true}).catch(()=>{throw new Error("未能在时限内提取指定帧；可先定位到已登记的单镜头产物");});
     const timestamps=[...stderr.matchAll(/\bpts_time:([^\s]+)/g)].map(m=>Number(m[1]));
     if(!Number.isFinite(videoStart)||timestamps.length!==frames.length ||
-      timestamps.some((t,i)=>!Number.isFinite(t)||Math.abs(t-videoStart-(lo+i)/fps)>0.0015))
+      timestamps.some((t,i)=>!Number.isFinite(t)||Math.abs(t-videoStart-(frames[i]!-start)/fps)>0.0015))
       throw new Error("视频原始帧时间不符合固定帧率，不能精确对照");
     const stills:FramePreview["stills"]=[];
     let bytes=0;
@@ -118,10 +121,11 @@ export async function previewFrames(input:unknown,ctx:Context):Promise<FramePrev
       if(length&&bytes>16_000_000) throw new Error("区间图片过大，请缩短试演范围");
       stills.push({frame,seconds:frame/fps,image:"data:image/jpeg;base64,"+data.toString("base64")});
     }
+    const loop_diagnostics=loop_check?loopDiagnosticsSchema.parse(await inspectLoopVideo(file,scene?.dur??count,(scene?.start??start)-start)):undefined;
     if(JSON.stringify(fingerprintBefore)!==JSON.stringify(await fingerprint(file))) throw new Error("预览期间原文件已变化，请重新取帧");
     return {source:"video",label:candidate.label,version:`${source.batch_id} · ${digest(fingerprintBefore).slice(0,12)}`,
       timelineKey:digest([row.project_id,fps,unsegmented?{run:source.run_id,count}:scenes.map(s=>[s.id,s.start,s.dur])]),
-      fps,center,scene:scene?.title??"整片",stills};
+      fps,center,scene:scene?.title??"整片",...(sheet&&{preview_width:sheet.width}),...(loop_diagnostics&&{loop_diagnostics}),stills};
   } finally {
     running--;
     if(dir) await rm(dir,{recursive:true,force:true,maxRetries:2}).catch(()=>{});

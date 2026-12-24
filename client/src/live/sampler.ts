@@ -83,6 +83,13 @@ export class Sampler<S> {
     return canvas;
   }
 
+  // Bypass the pixel cache for a repeat-frame identity check. The existing
+  // state/snapshot path must actually revisit the requested frame.
+  redrawAt(frame:number){
+    if(this.pixels.has(frame))this.drop(frame);
+    return this.at(frame);
+  }
+
   dispose() {
     for(const frame of this.pixels.keys()) this.drop(frame);
     this.snapshots.clear();
