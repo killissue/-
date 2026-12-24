@@ -6,4 +6,4 @@
 - 隔离启动 Forma：在仓库根目录将 DIRECTOR_DATA_DIR、DIRECTOR_DELIVERABLES_DIR 指向全新测试目录、DIRECTOR_PORT=18789，再执行 npm start（或本地 bun runtime/server.ts）。不得指向正在使用的数据库或交付目录。
 - 同环境设置 DIRECTOR_URL=http://127.0.0.1:18789 和相同的 DIRECTOR_DELIVERABLES_DIR，执行 node examples/beyond-review/import.mjs <最终母版MP4>。只有空白项目数据库允许导入。脚本将母版原样复制到交付目录，真实登记30fps、2160帧、待审批次，验证报告由 Forma 产生；不会替用户验收。
 
-不包含第三方音源、访问凭据、私人链接、原制作工程或其他项目的历史数据。原备份作为兼容性测试夹具保留，初次启动不应主动创建旧示例项目。
+不包含第三方音源、访问凭据、私人链接、原制作工程或其他项目的历史数据。旧备份已清除，兼容性测试使用虚构夹具，初次启动不应主动创建旧示例项目。

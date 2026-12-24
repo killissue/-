@@ -13,7 +13,7 @@ const port = process.env.DIRECTOR_REVIEW_TEST_PORT || "18736";
 const base = `http://127.0.0.1:${port}`;
 const data = resolve(fixture, "data");
 let logs = "";
-const service = spawn(resolve(root, "node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], { cwd:root, windowsHide:true, env:{ ...process.env, DIRECTOR_PORT:port, DIRECTOR_DATA_DIR:data, DIRECTOR_DELIVERABLES_DIR:media }, stdio:["ignore","pipe","pipe"] });
+const service = spawn(process.env.DIRECTOR_TEST_BUN || resolve(root, "node_modules/bun/bin/bun.exe"), ["runtime/server.ts"], { cwd:root, windowsHide:true, env:{ ...process.env, DIRECTOR_PORT:port, DIRECTOR_DATA_DIR:data, DIRECTOR_DELIVERABLES_DIR:media }, stdio:["ignore","pipe","pipe"] });
 service.stdout.on("data", (chunk) => { logs += chunk; });
 service.stderr.on("data", (chunk) => { logs += chunk; });
 async function waitFor(check, label, timeout=15000) {
@@ -34,8 +34,8 @@ try {
     const response=await fetch(base+"/api/health");
     return response.ok && (await response.json()).database===resolve(data,"app.db");
   },"test service");
-  await call("importAll", { json: readFileSync(resolve(root, "tests/fixtures/historical-export.json"), "utf8") });
-  browser=await chromium.launch({channel:"msedge",headless:true});
+  await call("importAll", { json: readFileSync(resolve(root, "tests/fixtures/synthetic-legacy-export.json"), "utf8") });
+  browser=await chromium.launch(process.env.DIRECTOR_TEST_BROWSER?{executablePath:process.env.DIRECTOR_TEST_BROWSER,headless:true}:{channel:"msedge",headless:true});
   const context=await browser.newContext({viewport:{width:1560,height:1100}});
   const page=await context.newPage();
   await page.bringToFront();
@@ -72,7 +72,10 @@ try {
   const navigation=page.getByRole("navigation",{name:"Forma 模块"});
   await navigation.getByRole("link",{name:"Forma · AI 执行进度",exact:true}).click();
   assert.equal(new URL(page.url()).searchParams.get("run"),"2");
-  assert.equal(await page.getByRole("combobox",{name:"当前AI进度执行单"}).inputValue(),"2");
+  // 当前项目只有一个执行单时界面省略切换器；仍须显示正确的执行单。
+  await page.locator(".execution-project").getByText(/执行单 #2/).waitFor();
+  const switcher=page.getByRole("combobox",{name:"当前AI进度执行单"});
+  if(await switcher.count()) assert.equal(await switcher.inputValue(),"2");
   assert.equal(await review.isVisible(),false);
   await navigation.getByRole("button",{name:/^工作台/}).click();
   assert.equal(await frameInput.inputValue(),retainedFrame);
@@ -217,6 +220,9 @@ try {
   await waitFor(()=>review.locator("video").evaluate((element)=>element.readyState>=2),"video after settings");
   assert.equal(await review.locator("video").evaluate((element)=>element.playbackRate),.5);
   assert.equal(await review.locator("video").evaluate((element)=>element.muted),false);
+  // 紧凑播放栏默认收起设置，先打开再核对选择值。
+  const options=review.locator(".review-playback-options");
+  if(!(await options.evaluate(element=>element.open))) await options.locator("summary").click();
   assert.equal(await review.getByRole("combobox",{name:"审片播放速度"}).inputValue(),"0.5");
   await page.setViewportSize({width:1560,height:1100});
   await page.goto(base+"/?module=settings",{waitUntil:"domcontentloaded"});

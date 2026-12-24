@@ -63,7 +63,7 @@ test("visual annotations keep coordinates, design references and version history
     frame: 30,
     x: 0.25,
     y: 0.75,
-    output_ref: "viz3d-run/trial/render-hero4.png",
+    output_ref: "deliverables/synthetic-fixture/frame-3.png",
     media_time: null,
     geometry: { kind: "stroke", points: [{ x: 0.25, y: 0.75 }, { x: 0.48, y: 0.73 }] },
   };
@@ -71,7 +71,7 @@ test("visual annotations keep coordinates, design references and version history
     project_id: 2,
     run_id: 2,
     batch_id: "batch-3",
-    output_label: "正式渲染静帧 render-hero4.png（1280×720，t=1.0s）",
+    output_label: "合成静帧 3（1280×720，t=1.0s）",
     address: "comp.hero",
     kind: "change",
     text: "第一版要求",
@@ -175,7 +175,7 @@ test("rejects anchors on unrelated files and frames outside the snapshot", async
       project_id: 2,
       run_id: 2,
       batch_id: "batch-3",
-      output_label: "正式渲染静帧 render-hero4.png（1280×720，t=1.0s）",
+      output_label: "合成静帧 3（1280×720，t=1.0s）",
       kind: "change",
       text: "invalid",
       anchor: { frame: 30, x: 0.2, y: 0.3, output_ref: "unrelated.png" },
@@ -192,7 +192,7 @@ test("rejects anchors on unrelated files and frames outside the snapshot", async
         anchor: {
           ...request.anchor,
           frame: 9999,
-          output_ref: "viz3d-run/trial/render-hero4.png",
+          output_ref: "deliverables/synthetic-fixture/frame-3.png",
         },
       }),
     ).rejects.toThrow("超出");
