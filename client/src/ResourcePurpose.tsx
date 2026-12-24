@@ -47,12 +47,12 @@ export function purposeFromTopics(title: string, keywords: readonly string[], fa
 
 const designPurposes: Record<ResourceKind, Purpose> = {
   local: "source", editable: "source", reference: "reference",
-  recipe: "recipe", design: "design", character: "person", sound: "audio",
+  recipe: "recipe", design: "design", character: "person", sound: "audio", model: "model",
 };
 
 export function designPurpose(entry: Pick<MotionResource, "kind" | "title" | "keywords">): Purpose {
   const fallback = designPurposes[entry.kind] ?? "reference";
-  if (entry.kind === "character" || entry.kind === "sound") return fallback;
+  if (entry.kind === "character" || entry.kind === "sound" || entry.kind === "model") return fallback;
   return purposeFromTopics(entry.title, entry.keywords, fallback);
 }
 

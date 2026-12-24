@@ -1,17 +1,26 @@
 import { z } from "zod";
+import { isLocalModelFile } from "./design-resources.mjs";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
 const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
 const name=z.string().trim().min(1).max(100);
 export const storyStageGestureSchema=z.enum(["idle","walk","wave"]);
-export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor"]);
+export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor","model"]);
 const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSchema.optional()});
 const cameraPose=z.strictObject({position,target:position});
 const objectId=z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
-const objectKey=objectPose.extend({time,cue:z.string().trim().max(160).optional()});
+const objectKey=objectPose.extend({time,scale:scale.optional(),cue:z.string().trim().max(160).optional()});
 const cameraKey=cameraPose.extend({time});
+// A library pointer pins an immutable byte version, not a mutable catalogue title or URL.
+export const storyStageModelSchema=z.strictObject({
+  resource_id:z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/),
+  ref:z.string().max(250).refine(isLocalModelFile,{message:"模型引用必须是本机资料库 GLB"}),
+  sha256:z.string().regex(/^[a-f0-9]{64}$/),
+  bytes:z.number().int().positive().max(64*1024*1024),
+});
+export type StoryStageModel=z.infer<typeof storyStageModelSchema>;
 export const storyStageObjectSchema=objectPose.extend({
   id:objectId,
-  name,kind:storyStageKindSchema,color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
+  name,kind:storyStageKindSchema,model:storyStageModelSchema.optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
 });
 const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
 const environmentColor=z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -28,6 +37,9 @@ export const DEFAULT_STORY_STAGE_ENVIRONMENT:StoryStageEnvironment={
 const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i)=>key.time<=duration&&(i===0||key.time>keys[i-1]!.time));
 const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
+ .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
+ .refine(s=>s.objects.every(o=>o.kind!=="model"||((!o.gesture||o.gesture==="idle")&&o.keys.every(k=>!k.gesture||k.gesture==="idle"))),{path:["objects"],message:"三维模型实例支持位置、旋转及缩放表演，不能使用内置演员的走路或招手骨骼动作"})
+ .refine(s=>[...new Map(s.objects.flatMap(o=>o.model?[[o.model.ref+":"+o.model.sha256,o.model.bytes] as const]:[])).values()].reduce((a,b)=>a+b,0)<=256*1024*1024,{path:["objects"],message:"单场不同 GLB 原件合计最多 256 MiB，同一原件的多个实例只计一次"})
  .refine(s=>new Set(s.objects.map(o=>o.id)).size===s.objects.length,{path:["objects"],message:"影棚对象标识不能重复"})
  .refine(s=>ordered(s.camera.keys,s.duration)&&s.objects.every(o=>ordered(o.keys,s.duration)),{message:"镜头与表演时间点必须严格递增，并位于场景时长内"})
  .refine(s=>s.camera.keys.length+s.objects.reduce((sum,o)=>sum+o.keys.length,0)<=640,{message:"一场最多 640 个镜头和表演点"})
@@ -57,7 +69,9 @@ export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
   const o=adjacent({time:0,position:object.position,rotation:object.rotation},object.keys,at);
   let gesture:StoryStageGesture=object.gesture??"idle";
   for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}
-  return {id:object.id,name:object.name,kind:object.kind,color:object.color,scale:object.scale,position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
+  // Scale keys are sparse; an unrelated movement key does not reset the size.
+  const sizes=adjacent({time:0,scale:object.scale},object.keys.flatMap(key=>key.scale?[{time:key.time,scale:key.scale}]:[]),at);
+  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
  })};
 }
 export function createEmptyStoryStage():StoryStage{return {title:"未命名剧情场景",duration:6,camera:{position:[0,2.4,8],target:[0,1,0],fov:40,keys:[]},objects:[]};}
@@ -131,4 +145,16 @@ export function applyStoryStageOperations(stage:StoryStage,operations:StoryStage
  const result=storyStageSchema.safeParse(next);
  if(!result.success)throw new Error(`批量修改后的剧情场景无效：${result.error.issues[0]?.message??"请选择有效的参数"}`);
  return result.data;
+}
+
+// Small utility used only in deletion preflight: a reference is a validated
+// pin, never an arbitrary path found in textual notes.
+export function collectPinnedModelRefs(value:unknown,refs:Set<string>){
+  const queue=[value];while(queue.length){
+    const item=queue.pop();if(!item||typeof item!=="object")continue;
+    if(Array.isArray(item)){queue.push(...item);continue;}
+    const rec=item as Record<string,unknown>;
+    if("model" in rec){const result=storyStageModelSchema.safeParse(rec.model);if(result.success)refs.add(result.data.ref);}
+    for(const [key,child] of Object.entries(rec))if(key!=="model"&&child&&typeof child==="object")queue.push(child);
+  }
 }

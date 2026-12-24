@@ -5,7 +5,8 @@ import * as schema from "../../schema";
 import { favoriteFirst } from "../../../../shared/library-ranking.mjs";
 import { loadStyleNodes } from "./style-tree";
 import { readFavoriteIds } from "../library-favorites";
-import { availableDesignResources } from "../design-library";
+import { designResourceRecords } from "../design-library";
+import { splitIntent } from "./visual-intent";
 import { parseRunBatches } from "./run";
 import { parseStringArray } from "./parse";
 
@@ -109,9 +110,14 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
         const style=styleRef&&saved.size&&(!stage||stage===stages[3])
           ?loadStyleNodes(ctx).find(node=>node.ref===styleRef):undefined;
         const linked=new Set(style?.favorite ? style.semantic.resource_ids?.filter(id=>saved.has(id)) : []);
-        for (const asset of availableDesignResources(ctx.paths.library,{projectId}).values()) {
+        const spatial=splitIntent([goal,task,shot?.style,shot?.camera,shot?.material].join(" ")).positive;
+        const wantsModel=/三维|3d|glb|建模|立体场景/i.test(spatial);
+        for (const asset of designResourceRecords(ctx.paths.library,{projectId})) {
           const classMatch=linked.has(asset.id);
-          add("resource:"+asset.id,asset.title,[],classMatch?3:0,classMatch);
+          if(typeof asset["title"]!=="string")continue;
+          if(asset["kind"]==="model"&&(!wantsModel||stage&&stage!==stages[3]))continue;
+          const keywords=asset["kind"]==="model"&&Array.isArray(asset["keywords"])?asset["keywords"].filter((x):x is string=>typeof x==="string"):[];
+          add("resource:"+asset.id,asset["title"],keywords,classMatch?3:0,classMatch);
         }
       } catch { /* The optional catalog can be absent or under repair. */ }
     }

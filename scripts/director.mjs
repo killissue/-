@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput, actionCatalogPath } from "./director-args.mjs";
-import { resourceAtLevel, designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds, isProjectCache } from "../shared/design-resources.mjs";
+import { resourceAtLevel, designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds, resourceInScope } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
 
@@ -227,7 +227,8 @@ async function main(){
         import("./ai-search.mjs"), post("/actions", { action: "getLibraryFavorites", args: {} }),
       ]);
       const saved = new Set(favorites.resource_ids);
-      const matches = searchResources(resources, options.query, designResourceIds(options.query).length || 12, sources.modelCandidates, entry => !isProjectCache(entry) && saved.has(entry.id));
+      const scoped=designResourceIds(options.query).length?resources:resources.filter(entry=>resourceInScope(entry,options.projectId));
+      const matches = searchResources(scoped, options.query, designResourceIds(options.query).length || 12, sources.modelCandidates, entry => resourceInScope(entry,options.projectId) && saved.has(entry.id));
       result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(saved.has(item.id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID> --level 1 看摘要，2 看取舍，3 看入口，4 看完整资料。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
     } else {
@@ -236,7 +237,7 @@ async function main(){
         post("/actions", { action: "getDesignResourceUsage", args: {} }),
       ]);
       const saved = new Set(favorites.resource_ids);
-      const matches = favoriteFirst(resources, item => saved.has(item.id),
+      const matches = favoriteFirst(resources.filter(item=>resourceInScope(item,options.projectId)), item => saved.has(item.id),
         (a, b) => (usage.counts[b.id] ?? 0) - (usage.counts[a.id] ?? 0));
       result = {
         total: matches.length,

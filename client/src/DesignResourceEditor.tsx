@@ -136,7 +136,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind, initialCache
     <fieldset disabled={save.isPending}>
       <legend>海报与附件（与资源包合计不超过 10 MB）</legend>
       <label>海报<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" onChange={event => addFiles("poster", event.target.files)} /></label>
-      <label>{kind==="sound" ? "附件（至少一条可试听音频）" : "附件"}<input type="file" multiple onChange={event => addFiles("file", event.target.files)} /></label>
+      <label>{kind==="sound" ? "附件（至少一条可试听音频）" : kind==="model"?"附件（一个内嵌网格的 GLB，可另加说明）":"附件"}<input type="file" multiple onChange={event => addFiles("file", event.target.files)} /></label>
       {uploads.length ? <ul>
         {uploads.map((item, index) => <li key={item.role + item.file.name + index} className="motion-resource-upload">
           <span>{item.role === "poster" ? "海报" : "附件"}：{item.file.name}（{(item.file.size / 1024).toFixed(0)} KB）</span>

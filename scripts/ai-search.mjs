@@ -1,4 +1,4 @@
-import { designResourceIds, isProjectCache, resourceKinds } from "../shared/design-resources.mjs";
+import { designResourceIds, isProjectCache, resourceInScope, resourceKinds } from "../shared/design-resources.mjs";
 import { keywordPosition, normalizeKeywordText as normalize, retrievalTerms } from "../shared/retrieval-keywords.mjs";
 
 const compact = (text = "", max = 160) => {
@@ -64,14 +64,28 @@ function describeResource(entry) {
     ...(entry.reverse_skill && {reverse_kind:entry.reverse_skill.kind}),
     author: entry.author ? compact(entry.author, 80) : undefined,
     read_more: { argv: ["resources", "--id", entry.id] },
-    fields: [["id", entry.id, 9], ["title", entry.title, 8], ["keywords", entry.keywords?.join("、"), 7], ["summary", entry.summary, 4],
+    fields: [["id", entry.id, 9], ["title", entry.title, 8], ["keywords", entry.keywords?.join("、"), 7], ...(entry.kind==="model"?[["kind","三维模型 3D GLB",2]]:[]), ["summary", entry.summary, 4],
       ["keep", entry.keep, 3], ["replace", entry.replace, 3], ["note", entry.note, 2], ["source", entry.source, 1], ["author", entry.author, 1]],
   };
 }
 
+/** @param {any[]} records @param {string} query @param {number} limit @param {((query:string)=>any[])|undefined} [models] @param {(entry:any)=>boolean} [favorite] */
 export function searchResources(records, query, limit, models = undefined, favorite = (_entry) => false) {
   const ids = designResourceIds(query);
   if (!ids.length) {
+    // A declared model class is a filter, not evidence that an unrelated
+    // object's model solves the requested subject. Type-only queries still list models.
+    const typeWords=/三维模型|三维|模型|3d|glb/giu;
+    const normalized=normalize(query);
+    const typed=/(?:三维|模型|3d|glb)/iu.test(normalized);
+    if(typed){
+      const subjects=retrievalTerms(normalized.replace(typeWords," ").trim()).filter(word=>!["库","全部","所有","本地","资料","资源","列表","有哪些","低模","低多边形"].includes(word));
+      if(subjects.length)records=records.filter(entry=>{
+        if(entry.kind!=="model"||normalized.trim()===normalize(entry.id))return true;
+        const text=normalize([entry.title,entry.summary,...(entry.keywords??[])].join(" "));
+        return subjects.some(term=>keywordPosition(text,term)>=0);
+      });
+    }
     const extra = models?.(query) ?? [];
     if (!extra.length) return rank(records, query, limit, describeResource, favorite);
     const local = new Set(extra);
@@ -150,13 +164,14 @@ export function searchFilmTypes(records, query, limit) {
   }));
 }
 
-export async function searchDirector({ query, scope, limit }, load) {
+export async function searchDirector({ query, scope, limit, projectId = undefined }, load) {
   const sources = scope === "all" && designResourceIds(query).length ? ["resources"]
     : scope === "all" ? ["lessons", "resources", "capabilities", "skills", "guides", "projects", "units"].filter(key=>load[key]) : [scope];
   const favorites = sources.some(key => ["resources","capabilities","skills","guides"].includes(key))
     ? await Promise.resolve().then(() => load.favorites?.()).catch(() => undefined) : undefined;
   const resourceIds = new Set(favorites?.resource_ids ?? []), capabilityIds = new Set(favorites?.capability_ids ?? []);
-  const savedResource = entry => !isProjectCache(entry) && resourceIds.has(entry.id);
+  const savedResource = entry => resourceInScope(entry,projectId) && resourceIds.has(entry.id);
+  const scopedResources = entries => designResourceIds(query).length ? entries : entries.filter(entry=>resourceInScope(entry,projectId));
   const operations = {
     lessons: async () => {
       const page = await load.lessons(query, limit);
@@ -177,9 +192,9 @@ export async function searchDirector({ query, scope, limit }, load) {
       fields:[["id",String(p.id),9],["title",p.name,8],["goal",p.goal,5]],
     })),
     units: async () => searchDesignUnits(await load.units(),query,limit),
-    resources: async () => searchResources(await load.resources(), query, limit, load.modelCandidates, savedResource),
+    resources: async () => searchResources(scopedResources(await load.resources()), query, limit, load.modelCandidates, savedResource),
     capabilities: async () => searchCapabilities(await load.capabilities(), query, limit, c => capabilityIds.has(c.id)),
-    skills: async () => searchSkills(await load.skills(), query, limit, s => s.slug ? capabilityIds.has(s.id) : s.reverse_skill ? savedResource(s) : false),
+    skills: async () => searchSkills((await load.skills()).filter(s=>!s.reverse_skill||resourceInScope(s,projectId)), query, limit, s => s.slug ? capabilityIds.has(s.id) : s.reverse_skill ? savedResource(s) : false),
   };
   const pages = await Promise.allSettled(sources.map(source => operations[source]()));
   if (pages.every(page => page.status === "rejected")) throw new Error(`检索来源不可用：${sources.join("、")}。${compact(pages[0].reason?.message || String(pages[0].reason))}`);

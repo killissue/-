@@ -2,16 +2,20 @@ import {useEffect,useRef,useState} from "react";
 import {api} from "../api";
 import {copyText} from "../app/shared";
 import {applyStoryStageOperations,createDemoStoryStage,createEmptyStoryStage,evaluateStoryStage,storyStageSchema,DEFAULT_STORY_STAGE_ENVIRONMENT,
- type StoryStage,type StoryStageEnvironment,type StoryStageObject,type StoryStageVector,type StoryStageOperation,type StoryStageKind,type StoryStageGesture} from "../../../shared/story-stage";
+ type StoryStage,type StoryStageEnvironment,type StoryStageObject,type StoryStageVector,type StoryStageOperation,type StoryStageKind,type StoryStageGesture,type StoryStageModel,storyStageModelSchema} from "../../../shared/story-stage";
+import {useDesignResourceCatalog} from "../design-resource-catalog";
+import {useLibraryFavorites} from "../library-favorites";
+import {favoriteFirst} from "../../../shared/library-ranking.mjs";
+import {findDesignResources,resourceInScope,isLocalModelFile} from "../../../shared/design-resources.mjs";
 import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
 import "./story-stage.css";
 
-const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员"};
+const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员",model:"三维模型"};
 const gestures:Record<StoryStageGesture,string>={idle:"站立",walk:"走路",wave:"招手"};
 const swatches=["#63939e","#c67f54","#8d9b70","#9299bf","#ba8eaa"];
 const seconds=(time:number)=>Number(time.toFixed(2));
 const display=(time:number)=>time.toFixed(2)+" s";
-type Pose={position:StoryStageVector;rotation:StoryStageVector};
+type Pose={position:StoryStageVector;rotation:StoryStageVector;scale?:StoryStageVector};
 type Snapshot={revision:number;stage:StoryStage;dirty:boolean};
 function fieldVector(v:StoryStageVector,i:number,value:number){const copy:StoryStageVector=[...v];copy[i]=value;return copy;}
 function getDraft(projectId:number):Snapshot|null{
@@ -36,15 +40,20 @@ type DirectorSelection={revision:number;time:number;objectId?:string};
 export default function StoryStageEditor({projectId,onDirectorReference}:{projectId:number;onDirectorReference?:(selection:DirectorSelection)=>void}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(()=>getDraft(projectId));
  const [time,setTime]=useState(0),[play,setPlay]=useState(false),[view,setView]=useState<"editor"|"shot">("editor");
- const [tool,setTool]=useState<"translate"|"rotate">("translate");
+ const [tool,setTool]=useState<"translate"|"rotate"|"scale">("translate");
  const [selected,setSelected]=useState<string|null>(null),[pending,setPending]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[conflict,setConflict]=useState(false);
  const [history,setHistory]=useState<StoryStage[]>([]);
  const ticket=useRef(0), timing=useRef(0), importInput=useRef<HTMLInputElement>(null),viewportRef=useRef<StoryViewportHandle>(null);
  const sceneTools=useRef<HTMLDetailsElement>(null);
+ const [modelPicker,setModelPicker]=useState(false),[modelQuery,setModelQuery]=useState(""),[modelLimit,setModelLimit]=useState(8);
+ const modelCatalog=useDesignResourceCatalog(modelPicker),favorites=useLibraryFavorites(modelPicker);
+ const modelRows=modelPicker?favoriteFirst(findDesignResources((modelCatalog.data?.resources??[]).filter(item=>resourceInScope(item,projectId)),modelQuery,"model"),item=>favorites.resources.has(item.id)):[];
+
  const stage=snapshot?.stage, at=seconds(time), sample=stage?evaluateStoryStage(stage,time):null;
  const active=stage?.objects.find(o=>o.id===selected);
  const pose=sample?.objects.find(o=>o.id===selected);
+ const effectiveTool=tool==="scale"&&active?.kind!=="model"?"translate":tool;
  function seek(target:number){setPlay(false);setTime(target);}
  async function load(replace:boolean){
   const id=++ticket.current;setPending(true);setError("");
@@ -100,11 +109,19 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  }
  function add(kind:StoryStageKind){
   if(!stage||play)return;
+  if(kind==="model"){setModelPicker(value=>!value);return;}
   const count=stage.objects.length;
   const object:StoryStageObject={id:kind+"-"+crypto.randomUUID(),name:labels[kind]+" "+(stage.objects.filter(o=>o.kind===kind).length+1),kind,
    color:swatches[count%swatches.length]!,position:[(count%5-2)*.75,0,-Math.floor(count/5)*.7],rotation:[0,0,0],scale:[1,1,1],keys:[]};
   if(kind==="actor")object.gesture="idle";
   if(edit([{kind:"add_object",object}])){setSelected(object.id);setView("editor");}
+ }
+ function addModel(pin:StoryStageModel,title:string){
+  if(!stage||blocked)return;
+  const count=stage.objects.length;
+  const object:StoryStageObject={id:"model-"+crypto.randomUUID(),name:title.slice(0,100),kind:"model",model:pin,color:"#ffffff",
+   position:[(count%5-2)*.75,0,-Math.floor(count/5)*.7],rotation:[0,0,0],scale:[1,1,1],keys:[]};
+  if(edit([{kind:"add_object",object}])){setSelected(object.id);setModelPicker(false);setView("editor");setTool("translate");}
  }
  function objectPoint(id:string,change:Partial<Pose & {gesture:StoryStageGesture;cue:string}>={}){
   if(!sample||!stage)return;
@@ -186,8 +203,9 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       <button type="button" className="app-button" aria-pressed={view==="shot"} onClick={()=>setView("shot")}>镜头预览</button>
      </div>
      {view==="editor"&&<><div className="story-segmented story-gizmo" role="group" aria-label="三维操作">
-       <button type="button" className="app-button" aria-pressed={tool==="translate"} onClick={()=>setTool("translate")}>移动</button>
-       <button type="button" className="app-button" aria-pressed={tool==="rotate"} onClick={()=>setTool("rotate")}>旋转</button>
+       <button type="button" className="app-button" aria-pressed={effectiveTool==="translate"} onClick={()=>setTool("translate")}>移动</button>
+       <button type="button" className="app-button" aria-pressed={effectiveTool==="rotate"} onClick={()=>setTool("rotate")}>旋转</button>
+       {active?.kind==="model"&&<button type="button" className="app-button" aria-pressed={effectiveTool==="scale"} onClick={()=>setTool("scale")}>缩放</button>}
       </div>
       <button type="button" className="app-button story-adopt" disabled={blocked} onClick={()=>{
        const camera=viewportRef.current?.getInspectionCamera();
@@ -198,7 +216,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       }}>把当前视角存为机位</button></>}
     </div>
     <div className="story-shot" data-story-view={view}>
-     <StoryViewport ref={viewportRef} stage={stage} time={time} view={view} selectedId={selected} onSelect={setSelected} tool={tool}
+     <StoryViewport ref={viewportRef} stage={stage} time={time} view={view} selectedId={selected} onSelect={setSelected} tool={effectiveTool}
       onTransform={blocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}}/>
     </div>
     <div className="story-timeline" aria-label="剧情时间轴">
@@ -229,8 +247,23 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     {!stage.objects.length&&<p className="story-hint story-empty">添加道具或演员开始摆场。</p>}
     <fieldset className="story-add" aria-label="放入场景" disabled={blocked||stage.objects.length>=48}>
      <legend>添加到场景</legend>
-     {(Object.keys(labels) as StoryStageKind[]).map(k=><button key={k} type="button" className="app-button" onClick={()=>add(k)}>{labels[k]}</button>)}
+     {(Object.keys(labels) as StoryStageKind[]).map(k=><button key={k} type="button" className="app-button" aria-expanded={k==="model"?modelPicker:undefined} aria-label={k==="model"?"三维模型":undefined} title={k==="model"?"从三维模型库添加":undefined} onClick={()=>add(k)}>{k==="model"?"模型":labels[k]}</button>)}
     </fieldset>
+    {modelPicker&&<section className="story-model-picker" aria-label="从三维模型库添加">
+     <label className="story-plain">搜索模型<input type="search" value={modelQuery} onChange={e=>{setModelQuery(e.target.value);setModelLimit(8)}} disabled={blocked}/></label>
+     {modelCatalog.isError?<p role="alert">模型库读取失败</p>:modelCatalog.isPending?<p role="status">正在读取模型库…</p>:<>
+       {!modelRows.length&&<p className="story-hint">没有适用的模型。请先在设计资料库保存 GLB。</p>}
+       <ul className="story-object-list" aria-label="可添加三维模型">{modelRows.slice(0,modelLimit).map(item=>{
+         const file=item.files?.find(f=>isLocalModelFile(f.ref)&&f.model);
+         const pin=storyStageModelSchema.safeParse({resource_id:item.id,ref:file?.ref,sha256:file?.model?.sha256,bytes:file?.model?.bytes});
+         return <li key={item.id}><button type="button" className="app-button" disabled={blocked||stage.objects.length>=48||!pin.success}
+          title={pin.success?"引用同一 GLB 原件":"缺少原件指纹，请在模型库重新登记"}
+          onClick={()=>{if(pin.success)addModel(pin.data,item.title)}}><span>{favorites.resources.has(item.id)?"★ ":""}{item.title}</span><small>GLB</small></button></li>
+       })}</ul>
+       {modelRows.length>modelLimit&&<button type="button" className="app-button" onClick={()=>setModelLimit(n=>n+8)}>更多模型</button>}
+     </>}
+     <button type="button" className="app-button story-quiet" onClick={()=>setModelPicker(false)}>收起模型库</button>
+    </section>}
    </aside>
    <aside className="story-inspector" aria-label="场景属性">
     <div className="story-title-bar"><strong>属性</strong><time className="story-inspector-at">{display(at)}</time></div>
@@ -244,7 +277,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        defaultValue={active.keys.find(k=>k.time===at)?.cue??""} placeholder="如：推门前停顿，转身招手"
        onBlur={e=>{const cue=e.currentTarget.value.trim();if(cue||active.keys.some(k=>k.time===at&&k.cue))objectPoint(active.id,{cue});}}/></label>
       <div className="story-inspector-tools"><button type="button" className="app-button" onClick={()=>{
-       edit([{kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,...(active.kind==="actor"?{gesture:pose.gesture}:{})}}]);
+       edit([{kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,...(active.kind==="actor"?{gesture:pose.gesture}:active.kind==="model"?{scale:pose.scale}:{})}}]);
       }}>记录表演</button>
        <button type="button" className="app-button" disabled={!active.keys.some(k=>k.time===at)} onClick={()=>edit([{kind:"remove_object_key",id:active.id,time:at}])}>移除当前点</button>
       </div>
@@ -256,8 +289,8 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        <div className="story-settings-fields">
         <label className="story-plain">名称<input aria-label="对象名称" key={active.name} defaultValue={active.name} maxLength={100} onBlur={e=>{if(e.target.value.trim())edit([{kind:"update_object",id:active.id,changes:{name:e.target.value.trim()}}]);}}/></label>
         <small className="story-id">ID: {active.id}</small>
-        <fieldset><legend>尺寸</legend><VectorFields label="尺寸" value={active.scale} min={.05} max={40} change={scale=>edit([{kind:"update_object",id:active.id,changes:{scale}}])}/></fieldset>
-        <label className="story-plain">颜色<input type="color" value={active.color} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{color:e.target.value}}])}/></label>
+        <fieldset><legend>{active.kind==="model"?"缩放倍率":"尺寸"}</legend><VectorFields label="尺寸" value={active.kind==="model"?pose.scale:active.scale} min={.05} max={40} change={scale=>active.kind==="model"?objectPoint(active.id,{scale}):edit([{kind:"update_object",id:active.id,changes:{scale}}])}/></fieldset>
+        {active.model?<p className="story-hint" title={active.model.sha256}>原件：{active.model.resource_id} · {active.model.sha256.slice(0,8)}<br/>保留原始材质、原点与米制比例。</p>:<label className="story-plain">颜色<input type="color" value={active.color} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{color:e.target.value}}])}/></label>}
         <button type="button" className="app-button story-remove" onClick={()=>{if(edit([{kind:"remove_object",id:active.id}]))setSelected(null);}}>移除对象</button>
        </div>
       </details>

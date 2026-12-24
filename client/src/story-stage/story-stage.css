@@ -214,3 +214,6 @@
 
 .story-environment-settings {margin-block-start:9px;padding-block-start:6px;border-block-start:1px solid var(--stage-line)}
 .story-environment-colors {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.story-model-picker { display:grid; gap:6px; min-width:0; margin-top:6px; }
+.story-model-picker .story-object-list { max-height:180px; overflow:auto; }
+.story-model-picker .story-object-list button > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

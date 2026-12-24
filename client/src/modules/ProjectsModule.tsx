@@ -317,7 +317,7 @@ export function ProjectsModule({
 
   const create = useMutation({
     mutationFn: (_openDesign: boolean) =>
-      api.createProject({ name: name.trim(), goal, script:projectMode==="reverse"?"":script,
+      api.createProject({ name: name.trim(), goal, keyword_hints:false, script:projectMode==="reverse"?"":script,
         ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId,...(creativeIntent.trim() && {creative_intent:creativeIntent.trim()})}) }),
     onSuccess: async (r, openDesign) => {
       if(projectMode==="reverse") await list.refetch();

@@ -86,6 +86,7 @@
     "listFilmTypes",
     "setProjectFilmType",
     "listDesignUnits",
+    "getDesignUnit",
     "getCreativeBrief",
     "checkProjectContinuity",
     "recommendForProject",

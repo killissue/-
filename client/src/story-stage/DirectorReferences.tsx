@@ -25,6 +25,7 @@ export function DirectorReferenceCard({reference}:{reference:DirectorReference})
       {reference.object&&<p>{reference.title}{reference.object.gesture?" · "+gestures[reference.object.gesture]:""}</p>}
       {reference.object?.cue&&<p className="director-link-cue">{reference.object.cue}</p>}
       {reference.object&&<p>位置 {vector(reference.object.position)} m · 朝向 {vector(reference.object.rotation)}°</p>}
+      {reference.object?.model&&<p title={reference.object.model.sha256}>模型 {reference.object.model.resource_id} · {reference.object.model.sha256.slice(0,8)}{reference.object.scale&&" · 缩放 "+vector(reference.object.scale)}</p>}
       <p>机位 {vector(reference.camera.position)} m · 取景 {vector(reference.camera.target)} m · 视角 {Number(reference.camera.fov.toFixed(2))}°</p>
       <small>这是引用时保存的快照，不随影棚后续修改。</small>
     </div>

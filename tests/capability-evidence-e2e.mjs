@@ -13,7 +13,7 @@ const root=resolve(import.meta.dirname,".."), temp=testDir("capability-evidence"
 await mkdir(join(media,"mesh"),{recursive:true});
 const port=process.env.DIRECTOR_TEST_PORT ?? "18758",base="http://127.0.0.1:"+port;
 const env={...process.env,DIRECTOR_PORT:port,DIRECTOR_URL:base,DIRECTOR_DATA_DIR:join(temp,"data"),DIRECTOR_DELIVERABLES_DIR:media};
-const child=spawn(resolve(root,"node_modules/bun/bin/bun.exe"),["runtime/server.ts"],{cwd:root,env,stdio:["ignore","pipe","pipe"]});
+const child=spawn(process.env.DIRECTOR_TEST_BUN || resolve(root,process.platform==="win32"?"node_modules/bun/bin/bun.exe":"node_modules/bun/bin/bun"),["runtime/server.ts"],{cwd:root,env,stdio:["ignore","pipe","pipe"]});
 let log=""; for(const stream of [child.stdout,child.stderr])stream.on("data",b=>log+=b);
 const end=once(child,"exit");
 const raw=async(action,args)=>fetch(base+"/actions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args})}).then(r=>r.json());

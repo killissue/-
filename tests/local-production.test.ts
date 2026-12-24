@@ -22,6 +22,7 @@ test("工程资料仅处理可识别产物，保留来源和原始文件",()=>{
   expect(cacheKind("a/video.mp4")).toBe("reference");
   expect(cacheKind("a/theme.OPUS")).toBe("sound");
   expect(cacheKind("a/source.zip")).toBe("local");
+  expect(cacheKind("a/model.glb")).toBe("model");
   expect(cacheKind("a/分镜表.md")).toBe("recipe");
   expect(cacheKind("a/verification.json")).toBeNull();
   expect(cacheKind("a/notes.md")).toBeNull();

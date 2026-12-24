@@ -1,7 +1,7 @@
 export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
 
 /**
- * @typedef {"local" | "editable" | "reference" | "recipe" | "design" | "character" | "sound"} ResourceKind
+ * @typedef {"local" | "editable" | "reference" | "recipe" | "design" | "character" | "sound" | "model"} ResourceKind
  * @typedef {{
  *   id: string, kind: ResourceKind, title: string, summary: string, keywords: string[],
  *   source: string, author?: string, duration?: number, width?: number, height?: number,
@@ -10,7 +10,7 @@ export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
  *   complete_workflow?: boolean,
  *   reverse_skill?: { kind: "visual" | "script", signature: string },
  *   storage?: "project_cache" | "long_term", project_id?: number,
- *   files?: { label: string, ref: string }[]
+ *   files?: { label: string, ref: string, model?: { sha256: string, bytes: number, meshes: number, nodes: number } }[]
  * }} MotionResource
  * @typedef {{ resources: MotionResource[] }} MotionCatalog
  */
@@ -26,6 +26,19 @@ export function isProjectCache(entry) {
     && /工作台项目|(?:导演台|Forma\s*)(?:样片|原创|制作)|原创试制|执行单\s*#?\d|(?:项目|工程|制作任务)\s*#\d|(?:项目|工程)(?:中)?(?:保存|导出|提取|沉淀)|《[^》]+》.*(?:制作|修订|首镜)/.test(source);
 }
 
+/** One scope rule for automatic lookup. Explicit pinned resource IDs are read separately.
+ * @param {{id?:string, source?:unknown, storage?:unknown, project_id?:unknown}} entry
+ * @param {number | undefined} projectId
+ */
+export function resourceInScope(entry, projectId = undefined) {
+  return !isProjectCache(entry) || (projectId !== undefined && entry.project_id === projectId);
+}
+
+/** @param {string} ref */
+export function isLocalModelFile(ref) {
+  return /^\/guides\/design-assets\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\.glb$/i.test(ref);
+}
+
 export const resourceKinds = /** @type {const} */ ({
   local: "本地源码",
   editable: "上游可编辑源码",
@@ -34,6 +47,7 @@ export const resourceKinds = /** @type {const} */ ({
   design: "组件与设计规范",
   character: "基础人物",
   sound: "音效包",
+  model: "三维模型",
 });
 
 /** @param {string} ref */
@@ -50,7 +64,7 @@ export const resourceLayers = /** @type {const} */ ({
 
 // 视觉分组只投影已有 kind，不是可编辑的分类字段。
 const layerByKind = /** @type {const} */ ({
-  character: "foundation", sound: "foundation", recipe: "method", design: "method",
+  character: "foundation", sound: "foundation", model: "foundation", recipe: "method", design: "method",
   local: "example", editable: "example", reference: "example",
 });
 /** @param {ResourceKind} kind @returns {ResourceLayer} */
@@ -100,6 +114,7 @@ const usage = {
   design: "沿用适用的组件、色彩和版式规范。",
   character: "核对角色结构和动作约束，再用于本次表演。",
   sound: "试听后选用合适的声音，对齐动作和剪辑点。",
+  model: "读取本地 GLB 原件，先核对比例、坐标系、材质与许可，再用于三维制作。",
 };
 
 /** Catalog metadata is data, never part of the executable lookup command.
@@ -162,5 +177,5 @@ export function resourceAtLevel(resource,level){
   const {id,title,kind,summary,keep,replace,note,guide,preview,poster}=resource;
   return {id,title,kind,...(level>=1&&{summary}),...(level>=2&&{
     keep:keep||null,replace:replace||null,note:note||null
-  }),...(level>=3&&{guide:guide||null,preview:preview||null,poster:poster||null})};
+  }),...(level>=3&&{guide:guide||null,preview:preview||null,poster:poster||null, ...(resource.kind==="model"&&{files:resource.files?.filter(file=>isLocalModelFile(file.ref))??[]})})};
 }

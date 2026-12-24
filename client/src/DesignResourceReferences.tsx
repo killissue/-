@@ -90,9 +90,9 @@ export function DesignResourcePicker({ resources, onChange, maximum, initialKind
           onKeyDown={event => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
           }} />
-        {initialKind && !fixedKind ? <label>引用类型<select value={kind} onChange={event=>{setKind(event.target.value as ResourceKind|"");setLimit(pageSize)}}>
-          <option value={initialKind}>{resourceKinds[initialKind]}</option>
+        {!fixedKind ? <label>引用类型<select value={kind} onChange={event=>{setKind(event.target.value as ResourceKind|"");setLimit(pageSize)}}>
           <option value="">全部设计资源</option>
+          {(Object.keys(resourceKinds) as ResourceKind[]).map(value=><option key={value} value={value}>{resourceKinds[value]}</option>)}
         </select></label> : null}
       </search>
       {atLimit ? <p>最多绑定 {maximum} 项设计资源。</p> : null}
