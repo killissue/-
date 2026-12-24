@@ -11,7 +11,7 @@ import { change, lookup, shotControlActions } from "./shot-controls";
 import { enabled, hash } from "./lib/shot-controls";
 import { scope, revisions, shotTarget, archive, checkArchive, entry, history, requestKey,
   writesEnabled, type Archive, type Entry } from "./lib/shot-journal";
-import { cancelJob, findJob, jobStatus, submitJob, viewJob } from "./lib/shot-jobs";
+import { cancelJob, findJob, jobStatus, jobSummary, listJobs, readCandidate, submitJob, viewJob } from "./lib/shot-jobs";
 
 const job_id=z.uuid(),trial=z.number().int().min(1).max(5);
 const selection={...shotTarget,expected_revision:hash,request_key:requestKey,actor:z.enum(["user","ai"]),
@@ -50,12 +50,14 @@ async function commit(ctx:Ctx,args:Decision):Promise<Entry> {
       throw new BusinessError("请选择已完成且通过验证的候选原件");
     if(job.identity!==identity(run)||plan.run_id!==run.id||plan.scene_id!==args.scene_id||
        plan.expected_revision!==bound.revision||bound.source_hash!==job.source)throw conflict();
+    const effect=await shotControlActions.planShotChange.handler(ctx,plan);
+    if(effect.status!=="checked"||effect.execution?.plan_hash!==job.execution.plan_hash)throw conflict();
     const files=await Promise.all(shotFiles(bound.adapter).map(path=>readFile(resolve(ctx.paths.root,path),"utf8")));
-    artifact={files,video:candidate.video};
+    artifact={files,video:readCandidate(ctx.paths.data,job,args.trial)};
     result={values:candidate.report.values,evidence:{plan_hash:job.execution.plan_hash,trial:args.trial,
       environment_hash:job.environment,media_hash:candidate.hash,fps:plan.fps,start:plan.span[0],end:plan.span[1],
       changed_frames:candidate.report.difference.frames,control:plan.control,object_id:plan.object_id,
-      preserve:plan.preserve,intent:plan.intent}};
+      preserve:plan.preserve,intent:plan.intent,effect_span:effect.effect_span,unverified_spans:effect.unverified_spans}};
   } else {
     const at=args.restore_sequence;
     if(at>=sequence)throw new BusinessError("请选择更早的版本，0 代表冻结原版");
@@ -110,12 +112,29 @@ export const shotRevisionActions={
   getShotTrial:defineAction({
     description:"查询后台试演进度。传 trial 读取该候选已验证的同帧 MP4，序号从 1 开始。",
     request:z.strictObject({job_id,trial:trial.optional()}),response:jobStatus,
-    handler(ctx,args){return viewJob(findJob(ctx.paths.data,args.job_id),args.trial);}
+    async handler(ctx,args){
+      const job=findJob(ctx.paths.data,args.job_id);
+      if(job.identity!==identity(await getRunRow(ctx,job.execution.shot_change.run_id)))throw conflict();
+      return viewJob(job,ctx.paths.data,args.trial);
+    }
+  }),
+  listShotTrials:defineAction({
+    description:"按执行单或镜头找回本机试演任务、进度和续跑参数，不返回视频。服务重启后中断任务可用原 request_key 与 execution 续跑。",
+    request:z.strictObject({run_id:shotTarget.run_id,scene_id:shotTarget.scene_id.optional()}),
+    response:z.object({jobs:z.array(jobSummary).max(8)}),
+    async handler(ctx,args){
+      const run=await getRunRow(ctx,args.run_id);
+      return {jobs:listJobs(ctx.paths.data,args.run_id,identity(run),args.scene_id)};
+    }
   }),
   cancelShotTrial:defineAction({
     description:"取消等待中或正在运行的试演。保留已验证候选，不创建修订。",
     request:z.strictObject({job_id}),response:jobStatus,
-    handler(ctx,args){return cancelJob(findJob(ctx.paths.data,args.job_id));}
+    async handler(ctx,args){
+      const job=findJob(ctx.paths.data,args.job_id);
+      if(job.identity!==identity(await getRunRow(ctx,job.execution.shot_change.run_id)))throw conflict();
+      return cancelJob(ctx.paths.data,job);
+    }
   }),
   adoptShotTrial:defineAction({
     description:"明确选择已核对的候选后，核对原件摘要和镜头当前版本，追加修订。不得自动验收或覆盖旧批次。",

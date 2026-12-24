@@ -19,7 +19,6 @@ export function VerifyChoice({details,preview,index,label,refresh}:Props&{previe
   const [job,setJob]=useState<Job>();
   const [reason,setReason]=useState("");
   const [error,setError]=useState("");
-  const pending=useRef<string | undefined>(undefined);
   const active=useRef(true);
   const request=useRef(crypto.randomUUID());
   const control=details.controls.find(c=>c.key===label)!;
@@ -28,7 +27,8 @@ export function VerifyChoice({details,preview,index,label,refresh}:Props&{previe
     active.current=true;
     return ()=>{
       active.current=false;
-      if(pending.current)void api.cancelShotTrial({job_id:pending.current}).catch(()=>{});
+      // Verification is now a durable, explicitly started job. Closing one
+      // viewer must not cancel work another viewer may be awaiting.
     };
   },[]);
   async function verify(){
@@ -40,17 +40,19 @@ export function VerifyChoice({details,preview,index,label,refresh}:Props&{previe
         preserve:details.scene_objects!.filter(id=>!control.affects.includes(id))});
       if(!plan.execution)throw Error([...plan.missing,plan.next].join(" · "));
       if(!active.current)return;
-      let result=await api.runShotTrials({execution:plan.execution,request_key:crypto.randomUUID()});
+      const saved=(await api.listShotTrials(identity(details))).jobs.find(j=>j.execution.plan_hash===plan.execution!.plan_hash);
+      if(!active.current)return;
+      let result=await api.runShotTrials({execution:plan.execution,request_key:saved?.request_key??crypto.randomUUID(),
+        ...(saved&&{resume:true})});
       const job_id=result.job_id;
-      if(!active.current){await api.cancelShotTrial({job_id});return;}
-      pending.current=job_id;
+      if(!active.current)return;
       while(["queued","running"].includes(result.status)&&active.current){
         setJob(result);
         await new Promise(resolve=>setTimeout(resolve,450));
         if(!active.current)return;
         result=await api.getShotTrial({job_id});
       }
-      pending.current=undefined;
+      if(!active.current)return;
       if(result.status==="failed")throw Error(result.error);
       if(result.status==="ready")result=await api.getShotTrial({job_id,trial:1});
       setJob(result);
@@ -82,9 +84,9 @@ export function VerifyChoice({details,preview,index,label,refresh}:Props&{previe
       <p>采用后新增镜头修订，交付批次与验收状态保持原样。</p></>:
       <div className="lp-row">
         <button type="button" disabled={busy} className="lp-action" onClick={()=>void verify()}>
-          {busy?job?.status==="queued"?"等待试演…":"逐帧验证中…":"验证候选 "+(index+1)}</button>
+          {busy?job?.status==="queued"?"等待试演…":job?.phase==="encoding"?"编码中…":job?.phase==="rendering"?"绘制中…":"逐帧验证中…":"验证候选 "+(index+1)}</button>
         {busy&&job&&<button type="button" onClick={()=>void api.cancelShotTrial({job_id:job.job_id}).catch(e=>setError(e.message))}>取消验证</button>}
-        <span>{job?.status==="cancelled"?"已取消，未采用":"只验证当前选择，核对视频后再采用"}</span>
+        <span>{job?.status==="cancelled"?"已取消，未采用；再次验证可续跑":"只验证当前选择，核对视频后再采用"}</span>
       </div>}
     {error&&<div role="alert">{error} <button type="button" onClick={refresh}>刷新版本</button></div>}
   </div>;

@@ -98,6 +98,19 @@ function Plan({data,active,choose}:{data:BoardView;active:string;choose:(id:stri
   </div></>;
 }
 
+function ShotTrialProgress({runId}:{runId:number}){
+  const jobs=useQuery({queryKey:["shot-jobs",runId],queryFn:()=>api.listShotTrials({run_id:runId}),
+    refetchInterval:3000,refetchIntervalInBackground:false,retry:false});
+  const rows=jobs.data?.jobs??[];
+  if(!rows.length)return null;
+  const names={queued:"等待",running:"运行中",ready:"验证完成",cancelled:"中断 / 取消，可续跑",failed:"失败，可重试"};
+  const phase={rendering:"绘制",verifying:"逐帧核对",encoding:"编码",checkpoint:"已保存检查点"};
+  return <section className="cg-history" aria-label="镜头试演进度"><p>镜头试演 · 只显示实际已验证候选，采用与关单另行记录</p>
+    {rows.map(j=><div key={j.job_id} className="cg-goal"><strong>{j.execution.shot_change.scene_id} · {j.execution.shot_change.control}</strong>
+      <span>{names[j.status]}{j.phase?" · "+phase[j.phase]:""}</span><small>{j.completed.length} / {j.total} 已核对{j.completed.some(c=>c.cache==="reused-verified")?" · 复用经核对缓存":""}</small></div>)}
+  </section>;
+}
+
 function History({runId,steps=[],terminal,onStep}:Props){
   const leaves=steps.filter(s=>!steps.some(other=>other.parent_key===s.key));
   const times=leaves.map(s=>({s,start:s.started_at?Date.parse(s.started_at):null,
@@ -105,7 +118,7 @@ function History({runId,steps=[],terminal,onStep}:Props){
   const stamps=times.flatMap(t=>[t.start,t.stop]).filter((s):s is number=>s!==null&&Number.isFinite(s));
   const lo=Math.min(...stamps),hi=Math.max(...stamps);
   const clock=(at:number)=>new Date(at).toLocaleTimeString("zh-CN",{hour12:false});
-  if(!leaves.length)return <p className="cg-empty">这张执行单尚未拆分小目标。</p>;
+  if(!leaves.length)return <><p className="cg-empty">这张执行单尚未拆分小目标。</p>{runId&&<ShotTrialProgress runId={runId}/>}</>;
   return <div className="cg-history"><p>执行单 #{runId} · 按开始至完成或最近回写时间绘制。点选任务查看记录。</p>
     {stamps.length>0&&<div className="cg-period"><span>{clock(lo)}</span><span>{clock(hi)}</span></div>}
     {times.map(({s,start,stop})=>{
@@ -116,7 +129,7 @@ function History({runId,steps=[],terminal,onStep}:Props){
         <strong>{s.title}</strong><span>{valid?<i data-status={state} style={{left:'min(calc(100% - 6px), '+(100*(start-lo)/span)+'%)',width:Math.max(0,(stop-start)/span*100)+'%'}}/>:"无时间记录"}</span>
         <small>{terminal&&state==="running"?"最后记录":statusLabel[state]}</small>
       </button>;
-    })}</div>;
+    })}{runId&&<ShotTrialProgress runId={runId}/>}</div>;
 }
 
 async function generate(project_id:number,node_id:string,token:string,signal:AbortSignal,localIdea=false){

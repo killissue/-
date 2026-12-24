@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync,statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { mediaTool, renderBrowser } from "./media-tools.mjs";
 import { createHash } from "node:crypto";
@@ -33,5 +33,7 @@ export function shotRuntime(root) {
       (expected?missing:unknown).push(name);
     }
   }
-  return {missing,unknown,environment_hash:digest(JSON.stringify(tools))};
+  const scripts=["scripts/live-preview.mjs","scripts/lib/video-output.mjs","scripts/lib/shot-source.mjs","scripts/lib/media-tools.mjs","scripts/lib/render-cache.mjs","package-lock.json"];
+  const implementation=scripts.map(file=>{try{return [file,digest(readFileSync(resolve(root,file)))];}catch{unknown.push(file);return [file,null];}});
+  return {missing,unknown,environment_hash:digest(JSON.stringify({tools,implementation,interval_cache:process.env.DIRECTOR_SHOT_INTERVAL_CACHE==="1"}))};
 }

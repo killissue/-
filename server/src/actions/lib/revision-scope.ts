@@ -1,4 +1,5 @@
 import {z} from "zod";
+import type {RunStep} from "../../../../shared/execution";
 import {assertIndependentSceneExport} from "../../../../shared/scene-export.mjs";
 
 export const revisionScopeSchema=z.object({
@@ -6,6 +7,12 @@ export const revisionScopeSchema=z.object({
   affected:z.array(z.string()), review_scenes:z.array(z.string()),
   boundaries:z.array(z.object({before:z.number(),after:z.number()})),
   reason:z.string(),
+  dependency_changes:z.object({
+    assets:z.array(z.object({id:z.string(),scenes:z.array(z.string())})),
+    contact_steps:z.array(z.object({key:z.string(),scene_id:z.string(),dependents:z.array(z.object({key:z.string(),scene_id:z.string().optional()}))})),
+    audio_review:z.boolean(),
+    untracked_steps:z.array(z.string()),
+  }).optional(),
 });
 type Shot={id:string;dur:number;carry?:{in?:string;out?:string;hold_frames?:number};
   performance_handoff?:unknown;transition_to_next?:unknown;performance_assets?:{actors?:{asset?:{id:string};inherited_from?:string;keys?:unknown[]}[]}};
@@ -51,4 +58,37 @@ export function revisionScope(shots:Shot[], marked:string[], ready:boolean, hasR
   if(!hasReceipt||marked.length>=shots.length)
     return {...result,mode:"review",reason:"无匹配的组装凭据或已覆盖所有镜头，需核对源工程。"};
   return {...result,mode:"local_candidate",reason:"先做标记镜头的短样，复查切点和声音。拼装时仍须核对片段指纹与时间轴。"};
+}
+
+// User/AI must explicitly identify a shared asset or changed contact event.
+// Read only frozen asset identity and actual execution edges; no title matching.
+export function revisionDependencies(shots:Shot[],steps:RunStep[],marked:string[],changes:{asset_ids:string[];contact_step_keys:string[]}){
+  const direct=new Set(marked);
+  const known=new Set(shots.map(s=>s.id));
+  const assets=[...new Set(changes.asset_ids)].map(id=>{
+    const scenes=shots.filter(s=>s.performance_assets?.actors?.some(a=>a.asset?.id===id)).map(s=>s.id);
+    if(!scenes.length)throw Error("冻结镜头未登记共享资产 "+id);
+    for(const sid of scenes)direct.add(sid);
+    return {id,scenes};
+  });
+  let audio_review=false;
+  const untracked_steps:string[]=[];
+  const contact_steps=[...new Set(changes.contact_step_keys)].map(key=>{
+    const step=steps.find(s=>s.key===key);
+    const scene_id=step?.motion_contacts?.scene_id;
+    if(!scene_id||!known.has(scene_id))throw Error("找不到已登记触地事件及冻结镜头 "+key);
+    direct.add(scene_id);
+    const dependents=steps.filter(s=>s.motion_step_key===key).map(s=>{
+      audio_review=true;
+      const sid=s.capability_plan?.scene_id;
+      if(!sid||!known.has(sid)){untracked_steps.push(s.key);return {key:s.key};}
+      // The dependent audio/visual plan must be reviewed; the scene is
+      // explicitly impacted, not assumed reusable merely because it is later.
+      direct.add(sid);
+      return {key:s.key,scene_id:sid};
+    });
+    return {key,scene_id,dependents};
+  });
+  return {marked:shots.filter(s=>direct.has(s.id)).map(s=>s.id),
+    dependency_changes:{assets,contact_steps,audio_review,untracked_steps}};
 }
