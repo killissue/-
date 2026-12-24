@@ -9,7 +9,7 @@ import * as schema from "../server/src/schema";
 const root = resolve(import.meta.dir, "..");
 const fixture = testDir("director-tests");
 let app: Awaited<ReturnType<typeof createApplication>>;
-const historicalBackup = () => readFileSync(resolve(root, "tests/fixtures/historical-export.json"), "utf8");
+const historicalBackup = () => readFileSync(resolve(root, "tests/fixtures/synthetic-legacy-export.json"), "utf8");
 beforeAll(async () => {
   app = await createApplication(root, fixture, false);
   await app.call("importAll", { json: historicalBackup() });

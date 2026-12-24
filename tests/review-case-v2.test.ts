@@ -15,9 +15,9 @@ let app: App;
 let restored: App | undefined;
 let slug = "";
 let unitId = "";
-const anchor = { frame: 30, x: 0.25, y: 0.75, output_ref: "viz3d-run/trial/render-hero4.png", media_time: null };
+const anchor = { frame: 30, x: 0.25, y: 0.75, output_ref: "deliverables/synthetic-fixture/frame-3.png", media_time: null };
 const annotate = async (kind: "problem" | "keep", text: string) => ((await app.call("createAnnotation", {
-  project_id: 2, run_id: 2, batch_id: "batch-3", output_label: "正式渲染静帧 render-hero4.png（1280×720，t=1.0s）",
+  project_id: 2, run_id: 2, batch_id: "batch-3", output_label: "合成静帧 3（1280×720，t=1.0s）",
   address: "comp.hero", kind, text, anchor,
 })).data as { id: number }).id;
 const read = async (id: number, on: App = app) =>

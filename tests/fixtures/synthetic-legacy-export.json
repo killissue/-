@@ -1,0 +1,377 @@
+{
+  "format": "creative-harness/export@1",
+  "exported_at": "2001-01-01T00:00:00.000Z",
+  "projects": [
+    {
+      "id": 1,
+      "name": "虚构兼容性用例 1",
+      "goal": "合成测试数据；不是创作项目",
+      "fps": 30,
+      "formats": [
+        "wide"
+      ],
+      "design_system_id": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "name": "虚构兼容性用例 2",
+      "goal": "合成测试数据；不是创作项目",
+      "fps": 30,
+      "formats": [
+        "wide"
+      ],
+      "design_system_id": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    }
+  ],
+  "versions": [
+    {
+      "project_id": 1,
+      "version_no": 1,
+      "script": "合成文稿占位，仅用于导入测试。",
+      "change_reason": "synthetic",
+      "source_version_no": null,
+      "created_at": "2001-01-01T00:00:00.000Z"
+    },
+    {
+      "project_id": 2,
+      "version_no": 1,
+      "script": "合成文稿占位，仅用于导入测试。",
+      "change_reason": "synthetic",
+      "source_version_no": null,
+      "created_at": "2001-01-01T00:00:00.000Z"
+    }
+  ],
+  "scenes": [
+    {
+      "id": 1,
+      "project_id": 2,
+      "title": "虚构测试场",
+      "slug": "comp",
+      "dur_frames": 240,
+      "intent": "测试时间线解析",
+      "style": "",
+      "camera": "",
+      "motion": "",
+      "material": "",
+      "sound": "",
+      "keep": "",
+      "avoid": "",
+      "layers": [],
+      "marks": [],
+      "cues": [],
+      "guide_ids": [],
+      "sort_order": 1
+    }
+  ],
+  "capabilities": [
+    {
+      "slug": "material-color-utilities",
+      "name": "兼容性测试能力 material-color-utilities",
+      "description": "合成能力记录",
+      "version": "0.0.1",
+      "repo_url": "",
+      "license": "",
+      "attribution": "",
+      "kind": "tool",
+      "interfaces": [],
+      "inputs": "",
+      "outputs": "",
+      "checks": [],
+      "triggers": [],
+      "status": "registered-manual",
+      "notes": ""
+    },
+    {
+      "slug": "open-design",
+      "name": "兼容性测试能力 open-design",
+      "description": "合成能力记录",
+      "version": "59e4f2a",
+      "repo_url": "",
+      "license": "",
+      "attribution": "",
+      "kind": "tool",
+      "interfaces": [],
+      "inputs": "",
+      "outputs": "",
+      "checks": [],
+      "triggers": [],
+      "status": "registered-manual",
+      "notes": "V0.1 仅登记，执行由 Muse 在任务中手动完成"
+    },
+    {
+      "slug": "open-design-design-systems",
+      "name": "兼容性测试能力 open-design-design-systems",
+      "description": "迁移测试条件：152 套（虚构夹具）",
+      "version": "59e4f2a",
+      "repo_url": "",
+      "license": "",
+      "attribution": "",
+      "kind": "tool",
+      "interfaces": [],
+      "inputs": "",
+      "outputs": "",
+      "checks": [],
+      "triggers": [],
+      "status": "registered-manual",
+      "notes": ""
+    },
+    {
+      "slug": "viz3d",
+      "name": "兼容性测试能力 viz3d",
+      "description": "合成能力记录",
+      "version": "0.0.1",
+      "repo_url": "",
+      "license": "",
+      "attribution": "",
+      "kind": "tool",
+      "interfaces": [],
+      "inputs": "",
+      "outputs": "",
+      "checks": [],
+      "triggers": [],
+      "status": "registered-manual",
+      "notes": ""
+    },
+    {
+      "slug": "synthetic-review-tool",
+      "name": "兼容性测试能力 synthetic-review-tool",
+      "description": "合成能力记录",
+      "version": "0.0.1",
+      "repo_url": "",
+      "license": "",
+      "attribution": "",
+      "kind": "tool",
+      "interfaces": [],
+      "inputs": "",
+      "outputs": "",
+      "checks": [],
+      "triggers": [],
+      "status": "registered-manual",
+      "notes": ""
+    }
+  ],
+  "runs": [
+    {
+      "id": 1,
+      "project_id": 1,
+      "title": "合成执行单 1",
+      "task_pack_json": "{\"format\":\"creative-harness/mograph-pack@1\",\"model\":\"synthetic-legacy\",\"generated_at\":\"2001-01-01T00:00:00.000Z\",\"title\":\"虚构兼容性用例 1\",\"fps\":30,\"formats\":[\"wide\"],\"design\":{},\"project\":{\"id\":1,\"goal\":\"合成测试\",\"version\":1,\"script\":\"虚构文稿\"},\"scenes\":[],\"capabilities\":[],\"checks\":[\"合成验收项\"],\"receipts\":[]}",
+      "status": "pending",
+      "claimed_by": "",
+      "claimed_at": null,
+      "started_at": null,
+      "finished_at": null,
+      "summary": "",
+      "outputs": [],
+      "check_results": [],
+      "batches": [],
+      "failure_reason": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "project_id": 2,
+      "title": "合成执行单 2",
+      "task_pack_json": "{\"format\":\"creative-harness/mograph-pack@1\",\"model\":\"synthetic-legacy\",\"generated_at\":\"2001-01-01T00:00:00.000Z\",\"title\":\"虚构兼容性用例 2\",\"fps\":30,\"formats\":[\"wide\"],\"design\":{},\"project\":{\"id\":2,\"goal\":\"合成测试\",\"version\":1,\"script\":\"虚构文稿\"},\"scenes\":[{\"id\":\"comp\",\"title\":\"虚构测试场\",\"dur\":240,\"why\":\"验证片段定位\",\"style\":\"\",\"camera\":\"\",\"motion\":\"\",\"material\":\"\",\"sound\":\"\",\"layers\":[],\"marks\":[],\"eventsByFormat\":{},\"moments\":{},\"cues\":[],\"guides\":[],\"addresses\":[\"comp\",\"comp.hero\",\"comp.blocks\",\"comp.plinth\"],\"constraints\":[]}],\"capabilities\":[{\"id\":\"viz3d\",\"use\":\"manual\"}],\"checks\":[\"合成验收项\"],\"receipts\":[]}",
+      "status": "running",
+      "claimed_by": "synthetic",
+      "claimed_at": "2001-01-01T00:00:00.000Z",
+      "started_at": "2001-01-01T00:00:00.000Z",
+      "finished_at": null,
+      "summary": "",
+      "outputs": [],
+      "check_results": [],
+      "batches": [
+        {
+          "id": "batch-1",
+          "at": "2001-01-01T00:00:00.000Z",
+          "note": "合成批次 1",
+          "outputs": [
+            {
+              "label": "合成静帧 1（1280×720，t=1.0s）",
+              "ref": "deliverables/synthetic-fixture/frame-1.png"
+            }
+          ],
+          "covers": [
+            "comp"
+          ],
+          "respondsTo": []
+        },
+        {
+          "id": "batch-2",
+          "at": "2001-01-01T00:00:00.000Z",
+          "note": "合成批次 2",
+          "outputs": [
+            {
+              "label": "合成静帧 2（1280×720，t=1.0s）",
+              "ref": "deliverables/synthetic-fixture/frame-2.png"
+            }
+          ],
+          "covers": [
+            "comp"
+          ],
+          "respondsTo": []
+        },
+        {
+          "id": "batch-3",
+          "at": "2001-01-01T00:00:00.000Z",
+          "note": "合成批次 3",
+          "outputs": [
+            {
+              "label": "合成静帧 3（1280×720，t=1.0s）",
+              "ref": "deliverables/synthetic-fixture/frame-3.png"
+            }
+          ],
+          "covers": [
+            "comp"
+          ],
+          "respondsTo": []
+        }
+      ],
+      "failure_reason": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    }
+  ],
+  "annotations": [
+    {
+      "id": 1,
+      "project_id": 2,
+      "run_id": 2,
+      "batch_id": null,
+      "output_label": "",
+      "address": "comp.hero",
+      "kind": "change",
+      "text": "合成批注 1",
+      "prompt": "",
+      "skill_id": "",
+      "origin": "live",
+      "source_mark": "",
+      "status": "addressed",
+      "req_version": 1,
+      "handled_req_version": 1,
+      "created_at": "2001-01-01T00:00:00.000Z",
+      "addressed_at": "2001-01-01T00:00:00.000Z",
+      "resolved_at": null
+    },
+    {
+      "id": 2,
+      "project_id": 2,
+      "run_id": 2,
+      "batch_id": "batch-1",
+      "output_label": "合成静帧 1（1280×720，t=1.0s）",
+      "address": "comp.blocks",
+      "kind": "change",
+      "text": "合成批注 2",
+      "prompt": "",
+      "skill_id": "",
+      "origin": "live",
+      "source_mark": "",
+      "status": "addressed",
+      "req_version": 1,
+      "handled_req_version": 1,
+      "created_at": "2001-01-01T00:00:00.000Z",
+      "addressed_at": "2001-01-01T00:00:00.000Z",
+      "resolved_at": null
+    },
+    {
+      "id": 3,
+      "project_id": 2,
+      "run_id": 2,
+      "batch_id": "batch-1",
+      "output_label": "合成静帧 1（1280×720，t=1.0s）",
+      "address": "comp.plinth",
+      "kind": "change",
+      "text": "合成批注 3",
+      "prompt": "",
+      "skill_id": "",
+      "origin": "live",
+      "source_mark": "",
+      "status": "addressed",
+      "req_version": 1,
+      "handled_req_version": 1,
+      "created_at": "2001-01-01T00:00:00.000Z",
+      "addressed_at": "2001-01-01T00:00:00.000Z",
+      "resolved_at": null
+    },
+    {
+      "id": 4,
+      "project_id": 2,
+      "run_id": 2,
+      "batch_id": "batch-2",
+      "output_label": "合成静帧 2（1280×720，t=1.0s）",
+      "address": "comp",
+      "kind": "problem",
+      "text": "合成批注 4",
+      "prompt": "",
+      "skill_id": "",
+      "origin": "live",
+      "source_mark": "",
+      "status": "addressed",
+      "req_version": 1,
+      "handled_req_version": 1,
+      "created_at": "2001-01-01T00:00:00.000Z",
+      "addressed_at": "2001-01-01T00:00:00.000Z",
+      "resolved_at": null
+    }
+  ],
+  "receipts": [],
+  "recipes3d": [
+    {
+      "id": 1,
+      "project_id": 2,
+      "title": "合成旧格式配方",
+      "recipe": {
+        "format": "67js.scene",
+        "schemaVersion": 1,
+        "geometries": [],
+        "materials": [],
+        "nodes": []
+      },
+      "created_at": "2001-01-01T00:00:00.000Z"
+    }
+  ],
+  "colorSchemes": [],
+  "reviews": [],
+  "comparisons": [],
+  "lessons": [
+    {
+      "rule": "合成规则 1",
+      "why": "合成测试",
+      "check_text": "合成检查",
+      "triggers": [
+        "synthetic"
+      ],
+      "status": "candidate",
+      "fail_reason": "",
+      "source_project": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    },
+    {
+      "rule": "合成规则 2",
+      "why": "合成测试",
+      "check_text": "合成检查",
+      "triggers": [
+        "synthetic"
+      ],
+      "status": "candidate",
+      "fail_reason": "",
+      "source_project": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    },
+    {
+      "rule": "合成规则 3",
+      "why": "合成测试",
+      "check_text": "合成检查",
+      "triggers": [
+        "synthetic"
+      ],
+      "status": "candidate",
+      "fail_reason": "",
+      "source_project": "",
+      "created_at": "2001-01-01T00:00:00.000Z"
+    }
+  ],
+  "logs": []
+}
