@@ -1,0 +1,129 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/pixel-quest",
+  "kind": "style",
+  "name": "复古像素",
+  "version": "1.0.0",
+  "description": "低分辨率像素精灵横版闯关的复古游戏风格。证据：《像素小人回家》（项目26）。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "像素",
+    "复古游戏"
+  ],
+  "triggers": [
+    "像素",
+    "像素风",
+    "复古像素",
+    "像素闯关",
+    "pixel"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/pixel-quest/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "无抗锯齿模糊边",
+    "精灵轮廓在像素格上可读"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "复古电子",
+    "look": {
+      "palette": "有限色板，高饱和色块，无渐变",
+      "typography": "像素字体，方块字形",
+      "materials": "像素网格，硬边无抗锯齿",
+      "rendering": "低分辨率渲染后最近邻放大，精灵逐帧跳动"
+    },
+    "camera": "横版跟随或固定关卡画面",
+    "rhythm": "跳跃/收集跟节拍，步进式移动",
+    "sound": "8bit 方波音效与配乐",
+    "signature_moves": [
+      "精灵逐格跳跃前进",
+      "收集星星闪烁计分",
+      "关卡横移卷轴"
+    ],
+    "suits": [
+      "游戏题材",
+      "童年怀旧",
+      "趣味短片"
+    ],
+    "avoid_for": [
+      "严肃纪实",
+      "精细产品展示"
+    ],
+    "essence": [
+      "一切形体落在像素网格上",
+      "有限色板、硬边、无渐变",
+      "闯关收集的游戏语法"
+    ],
+    "adjustable": [
+      {
+        "key": "resolution",
+        "label": "像素密度",
+        "description": "格子大小决定精细度",
+        "options": [
+          "粗格",
+          "细格"
+        ]
+      },
+      {
+        "key": "palette",
+        "label": "色板",
+        "description": "换游戏机色板",
+        "options": [
+          "红白机",
+          "掌机绿",
+          "街机"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "key": "smoothing",
+        "label": "抗锯齿",
+        "description": "加平滑就失去像素身份",
+        "options": []
+      }
+    ],
+    "semantic": {
+      "family": "复古电子",
+      "techniques": [
+        "像素网格",
+        "低分辨率精灵",
+        "横版闯关",
+        "星星收集"
+      ],
+      "grade": "candidate",
+      "measure_targets": [
+        "像素格对齐无半格",
+        "色板颜色数登记",
+        "缩略图下精灵可辨"
+      ],
+      "evidence_projects": [
+        26
+      ]
+    },
+    "frame": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "demo": {
+      "stills": [],
+      "note": "证据项目 [26]；验收批次登记后可升 verified 并补剧照"
+    }
+  },
+  "film_types": []
+}

@@ -1,0 +1,130 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/glass-studio",
+  "kind": "style",
+  "name": "玻璃摄影棚",
+  "version": "1.0.0",
+  "description": "透明玻璃质感产品在摄影棚布光下的实拍质感风格。证据：《智能水杯产品宣传片》（项目29）。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "实拍质感",
+    "产品"
+  ],
+  "triggers": [
+    "玻璃摄影棚",
+    "玻璃质感",
+    "产品摄影棚",
+    "透明玻璃",
+    "glass studio"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/glass-studio/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "玻璃边缘高光完整",
+    "折射不糊成一片"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "实拍质感",
+    "look": {
+      "palette": "浅灰摄影棚底，玻璃高光边缘，产品色点缀",
+      "typography": "极简无衬线，留白排版",
+      "materials": "透明玻璃折射、反射、水珠",
+      "rendering": "棚拍布光模拟，折射与高光边缘塑造透明体"
+    },
+    "camera": "缓慢环绕或推近产品",
+    "rhythm": "光带扫过跟节拍，卖点逐个亮起",
+    "sound": "干净电子配乐，玻璃轻碰拟音",
+    "signature_moves": [
+      "光带扫过玻璃表面",
+      "水珠凝结滑落",
+      "产品旋转高光流动"
+    ],
+    "suits": [
+      "产品宣传",
+      "科技硬件",
+      "饮品食品"
+    ],
+    "avoid_for": [
+      "民间故事",
+      "手作治愈题材"
+    ],
+    "essence": [
+      "透明体的折射与高光边缘是主体",
+      "摄影棚布光的干净留白",
+      "产品居中、卖点逐个亮"
+    ],
+    "adjustable": [
+      {
+        "key": "light",
+        "label": "布光",
+        "description": "棚光方向与硬度",
+        "options": [
+          "柔光箱",
+          "硬光",
+          "光带"
+        ]
+      },
+      {
+        "key": "backdrop",
+        "label": "棚底",
+        "description": "浅灰/品牌色",
+        "options": [
+          "浅灰",
+          "品牌色",
+          "深色棚"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "key": "material",
+        "label": "材质",
+        "description": "换成不透明材质失去玻璃身份",
+        "options": []
+      }
+    ],
+    "semantic": {
+      "family": "实拍质感",
+      "techniques": [
+        "玻璃折射",
+        "摄影棚布光",
+        "高光边缘",
+        "透明质感"
+      ],
+      "grade": "candidate",
+      "measure_targets": [
+        "高光不过曝登记",
+        "产品与棚底明度差ΔL≥0.15",
+        "平均亮度登记"
+      ],
+      "evidence_projects": [
+        29
+      ]
+    },
+    "frame": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "demo": {
+      "stills": [],
+      "note": "证据项目 [29]；验收批次登记后可升 verified 并补剧照"
+    }
+  },
+  "film_types": []
+}

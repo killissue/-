@@ -11,6 +11,8 @@ import { capabilitySearchFields, searchCapabilities, searchResources, searchDesi
 import { loadDesignRegistry } from "../../design-registry";
 import * as schema from "../../schema";
 import { lessonOut } from "../lessons";
+import { loadStyleNodes, toStyleOption, styleOptionSchema } from "./style-tree";
+import { rankStylesBySemantic } from "../../../../shared/style-tree";
 import { capOut } from "./capability";
 import { activeCapabilityRows, currentCapabilityContracts } from "./capability-match";
 import { BusinessError } from "./audit";
@@ -45,6 +47,8 @@ export const keywordBridgeRequest=z.strictObject({
 }).describe("goal 可为当前镜头或目标；terms 由 AI 自主选择、扩展。只返回当前授权工程资料和长期资料；不冻结、不自动执行。带 terms 时默认不重复回候选词，include_candidates=true 才附。");
 export const keywordBridgeResponse=z.object({
   ...keywordHintReceipt, detections:z.array(detectionSchema), search:z.array(pageSchema),
+  // 语义风格树命中：按同中类>同大类>手法标签排，压过字面误导（如像素→纸片小人、玻璃→彩色玻璃窗）。
+  style_semantic:z.array(styleOptionSchema.extend({via:z.string(),score:z.number()})).optional(),
   matching_note:z.string(),
 });
 
@@ -127,12 +131,18 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
       // Read fresh so external additions/removals are visible and revision invalidation is reliable.
       const reg=loadDesignRegistry(resolve(ctx.paths.library,"design-systems"),true);
       const all=reg.units.filter(u=>u.origin==="manifest");
-      const records=unique(all.filter(u=>u.manifest.status!=="deprecated").map(u=>({
+      const styleSemantic=new Map(loadStyleNodes(ctx).map(node=>[node.system_id+":"+node.ref,node.semantic]));
+      const records=unique(all.filter(u=>u.manifest.status!=="deprecated").map(u=>{
+        const semantic=styleSemantic.get(u.system_id+":"+u.manifest.id);
+        return {
         id:u.manifest.id,name:u.manifest.name,kind:u.manifest.kind,status:u.manifest.status,
         ref:u.ref,system_id:u.system_id,triggers:u.manifest.triggers,tags:u.manifest.tags,
-      })),r=>r.system_id+":"+r.id);
+        ...(semantic&&{semantic_family:semantic.family,semantic_techniques:semantic.techniques}),
+        };
+      }),r=>r.system_id+":"+r.id);
       const items=records.map(r=>({ref:r.id,label:r.name,status:r.status,system_id:r.system_id,fields:[
-        field("id",r.id,9,true),field("name",r.name,8,true),field("triggers",r.triggers,7,true),field("tags",r.tags,6,true)]}));
+        field("id",r.id,9,true),field("name",r.name,8,true),field("triggers",r.triggers,7,true),field("tags",r.tags,6,true),
+        ...("semantic_family" in r&&r.semantic_family?[field("semantic.family",r.semantic_family,7,true),field("semantic.techniques",r.semantic_techniques,7,true)]:[])]}));
       return {items,scope_filtered:records.length!==all.length||reg.issues.length>0,...(reg.issues.length&&{note:"注册表有未通过检查的单元或引用；命中仅代表已读取元数据"}),query:(q,l)=>plainPage(searchDesignUnits(records,q,l))};
     },
     film_type:async()=>{
@@ -328,5 +338,14 @@ export async function queryKeywordBridge(ctx:Ctx,args:z.infer<typeof keywordBrid
     return {...safeState(s),...page};
   }):[];
   const slimReceipt=terms.length&&!args.include_candidates?{...receipt,candidate_keywords:undefined}:receipt;
-  return {...slimReceipt,detections,search,matching_note:"真实目录词命中，不是语义判断；相似词不自动替换。搜索范围外的资料未计入；null=来源不可用。片型只分类，候选/失败/登记能力不等于实际验证或可执行。"};
+  const styleSemantic=(()=>{
+    try{
+      const query=[...terms,goal].join(" ");
+      return rankStylesBySemantic(query,loadStyleNodes(ctx)).slice(0,6)
+        .map(row=>({...toStyleOption(row.node),via:row.via,score:row.score}));
+    }catch{return [];}
+  })();
+  return {...slimReceipt,detections,search,
+    ...(styleSemantic.length&&{style_semantic:styleSemantic}),
+    matching_note:"真实目录词命中；style_semantic 按语义风格树距离排（同中类>同大类>手法标签>字面），优先于字面命中。相似词不自动替换。搜索范围外的资料未计入；null=来源不可用。片型只分类，候选/失败/登记能力不等于实际验证或可执行。"};
 }

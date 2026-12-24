@@ -21,9 +21,13 @@ function diffusionExpansions(d:DiffusionState|null):Expansion[]{
   return Object.entries(d.fields).flatMap(([key,cell])=>{
     if(cell.status!=="filled"||!cell.value)return [];
     const match=d.keyword_checks.find(c=>cell.keywords.some(k=>k.normalize("NFKC").toLowerCase()===c.term.normalize("NFKC").toLowerCase())&&c.total>0);
+    // 选了结构化 ref（语义树风格单元）与只填文本分开记：basis=ref 是明确选择，绿标依据是选择本身。
+    const ref=key==="style"&&typeof cell.ref==="string"&&cell.ref?cell.ref:undefined;
     return [{item:compact(diffusionLabels[key as keyof typeof diffusionLabels]+"："+cell.value,280),
-      basis:match?"keyword":"invented",dimension:key as keyof typeof diffusionLabels,
-      support:match?"green":"yellow",reason:match?"本地词曾真实命中 "+match.total+" 项；不证明表达正确或已采用":"AI 自主判断；未登记可核查的目录命中",
+      basis:ref?"ref":match?"keyword":"invented",dimension:key as keyof typeof diffusionLabels,
+      ...(ref&&{source:{kind:"unit" as const,ref}}),
+      support:ref||match?"green":"yellow",
+      reason:ref?"已选语义树风格 ref "+ref+"（结构化选择，非关键词猜测）；不证明画面已按此风格做出":match?"本地词曾真实命中 "+match.total+" 项；不证明表达正确或已采用":"AI 自主判断；未登记可核查的目录命中",
       at:d.updated_at} as Expansion];
   });
 }

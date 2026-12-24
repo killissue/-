@@ -9,10 +9,12 @@ import {buildChainReport} from "./lib/creative-chain";
 import {queryKeywordBridge,keywordBridgeRequest} from "./lib/keyword-bridge";
 import {getRunRow,annotationBlocking} from "./lib/run";
 import {activeCapabilityRows} from "./lib/capability-match";
+import {loadStyleNodes,buildStyleOptions,styleOptionsSchema} from "./lib/style-tree";
 const id=z.number().int().positive(),revision=z.number().int().nonnegative();
 const text=z.string().trim().max(600);
 const stateResponse=z.object({project_id:id,revision,status:z.enum(["draft","ready","locked"]),stale_goal:z.boolean(),snapshot:diffusionState.nullable(),
-  fields:z.array(z.enum(diffusionKeys)),read_more:z.object({action:z.literal("recommendForProject"),args:z.object({project_id:id})})});
+  fields:z.array(z.enum(diffusionKeys)),style_options:styleOptionsSchema,
+  read_more:z.object({action:z.literal("recommendForProject"),args:z.object({project_id:id})})});
 async function projectFor(ctx:Ctx,project_id:number){
   const p=ctx.db<typeof schema>().select().from(schema.projects).where(eq(schema.projects.id,project_id)).get();
   if(!p)throw new BusinessError("项目不存在："+project_id);return p;
@@ -23,8 +25,23 @@ async function diffusionView(ctx:Ctx,p:Awaited<ReturnType<typeof projectFor>>){
   const locked=d&&!stale&&db.select({id:r.id}).from(r).where(and(eq(r.projectId,p.id),
     sql`case when json_valid(${r.taskPackJson}) then json_extract(${r.taskPackJson}, '$.diffusion.revision') end = ${d.revision}`,
     sql`case when json_valid(${r.taskPackJson}) then json_extract(${r.taskPackJson}, '$.diffusion.goal') end = ${d.goal}`)).limit(1).get();
+  // 风格候选随扩散回执走：大类地图+语义排序候选+最近用过+重复提醒（语义风格树）。
+  const styleCell=d?.fields.style;
+  const queryText=[styleCell?.value??"",...(styleCell?.keywords??[]),p.goal].join(" ");
+  // recent/repeated 读扩散 ref 历史（选过即算用过），不等建单冻结/结单才积累。
+  const pr=schema.projects;
+  const history=db.select({project_id:pr.id,ref:sql<string|null>`case when json_valid(${pr.diffusionJson}) then
+    json_extract(${pr.diffusionJson},'$.fields.style.ref') end`}).from(pr)
+    .where(ne(pr.id,p.id)).orderBy(desc(pr.updatedAt),desc(pr.id)).limit(48).all();
+  const seenProjects=new Set<number>(),recent:{ref:string,project_id:number}[]=[];
+  for(const item of history){if(seenProjects.has(item.project_id))continue;seenProjects.add(item.project_id);
+    if(typeof item.ref==="string"&&item.ref)recent.push({ref:item.ref,project_id:item.project_id});}
+  let styleOptions;
+  try{styleOptions=buildStyleOptions(loadStyleNodes(ctx),queryText,recent,styleCell?.ref);}
+  catch{styleOptions=buildStyleOptions([],"",[],undefined);}
   return {project_id:p.id,revision:d?.revision??0,status:locked?"locked" as const:stale?"draft" as const:diffusionStatus(d),
-    stale_goal:stale,snapshot:d,fields:[...diffusionKeys],read_more:{action:"recommendForProject" as const,args:{project_id:p.id}}};
+    stale_goal:stale,snapshot:d,fields:[...diffusionKeys],style_options:styleOptions,
+    read_more:{action:"recommendForProject" as const,args:{project_id:p.id}}};
 }
 const normalized=(s:string)=>s.normalize("NFKC").toLowerCase().trim();
 async function checkTerms(ctx:Ctx,project_id:number,words:string[],goal:string){
@@ -35,6 +52,11 @@ async function checkTerms(ctx:Ctx,project_id:number,words:string[],goal:string){
 async function validateSource(ctx:Ctx,projectId:number,input:z.output<typeof expansionInput>){
   const source=input.source;
   if(input.basis==="invented")return {support:"yellow" as const,reason:"原创假设；不要求从既有资源推出"};
+  if(input.basis==="ref"){
+    const node=source?.kind==="unit"?loadStyleNodes(ctx).find(n=>n.ref===source.ref):undefined;
+    return node?{support:"green" as const,reason:"已选语义树风格 ref "+node.ref+"（"+node.name+"）；结构化选择，不证明已做出"}
+      :{support:"yellow" as const,reason:"ref 依据须附 kind=unit 的已挂树风格 ref"};
+  }
   if(!source)return {support:"yellow" as const,reason:"没有可定位的来源"};
   const db=ctx.db<typeof schema>(),{kind,ref,system_id,term}=source;
   if(input.basis==="keyword"&&(!term||kind==="project"||kind==="run"))return {support:"yellow" as const,reason:"关键词支撑须附实际查询词和目录来源"};
@@ -83,6 +105,9 @@ export const creativeChainActions={
         const base=prior?.goal===p.goal?prior:null;
         const fields={...base?.fields};
         for(const field of diffusionKeys){const patch=args.fields?.[field];if(patch)fields[field]=diffusionCell.parse({status:"pending",value:"",keywords:[],...fields[field],...patch});}
+        const styleRef=fields.style?.ref;
+        if(styleRef&&!loadStyleNodes(ctx).some(node=>node.ref===styleRef))
+          throw new BusinessError("style 格 ref 不是已挂语义树的风格单元："+styleRef+"（候选见 getProjectDiffusion 的 style_options）");
         const words=[...new Map(Object.values(fields).flatMap(f=>f.keywords).map(w=>[normalized(w),w])).values()];
         if(words.length>16)throw new BusinessError("六格关键词合计最多 16 个，请保留辨识度最高的词");
         const result=diffusionState.parse({version:1,revision:(prior?.revision??0)+1,goal:p.goal,fields,

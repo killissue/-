@@ -1,0 +1,131 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/paper-collage",
+  "kind": "style",
+  "name": "纸面拼贴",
+  "version": "1.0.0",
+  "description": "明亮米白纸底、撕纸边、硬阴影、胶带字幕条的纸面拼贴风格。证据：《春天寄来的信》（项目25），用户评价画风不错。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "纸艺",
+    "拼贴"
+  ],
+  "triggers": [
+    "纸面拼贴",
+    "拼贴",
+    "撕纸",
+    "纸拼贴",
+    "paper collage"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/paper-collage/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "撕纸边与硬阴影齐全",
+    "字幕胶带条不遮主体"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "纸艺",
+    "look": {
+      "palette": "米白纸底，明亮饱和的纸色块，硬阴影拉开明度",
+      "typography": "字幕贴在胶带条/纸条上，手作感",
+      "materials": "撕纸边、纸纹、胶带半透明",
+      "rendering": "平面拼贴，元素硬阴影偏移，轻微纸面抖动"
+    },
+    "camera": "固定正面，元素滑入贴合",
+    "rhythm": "元素逐个贴上画面，节拍轻快",
+    "sound": "纸张摩擦与贴合拟音，轻快配乐",
+    "signature_moves": [
+      "撕纸片滑入贴合",
+      "胶带条压住字幕出现",
+      "整页翻纸转场"
+    ],
+    "suits": [
+      "治愈短片",
+      "品牌故事",
+      "儿童内容",
+      "节日贺卡"
+    ],
+    "avoid_for": [
+      "严肃新闻",
+      "写实产品展示"
+    ],
+    "essence": [
+      "一切都是贴在米白纸面上的纸片",
+      "撕纸边与硬阴影是身份标记",
+      "明亮、手工、温暖"
+    ],
+    "adjustable": [
+      {
+        "key": "palette",
+        "label": "纸色",
+        "description": "换品牌色保持明亮",
+        "options": [
+          "暖春",
+          "冷夏",
+          "品牌色"
+        ]
+      },
+      {
+        "key": "tape",
+        "label": "胶带",
+        "description": "胶带条颜色与角度",
+        "options": [
+          "米黄",
+          "透明",
+          "彩色"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "key": "background",
+        "label": "纸底",
+        "description": "改深底会变成剪纸分层气质",
+        "options": []
+      }
+    ],
+    "semantic": {
+      "family": "纸艺",
+      "techniques": [
+        "撕纸边",
+        "硬阴影",
+        "胶带字幕条",
+        "米白纸底"
+      ],
+      "grade": "verified",
+      "measure_targets": [
+        "平均亮度偏高登记",
+        "相邻纸色明度差ΔL≥0.15",
+        "缩略图下主体可辨"
+      ],
+      "evidence_projects": [
+        25
+      ]
+    },
+    "frame": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "demo": {
+      "stills": [],
+      "note": "证据项目 [25]；验收批次登记后可升 verified 并补剧照"
+    }
+  },
+  "film_types": []
+}

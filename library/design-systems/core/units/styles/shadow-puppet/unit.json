@@ -1,0 +1,128 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/shadow-puppet",
+  "kind": "style",
+  "name": "皮影剪影",
+  "version": "1.0.0",
+  "description": "暖光幕布后关节杆偶剪影演故事的皮影风格。证据：《守灯的人》78秒长片（项目28）。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "剪影",
+    "皮影"
+  ],
+  "triggers": [
+    "皮影",
+    "皮影戏",
+    "剪影",
+    "影戏",
+    "shadow puppet"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/shadow-puppet/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "剪影轮廓完整可读",
+    "无正面光露细节"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "剪影",
+    "look": {
+      "palette": "暖黄幕布光，人物深色剪影，少量彩色透光",
+      "typography": "字幕如戏台旁白条",
+      "materials": "皮质镂空刻纹，幕布纸纹",
+      "rendering": "逆光剪影，关节杆偶分段运动，层叠影深浅分远近"
+    },
+    "camera": "固定戏台正面，幕布框定画面",
+    "rhythm": "杆偶动作带顿挫，旁白驱动叙事",
+    "sound": "旁白叙事，锣鼓点与弦乐",
+    "signature_moves": [
+      "杆偶关节分段行走",
+      "灯光摇曳影子放大",
+      "幕布后景物层叠横移"
+    ],
+    "suits": [
+      "民间故事",
+      "长片叙事",
+      "节气传说"
+    ],
+    "avoid_for": [
+      "现代产品展示",
+      "快剪信息流"
+    ],
+    "essence": [
+      "一切是暖光幕布后的剪影",
+      "关节杆偶的顿挫运动",
+      "戏台框定与旁白叙事"
+    ],
+    "adjustable": [
+      {
+        "key": "light",
+        "label": "幕布光色",
+        "description": "暖黄/月白",
+        "options": [
+          "暖黄",
+          "月白"
+        ]
+      },
+      {
+        "key": "carving",
+        "label": "镂空密度",
+        "description": "刻纹繁简",
+        "options": [
+          "繁纹",
+          "简影"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "key": "frontlight",
+        "label": "正面补光",
+        "description": "补光露脸就失去皮影身份",
+        "options": []
+      }
+    ],
+    "semantic": {
+      "family": "剪影",
+      "techniques": [
+        "逆光剪影",
+        "关节杆偶",
+        "暖光幕布",
+        "层叠影"
+      ],
+      "grade": "candidate",
+      "measure_targets": [
+        "剪影与幕布明度差登记",
+        "纯黑占比不过高",
+        "长片场景接续连续性"
+      ],
+      "evidence_projects": [
+        28
+      ]
+    },
+    "frame": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "demo": {
+      "stills": [],
+      "note": "证据项目 [28]；验收批次登记后可升 verified 并补剧照"
+    }
+  },
+  "film_types": []
+}

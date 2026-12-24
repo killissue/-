@@ -1,0 +1,129 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/ink-wash",
+  "kind": "style",
+  "name": "水墨晕染",
+  "version": "1.0.0",
+  "description": "一滴墨落进空白晕染成山水的水墨风格。证据：《一滴墨》（项目27）。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "国风",
+    "水墨"
+  ],
+  "triggers": [
+    "水墨",
+    "水墨晕染",
+    "墨扩散",
+    "国风水墨",
+    "ink wash"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/ink-wash/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "晕染边缘自然无硬切",
+    "留白不被元素填满"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "国风",
+    "look": {
+      "palette": "宣纸白底，墨分五色，少量朱砂点缀",
+      "typography": "书法体题字，竖排落款",
+      "materials": "宣纸纹理，墨迹边缘晕染",
+      "rendering": "墨扩散模拟，形体由晕染边界长成，大面积留白"
+    },
+    "camera": "固定或极慢横移如展开画卷",
+    "rhythm": "慢，墨扩散节奏驱动，呼吸感停顿",
+    "sound": "古琴/箫单音与水声，留白无声",
+    "signature_moves": [
+      "一滴墨扩散长成山水",
+      "鱼跃出水化鸟飞走",
+      "墨迹收拢成题字"
+    ],
+    "suits": [
+      "文化短片",
+      "节气",
+      "品牌意境片"
+    ],
+    "avoid_for": [
+      "快节奏促销",
+      "信息密集讲解"
+    ],
+    "essence": [
+      "形体由墨在宣纸上晕染长成",
+      "留白即画面",
+      "慢与呼吸感"
+    ],
+    "adjustable": [
+      {
+        "key": "ink",
+        "label": "墨色浓淡",
+        "description": "浓墨写意/淡墨空灵",
+        "options": [
+          "浓墨",
+          "淡墨"
+        ]
+      },
+      {
+        "key": "accent",
+        "label": "点缀色",
+        "description": "朱砂或金",
+        "options": [
+          "朱砂",
+          "金",
+          "无"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "key": "color",
+        "label": "彩色化",
+        "description": "大面积上色变成彩墨，气质改变",
+        "options": []
+      }
+    ],
+    "semantic": {
+      "family": "国风",
+      "techniques": [
+        "墨扩散",
+        "留白",
+        "晕染渐变",
+        "一笔成形"
+      ],
+      "grade": "candidate",
+      "measure_targets": [
+        "留白占比登记",
+        "墨色明度层次≥3档",
+        "平均亮度偏高登记"
+      ],
+      "evidence_projects": [
+        27
+      ]
+    },
+    "frame": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "demo": {
+      "stills": [],
+      "note": "证据项目 [27]；验收批次登记后可升 verified 并补剧照"
+    }
+  },
+  "film_types": []
+}

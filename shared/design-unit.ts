@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { filmTypeSchema } from "./film-types";
+import { STYLE_FAMILIES, STYLE_GRADES } from "./style-tree";
 
 // 设计系统综合体：设计系统与单元的清单格式（docs/设计系统综合体方案.md §2–3）。
 // - 上游设计系统（OpenDesign、官方、底座）只读，登记在 library/design-systems/registry.json；
@@ -85,6 +86,15 @@ export const filmStyleBodySchema = z.object({
   essence: z.array(label(300)).min(1).max(10),
   adjustable: z.array(styleKnobSchema).min(1).max(20),
   character: z.array(styleKnobSchema).max(20).default([]),
+  // 语义风格树挂位（shared/style-tree.ts）：大类 family、中类即本单元、小类 techniques 手法标签。
+  // grade 是供给可信度，与 status 的批次证据门分开；measure_targets 是量尺/审查按 ref 联动的核对项。
+  semantic: z.object({
+    family: z.enum(STYLE_FAMILIES),
+    techniques: z.array(label(40)).min(1).max(16),
+    grade: z.enum(STYLE_GRADES).default("candidate"),
+    measure_targets: z.array(label(200)).max(12).default([]),
+    evidence_projects: z.array(z.number().int().positive()).max(20).default([]),
+  }).optional(),
   frame: z.object({ width: z.number().int().min(16).max(7680), height: z.number().int().min(16).max(7680), fps: z.number().min(1).max(120) }).optional(),
   // 样片与剧照（相对单元目录）；扫描时检查文件存在，并计入内容哈希
   demo: z.object({ film: relPathSchema.optional(), stills: z.array(relPathSchema).max(12).default([]), note: z.string().trim().max(300).default("") }).optional(),

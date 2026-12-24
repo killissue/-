@@ -11,6 +11,8 @@ import { okResponse } from "./lib/parse";
 import { parseGuideIds } from "./lib/project";
 import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseCues, parseFormats, parseLayers, parseMarks, sceneInput, sceneDraftRevision, sceneOut, sceneOutSchema, SLUG_RE } from "./lib/scene";
 import { carryWithSceneTransitions, parseSceneTransitions } from "./lib/scene-transitions";
+import { loadStyleNodes } from "./lib/style-tree";
+import { readDiffusion } from "../../../shared/creative-chain";
 
 export const sceneActions = {
   listScenes: defineAction({
@@ -134,9 +136,11 @@ export const sceneActions = {
 
   upsertScene: defineAction({
     description:
-      "新增或更新一张场景规划卡。新建须传 project_id 和非空表达意图 intent。标题留空自动生成「场景 N」，地址 slug 留空自动生成项目内唯一的 scene-序号。更新须传 project_id、场景数字 id 和改动字段，省略保留，明确传空清除可清项。支持时长帧 dur_frames、图层、时刻标记、声音 cue、指南库中的 guide_ids 和衔接 carry（接入、留给下一场、静止帧数）。未知顶层字段会被拒绝。",
+      "新增或更新一张场景规划卡。新建须传 project_id 和非空表达意图 intent。标题留空自动生成「场景 N」，地址 slug 留空自动生成项目内唯一的 scene-序号。更新须传 project_id、场景数字 id 和改动字段，省略保留，明确传空清除可清项。支持时长帧 dur_frames、语义树风格 style_ref（候选见扩散 style_options，不填回执提示项目风格供继承）、图层、时刻标记、声音 cue、指南库中的 guide_ids 和衔接 carry（接入、留给下一场、静止帧数）。未知顶层字段会被拒绝。",
     request: sceneInput,
-    response: z.object({ id: z.number() }),
+    response: z.object({ id: z.number(),
+      style_ref: z.string().optional(), style_name: z.string().optional(),
+      project_style: z.object({ ref: z.string(), name: z.string(), note: z.string() }).optional() }),
     async handler(ctx, input) {
       let logDetail = "";
       const guideDeltaBox: {
@@ -165,6 +169,7 @@ export const sceneActions = {
         dur_frames: input.dur_frames ?? existing?.durFrames ?? 0,
         intent: input.intent ?? existing?.intent ?? "",
         style: input.style ?? existing?.style ?? "",
+        style_ref: input.style_ref ?? existing?.styleRef ?? "",
         camera: input.camera ?? existing?.camera ?? "",
         motion: input.motion ?? existing?.motion ?? "",
         material: input.material ?? existing?.material ?? "",
@@ -299,6 +304,19 @@ export const sceneActions = {
         skillId: (m.skillId ?? "").trim(),
         ...(anchor && {source_mark:anchor}),
       }; });
+      // 风格 ref 校验同扩散格：必须是已挂语义树的风格单元，假 ref 拒绝并指路候选。
+      const styleNodes = (() => { try { return loadStyleNodes(ctx); } catch { return []; } })();
+      if (args.style_ref && !styleNodes.some((node) => node.ref === args.style_ref))
+        throw new Error("style_ref 不是已挂语义树的风格单元：" + args.style_ref + "（候选见 getProjectDiffusion 的 style_options）");
+      const [styleProject] = await db.select({ diffusionJson: schema.projects.diffusionJson })
+        .from(schema.projects).where(eq(schema.projects.id, input.project_id)).limit(1);
+      const projectStyleRef = (() => { try { return readDiffusion(styleProject?.diffusionJson ?? "")?.fields.style?.ref; } catch { return undefined; } })();
+      const projectStyleNode = projectStyleRef ? styleNodes.find((node) => node.ref === projectStyleRef) : undefined;
+      const styleReceipt = {
+        ...(args.style_ref ? { style_ref: args.style_ref, style_name: styleNodes.find((n) => n.ref === args.style_ref)?.name } : {}),
+        ...(!args.style_ref && projectStyleNode ? { project_style: { ref: projectStyleNode.ref, name: projectStyleNode.name,
+          note: "本场未填 style_ref；传此 ref 继承项目风格，传不同 ref 单场覆盖，候选见扩散 style_options" } } : {}),
+      };
       const values = {
         projectId: args.project_id,
         title,
@@ -306,6 +324,7 @@ export const sceneActions = {
         durFrames: args.dur_frames,
         intent: args.intent,
         style: args.style,
+        styleRef: args.style_ref,
         camera: args.camera,
         motion: args.motion,
         material: args.material,
@@ -383,7 +402,7 @@ export const sceneActions = {
           recordPickerUse(tx, "guide", guideIds.filter(guide => !old.has(guide)));
         });
         ctx.invalidateQueries();
-        return { id: args.id };
+        return { id: args.id, ...styleReceipt };
       }
       const row = db.transaction(tx => {
         const inserted = tx.insert(schema.scenes).values({ ...values, sortOrder: siblings.length }).returning({ id: schema.scenes.id }).get();
@@ -392,7 +411,7 @@ export const sceneActions = {
         return inserted;
       });
       ctx.invalidateQueries();
-      return { id: row.id };
+      return { id: row.id, ...styleReceipt };
         },
         (r) => ({ targetId: r.id, detail: logDetail }),
       );

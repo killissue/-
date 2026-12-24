@@ -1,0 +1,1 @@
+ALTER TABLE scenes ADD COLUMN style_ref TEXT NOT NULL DEFAULT '';

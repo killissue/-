@@ -137,7 +137,8 @@ export function searchDesignUnits(records, query, limit) {
   return rank(records, query, limit, u=>({
     id:u.id,label:u.name,kind:u.kind,status:u.status,source:u.ref,system_id:u.system_id,summary:u.tags.join("、"),
     read_more:{argv:["call","getDesignUnit","--json",JSON.stringify({id:u.id,system_id:u.system_id})]},
-    fields:[["id",u.id,9],["title",u.name,8],["triggers",u.triggers.join("、"),7],["tags",u.tags.join("、"),6]],
+    fields:[["id",u.id,9],["title",u.name,8],["triggers",u.triggers.join("、"),7],["tags",u.tags.join("、"),6],
+      ...(u.semantic_family?[["semantic.family",u.semantic_family,8],["semantic.techniques",(u.semantic_techniques??[]).join("、"),8]]:[])],
   }));
 }
 

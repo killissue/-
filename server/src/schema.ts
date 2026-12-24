@@ -163,6 +163,8 @@ export const scenes = sqliteTable("scenes", {
   durFrames: integer("dur_frames").notNull().default(0),
   intent: text("intent").notNull().default(""),
   style: text("style").notNull().default(""),
+  // 语义树风格单元 ref（styles/<slug>）；空=未选，可继承项目扩散风格，单场传不同 ref 即覆盖
+  styleRef: text("style_ref").notNull().default(""),
   camera: text("camera").notNull().default(""),
   motion: text("motion").notNull().default(""),
   material: text("material").notNull().default(""),

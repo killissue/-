@@ -1,4 +1,5 @@
 import {makeChainSummary} from "./lib/creative-chain";
+import {resolveSelectedStyle,selectedStyleSchema} from "./lib/style-tree";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import {compactCreativeReference} from "../../../shared/creative-reference-brief.mjs";
 import {freezePerformancePlan} from "../../../shared/performance-assets";
@@ -515,6 +516,7 @@ export const runActions = {
       creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
       style_summary: styleSummarySchema.optional(),
+      selected_style: selectedStyleSchema.optional(),
       master_review: masterReviewSchema.optional(),
       contact_handoff: motionHandoffSchema.optional(),
       capability_matching: capabilityStepViewSchema.optional(),
@@ -576,7 +578,7 @@ export const runActions = {
       const frozen=Array.isArray(pack?.scenes)?pack.scenes:[];
       const s=schema.scenes;
       const sceneRows=db.select({id:s.slug,dur:s.durFrames,title:s.title,why:s.intent,motion:s.motion,
-        sound:s.sound,camera:s.camera,style:s.style,material:s.material}).from(s)
+        sound:s.sound,camera:s.camera,style:s.style,style_ref:s.styleRef,material:s.material}).from(s)
         .where(eq(s.projectId,run.projectId)).orderBy(asc(s.sortOrder),asc(s.id)).all();
       const currentScenes=sceneRows.length;
       // Only flag observed differences. A partial match is not proof of complete equivalence.
@@ -615,6 +617,8 @@ export const runActions = {
           "旧执行单没有场景或跳过理由。已有分镜文件时用 importRunStoryboard 补录。",
       };
       const goal = asRecord(pack?.project)?.goal;
+      const selectedStyle = selectedStyleSchema.safeParse(pack?.selected_style).data
+        ?? resolveSelectedStyle(ctx,(asRecord(asRecord(pack?.diffusion)?.fields)?.style as {ref?:string}|undefined)?.ref);
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
       const contactGoal = args.contact_goal ? leaves.find(step => step.key === args.contact_goal && step.motion_step_key)
         : [active, ...leaves].find(step => step?.motion_step_key && effectiveStepStatus(step, steps) !== "completed");
@@ -636,6 +640,7 @@ export const runActions = {
       return { ...(trials.length&&{risk_trials:{pending:trials.filter(t=>t.status!=="passed").length,items:trials.slice(0,8)}}), ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         ...(pack?.require_batch_review === true && { require_batch_review: true as const }),
+        ...(selectedStyle && { selected_style: selectedStyle }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
         ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
@@ -1047,7 +1052,7 @@ export const runActions = {
       claimed_by: z.string({error:"claimed_by 必须填写领取方名称"}),
       keyword_hints:keywordHintRequest,
     }).superRefine(validRunId),
-    response: okResponse.extend({resource_push:resourcePushSchema,...keywordHintReceipt,chain:chainSummaryReceipt}),
+    response: okResponse.extend({resource_push:resourcePushSchema,...keywordHintReceipt,chain:chainSummaryReceipt,selected_style:selectedStyleSchema.optional()}),
     async handler(ctx, args) {
       const runId=args.id??args.run_id!;
       let runTitle = "";
@@ -1085,7 +1090,11 @@ export const runActions = {
           const next = steps.find(s=>s.status==="pending" && !steps.some(child=>child.parent_key===s.key));
           let goal=row.title;
           try{goal=keywordGoal(JSON.parse(row.taskPackJson),row.title);}catch{/* legacy invalid pack does not block advisory hint */}
-          return { ok: true as const, resource_push:recommend(ctx,row.projectId,row.taskPackJson,next),
+          let selectedStyle;
+          try{const pack=JSON.parse(row.taskPackJson);
+            selectedStyle=pack?.selected_style??resolveSelectedStyle(ctx,pack?.diffusion?.fields?.style?.ref);
+          }catch{/* 旧任务包损坏不拦领取 */}
+          return { ok: true as const, ...(selectedStyle&&{selected_style:selectedStyle}), resource_push:recommend(ctx,row.projectId,row.taskPackJson,next),
             ...await keywordHints(ctx,row.projectId,[goal,next?.title].filter(Boolean).join(" "),args.keyword_hints),
             chain:makeChainSummary({...row,status:"claimed"}) };
         },

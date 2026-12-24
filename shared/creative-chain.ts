@@ -11,10 +11,12 @@ export const diffusionCell=z.strictObject({
   value:text.default(""),
   keywords:z.array(word).max(6).default([]),
   confidence:z.enum(["low","medium","high"]).optional(),
+  // 选中的语义风格单元 ref（如 styles/paper-collage）；下游 recommend/量尺/审查按 ref 联动，不只靠文本猜。
+  ref:z.string().trim().max(160).optional(),
 }).refine(x=>x.status!=="filled"||!!x.value,"filled 格必须提供具体内容");
 export const wordCheck=z.object({term:word,total:z.number().int().nonnegative(),unavailable:z.boolean(),checked_at:z.iso.datetime()});
 export const diffusionFields=z.partialRecord(diffusionKey,diffusionCell);
-export const diffusionFieldPatch=z.partialRecord(diffusionKey,z.strictObject({status:z.enum(["filled","pending","needs_you"]).optional(),value:text.optional(),keywords:z.array(word).max(6).optional(),confidence:z.enum(["low","medium","high"]).optional()}));
+export const diffusionFieldPatch=z.partialRecord(diffusionKey,z.strictObject({status:z.enum(["filled","pending","needs_you"]).optional(),value:text.optional(),keywords:z.array(word).max(6).optional(),confidence:z.enum(["low","medium","high"]).optional(),ref:z.string().trim().max(160).optional()}));
 export const diffusionState=z.strictObject({
   version:z.literal(1),revision:z.number().int().nonnegative(),goal:z.string().max(16000),
   fields:diffusionFields, constraints:z.array(text).max(12),open_questions:z.array(text).max(3),
@@ -37,7 +39,7 @@ export const ringLabels:Record<typeof rings[number],string>={direction:"方向",
 export const ringState=z.enum(["pending","active","done","skipped","broken"]);
 const sourceRef=z.strictObject({kind:z.enum(["capability","lesson","resource","unit","film_type","project","run"]),
   ref:z.string().trim().min(1).max(200),system_id:z.string().max(100).optional(),term:word.optional()});
-export const expansionInput=z.strictObject({item:z.string().trim().min(1).max(280),basis:z.enum(["recall","keyword","invented"]),
+export const expansionInput=z.strictObject({item:z.string().trim().min(1).max(280),basis:z.enum(["recall","keyword","invented","ref"]),
   source:sourceRef.optional(),dimension:diffusionKey.optional()});
 export const expansionRecord=expansionInput.extend({support:z.enum(["green","yellow"]),reason:z.string().max(220),at:z.iso.datetime()});
 export const expansionRing=z.strictObject({input:text.optional(),expansions:z.array(expansionRecord).max(48),

@@ -1,4 +1,5 @@
 import {readDiffusion} from "../../../../shared/creative-chain";
+import { resolveSelectedStyle } from "./style-tree";
 import {prepareDelivery} from "./delivery";
 import type {ProductionHandoff} from "../../../../shared/production-handoff";
 import { readPathKickoff } from "../creative-path-brief";
@@ -299,8 +300,11 @@ export async function buildPackObject(
   const requirements=explicitRequirements(p.imaginationJson);
   const handoff=prepareDelivery(p,kickoff);
   const diffusion=readDiffusion(p.diffusionJson);
+  const selectedStyle=diffusion&&diffusion.goal===p.goal&&p.projectMode!=="reverse"
+    ? resolveSelectedStyle(ctx,diffusion.fields.style?.ref) : undefined;
   const pack = {
     ...(diffusion&&diffusion.goal===p.goal&&p.projectMode!=="reverse"&&{diffusion}),
+    ...(selectedStyle&&{selected_style:selectedStyle}),
     ...(castWarning?{performance_plan_warning:castWarning}:{}),
     ...((handoff.items.length||handoff.awaiting_confirmation)&&{production_handoff:handoff}),
     ...(kickoff && {creative_path_kickoff:kickoff,
@@ -432,6 +436,7 @@ export async function buildPackObject(
         dur: s.durFrames,
         why: s.intent,
         style: s.style,
+        ...(s.styleRef&&{style_ref:s.styleRef}),
         camera: s.camera,
         motion: s.motion,
         material: s.material,

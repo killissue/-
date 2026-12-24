@@ -1,5 +1,7 @@
 import {diffusionKeys} from "../../../shared/creative-chain";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
+import { loadStyleNodes } from "./lib/style-tree";
+import { rankStylesBySemantic, STYLE_FAMILIES, STYLE_GRADES } from "../../../shared/style-tree";
 import { initialImagination, intentText, readImagination, reopenImagination } from "../../../shared/project-imagination";
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -56,7 +58,8 @@ export const projectActions = {
       keyword_hints:keywordHintRequest,
       diffusion_hints:z.boolean().optional().describe("显式需要需求扩散架子时返回六格入口，不写入未知决定"),
     }),
-    response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number()}),fields:z.array(z.enum(diffusionKeys))}).optional() }),
+    response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number()}),fields:z.array(z.enum(diffusionKeys))}).optional(),
+      style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string()})).max(3).optional() }),
     async handler(ctx, args) {
       const goal=args.goal??"";
       const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
@@ -95,7 +98,17 @@ export const projectActions = {
           targetId: r.id,
           detail: `创作目标：${truncVal(goal)}；已生成 v1 初始版本`,
         }),
-      ).then(async project=>({...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints),...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}})}));
+      ).then(async project=>{
+        // 建项即给风格选项（语义命中时 top3），不用先猜着去扩散格找；选中仍存进扩散 style 格 ref。
+        let styleCandidates;
+        if(args.project_mode!=="reverse"){try{
+          const ranked=rankStylesBySemantic(goal||name,loadStyleNodes(ctx)).slice(0,3);
+          if(ranked.length)styleCandidates=ranked.map(row=>({ref:row.node.ref,name:row.node.name,family:row.node.semantic.family,grade:row.node.semantic.grade,via:row.via}));
+        }catch{/* 风格树不可读不拦建项 */}}
+        return {...project,...await keywordHints(ctx,project.id,goal||name,args.keyword_hints),
+          ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id},fields:[...diffusionKeys]}}),
+          ...(styleCandidates&&{style_candidates:styleCandidates})};
+      });
     },
   }),
 

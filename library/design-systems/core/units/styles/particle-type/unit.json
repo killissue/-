@@ -1,0 +1,129 @@
+{
+  "schema": "director-unit/v1",
+  "id": "styles/particle-type",
+  "kind": "style",
+  "name": "粒子字",
+  "version": "1.0.0",
+  "description": "发光粒子聚合成字与图形、拖尾消散的粒子光效风格。证据：《Muse宣传片_粒子字》（项目24）。注意：已连续多支使用，未指定风格时不要默认选它。",
+  "source": {
+    "origin": "director-desk",
+    "url": "",
+    "license": "自制",
+    "attribution": "导演台本地"
+  },
+  "tags": [
+    "影片风格",
+    "粒子",
+    "光效"
+  ],
+  "triggers": [
+    "粒子字",
+    "粒子文字",
+    "粒子聚合",
+    "particle type"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/core/units/styles/particle-type/STYLE.md",
+    "requires": []
+  },
+  "checks": [
+    "成形瞬间字形完整可读",
+    "粒子密度不糊成光团"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "category": "粒子光效",
+    "look": {
+      "palette": "深底高对比，粒子带彩色拖尾，字形靠粒子密度成形",
+      "typography": "粗体无衬线字形由粒子填充，边缘可消散",
+      "materials": "发光粒子点，无实体材质",
+      "rendering": "粒子系统：聚合—成形—拖尾消散，曝光偏高"
+    },
+    "camera": "固定或缓慢推近，主体居中",
+    "rhythm": "聚合与消散跟节拍，成形瞬间停留可读",
+    "sound": "合成音效与粒子动作同步，低频垫底",
+    "signature_moves": [
+      "粒子从四周聚合拼出字形",
+      "成形后彩虹拖尾扫过",
+      "字形崩解为粒子转场"
+    ],
+    "suits": [
+      "品牌宣传",
+      "节日短片",
+      "科技感开场"
+    ],
+    "avoid_for": [
+      "需要长时间阅读的信息片",
+      "连续多支重复使用"
+    ],
+    "essence": [
+      "一切形体由发光粒子临时聚合",
+      "成形可读、消散转场",
+      "深底高曝光对比"
+    ],
+    "adjustable": [
+      {
+        "key": "density",
+        "label": "粒子密度",
+        "description": "密度决定字形可读与拖尾长度",
+        "options": [
+          "疏",
+          "中",
+          "密"
+        ]
+      },
+      {
+        "key": "trail",
+        "label": "拖尾",
+        "description": "拖尾颜色与长度",
+        "options": [
+          "单色",
+          "彩虹",
+          "无拖尾"
+        ]
+      }
+    ],
+    "character": [
+      {
+        "key": "background",
+        "label": "底色",
+        "description": "改亮底会失去光效对比",
+        "options": []
+      }
+    ],
+    "semantic": {
+      "family": "粒子光效",
+      "techniques": [
+        "粒子聚合",
+        "彩虹拖尾",
+        "发光字",
+        "粒子消散"
+      ],
+      "grade": "candidate",
+      "measure_targets": [
+        "成形帧字形可读（缩略图辨认）",
+        "平均亮度与纯黑占比登记",
+        "拖尾不遮挡字形主体"
+      ],
+      "evidence_projects": [
+        24
+      ]
+    },
+    "frame": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "demo": {
+      "stills": [],
+      "note": "证据项目 [24]；验收批次登记后可升 verified 并补剧照"
+    }
+  },
+  "film_types": []
+}
