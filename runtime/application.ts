@@ -115,7 +115,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
           version: "local-1", repo_url: "", kind: "file-contract", license: "产物按项目自身许可", attribution: "用户本地工作区",
           interfaces: [{ face: "file", note: "写入 deliverables/；浏览器通过 /deliverables/<文件名> 读取，服务只监听本机回环地址。" }],
           inputs: "项目产物文件", outputs: "本地文件路径与本机预览链接", checks: ["文件实际存在于 deliverables/", "本地 HTTP 链接可读取且内容一致"],
-          triggers: ["交付", "文件", "成片", "下载"], status: "wired", notes: `${mark} 已接通本地文件交付。保留历史 slug 以兼容旧引用；原记录保存在 handover/ 导出快照。`,
+          triggers: ["交付", "文件", "成片", "下载"], status: "wired", notes: `${mark} 已接通本地文件交付。保留历史 slug 以兼容旧引用；原历史记录保留在兼容性测试夹具。`,
         });
       }
     }

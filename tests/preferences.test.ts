@@ -7,6 +7,7 @@ const root = resolve(import.meta.dir, "..");
 test("preferences patch only selected fields, survive restart and export/import, and reset without deleting projects", async () => {
   const directory = testDir("preferences-tests");
   let app = await createApplication(root, directory);
+  await app.call("createProject",{name:"偏好持久化测试",goal:"核对设置不删除项目",script:"",keyword_hints:false});
   const seededProjects = app.raw.query("SELECT count(*) AS n FROM projects").get();
   expect(seededProjects).toEqual({ n: 1 });
   await app.call("updatePreferences", {
@@ -66,6 +67,7 @@ test("invalid imported settings cannot partially replace project data", async ()
     testDir("preferences-invalid"),
   );
   try {
+    await app.call("createProject",{name:"导入原子性测试",goal:"核对无效设置不修改项目",script:"",keyword_hints:false});
     const exported = (await app.call("exportAll", { include_logs: false }))
       .data as { json: string };
     const original = JSON.parse(exported.json);

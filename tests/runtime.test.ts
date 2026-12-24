@@ -9,7 +9,7 @@ import * as schema from "../server/src/schema";
 const root = resolve(import.meta.dir, "..");
 const fixture = testDir("director-tests");
 let app: Awaited<ReturnType<typeof createApplication>>;
-const historicalBackup = () => readFileSync(resolve(root, "handover/02-导演台全量导出.json"), "utf8");
+const historicalBackup = () => readFileSync(resolve(root, "tests/fixtures/historical-export.json"), "utf8");
 beforeAll(async () => {
   app = await createApplication(root, fixture, false);
   await app.call("importAll", { json: historicalBackup() });
@@ -21,6 +21,7 @@ test("fresh startup seeds presets without importing the historical handover back
   const fresh = await createApplication(root, directory);
   try {
     expect(fresh.raw.query("SELECT count(*) AS n FROM runs").get()).toEqual({ n: 0 });
+    expect(fresh.raw.query("SELECT count(*) AS n FROM projects").get()).toEqual({ n: 0 });
     expect(JSON.parse(readFileSync(resolve(directory, "initialized.json"), "utf8")).imported_from).toBe("presets");
   } finally {
     fresh.reader.raw.close(); fresh.raw.close();

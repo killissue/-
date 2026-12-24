@@ -24,7 +24,7 @@ test("unrecognized or malformed backup envelopes cannot clear existing business 
 });
 
 test("backup format keeps real historical exports compatible and accepts explicit empty tables", () => {
-  expect(parseBackup(readFileSync(resolve(root, "handover/02-导演台全量导出.json"), "utf8"))["projects"]).toBeArray();
+  expect(parseBackup(readFileSync(resolve(root, "tests/fixtures/historical-export.json"), "utf8"))["projects"]).toBeArray();
   const empty = { format: "creative-harness/export@1", projects: [], versions: [], scenes: [], capabilities: [], reviews: [], lessons: [] };
   expect(parseBackup(JSON.stringify(empty))).toEqual(empty);
   const { versions: _unused, ...missing } = empty;

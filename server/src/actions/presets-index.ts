@@ -14,35 +14,14 @@ import { briefText, indexResponseSchema } from "./lib/run";
 export const presetsIndexActions = {
   seedPresets: defineAction({
     description:
-      "首次使用时写入预置数据：示例项目、预置能力和 3 条经验；表非空则跳过，不覆盖用户数据。另按 slug 幂等补入创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径。",
+      "首次使用时只写入预置能力和 3 条经验，不创建示例创作项目；已有数据不覆盖。另按 slug 幂等补入创作链缺环三条（程序化音频合成 / ffmpeg 剪辑合成 / Muse 文件存储分发，均仅登记）能力记录，并把既有的 Modern Web Guidance 记录定向更新为知识面「已接通」口径。",
     request: z.object({}),
     response: z.object({ seeded: z.boolean() }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
       let seeded = false;
 
-      const existingProjects = await db.select().from(schema.projects).limit(1);
-      if (existingProjects.length === 0) {
-        const [p] = await db
-          .insert(schema.projects)
-          .values({
-            name: "骗局：从毛孔到破口",
-            goal: "科普短片文案",
-          })
-          .returning({ id: schema.projects.id });
-        if (p) {
-          await db.insert(schema.projectVersions).values({
-            projectId: p.id,
-            versionNo: 1,
-            script:
-              "（示例占位文案，可编辑）\n\n这里填写《骗局：从毛孔到破口》的原文案正文。",
-            changeReason: "初始版本（示例项目）",
-            sourceVersionNo: null,
-          });
-        }
-        seeded = true;
-      }
-
+      // 创作项目由用户或导入工具显式创建；启动只登记能力和经验。
       const existingCaps = await db.select().from(schema.capabilities).limit(1);
       if (existingCaps.length === 0) {
         for (const c of PRESET_CAPABILITIES) {
