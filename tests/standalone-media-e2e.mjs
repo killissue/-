@@ -5,6 +5,8 @@ import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {dirname,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {promisify} from "node:util";
+import {pathToFileURL} from "node:url";
+import {createHash} from "node:crypto";
 import {directorCall} from "../scripts/lib/director-api.mjs";
 import {mediaTool,renderBrowser} from "../scripts/lib/media-tools.mjs";
 import {testDir} from "../scripts/lib/test-work.mjs";
@@ -49,6 +51,21 @@ try {
   const receipt=JSON.parse(await readFile(resolve(dirname(file),"render.json"),"utf8"));
   assert.deepEqual(receipt.engine,rendered.engine);
   assert.equal(receipt.rendered_frames,24);
+  const source=JSON.parse(await readFile(resolve(dirname(file),"sketch-source.json"),"utf8"));
+  assert.equal(source.design_revision,view.revision);
+  assert.equal(source.document_sha256,receipt.sketch_source.document_sha256);
+  const frozenSampler=await import(pathToFileURL(resolve(dirname(file),"sketch-sampler.mjs")).href);
+  assert.equal(frozenSampler.sampleFrame(0).shapes[0].x,8);
+  assert.equal(frozenSampler.sampleFrame(16).shapes[0].x,68);
+  for(const entry of source.files){
+    const content=await readFile(resolve(dirname(file),entry.file));
+    assert.equal(createHash("sha256").update(content).digest("hex"),entry.sha256);
+  }
+  const {runs:[savedRun]}=await call("listRuns",{run_id:queued.run_id});
+  const batch=savedRun.batches.find(b=>b.id===rendered.batch_id);
+  for(const name of ["sketch-source.json","sketch-paper.json","sketch-sampler.mjs"])
+    assert.ok(batch?.outputs.some(o=>o.ref.endsWith("/"+name)),"parameter artifact must be registered with the same render batch");
+
   const code=`import { analyzeMotionVideo } from "./server/src/motion-analysis.ts"; const a=await analyzeMotionVideo(process.cwd(),${JSON.stringify(file)},{start:0,end:1,region:[0,0,100,100]}); console.log(JSON.stringify({frames:a.frames, points:a.points.map(p=>({kind:p.kind,hasEvidence:!!p.evidence}))}));`;
   const analysis=JSON.parse((await exec(bun,["--eval",code],{timeout:15_000})).stdout);
   assert.equal(analysis.frames,24);

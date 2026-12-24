@@ -1,8 +1,9 @@
 import {Consistency} from "./Consistency";
 import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
+import { defaultSketchLight,sketchFontSchema, defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive,type SketchLight, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
+import {lockedSketchCastChanges} from "../../shared/sketch-light";
 import {pruneBindings} from "../../shared/sketch-scripts";
 import { sketchBaseFrameAt } from "./gsap-sketch";
 import { placeSketchShapes, sketchBox, sketchCollectionDrag, sketchIdsInBox, sketchShapeDrag, type SketchPoint } from "../../shared/sketch-selection";
@@ -29,7 +30,7 @@ function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:Sk
   const selected=frame.shapes.filter(shape=>picked.includes(shape.id));
   return <CollectionForm initial={{title:(selection.length===1&&frame.shapes.find(shape=>shape.id===selection[0])?.name)||`图形组 · ${doc.title}`.slice(0,120),tags:[],note:""}}
       disabled={!selected.length} save={fields=>api.collectSketchShapes({...fields,project_id:projectId,
-        design:{aspect:doc.aspect,sketch_id:sketchId,frame:frame.frame,shapes:selected}})}>
+        design:{aspect:doc.aspect,sketch_id:sketchId,frame:frame.frame,shapes:selected,...(doc.light?{light:doc.light}:{})}})}>
       <fieldset className="collection-select-shapes"><legend>要收录的元素</legend>
         {frame.shapes.map(shape=><label key={shape.id}>
           <input type="checkbox" checked={picked.includes(shape.id)} onChange={event=>{
@@ -395,6 +396,11 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     if (busy.current || conflict) return;
     setHistory(previous=>({doc:pruneBindings(next),undo:[...previous.undo.slice(-39),previous.doc],redo:[]}));
     setMessage("");
+  }
+  function changeLight(light:SketchLight|undefined){
+    const locked=lockedSketchCastChanges(doc,light);
+    if(locked.length){setError("统一光源会改变已锁定元素的投影："+locked.slice(0,4).join("、")+"；请先解锁这些元素。");return;}
+    const next={...doc};if(light)next.light=light;else delete next.light;commit(next);setError("");
   }
   function buildAction(target:SketchPoint,settings:ActionFeel) {
     if(!actionStart||!actionFrom)throw Error("请先选中运动元素。");
@@ -898,7 +904,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           onClick={event=>{if(event.detail===0)chooseFrame(item.frame)}}/>)}
       </div>:<div className="sketch-frame-strip" role="group" aria-label="草图关键帧">
         {doc.keyframes.map(item=><button type="button" key={item.id} aria-pressed={item.id===storedFrame?.id} onClick={()=>chooseFrame(item.frame)}>
-          <span className="sketch-thumb"><SketchPicture frame={item} aspect={doc.aspect}/></span>
+          <span className="sketch-thumb"><SketchPicture frame={item} aspect={doc.aspect} light={doc.light}/></span>
           {secondsLabel(item.frame,doc.fps)}
         </button>)}
       </div>}
@@ -1055,6 +1061,25 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       <label>本帧背景<input type="color" value={frame.background} onChange={e=>changeFrame({background:e.target.value})} /></label>
       <label className="sketch-check"><input type="checkbox" checked={frame.lockBackground} onChange={e=>changeFrame({lockBackground:e.target.checked})} />保留背景色</label>
     </div>
+    <details className="sketch-advanced"><summary>投影光源{doc.light?" · 已设置":""}</summary>
+      <label className="sketch-check"><input type="checkbox" checked={!!doc.light} disabled={!!work||conflict||drawing}
+        onChange={event=>changeLight(event.target.checked?{...defaultSketchLight}:undefined)}/>全稿统一光源</label>
+      {doc.light?<div className="sketch-position">
+        {(["dx","dy","blur","opacity"] as const).map((key,index)=><label key={key}>{["横偏移","纵偏移","模糊","强度 0–1"][index]}
+          <input aria-label={"全稿"+["横向投影","纵向投影","投影模糊","投影强度"][index]} type="number"
+            min={key==="dx"||key==="dy"?-200:0} max={key==="opacity"?1:key==="blur"?80:200}
+            step={key==="opacity"?0.05:1} key={key+doc.light![key]} defaultValue={doc.light![key]}
+            disabled={!!work||conflict||drawing} onBlur={event=>{
+              const light=doc.light;if(!light)return;
+              if(!Number.isFinite(event.currentTarget.valueAsNumber)){event.currentTarget.value=String(light[key]);return;}
+              const value=clamp(event.currentTarget.valueAsNumber,key==="dx"||key==="dy"?-200:0,key==="opacity"?1:key==="blur"?80:200);
+              event.currentTarget.value=String(value);if(value!==light[key])changeLight({...light,[key]:value});
+            }}/></label>)}
+        <label>投影颜色<input type="color" value={doc.light.color} disabled={!!work||conflict||drawing} onChange={event=>{
+          if(doc.light)changeLight({...doc.light,color:event.target.value});
+        }}/></label>
+      </div>:null}
+    </details>
     {fullscreen?<div className="sketch-tools"><button type="button" className="app-button" disabled={!!work} onClick={downloadPaper}>存为设计数据</button></div>:null}
     {settingsOpen?<details className="sketch-advanced"><summary>后台渲染</summary>
       <button type="button" className="app-button" disabled={!doc.keyframes.some(item=>item.shapes.length)||!!work||conflict}
@@ -1107,7 +1132,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
         {artwork ? <Suspense fallback={renderArtwork(<p role="status">正在加载动画预览…</p>)}>{renderArtwork(artwork)}</Suspense> :
         renderArtwork(actionPreview&&replayAction?<MotionReplay key={"action:"+replayAction.end.id} doc={replayDoc} interval={replayAction} timeOnly/>:
         adjusting&&interval?<MotionReplay key={interval.end.id+":"+interval.start.frame+":"+interval.end.frame}
-          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} selected={painting||boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg}
+          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} light={saved?.light??doc.light} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} light={doc.light} selected={painting||boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg}
           overlay={painting?penMode!=="draw"?<rect width={1000} height={sketchHeights[doc.aspect]} fill="transparent" style={{cursor:"crosshair",touchAction:"none"}} onPointerDown={e=>{if(e.button===0&&e.isPrimary)applyInkTool(e)}}/>:<InkLayer smooth={smooth} key={cursor+":"+doc.aspect} height={sketchHeights[doc.aspect]} width={inkWidth} color={inkColor}
             commit={item=>{if(insertShapes([item]))setSelection([]);else setMessage(frame.shapes.length>=256?"本帧已达 256 个元素上限":"当前无法添加笔画，请稍后再试")}}/>:null}
           select={(event,item)=>begin(event,item,"move")} resize={(event,item)=>begin(event,item,"resize")}
@@ -1166,13 +1191,49 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           </div>
           <div className="sketch-settings">
             <label>元素颜色<input type="color" value={shape.fill} onChange={e=>patchShape({fill:e.target.value})}/></label>
-            <label className="sketch-check"><input type="checkbox" checked={shape.shadow} onChange={e=>patchShape({shadow:e.target.checked})}/>阴影</label>
+            <label className="sketch-check"><input type="checkbox" checked={shape.cast?.enabled??shape.shadow} disabled={shape.locks.color||!!work||conflict||!canEditFrame} onChange={e=>{const enabled=e.target.checked;patchShape(shape.cast?{shadow:enabled,cast:{...shape.cast,enabled}}:{shadow:enabled});}}/>阴影</label>
             {shape.kind==="rect"||shape.kind==="ellipse" ? <><label className="sketch-check"><input type="checkbox" checked={shape.border} onChange={e=>patchShape({border:e.target.checked})}/>描边</label>
               {shape.border?<label>描边颜色<input type="color" value={shape.stroke} onChange={e=>patchShape({stroke:e.target.value})}/></label>:null}</> :null}
           </div>
           <div className="sketch-swatches" aria-label="常用颜色">{colors.map(color=><button key={color} type="button" aria-label={`使用颜色 ${color}`}
             aria-pressed={shape.fill===color} style={{backgroundColor:color}} onClick={()=>patchShape({fill:color})}/>)}</div>
-          {shape.kind==="text"?<label>文字内容<input value={shape.text} maxLength={150} onChange={e=>patchShape({text:e.target.value})}/></label>:null}
+          {shape.kind==="text"?<><label>文字内容<input value={shape.text} maxLength={150} onChange={e=>patchShape({text:e.target.value})}/></label>
+            <details className="sketch-advanced" key={"text-"+shape.id}><summary>文字排版</summary>
+              <label>本地字体族<input key={shape.font??""} defaultValue={shape.font??""} maxLength={120} placeholder="自动字体"
+                disabled={shape.locks.color||shape.locks.position||!!work||conflict||!canEditFrame} onBlur={event=>{
+                  const value=event.currentTarget.value.trim();
+                  if(!value){if(shape.font!==undefined)patchShape({font:undefined});return;}
+                  if(sketchFontSchema.safeParse(value).success){if(value!==shape.font)patchShape({font:value});}
+                  else {event.currentTarget.value=shape.font??"";setError("请输入本地字体族名称，不含外部网址或CSS。");}
+                }}/></label>
+              <div className="sketch-position">{(["fontSize","fontWeight","letterSpacing"] as const).map((key,index)=><label key={key}>
+                {["字号","字重","字距"][index]}
+                <input aria-label={["文字字号","文字字重","文字字距"][index]} title="字号、字距：1000宽SVG单位；留空自动"
+                  type="number" step={key==="fontWeight"?1:"any"} key={key+(shape[key]??"auto")} defaultValue={shape[key]??""}
+                  placeholder="自动" disabled={shape.locks.color||shape.locks.position||!!work||conflict||!canEditFrame} onBlur={event=>{
+                    if(!event.currentTarget.value.trim()){if(shape[key]!==undefined)patchShape({[key]:undefined});return;}
+                    if(!Number.isFinite(event.currentTarget.valueAsNumber)){event.currentTarget.value=String(shape[key]??"");return;}
+                    let value=clamp(event.currentTarget.valueAsNumber,key==="fontSize"?1:key==="fontWeight"?100:-20,key==="fontSize"?1000:key==="fontWeight"?900:100);
+                    if(key==="fontWeight")value=Math.round(value);
+                    event.currentTarget.value=String(value);if(value!==shape[key])patchShape({[key]:value});
+                  }}/></label>)}</div>
+              <label>对齐<select value={shape.textAlign??""} disabled={shape.locks.position||!!work||conflict||!canEditFrame}
+                onChange={event=>patchShape({textAlign:(event.target.value||undefined) as SketchShape["textAlign"]})}>
+                <option value="">默认</option><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option>
+              </select></label>
+            </details>
+          </>:null}
+          {doc.light||shape.cast?<details className="sketch-advanced" key={"cast-"+shape.id}><summary>本元素投影倍率</summary>
+            <div className="sketch-position">{(["strength","distance","blur"] as const).map((key,index)=><label key={key}>{["强度","距离","模糊"][index]}
+              <input type="number" min={0} max={4} step={.1} defaultValue={shape.cast?.[key]??1} key={key+(shape.cast?.[key]??1)}
+                disabled={shape.locks.color||!!work||conflict||!canEditFrame} onBlur={event=>{
+                  if(!Number.isFinite(event.currentTarget.valueAsNumber)){event.currentTarget.value=String(shape.cast?.[key]??1);return;}
+                  const v=clamp(event.currentTarget.valueAsNumber,0,4);event.currentTarget.value=String(v);
+                  if(v!==(shape.cast?.[key]??1))patchShape({cast:{...shape.cast,[key]:v}});
+                }}/></label>)}</div>
+            {shape.cast?<button className="app-button" type="button" disabled={shape.locks.color||!!work||conflict||!canEditFrame}
+              onClick={()=>patchShape({shadow:shape.cast?.enabled??shape.shadow,cast:undefined})}>恢复全稿光源</button>:null}
+          </details>:null}
           {shape.kind==="figure"?<label>人物姿态<select value={shape.pose??"front"} onChange={e=>patchShape({pose:e.target.value as SketchShape["pose"]})}>
             <option value="front">正面站姿</option><option value="standing">侧面站姿</option><option value="walking">侧面行走</option>
           </select></label>:null}

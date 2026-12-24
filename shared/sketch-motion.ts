@@ -62,7 +62,7 @@ export function motionReferences(doc:SketchDocument,sketch_id:string,design_revi
   return motionIntervals(doc).filter(({from,to})=>to.motion||
     (["x","y","w","h","rotation","fill","stroke","opacity"] as const).some(k=>from[k]!==to[k]))
     .map(({from,to,start,end})=>({sketch_id,design_revision,shape_id:to.id,end_id:end.id,title:doc.title,
-      start:start.frame,end:end.frame,from,to,background:start.background,fps:doc.fps,aspect:doc.aspect}));
+      start:start.frame,end:end.frame,from,to,background:start.background,fps:doc.fps,aspect:doc.aspect,...(doc.light?{light:doc.light}:{})}));
 }
 export function motionSummary(r:MotionReference){
   const m=r.to.motion??linearMotion;

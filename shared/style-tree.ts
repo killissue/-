@@ -51,6 +51,7 @@ export type StyleNode = {
   system_id: string;
   name: string;
   status: string;
+  version?: string;
   triggers: string[];
   tags: string[];
   semantic: StyleSemantic;

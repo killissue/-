@@ -58,7 +58,7 @@ export function DesignPaperPicker({projectId,selected,onChange}:{
       query.isPending?<small role="status">正在读取已保存稿纸…</small>:
       !choices.length?<small>在设计画布点「保存草图」，就能在这里引用。</small>:null}
     {selected?<div className="review-paper-selected" data-thumbnail={!!doc}>
-      {doc?<div className="review-paper-thumb"><SketchPicture frame={cover(doc,selected)} aspect={doc.aspect}/></div>:null}
+      {doc?<div className="review-paper-thumb"><SketchPicture frame={cover(doc,selected)} aspect={doc.aspect} light={doc.light}/></div>:null}
       <div className="review-paper-meta">
         <small>已选 v{selected.design_revision} · 保存后不会随改稿变化</small>
         {motions.length>0?<label className="review-paper-line"><span>范围</span>
@@ -95,7 +95,7 @@ function PaperTimeline({doc,paper}:{doc:SketchDocument;paper:AnnotationPaper}){
   const last=Math.max(0,sketchRenderFrames(doc)-1);
   const [frame,seek]=useState(Math.min(first.frame,last));
   return <>
-    <SketchPicture frame={frame===first.frame&&!doc.motion_scripts?.length?first:sketchFrameAt(doc,frame)} aspect={doc.aspect}/>
+    <SketchPicture frame={frame===first.frame&&!doc.motion_scripts?.length?first:sketchFrameAt(doc,frame)} aspect={doc.aspect} light={doc.light}/>
     {(doc.keyframes.length>1||doc.motion_scripts?.some(s=>s.params.on))&&last>0?<label className="review-paper-line"><span>{(frame/doc.fps).toFixed(2)} 秒</span>
       <input type="range" aria-label="浏览设计稿时间" min={0} max={last} value={frame} onChange={e=>seek(e.target.valueAsNumber)}/>
     </label>:null}
@@ -117,7 +117,7 @@ export function LinkedDesignPaper({projectId,paper}:{projectId:number;paper:Anno
       {query.isError?<p role="alert">无法读取这张稿纸的原版本。 <button type="button" onClick={()=>void query.refetch()}>重试</button></p>:
         !doc?<small role="status">正在读取原版本…</small>:
         preview&&controls?<MotionReplay reference={controls} timeOnly/>:
-        motion?<SketchPicture frame={cover(doc,paper)} aspect={doc.aspect}/>:<PaperTimeline doc={doc} paper={paper}/>}
+        motion?<SketchPicture frame={cover(doc,paper)} aspect={doc.aspect} light={doc.light}/>:<PaperTimeline doc={doc} paper={paper}/>}
       {doc&&controls?<button type="button" className="app-button" onClick={()=>setPreview(value=>!value)}>
         {preview?"返回原稿预览":"播放引用的动作"}</button>:null}
     </div>:null}

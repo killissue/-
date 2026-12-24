@@ -18,6 +18,9 @@ import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { designSystemsDir, unitReviewWarnings } from "./lib/design-unit-lookup";
 import { parseRunBatches } from "./lib/run";
+import { readDesignSketch } from "../design-space";
+import { canvasStyleDraft,saveSketchStyleRequest } from "./lib/canvas-style";
+import { STYLE_FAMILIES } from "../../../shared/style-tree";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const label = (max: number) => z.string().trim().min(1).max(max);
@@ -37,6 +40,7 @@ const systemPatchSchema = z.object({
 });
 const systemResultSchema = z.object({ id: z.string(), manifest_hash: z.string(), issues: z.array(z.string()) });
 const unitResultSchema = z.object({ id: z.string(), system_id: z.string(), version: z.string(), status: unitStatusSchema, content_hash: z.string(), issues: z.array(z.string()) });
+const canvasStyleResultSchema=unitResultSchema.extend({ref:z.string(),family:z.enum(STYLE_FAMILIES),classification_source:z.enum(["explicit","observed"]),reused:z.boolean(),source_revision:z.number().int().positive(),note:z.string()});
 
 function inside(base: string, full: string): boolean {
   const rel = relative(base, full);
@@ -341,6 +345,37 @@ export const designAuthoringActions = {
         });
         return unitResult(after, args.system_id, manifest.id);
       }, result => ({ detail: `${args.unit.name} ${result.version}${args.files.length ? ` · 文件 ${args.files.length} 个` : ""}` }));
+    },
+  }),
+
+  saveSketchAsStyle: defineAction({
+    description:"把指定已保存稿纸版本及其已有脚本/参数一键保存为本地候选风格（candidate），并立即挂到现有语义风格树。须明确提供名称与风格本质，family 可指定或根据画布原语给候选。无需附件上传或先建执行单；不自动选给项目、不复制引用媒体、不升格已验证。相同原件版本重复保存返回原单元。仅在用户明确要求把画布保存成风格时使用。",
+    request:saveSketchStyleRequest,response:canvasStyleResultSchema,
+    async handler(ctx,args):Promise<z.output<typeof canvasStyleResultSchema>>{
+      const saved=await readDesignSketch(ctx,args.project_id,args.sketch_id,args.design_revision);
+      if(!saved.sketch.keyframes.some(frame=>frame.shapes.length))throw new BusinessError("空白稿纸没有风格依据；先保存至少一个画布元素");
+      const prepared=canvasStyleDraft(saved.sketch,args);
+      const before=registryOf(ctx,true);
+      editableSystem(before,args.system_id);
+      const matching=before.units.filter(unit=>unit.manifest.id===prepared.id);
+      if(matching.some(unit=>unit.system_id!==args.system_id))throw new BusinessError("这份稿纸版本已存在于其他设计系统（"+matching.map(u=>u.system_id).join("、")+"），不再创建重复风格 ref");
+      const existing=matching.find(unit=>unit.system_id===args.system_id);
+      const result=(unit:z.output<typeof unitResultSchema>,reused:boolean)=>({...unit,ref:prepared.id,family:prepared.family,classification_source:prepared.classification_source,reused,source_revision:args.design_revision,
+        note:"已登记在语义风格树；当前 "+unit.status+"，本动作不升级状态，不自动修改项目。用 getProjectDiffusion / getDesignUnit 按 ref 选择。"});
+      if(existing){
+        const m=existing.manifest;
+        const origin=m.body?.canvas_source as {sha256?:unknown}|undefined;
+        if(origin?.sha256!==prepared.source.sha256)throw new BusinessError("风格标识已被其他单元占用，请核对原件");
+        const savedFamily=(m.body?.semantic as {family?:unknown}|undefined)?.family;
+        if(m.name!==args.name || (m.body?.essence as string[]|undefined)?.[0]!==args.essence|| savedFamily!==prepared.family)
+          throw new BusinessError("该稿纸版本已有风格「"+m.name+"」，如需更改请用 updateUnit 保存新版本");
+        return result(unitResult(before,args.system_id,prepared.id),true);
+      }
+      const intake=designAuthoringActions.intakeUnit;
+      const created=await intake.handler(ctx,intake.request.parse({system_id:args.system_id,unit:prepared.unit,
+        files:[{path:"canvas.json",data_base64:Buffer.from(prepared.snapshot,"utf8").toString("base64")}],
+        reason:"从本地稿纸候选入库：项目 #"+args.project_id+" / "+args.sketch_id+" / 修订 "+args.design_revision}));
+      return result(created,false);
     },
   }),
 

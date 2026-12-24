@@ -206,8 +206,27 @@ async function studioPage(base,{stage,seconds,revision},page) {
 }
 
 /** Paint the exact saved artifact; no writes to project state or publishing. */
+const svgPrefix="data:image/svg+xml;base64,";
+// The existing server already generates the exact sketch SVG. A browserless
+// fallback preserves that original vector frame, not a simulated screenshot.
+async function saveCanvasVector(image,outputDir){
+  const ref=image?.image;
+  if(typeof ref!=="string"||ref.length>5_000_000||!ref.startsWith(svgPrefix)||!previewImage.test(ref))
+    stop("preview_image_invalid","Forma 没有返回可用的单帧 SVG。");
+  const bytes=Buffer.from(ref.slice(svgPrefix.length),"base64"),xml=bytes.toString("utf8");
+  // Standalone files have a different trust surface than <img>. Only accept
+  // the static markup produced by the local SketchPicture renderer.
+  if(!/^<svg(?:\s|>)/.test(xml)||!/<\/svg>\s*$/.test(xml)||/<(?:script|foreignObject|iframe|object|embed)\b|<!DOCTYPE|\son[a-z]+\s*=|javascript:/i.test(xml))
+    stop("preview_image_invalid","SVG 含非静态内容，不生成独立预览文件。");
+  for(const m of xml.matchAll(/\s(?:xlink:)?href="([^"]*)"/gi))if(!/^#[^"\s]+$/.test(m[1])&&!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(m[1]))
+    stop("preview_image_invalid","SVG 含外部引用，不生成独立预览文件。");
+  const file="canvas-preview.svg";
+  try{await writeFile(join(outputDir,file),bytes,{flag:"wx",mode:0o600});}
+  catch{stop("preview_output_unavailable","无法写入新的本地 SVG 预览；不会覆盖已有文件。");}
+  return {ready:true,target:"canvas",preview:file,format:"svg",rasterized:false,note:"无可用 Chromium，保存原帧 SVG；未进行 PNG 栅格化，文字显示取决于本机字体。",...image.metadata};
+}
 export async function previewCreativeArtifact({base,projectId,target,locator={},time,frame},outputDir) {
-  let browser;
+  let browser,canvasSource;
   try {
     const url=localBase(base);
     if(target==="design") target="canvas";
@@ -221,6 +240,7 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
     const output=await lstat(outputDir).catch(()=>null);
     if(!output?.isDirectory()||output.isSymbolicLink()) stop("preview_workspace_invalid","预览只写入已创建的独立工作目录。");
     const image=target==="canvas"||target==="review" ? await previewFrames(url,target,projectId,locator,time,frame) : null;
+    if(target==="canvas")canvasSource=image;
     const studio=target==="studio" ? await studioInput(url,projectId,locator,time,frame) : null;
     const {chromium}=await import("playwright").catch(()=>stop("preview_browser_unavailable","此环境缺少用于预览的 Playwright。"));
     let executablePath;
@@ -243,6 +263,10 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
     }
     return {ready:true,target,preview:file,...result.metadata};
   } catch (error) {
+    if(target==="canvas"&&canvasSource&&error instanceof PreviewIssue&&error.code==="preview_browser_unavailable"){
+      try{return await saveCanvasVector(canvasSource,outputDir);}
+      catch(fallbackError){error=fallbackError;}
+    }
     return {ready:false,target,issues:[error instanceof PreviewIssue ? {code:error.code,message:error.message} :
       {code:"preview_unavailable",message:"Forma 未能生成预览，请确认本地服务和指定创作内容可用。"}]};
   } finally { await browser?.close().catch(()=>{}); }

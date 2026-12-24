@@ -439,7 +439,7 @@ export const runActions = {
     response: z.object({ run_id: z.number(), key: stepPlanSchema.shape.key, reused: z.boolean() }),
     async handler(ctx, args): Promise<{run_id:number;key:string;reused:boolean}> {
       const { sketch, ...request } = await readDesignSketch(ctx, args.project_id, args.sketch_id, args.design_revision);
-      if (!sketch.keyframes.some(frame => frame.shapes.length)) throw new Error("在草图中至少放置一个元素");
+      if (!sketch.keyframes.some(frame => frame.shapes.length)) throw new Error("指定草图修订 "+args.design_revision+" 没有元素，无法渲染；用 listSketches 获取当前可渲染版本的 render_args");
       const db = ctx.db<typeof schema>();
       const runs = await db.select().from(schema.runs).where(eq(schema.runs.projectId, args.project_id)).orderBy(desc(schema.runs.id));
       for (const run of runs) {

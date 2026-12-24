@@ -1,12 +1,14 @@
 import { useId, type PointerEvent, type KeyboardEvent, type Ref, type CSSProperties } from "react";
-import { sketchHeights, sketchPoseFiles, type SketchDocument, type SketchKeyframe, type SketchShape } from "../../shared/design-sketch";
+import { sketchHeights, sketchPoseFiles, type SketchDocument, type SketchKeyframe, type SketchShape,type SketchLight } from "../../shared/design-sketch";
 
+import {resolveSketchCast} from "../../shared/sketch-light";
 import { SketchSurfacePicture } from "./SketchSurfacePicture";
 
 type Props = {
   overlay?: import("react").ReactNode;
   frame: SketchKeyframe;
   aspect: SketchDocument["aspect"];
+  light?: SketchLight;
   selected?: string;
   selectedIds?: readonly string[];
   liveIds?:readonly string[];
@@ -25,7 +27,7 @@ type Props = {
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
 };
 
-export function SketchPicture({ overlay, frame, aspect, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, style, select, resize, rotate, keyShape, move, finish, clear,
+export function SketchPicture({ overlay, frame, aspect, light, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, style, select, resize, rotate, keyShape, move, finish, clear,
   characterSource = pose => sketchPoseFiles[pose] }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
@@ -47,13 +49,23 @@ export function SketchPicture({ overlay, frame, aspect, selected, selectedIds, l
       const pose = shape.pose ?? "front";
       const image = characterSource(pose);
       const paintId = `${id}-shape.${shape.id}.`;
+      const cast=resolveSketchCast(light,shape);
+      const shadowId=cast?.legacy?`${id}-shadow`:`${paintId}cast`;
+      const padding=cast?Math.max(6,4*cast.blur):0;
       return <g key={shape.id} data-shape={shape.id} transform={`translate(${x} ${y})`}
         role={select ? "button" : undefined} aria-label={select ? shape.name + "，方向键移动" : undefined}
         aria-pressed={select ? active : undefined} tabIndex={select ? 0 : undefined}
         onKeyDown={event => keyShape?.(event,shape)} onPointerDown={event => select?.(event,shape)}>
         <g transform={`rotate(${shape.rotation} ${w/2} ${h/2})`}>
           {select && !shape.ink ? <rect width={w} height={h} fill="transparent" /> : null}
-          <g opacity={shape.opacity / 100} filter={shape.shadow ? `url(#${id}-shadow)` : undefined}>
+          {cast&&!cast.legacy?<defs>
+            <filter id={shadowId} filterUnits="userSpaceOnUse"
+              x={Math.min(0,cast.dx)-padding} y={Math.min(0,cast.dy)-padding}
+              width={w+Math.abs(cast.dx)+padding*2} height={h+Math.abs(cast.dy)+padding*2}>
+              <feDropShadow dx={cast.dx} dy={cast.dy} stdDeviation={cast.blur} floodColor={cast.color} floodOpacity={cast.opacity}/>
+            </filter>
+          </defs>:null}
+          <g opacity={shape.opacity / 100} filter={cast ? `url(#${shadowId})` : undefined}>
             <SketchSurfacePicture shape={shape} w={w} h={h} id={paintId} image={image}/>
           </g>
           {liveIds?.includes(shape.id)?<rect key={liveRevision} className="cds-live-mark" x={-3} y={-3} width={w+6} height={h+6} rx="5"

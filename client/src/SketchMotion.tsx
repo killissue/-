@@ -186,7 +186,7 @@ export function MotionReplay({doc,interval,reference,timeOnly}:{doc?:SketchDocum
     shapes:[blendShape(reference.from,reference.to,t,(end-start)/fps)]}:
     frame===end?applyScripts(doc!,interval!.end,frame):sketchFrameAt(doc!,frame);
   return <div className="motion-replay">
-    <SketchPicture frame={picture} aspect={reference?.aspect??doc!.aspect}/>
+    <SketchPicture frame={picture} aspect={reference?.aspect??doc!.aspect} light={reference?reference.light:doc!.light}/>
     <div className="sketch-tools sketch-playback">
       <button type="button" className="app-button" onClick={()=>play(!playing)}>{playing?"暂停动作":"循环动作"}</button>
       <input type="range" aria-label="动作播放头" min={start} max={end} value={frame}

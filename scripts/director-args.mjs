@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] [--project 编号] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 [--project 编号] | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview | --inspect] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] [--project 编号] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 [--project 编号] | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema [子动作[.阶段]]]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -37,24 +37,26 @@ export function parseDirectorArgs(argv) {
   }
   if (command === "operate") {
     const values=new Map();
-    const allowed=["--project","--target","--apply","--preview","--scene","--sketch","--frame","--time","--run","--batch","--output-ref"];
+    const allowed=["--project","--target","--apply","--preview","--inspect","--scene","--sketch","--frame","--time","--run","--batch","--output-ref"];
     for (let i=0;i<args.length;i++) {
       const flag=args[i];
       if(!allowed.includes(flag)||values.has(flag))fail(`未知或重复创作参数：${flag}`);
-      if(flag==="--preview"){values.set(flag,true);continue;}
+      if(flag==="--preview"||flag==="--inspect"){values.set(flag,true);continue;}
       const value=args[++i];
       if(!value?.trim()||value.startsWith("--"))fail(`${flag} 缺少参数值`);
       values.set(flag,value);
     }
     const projectId=integerOption(values.get("--project"),"--project",1), target=values.get("--target");
     if(!["manuscript","storyboard","canvas","studio","review"].includes(target))fail("--target 需要指定一个受支持的创作对象");
-    const preview=values.has("--preview"), apply=values.get("--apply");
+    const preview=values.has("--preview"), inspect=values.has("--inspect"), apply=values.get("--apply");
+    if(inspect&&target!=="canvas")fail("--inspect 仅用于画布数值检查");
     const frame=values.has("--frame")?integerOption(values.get("--frame"),"--frame",0,1000000):undefined;
     const time=values.has("--time")?Number(values.get("--time")):undefined;
-    if (time!==undefined&&(!/^\d+(?:\.\d+)?$/.test(values.get("--time"))||!Number.isFinite(time)||time<0||time>120))
-      fail("--time 需要 0 到 120 的秒数");
-    if ((frame!==undefined&&(!preview||!["review","canvas"].includes(target)))||
-        (time!==undefined&&(!preview||target!=="studio")))fail("指定时刻时必须预览匹配的目标；画布和审片用帧，影棚用秒");
+    if (time!==undefined&&(!/^\d+(?:\.\d+)?$/.test(values.get("--time"))||!Number.isFinite(time)||time<0||time>(target==="canvas"?14400:120)))
+      fail("--time 秒数超出目标范围");
+    if(frame!==undefined&&time!==undefined)fail("只能指定 --frame 或 --time 之一");
+    if ((frame!==undefined&&(!(preview||inspect)||!["review","canvas"].includes(target)))||
+        (time!==undefined&&(!(preview||inspect)||!["canvas","studio"].includes(target))))fail("指定时刻须预览或检查匹配目标；审片用帧，影棚用秒，画布可用帧或秒");
     const sceneId=values.has("--scene")?integerOption(values.get("--scene"),"--scene",1):undefined;
     const sketchId=values.get("--sketch");
     if(sceneId!==undefined&&target!=="storyboard")fail("--scene 仅用于分镜");
@@ -68,7 +70,7 @@ export function parseDirectorArgs(argv) {
         fail("审片需要对应批次及已经登记的项目相对产物引用");
       review={run_id,batch_id,output_ref};
     } else if (["--run","--batch","--output-ref"].some(flag=>values.has(flag))) fail("执行单和批次参数仅用于审片预览");
-    return {command,projectId,target,preview,apply,sceneId,sketchId,frame,time,review};
+    return {command,projectId,target,preview,apply,sceneId,sketchId,frame,time,review,...(inspect?{inspect:true}:{})};
   }
   if (command === "actions") {
     if (args.length === 1 && args[0] === "--groups") return { command, groups: true };
@@ -81,6 +83,7 @@ export function parseDirectorArgs(argv) {
       seen.add(flag);
       if (flag === "--schema") {
         options.schema = true;
+        if(args[i+1]&&!args[i+1].startsWith("--")){const part=args[++i];if(!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?$/.test(part))fail("无效的动作子 schema 名称");options.schemaPart=part;}
         continue;
       }
       const value = args[++i];
@@ -93,6 +96,7 @@ export function parseDirectorArgs(argv) {
         else options.group = value;
       }
     }
+    if(options.schemaPart&&!options.name)fail("子 schema 需要指定 --name 动作名");
     if (options.name && ["--group", "--limit", "--offset"].some(flag => seen.has(flag)))
       fail("actions --name 不能与分组或分页混用");
     return options;
@@ -247,11 +251,12 @@ export function parseDirectorArgs(argv) {
   fail(`未知命令：${command}`);
 }
 
-/** @param {{ command: string, name?: string, schema?: boolean, groups?: boolean, group?: string, limit?: number, offset?: number }} options */
-export function actionCatalogPath({ name, schema, groups, group, limit, offset }) {
+/** @param {{ command: string, name?: string, schema?: boolean, schemaPart?:string, groups?: boolean, group?: string, limit?: number, offset?: number }} options */
+export function actionCatalogPath({ name, schema, schemaPart, groups, group, limit, offset }) {
   const params = new URLSearchParams();
   if (name || schema) params.set("schema", "1");
   if (groups) params.set("groups", "1");
+  if(schemaPart)params.set("part",schemaPart);
   for (const [key, value] of Object.entries({ name, group, limit, offset })) {
     if (value !== undefined) params.set(key, String(value));
   }

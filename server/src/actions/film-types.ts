@@ -1,6 +1,6 @@
 import { creativeIntent, adoptedIntent, directionText } from "../../../shared/project-imagination";
 // 项目类型与按类型推荐（借鉴 Leonxlnx/taste-skill：先判断是哪一类片子，再决定风格、标准和特效分寸）。
-import { directionFor } from "./lib/visual-intent";
+import { directionFor,terms as visualTerms } from "./lib/visual-intent";
 import { asc, desc, eq } from "drizzle-orm";
 import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { FILM_TYPES, filmTypeLabels, filmTypeSchema, findFilmType } from "../../../shared/film-types";
@@ -9,13 +9,14 @@ import { audited, BusinessError } from "./lib/audit";
 import { buildCreativeBrief, briefSchema, classify, durationNote, itemSchema, LIMIT, notForSchema } from "./lib/creative-brief";
 import { checkContinuity } from "./lib/continuity";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./lib/design-stack";
-import { loadDesignUnits } from "./lib/design-unit-lookup";
+import { loadDesignUnits, type UnitDetail } from "./lib/design-unit-lookup";
 import { loadStyleNodes } from "./lib/style-tree";
 import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { rankStylesBySemantic } from "../../../shared/style-tree";
 import { readDiffusion } from "../../../shared/creative-chain";
 import { ensureSceneSlugs } from "./lib/scene";
 import { sceneActions } from "./scenes";
+import { designResourceRecords } from "./design-library";
 
 const positive = z.number().int().positive();
 const filmDetails=z.object({
@@ -23,6 +24,35 @@ const filmDetails=z.object({
       effects: z.enum(["restrained", "moderate", "rich"]), keywords: z.array(z.string()), standards: z.array(z.string()), guidance: z.array(z.string()),
       structure: z.array(z.object({ key: z.string(), title: z.string(), share: z.number(), intent: z.string() })), avoid: z.array(z.string()),
     });
+const recommendationSchema=z.object({
+  film_type:z.string(),
+  type:z.object({label:z.string(),description:z.string(),duration:z.tuple([z.number(),z.number()]),effects:z.string(),guidance:z.array(z.string())}).nullable(),
+  standards:z.array(z.object({id:z.string(),name:z.string(),class:z.string()})),
+  styles:z.array(itemSchema),units:z.array(itemSchema),not_for:z.array(notForSchema),
+  duration:z.object({total_seconds:z.number().nullable(),note:z.string()}),
+});
+type Recommendation=z.infer<typeof recommendationSchema>;
+const compactItem=itemSchema.pick({id:true,system_id:true,name:true,status:true,matched_by:true,measure_targets:true});
+const compactRecommendationSchema=z.object({
+  view:z.literal("compact"),film_type:z.string(),styles:z.array(compactItem).max(2),units:z.array(compactItem).max(1),
+  omitted:z.object({styles:z.number().int().nonnegative(),units:z.number().int().nonnegative(),standards:z.number().int().nonnegative(),not_for:z.number().int().nonnegative()}),
+  read_more:z.object({action:z.literal("recommendForProject"),args:z.object({project_id:positive})}),
+});
+type CompactRecommendation=z.infer<typeof compactRecommendationSchema>;
+function recommendationView(full:Recommendation,projectId:number,view:"full"|"compact",selected:boolean):Recommendation|CompactRecommendation{
+  if(view==="full")return full;
+  // Explicit choices are not re-ranked. Keep exact locators and the reason;
+  // long guidance and further candidates remain in the existing full action.
+  const style=(item:Recommendation["styles"][number])=>{
+    const {id,system_id,name,status}=item;
+    return {id,system_id,name,status,matched_by:item.matched_by.slice(0,item.measure_targets?.length?2:1),
+      ...(item.measure_targets?.length?{measure_targets:item.measure_targets.slice(0,1)}:{})};
+  };
+  const styles=full.styles.slice(0,selected?1:2).map(style),units=full.units.slice(0,1).map(style);
+  return {view:"compact",film_type:full.film_type,styles,units,
+    omitted:{styles:full.styles.length-styles.length,units:full.units.length-units.length,standards:full.standards.length,not_for:full.not_for.length},
+    read_more:{action:"recommendForProject",args:{project_id:projectId}}};
+}
 export const filmTypeActions = {
   listFilmTypes: defineAction({
     description: "只看名称传 view=names，按 id 可取单项。默认列出可选的项目类型（含创意短片等）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
@@ -51,17 +81,9 @@ export const filmTypeActions = {
   }),
 
   recommendForProject: defineAction({
-    description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；先核对片型适用范围，再按项目和分镜的正向风格线索排序，排除冲突材质；风格和其他单元各最多 20 个，以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。未选类型时按目标和分镜正向线索少量推荐，不写入片型。只读。",
-    request: z.object({ project_id: positive }),
-    response: z.object({
-      film_type: z.string(),
-      type: z.object({ label: z.string(), description: z.string(), duration: z.tuple([z.number(), z.number()]), effects: z.string(), guidance: z.array(z.string()) }).nullable(),
-      standards: z.array(z.object({ id: z.string(), name: z.string(), class: z.string() })),
-      styles: z.array(itemSchema),
-      units: z.array(itemSchema),
-      not_for: z.array(notForSchema),
-      duration: z.object({ total_seconds: z.number().nullable(), note: z.string() }),
-    }),
+    description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；先核对片型适用范围，再按项目和分镜的正向风格线索排序，排除冲突材质；显式已选风格附手法和可选量尺建议，并关联真实可用的参考单元；风格和其他单元各最多 20 个，以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。未选类型时按目标和分镜正向线索少量推荐，不写入片型。AI 可传 view=compact，只读最相关风格、参考单元和完整入口。只读。",
+    request: z.object({ project_id: positive, view:z.enum(["full","compact"]).default("full") }),
+    response:z.union([recommendationSchema,compactRecommendationSchema]),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
@@ -75,25 +97,26 @@ export const filmTypeActions = {
       // 语义风格树联动：扩散 style 格的 ref/关键词直接触发推荐，不必先定片型。
       const styleCell=(()=>{try{return readDiffusion(project.diffusionJson)?.fields.style;}catch{return undefined;}})();
       const styleNodes=(()=>{try{return loadStyleNodes(ctx);}catch{return [];}})();
+      const selected=styleCell?.ref?styleNodes.find(node=>node.ref===styleCell.ref):undefined;
       const semanticStyles=(()=>{
         const query=[styleCell?.value??"",...(styleCell?.keywords??[])].join(" ");
         const ranked=rankStylesBySemantic(query,styleNodes);
-        const selected=styleCell?.ref?styleNodes.find(node=>node.ref===styleCell.ref):undefined;
         const rows=[
-          ...(selected?[{node:selected,via:`扩散 style 格已选 ref（${selected.semantic.family}）`}]:[]),
+          ...(selected?[{node:selected,via:`扩散已选 ${selected.ref}（${selected.semantic.family}）`}]:[]),
           ...ranked.filter(row=>row.node.ref!==selected?.ref).map(row=>({node:row.node,via:row.via})),
           ...(selected?favoriteFirst(styleNodes.filter(node=>node.semantic.family===selected.semantic.family&&node.ref!==selected.ref),node=>!!node.favorite)
             .map(node=>({node,via:`同大类 ${selected.semantic.family} 备选`})):[]),
         ];
         const seen=new Set<string>();
         return rows.filter(row=>!seen.has(row.node.ref)&&seen.add(row.node.ref)).map(row=>({
-          id:row.node.ref,system_id:row.node.system_id,kind:"style",name:row.node.name,version:"1.0.0",
+          id:row.node.ref,system_id:row.node.system_id,kind:"style",name:row.node.name,version:row.node.version??"1.0.0",
           status:row.node.status,reason:"keyword" as const,...(row.node.favorite&&{favorite:true as const,favorite_resource_id:row.node.favorite_resource_id}),matched_by:[row.via,...row.node.semantic.techniques.slice(0,3)],
+          ...(row.node.ref===selected?.ref&&row.node.semantic.measure_targets.length?{measure_targets:row.node.semantic.measure_targets.slice(0,4)}:{}),
         }));
       })();
       // When the visual direction alone matched existing styles, keep the
       // match strength/film applicability, and reorder only equal class slots.
-      const styleKey=(item:z.infer<typeof itemSchema>)=>item.system_id+":"+item.id;
+      const styleKey=(item:Pick<z.infer<typeof itemSchema>,"system_id"|"id">)=>item.system_id+":"+item.id;
       const byRef=new Map(styleNodes.map(node=>[node.system_id+":"+node.ref,node]));
       function rankPickedStyles(picked:z.infer<typeof itemSchema>[]) {
         const rows=picked.filter(item=>item.kind==="style");
@@ -110,12 +133,36 @@ export const filmTypeActions = {
           return node?.favorite?{...item,favorite:true as const,favorite_resource_id:node.favorite_resource_id}:item;
         });
       }
+      // Only an explicit selected ref can bring its declared reference assets
+      // along. Scope check uses the real catalog, not registry-wide projections.
+      function linkedUnits(all:UnitDetail[],notFor:z.infer<typeof notForSchema>[]) {
+        if(!selected?.semantic.resource_ids?.length)return [];
+        const wanted=new Set(selected.semantic.resource_ids);
+        const blocked=new Set(notFor.map(styleKey));
+        const excluded=new Set(direction.exclude.filter(term=>!direction.axes.some(axis=>axis.values.includes(term))));
+        const explicitlyExcluded=(u:UnitDetail)=>visualTerms([u.name,u.description,...u.tags,...u.triggers].join(" "))
+          .some(axis=>axis.values.some(term=>excluded.has(term)));
+        let available:Set<string>;
+        try{available=new Set(designResourceRecords(ctx.paths.library,{projectId:args.project_id}).map(entry=>entry.id));}
+        catch{return [];}
+        return all.filter(unit=>unit.status!=="deprecated"&&unit.body.catalog==="design-assets"&&
+          typeof unit.body.entry_id==="string"&&wanted.has(unit.body.entry_id)&&available.has(unit.body.entry_id)&&!blocked.has(styleKey(unit))&&!explicitlyExcluded(unit))
+          .slice(0,3).map(unit=>({
+            id:unit.id,system_id:unit.system_id,kind:unit.kind,name:unit.name,version:unit.version,status:unit.status,
+            reason:"keyword" as const,matched_by:["已选风格 "+selected.name+"（"+selected.ref+"）关联参考"],
+          }));
+      }
+      function recommendUnits(all:UnitDetail[],picked:z.infer<typeof itemSchema>[],notFor:z.infer<typeof notForSchema>[],limit:number) {
+        const linked=linkedUnits(all,notFor),seen=new Set(linked.map(styleKey));
+        return [...linked,...picked.filter(p=>p.kind!=="style"&&p.kind!=="standard"&&!seen.has(styleKey(p)))].slice(0,limit);
+      }
       if (!type) {
-        const picked=direction.axes.length?classify((await loadDesignUnits(ctx)).units,undefined,direction).picked:[];
+        const all=direction.axes.length||selected?.semantic.resource_ids?.length?(await loadDesignUnits(ctx)).units:[];
+        const {picked,notFor}=classify(all,undefined,direction);
         const styles=[...semanticStyles,...rankPickedStyles(picked).filter(p=>!semanticStyles.some(s=>s.id===p.id))].slice(0,5);
-        const units=picked.filter(p=>p.kind!=="style"&&p.kind!=="standard").slice(0,3);
-        return {film_type:"",type:null,standards:[],styles,units,not_for:[],
-          duration:{total_seconds:total,note:styles.length||units.length?"按扩散风格/目标和分镜推荐，未设置片型":"暂未匹配。可补充材质、色彩或动作描述，片型可选。"}};
+        const units=recommendUnits(all,picked,notFor,3);
+        return recommendationView({film_type:"",type:null,standards:[],styles,units,not_for:[],
+          duration:{total_seconds:total,note:styles.length||units.length?"按扩散风格/目标和分镜推荐，未设置片型":"暂未匹配。可补充材质、色彩或动作描述，片型可选。"}},args.project_id,args.view,!!selected);
       }
       const { units } = await loadDesignUnits(ctx);
       const { picked, notFor } = classify(units, type, direction);
@@ -125,15 +172,15 @@ export const filmTypeActions = {
         return unit && (unit.body["class"]!=="reflex" || review.has(id)) ? [{ id: unit.id, name: unit.name, class: String(unit.body["class"] ?? "") }] : [];
       });
       const note = durationNote(type, total);
-      return {
+      return recommendationView({
         film_type: type.id,
         type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: [...direction.axes.map(a=>a.axis+" · "+a.values.join("、")), ...type.guidance] },
         standards,
         styles: [...semanticStyles.filter(item=>item.id===styleCell?.ref || !notFor.some(row=>row.id===item.id&&row.system_id===item.system_id)), ...rankPickedStyles(picked).filter(item => !semanticStyles.some(s => s.id === item.id))].slice(0, LIMIT),
-        units: picked.filter(item => item.kind !== "style" && item.kind !== "standard").slice(0, LIMIT),
+        units: recommendUnits(units,picked,notFor,LIMIT),
         not_for: notFor.slice(0, LIMIT),
         duration: { total_seconds: total, note },
-      };
+      },args.project_id,args.view,!!selected);
     },
   }),
   scaffoldScenesFromStructure: defineAction({

@@ -20,7 +20,7 @@ async function get(path) {
 async function post(path, body, redirect = "follow") {
   const response = await fetch(new URL(path, base), { method: "POST", redirect, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
   const result = await response.json();
-  if (!response.ok || !result.ok) throw new Error(result.error || response.statusText);
+  if (!response.ok || !result.ok) {const error=new Error(result.error || response.statusText);if(result.error_detail)error.detail=result.error_detail;throw error;}
   return result;
 }
 try {
@@ -33,7 +33,7 @@ try {
   else if(process.argv[2]==="render-stack") {process.argv.splice(2,1);await import("./render-stack.mjs");}
   else await main();
 } catch (error) {
-  console.error(JSON.stringify({ ok: false, error: error.message }));
+  console.error(JSON.stringify({ ok: false, error: error.message,...(error.detail?{error_detail:error.detail}:{}) }));
   process.exitCode = 1;
 }
 async function main(){

@@ -1,6 +1,7 @@
 import {and,desc,eq,lt,ne,or,sql} from "drizzle-orm";
 import {type Ctx,defineAction,z,type ActionsModule} from "../../../runtime/actions";
 import {chainReportSchema,chainRecord,chainRing,diffusionFieldPatch,diffusionCell,diffusionKeys,diffusionState,diffusionStatus,expansionInput,
+  diffusionFields,type DiffusionState,
   expansionRecord,readChain,readDiffusion,ringState} from "../../../shared/creative-chain";
 import {filmTypeSchema} from "../../../shared/film-types";
 import * as schema from "../schema";
@@ -9,17 +10,46 @@ import {buildChainReport} from "./lib/creative-chain";
 import {queryKeywordBridge,keywordBridgeRequest} from "./lib/keyword-bridge";
 import {getRunRow,annotationBlocking} from "./lib/run";
 import {activeCapabilityRows} from "./lib/capability-match";
-import {loadStyleNodes,buildStyleOptions,styleOptionsSchema} from "./lib/style-tree";
+import {loadStyleNodes,buildStyleOptions,styleOptionsSchema,styleOptionSchema} from "./lib/style-tree";
 const id=z.number().int().positive(),revision=z.number().int().nonnegative();
 const text=z.string().trim().max(600);
-const stateResponse=z.object({project_id:id,revision,status:z.enum(["draft","ready","locked"]),stale_goal:z.boolean(),snapshot:diffusionState.nullable(),
-  fields:z.array(z.enum(diffusionKeys)),style_options:styleOptionsSchema,
-  read_more:z.object({action:z.literal("recommendForProject"),args:z.object({project_id:id})})});
+const viewOption=z.enum(["full","compact"]).optional().describe("full 兼容原回执；compact 省略原始全快照和风格树，只给状态/变化格/候选摘要，可按 read_full 展开");
+const summaryCell=z.object({status:diffusionCell.shape.status,value_preview:z.string().optional(),value_truncated:z.literal(true).optional(),keyword_count:z.number().optional(),ref:z.string().optional()});
+const stateResponse=z.object({
+  project_id:id,revision,status:z.enum(["draft","ready","locked"]),stale_goal:z.boolean(),
+  snapshot:diffusionState.nullable().optional(),
+  fields:z.array(z.enum(diffusionKeys)),style_options:styleOptionsSchema.optional(),
+  view:z.literal("compact").optional(),
+  summary:z.object({has_snapshot:z.boolean(),cells:z.partialRecord(z.enum(diffusionKeys),summaryCell),
+    constraints_count:z.number(),open_questions_count:z.number(),film_type:filmTypeSchema.optional(),updated_at:z.iso.datetime().optional(),
+    keyword_checks:z.object({checked:z.number(),matched:z.number(),no_match:z.number(),unavailable:z.number()})}).optional(),
+  changes:z.object({fields:diffusionFields,removed_fields:z.array(z.enum(diffusionKeys)).optional(),constraints:z.array(text).optional(),
+    open_questions:z.array(text).optional(),film_type:filmTypeSchema.nullable().optional()}).optional(),
+  style_summary:z.object({
+    selected_ref:z.string().optional(),
+    candidates:z.array(styleOptionSchema.pick({ref:true,name:true,family:true,grade:true,favorite:true,favorite_resource_id:true}).extend({via:z.string()})).max(3),
+    has_more:z.boolean(),repeated_style:styleOptionsSchema.shape.repeated_style.optional(),
+  }).optional(),
+  read_full:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:id})}).optional(),
+  read_more:z.object({action:z.literal("recommendForProject"),args:z.object({project_id:id,view:z.literal("compact").optional()})}),
+}).refine(v=>v.view==="compact"?v.snapshot===undefined&&v.style_options===undefined&&!!v.summary&&!!v.style_summary&&!!v.read_full:
+  v.snapshot!==undefined&&!!v.style_options,"扩散回执模式与内容不一致");
+type DiffusionChanges=NonNullable<z.infer<typeof stateResponse.shape.changes>>;
+const different=(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b);
+function changedDiffusion(prior:DiffusionState|null,next:DiffusionState):DiffusionChanges{
+  const fields:DiffusionChanges["fields"]={},removed_fields:typeof diffusionKeys[number][]=[];
+  for(const key of diffusionKeys){if(!different(prior?.fields[key],next.fields[key]))continue;
+    if(next.fields[key])fields[key]=next.fields[key];else removed_fields.push(key);}
+  return {fields,...(removed_fields.length&&{removed_fields}),
+    ...(different(prior?.constraints??[],next.constraints)&&{constraints:next.constraints}),
+    ...(different(prior?.open_questions??[],next.open_questions)&&{open_questions:next.open_questions}),
+    ...((prior?.film_type??null)!==(next.film_type??null)&&{film_type:next.film_type??null})};
+}
 async function projectFor(ctx:Ctx,project_id:number){
   const p=ctx.db<typeof schema>().select().from(schema.projects).where(eq(schema.projects.id,project_id)).get();
   if(!p)throw new BusinessError("项目不存在："+project_id);return p;
 }
-async function diffusionView(ctx:Ctx,p:Awaited<ReturnType<typeof projectFor>>){
+async function diffusionView(ctx:Ctx,p:Awaited<ReturnType<typeof projectFor>>,view:"full"|"compact"="full",changes?:DiffusionChanges){
   const d=readDiffusion(p.diffusionJson),stale=!!d&&d.goal!==p.goal;
   const db=ctx.db<typeof schema>(),r=schema.runs;
   const locked=d&&!stale&&db.select({id:r.id}).from(r).where(and(eq(r.projectId,p.id),
@@ -39,9 +69,30 @@ async function diffusionView(ctx:Ctx,p:Awaited<ReturnType<typeof projectFor>>){
   let styleOptions;
   try{styleOptions=buildStyleOptions(loadStyleNodes(ctx),queryText,recent,styleCell?.ref);}
   catch{styleOptions=buildStyleOptions([],"",[],undefined);}
-  return {project_id:p.id,revision:d?.revision??0,status:locked?"locked" as const:stale?"draft" as const:diffusionStatus(d),
-    stale_goal:stale,snapshot:d,fields:[...diffusionKeys],style_options:styleOptions,
-    read_more:{action:"recommendForProject" as const,args:{project_id:p.id}}};
+  const common={project_id:p.id,revision:d?.revision??0,status:locked?"locked" as const:stale?"draft" as const:diffusionStatus(d),
+    stale_goal:stale,fields:[...diffusionKeys],read_more:{action:"recommendForProject" as const,args:{project_id:p.id}}};
+  if(view!=="compact")return {...common,snapshot:d,style_options:styleOptions};
+  const cells:NonNullable<z.infer<typeof stateResponse.shape.summary>>["cells"]={};
+  for(const key of diffusionKeys){
+    const cell=d?.fields[key];if(!cell)continue;
+    const value_preview=Array.from(cell.value).slice(0,40).join("");
+    cells[key]={status:cell.status,...(!changes&&{value_preview,...(value_preview!==cell.value&&{value_truncated:true as const}),
+      keyword_count:cell.keywords.length,...(cell.ref&&{ref:cell.ref})})};
+  }
+  const checks=d?.keyword_checks??[];
+  const summary={has_snapshot:!!d,cells,constraints_count:d?.constraints.length??0,open_questions_count:d?.open_questions.length??0,
+    ...(d?.film_type&&{film_type:d.film_type}),...(d?.updated_at&&{updated_at:d.updated_at}),
+    keyword_checks:{checked:checks.length,matched:checks.filter(c=>c.total>0).length,
+      no_match:checks.filter(c=>!c.total&&!c.unavailable).length,unavailable:checks.filter(c=>c.unavailable).length}};
+  const candidates=styleOptions.candidates.slice(0,3).map(({ref,name,family,grade,via,favorite,favorite_resource_id})=>({
+    ref,name,family,grade,via,...(favorite&&{favorite,favorite_resource_id}),
+  }));
+  return {...common,view:"compact" as const,summary,...(changes&&{changes}),
+    style_summary:{...(styleCell?.ref&&{selected_ref:styleCell.ref}),candidates,
+      has_more:styleOptions.candidates.length>candidates.length||styleOptions.families.some(f=>f.styles.some(s=>!candidates.some(c=>c.ref===s.ref))),
+      ...(styleOptions.repeated_style&&{repeated_style:styleOptions.repeated_style})},
+    read_full:{action:"getProjectDiffusion" as const,args:{project_id:p.id}},
+    read_more:{action:"recommendForProject" as const,args:{project_id:p.id,view:"compact" as const}}};
 }
 const normalized=(s:string)=>s.normalize("NFKC").toLowerCase().trim();
 async function checkTerms(ctx:Ctx,project_id:number,words:string[],goal:string){
@@ -88,13 +139,13 @@ async function validateSource(ctx:Ctx,projectId:number,input:z.output<typeof exp
 
 export const creativeChainActions={
   getProjectDiffusion:defineAction({
-    description:"按需读取项目需求扩散六格（受众、核心信息、规格、风格、场景结构、声音），待定不拦工；冻结版本由执行单保存，未启用返回空。只读。",
-    request:z.object({project_id:id}),response:stateResponse,
-    async handler(ctx,args){return diffusionView(ctx,await projectFor(ctx,args.project_id));},
+    description:"按需读取项目需求扩散六格（受众、核心信息、规格、风格、场景结构、声音），待定不拦工；冻结版本由执行单保存，未启用返回空。view=compact 省略大图/全值，返回状态、候选摘要及展开入口。只读。",
+    request:z.object({project_id:id,view:viewOption}),response:stateResponse,
+    async handler(ctx,args){return diffusionView(ctx,await projectFor(ctx,args.project_id),args.view);},
   }),
   updateProjectDiffusion:defineAction({
-    description:"AI 可选补充需求扩散六格，只提交变化字段；expected_revision 防覆盖，pending 合法。批量检测格中关键词，状态按真实填格推导；仅传入明确 film_type 时同步已有项目类型；不凭关键词推断，不创建镜头或阻止制作。",
-    request:z.strictObject({project_id:id,expected_revision:revision,fields:diffusionFieldPatch.optional(),
+    description:"AI 可选补充需求扩散六格，只提交变化字段；expected_revision 防覆盖，pending 合法。批量检测格中关键词，状态按真实填格推导；仅传入明确 film_type 时同步已有项目类型；不凭关键词推断，不创建镜头或阻止制作。view=compact 仅回实际变化格与候选摘要，全量仍可读取。",
+    request:z.strictObject({project_id:id,expected_revision:revision,fields:diffusionFieldPatch.optional(),view:viewOption,
       constraints:z.array(text).max(12).optional(),open_questions:z.array(text).max(3).optional(),film_type:z.union([filmTypeSchema,z.null()]).optional()}),
     response:stateResponse,
     async handler(ctx,args){
@@ -117,7 +168,7 @@ export const creativeChainActions={
         const updated=ctx.db<typeof schema>().update(schema.projects).set({diffusionJson:JSON.stringify(result),updatedAt:new Date(),...(args.film_type&&{filmType:args.film_type})})
           .where(and(eq(schema.projects.id,p.id),eq(schema.projects.diffusionJson,p.diffusionJson),eq(schema.projects.goal,p.goal))).returning().get();
         if(!updated)throw new BusinessError("目标或扩散数据已变化，请重新读取");
-        ctx.invalidateQueries();return diffusionView(ctx,updated);
+        ctx.invalidateQueries();return diffusionView(ctx,updated,args.view,args.view==="compact"?changedDiffusion(prior,result):undefined);
       },r=>({detail:"需求扩散 v"+r.revision+" · "+r.status}));
     },
   }),

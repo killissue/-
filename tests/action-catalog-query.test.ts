@@ -53,3 +53,21 @@ test("invalid group, pagination and mixed single-action requests fail explicitly
     ["--groups", "--schema"], ["--name", "first", "--group", "projects"]])
     assert.throws(() => cli(...args));
 });
+
+test("canvas action sub-schemas keep the common request compact and disclose complete nested fields on demand",async()=>{
+ const {Actions,actionGroups}=await import("../server/src/actions/index");
+ const path=cli("--name","applyDesignSpace","--schema","sketch_draw");
+ assert.equal(path,"/api/actions?schema=1&part=sketch_draw&name=applyDesignSpace");
+ const result=readActionCatalog(Actions,actionGroups,new URLSearchParams(path.split("?")[1])) as any;
+ assert.ok(Buffer.byteLength(JSON.stringify(result))<8000);
+ assert.equal(result.actions[0].example.operation.step.phase,"stroke");
+ assert.ok(result.actions[0].field_schemas.some((v:string)=>v.endsWith("sketch_draw.shape")));
+ const whole=readActionCatalog(Actions,actionGroups,new URLSearchParams("schema=1&name=operateCreativeDraft&part=put_sketch")) as any;
+ assert.ok(Buffer.byteLength(JSON.stringify(whole))<8000);
+ assert.ok(whole.actions[0].field_schemas.some((v:string)=>v.endsWith("put_sketch.group_layouts")));
+ for(const part of ["sketch_draw.stroke","sketch_draw.shape","sketch_draw.changes","sketch_draw.script"]){
+  const r=readActionCatalog(Actions,actionGroups,new URLSearchParams("schema=1&name=applyDesignSpace&part="+part)) as any;
+  assert.ok(Buffer.byteLength(JSON.stringify(r))<8000,part);
+  assert.ok(r.actions[0].request);
+ }
+});
