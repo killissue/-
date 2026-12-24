@@ -1,0 +1,27 @@
+import {verify} from "./verify.mjs";
+import {copyFile,mkdir} from "node:fs/promises";
+import {constants} from "node:fs";
+import {resolve} from "node:path";
+const file=process.argv[2],dest=process.env.DIRECTOR_DELIVERABLES_DIR,base=process.env.DIRECTOR_URL;
+if(!file||!dest||!base)throw Error("需要母版路径、隔离服务 DIRECTOR_URL 和 DIRECTOR_DELIVERABLES_DIR");
+const endpoint=new URL(base);
+if(endpoint.protocol!=="http:"||!["127.0.0.1","localhost","[::1]"].includes(endpoint.hostname))throw Error("只能导入本地 Forma");
+await verify(file);
+const call=async(action,args)=>{
+ const r=await fetch(new URL("/actions",endpoint),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,args})});
+ const j=await r.json();if(!j.ok)throw Error(action+": "+j.error);return j.data;
+};
+const existing=await call("listProjects",{});
+if(existing.projects.length)throw Error("请使用空白、隔离的测试数据库，不覆盖任何已有项目");
+await mkdir(dest,{recursive:true});
+await copyFile(file,resolve(dest,"beyond-final.mp4"),constants.COPYFILE_EXCL);
+const {id:project}=await call("createProject",{name:"越界 · 最终版恢复审片",goal:"导入72秒最终母版用于逐帧审片和验收。并非完整可重渲染的72秒编辑工程。",script:"",keyword_hints:false});
+await call("setProjectFps",{project_id:project,fps:30});
+await call("setProjectFormats",{project_id:project,formats:["wide"]});
+const scene=await call("upsertScene",{project_id:project,title:"最终成片（恢复审片范围）",slug:"final-cut",dur_frames:2160,intent:"保留最终母版的画面和音轨，以整片定位而非伪造原始分镜。"});
+const run=await call("createRun",{project_id:project,title:"最终母版技术校验与审片",require_batch_review:true,keyword_hints:false});
+await call("claimRun",{run_id:run.id,claimed_by:"恢复验证",keyword_hints:false});
+await call("startRun",{run_id:run.id});
+const r=await fetch(new URL("/api/publish-verified-video",endpoint),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({batch:{run_id:run.id,note:"已交付母版原样导入，不是重新渲染。",outputs:[{label:"最终母版（1080p）",ref:"deliverables/beyond-final.mp4"}],covers:["final-cut"],full_timeline:true}})});
+const j=await r.json();if(!j.ok)throw Error(j.error);
+console.log(JSON.stringify({project_id:project,scene_id:scene.id,run_id:run.id,batch:j.data,source_complete:false}));

@@ -1,0 +1,15 @@
+{
+  "format":"forma-review-fixture/1",
+  "name":"越界 · 72秒最终母版",
+  "source_complete":false,
+  "source_name":"Forma-越界-72s-纸带音效版.mp4",
+  "bytes":128580946,
+  "sha256":"a3455ed5a4884a777c1521dbffe2df7f48e549844dd81b2d374f474ddd063c71",
+  "width":1920,
+  "height":1080,
+  "fps":30,
+  "frames":2160,
+  "duration_seconds":72,
+  "audio":{"codec":"aac","sample_rate":48000,"channels":2},
+  "cue_notes":[{"seconds":6,"note":"保留原音效"},{"seconds":11,"note":"纸带展开音效修订"},{"seconds":16,"note":"交叉淡入淡出修订"}]
+}

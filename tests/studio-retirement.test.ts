@@ -13,6 +13,7 @@ test("the inactive studio and its preset stay out of new plans while old backups
       expect(Object.hasOwn(Actions, name)).toBe(false);
     }
     await call("seedPresets", {});
+    await call("createProject", {name:"历史影棚兼容测试",goal:"测试旧配方引用",script:"",keyword_hints:false});
     const original = await backup();
     expect(original.capabilities.some((cap: { slug: string }) => cap.slug === "viz3d")).toBe(false);
     const project_id = original.projects[0].id as number;

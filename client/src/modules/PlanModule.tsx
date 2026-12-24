@@ -1584,7 +1584,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
             <Field label="执行单标题（可选）">
               <TextInput
                 aria-label="执行单标题"
-                placeholder="留空自动生成，如：骗局：从毛孔到破口 · 执行单 #1"
+                placeholder="留空自动生成，如：项目名 · 执行单 #1"
                 value={runTitle}
                 onChange={(e) => setRunTitle(e.target.value)}
               />

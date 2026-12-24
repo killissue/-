@@ -34,7 +34,7 @@ try {
     const response=await fetch(base+"/api/health");
     return response.ok && (await response.json()).database===resolve(data,"app.db");
   },"test service");
-  await call("importAll", { json: readFileSync(resolve(root, "handover/02-导演台全量导出.json"), "utf8") });
+  await call("importAll", { json: readFileSync(resolve(root, "tests/fixtures/historical-export.json"), "utf8") });
   browser=await chromium.launch({channel:"msedge",headless:true});
   const context=await browser.newContext({viewport:{width:1560,height:1100}});
   const page=await context.newPage();
