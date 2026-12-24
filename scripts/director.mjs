@@ -198,6 +198,10 @@ async function main(){
       note: data.has_more ? `继续执行 node scripts/director.mjs inbox${runId ? ` --run ${runId}` : ""} 读取下一页（不要加 --all，否则会从头开始）；未返回的批注不会被跳过。` : data.items.length ? "先回报新增批注；制作、渲染与验收作为后续步骤单独显示。" : "没有新增或变化的批注。--all 可重读当前未解决要求。" };
   }
   else if (command === "actions") result = await (await get(actionCatalogPath(options))).json();
+  else if (command === "resources" && options.id?.startsWith("boris.")) {
+    const {readModel}=await import("./local-models.mjs");
+    result=readModel(options.id,options.level);
+  }
   else if (command === "resources") {
     const load = async (path) => (await get(path)).json();
     const { resources } = await load(localDesignCatalogPath);
@@ -223,7 +227,7 @@ async function main(){
         import("./ai-search.mjs"), post("/actions", { action: "getLibraryFavorites", args: {} }),
       ]);
       const saved = new Set(favorites.resource_ids);
-      const matches = searchResources(resources, options.query, designResourceIds(options.query).length || 12);
+      const matches = searchResources(resources, options.query, designResourceIds(options.query).length || 12, sources.modelCandidates);
       result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(saved.has(item.id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID> --level 1 看摘要，2 看取舍，3 看入口，4 看完整资料。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
     } else {

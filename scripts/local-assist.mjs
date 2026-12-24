@@ -5,6 +5,7 @@ export { auditResources };
 // Read-only production handoff. All caches last one invocation and share in-flight requests.
 import {createHash} from "node:crypto";
 import {searchDirector} from "./ai-search.mjs";
+import {modelCandidates} from "./local-models.mjs";
 import {localDesignCatalogPath} from "../shared/design-resources.mjs";
 
 const short=(s,n=120)=>String(s??"").replace(/\s+/g," ").trim().slice(0,n);
@@ -33,7 +34,7 @@ export function localSources(action,get,probe) {
     try {return await promise}
     catch(e){issues.push(name+" · "+short(e.message));return fallback}
   }
-  return {action,get,probe,resources,capabilities,projects,guides,issues,optional,
+  return {action,get,probe,modelCandidates,resources,capabilities,projects,guides,issues,optional,
     lessons:(query,limit)=>action("searchLessons",{query,limit}),
     units:async()=>(await registry()).filter(u=>!["skill","guide","tool"].includes(u.kind)),
     skills:async()=>{

@@ -69,9 +69,17 @@ function describeResource(entry) {
   };
 }
 
-export function searchResources(records, query, limit) {
+export function searchResources(records, query, limit, models = undefined) {
   const ids = designResourceIds(query);
-  if (!ids.length) return rank(records, query, limit, describeResource);
+  if (!ids.length) {
+    const extra = models?.(query) ?? [];
+    if (!extra.length) return rank(records, query, limit, describeResource);
+    const local = new Set(extra);
+    return rank([...records,...extra], query, limit, entry => {
+      const row = describeResource(entry);
+      return local.has(entry) ? {...row,kind:"GLB",storage:"local_model"} : row;
+    });
+  }
   const byId = new Map(records.map(entry => [entry.id, entry]));
   const found = ids.filter(id => byId.has(id));
   const missing = ids.filter(id => !byId.has(id));
@@ -164,7 +172,7 @@ export async function searchDirector({ query, scope, limit }, load) {
       fields:[["id",String(p.id),9],["title",p.name,8],["goal",p.goal,5]],
     })),
     units: async () => searchDesignUnits(await load.units(),query,limit),
-    resources: async () => searchResources(await load.resources(), query, limit),
+    resources: async () => searchResources(await load.resources(), query, limit, load.modelCandidates),
     capabilities: async () => searchCapabilities(await load.capabilities(), query, limit),
     skills: async () => searchSkills(await load.skills(), query, limit),
   };
