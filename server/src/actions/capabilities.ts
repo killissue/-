@@ -8,13 +8,13 @@ import { readLibraryFavorites } from "./library-favorites";
 import { audited, BusinessError, diffSummary } from "./lib/audit";
 import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability, isRetiredPresetCapability } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
-import { activeCapabilityRows, currentCapabilityContracts } from "./lib/capability-match";
+import { activeCapabilityRows, capabilityContractDiagnostic, currentCapabilityContracts } from "./lib/capability-match";
 
 export const capabilityActions = {
   listCapabilities: defineAction({
     description: "列出能力注册表全部记录，可按关键词过滤（名称/触发词/简介）。",
     request: z.object({ query: z.string().default("") }),
-    response: z.object({ capabilities: z.array(capabilityOut) }),
+    response: z.object({ capabilities: z.array(capabilityOut.extend({contract_diagnostic:z.string().optional()})) }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const rows = (await db.select().from(schema.capabilities).orderBy(asc(schema.capabilities.id)))
@@ -37,11 +37,14 @@ export const capabilityActions = {
       const activeIds=new Set(activeCapabilityRows(rows).map(row=>row.id));
       return { capabilities: favoriteFirst(filtered, row => favorites.has(row.id)).map(row=>{
         const record=capOut(row);
-        if(!activeIds.has(row.id))return record; // Keep ambiguous/retired records visible but unchanged.
+        const active=activeIds.has(row.id);
+        const diagnostic=capabilityContractDiagnostic(row,active);
+        const result=diagnostic?{...record,contract_diagnostic:diagnostic}:record;
+        if(!active)return result; // Keep ambiguous/retired raw records visible, but explicitly explain exclusion.
         const contracts=currentCapabilityContracts(row);
         // Report the same effective contract set as the planning matcher.
         // Raw capOut/exportAll still preserve the stored override.
-        return contracts.length?{...record,contracts}:record;
+        return contracts.length?{...result,contracts}:result;
       }) };
     },
   }),

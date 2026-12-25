@@ -18,6 +18,7 @@
     "getRunFocus",
     "getDesignSpace",
     "applyDesignSpace",
-    "getRunRevisionPlan"
+    "getRunRevisionPlan",
+    "listCapabilities"
   ]
 }

@@ -90,3 +90,23 @@ drawJointChain(ctx, arm, {stroke: '#35c7a0'});
 ## 短叙事的支撑与接触
 
 `spatial/anchored-pose.mjs` 暴露现有双骨解算的站姿扩展：传局部手部目标、屈膝高度和倾身量；脚底不移动，超出骨长时拒绝。使用 lit 分支给角色真实受光与遮挡，按宿主需求开启阴影。旧动作、材质和原始包不替换。
+
+### 跨地面动作：身体与足底分开编排
+
+沿用同一骨架，不增加人物或动画引擎。给定组内舞台坐标（相机变换前），`bodyOffset` 是默认站姿骨盆的整体位移，`soleTargets.N/F` 是真实目标足底位置和是否支撑；落地后的支撑足目标在连续帧保持相同，身体仍可压低、转移重心或继续前进。
+
+```js
+import * as THREE from 'three';
+import {createAnchoredPose, createPublicSignFigure} from './index.mjs';
+const poseAt = createAnchoredPose(THREE);
+const actor = createPublicSignFigure(THREE, {style:'flat'});
+const rest = poseAt();
+// 例：在高 0.10 的平台落地后，骨盆继续前进 0.04，足底支撑位置不动。
+const soles = Object.fromEntries(['N','F'].map(key=>[key,{
+  sole:rest.legs[key].sole.clone().add(new THREE.Vector3(0,.10,.85)),
+  planted:true
+}]));
+actor.apply(poseAt({bodyOffset:new THREE.Vector3(0,.10,.89),crouch:.16,soleTargets:soles}));
+```
+
+自由编排每一帧的身体和两脚轨迹；跳跃可有双脚腾空，登阶可保留一脚支撑。没有自动推进、自动重力或碰撞模拟；脚底交接和运动时间由作者决定。不要混用旧 `footTargets`（相对站姿偏移）和新 `soleTargets`（绝对组内位置）。未提供的足底仍使用旧站姿位置；目标不可达会拒绝，而非拉长腿或滑动脚。把画面接触检查放在相机变换前，另检查脚底是否位于实际平台表面，避免跟拍造成的假滑步。旧姿态坐标、原始 SVG 和造型配色不变。

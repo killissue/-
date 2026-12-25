@@ -3,22 +3,32 @@ import {createPublicSignMotion} from './pose.mjs';
 /**
  * @typedef {{from:import("three").Vector3,joint:import("three").Vector3,end:import("three").Vector3,lengths:number[]}} Chain
  * @typedef {Chain & {sole:import("three").Vector3,heading:number,planted:boolean,pole:import("three").Vector3}} Leg
- * @typedef {{crouch?:number,reach?:number,target?:import("three").Vector3,side?:"N"|"F",lean?:number,headPitch?:number,elbowPole?:import("three").Vector3,freeArmSwing?:number,approachLift?:number,footTargets?:Partial<Record<"N"|"F",{offset:import("three").Vector3,planted:boolean}>>,walkSwing?:number}} PoseOptions
+ * @typedef {{crouch?:number,reach?:number,target?:import("three").Vector3,side?:"N"|"F",lean?:number,headPitch?:number,elbowPole?:import("three").Vector3,freeArmSwing?:number,approachLift?:number,footTargets?:Partial<Record<"N"|"F",{offset:import("three").Vector3,planted:boolean}>>,walkSwing?:number,bodyOffset?:import("three").Vector3,soleTargets?:Partial<Record<"N"|"F",{sole:import("three").Vector3,planted:boolean}>>}} PoseOptions
  * @param {typeof import("three")} T
  * @returns {(options?:PoseOptions)=>{arms:Record<"N"|"F",Chain>,legs:Record<"N"|"F",Leg>,[key:string]:unknown}}
  */
 export function createAnchoredPose(T){
  const {sampleCarry,solveTwoBone}=createPublicSignMotion(T);
- return ({crouch=0,reach=0,target,side='N',lean=0,headPitch=0,elbowPole,freeArmSwing=0,approachLift=0,footTargets,walkSwing=0}={})=>{
+ return ({crouch=0,reach=0,target,side='N',lean=0,headPitch=0,elbowPole,freeArmSwing=0,approachLift=0,footTargets,walkSwing=0,bodyOffset,soleTargets}={})=>{
   if(!['N','F'].includes(side)||![crouch,reach,lean,headPitch,freeArmSwing,approachLift,walkSwing].every(Number.isFinite)||crouch<0||crouch>.24||reach<0||reach>1||Math.abs(lean)>.12||Math.abs(freeArmSwing)>.8||approachLift<0||approachLift>.4||Math.abs(walkSwing)>.4)throw RangeError('pose options');
-  const pose=sampleCarry(2.55),delta=new T.Vector3(0,-crouch,0),chest=new T.Vector3(0,-crouch,lean);
+  // All positions are in the same group-local stage coordinates, before camera
+  // or group transforms. The pelvis can move independently of planted soles.
+  const finiteVector=v=>v?.isVector3&&v.toArray().every(Number.isFinite);
+  if(bodyOffset!==undefined&&!finiteVector(bodyOffset))throw RangeError('bodyOffset must be a finite Vector3');
+  if(soleTargets!==undefined){
+   if(!soleTargets||typeof soleTargets!=='object'||Array.isArray(soleTargets)||footTargets!==undefined)throw RangeError('soleTargets and footTargets are mutually exclusive');
+   for(const [k,v] of Object.entries(soleTargets))if(!['N','F'].includes(k)||!finiteVector(v?.sole)||typeof v.planted!=='boolean')throw RangeError('invalid sole target: '+k);
+  }
+  const pose=sampleCarry(2.55),delta=(bodyOffset?.clone()??new T.Vector3()).add(new T.Vector3(0,-crouch,0)),chest=delta.clone().add(new T.Vector3(0,0,lean));
   pose.root.add(delta);for(const key of ['shoulder','neck','head'])pose[key].add(chest);
   pose.headPitch=headPitch;
   for(const key of ['N','F']){
    const leg=pose.legs[key],hip=leg.from.clone().add(delta);
    const foot=footTargets?.[key];if(foot&&(!foot.offset?.isVector3||!foot.offset.toArray().every(Number.isFinite)))throw RangeError('foot target');
-   const ankle=leg.end.clone().add(foot?.offset??new T.Vector3());
-   pose.legs[key]={...leg,...solveTwoBone(hip,ankle,...leg.lengths,leg.pole),sole:leg.sole.clone().add(foot?.offset??new T.Vector3()),planted:foot?.planted??leg.planted};
+   const absolute=soleTargets?.[key];
+   const offset=absolute?absolute.sole.clone().sub(leg.sole):foot?.offset??new T.Vector3();
+   const ankle=leg.end.clone().add(offset);
+   pose.legs[key]={...leg,...solveTwoBone(hip,ankle,...leg.lengths,leg.pole),sole:leg.sole.clone().add(offset),planted:absolute?.planted??foot?.planted??leg.planted};
    const arm=pose.arms[key],shoulder=arm.from.clone().add(chest);
    if(key===side&&reach>0){
     if(!(target?.isVector3))throw Error('world-transformed local hand target required');
