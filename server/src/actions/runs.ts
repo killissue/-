@@ -1,3 +1,4 @@
+import { requiredHandoff } from "../../../shared/creative-guidance.mjs";
 import { bindings, freezeShots } from "./lib/shot-controls";
 import {makeChainSummary} from "./lib/creative-chain";
 import {resolveSelectedStyle,selectedStyleSchema} from "./lib/style-tree";
@@ -156,7 +157,7 @@ export const runActions = {
           const voice=args.voice_version_id!==undefined;
           if(voice&&args.delivery)throw Error("配音单不接收制作交接");
           const plan=voice?undefined:selectDelivery(basePack.production_handoff,args.delivery);
-          const required=plan?.items.filter(item=>item.category==="required").map(item=>item.check)??[];
+          const required=requiredHandoff(plan);
           const checks = [...new Set([...args.acceptance_checks,...required])];
           if(checks.length>50)throw Error("合并后的验收项超过 50 条，请核对分类并拆分执行单");
           if (args.fixed_region) {
@@ -665,7 +666,7 @@ export const runActions = {
         capability_acceptance: capabilityAcceptanceProgress(run,batch),
         capability_matching: active || next ? stepCapabilityContext((active ?? next)!) : undefined,
         ...(!steps.length && !["done","failed"].includes(run.status) && {capability_planning_hint:
-          "制作目标先按对象写出可验收能力需求，再用 matchCapabilityNeeds 查现有契约；不用用户提供工具名。用 planRunSteps.capability_plan 记录方案。"}),
+          "先独立判断镜头需要什么，按需用 matchCapabilityNeeds 查现有契约或自行实现。选用 planRunSteps.capability_plan 时遵守对应证据要求。"}),
         decisions: decisions.slice(-2), omitted_decisions: Math.max(0, decisions.length - 2), sketch_requests,
         design_pools: pools.filter((record, i) => !pools.slice(i + 1).some(later => later.activation.pool === record.activation.pool)).map(({ goal, activation, result }) => ({
           goal, pool: activation.pool, elements: activation.elements.map(element => element.id), reported: !!result,

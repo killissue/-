@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import {expect,test} from "bun:test";
 import {mkdtempSync,rmSync,existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -32,7 +33,7 @@ test("Finn standalone light and rhythm are discoverable, matching is structured 
   if(action==="upsertCapability"){installed=true;return {data:{}}}return {data:{capabilities:[]}};
  });
  expect(installed).toBe(true);
- }finally{app.reader.raw.close();app.raw.close();rmSync(dir,{recursive:true,force:true});}
+ }finally{app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});}
 });
 test("Finn module works independently and preserves formula/state",()=>{
  expect(FinnRhythm.beat(0,120)).toEqual({travel:0,pulse:1});

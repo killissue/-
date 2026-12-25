@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,5 +82,5 @@ test("one frozen global contact handoff survives rereads, and only changed timin
     }));
     expect((await read()).state).toBe("applied");
     await finish();
-  } finally { app.reader.raw.close(); app.raw.close(); rmSync(work,{recursive:true,force:true}); }
+  } finally { app.reader.raw.close(); app.raw.close(); releaseTestDatabaseHandles(); rmSync(work,{recursive:true,force:true}); }
 });

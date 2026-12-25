@@ -1,3 +1,4 @@
+import { frozenChecks } from "../../../../shared/creative-guidance.mjs";
 import {verifyReferenceReceipts} from "./reference-receipts";
 import {requireSelectedPerformance} from "./performance-evidence";
 import { requireTechnicalReadiness } from "./shot-technical-plan";
@@ -26,7 +27,7 @@ export async function requireRunAcceptance(ctx: Ctx, row: RunRow, batch: RunBatc
   await verifyReferenceReceipts(ctx,row,batch);
   if (!proposedOutputs && batch?.reviewed_at && !region && !mismatch) return;
   const { checks, check_scope } = snapshotInfo(row.taskPackJson);
-  const required = check_scope === "run" ? checks : [];
+  const required = frozenChecks({check_scope,checks});
   const failed = [...conclusions, ...(batch?.checks ?? [])].find(check => check.result === "fail");
   if (failed) throw new Error(`检查未通过：${failed.check}。请修正后补交检查或提交新版。`);
   const missing = required.filter(name => !batch?.checks?.some(check => check.check === name && check.result === "pass" && check.evidence));

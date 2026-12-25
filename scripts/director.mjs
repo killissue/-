@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { guidance } from "../shared/creative-guidance.mjs";
+import { reviewEvidence } from "./lib/creative-review.mjs";
 import {createHash} from "node:crypto";
 import {uniqueScope,handoff} from "./auto-handoff.mjs";
 import { readFile, writeFile, mkdir, open } from "node:fs/promises";
@@ -65,8 +67,8 @@ async function main(){
     if(report) result.maintenance={state:report.state,checked:report.at,broken:(report.issues?.length??0)+(report.changed?.length??0),
       duplicates:report.same_archive_hash?.length,archive_errors:maintenance.recent.filter(r=>r.error).length,read:["read","/api/resource-maintenance"]};
     result.creative_path="待启动项目：先用 context --project 编号 读指引。仅在用户明确点名启动时调用 startCreativePathProject。";
-    result.render_stack="采用创作意图或跳过构思后，用 node scripts/director.mjs render-stack --intent <JSON> 选型：空间镜头用三维模型，SVG 负责平面和叠层。";
-    result.capability_matching="先由 AI 独立写镜头判断；高风险镜头用 call reviewRunShotJudgment 做审查池开工前查漏，再 call matchCapabilityNeeds --args-file 需求.json；缺上游输入时可 call findCapabilityPaths 自动反查候选组合，不代表工具已可运行；用 planRunSteps 的 capability_plan 留下路线与理由；复杂镜头从 getRunFocus 读冻结图谱，补 technical_plan，先用 recordRunTechnicalProbe 核实短片。见 docs/capability-matching.md。";
+    result.render_stack="可按需用 node scripts/director.mjs render-stack --intent <JSON> 比较路线。可使用库外方案，已绑定的技术要求仍有效。";
+    result.capability_matching="先独立构思。按需用 call reviewRunShotJudgment 查漏或 call matchCapabilityNeeds --args-file 需求.json 检索，不限制自建路线；缺上游输入时可 call findCapabilityPaths 自动反查候选组合，不代表工具已可运行；用 planRunSteps 的 capability_plan 留下路线与理由；复杂镜头从 getRunFocus 读冻结图谱，补 technical_plan，先用 recordRunTechnicalProbe 核实短片。见 docs/capability-matching.md。";
     result.project_context="context --project <项目编号> 先读当前阶段。推理板项目沿开工单继续，已有分镜或执行单则按制作进度接手。想象池仅供 AI 参考，按需用 --stage imagination 读取，不要求采用或跳过。执行时以 context --run 的冻结版本为准。";
   }
   else if (command === "board-asset") {
@@ -172,6 +174,12 @@ async function main(){
       if (!run) throw new Error(`执行单 #${runId} 不存在`);
       result = { ...buildRunContext(run, review.data.annotations, base), read_ms: Math.round(performance.now() - began) };
     }
+    if (!options.sceneId && !options.annotationId) {
+      result.creative_review = {
+        guidance: "模型先独立构思，再按需查看完整上下文中的 expression 图版。结合原片判断观众实际看见了什么、与台词相比缺了什么，必要时自主选择局部试改。重复、留白和反常规表达可以保留；技术提示不计分、不阻断、不要求用户逐项确认。",
+        ...(result.frozen_plan ? await reviewEvidence(result) : { evidence: `context --run ${runId} --full` }),
+      };
+    }
     if (result.style_summary?.length) {
       result.style_hint = "用 context --run " + runId + " --scene <场景ID> --stage <阶段> 读取已选规则。unavailable 为冻结时失效数。";
     }
@@ -256,6 +264,25 @@ async function main(){
     result = (await post("/actions", { action: options.action, args: input })).data;
   }
   if(command==="context" && !result.unchanged && result.stage!=="imagination" && (options.projectId||options.runId)){
+    if(!result.creative_guidance && !options.annotationId && !options.sceneId && result.stage!=="reverse"){
+      // Keep the quick path free of media analysis and optional reference text.
+      let view=guidance({},[],result.require_batch_review===true);
+      if(options.runId && result.project_id){
+        try{
+          const {data}=await post("/actions",{action:"getDeliveryBoard",args:{
+            project_id:result.project_id,run_id:options.runId
+          }});
+          const snapshot=guidance(data.plan,data.run.required,result.require_batch_review===true);
+          view={...view,...(snapshot.required&&{required:snapshot.required})};
+        }catch{
+          view.notice="未能读取冻结验收清单，不能据此判定无需验收。请读取完整执行单。";
+        }
+      }
+      result.creative_guidance={...view,...(options.runId&&{
+        frozen_source:["context","--run",String(options.runId),"--full"],
+        ...(result.delivery&&{handoff:result.delivery})
+      })};
+    }
     const stage=options.styleStage??result.stage??result.inferred_stage;
     try{
       const hub=await post("/api/context-hub",{project:options.projectId||undefined,run:options.runId||undefined,

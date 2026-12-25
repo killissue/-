@@ -1,3 +1,5 @@
+import { mediaTool } from "../scripts/lib/media-tools.mjs";
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import {expect,test} from "bun:test";
 import {sameState,performanceReceipt} from "../shared/performance-evidence";
 import {technicalProbeInput} from "../shared/shot-technical-plan";
@@ -29,7 +31,7 @@ test("direct batch guard and actual receipt evidence distinguish failed trial, w
   const call=async(action:string,args:Record<string,unknown>)=>(await app.call(action,args)).data as any;
   const out=(name:string)=>"deliverables/"+name;
   const v=(name:string,frames:number)=>{
-   const r=spawnSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=c=teal:s=96x64:r=24","-frames:v",String(frames),"-c:v","libx264","-threads","1","-pix_fmt","yuv420p",join(dir,name)]);
+   const r=spawnSync(mediaTool("ffmpeg"),["-hide_banner","-loglevel","error","-f","lavfi","-i","color=c=teal:s=96x64:r=24","-frames:v",String(frames),"-c:v","libx264","-threads","1","-pix_fmt","yuv420p",join(dir,name)]);
    expect(r.status).toBe(0);
   };
   const {id:project_id}=await call("createProject",{name:"接续回执",goal:"持握",script:"取物后抬起"});
@@ -68,5 +70,5 @@ test("direct batch guard and actual receipt evidence distinguish failed trial, w
   expect((await focus()).performance_continuity.links[0].status).toBe("observed-match");
   writeFileSync(join(dir,"right.performance.json"),"{}");
   expect((await focus()).performance_continuity.links[0].status).toBe("unverified");
- }finally{app.reader.raw.close();app.raw.close();rmSync(work,{recursive:true,force:true});}
+ }finally{app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(work,{recursive:true,force:true});}
 },30000);

@@ -49,9 +49,16 @@ export function testDir(label) {
   return mkdtempSync(join(run, label + "-"));
 }
 
+// On Windows, unreachable Bun SQLite statements can keep WAL handles alive
+// after both connections close. Run finalizers only at test teardown.
+export function releaseTestDatabaseHandles() {
+  if (process.platform === "win32") globalThis.Bun?.gc?.(true);
+}
+
 export function finishTestRun() {
   if (!run) return;
   process.off("exit", finishTestRun);
+  releaseTestDatabaseHandles();
   try {
     if (directory(work) && owner(run) === process.pid) removeRun(run);
   } catch (error) {

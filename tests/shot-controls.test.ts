@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, appendFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -20,7 +21,7 @@ async function sample(check:(ctx:{call:(name:string,args:object)=>Promise<any>;d
     await check({call,dir,project_id});
   } finally {
     if(old===undefined) delete process.env.DIRECTOR_SHOT_CONTROLS; else process.env.DIRECTOR_SHOT_CONTROLS=old;
-    app.reader.raw.close(); app.raw.close(); rmSync(dir,{recursive:true,force:true});
+    app.reader.raw.close(); app.raw.close(); releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});
   }
 }
 test("绑定读取真实控制项，镜内帧与全片帧分离",()=>sample(async({call,project_id})=>{

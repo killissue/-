@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { test, expect } from "bun:test";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -65,6 +66,6 @@ test.skipIf(!hasFF)("news loop detects known failures, stops at limit, and only 
   }finally{
     app.reader.raw.close();app.raw.close();
     if(old===undefined)delete process.env.DIRECTOR_DELIVERABLES_DIR;else process.env.DIRECTOR_DELIVERABLES_DIR=old;
-    rmSync(dir,{recursive:true,force:true});
+    releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});
   }
 },30000);

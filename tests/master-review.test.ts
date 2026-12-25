@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -30,7 +31,7 @@ async function fixture() {
     app.reader.raw.close(); app.raw.close();
     if (previous === undefined) delete process.env.DIRECTOR_DELIVERABLES_DIR;
     else process.env.DIRECTOR_DELIVERABLES_DIR = previous;
-    rmSync(dir, {recursive:true, force:true});
+    releaseTestDatabaseHandles(); rmSync(dir, {recursive:true, force:true});
   }};
 }
 
@@ -173,5 +174,5 @@ test("normal startup registers the core review skill once and still uses the pol
     expect(await catalog()).toEqual([]);
     expect((await app.call("getRunBrief",{run_id})).data).toMatchObject({master_review:{skill:slug}});
     expect(((await app.call("listRuns",{run_id})).data as any).runs[0].drift).toBe("same");
-  } finally {shutdown();rmSync(dir,{recursive:true,force:true});}
+  } finally {shutdown();releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});}
 });

@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import {expect,test} from "bun:test";
 import { rmSync } from "node:fs";
@@ -70,7 +71,7 @@ test("explicit feedback ranks equal relevance, can be reversed, and expires with
     for(const q of ["换到海岸，字幕继续显示","镜头拉远，地名保持原位","那行字留在原处"])expect(await contains(q)).toBe(true);
     for(const q of ["不要主标签","主标签不要保留","全屏转场，移除标题","两段主题不同，换场后删除主标签"])
       expect(await contains(q)).toBe(false);
-  } finally {app.reader.raw.close();app.raw.close();rmSync(dir,{recursive:true,force:true});}
+  } finally {app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});}
 });
 
 test("native frames retain a one-frame loss even in a portrait clip",async()=>{

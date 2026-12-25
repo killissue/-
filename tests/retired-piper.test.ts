@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,5 +34,5 @@ test("reconcile removes retired Xiao Ya without deleting other capabilities or h
     const { runs } = await call("listRuns", { run_id });
     expect(runs[0].batches[0].outputs).toEqual(outputs);
     expect(JSON.parse(readFileSync(resolve(data, "capabilities-reconciled.json"), "utf8")).version).toBe(4);
-  } finally { close(); rmSync(data, { recursive: true, force: true }); }
+  } finally { close(); releaseTestDatabaseHandles(); rmSync(data, { recursive: true, force: true }); }
 });

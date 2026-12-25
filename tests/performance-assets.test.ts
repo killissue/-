@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import {expect,test} from "bun:test";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -50,7 +51,7 @@ test("editable assets pin actual bytes and hand off the exact last state in edit
     await save(null,revised.revision);
     const {id:plain}=await call("createRun",{project_id});
     expect((await call("getRunFocus",{run_id:plain,scene_id:"first"})).performance_assets).toBeUndefined();
-  }finally{app.reader.raw.close();app.raw.close();rmSync(work,{recursive:true,force:true});}
+  }finally{app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(work,{recursive:true,force:true});}
 },20000);
 
 test("a no-key inherited pose carries review through intervening cutaways, stopping at an authored end state",()=>{

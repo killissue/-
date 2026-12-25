@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,7 +58,7 @@ test("review pool preflight preserves the AI draft before claim and suggests res
     const kept=await call("reviewRunShotJudgment",{run_id:other.id,scene_id:"forge",phase:"revise",proposal:original,
       snapshot:refusal.snapshot,dispositions:[{id:"gap:dent:check",decision:"keep-original",reason:"选用稍后的人工审查"}]});
     expect(kept.revision.remaining).toHaveLength(5);
-  } finally {app.reader.raw.close();app.raw.close();rmSync(work,{recursive:true,force:true});}
+  } finally {app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(work,{recursive:true,force:true});}
 });
 
 test("motion-intent review distinguishes story action from camera movement without banning deliberate stills",async()=>{
@@ -81,5 +82,5 @@ test("motion-intent review distinguishes story action from camera movement witho
     const free=await call("reviewRunShotJudgment",{run_id:still.id,scene_id:"repair",phase:"capture",
       proposal:{...base,motion_intent:"intentional-still"}});
     expect(free.findings).toEqual([]);
-  } finally {app.reader.raw.close();app.raw.close();rmSync(work,{recursive:true,force:true});}
+  } finally {app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(work,{recursive:true,force:true});}
 });

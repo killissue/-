@@ -1,3 +1,4 @@
+import { CreativeReview } from "./CreativeReview";
 import {DirectorReferenceCard,DirectorReferencePicker} from "../story-stage/DirectorReferences";
 import type {DirectorReferencePointer} from "../../../shared/director-reference";
 import { CreationLabel } from "../CreationLabel";
@@ -999,6 +1000,9 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             )}
           </select>
         </label>
+        {!editingVideo && !audioFocused && <CreativeReview key={run.id+":"+(asset?.key??"")} pack={run.task_pack_json}
+          timeline={timeline} start={asset?.start??0} seek={seek}
+          src={canExport && asset?.type==="video" && exportHref ? exportHref : undefined} />}
         {!editingVideo && (!audioFocused || compare) ? compareButton : null}
       {selectedBatch ? (
         <div className="review-delivery-checks">

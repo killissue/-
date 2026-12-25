@@ -1,5 +1,5 @@
 // Isolated browser check for the delivery plan. Run after npm run build.
-import {spawn} from "node:child_process";
+import {spawn,execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
@@ -47,12 +47,23 @@ try{
   const type=page.getByLabel("画面计划的交接方式");
   assert.equal(await type.inputValue(),"intent");
   assert.equal(await page.getByLabel("声音的交接方式").inputValue(),"required");
+  assert.equal(await page.getByLabel("声音的交接方式").isDisabled(),true);
+  await type.selectOption("required");
+  assert.equal(await type.isEnabled(),true);
+  await type.selectOption("intent");
   await type.selectOption("required");
   await noOverflow();
   await page.getByRole("button",{name:"创建制作任务",exact:true}).click();
   await page.getByText(/已创建「.*等待 AI 领取/).waitFor();
   const {runs}=await call("listRuns",{project_id});
   assert.deepEqual(runs[0].checks,["灰度对照+彩色揭示","结尾留白 2 秒"]);
+  for(const flags of [[],["--full"]]){
+    const info=JSON.parse(execFileSync(process.execPath,["scripts/director.mjs","context","--run",String(runs[0].id),...flags],
+      {encoding:"utf8",env:{...process.env,DIRECTOR_URL:base}}));
+    assert.deepEqual(info.creative_guidance.required.map(item=>item.check),runs[0].checks);
+    assert.ok(info.creative_guidance.required.every(item=>item.origins[0].source==="card"));
+    assert.ok(info.creative_guidance.freedom.includes("独立构思"));
+  }
   await page.goto(base+"/?module=overview&project="+project_id+"&run="+runs[0].id);
   const panel=page.locator('details[aria-label="交付看板"]');
   await panel.getByText("必验通过 0 / 2").click();

@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,6 +56,6 @@ test("performance handoff reuses scene fields, freezes one shot, and flags only 
   } finally {
     app.reader.raw.close();
     app.raw.close();
-    rmSync(temp,{force:true,recursive:true});
+    releaseTestDatabaseHandles(); rmSync(temp,{force:true,recursive:true});
   }
 });

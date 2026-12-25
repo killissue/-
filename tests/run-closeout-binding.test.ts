@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import assert from "node:assert/strict";
 import { test, expect } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -86,7 +87,7 @@ test("无必检的局部批次双向校验结单，补验不篡改历史", async
   } finally {
     app.reader.raw.close();
     app.raw.close();
-    rmSync(data, { recursive: true, force: true });
+    releaseTestDatabaseHandles(); rmSync(data, { recursive: true, force: true });
   }
 });
 

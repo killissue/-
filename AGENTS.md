@@ -8,7 +8,7 @@
 
 - `node scripts/director.mjs index` 找项目或执行单。续做、换工程或压缩上下文后，先读 `context --run <编号>`（`--scene`、`--full` 按需）。接手后核对真实进程、文件和依赖，详见 [接手说明](docs/context-handoff.md)。
 - 用户说“看信箱”或“有新批注”时，运行 `node scripts/director.mjs inbox --projects`，只读工作台汇总的各项目待处理批注。按信箱给出的项目、批注编号和要求版本定位原文。根据用户指定的要求开展修改，处理状态由工作台记录。
-- 新项目用 `context --project <编号>` 先读原始需求。处于 `imagination` 时，先自由构思并用 `saveProjectImagination` 采用或跳过，再读取项目上下文。换方向用 `--stage imagination`，见[项目想象池](docs/context-handoff.md#项目想象池)。采用或跳过后，规划、选工具、排错前用 `lessons --query` 查经验，采用时在小目标写经验编号和理由，见 [经验检索](docs/经验资源库检索.md)。设计资料用 `resources --query`，见 [资料库](library/00-资料包说明.md)。
+- 新项目用 `context --project <编号>` 读原始需求。按[项目想象池](docs/context-handoff.md#项目想象池)已有约定，可直接独立构思，想象池按需读取，无需先采用或登记跳过。需要经验再用 `lessons --query`，需要设计资料再用 `resources --query`，见[经验检索](docs/经验资源库检索.md)与[资料库](library/00-资料包说明.md)。
 - 收藏、动作参考、音乐节拍、特效调参的读法见详解「素材与参考」。
 
 ## 写入与执行进度
@@ -24,7 +24,7 @@
 - 有 `performance_handoff` 时，用 `context --scene` 读冻结表演意图，先做关键短样；返工只定位改动的镜头，出场关系变化再核对下一镜。见[角色表演交接](docs/context-handoff.md#角色表演交接按场景启用)。
 - 先读 `visual_direction` 和各场保留、排除项。先尊重明确要求和绑定，按需选同一片段试样，每次只改一项。比较信息、审美、情绪、空间和叙事，允许保留原样。有 `brief` 时按项目调整结构，区分片型提示和明确排除项，交付前核对底线。
 - 有 `designStack` 以它为准，只用 `selected_units` 冻结的版本；互斥停用不要擅自改回；正被复核的单元先看案件。接手旧执行单可用 `checkRunDesignStack`。
-- 命中 `styles/*` 时按风格做画面和声音：`essence` 不能改，`character` 的改动先问用户；故事和顺序以项目为准。
+- 区分已绑定的风格版本与检索命中的参考。已绑定的风格按其契约执行，改共享单元仍遵守改动规矩。仅作参考的风格由模型自主取舍，故事和顺序以项目为准。
 - 有项目类型时参考 `recommendForProject`；特效分寸只是片型参考。用 `checkProjectContinuity` 检查衔接与明确节奏要求，有用途的光效、材质和重复可以保留。
 
 ## 改动的规矩
@@ -54,7 +54,7 @@
 
 - 按批注改视频前，用 `getRunFocus` 锁定该批注绑定的执行单、批次和原视频。结单后从这份原片另开修订单，记录要求版本和对照时刻，保持原片可复核。
 - 成片批次登记通过解码检查的 MP4 / WebM。角色有着地或接触交接时，先按[动作短样检查](docs/AI工作规则详解.md#动作短样检查)验收再渲染全片。关键帧快照放在规划或验证记录中。用户明确要求交付静帧时，再登记相应图片。
-- 从零写文案前，先读[初稿 Skill](docs/context-handoff.md#初稿-skill)；有默认项就用于 v1，不等到选段改写。
+- 从零写文案时，按需参考[初稿 Skill](docs/context-handoff.md#初稿-skill)；用户明确绑定的要求从 v1 起生效。
 - 草图任务用 `getSketchRenderRequest` 读冻结草图，遵守每帧标注和保留项。文案用 `saveVersion` / `restoreVersion` 并带 `expected_version_id`。细则见详解「审片、草图与文案」。
 
 ## 界面与偏好

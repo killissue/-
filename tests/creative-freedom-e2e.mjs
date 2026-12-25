@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import {createApplication} from "../runtime/application";
+import {testDir} from "../scripts/lib/test-work.mjs";
+import {mediaTool} from "../scripts/lib/media-tools.mjs";
+import {execFileSync} from "node:child_process";
+import {resolve} from "node:path";
+import {buildRunContext} from "../scripts/run-context.mjs";
+const output=testDir("freedom-video");
+process.env.DIRECTOR_DELIVERABLES_DIR=output;
+const app=await createApplication(process.cwd(),testDir("freedom-data"),false);
+const call=async(key,args)=>(await app.call(key,args)).data;
+try{
+  const {id:project_id}=await call("createProject",{goal:"用静止的夜空表现等待。建议减少重复。",script:"等待",fps:30});
+  await call("upsertScene",{project_id,slug:"night",title:"夜",intent:"重复和留白",dur_frames:120});
+  const {id}=await call("createRun",{project_id});
+  await call("claimRun",{id,claimed_by:"isolated"});
+  await call("startRun",{id});
+  const ref="deliverables/night.mp4",outputs=[{label:"刻意留白",ref}];
+  execFileSync(mediaTool("ffmpeg"),["-v","error","-f","lavfi","-i","color=c=navy:s=320x180:d=4:r=30","-c:v","libx264","-pix_fmt","yuv420p",resolve(output,"night.mp4")]);
+  await call("addRunBatch",{run_id:id,outputs,full_timeline:true});
+  const run=(await call("listRuns",{run_id:id})).runs[0];
+  assert.deepEqual(run.checks,[]);
+  const info=buildRunContext(run,[],"http://localhost");
+  assert.ok(info.creative_guidance.freedom);
+  const {stillness}=await import("../scripts/lib/creative-review.mjs");
+  const observation=await stillness(resolve(output,"night.mp4"),4);
+  assert.equal(observation.whole.count,1);
+  await call("completeRun",{id,outputs,summary:"保留有意静止",check_results:[]});
+  assert.equal((await call("listRuns",{run_id:id})).runs[0].status,"done");
+  console.log("PASS 120 static frames, no library lookup, no imagination decision, no automatic failure");
+}finally{app.reader.raw.close();app.raw.close();}

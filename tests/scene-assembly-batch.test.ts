@@ -1,3 +1,4 @@
+import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -52,6 +53,6 @@ test("delivery records only an exact local assembly and verifies inherited shots
   } finally {
     if(previous===undefined)delete process.env.DIRECTOR_DELIVERABLES_DIR;
     else process.env.DIRECTOR_DELIVERABLES_DIR=previous;
-    app.reader.raw.close();app.raw.close();rmSync(temp,{recursive:true,force:true});
+    app.reader.raw.close();app.raw.close();releaseTestDatabaseHandles(); rmSync(temp,{recursive:true,force:true});
   }
 });

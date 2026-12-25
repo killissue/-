@@ -1,3 +1,4 @@
+import { mandatory, frozenChecks } from "../../../../shared/creative-guidance.mjs";
 import {and,desc,eq} from "drizzle-orm";
 import {defineAction,z} from "../../../../runtime/actions";
 import {boardSchema,connectedNodes} from "../../../../shared/collaboration";
@@ -72,6 +73,10 @@ export function selectDelivery(plan:ProductionHandoff|undefined,selection:z.infe
   const choices=new Map(selection.choices.map(item=>[item.id,item.category]));
   if(choices.size!==selection.choices.length||[...choices.keys()].some(id=>!plan.items.some(i=>i.id===id)))
     throw new BusinessError("交接项重复或不存在");
+  for(const item of plan.items){
+    if(mandatory(item)&&choices.has(item.id)&&choices.get(item.id)!=="required")
+      throw new BusinessError("不能把原始必验项降为建议。要求已变更时请先更新原始要求，再重新建单："+item.title);
+  }
   return {...plan,items:plan.items.map(i=>({...i,category:choices.get(i.id)??i.category}))};
 }
 
@@ -98,7 +103,7 @@ export const deliveryActions={
       if(run.projectId!==project_id)throw new BusinessError("执行单不属于当前项目");
       const plan=productionHandoff.safeParse(JSON.parse(run.taskPackJson).production_handoff).data;
       const snap=snapshotInfo(run.taskPackJson);
-      const required=snap.check_scope==="run"?snap.checks:[];
+      const required=frozenChecks(snap);
       const batches=parseRunBatches(run.batchesJson);
       const current=workflowDelivery(run,batches.at(-1));
       const results=current?.checks??[];

@@ -7,5 +7,5 @@ export function creativeDiscretion(stage,{reference=false,revision=false,waiting
     "判断参考哪一点有用，只借这一点。没有收益就自行构思。":"在明确要求内自由探索。";
   if(stage==="director")return "按观众能看懂和感受到什么选方案，无需合并所有分支。";
   return (waiting?"缺少输入只影响依赖它的部分。":"")+
-    "守住明确要求和交接结果。可逆细节自行决定，有疑虑就用小样只改一个变量比较。";
+    "守住明确要求和已确认的交接结果。可逆细节自行决定，可先独立构思，按需参考经验或试用库外方案。比较小样时可只改一个变量。";
 }
