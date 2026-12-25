@@ -3,7 +3,7 @@ import { checkSpan, checkedValues } from "../../../shared/live-preview";
 import { digest, shotRuntime } from "../../../scripts/lib/shot-source.mjs";
 import { defineAction, type Ctx, z } from "../../../runtime/actions";
 import { parseTimeline } from "../../../shared/review-timeline";
-import { shotScenes } from "../../../shared/shot-scenes";
+import { shotAdapters,shotAdapterSchema,shotTitleSchema,shotFiniteIntervals } from "../../../shared/shot-adapters";
 import { BusinessError } from "./lib/audit";
 import { getRunRow } from "./lib/run";
 import { hash, inspectShot, summarySchema } from "./lib/shot-controls";
@@ -33,7 +33,7 @@ export const shotControlActions={
   listShotControls:defineAction({
     description:"按冻结镜头和可选对象读取可信 Canvas 参数、保留对象与镜内/全片帧区间。只读，未绑定或过期时不返回参数。",
     request:z.strictObject({...target,object_id:objectId.optional()}),
-    response:summarySchema.extend({...target,sequence:z.number().optional(),can_adopt:z.boolean().optional(),adapter:z.enum(["shelter","fiber"]).optional(),source_hash:hash.optional(),
+    response:summarySchema.extend({...target,sequence:z.number().optional(),can_adopt:z.boolean().optional(),adapter:shotAdapterSchema.optional(),title:shotTitleSchema.optional(),source_hash:hash.optional(),
       fps:z.number().optional(),global_span:span.optional(),scene_span:span.optional(),scene_objects:z.array(z.string()).optional(),
       controls:z.array(z.object({object_id:objectId,key:z.string(),label:z.string(),unit:z.string(),affects:z.array(z.string()),
         min:z.number(),max:z.number(),step:z.number(),initial:z.number(),value:z.number(),from:z.number().optional(),global_from:z.number().optional(),until:z.number().optional(),global_until:z.number().optional()}))}),
@@ -42,12 +42,13 @@ export const shotControlActions={
       const identity={run_id:args.run_id,scene_id:args.scene_id};
       if(!bound)return {...identity,...summary,controls:[]};
       const {adapter,first_frame:start,frames,fps,source_hash}=bound;
-      const info=shotScenes[adapter];
-      const controls=info.controls.filter(c=>!args.object_id||c.object_id===args.object_id).map(c=>({
+      const info=shotAdapters[adapter];
+      const controls=info.controls.filter(c=>(!args.object_id||c.object_id===args.object_id)&&
+        !(adapter==="wind-title"&&[...bound.title!].length===1&&c.key==="overlap")).map(c=>({
         ...c,value:bound.values[c.key]!,...(c.from!==undefined&&{global_from:start+c.from}),...(c.until!==undefined&&{global_until:start+c.until})
       }));
       if(!controls.length)throw new BusinessError("object_id 没有独立参数，可选 "+summary.objects!.join("、"));
-      return {...identity,...summary,sequence,can_adopt:canAdopt,adapter,source_hash,fps,scene_objects:info.objects,controls,
+      return {...identity,...summary,sequence,can_adopt:canAdopt,adapter,...(bound.title!==undefined&&{title:bound.title}),source_hash,fps,scene_objects:info.objects,controls,
         global_span:[start,start+frames] as [number,number],scene_span:[0,frames] as [number,number],next:"planShotChange"};
     }
   }),
@@ -59,7 +60,7 @@ export const shotControlActions={
       global_span:span,frames_per_trial:z.number(),trial_count:z.number(),affects:z.array(z.string()),
       effect_span:span,unverified_spans:z.array(span).max(2),
       execution:z.object({shot_change:change,plan_hash:hash}).optional(),environment_hash:hash.optional(),
-      preview:z.object({scene:z.enum(["shelter","fiber"]),source_hash:hash,start:z.number(),end:z.number(),
+      preview:z.object({scene:shotAdapterSchema,title:shotTitleSchema.optional(),source_hash:hash,start:z.number(),end:z.number(),
         base:z.record(z.string(),z.number()),trials:z.array(z.record(z.string(),z.number()))}).optional()
     }),
     async handler(ctx,args) {
@@ -68,12 +69,14 @@ export const shotControlActions={
       if(bound.revision!==args.expected_revision)throw new BusinessError("expected_revision 不符，请重新读取镜头参数");
       if(bound.fps!==args.fps)throw new BusinessError("fps 必须为 "+bound.fps);
       const [start,end]=args.span;
-      const info=shotScenes[bound.adapter];
+      const info=shotAdapters[bound.adapter];
       try {checkSpan({start,end},info.frames,info.fps);}
       catch {throw new BusinessError("span 必须在镜内 [0,"+info.frames+") 且最长 3 秒");}
+      if(bound.adapter==="wind-title"&&[...bound.title!].length===1&&args.control==="overlap")
+        throw new BusinessError("单字标题没有邻字惯性压缩，不能试调 overlap");
       const control=info.controls.find(c=>c.key===args.control&&c.object_id===args.object_id);
       if(!control)throw new BusinessError("object_id 与 control 没有对应关系");
-      if(control.until!==undefined&&start>=control.until)throw new BusinessError("span 未包含参数生效区间，参数在镜内第 "+control.until+" 帧前结束");
+      if(shotFiniteIntervals.has(bound.adapter)&&control.until!==undefined&&start>=control.until)throw new BusinessError("span 未包含参数生效区间，参数在镜内第 "+control.until+" 帧前结束");
       if(control.from!==undefined&&end<=control.from)throw new BusinessError("span 未包含参数生效区间，最早影响镜内第 "+control.from+" 帧");
       for(const id of args.preserve) {
         if(!info.objects.includes(id))throw new BusinessError("preserve 未登记对象 "+id);
@@ -86,7 +89,7 @@ export const shotControlActions={
         catch {throw new BusinessError("variants["+i+"] 应在 "+control.min+"–"+control.max+"，步长 "+control.step);}
       });
       const global_span:[number,number]=[start+bound.first_frame,end+bound.first_frame];
-      const effect_span:[number,number]=[control.from??0,bound.adapter==="shelter"?control.until??info.frames:info.frames];
+      const effect_span:[number,number]=[control.from??0,shotFiniteIntervals.has(bound.adapter)?control.until??info.frames:info.frames];
       const unverified_spans:[number,number][]=[];
       if(start>effect_span[0])unverified_spans.push([effect_span[0],Math.min(start,effect_span[1])]);
       if(end<effect_span[1])unverified_spans.push([Math.max(end,effect_span[0]),effect_span[1]]);
@@ -95,7 +98,7 @@ export const shotControlActions={
       if(runtime?.unknown.length)return {...budget,status:"unknown" as const,missing:runtime.missing,
         next:"无法核对 "+runtime.unknown.join("、")+"，请检查后重新规划"};
       if(runtime?.missing.length)return {...budget,status:"blocked" as const,missing:runtime.missing,next:"检查本机依赖和执行权限，再重新规划"};
-      const preview={scene:bound.adapter,source_hash:bound.source_hash,start,end,base:bound.values,trials};
+      const preview={scene:bound.adapter,...(bound.title!==undefined&&{title:bound.title}),source_hash:bound.source_hash,start,end,base:bound.values,trials};
       const environment_hash=runtime?.environment_hash;
       const plan_hash=digest(JSON.stringify({args,preview,environment_hash}));
       return {...budget,status:"checked" as const,missing:[],preview,environment_hash,

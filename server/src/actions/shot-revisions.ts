@@ -48,6 +48,8 @@ async function commit(ctx:Ctx,args:Decision):Promise<Entry> {
     const candidate=job.results[args.trial-1];
     if(job.state!=="ready"||!candidate||candidate.hash!==args.media_hash)
       throw new BusinessError("请选择已完成且通过验证的候选原件");
+    if(bound.adapter==="wind-title"&&!candidate.report.difference.frames)
+      throw new BusinessError("本区间未观察到标题画面变化，请换候选值或包含动作的试演区间");
     if(job.identity!==identity(run)||plan.run_id!==run.id||plan.scene_id!==args.scene_id||
        plan.expected_revision!==bound.revision||bound.source_hash!==job.source)throw conflict();
     const effect=await shotControlActions.planShotChange.handler(ctx,plan);
@@ -64,11 +66,11 @@ async function commit(ctx:Ctx,args:Decision):Promise<Entry> {
     const from=at?db.select({record:revisions.recordJson}).from(revisions)
       .where(and(scope(args),eq(revisions.sequence,at))).get():null;
     const source=at?entry.parse(JSON.parse(from?.record??"null")):origin;
-    if(source.source_hash!==origin.source_hash)throw conflict();
+    if(source.source_hash!==origin.source_hash||source.title!==origin.title)throw conflict();
     result={values:source.values,restored_from:at};
   }
   const body={run_id:run.id,scene_id:args.scene_id,sequence:sequence+1,parent:bound.revision,
-    origin:origin.revision,source_hash:bound.source_hash,adapter:bound.adapter,values:result.values,
+    origin:origin.revision,source_hash:bound.source_hash,adapter:bound.adapter,...(bound.title!==undefined&&{title:bound.title}),values:result.values,
     created_at:new Date().toISOString(),reason:args.reason,actor:args.actor,
     restored_from:result.restored_from,evidence:result.evidence,request_hash};
   const canonical=entry.omit({revision:true}).parse(body);

@@ -35,5 +35,9 @@
     "Canvas 动画"
   ],
   "status": "registered-manual",
-  "notes": "含预先编排的口型与表情；允许导入配套音轨对照，不含配音模型、语音生成或自动口型识别。CLI 仍是手动调用。 照片模式只改画面，配音与多镜拼接沿用原流程。"
+  "notes": "含预先编排的口型与表情；允许导入配套音轨对照，不含配音模型、语音生成或自动口型识别。CLI 仍是手动调用。 照片模式只改画面，配音与多镜拼接沿用原流程。",
+  "contracts":[
+    {"id":"hardlight-scene","effect":"ext:hardlight-animation","dimension":"2d","mode":"authored","accepts":["hardlight-scene"],"produces":["mp4","png"],"gives":"原生 hardlight/1 场景 JSON 的路径图层、时间关键帧、光束及接收锚点转为无声画面。","applies_when":"已有本地合法场景 JSON，按 README 手动启动 Chromium、Playwright、FFmpeg。","boundary":"不从文字自动建角色、不生成语音或真实三维光线追踪。","check":"renderer verify 后实际解码、按冻结帧数抽验锚点光影和底色。"},
+    {"id":"hardlight-photo","effect":"ext:photo-board","dimension":"2d","mode":"authored","accepts":["hardlight-photo-scene"],"produces":["mp4","png"],"gives":"已编排新闻照片模式的背景、角色及字幕组合成可预览无声画面。","applies_when":"提供合法 hardlight-photo/1 场景及内嵌已授权照片、取景焦点和文字。","boundary":"只执行自身模板与交付画幅；不查找照片、不生成主播新动作或旁白。","check":"净照片面积至少 40% 且无分区底板；抽检字幕、角色与照片无遮挡并完全解码。"}
+  ]
 }

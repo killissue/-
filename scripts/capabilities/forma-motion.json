@@ -18,6 +18,8 @@
     {"id":"inherit","effect":"ext:visual-handoff","dimension":"any","mode":"authored","accepts":["pose-sampler"],"produces":["pose-track"],
      "gives":"后镜头按切点形态继续运动。","applies_when":"两个镜头能共享形态数据。","boundary":"需自行定义对应关系，无法从成片自动提取。","check":"检查切点形态相等及相邻帧位移。"},
     {"id":"particles","effect":"ext:analytic-particles","dimension":"2d","mode":"authored","accepts":["particle-path"],"produces":["particle-segments"],
-     "gives":"按帧直接计算粒子及拖尾。","applies_when":"轨迹可由时间和初始参数确定。","boundary":"不求解相互碰撞、流体或布料。","check":"同种子跳帧、倒放与顺序取样一致。"}
+     "gives":"按帧直接计算粒子及拖尾。","applies_when":"轨迹可由时间和初始参数确定。","boundary":"不求解相互碰撞、流体或布料。","check":"同种子跳帧、倒放与顺序取样一致。"},
+    {"id":"dust-trajectories","effect":"dust-emission","dimension":"2d","mode":"authored","accepts":["particle-path"],"produces":["particle-segments"],"gives":"共享 particleField 对已编写的二维扬尘路径做固定种子、绝对帧粒子取样，交付头尾坐标。","applies_when":"创作者已有接触时刻、粒子初始分布和轨迹函数，需要可重复的二维扬尘动画。","boundary":"仅坐标取样，不直接绘制烟尘，不由接触事件自动推导路径，不模拟空气、三维粒子或碰撞。","check":"核对落点前无扬尘、扩散及衰减由绘制器控制；相同种子任意时间取样一致。"},
+    {"id":"shelter-dust-trial","effect":"dust-emission","dimension":"2d","mode":"authored","accepts":["shelter-shot-config"],"produces":["comparison-mp4"],"gives":"通过 scripts/live-preview.mjs 实际渲染已登记 shelter 落罩镜头的扬尘范围基准与候选对照。","applies_when":"目标就是已内置的落罩场景；已有 scene=shelter、start/end、impact 候选等合法试演 JSON。","boundary":"固定镜头原件；输出双栏无声试演，不是通用粉尘模拟或任意物体的独立成片。","check":"解码对照 MP4，核对扬尘影响区间，重复取帧一致且边界外未受影响。"}
   ]
 }

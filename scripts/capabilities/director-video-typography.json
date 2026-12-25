@@ -13,5 +13,8 @@
   "checks": ["无字和有字对照", "主体、动作和关键光影不被文字误挡", "完整可读停留与最终画面验证", "基础字形与字框检查"],
   "triggers": [],
   "status": "registered-manual",
-  "notes": "可用 node scripts/register-capabilities.mjs director-video-typography 手动登记。未附字体，不自动安装依赖或修改项目。"
+  "notes": "可用 node scripts/register-capabilities.mjs director-video-typography 手动登记。未附字体，不自动安装依赖或修改项目。",
+  "contracts":[
+    {"id":"typography-guidance","effect":"ext:typography-plan","dimension":"2d","mode":"authored","accepts":["typography-brief"],"produces":["typography-plan"],"gives":"按现有视频字体与构图 Skill 提供对照排版、主体避让和安全边界的方案。","applies_when":"已有文字内容、画幅、主体与无字画面，AI 主动读 Skill 并按需应用。","boundary":"手动指导，不自动生成 SVG 或字幕，不提供字体或审美评分。","check":"原画/有字对照与可读停留、字框、关键主体检查；实际渲染需另行完成。"}
+  ]
 }

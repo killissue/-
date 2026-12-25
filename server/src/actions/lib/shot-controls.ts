@@ -1,6 +1,6 @@
 import { z } from "../../../../runtime/actions";
 import { checkedValues, defaults } from "../../../../shared/live-preview";
-import { shotScenes } from "../../../../shared/shot-scenes";
+import { defaultShotTitle,shotAdapters,shotAdapterSchema,shotAdapterDescription,shotTitleSchema } from "../../../../shared/shot-adapters";
 import { parseTimeline } from "../../../../shared/review-timeline";
 import { digest, shotSource } from "../../../../scripts/lib/shot-source.mjs";
 import { BusinessError } from "./audit";
@@ -8,7 +8,7 @@ import { BusinessError } from "./audit";
 export const enabled=()=>process.env.DIRECTOR_SHOT_CONTROLS==="1";
 export const sceneId=z.string().min(1).max(160);
 const values=z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),z.number().finite());
-const binding=z.strictObject({scene_id:sceneId,adapter:z.enum(["shelter","fiber"]),values:values.optional()});
+const binding=z.strictObject({scene_id:sceneId,adapter:shotAdapterSchema.describe(shotAdapterDescription),values:values.optional(),title:shotTitleSchema.optional().describe("仅 wind-title：可绑定 1–7 字的新标题；省略采用库内原题。冻结后更换标题需重新建单")});
 export const bindings=z.array(binding).min(1).max(32);
 export const hash=z.string().regex(/^[a-f0-9]{64}$/);
 const frozen=binding.extend({source_hash:hash,revision:hash,values,first_frame:z.number().int().nonnegative(),fps:z.number().positive(),frames:z.number().int().positive()});
@@ -25,13 +25,16 @@ export async function freezeShots(root:string,pack:object,items:z.infer<typeof b
   if(new Set(items.map(x=>x.scene_id)).size!==items.length) throw new BusinessError("同一镜头不能重复绑定");
   return Promise.all(items.map(async item=>{
     const scene=timeline.scenes.find(s=>s.id===item.scene_id);
-    const info=shotScenes[item.adapter];
+    const info=shotAdapters[item.adapter];
     if(!scene) throw new BusinessError("找不到绑定镜头 "+item.scene_id);
     if(scene.dur!==info.frames||timeline.fps!==info.fps)
       throw new BusinessError("镜头时钟不符，"+item.adapter+" 需要 "+info.frames+" 帧、"+info.fps+" fps，暂不支持变速");
+    if(item.adapter!=="wind-title"&&item.title!==undefined)throw new BusinessError("title 仅适用于 wind-title");
     const base=checkedValues(info,{...defaults(info),...item.values});
+    if(item.adapter==="wind-title"&&[...(item.title??defaultShotTitle)].length===1&&
+      base.overlap!==defaults(info).overlap)throw new BusinessError("单字标题没有邻字惯性压缩，不可设置 overlap");
     const source_hash=await shotSource(root,item.adapter).catch(()=>{throw new BusinessError("请恢复可信场景及绘制依赖 "+item.adapter);});
-    const record={scene_id:item.scene_id,adapter:item.adapter,values:base,source_hash,
+    const record={scene_id:item.scene_id,adapter:item.adapter,values:base,...(item.adapter==="wind-title"&&{title:item.title??defaultShotTitle}),source_hash,
       first_frame:scene.start,fps:info.fps,frames:info.frames};
     return {...record,revision:digest(JSON.stringify(record))};
   }));
@@ -47,10 +50,14 @@ export async function inspectShot(root:string,raw:unknown,scene:{id:string;start
   const item=matches[0];
   if(!item) return {summary:{status:"unbound",reason:"未绑定可信绘制源码，视频或静帧只能定位和标注",next:"标注对象，或通过 createRun.shot_bindings 绑定源码"}};
   const {revision,...record}=item;
-  const info=shotScenes[item.adapter];
+  const info=shotAdapters[item.adapter];
+  if((item.adapter==="wind-title")!==(item.title!==undefined))return stale;
   if(matches.length!==1||scene.start!==item.first_frame||item.fps!==fps||scene.dur!==item.frames||
     info.fps!==fps||info.frames!==item.frames||revision!==digest(JSON.stringify(record)))return stale;
-  try {checkedValues(info,item.values);} catch {return stale;}
+  try {
+    checkedValues(info,item.values);
+    if(item.adapter==="wind-title"&&[...item.title!].length===1&&item.values.overlap!==defaults(info).overlap)return stale;
+  } catch {return stale;}
   try {
     if(await shotSource(root,item.adapter)!==item.source_hash)return stale;
   } catch {
