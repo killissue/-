@@ -21,5 +21,10 @@
     "applies_when":"画面是平面文字或标识，不要求三维空间厚度。",
     "boundary":"不处理主体网格、三维遮挡或物理碰撞。",
     "check":"在目标画幅确认字体、对齐和安全边界；检查叠层没有改动主体渲染。"
-  }]
+  },
+    {"id":"planar-title","effect":"planar-graphics","dimension":"2d","mode":"authored","accepts":["caption-text"],"produces":["svg"],"gives":"以实际 SVG 文本和显式版式绘制平面大标题、标签与排版原件。","applies_when":"文字内容已知，创作者指定布局、安全边界和可用字体；不需要三维厚度。","boundary":"手工决定字形、行距和排版；不承诺自动构图、不安装字体或生成物理立体字。","check":"用浏览器实际渲染 SVG，测量文字边界且核对字体与安全区。"},
+    {"id":"vector-sketch-frame","effect":"planar-graphics","dimension":"2d","mode":"authored","accepts":["sketch-frame"],"produces":["svg"],"gives":"现有 SketchPicture/SketchSurfacePicture 将求值后的画布形状、文字、填充和叠层渲染为 SVG。","applies_when":"已有合法的画布求值帧，配套画幅和灯光参数按原件保留。","boundary":"本路线只生成当前矢量图；需另行检查字体、复杂材质或视频编码，不转化为三维模型。","check":"同帧 SVG 浏览器取样一致、字体及位置正确、主体与叠层不互相误挡。"},
+    {"id":"wind-title-frame","effect":"ext:wind-title","dimension":"2d","mode":"authored","accepts":["wind-title-document"],"produces":["sketch-frame"],"gives":"现有 shared/sketch-wind.ts 与 sketch-scripts 按时间求值带 wind 脚本的画布文字，形成错峰弹性、叠层厚度和阴影。","applies_when":"输入是合法画布文档，已锚定独立文本字形以及 wind 脚本参数；创作者提供局部帧。","boundary":"是二维矢量伪厚度与数值弹性，不是任意三维刚体风场；此契约只产生画布求值帧。","check":"抽查起止、峰值位移、临界切点及前后层级；相同帧反向或重复取样一致。"},
+    {"id":"sketch-preview","effect":"ext:planar-preview","dimension":"2d","mode":"authored","accepts":["sketch-render-request"],"produces":["mp4","png"],"gives":"按已排队冻结草图执行 render-sketch.mjs --renderer svg，输出无声预览与首帧。","applies_when":"已有合法运行中的草图输出执行单、草图 key，且 Remotion/Chromium/FFmpeg 可运行。","boundary":"不是任意 SVG 到成片的一键转换；仅草图预演，不代替正式成片或有声混音。","check":"核对参数原件、帧率、画幅和帧数；FFmpeg 完整解码 MP4。"}
+  ]
 }

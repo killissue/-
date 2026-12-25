@@ -7,21 +7,26 @@ import { around, type LiveScene } from "../../../shared/live-preview";
 import type { Scene } from "../../../shared/review-timeline";
 import { ShotHistory, VerifyChoice } from "./ShotHistory";
 import { Canvas } from "./Canvas";
-import { PairPlayer } from "./Player";
+import { PairPlayer,RangeEditor } from "./Player";
 import { Sampler } from "./sampler";
 import "./live-preview.css";
 
 type Details=ApiResponse<typeof api,"listShotControls">;
 type Preview=NonNullable<ApiResponse<typeof api,"planShotChange">["preview"]>;
 const sources=import.meta.glob<string>([
-  "./scenes/shelter.live.ts","./scenes/shelter-art.js","./scenes/fiber.live.ts",
-  "./sampler.ts","../../../shared/shot-scenes.ts","../../../shared/live-preview.ts"
+  "./scenes/*.live.ts","./scenes/shelter-art.js",
+  "./sampler.ts","../../../shared/shot-scenes.ts","../../../shared/wind-title-controls.ts","../../../shared/live-preview.ts",
+  "../../../shared/sketch-wind.ts","../../../shared/sketch-scripts.ts","../../../shared/wind-title-shot.ts",
+  "../../../library/guides/design-assets/wind-title/canvas.json"
 ],{query:"?raw",import:"default"});
+
+const factories=import.meta.glob<{default:(title?:string)=>LiveScene<unknown>}>("./scenes/*.live.ts");
 
 async function open(preview:Preview) {
   if(!document.createElement("canvas").getContext("2d"))throw Error("浏览器不支持 Canvas 2D");
   const files=await Promise.all(shotFiles(preview.scene).map(path=>{
-    const key=path.startsWith("shared/")?"../../../"+path:path.replace("client/src/live/","./");
+    const key=path.startsWith("client/src/live/")?path.replace("client/src/live/","./"):"../../../"+path;
+    if(!sources[key])throw Error("缺少已登记场景源码 "+path);
     return sources[key]!();
   }));
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(files)));
@@ -30,8 +35,10 @@ async function open(preview:Preview) {
   function pair<T>(create:()=>LiveScene<T>) {
     return {left:new Sampler(create()),right:new Sampler(create())};
   }
-  return preview.scene==="shelter"?pair((await import("./scenes/shelter.live")).default)
-    :pair((await import("./scenes/fiber.live")).default);
+  const load=factories["./scenes/"+preview.scene+".live.ts"];
+  if(!load)throw Error("当前界面没有已登记绘制适配器");
+  const {default:create}=await load();
+  return pair(()=>create(preview.title));
 }
 
 type Editing={details:Details;refresh:()=>void};
@@ -64,7 +71,7 @@ function Compare({preview,fps,initial,label,details,refresh}:Editing&{preview:Pr
   </>;
 }
 
-const names:Record<string,string>={glass:"玻璃罩",actor:"人物",dust:"扬尘",camera:"镜头",threads:"棉线",fabric:"布料"};
+const names:Record<string,string>={glass:"玻璃罩",actor:"人物",dust:"扬尘",camera:"镜头",threads:"棉线",fabric:"布料",glyphs:"标题字形",shadow:"标题投影",background:"背景"};
 function Trial({details,control,refresh}:Editing&{control:Details["controls"][number]}) {
   const {min,max,step,key,value,from=0}=control;
   const options=[...new Set([.15,.35,.75,.95,0,1].map(f=>Number((min+step*Math.round(f*(max-min)/step)).toFixed(8))))]
@@ -75,7 +82,8 @@ function Trial({details,control,refresh}:Editing&{control:Details["controls"][nu
   const [error,setError]=useState("");
   const others=details.scene_objects!.filter(id=>!control.affects.includes(id));
   const fps=details.fps!,initial=Math.min(details.scene_span![1]-1,from+Math.ceil(fps*.16));
-  const {start,end}=around(initial,details.scene_span![1],fps);
+  const [span,setSpan]=useState(()=>around(initial,details.scene_span![1],fps));
+  const {start,end}=span;
   async function prepare() {
     setBusy(true);setError("");setResult(undefined);
     try {
@@ -95,6 +103,11 @@ function Trial({details,control,refresh}:Editing&{control:Details["controls"][nu
         onChange={e=>{const next=[...draft];next[i]=e.target.value;edit(next);setResult(undefined);setError("");}}/></label>)}
       <button type="button" className="lp-action" onClick={()=>void prepare()}>{busy?"核对中…":"生成对照"}</button>
     </fieldset>
+    {details.scene_span![1]>end-start&&<details><summary>调整试演区间</summary>
+      <fieldset disabled={busy}>
+        <RangeEditor span={span} fps={fps} total={details.scene_span![1]} change={next=>{setSpan(next);setResult(undefined);setError("");}}/>
+      </fieldset>
+    </details>}
     {(start>from||end<(control.until??details.scene_span![1]))&&<p role="status">试演仅覆盖部分影响帧；采用会更新整个镜头参数，正式交付前须核对未试演区间。</p>}
     <p>只改 {names[control.object_id]} · 保留 {others.map(id=>names[id]??id).join("、")} · 未采用的试调可直接关闭</p>
     {error&&<p role="alert">{error}</p>}
@@ -112,6 +125,7 @@ function Controls({details,refresh}:Editing) {
       <select aria-label="对象与参数" value={choice} onChange={e=>setChoice(Number(e.target.value))}>
         {details.controls.map((v,i)=><option value={i} key={v.key}>{names[v.object_id]} · {v.label}</option>)}
       </select>
+      {details.title&&<span>冻结标题：{details.title}</span>}
       <span>{details.sequence?"当前修订 "+details.sequence:"冻结原版"} · {details.revision?.slice(0,8)}</span>
     </div>
     <ShotHistory details={details} refresh={refresh}/>

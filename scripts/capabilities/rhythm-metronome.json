@@ -16,5 +16,8 @@
   "checks": ["边界不重复","可移动音效只在窗口内吸附","锚点缺失不强制吸附","有无音乐均可运行"],
   "triggers": ["节拍器","卡点","节奏规划","重拍切镜","动作声同步"],
   "status": "registered-manual",
-  "notes": "离线浏览器工具＋CLI；不直接分析 MP3，不自动改工程，不接管审片。"
+  "notes": "离线浏览器工具＋CLI；不直接分析 MP3，不自动改工程，不接管审片。",
+  "contracts":[
+    {"id":"beat-plan","effect":"ext:beat-grid","dimension":"any","mode":"authored","accepts":["rhythm-plan"],"produces":["timing-table"],"gives":"本地卡点台按已有分段 BPM/标记与锁定项计算毫秒、帧及采样点时间表。","applies_when":"已有合法卡点规划输入、分段 BPM 或用户提供节拍标记。","boundary":"不分析未知音乐、不自动修改工程，不产出作曲或音轨；只声明时间表。","check":"核对边界不重复、锁定点不移动、不同帧率量化一致。"}
+  ]
 }

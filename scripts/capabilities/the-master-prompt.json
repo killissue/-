@@ -13,5 +13,8 @@
   "checks":[],
   "triggers":[],
   "status":"registered-manual",
-  "notes":"目录登记仅供查阅。基础逻辑不依赖选用，也不计作人工评价或技能使用。"
+  "notes":"目录登记仅供查阅。基础逻辑不依赖选用，也不计作人工评价或技能使用。",
+  "contracts":[
+    {"id":"review-checklist","effect":"ext:review-plan","dimension":"any","mode":"authored","accepts":["frozen-run"],"produces":["review-checklist"],"gives":"现有基础审查读取冻结执行单 master_review 的 next/pending，形成有证据的接手/复查项目。","applies_when":"有真实当前执行单、验收项及批次证据；需 AI 判断并执行下一步。","boundary":"仅给复查建议，不自动更改作品、不等于审美评分或人工验收。","check":"通过 getRunBrief/getRunExecutionPlan 对照版本和待核事项，复测证据单独提交。"}
+  ]
 }

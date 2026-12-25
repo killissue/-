@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import { digest } from "../../../../scripts/lib/shot-source.mjs";
 import { checkedValues } from "../../../../shared/live-preview";
-import { shotScenes } from "../../../../shared/shot-scenes";
+import { shotAdapters,shotAdapterSchema,shotTitleSchema } from "../../../../shared/shot-adapters";
 import { shotFiles } from "../../../../shared/shot-files.mjs";
 import * as schema from "../../schema";
 import { BusinessError } from "./audit";
@@ -19,7 +19,7 @@ export const evidence=z.strictObject({
   effect_span:z.tuple([number,number]).optional(),unverified_spans:z.array(z.tuple([number,number])).max(2).optional(),
 });
 export const entry=z.strictObject({...shotTarget,sequence:number.positive(),revision:hash,parent:hash,
-  origin:hash,source_hash:hash,adapter:z.enum(["fiber","shelter"]),
+  origin:hash,source_hash:hash,adapter:shotAdapterSchema,title:shotTitleSchema.optional(),
   values:z.record(z.string(),z.number()),created_at:z.iso.datetime(),reason:z.string().min(1).max(300),
   actor:z.enum(["user","ai"]),restored_from:number.optional(),evidence:evidence.optional(),
   request_hash:hash,
@@ -44,7 +44,8 @@ export const backupRevision=z.strictObject({
     const {revision,...body}=record;
     if(record.run_id!==row.runId||record.scene_id!==row.sceneId||record.sequence!==row.sequence||
       digest(JSON.stringify(body))!==revision)throw Error();
-    checkedValues(shotScenes[record.adapter],record.values);
+    if((record.adapter==="wind-title")!==(record.title!==undefined))throw Error();
+    checkedValues(shotAdapters[record.adapter],record.values);
     if(record.evidence) {
       if(record.restored_from!==undefined||!row.archiveJson)throw Error();
       checkArchive(record,archive.parse(JSON.parse(row.archiveJson)));
@@ -77,7 +78,7 @@ export function checkJournal(rows:z.infer<typeof backupRevision>[],data:Record<s
     const group=JSON.stringify([row.runId,row.sceneId]);
     const bindings=JSON.parse(runs.get(row.runId)??"{}").shot_bindings;
     const base=Array.isArray(bindings)&&bindings.find(b=>b.scene_id===row.sceneId);
-    if(!base||base.revision!==item.origin||base.source_hash!==item.source_hash||base.adapter!==item.adapter)
+    if(!base||base.revision!==item.origin||base.source_hash!==item.source_hash||base.adapter!==item.adapter||base.title!==item.title)
       throw new BusinessError("镜头修订与冻结场景不匹配");
     const chain=byShot.get(group)??[base];
     if(chain.length!==row.sequence||chain.at(-1)!.revision!==item.parent)

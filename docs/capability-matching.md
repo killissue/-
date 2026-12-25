@@ -41,11 +41,11 @@
 
 原 SQLite 表的可选 `contracts` 记录可以产出的结果、维度、方式、输入格式、输出格式、适用条件、不能解决的事与核对方法；支持备份和恢复。脚本登记项已有样例（Forma-3D、Vork、Matter.js、Tone.js、Rough.js、SVG）。Alpha 或未装工具不要标为本机可用；本次匹配不会联网、安装或启动外部工具。
 
-- 对已存在且 slug／版本／来源吻合的旧记录，默认读取同版本内置契约；本地自定义契约优先，显式 `contracts: []` 禁用该记录的结构化匹配。版本或来源变化时，不继承旧版自定义契约。
+- 对已存在且 slug／版本／来源吻合、没有契约覆盖的旧记录，读取同版本内置契约。原 #57 的 Forma Motion（3 条）和 SVG（1 条）**精确旧预置数组**自动读取追加后的契约：必须与旧预置摘要及新数组的未改前缀完全一致。其他本地自定义契约（含子集、改过字段和重排）、显式 `contracts: []` 和损坏数据均不被替换；版本或来源变化时，不继承旧版自定义契约。此升级不写数据库、不重建冻结执行单、不复活已删除登记；`listCapabilities` 展示同匹配器的有效契约，原始备份保留存储值。重复 slug 由用户解决，不能当作两个可用供应项。
 - 新环境按实际已有工具登记。浏览器 SVG 是内置可用的矢量路线，首次启动幂等登记一次，已删除或明确禁用的记录不会恢复。手动 Pillow / FFmpeg 位图路线 `node scripts/register-capabilities.mjs procedural-raster` 仅登记，不安装依赖；先核验本机 Python、Pillow、字体、FFmpeg 后再选择。不存在于登记表的外部工具不会默认出现。
 - 输出 GLB 的上游与需要 GLB 的下游可以配合，但不能把 GLB 当 Vork 场景。候选的 `missing_inputs` 明确指出仍需编写场景等准备工作。
 - 缺少已登记可复用工具时，保留缺口而非自动换用二维或近义效果。比如接触事件可共享，火星不是灰尘，刚体不产生永久形变。
-- 设计资料、已挂载 Skill、历史经验继续从原入口取用，独立作为创作参考；首版不把它们伪装成可执行契约，也不按历史使用次数自动选风格。没有新增自动语义回退。
+- 设计资料、已挂载 Skill、历史经验继续从原入口取用，独立作为创作参考。现有文案改写、视频字体和复查 Skill 仅声明真实的手动指导或提案输出，不能用这些格式冒充渲染帧或已执行工具。未验证的外部 alpha／Manim 不虚填可用能力，不按历史使用次数自动选风格，没有新增自动语义回退。
 
 ## 把上一步的产物交给下一步
 
@@ -146,3 +146,30 @@ AI 先确定同一对象的效果、维度、制作方式和真实现有输入�
 如果本机登记了 Matter.js 和 Forma Motion 对应契约，返回的候选按拓扑排列：刚体配置 → 接触事件 → 冲击轨。每个候选包含现有 `capability_plan` 格式的 `query`、`choices`，可由 AI 审视后提交到 `planRunSteps`，并根据镜头归属填写 `scene_id`。未登记、输入缺失、排除、维度不符、循环、深度和搜索预算单独返回；缺口允许自制或补输入。只有同一对象内明确同型的输出能成为上游；不把 GLB 猜成 Vork 场景，也不把冲击轨当粒子路径。
 
 最多 4 层、100 个候选状态、3 条候选，每项最多 6 个明确上游，仍受执行单 12 项需求边界约束。仅复用相同已声明产物，不能推定多输出工具已产生所有文件。没有历史成本数据时成本为 unknown。工具已登记、类型连通、入口文件存在和实际可运行是不同状态；对可信且版本吻合的部分入口提供轻量本机检查，其余保持 unknown。所有候选仍需 AI 检查语义、原件、环境并实际试跑，绝不会自动安装、执行、写使用记录或改变审美选择。
+
+
+## 供给例：落罩扬尘、平面大标题与风吹标题
+
+现有实现的两类扬尘输出不同，必须按实际输入选择。若只知道接触帧，已有冲击轨不等于粒子路径，仍需 AI 编写路径或补合法的落罩试演配置。
+
+| 结果 | 实际入口 | 已有输入格式 | 输出格式 |
+| --- | --- | --- | --- |
+| `dust-emission`（二维、authored） | `forma-motion/dust-trajectories`：`shared/motion-score.ts` 的 `particleField` | `particle-path`（创作者编写的初始化与轨迹函数） | `particle-segments`，由调用者绘制 |
+| `dust-emission`（二维、authored） | `forma-motion/shelter-dust-trial`：`scripts/live-preview.mjs` | `shelter-shot-config`，合法 `scene:"shelter"`、起止帧、`impact` 基准与候选 | `comparison-mp4`，仅该原镜头无声双栏试演 |
+| `planar-graphics`（二维） | `forma-svg/planar-title` | `caption-text`（内容 + 创作者明确版式） | 可渲染的 `svg` |
+| `ext:wind-title`（二维） | `forma-svg/wind-title-frame`：原生 `shared/sketch-wind.ts` / `sketch-scripts` | `wind-title-document`，合法且已有 wind 脚本的画布文档 | `sketch-frame`，可由下一步 `vector-sketch-frame` 输出 SVG |
+| `ext:planar-preview`（二维） | `forma-svg/sketch-preview`：现有 SVG 草图输出执行单 | `sketch-render-request` | 无声 `mp4` / 首帧 `png`；仍需 Remotion 等环境 |
+
+例如：
+
+```json
+{"goal":{"key":"dust","subject":"已内置落罩镜头","effect":"dust-emission","dimension":"2d","mode":"authored","outcome":"核验扬尘范围","output":"comparison-mp4","inputs":["shelter-shot-config"]}}
+```
+
+```json
+{"goal":{"key":"title","subject":"平面大标题","effect":"planar-graphics","dimension":"2d","mode":"authored","outcome":"可编辑矢量标题","output":"svg","inputs":["caption-text"]}}
+```
+
+尚无上述合法输入时不要伪称已准备。三维粉尘、物理求解或任意新镜头不由此覆盖；SVG 伪厚度也不是三维模型。搜索有可用路线时仍可能显示其他被拒路线的缺口（`issues[].via`），不等于当前选中的路线也缺该输入。原型验证命令：`bun test tests/capability-supply.test.ts`；本机浏览器与 FFmpeg 已准备后，`bun tests/capability-supply-render-e2e.ts`（可追加一个新输出目录，实际使用原落罩镜头、原生 SVG 文字渲染、FFmpeg 解码并检查像素/文字边界）。验证文件只是技术证据，不是完整作品或物理真实性证明。
+
+同时补齐已有硬边投光场景、照片模板、Aura 交互、FFmpeg 拼接等已知接口；其他手动登记本地配方（VRM、纸片 shader、卡点台、返工验收）按其真实边界提供契约，未登记的能力不会仅因 manifest 存在就参与寻路。手动登记可继续使用原 `register-capabilities.mjs`；不自动安装或调用外部工具。

@@ -13,5 +13,8 @@
   "checks": ["只提取不改稿", "区分角色与观众", "保留揭示顺序", "证据不足不猜测"],
   "triggers": [],
   "status": "registered-manual",
-  "notes": "随项目分发，启动时登记一次。只在文案阶段按需采用，不导入全局经验；不会自动修改稿件。"
+  "notes": "随项目分发，启动时登记一次。只在文案阶段按需采用，不导入全局经验；不会自动修改稿件。",
+  "contracts":[
+    {"id":"draft-guidance","effect":"ext:draft-rewrite","dimension":"any","mode":"authored","accepts":["draft-selection"],"produces":["rewrite-proposal"],"gives":"现有初稿改写 Skill 指导在线模型按选段和上下文给出可核对的局部提案。","applies_when":"用户选择该 Skill，已有稿件和明确改写要求，在线模型可用。","boundary":"仅文案阶段人工选用；离线不加载该 Skill，不生成旁白或分镜，不直接改写原件。","check":"按原段落核对事实、结尾和揭示顺序；原文与提案分别保留。"}
+  ]
 }

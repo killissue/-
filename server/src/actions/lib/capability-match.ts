@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { renderBrowser } from "../../../../scripts/lib/media-tools.mjs";
 import { findCapabilityPaths, type capabilityPathInput } from "../../../../shared/capability-paths";
 import type { z } from "zod";
@@ -15,10 +16,24 @@ import matter from "../../../../scripts/capabilities/matter-js.json";
 import tone from "../../../../scripts/capabilities/tone-js.json";
 import svg from "../../../../scripts/capabilities/forma-svg.json";
 import rough from "../../../../scripts/capabilities/roughjs.json";
+import choreography from "../../../../scripts/capabilities/forma-choreography.json";
+import finnLight from "../../../../scripts/capabilities/finn-light-rhythm.json";
+import finnQhd from "../../../../scripts/capabilities/finn-qhd.json";
+import raster from "../../../../scripts/capabilities/procedural-raster.json";
+import hardlight from "../../../../scripts/capabilities/hardlight-news.json";
+import aura from "../../../../scripts/capabilities/aura-clash-ui.json";
+import humanoid from "../../../../scripts/capabilities/humanoid-rig-local.json";
+import paper from "../../../../scripts/capabilities/glslify-paper-shader.json";
+import rhythm from "../../../../scripts/capabilities/rhythm-metronome.json";
+import revision from "../../../../scripts/capabilities/director-revision-check.json";
+import typography from "../../../../scripts/capabilities/director-video-typography.json";
+import rewrite from "../../../../scripts/capabilities/rewrite-video-draft.json";
+import master from "../../../../scripts/capabilities/the-master-prompt.json";
 import * as schema from "../../schema";
 import { isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
-const bundled = new Map([forma, vork, matter, tone, rough, svg, motion, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length)].map(manifest => [manifest.slug, {
+const bundled = new Map([forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length)].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
@@ -33,14 +48,27 @@ export function activeCapabilityRows(rows: (typeof schema.capabilities.$inferSel
 export function currentCapabilityContracts(row: typeof schema.capabilities.$inferSelect) {
   const manifest = bundled.get(row.slug);
   const fallback = manifest?.repo_url === row.repoUrl && manifest.version === row.version ? manifest.contracts : [];
-  return parseCapabilityContracts(row.contractsJson) ?? fallback;
+  const stored=parseCapabilityContracts(row.contractsJson);
+  if(stored===undefined)return fallback;
+  // #57 shipped stock contracts in these two rows. New contracts are strictly
+  // append-only. Recognize the exact previous stock array, never a subset,
+  // altered title, reordered array, malformed value or explicit empty override.
+  // Do not write any registration or re-freeze an earlier execution ticket.
+  const previousStock=row.slug==="forma-motion"?{count:3,sha256:"0189538e136c2cd1e9dc0b05655f2cc77d05b491c3e919473d3360c698f338e4"}
+    :row.slug==="forma-svg"?{count:1,sha256:"8f4ef699d25e1cf419e79d6d657ffdccfaf9416270fd7dd042d91f90cb0c978b"}:undefined;
+  if(previousStock&&fallback.length>previousStock.count&&stored.length===previousStock.count){
+    const original=JSON.stringify(stored);
+    if(original===JSON.stringify(fallback.slice(0,previousStock.count))&&
+        createHash("sha256").update(original).digest("hex")===previousStock.sha256)return fallback;
+  }
+  return stored;
 }
 
 export async function currentCapabilityProviders(ctx: Ctx) {
   const rows = activeCapabilityRows(await ctx.db<typeof schema>().select().from(schema.capabilities));
   return rows.flatMap(row => {
     const contracts = currentCapabilityContracts(row);
-    return contracts.length ? [{ slug: row.slug, name: row.name, version: row.version, status: row.status, contracts }] : [];
+    return contracts.length ? [{ slug: row.slug, name: row.name, version: row.version, status: row.status, contracts, repo_url: row.repoUrl }] : [];
   });
 }
 
@@ -64,17 +92,34 @@ export function stepCapabilityContext(step: RunStep) {
 
 // Known local entry points only. No network, no execution, no checking paths
 // extracted from untrusted manifests. Presence is weaker than render readiness.
-async function probePath(root:string,slug:string,version:string){
+async function probePath(root:string,slug:string,version:string,route:string,repo:string|undefined,contract:unknown){
   const manifest=bundled.get(slug);
-  if(manifest?.version!==version)return {state:"unknown" as const,detail:"无对应版本的可信本机检查器。"};
+  if(!manifest||manifest.version!==version||manifest.repo_url!==repo||
+      !manifest.contracts.some(row=>row.id===route&&JSON.stringify(row)===JSON.stringify(contract)))
+    return {state:"unknown" as const,detail:"无对应来源、版本和契约的可信本机检查器。"};
   try{
     if(slug==="forma-motion"){
-      const file=await stat(resolve(root,"shared/motion-score.ts"));
-      return file.isFile()&&file.size>0?{state:"files-found" as const,detail:"本机动效编排源码可读；仍需接入及试演。"}:{state:"missing" as const,detail:"缺少本机编排源码。"};
+      const entries=route==="shelter-dust-trial"?["client/src/live/scenes/shelter.live.ts","client/src/live/scenes/shelter-art.js","scripts/live-preview.mjs"]:["shared/motion-score.ts"];
+      if(route==="shelter-dust-trial")renderBrowser();
+      for(const entry of entries){
+        const file=await stat(resolve(root,entry));
+        if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"已知动效源码缺失。"};
+      }
+      return {state:"files-found" as const,detail:route==="shelter-dust-trial"?"落罩源码、试演入口及浏览器存在；仍需检查参数、FFmpeg 和实渲染。":"本机动效编排源码可读；仍需接入及试演。"};
     }
     if(slug==="forma-svg"){
+      if(route==="wind-title-frame"){
+        for(const entry of ["shared/sketch-wind.ts","shared/sketch-scripts.ts"]){
+          const file=await stat(resolve(root,entry));if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"已知风吹标题采样源码缺失。"};
+        }
+        return {state:"files-found" as const,detail:"原生风吹标题采样源码存在；仍需合法可编辑画布及重复取样。"};
+      }
       renderBrowser();
-      return {state:"files-found" as const,detail:"找到本机浏览器；字体、叠层原件与实际输出仍需核验。"};
+      const entries=route==="sketch-preview"?["client/src/SketchPicture.tsx","scripts/render-sketch.mjs"]:["client/src/SketchPicture.tsx","client/src/SketchSurfacePicture.tsx"];
+      for(const entry of entries){
+        const file=await stat(resolve(root,entry));if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"已知 SVG 绘制入口缺失。"};
+      }
+      return {state:"files-found" as const,detail:"找到本机浏览器及 SVG 源码；字体、叠层原件与实际输出仍需核验。"};
     }
     if(slug==="matter-js"){
       const require=createRequire(resolve(root,"package.json"));
@@ -96,9 +141,13 @@ export async function findRegisteredCapabilityPaths(ctx:Ctx,input:z.output<typeo
   const checked=new Map<string,Promise<Awaited<ReturnType<typeof probePath>>>>();
   for(const route of result.routes)for(const check of route.checks){
     const choice=route.plan.choices.find(c=>c.need===check.need)!;
-    const key=JSON.stringify([choice.slug,choice.version]);
+    const key=JSON.stringify([choice.slug,choice.version,choice.route]);
     let pending=checked.get(key);
-    if(!pending){pending=probePath(ctx.paths.root,choice.slug,choice.version);checked.set(key,pending);}
+    if(!pending){
+      const provider=providers.find(p=>p.slug===choice.slug);
+      pending=probePath(ctx.paths.root,choice.slug,choice.version,choice.route,provider?.repo_url,
+        provider?.contracts.find(c=>c.id===choice.route));checked.set(key,pending);
+    }
     check.local_probe=await pending;
   }
   return result;

@@ -8,6 +8,7 @@ import { readLibraryFavorites } from "./library-favorites";
 import { audited, BusinessError, diffSummary } from "./lib/audit";
 import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability, isRetiredPresetCapability } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
+import { activeCapabilityRows, currentCapabilityContracts } from "./lib/capability-match";
 
 export const capabilityActions = {
   listCapabilities: defineAction({
@@ -33,7 +34,15 @@ export const capabilityActions = {
           })
         : rows;
       const favorites = new Set((await readLibraryFavorites(ctx)).capability_ids);
-      return { capabilities: favoriteFirst(filtered, row => favorites.has(row.id)).map(capOut) };
+      const activeIds=new Set(activeCapabilityRows(rows).map(row=>row.id));
+      return { capabilities: favoriteFirst(filtered, row => favorites.has(row.id)).map(row=>{
+        const record=capOut(row);
+        if(!activeIds.has(row.id))return record; // Keep ambiguous/retired records visible but unchanged.
+        const contracts=currentCapabilityContracts(row);
+        // Report the same effective contract set as the planning matcher.
+        // Raw capOut/exportAll still preserve the stored override.
+        return contracts.length?{...record,contracts}:record;
+      }) };
     },
   }),
 

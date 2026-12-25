@@ -89,6 +89,11 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
     ],
     inputs: "帧序列 / 视频段 / 音频轨与合成参数（拼接、xfade 转场、混音、编码参数）",
     outputs: "成片 MP4（H.264 + AAC）",
+    contracts: [{id:"assemble-video",effect:"ext:video-assembly",dimension:"any",mode:"authored",accepts:["mp4-segments"],produces:["mp4"],
+      gives:"FFmpeg 手动执行已明确顺序的完整视频段拼接，输出可解码 MP4。",
+      applies_when:"已有兼容且已核验的视频片段，AI 明确拼接次序及输出规格。",
+      boundary:"不自动创作或选择片段；混音、转码或格式差异须另行显式处理；不得覆盖原件。",
+      check:"ffprobe 核对顺序、总帧数、规格和时长，FFmpeg 完整解码并抽检接缝。"}],
     checks: [
       "ffprobe 核对成片时长、分辨率、编码（H.264 + AAC）与文件大小",
       "抽帧目检接缝与转场无跳变",

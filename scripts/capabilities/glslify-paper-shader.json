@@ -16,5 +16,8 @@
   "checks": ["同一时间重取画面一致；两边同参数时画面一致","手机宽度确认纸边未吞字、层次清晰","不修改 Forma 主时间轴"],
   "triggers":["glslify","撕纸","擦除转场","揭纸","纸纹","层间阴影"],
   "status":"registered-manual",
-  "notes":"离线浏览器验证三个模式及确定性重取。本能力不是 Skill，也不会自动加载。"
+  "notes":"离线浏览器验证三个模式及确定性重取。本能力不是 Skill，也不会自动加载。",
+  "contracts":[
+    {"id":"paper-transition","effect":"ext:paper-transition","dimension":"2d","mode":"authored","accepts":["paper-shader-parameters"],"produces":["shader-module"],"gives":"复用现成 WebGL2 纸边遮罩、纸纹、层间阴影及撕开、揭起、擦除模块。","applies_when":"已有目标镜头和时间/毛边/密度/阴影参数，能手动接入现成 GLSL 块。","boundary":"二维纸片着色而非破坏物理或真三维纸材；不直接生成视频。","check":"离线 demo 同时间重复取样一致；手机宽度检查纸边和遮挡。"}
+  ]
 }

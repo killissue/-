@@ -13,5 +13,8 @@
   "checks": ["原始 JS 源码与锁定上游提交一致", "独立预览只监听本机，不访问 Forma 数据", "浏览器能渲染控件并触发交互"],
   "triggers": ["Aura Clash UI", "网页交互动效", "格斗动效", "交互反馈"],
   "status": "registered-manual",
-  "notes": "已随仓库分发源码。使用现有的 Vite/esbuild 依赖本地打包，独立预览需要手动启动和支持 WebGL2 的浏览器。不向全局设计系统添加规则，不自动安装 Skill。"
+  "notes": "已随仓库分发源码。使用现有的 Vite/esbuild 依赖本地打包，独立预览需要手动启动和支持 WebGL2 的浏览器。不向全局设计系统添加规则，不自动安装 Skill。",
+  "contracts":[
+    {"id":"interactive-controls","effect":"ext:interactive-web","dimension":"2d","mode":"authored","accepts":["aura-web-page"],"produces":["interactive-preview"],"gives":"已有本地 Aura 网页自定义元素在浏览器呈现交互反馈。","applies_when":"创作者准备含 Aura 控件的 HTML 和属性，手动运行独立本地预览并支持 WebGL2。","boundary":"非视频引擎，不自动导出 MP4、接管工作台或更改主界面。","check":"实际预览离线只绑定回环地址，验证控件渲染和点击/滑动反馈。"}
+  ]
 }

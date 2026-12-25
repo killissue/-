@@ -51,5 +51,8 @@
     "道具交接"
   ],
   "status": "registered-manual",
-  "notes": "接雪/取放原行为不变。新增走近、停稳、拿杯、转身动作和自检；不是通用走跑、网格碰撞或物理抓握系统。"
+  "notes": "接雪/取放原行为不变。新增走近、停稳、拿杯、转身动作和自检；不是通用走跑、网格碰撞或物理抓握系统。",
+  "contracts":[
+    {"id":"vrm-contact-bake","effect":"contact-motion","dimension":"3d","mode":"authored","accepts":["vrm-model","rig-contact-recipe"],"produces":["pose-track"],"gives":"本地 humanoid-rig CLI 对适配 VRM 骨骼的既有取放配方求值并输出 24fps 姿态序列。","applies_when":"已有合法单文件 VRM 1.0 和支持的站姿取放配方，骨骼可通过原检查。","boundary":"仅适配明确配方的骨骼和锚点；不是任意角色动作生成、通用网格碰撞或物理抓握。","check":"运行 inspect/verify，腕点、脚锚和肘方向通过后才 bake；帧序列可读。"}
+  ]
 }
