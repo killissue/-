@@ -25,3 +25,6 @@ export function profileStandPose(controls,{farHandTarget}={}){
 // above remain only for old 2D scenes and their offline previews.
 export {createPublicSignFigure,publicSignFigureMode} from './spatial/figure.mjs';
 export {createPublicSignMotion} from './spatial/pose.mjs';
+
+// Optional contact pose on the same 3D rig; no automatic project or physics mode.
+export {createAnchoredPose,sideStepTrack} from "./spatial/anchored-pose.mjs";

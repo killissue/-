@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
-import { renderBrowser } from "../../../../scripts/lib/media-tools.mjs";
+import { mediaTool, renderBrowser } from "../../../../scripts/lib/media-tools.mjs";
 import { findCapabilityPaths, type capabilityPathInput } from "../../../../shared/capability-paths";
 import type { z } from "zod";
 import { type Ctx } from "../../../../runtime/actions";
@@ -30,7 +30,7 @@ import typography from "../../../../scripts/capabilities/director-video-typograp
 import rewrite from "../../../../scripts/capabilities/rewrite-video-draft.json";
 import master from "../../../../scripts/capabilities/the-master-prompt.json";
 import * as schema from "../../schema";
-import { isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
+import { capOut, isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
   hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length)].map(manifest => [manifest.slug, {
@@ -45,9 +45,24 @@ export function activeCapabilityRows(rows: (typeof schema.capabilities.$inferSel
   return rows.filter(row => counts.get(row.slug) === 1);
 }
 
+// FFmpeg assembly is a generic command-line contract, not tied to one build.
+// Older installations may have recorded the actual ffmpegVersion() number or
+// an equivalent official homepage. Inherit only if the rest of the record
+// is the exact known preset and no explicit stored contract exists.
+const ffmpegPreset=CHAIN_CAPABILITIES.find(c=>c.slug==="ffmpeg-editing")!;
+const ffmpegIdentity=(repo:string,version:string)=>
+  /^(?:https?:\/\/)?(?:www\.)?ffmpeg\.org\/?$/i.test(repo) &&
+  (version==="" || /^\d+(?:\.\d+){1,3}$/.test(version));
+function legacyFfmpegIdentity(row:typeof schema.capabilities.$inferSelect){
+  if(row.slug!==ffmpegPreset.slug||row.contractsJson!==null||!ffmpegIdentity(row.repoUrl,row.version))return false;
+  const record=capOut(row);
+  const fields=["slug","name","description","license","attribution","kind","interfaces","inputs","outputs","checks","triggers","status","notes"] as const;
+  return fields.every(field=>JSON.stringify(record[field])===JSON.stringify(ffmpegPreset[field]));
+}
+
 export function currentCapabilityContracts(row: typeof schema.capabilities.$inferSelect) {
   const manifest = bundled.get(row.slug);
-  const fallback = manifest?.repo_url === row.repoUrl && manifest.version === row.version ? manifest.contracts : [];
+  const fallback = manifest && ((manifest.repo_url === row.repoUrl && manifest.version === row.version) || legacyFfmpegIdentity(row)) ? manifest.contracts : [];
   const stored=parseCapabilityContracts(row.contractsJson);
   if(stored===undefined)return fallback;
   // #57 shipped stock contracts in these two rows. New contracts are strictly
@@ -64,12 +79,30 @@ export function currentCapabilityContracts(row: typeof schema.capabilities.$infe
   return stored;
 }
 
-export async function currentCapabilityProviders(ctx: Ctx) {
-  const rows = activeCapabilityRows(await ctx.db<typeof schema>().select().from(schema.capabilities));
-  return rows.flatMap(row => {
+// Keep blocked registrations visible without silently enabling them; this
+// diagnostic is a read-time planning explanation, not a stored override.
+export function capabilityContractDiagnostic(row:typeof schema.capabilities.$inferSelect,active:boolean){
+  const manifest=bundled.get(row.slug);
+  if(!active)return "此记录被重复 slug 或已退役状态挡住，不参与寻路；先核对同名编号并保留正确登记，勿直接覆盖历史。";
+  if(currentCapabilityContracts(row).length)return undefined;
+  if(!manifest)return undefined;
+  if(row.contractsJson!==null){
+    const parsed=capabilityContractsSchema.safeParse((()=>{try{return JSON.parse(row.contractsJson!)}catch{return null}})());
+    if(!parsed.success)return "存储的契约格式损坏，未使用内置契约；备份后检查该记录，再用 upsertCapability 明确指定 id 和正确契约。";
+    return "已存显式空契约（可能是主动禁用），未自动继承内置契约；如需恢复，请核对来源/版本并用 upsertCapability 指定 id 与经过确认的契约。";
+  }
+  return "内置契约被来源、版本或旧预置身份不符挡住（登记来源："+row.repoUrl.slice(0,180)+"，版本："+(row.version||"未填写").slice(0,100)+"）；核对真实工具后，用 upsertCapability 指定 id 和已核验的契约。";
+}
+
+function providersFromRows(rows:(typeof schema.capabilities.$inferSelect)[]) {
+  return activeCapabilityRows(rows).flatMap(row => {
     const contracts = currentCapabilityContracts(row);
     return contracts.length ? [{ slug: row.slug, name: row.name, version: row.version, status: row.status, contracts, repo_url: row.repoUrl }] : [];
   });
+}
+
+export async function currentCapabilityProviders(ctx:Ctx){
+  return providersFromRows(await ctx.db<typeof schema>().select().from(schema.capabilities));
 }
 
 export async function matchRegisteredCapabilities(ctx: Ctx, query: CapabilityQuery) {
@@ -94,10 +127,14 @@ export function stepCapabilityContext(step: RunStep) {
 // extracted from untrusted manifests. Presence is weaker than render readiness.
 async function probePath(root:string,slug:string,version:string,route:string,repo:string|undefined,contract:unknown){
   const manifest=bundled.get(slug);
-  if(!manifest||manifest.version!==version||manifest.repo_url!==repo||
+  if(!manifest||!((manifest.version===version&&manifest.repo_url===repo)||(slug==="ffmpeg-editing"&&ffmpegIdentity(repo??"",version)))||
       !manifest.contracts.some(row=>row.id===route&&JSON.stringify(row)===JSON.stringify(contract)))
     return {state:"unknown" as const,detail:"无对应来源、版本和契约的可信本机检查器。"};
   try{
+    if(slug==="ffmpeg-editing"){
+      mediaTool("ffmpeg",root);mediaTool("ffprobe",root);
+      return {state:"files-found" as const,detail:"找到本机 FFmpeg 与 FFprobe 可执行文件；登记版本、实际拼接规格和完整解码仍需核对。"};
+    }
     if(slug==="forma-motion"){
       const entries=route==="shelter-dust-trial"?["client/src/live/scenes/shelter.live.ts","client/src/live/scenes/shelter-art.js","scripts/live-preview.mjs"]:["shared/motion-score.ts"];
       if(route==="shelter-dust-trial")renderBrowser();
@@ -131,13 +168,27 @@ async function probePath(root:string,slug:string,version:string,route:string,rep
   }catch(error){
     const e=error as NodeJS.ErrnoException;
     if(slug==="matter-js"&&e.code==="MODULE_NOT_FOUND")return {state:"unknown" as const,detail:"当前项目模块未解析到 Matter.js；手动安装路径未知。"};
+    if(slug==="ffmpeg-editing"&&/缺少本机 ffmpeg|缺少本机 ffprobe|指向的本机程序无法执行/.test(e.message))return {state:"missing" as const,detail:"本机 FFmpeg 或 FFprobe 不可用；检查 DIRECTOR_FFMPEG / DIRECTOR_FFPROBE 配置，不自动安装。"};
     if(e.code==="ENOENT"||/找不到本机/.test(e.message))return {state:"missing" as const,detail:"当前项目已知入口或本机浏览器缺失；不自动安装。"};
     return {state:"unknown" as const,detail:"本机检查异常；请人工核对环境。"};
   }
 }
 export async function findRegisteredCapabilityPaths(ctx:Ctx,input:z.output<typeof capabilityPathInput>){
-  const providers=await currentCapabilityProviders(ctx);
+  const rows=await ctx.db<typeof schema>().select().from(schema.capabilities);
+  const providers=providersFromRows(rows);
   const result=findCapabilityPaths(input,providers);
+  const activeIds=new Set(activeCapabilityRows(rows).map(row=>row.id));
+  const blockedBySlug=new Set<string>();
+  for(const row of rows){
+    const manifest=bundled.get(row.slug);
+    if(!manifest?.contracts.some(c=>c.effect===input.goal.effect))continue;
+    const detail=capabilityContractDiagnostic(row,activeIds.has(row.id));
+    if(!detail||blockedBySlug.has(row.slug))continue;
+    blockedBySlug.add(row.slug);
+    const issue={code:"NO_CONTRACT" as const,via:row.slug,detail};
+    if(result.issues.length<16)result.issues.push(issue);
+    else { const generic=result.issues.findIndex(i=>i.code==="NO_CONTRACT"&&!i.via); if(generic>=0)result.issues[generic]=issue; }
+  }
   const checked=new Map<string,Promise<Awaited<ReturnType<typeof probePath>>>>();
   for(const route of result.routes)for(const check of route.checks){
     const choice=route.plan.choices.find(c=>c.need===check.need)!;
