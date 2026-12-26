@@ -4,3 +4,9 @@
 .director-map .dm-bars button i {position:absolute;inset:auto 0 0;background:#58958555;z-index:-1}
 .director-map .dm-bars [aria-pressed=true] {border:2px solid currentColor;box-shadow:inset 0 -3px #d99440}
 .director-map h4,.director-map p {margin:10px 0;line-height:1.6}
+.film-grid {overflow:auto;max-height:390px}
+.film-grid table {width:100%;font-size:13px}
+.film-grid td,.film-grid th {min-width:92px;max-width:180px;padding:8px;text-align:left;border-bottom:1px solid #71888140}
+.film-grid th:first-child {position:sticky;left:0;background:Canvas;color:CanvasText}
+.film-grid td[data-current=true],.film-grid button[aria-pressed=true] {background:#58958535}
+.director-map h4 button,.film-grid button {cursor:pointer;text-decoration:underline;padding:4px}

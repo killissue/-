@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   /* Porcelain Lab V15: warm ceramic, celadon glaze, and cobalt in low light. */
-  --bg-light: #e9e6df;
-  --surface-light: #f8f6ef;
-  --surface2-light: #edece3;
+  --bg-light: #e6dbc1;
+  --surface-light: #f6edd5;
+  --surface2-light: #ede2c8;
   --text-light: #282f2a;
   --dim-light: #536158;
-  --border-light: #d0d0c3;
+  --border-light: #c7b998;
   --accent-light: #356454;
   --accent-soft-light: #dce9dd;
   --primary-fill-light: #a0c6b2;
@@ -48,13 +48,15 @@
   --cat-b: #1f7d8c; --cat-b-soft: #d9ecee;
   --cat-c: #a67a1f; --cat-c-soft: #f3e6c6;
   --cat-d: #6b4fa0; --cat-d-soft: #e6ddf1;
-  --ceramic-rim: #fffdf7;
+  --ceramic-rim: #fbf3de;
   --ceramic-edge: #7e8a7e;
-  --ceramic-recess: #d7d4ca;
+  --ceramic-recess: #dacdaf;
   --ceramic-shadow: #514d3b20;
   --ceramic-mark: #8eac9a;
   --ceramic-panel: linear-gradient(153deg, var(--ceramic-rim), var(--surface) 45%, var(--bg));
-  --ceramic-raised: linear-gradient(165deg, var(--ceramic-rim), var(--surface) 54%, var(--surface2));
+  --control-face: #fff;
+  --ceramic-raised: linear-gradient(165deg, #fff, #fff 66%, #f7f5ef);
+  --raised-dark: linear-gradient(165deg, var(--ceramic-rim), var(--surface) 54%, var(--surface2));
   --ceramic-glaze: linear-gradient(161deg, var(--ceramic-rim), var(--accent-soft) 64%);
   --ceramic-well: linear-gradient(146deg, var(--ceramic-recess), var(--surface2) 48%, var(--surface));
   --ceramic-lip: inset 0 1px 0 var(--ceramic-rim);
@@ -87,6 +89,8 @@
   :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
     --bg: var(--bg-dark);
     --surface: var(--surface-dark);
+    --control-face: var(--surface2);
+    --ceramic-raised: var(--raised-dark);
     --surface2: var(--surface2-dark);
     --text: var(--text-dark);
     --dim: var(--dim-dark);
@@ -121,6 +125,8 @@
   color-scheme: dark;
   --bg: var(--bg-dark);
   --surface: var(--surface-dark);
+  --control-face: var(--surface2);
+  --ceramic-raised: var(--raised-dark);
   --surface2: var(--surface2-dark);
   --text: var(--text-dark);
   --dim: var(--dim-dark);
@@ -157,9 +163,9 @@
 /* darkroom safelight amber at night. Same structural rules as Porcelain Lab — edge lines, */
 /* shadow, stacking — only the color identity changes. Selected via :root[data-palette]. */
 :root[data-palette="inkroom"] {
-  --bg-light: #e8dcc0;
-  --surface-light: #fbf4e3;
-  --surface2-light: #f1e2bc;
+  --bg-light: #e3cfa7;
+  --surface-light: #f7e9c8;
+  --surface2-light: #efdeb4;
   --text-light: #2e2013;
   --dim-light: #7a5f3a;
   --border-light: #d9bd84;
@@ -191,7 +197,7 @@
   --cat-b: #5b4fa8; --cat-b-soft: #ded9f0;
   --cat-c: #a98a1a; --cat-c-soft: #f0e3bf;
   --cat-d: #935a86; --cat-d-soft: #ecdce7;
-  --ceramic-rim: #fffaea;
+  --ceramic-rim: #fbefcf;
   --ceramic-edge: #a87d3f;
   --ceramic-recess: #d6b974;
   --ceramic-shadow: #2e1d0530;
@@ -262,6 +268,15 @@ body {
   background-image: radial-gradient(ellipse at 15% 0%, var(--ceramic-rim), transparent 64%);
   background-repeat: no-repeat;
   background-size: 100% 85vh;
+}
+/* Keep native dropdowns distinct from paper, including locally styled selects. */
+:root:has(> head > meta[name="color-scheme"][content="light"]) select:enabled:not([multiple],[aria-invalid=true]) {
+  background-color:var(--control-face)!important;
+}
+@media (prefers-color-scheme:light) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) select:enabled:not([multiple],[aria-invalid=true]) {
+    background-color:var(--control-face)!important;
+  }
 }
 ::selection {
   background: var(--accent-soft);

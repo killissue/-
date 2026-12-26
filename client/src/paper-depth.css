@@ -1,0 +1,67 @@
+/* Shared depth for the work surface, section headers and paper cards. */
+:root {
+  --paper-band:color-mix(in srgb,var(--accent) 10%,var(--surface));
+  --paper-rule:color-mix(in srgb,var(--accent) 24%,var(--border));
+  --paper-lift:inset 0 1px var(--ceramic-rim),0 1px 1px #16180f24,0 5px 10px -4px #19190e36;
+}
+main :is(.project-kind-card,.settings-card,.plan-scene-card,.dashboard-card,.cg) {
+  box-shadow:var(--paper-lift);
+}
+main .project-kind-card:has(>.project-card-meta) {
+  padding:clamp(15px,1.6vw,24px) clamp(16px,2vw,28px) 0;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--project-kind-accent) 6%,var(--surface)),var(--surface) 58%);
+  border-inline-start-width:5px;
+}
+main .project-kind-card .project-kind-title {gap:8px 14px;margin-bottom:9px}
+main .project-kind-card .project-kind-title>p {font-size:clamp(18px,1.45vw,23px);line-height:1.45}
+.project-card-meta {
+  margin:18px calc(-1 * clamp(16px,2vw,28px)) 0;
+  padding:10px clamp(16px,2vw,28px);border-top:1px solid var(--border);
+  background:var(--surface2);border-radius:0 0 7px 4px;line-height:1.65;
+}
+.project-card-meta + p {padding-bottom:15px}
+main .settings-card>h3 {
+  margin:calc(-1 * var(--panel-pad)) calc(-1 * var(--panel-pad)) 0;
+  padding:14px var(--panel-pad);font-size:16px;letter-spacing:.04em;
+  background:var(--paper-band);border-radius:9px 9px 0 0;
+  box-shadow:inset 0 1px var(--ceramic-rim),inset 0 -1px var(--paper-rule);
+}
+main .settings-card>h3::before,.dashboard-card>summary::before {
+  content:"";display:inline-block;width:4px;height:1em;vertical-align:-.13em;
+  border-radius:2px;margin-inline-end:10px;background:var(--accent)
+}
+main .settings-card>h3+.settings-row {border-top:0}
+main .settings-card>h3+:not(.settings-row) {margin-top:16px}
+main .settings-row:focus-within {background:var(--paper-band)}
+main .dashboard-stats>button:not([aria-expanded=true]):not(:hover) {
+  background:linear-gradient(110deg,var(--surface),var(--surface2));
+  box-shadow:var(--paper-lift);border-inline-start:4px solid var(--stat-color,var(--accent))
+}
+.dashboard-stats>button:nth-child(2){--stat-color:var(--cat-c)}
+.dashboard-stats>button:nth-child(3){--stat-color:var(--cat-d)}
+main .dashboard-stats>button>strong {font-variant-numeric:tabular-nums;margin-inline-end:5px}
+main .cg>.cg-head {background:var(--paper-band);border-bottom:1px solid var(--paper-rule)}
+main .dashboard-card[open]>summary {padding-bottom:12px;border-bottom:1px solid var(--paper-rule)}
+main .plan-scene-card>.scene-card-summary {--sheet-pad:17px}
+main .scene-card-summary>.scene-card-meta {
+  margin:calc(-1 * var(--sheet-pad)) calc(-1 * var(--sheet-pad)) 0;
+  padding:10px var(--sheet-pad);background:var(--paper-band);
+  border-radius:13px 13px 0 0;border-bottom:1px solid var(--paper-rule);
+  font-variant-numeric:tabular-nums;
+}
+main .plan-scene-card[open]>.scene-card-summary>.scene-card-meta {
+  box-shadow:inset 0 3px var(--accent);
+}
+main .scene-card-summary .scene-card-toggle {font-weight:650}
+main .plan-scene-card:focus-within,main .project-kind-card:focus-within {
+  box-shadow:var(--paper-lift),0 0 0 2px var(--accent);
+}
+@media(max-width:520px){
+  main .plan-scene-card>.scene-card-summary {--sheet-pad:13px}
+  main .scene-card-summary>.scene-card-meta {padding-block:7px;gap:4px}
+}
+@media(hover:hover){
+  main .plan-scene-card:not([open]):hover,main .project-kind-card:hover {
+    box-shadow:0 2px 3px #19190e30,0 9px 18px -5px #19190e45;
+  }
+}

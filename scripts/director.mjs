@@ -181,8 +181,8 @@ async function main(){
       }
       result.creative_review = {
         workbench: "node scripts/scene-review.mjs --help",
-        guidance: "模型先独立构思，再按需查看完整上下文中的 expression 图版。结合原片判断观众实际看见了什么、与台词相比缺了什么，必要时自主选择局部试改。重复、留白和反常规表达可以保留；技术提示不计分、不阻断、不要求用户逐项确认。",
-        ...(result.frozen_plan ? await reviewEvidence(result) : { evidence: `context --run ${runId} --full` }),
+        guidance: "由 AI 自主复盘。按时间定位证据，区分观察与推测，只向用户汇报影响表达的发现和改动。模型先独立构思，再按需查看完整上下文中的 expression 图版。结合原片判断观众实际看见了什么、与台词相比缺了什么，必要时自主选择局部试改。重复、留白和反常规表达可以保留；技术提示不计分、不阻断、不要求用户逐项确认。",
+        ...(result.frozen_plan ? await reviewEvidence(result,options.music) : { evidence: `context --run ${runId} --full` }),
       };
     }
     if (result.style_summary?.length) {

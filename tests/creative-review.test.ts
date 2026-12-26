@@ -29,3 +29,10 @@ test("相邻字幕合句，保留句末和时间断点",()=>{
   expect(spokenBeats("没有时间码",4)).toEqual([]);
   expect(spokenBeats(source,1)).toHaveLength(1);
 });
+import {parseDirectorArgs} from "../scripts/director-args.mjs";
+test("独立配乐仅随完整复盘读取",()=>{
+ const args=["context","--run","1"];
+ expect(parseDirectorArgs([...args,"--full","--music","bed.wav"]).music).toBe("bed.wav");
+ expect(()=>parseDirectorArgs([...args,"--music","bed.wav"])).toThrow();
+ expect(()=>parseDirectorArgs([...args,"--full","--music"])).toThrow();
+});

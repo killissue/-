@@ -1,7 +1,8 @@
+import {FilmTracks} from "./FilmTracks";
 import {directorMap,expressionIdea} from "../../shared/director-map";
 import {useState} from "react";
 import "./director-map.css";
-export function DirectorMap({scenes,fps}:{scenes:Parameters<typeof directorMap>[0];fps:number}){
+export function DirectorMap({scenes,fps,projectId}:{projectId:number;scenes:Parameters<typeof directorMap>[0];fps:number}){
   const [selected,set]=useState(0);
   const [sentence,pick]=useState(0);
   const rows=directorMap(scenes,fps);
@@ -26,5 +27,6 @@ export function DirectorMap({scenes,fps}:{scenes:Parameters<typeof directorMap>[
     </select>}
     {lines[sentence]&&<p>{lines[sentence]}</p>}
     <strong>{idea.question}</strong><p>可选试法　{idea.experiment}</p>
+    <FilmTracks {...{scenes,rows,index,projectId}} choose={i=>{set(i);pick(0);}}/>
   </details>;
 }

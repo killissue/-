@@ -19,6 +19,7 @@ import {ScriptDirectionGraph} from "./ScriptDirectionGraph";
 import { ManuscriptIcon as Icon } from "./ManuscriptIcon";
 import "./text-editor.css";
 import "./manuscript-layout.css";
+import "./paper-desk.css";
 import { ScriptProgram } from "./ScriptProgram";
 import { programSchema, resolveProgram, rebaseProgram, overlap, type Instruction, type Row } from "./script-program";
 
@@ -161,8 +162,8 @@ function NoteCard({ note, draftKey, canAttach, pending, onLocate, onUpdate }: {
   </article>;
 }
 
-export default function ProjectTextEditor({ title, projectId, projectKey, versions, scriptStyle, reference = false }: {
-  reference?:boolean;
+export default function ProjectTextEditor({ projectName, title, projectId, projectKey, versions, scriptStyle, reference = false }: {
+  projectName?:string; reference?:boolean;
   title:string; projectId:number; projectKey:string; versions:Version[]; scriptStyle:TextAssistRequest["style"];
 }) {
   const client = useQueryClient();
@@ -614,6 +615,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
       return <section key={sheet} className="manuscript-sheet" data-sheet={sheet} data-front={front} aria-label={front ? name : undefined}>
         {front ? <header className="manuscript-sheet-edge">
           <strong>{name}</strong><small>{status}</small>
+          <span className="desk-code">FORM / {String(projectId).padStart(3,"0")}</span>
         </header> : <button type="button" className="manuscript-sheet-edge" aria-label={"翻到"+name}
           onClick={() => {
             showMode(sheet);
@@ -628,7 +630,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
   return <section className="text-editor" data-view={mode} data-text-focus={(!reference && contextual) || undefined} aria-label="文案编辑">
     <header className="text-editor-header">
       <div className="ms-identity">
-        <span className="ms-symbol"><Icon name="page"/></span>
+        <span className="desk-logo" aria-hidden="true">FORMA.</span>
         <div><h3 title={title}>{title || "文案"}</h3>
           <p className="text-editor-muted">{latest ? "v"+latest.version_no : "尚无版本"} · {paragraphs.length} 段 · {Array.from(paperText).length} 字符</p>
         </div>
@@ -771,7 +773,7 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
         <div className="text-editor-main">{mode==="edit" && !localEdit ? editBody
         : <div className="text-editor-spread" data-outline-hidden={!showOutline || undefined}>
           {paragraphs.length ? <details id={group+"-outline"} className="text-editor-outline" hidden={!showOutline} open>
-            <summary>段落目录</summary>
+            <summary>段落目录</summary><div className="desk-index">PROJECT / {String(projectId).padStart(3,"0")}<b>{projectName}</b></div>
             <nav aria-label="段落目录"><ol>{paragraphs.map((part,index) => <li key={part.start}>
               <button type="button" aria-current={activePart===part.start ? "location" : undefined}
                 onClick={() => mode==="edit" ? editPart(part) : goToPart(part.start)}><span>{index+1}.</span> {part.title}</button>
@@ -781,6 +783,11 @@ export default function ProjectTextEditor({ title, projectId, projectKey, versio
             {(reference || localEdit) && <div className="manuscript-paper-tab" aria-hidden="true">
               <span>{reference ? "参考稿" : localEdit ? "改稿 · 本段" : latest?.version_no === 1 ? "初稿 · 正文" : "读稿 · 已保存正文"}</span>
               <span>{latest ? "V"+latest.version_no : "纸稿"}</span>
+            </div>}
+            {!reference && <div className="desk-heading">
+              <div><small>MANUSCRIPT　/　{latest ? "V."+String(latest.version_no).padStart(2,"0") : "DRAFT"}</small>
+              <h4>{projectName||title}</h4></div>
+              <span>{views[mode]}</span>
             </div>}
             {visible.map(part => {
               const count = marks.get(part.start) ?? 0;

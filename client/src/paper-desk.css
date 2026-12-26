@@ -1,0 +1,117 @@
+/* Match Forma's palette and explicit/system mode while keeping the paper light. */
+:root {
+  --writing-day:#356454;
+  --writing-night:#263f56;
+  --writing-note:#e0e8d9;
+  --writing-stock:var(--page-stock,#faf9f1);
+}
+:root[data-palette="inkroom"] {
+  --writing-day:#885931;
+  --writing-night:#493422;
+  --writing-note:#f4e3ad;
+  --writing-stock:var(--page-stock,#faf4e5);
+}
+:root {--writing-desk:var(--writing-day)}
+@media (prefers-color-scheme:dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {--writing-desk:var(--writing-night)}
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {--writing-desk:var(--writing-night)}
+
+/* Match the writing sheet to the surrounding light paper. */
+:root:has(> head > meta[name="color-scheme"][content="light"]) {--page-stock:var(--surface-light)}
+@media (prefers-color-scheme:light) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) {--page-stock:var(--surface-light)}
+}
+
+/* A self-contained light writing surface within either application theme. */
+section.text-editor {
+  color-scheme:light;
+  --surface:var(--writing-stock);--control-face:#fff;--surface2:#f1ead6;--text:#2b2922;--dim:#665d50;
+  --border:#c9bda4;--accent:var(--desk-ink);--ms-active:var(--desk-ink);--ms-on-active:#fff;
+  --ms-paper:var(--writing-stock);--ms-rail:#f4edd8;--ms-line:#c8bfaa;--ms-stock:var(--writing-stock);
+  --ms-proof-ink:var(--desk-ink);--ms-stock-edge:#c6bda9;
+  --desk:var(--writing-desk);
+  --desk-ink:color-mix(in srgb,var(--desk) 88%,black);
+  --desk-line:color-mix(in srgb,var(--desk) 50%,white);
+  --accent-soft:color-mix(in srgb,var(--desk) 12%,white);
+  --desk-light:#fff6db;
+  background:radial-gradient(#00000018 1px,transparent 1.3px) 0 0/8px 8px,var(--desk);
+  border:none;border-radius:4px;color:var(--text);
+}
+.text-editor .text-editor-header {color:var(--desk-light);border-color:#ffeabb70;padding:18px 22px}
+.desk-logo {font:1000 30px/1 Arial,sans-serif;letter-spacing:-2px;border-right:1px solid #fff6db80;padding-right:16px}
+.text-editor .ms-identity :is(h3,.text-editor-muted),.text-editor .ms-links .app-button {color:var(--desk-light)}
+.text-editor .ms-links .app-button {background:#00000024;border:1px solid #fff8df80;border-radius:2px}
+.text-editor .ms-links .app-button:hover {background:var(--desk-ink)}
+.text-editor .text-editor-views {border-radius:2px;background:#faf2db;padding:3px}
+.text-editor .text-editor-views label span {color:#392e22;border-radius:1px}
+.text-editor .text-editor-views input:checked+span {background:var(--desk-ink);color:white}
+.text-editor .text-editor-assist,.text-editor>.text-editor-history,.text-editor>.text-editor-form>.text-editor-history,
+.text-editor>.text-editor-review,.text-editor>.text-editor-save,.text-editor>.text-editor-form>.text-editor-save,
+.text-editor>.text-editor-typesetting,.text-editor>.text-editor-alert {background:var(--ms-rail);padding:12px 18px;border-radius:1px}
+.text-editor .text-editor-assist {padding-block:7px}
+.text-editor .app-button {border-radius:2px;box-shadow:none}
+.text-editor .app-button.is-primary {background:var(--desk-ink);color:white}
+.text-editor .manuscript-stack {margin:0;--paper-desk-pad:clamp(6px,1.65cqi,24px);background:transparent;border:none;box-shadow:none}
+.text-editor .manuscript-sheet {background:#f4ecd3;box-shadow:3px 4px 10px #13140f40;border-color:#d6c6a5}
+.text-editor .manuscript-sheet[data-front=true] {background:var(--desk);border:none;box-shadow:none}
+.text-editor .manuscript-sheet>header.manuscript-sheet-edge {background:#f7efd9;margin:0 0 16px;padding-block:9px;border-top:1px solid #b0a997}
+.text-editor .manuscript-sheet-edge .desk-code {font:12px Consolas,monospace;letter-spacing:1px;color:var(--desk-ink)}
+.text-editor .manuscript-stack .text-editor-with-graph:not(.has-program) {margin:0;gap:20px;padding-bottom:14px}
+.text-editor .text-editor-with-graph.has-program {background:var(--ms-paper)}
+.text-editor .text-editor-spread {gap:20px}
+.text-editor .text-editor-outline,.text-editor .script-direction-graph,
+.text-editor .manuscript-stack .text-editor-manuscript {
+  position:relative;background:#f5eed9;border:1px solid #d2c4a8;border-radius:1px;
+  box-shadow:2px 6px 10px #13140f40;padding:18px 14px;color:#29271f;
+}
+.text-editor .script-direction-graph {background:var(--writing-note)}
+.text-editor .text-editor-outline::before,.text-editor .script-direction-graph::before {
+  content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:44px;height:12px;
+  border-radius:8px;background:linear-gradient(#fff,#d5d1c8 65%,#aea69c);box-shadow:0 4px 5px #42240e45;pointer-events:none
+}
+.text-editor .text-editor-outline summary {font-size:17px;border-bottom:1px solid #a39e8d;padding-bottom:10px}
+.desk-index,.desk-heading small {font:11px/1.6 Consolas,monospace;color:var(--desk-ink);letter-spacing:1.2px}
+.desk-index {margin:14px 0}
+.desk-index b {display:block;font:600 15px/1.55 system-ui;color:#302c23;margin-top:4px;letter-spacing:0}
+.text-editor .text-editor-outline button {border:1px solid #cbc0a7;border-radius:0;padding:10px 6px;color:#342d24}
+.text-editor .text-editor-outline button[aria-current] {background:var(--desk-ink);color:white}
+.text-editor .manuscript-stack .text-editor-manuscript {
+  background:linear-gradient(var(--desk-line),var(--desk-line)) 17px 0/1px 100% no-repeat,var(--writing-stock);
+  padding:22px 24px 32px 36px;box-shadow:6px 6px #e4d3ad,8px 10px 12px #13140f40
+}
+.desk-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--desk-line);padding-bottom:20px;margin-bottom:16px}
+.desk-heading h4 {font:700 clamp(22px,2.35cqi,36px)/1.4 SimSun,serif;margin:6px 0 0;color:#26231e}
+.desk-heading>span {flex:none;border:2px solid var(--desk-ink);color:var(--desk-ink);transform:rotate(-7deg);padding:4px 9px;font-weight:700}
+.text-editor .text-editor-paragraph>p {font:17px/2 "Songti SC",SimSun,serif;color:#27241f}
+.text-editor .text-editor-paragraph[data-active=true] {background:#eddbad33}
+.text-editor .text-editor-margin button {color:var(--desk-ink)}
+.text-editor>.text-editor-review {background:var(--writing-note)}
+@container (width < 860px){
+ .desk-logo {display:none}
+ .text-editor .manuscript-stack .text-editor-manuscript {padding:16px 12px 24px 20px;background-position:9px 0}
+ .text-editor .text-editor-paragraph>p {font-size:16px;line-height:1.9}
+ .text-editor .text-editor-header {padding:12px}
+ .text-editor .text-editor-assist {padding:6px}
+ .text-editor .text-editor-spread {gap:12px}
+ .desk-heading>span {font-size:12px;padding:3px 6px}
+}
+/* Keep application-wide dark theme button finishes off the paper. */
+.text-editor .text-editor-header .ms-links .app-button,
+.text-editor .text-editor-header .ms-links .app-button[aria-expanded] {
+  background:var(--desk-ink)!important;color:#fff6db!important;border:1px solid #fff8df90!important
+}
+.text-editor .text-editor-header .ms-links .app-button:is(:hover,[aria-expanded=true]) {background:color-mix(in srgb,var(--desk) 70%,black)!important}
+.text-editor .ms-links svg,.text-editor .ms-notice {color:#fff6db}
+.text-editor .script-direction-graph .app-button {background:var(--writing-stock)!important;color:var(--desk-ink)!important;border:1px solid var(--desk-line)}
+.text-editor .script-direction-graph .app-button:hover {background:var(--accent-soft)!important}
+.text-editor .text-editor-header .text-editor-views {background:#f7efd9!important}
+.text-editor .text-editor-header .text-editor-views label input:not(:checked)+span {color:#30291f!important;background:transparent!important}
+.text-editor .text-editor-header .text-editor-views label:hover input:not(:checked)+span {background:#eadcc1!important}
+.text-editor .text-editor-paragraph[data-active=true] {border-color:var(--desk-ink)}
+@container (width < 460px) {
+ .desk-heading h4 {font-size:19px;text-wrap:balance}
+ .text-editor .text-editor-outline {padding:12px}
+ .desk-index {margin:6px 0}
+ .text-editor .text-editor-outline ol {max-height:24vh}
+}

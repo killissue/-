@@ -1,6 +1,6 @@
 import { styleStages } from "../shared/stage-summary.mjs";
 import { designResourceIds, designResourceToken } from "../shared/design-resources.mjs";
-const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview | --inspect] [--pass beauty|clay|wire] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] [--project 编号] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 [--project 编号] | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema [子动作[.阶段]]]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
+const usage = "命令：operate --project 编号 --target manuscript|storyboard|canvas|studio|review [--apply 编辑JSON] [--preview | --inspect] [--pass beauty|clay|wire] [--scene 编号 --sketch ID --frame 帧 --time 秒] [--run 编号 --batch ID --output-ref 引用] | search --query 检索词 [--scope all|lessons|resources|capabilities|skills|guides|projects|units] [--limit 1..8] [--project 编号] | search --scope capabilities --id 能力编号 | context --project 编号 [--scene 场景ID] [--stage 阶段] [--reference notes|card:编号] [--explore 本次要求] [--query 关键词] [--since 摘要] | storyboard --project 编号 --file 分镜表 | context --run 编号 [--full [--music 独立音轨] | --scene 场景ID | --annotation 批注ID] [--skill slug] [--stage script|visual|direction|production] | inbox [--run 编号] [--all] | inbox --projects | lessons [--query 关键词] [--status candidate|verified|failed] [--limit 1..50] [--offset 非负整数] | lessons --id 编号 | resources [--query 关键词 [--project 编号] | --id 资源ID [--level 0..4] | --audit] | board-asset --file 素材路径 | board-asset --id 素材ID --out 新文件 | index | actions [--groups | --name 动作名 | [--group 组名] [--limit 1..100] [--offset 非负整数] [--schema [子动作[.阶段]]]] | health | backup | read [路径] | call 动作名 [--json JSON | --args-file 文件]";
 const actionName = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function fail(message) { throw new Error(`${message}。${usage}`); }
@@ -210,6 +210,7 @@ export function parseDirectorArgs(argv) {
   if (command === "context" || command === "inbox") {
     let runId;
     let all = false;
+    let music;
     let full = false;
     let sceneId;
     let annotationId;
@@ -218,6 +219,10 @@ export function parseDirectorArgs(argv) {
     for (let i = 0; i < args.length; i++) {
       if (args[i] === "--run" && runId === undefined) runId = positiveId(args[++i]);
       else if (command === "inbox" && args[i] === "--all" && !all) all = true;
+      else if (command === "context" && args[i] === "--music" && !music) {
+        music=args[++i];
+        if(!music||music.startsWith("--"))fail("--music 需要本地独立配乐文件");
+      }
       else if (command === "context" && args[i] === "--full" && !full && !sceneId && !annotationId) full = true;
       else if (command === "context" && args[i] === "--scene" && !full && !sceneId && !annotationId) {
         sceneId = args[++i]?.trim();
@@ -237,7 +242,8 @@ export function parseDirectorArgs(argv) {
     if (styleStage && !sceneId && !annotationId) fail("--stage 只能用于场景或批注交接");
     if (skillSlug && !sceneId && !annotationId) fail("--skill 只能用于场景或批注交接");
     if (command === "context" && runId === undefined) fail("context 必须指定 --run 编号");
-    return { command, runId, all, ...(full ? { full } : {}), ...(sceneId ? { sceneId } : {}), ...(annotationId ? { annotationId } : {}), ...(styleStage ? { styleStage } : {}), ...(skillSlug ? { skillSlug } : {}) };
+    if(music&&!full)fail("--music 需要 --full");
+    return { command, runId, all, ...(music?{music}:{}), ...(full ? { full } : {}), ...(sceneId ? { sceneId } : {}), ...(annotationId ? { annotationId } : {}), ...(styleStage ? { styleStage } : {}), ...(skillSlug ? { skillSlug } : {}) };
   }
   if (command === "read") {
     if (args.length > 1 || (args.length && (!/^\/(?!\/)/.test(args[0]) || args[0].includes("\\")))) fail("read 需要一个以 / 开头的本地 HTTP 路径");

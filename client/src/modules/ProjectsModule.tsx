@@ -213,7 +213,7 @@ export function ProjectDetail({
       ) : null}
       <div data-project-section="文案与版本" tabIndex={-1}>
       <Suspense fallback={<p role="status">正在打开文案编辑…</p>}>
-        <ProjectTextEditor reference={reverse} title={reverse?"原片文稿":"文案与版本"} key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
+        <ProjectTextEditor projectName={project.name} reference={reverse} title={reverse?"原片文稿":"文案与版本"} key={`${projectId}:${project.created_at}`} projectId={projectId} projectKey={project.created_at} versions={versions} scriptStyle={scriptStyle?.id ?? ""} />
       </Suspense>
       </div>
 
@@ -374,11 +374,7 @@ export function ProjectsModule({
           <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
             {p.creative_path_status==="waiting" ? "已绑定创作指引" : p.goal || "（未写创作目标）"}
           </p>
-          <p className="font-mono2 mt-2 text-xs" style={{ color: "var(--dim)" }}>
-            {p.version_count} 个版本 · 最新{" "}
-            {p.latest_version_no ? `v${p.latest_version_no}` : "—"} · 更新于{" "}
-            {fmtDate(p.updated_at)}
-          </p>
+
         </div>
         <div className="flex flex-wrap gap-2">
           {p.project_mode==="reverse" && <PrimaryButton onClick={()=>onReference(p.id)}>在工作台逆向</PrimaryButton>}
@@ -400,6 +396,11 @@ export function ProjectsModule({
           )}
         </div>
       </div>
+          <p className="project-card-meta font-mono2 text-xs" style={{ color: "var(--dim)" }}>
+            {p.version_count} 个版本 · 最新{" "}
+            {p.latest_version_no ? `v${p.latest_version_no}` : "—"} · 更新于{" "}
+            {fmtDate(p.updated_at)}
+          </p>
       {confirmDelete === p.id ? (
         <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>
           将连同全部版本、场景与评价一并删除，不可恢复。

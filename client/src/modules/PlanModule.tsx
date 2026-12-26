@@ -1575,7 +1575,7 @@ function ProjectPlan({ activeId, focus, reverse }: { activeId: number; focus?: P
         <p className="mt-1 text-sm" style={{ color: "var(--dim)" }}>
           {reverse?"新任务会记录已保存的片段、画面标注和分析要求。":"创建任务时会冻结已保存的场景规划和本次验收项。"}
         </p>
-        {!reverse&&<DirectorMap key={activeId} scenes={sceneList} fps={fps}/>}
+        {!reverse&&<DirectorMap projectId={activeId} key={activeId} scenes={sceneList} fps={fps}/>}
         {handoff&&<DeliveryPreview base={base} plan={handoff} choose={(id,category)=>setEdits({version:handoff.version,values:{...choices,[id]:category}})}/>}
         {changed&&<p role="alert">交接有更新，请核对新版。<button className="app-button" onClick={()=>setEdits(undefined)}>采用最新交接</button></p>}
         {delivery.isError&&<p role="alert">交接读取失败。<button className="app-button" onClick={()=>void delivery.refetch()}>重新读取</button></p>}

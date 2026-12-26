@@ -10,7 +10,31 @@ const root=fileURLToPath(new URL("../../",import.meta.url));
 const execute=promisify(execFile);
 const limits={timeout:15000,windowsHide:true,maxBuffer:1500000};
 
-export async function reviewEvidence(context){
+export async function reviewEvidence(context,music){
+  const output=await videoEvidence(context);
+  if(!music)return output;
+  // Music is optional and never stored in the video cache.
+  try{
+    const file=await realpath(resolve(music));
+    const visual=output.visual;
+    if(!visual?.timeline?.length||!(/\.(wav|mp3|aac|flac|ogg|m4a|opus)$/i.test(file))||!(await stat(file)).isFile())throw Error();
+    const {rms}=await import("../../shared/film-tracks.ts");
+    const {stdout}=await execute(mediaTool("ffmpeg"),["-v","error","-protocol_whitelist","file","-i",file,
+      "-t",String(visual.duration),"-vn","-ac","2","-ar","8000","-f","f32le","pipe:1"],
+      {...limits,encoding:"buffer",timeout:30000,maxBuffer:128*1024*1024});
+    const pcm=new Float32Array(stdout.buffer.slice(stdout.byteOffset,stdout.byteOffset+stdout.length));
+    if(!pcm.length)throw Error();
+    const step=visual.step*8000;
+    output.music={file,analyzed_seconds:pcm.length/16000,note:"独立配乐从片头对齐，双声道 8 kHz RMS，与画面采样窗口一一对应，缺失为 null。",
+      rms:visual.timeline.map((_,i)=>{
+        const data=pcm.subarray(2*Math.round(step*i),2*Math.round(step*(i+1)));
+        return data.length?+rms(data).toFixed(6):null;
+      })};
+  }catch{output.music={note:"配乐或成片无法读取，未推断音乐能量。"};}
+  return output;
+}
+
+async function videoEvidence(context){
   const output={};
   try {
     const {matches,signature,echoes}=await import("../../shared/creative-review.ts");
@@ -32,7 +56,7 @@ export async function reviewEvidence(context){
       return [info.size,info.mtimeMs,info.ctimeMs];
     };
     const key=createHash("sha256").update(JSON.stringify([
-      "expression-v1",path,await stamp(path),await stamp(path.replace(/\.(mp4|webm)$/i,".srt")).catch(()=>null),
+      "expression-v2",path,await stamp(path),await stamp(path.replace(/\.(mp4|webm)$/i,".srt")).catch(()=>null),
       plan.fps,scenes,batch.covers
     ])).digest("hex");
     const cache=resolve(root,"work","expression-review",key+".json");
@@ -62,9 +86,24 @@ export async function reviewEvidence(context){
     output.expression=await import("./expression-review.mjs")
       .then(m=>m.expressionReview(root,path,context,duration))
       .catch(()=>({note:"图版生成未完成，勿仅凭重复与静止统计判断画面表达。"}));
-    output.visual={ref,samples:samples.length,similar_pairs:pairs.length,
+    let previous;
+    const timeline=samples.map((sample,i)=>{
+      const pixels=stdout.subarray(i*stride,(i+1)*stride);
+      const light=new Float32Array(64*36);
+      let edges=0,diff=0;
+      for(let j=0;j<light.length;j++){
+        const k=j*4;
+        const l=light[j]=(.299*pixels[k]+.587*pixels[k+1]+.114*pixels[k+2])/255;
+        if((j%64&&Math.abs(l-light[j-1])>.1)||(j>=64&&Math.abs(l-light[j-64])>.1))edges++;
+        if(previous)diff+=Math.abs(l-previous[j]);
+      }
+      const delta=previous?+(diff/light.length).toFixed(4):null;
+      previous=light;
+      return {seconds:sample.time,edges:+(edges/light.length).toFixed(4),delta};
+    });
+    output.visual={ref,duration,step,timeline,samples:samples.length,similar_pairs:pairs.length,
       examples_seconds:pairs.slice(0,8).map(({left,right})=>[left.time,right.time]),
-      note:"仅比较首条本地成片非相邻采样的中部轮廓，时间为片内秒数。优先核对原片与台词，不据此断定重复或语义错位。"};
+      note:"edges 为边缘密度，delta 为相邻采样亮度差，不能单独判定运镜或静止。仅比较首条本地成片非相邻采样的中部轮廓，时间为片内秒数。优先核对原片与台词，不据此断定重复或语义错位。"};
     if(output.expression?.manifest&&output.stillness?.whole){
       await writeFile(cache,JSON.stringify(output)).catch(()=>{});
     }
