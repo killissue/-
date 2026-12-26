@@ -62,8 +62,11 @@ try {
     fps:30,span:[0,60],variants:[.7,1.5],preserve:["camera","actor"],target:"video"};
   const plan=await call("planShotChange",args);
   assert.equal(plan.status,"checked",JSON.stringify(plan));
-  const submit={execution:plan.execution,request_key:randomUUID()};
-  const {job_id}=await call("runShotTrials",submit);
+  const input=resolve(dir,"trial-input.json");
+  await writeFile(input,JSON.stringify(args));
+  const submit={execution:plan.execution,request_key:plan.execution.plan_hash.slice(0,32)};
+  const {job:{job_id}}=JSON.parse(execFileSync(process.execPath,["scripts/scene-review.mjs","--run",String(run_id),
+    "--scene","cover","--trial",input,"--execute"],{encoding:"utf8",env:{...process.env,DIRECTOR_URL:url}}));
   assert.equal((await call("runShotTrials",submit)).job_id,job_id);
   const alt=await call("planShotChange",{...args,variants:[.2]});
   await assert.rejects(call("runShotTrials",{...submit,execution:alt.execution}),/幂等/);

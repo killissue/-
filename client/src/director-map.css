@@ -1,0 +1,6 @@
+.director-map {padding:12px;overflow-wrap:anywhere}
+.director-map .dm-bars {display:flex;gap:3px;overflow-x:auto;padding:6px 0}
+.director-map .dm-bars button {position:relative;isolation:isolate;flex-basis:0;min-width:36px;height:76px;border:1px solid #788a8955;border-radius:6px;background:#71888115;color:inherit;cursor:pointer}
+.director-map .dm-bars button i {position:absolute;inset:auto 0 0;background:#58958555;z-index:-1}
+.director-map .dm-bars [aria-pressed=true] {border:2px solid currentColor;box-shadow:inset 0 -3px #d99440}
+.director-map h4,.director-map p {margin:10px 0;line-height:1.6}
