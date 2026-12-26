@@ -25,10 +25,14 @@ export function inspectGlbParts(header,json,binary,size) {
     const ix=primitive?.attributes?.POSITION;
     const ac=int(ix)&&doc.accessors?.[ix];
     const view=ac&&int(ac.bufferView)&&doc.bufferViews?.[ac.bufferView];
-    const a=ac?.byteOffset??0,v=view?.byteOffset??0,b=view?.byteLength,stride=view?.byteStride??12;
-    return ac?.type==="VEC3"&&ac.componentType===5126&&!ac.sparse&&int(ac.count)&&ac.count>=3&&
-      view?.buffer===0&&int(a)&&int(v)&&int(b)&&int(stride)&&stride>=12&&
-      v+b<=dataLen&&a+(ac.count-1)*stride+12<=b;
+    const quantized=Array.isArray(doc.extensionsRequired)&&doc.extensionsRequired.includes("KHR_mesh_quantization");
+    const component=ac?.componentType;
+    const width=component===5126?12:!quantized?0:
+      [5120,5121].includes(component)?3:[5122,5123].includes(component)?6:0;
+    const a=ac?.byteOffset??0,v=view?.byteOffset??0,b=view?.byteLength,stride=view?.byteStride??width;
+    return ac?.type==="VEC3"&&width>0&&!ac.sparse&&int(ac.count)&&ac.count>=3&&
+      view?.buffer===0&&int(a)&&int(v)&&int(b)&&int(stride)&&stride>=width&&
+      v+b<=dataLen&&a+(ac.count-1)*stride+width<=b;
   }));
   if(!hasMesh)throw Error("GLB 缺少有效网格顶点（当前支持内嵌普通网格）");
   return {meshes:meshes.length,nodes:Array.isArray(doc.nodes)?doc.nodes.length:0};

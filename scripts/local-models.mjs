@@ -54,3 +54,10 @@ export function readModel(id,level=4){
     ...(level>=2&&{size_m:x.size_m,forward:x.forward,poly_count:x.poly_count}),...validated};
   return {level,resource};
 }
+export function borisModels(){
+  return library().entries.map(x=>{
+    const terms=[x.name,...(x.tags??[])].join(" ").toLowerCase().match(/[a-z]+/g)??[];
+    const names=Object.entries(aliases).filter(([,word])=>terms.includes(word)).map(([name])=>name);
+    return {id:card(x).id,keywords:["Boris 3D","低模",x.kind,...names,...(x.tags??[])].filter(t=>t&&t.length<=60).slice(0,40)};
+  });
+}

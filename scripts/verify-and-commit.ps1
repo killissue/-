@@ -18,6 +18,10 @@ if ($result.steps.Count -ne 4 -or $bad.Count -gt 0 -or $fail -ne '0') {
   Write-Host ("FAILED: steps with nonzero exit = {0}; tests pass={1} fail={2}. Nothing committed." -f ($bad.name -join ','), $pass, $fail) -ForegroundColor Red
   exit 1
 }
+node scripts/public-resources.mjs install
+if ($LASTEXITCODE -ne 0) { exit 1 }
 git add -A
+node scripts/public-resources.mjs stage
+if ($LASTEXITCODE -ne 0) { exit 1 }
 git commit -m $Message | Out-Host
 Write-Host ("OK: all steps exit 0, tests pass={0} fail=0, committed: {1}" -f $pass, $Message) -ForegroundColor Green

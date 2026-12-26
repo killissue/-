@@ -21,3 +21,7 @@ integrations/piper/
 docs/verification/split/*.log
 
 /integrations/boris.local.txt
+
+# New resource folders are private by default. Stage published attachments explicitly.
+/library/guides/design-assets/*/
+/library/guides/design-assets/catalog.json.*.tmp
