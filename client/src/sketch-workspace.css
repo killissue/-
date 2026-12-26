@@ -4,6 +4,7 @@ html.sketch-screen-open { overflow:hidden; }
   position:relative; z-index:81; transform-origin:0 0; pointer-events:none;
 }
 .sketch-workspace {
+  --control-face:var(--surface2);
   --bg:#191617; --surface:#211d1e; --surface2:#2b2526;
   --text:#f6eee5; --dim:#c7b7a9; --border:#725f545e; --accent:#e9a066;
   --danger:#ff9891; --card-shadow:0 10px 28px #08060655;
@@ -150,7 +151,7 @@ html.sketch-screen-open { overflow:hidden; }
 }
 @media (min-width:1120px) {
   .sketch-workspace:has([data-paper-actions]):not(:has(.cds-project,.cds-inline-draw,.cds-notice:not(:empty),.sketch-review-versions)) .sketch-switcher {
-    max-inline-size:396px;
+    max-inline-size:430px;
   }
   .sketch-workspace:has([data-paper-actions]):not(:has(.cds-project,.cds-inline-draw,.cds-notice:not(:empty),.sketch-review-versions)) .sketch-editor-toolbar {
     padding-inline-end:466px;
@@ -262,4 +263,40 @@ html.sketch-screen-open { overflow:hidden; }
   .sketch-workspace .sketch-stage:has(.motion-replay) .sketch-playback { position:absolute; inline-size:auto; inset:auto 5px 0 32px; }
   .sketch-workspace .sketch-stage:has(.motion-replay) .sketch-playback input { flex:1; min-width:42px; }
   .sketch-workspace .sketch[data-layout] .sketch-body .sketch-inspector:has(.sketch-action-editor) { max-height:none; }
+}
+
+/* The canvas stays dark even when the surrounding desk uses light paper. */
+.sketch-workspace :is(.sketch-switcher select,.sketch-zoom-menu,select option) {
+  background-color:var(--control-face);
+  color:var(--text);
+}
+@media (max-width:560px) {
+  .sketch-workspace .sketch-switcher[data-paper-actions] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+    padding:8px 14px;
+  }
+  .sketch-workspace .sketch-switcher[data-paper-actions] label {
+    min-width:0;
+    gap:8px;
+    white-space:nowrap;
+  }
+  .sketch-workspace .sketch-switcher[data-paper-actions] select {
+    min-width:0;
+    max-inline-size:none;
+    flex:1;
+    margin:0;
+  }
+  .sketch-workspace .sketch-paper-actions {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  .sketch-workspace .sketch-paper-actions .app-button {
+    min-height:40px;
+    justify-content:center;
+    white-space:nowrap;
+    padding-inline:6px;
+  }
 }
