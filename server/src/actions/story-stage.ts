@@ -43,7 +43,7 @@ export const storyStageActions={
   }),
  }),
  patchStoryStage:defineAction({
-  description:"按稳定对象 ID 和秒数原子化编辑剧情影棚；匹配当前修订才保存，未指明的对象、镜头和表演不变。模型先用 resources --id <资源ID> --level 3 取得原件 ref、sha256、bytes，add_object kind=model，model.resource_id 为资源 ID；scale 是原件米制倍率，set_object_key 可带 scale。表情为独立 face 轨；update_object 设置 face，set_face_key/remove_face_key 只编辑表情时间点，模型 face.binding 必须绑定原件指纹与实际 morph target。",
+  description:"按稳定对象 ID 和秒数原子化编辑剧情影棚；匹配当前修订才保存，未指明的对象、镜头和表演不变。模型先用 resources --id <资源ID> --level 3 取得原件 ref、sha256、bytes，add_object kind=model，model.resource_id 为资源 ID；scale 是原件米制倍率，set_object_key 可带 scale。表情为独立 face 轨；update_object 设置 face，set_face_key/remove_face_key 只编辑表情时间点，模型 face.binding 必须绑定原件指纹与实际 morph target。内置演员可用 update_object.actor_look(kind=line-art,ink,stroke) 切换原生三维清线；null 恢复原材质。",
   request:write.extend({operations:storyStageOperationsSchema}),response,
   handler:(ctx,args)=>audited(ctx,{module:"剧情影棚",action:"定向修改场景",targetType:"project",targetId:args.project_id},async()=>{
    const before=await readStoryStage(ctx,args.project_id);if(before.revision!==args.expected_revision)throw conflict();

@@ -1,0 +1,10 @@
+{
+  "schema":"director-unit/v1","id":"algorithms/line-expression","kind":"algorithm","name":"三维曲面清线表情与非写实角色",
+  "version":"1.0.0","description":"在共享表情通道与已有三维骨骼上，固定拓扑的眼睑、眉、嘴巴曲线贴合真实头部曲面，搭配深度正确的清线轮廓，支持任意机位、转头、遮挡和原生光栅导出。",
+  "source":{"origin":"Forma","attribution":"Forma"},
+  "tags":["三维","清线","表情","非写实渲染","线条动画","角色","骨骼"],
+  "triggers":["3D 线条表情","线稿动画","清线漫画","非写实渲染","线条小人","平滑嘴型"],
+  "runtime":{"type":"node","entry":"shared/skeletal-motion/line-expression.ts","requires":["three"]},
+  "checks":["嘴巴和眼睑固定映射、跨阈值连续；真实几何深度遮挡；切换不动骨骼和关键帧；原生光栅输出"],
+  "status":"candidate","relations":{"uses":["algorithms/facial-expression","algorithms/actor-motion"]}
+}

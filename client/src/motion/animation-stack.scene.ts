@@ -7,7 +7,7 @@ import {channels,type Spectrum} from "../../../shared/press-motion";
 export default function create(spec:MotionSpec,spectrum?:Spectrum){
  const r=referenceStack(),cut=INTRO+STAGE;
  const track=channels({radius:{rest:20,actions:[{kind:"ramp",amount:5,start:0,end:1.1}]}});
- const particles=particleField(80,349,(i,rand)=>({angle:rand()*Math.PI*2,length:40+rand()*270,delay:rand()*8}), (p,f)=>{
+ const particles=particleField(80,349,(_i,rand)=>({angle:rand()*Math.PI*2,length:40+rand()*270,delay:rand()*8}), (p,f)=>{
   const t=Math.max(0,Math.min(1,(f-cut-p.delay)/40)),center=r.graphicAnchor(Math.max(cut,f));
   return{x:(center.x-.5)*1920+Math.cos(p.angle)*p.length*t,y:(center.y-.5)*1080+Math.sin(p.angle)*p.length*t};
  });

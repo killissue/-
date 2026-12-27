@@ -11,6 +11,8 @@ const name=z.string().trim().min(1).max(100);
 export const storyStageGestureSchema=z.enum(stageActionIds);
 export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor","model"]);
 const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSchema.optional()});
+export const actorLookSchema=z.strictObject({kind:z.literal("line-art"),ink:z.string().regex(/^#[0-9a-f]{6}$/i).default("#25333c"),stroke:z.number().min(.0015).max(.009).default(.004)});
+export type ActorLook=z.output<typeof actorLookSchema>;
 const cameraPose=z.strictObject({position,target:position});
 const objectId=z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
 const objectKey=objectPose.extend({time,scale:scale.optional(),cue:z.string().trim().max(160).optional()});
@@ -42,7 +44,7 @@ export type StoryStageContact=z.infer<typeof storyContactSchema>;
 export const storyStageObjectSchema=objectPose.extend({
   id:objectId,
   name,kind:storyStageKindSchema,model:storyStageModelSchema.optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
-  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),face:faceTrackSchema.nullable().optional(),
+  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),face:faceTrackSchema.nullable().optional(),actor_look:actorLookSchema.nullable().optional(),
 });
 const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
 const environmentColor=z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -60,6 +62,7 @@ const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i
 const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
  .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
+ .refine(s=>s.objects.every(o=>!o.actor_look||o.kind==="actor"),{path:["objects"],message:"三维清线风格目前用于内置演员"})
  .refine(s=>s.objects.every(o=>!o.face||(o.kind==="actor"&&!o.face.binding)||(o.kind==="model"&&o.face.binding?.model_sha256===o.model?.sha256)),{path:["objects"],message:"表情仅用于演员或具有同一模型指纹的显式 morph 映射"})
  .refine(s=>s.objects.every(o=>!o.face||ordered(o.face.keys,s.duration)),{path:["objects"],message:"表情关键帧必须位于场景时间范围内"})
  .refine(s=>s.objects.reduce((sum,o)=>sum+(o.face?.keys.length??0),0)<=640,{path:["objects"],message:"一场最多 640 个表情关键帧"})
@@ -104,7 +107,7 @@ function sampleAuthoredObjects(stage:StoryStage,at:number){
   for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}
   // Scale keys are sparse; an unrelated movement key does not reset the size.
   const sizes=adjacent({time:0,scale:object.scale},object.keys.flatMap(key=>key.scale?[{time:key.time,scale:key.scale}]:[]),at);
-  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),...(object.rig&&{rig:object.rig}),...(object.face&&{face:sampleFace(object.face,at),faceBinding:object.face.binding}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
+  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),...(object.rig&&{rig:object.rig}),...(object.face&&{face:sampleFace(object.face,at),faceBinding:object.face.binding}),...(object.actor_look&&{actorLook:object.actor_look}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
  });
 }
 export function evaluateStoryStage(stage:StoryStage,requestedTime:number){

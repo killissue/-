@@ -19,7 +19,9 @@ type Pose = (gesture: Sample["gesture"], time: number, face?:FaceValues) => void
 type StageNode = {
   object: THREE.Group;
   kind: Sample["kind"];
-  material?: THREE.MeshStandardMaterial;
+  material?: THREE.MeshStandardMaterial|THREE.MeshBasicMaterial;
+  dispose?:()=>void;
+  lookKey?:string;
   modelKey?:string;
   modelState?:"loading"|"ready"|"error";
   modelError?:string;
@@ -248,6 +250,7 @@ export function createStoryViewport(
     node.faceMorph?.reset();
     if(node.modelKey)node.object.traverse(child=>{if(child instanceof THREE.SkinnedMesh)child.skeleton.dispose();});
     node.releaseModel?.();
+    node.dispose?.();
     node.material?.dispose();
   }
   function sampleRig(node:StageNode,sample:Sample,time:number){
@@ -315,7 +318,8 @@ export function createStoryViewport(
         existing.add(sample.id);
         let node=nodes.get(sample.id);
         const modelKey=sample.model?sample.model.ref+":"+sample.model.sha256:undefined;
-        if (!node || node.kind!==sample.kind || node.modelKey!==modelKey) {
+        const lookKey=sample.actorLook?JSON.stringify(sample.actorLook):undefined;
+        if (!node || node.kind!==sample.kind || node.modelKey!==modelKey || node.lookKey!==lookKey) {
           if (node) {
             if (transform.object===node.object) {cancelTransform();transform.detach();}
             release(node);
@@ -323,7 +327,7 @@ export function createStoryViewport(
           node=art.build(sample);
           nodes.set(sample.id,node);
           scene.add(node.object);
-          node.modelKey=modelKey;
+          node.modelKey=modelKey;node.lookKey=lookKey;
           if(sample.kind==="model")mountModel(node,sample);
         }
         node.material?.color.set(sample.color);
@@ -381,6 +385,7 @@ export function createStoryViewport(
     },
     async capturePathTrace(profile:"still"|"film"="still",denoise=true) {
       if(disposed||contextLost||activeTransform)throw Error("请结束当前变换并确认三维视口可用。");
+      if([...nodes.values()].some(node=>node.lookKey))throw Error("三维清线使用真实背面描边与 WebGL 光栅渲染；当前路径追踪尚不支持背面剔除，请使用原生光栅视频。");
       await Promise.all([...nodes.values()].flatMap(node=>node.ready?[node.ready]:[]));
       if(disposed||modelStatus().loading||modelStatus().errors.length)throw Error("模型尚未就绪。");
       const {renderStoryPathTrace}=await import("./story-path-tracer");

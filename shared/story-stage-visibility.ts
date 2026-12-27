@@ -122,7 +122,7 @@ export function createStoryVisibilityEvaluator(stage:StoryStage,aspect:number){
  }
  return {sample,dispose(){
   if(disposed)return;disposed=true;
-  for(const node of nodes.values())node.material?.dispose();
+  for(const node of nodes.values()){node.dispose?.();node.material?.dispose();}
   art.dispose();
  }};
 }

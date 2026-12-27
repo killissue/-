@@ -3,11 +3,12 @@
 // the same deterministic actor pose. No collision proxy is used for visibility.
 import * as THREE from "three";
 import {sampleStageActionArt} from "./skeletal-motion/action-library.mjs";
-import {resolveFace,type FaceValues} from "./skeletal-motion/facial-expression.ts";
+import {createLineFace} from "./line-stroke-art.ts";
+import {neutralFace,resolveFace,type FaceValues} from "./skeletal-motion/facial-expression.ts";
 import type {evaluateStoryStage} from "./story-stage.ts";
 type Sample=ReturnType<typeof evaluateStoryStage>["objects"][number];
 type Pose=(gesture: Sample["gesture"],time:number,face?:FaceValues)=>void;
-export type StoryStageArtNode={object:THREE.Group;kind:Sample["kind"];material?:THREE.MeshStandardMaterial;pose?:Pose};
+export type StoryStageArtNode={object:THREE.Group;kind:Sample["kind"];material?:THREE.MeshStandardMaterial|THREE.MeshBasicMaterial;pose?:Pose;dispose?:()=>void};
 const OPEN_UP = new THREE.Vector3(0, 1, 0);
 
 export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
@@ -46,23 +47,38 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     return m;
   }
 
-  function buildActor(root: THREE.Group, suit: THREE.MeshStandardMaterial): Pose {
+  function buildActor(root: THREE.Group, suit: THREE.MeshStandardMaterial|THREE.MeshBasicMaterial,look?:Sample["actorLook"]): {pose:Pose;dispose?:()=>void} {
+    // Opt-in K4/K6/K26-inspired flat fill plus real 3D outline. Duplicate
+    // back faces are geometrical silhouettes, not a screen-space composite.
+    const lineInk=look?new THREE.MeshBasicMaterial({color:look.ink}):null;
+    const shellMaterial=look?new THREE.MeshBasicMaterial({color:look.ink,side:THREE.BackSide}):null;
+    const paper=look?new THREE.MeshBasicMaterial({color:"#fff2d9"}):null;
+    const pale=look?new THREE.MeshBasicMaterial({color:"#d9d3c9"}):null;
+    const outlineParts:{part:THREE.Mesh;outline:THREE.Mesh;size:THREE.Vector3}[]=[];
+    function solid(geometry:THREE.BufferGeometry,material:THREE.Material,group:THREE.Object3D){
+      const part=mesh(geometry,material,group);
+      if(shellMaterial){const shell=new THREE.Mesh(geometry,shellMaterial);shell.name="forma-ink-silhouette";shell.castShadow=false;shell.receiveShadow=false;part.add(shell);if(!geometry.boundingBox)geometry.computeBoundingBox();outlineParts.push({part,outline:shell,size:geometry.boundingBox!.getSize(new THREE.Vector3())});}
+      return part;
+    }
+    function updateOutlines(){if(!look)return;for(const {part,outline,size} of outlineParts){
+      outline.scale.set(1+2*look.stroke/Math.max(.015,size.x*part.scale.x),1+2*look.stroke/Math.max(.015,size.y*part.scale.y),1+2*look.stroke/Math.max(.015,size.z*part.scale.z));}}
+
     const upper = new THREE.Group();
     root.add(upper);
     // Capsules sit on their normalized Y axis, with rounded ends on shoulders and elbows.
-    const body = mesh(capsule, suit, upper);
+    const body = solid(capsule, suit, upper);
     body.position.set(0, 1.215, 0);
     body.scale.set(.42, .28, .27);
-    const waist = mesh(sphere, dark, upper);
+    const waist = solid(sphere, pale??dark, upper);
     waist.position.set(0, .966, 0);
     waist.scale.set(.322, .195, .217);
-    const neck = mesh(shapes.cylinder, joint, upper);
+    const neck = solid(shapes.cylinder, paper??joint, upper);
     neck.position.set(0, 1.478, 0);
     neck.scale.set(.109, .143, .109);
     const head = new THREE.Group();head.name="forma-actor-head";
     head.position.set(0, 1.605, .022);
     upper.add(head);
-    const skull = mesh(sphere, joint, head);
+    const skull = solid(sphere, paper??joint, head);
     skull.scale.set(.25, .307, .238);
     const face = mesh(sphere, visor, head);
     face.position.set(0, .012, .093);
@@ -70,6 +86,9 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const cue = mesh(sphere, mark, head);
     cue.position.set(-.043, .027, .142);
     cue.scale.set(.043, .013, .012);
+    const lineFace=look&&lineInk?createLineFace(lineInk,sphere,look.stroke):null;
+    if(lineFace){lineFace.apply(neutralFace());head.add(lineFace.group);face.visible=false;cue.visible=false;}
+
     // Optional expressive visor, on the exact same head/rig. Legacy actors are
     // visually unchanged until an author deliberately enables a facial track.
     const facePanel=new THREE.Group();facePanel.name="forma-expression";facePanel.visible=false;head.add(facePanel);
@@ -79,6 +98,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const eyes=[-1,1].map(side=>({side,eye:ink(faceInk),pupil:ink(facePupil),brow:ink(faceInk)}));
     const mouth=Array.from({length:16},()=>ink(faceInk));
     function applyFace(values?:FaceValues){
+      if(lineFace){facePanel.visible=false;cue.visible=false;lineFace.apply(values??neutralFace());return;}
       facePanel.visible=!!values;cue.visible=!values;if(!values)return;
       const f=resolveFace(values);
       for(const {side,eye,pupil,brow} of eyes){
@@ -108,27 +128,27 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * .207, 1.373, 0);
       upper.add(shoulder);
-      const ball = mesh(sphere, suit, shoulder);
+      const ball = solid(sphere, suit, shoulder);
       ball.scale.set(.157, .156, .149);
-      const bicep = mesh(capsule, suit, shoulder);
+      const bicep = solid(capsule, suit, shoulder);
       bicep.position.y = -.127;
       bicep.scale.set(.126, .115, .135);
       const elbow = new THREE.Group();
       elbow.position.y = -.273;
       shoulder.add(elbow);
-      const forearm = mesh(capsule, dark, elbow);
+      const forearm = solid(capsule, pale??dark, elbow);
       forearm.position.y = -.094;
       forearm.scale.set(.102, .106, .106);
-      const hand = mesh(sphere, joint, elbow);
+      const hand = solid(sphere, paper??joint, elbow);
       hand.position.y = -.224;
       hand.scale.set(.096, .133, .081);
       return { shoulder, elbow };
     });
     const legs = [-1, 1].map(side => {
-      const thigh = mesh(capsule, suit, root);
-      const shin = mesh(capsule, dark, root);
-      const foot = mesh(capsule, dark, root);
-      const knee = mesh(sphere, joint, root);
+      const thigh = solid(capsule, suit, root);
+      const shin = solid(capsule, pale??dark, root);
+      const foot = solid(capsule, pale??dark, root);
+      const knee = solid(sphere, paper??joint, root);
       knee.scale.set(.119, .115, .12);
       // Feet are squashed rounded solids, extending toward the actor's forward (+Z).
       foot.rotateX(Math.PI / 2);
@@ -145,7 +165,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       part.quaternion.setFromUnitVectors(OPEN_UP, axis.normalize());
     }
 
-    return (gesture,time,values) => {
+    const pose:Pose=(gesture,time,values) => {
       applyFace(values);
       const pose=sampleStageActionArt(gesture,time);
       upper.position.y=pose.hipY-.85;
@@ -165,17 +185,19 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
         foot.position.y-=.052;
         foot.position.z+=.065;
       });
+      updateOutlines();
     };
+    return {pose,dispose:()=>{lineFace?.dispose();lineInk?.dispose();paper?.dispose();pale?.dispose();shellMaterial?.dispose();}};
   }
 
   function build(sample: Sample): StoryStageArtNode {
     const object = new THREE.Group();
     object.userData.storyId = sample.id;
     if(sample.kind==="model")return {object,kind:"model"};
-    const material = new THREE.MeshStandardMaterial({ color: sample.color, roughness: sample.kind === "actor" ? .74 : .67 });
-    const pose = sample.kind === "actor" ? buildActor(object,material) : undefined;
-    if (sample.kind !== "actor") mesh(shapes[sample.kind], material,object).position.y = .5;
-    return { object, kind:sample.kind, material, pose };
+    const material = sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
+    const actor=sample.kind==="actor"?buildActor(object,material,sample.actorLook):undefined;
+    if(sample.kind!=="actor")mesh(shapes[sample.kind],material,object).position.y=.5;
+    return {object,kind:sample.kind,material,pose:actor?.pose,dispose:actor?.dispose};
   }
 
   return {

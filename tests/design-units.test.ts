@@ -56,7 +56,7 @@ test("skeletal motion exposes the solver, pose bridge and performance skill",asy
   const result=await list({system_id:"skeletal-motion",refresh:true});
   expect(result.issues).toEqual([]);
   expect(result.units.map(u=>u.id)).toEqual(expect.arrayContaining([
-    "algorithms/limb-ik","algorithms/contact-carry","algorithms/actor-motion","algorithms/action-library","algorithms/facial-expression","skills/character-performance"
+    "algorithms/limb-ik","algorithms/contact-carry","algorithms/actor-motion","algorithms/action-library","algorithms/facial-expression","algorithms/line-expression","skills/character-performance"
   ]));
   expect(new Set(result.units.map(u=>u.id)).size).toBe(result.units.length);
   const {unit}= (await app.call("getDesignUnit",{system_id:"skeletal-motion",id:"algorithms/action-library"})).data as {unit:Summary & {version:string;body:{runtime:{entry:string}}}};

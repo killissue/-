@@ -303,6 +303,13 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     <fieldset disabled={blocked} className="story-inspector-fields">
      {active&&pose?<div key={active.id}>
       <div className="story-entity"><span>{labels[active.kind]}</span><h3>{active.name}</h3></div>
+      {active.kind==="actor"&&<><label className="story-plain">角色画风<select aria-label="角色画风" value={active.actor_look?.kind??"original"} onChange={e=>{
+       edit([{kind:"update_object",id:active.id,changes:{actor_look:e.target.value==="line-art"?{kind:"line-art",ink:"#25333c",stroke:.004}:null}}]);
+      }}><option value="original">原始材质</option><option value="line-art">三维清线漫画</option></select></label>
+      {active.actor_look&&<><label className="story-plain">线稿颜色<input type="color" aria-label="线稿颜色" value={active.actor_look.ink} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,ink:e.target.value}}}])}/></label>
+       <Numeric label="线宽（毫米）" value={active.actor_look.stroke*1000} min={1.5} max={9} step={.5} change={n=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,stroke:n/1000}}}])}/>
+       <p className="story-hint">清线的面部曲线贴在真实三维头部，光栅渲染保留遮挡。与原表情轨和骨骼动作共用。</p></>}
+      </>}
       {(active.kind==="actor"||active.rig)&&<><label className="story-plain">表演<select aria-label="表演" disabled={poseLocked} value={pose.gesture} onChange={e=>objectPoint(active.id,{gesture:e.target.value as StoryStageGesture})}>
        {Object.entries(gestures).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
        {active.kind==="actor"&&<button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={walk}>向前走两米</button>}</>}
