@@ -5,6 +5,7 @@ import { isLocalModelFile } from "./design-resources.mjs";
 import { evaluateStoryPhysics } from "./story-physics.ts";
 import { storyRigMappingSchema } from "./story-model-rig.ts";
 import {faceTrackSchema,faceKeySchema,sampleFace,setFaceKey} from "./skeletal-motion/facial-expression.ts";
+import {storybookPersonaIds} from "./storybook-persona.ts";
 import {stageActionIds} from "./skeletal-motion/actor-motion.mjs";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
 const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
@@ -12,7 +13,7 @@ const name=z.string().trim().min(1).max(100);
 export const storyStageGestureSchema=z.enum(stageActionIds);
 export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor","model"]);
 const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSchema.optional()});
-export const actorLookSchema=z.strictObject({kind:z.literal("line-art"),ink:z.string().regex(/^#[0-9a-f]{6}$/i).default("#25333c"),stroke:z.number().min(.0015).max(.009).default(.004),surface:z.enum(["flat","cel","storybook"]).optional(),character:z.enum(["human","cat"]).optional()});
+export const actorLookSchema=z.strictObject({kind:z.literal("line-art"),ink:z.string().regex(/^#[0-9a-f]{6}$/i).default("#25333c"),stroke:z.number().min(.0015).max(.009).default(.004),surface:z.enum(["flat","cel","storybook"]).optional(),character:z.enum(["human","cat"]).optional(),persona:z.enum(storybookPersonaIds).optional()});
 export type ActorLook=z.output<typeof actorLookSchema>;
 export const surfaceProfileSchema=z.strictObject({kind:z.enum(["cel","storybook"]),role:z.enum(["plain","fur","fabric","wood","water","stone","metal"]).default("plain")});
 export type SurfaceProfile=z.output<typeof surfaceProfileSchema>;
@@ -73,6 +74,7 @@ export const storyStageSchema=z.strictObject({title:name,duration:z.number().min
  .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
  .refine(s=>s.objects.every(o=>!o.span||(o.kind==="model"&&!o.physics&&!o.contact&&!o.keys.length&&o.span.from_id!==o.id&&o.span.to_id!==o.id&&o.span.from_id!==o.span.to_id&&[o.span.from_id,o.span.to_id].every(id=>s.objects.some(t=>t.id===id&&!t.span)))),{path:["objects"],message:"空间连接仅用于标准 +Y GLB 线段；端点必须为其他非连接对象，不能同时施加约束、物理或变换关键帧"})
  .refine(s=>s.objects.every(o=>!o.surface_profile||!(o.kind==="actor"||o.kind==="model")),{path:["objects"],message:"内部赛璐珞材质配置目前支持基础几何；角色通过其画风选择"})
+ .refine(s=>s.objects.every(o=>!o.actor_look?.persona||(o.actor_look.surface==="storybook"&&o.actor_look.character!=="cat")),{path:["objects"],message:"人物系列仅用于复古手绘人形造型"})
  .refine(s=>s.objects.every(o=>!o.actor_look||o.kind==="actor"),{path:["objects"],message:"三维清线风格目前用于内置演员"})
  .refine(s=>s.objects.every(o=>!o.face||(o.kind==="actor"&&!o.face.binding)||(o.kind==="model"&&o.face.binding?.model_sha256===o.model?.sha256)),{path:["objects"],message:"表情仅用于演员或具有同一模型指纹的显式 morph 映射"})
  .refine(s=>s.objects.every(o=>!o.face||ordered(o.face.keys,s.duration)),{path:["objects"],message:"表情关键帧必须位于场景时间范围内"})

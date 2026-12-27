@@ -55,8 +55,8 @@ export function createCelMaterialBank(){
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
    const u=x/n,v=y/n;
    const hash=((Math.imul(x+13,73856093)^Math.imul(y+17,19349663))>>>0)%997/997;
-   const grain=1.7*(hash-.5)+2*Math.sin(u*27+v*13)+1.4*Math.cos(v*39-u*18);
-   let r=248,g=247,b=243;
+   const grain=.75*(hash-.5)+.8*Math.sin(u*27+v*13)+.6*Math.cos(v*39-u*18);
+   let r=253,g=252,b=250;
    if(role==="fur"){
     const cream=Math.exp(-(((u-.25)/.13)**2+((v-.38)/.22)**2));
     const stripe=v>.63&&Math.cos((u-.25)*57+Math.sin(v*11))>.73;

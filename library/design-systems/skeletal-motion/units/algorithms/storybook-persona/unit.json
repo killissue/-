@@ -1,0 +1,15 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/storybook-persona",
+  "kind": "algorithm",
+  "name": "纸墨居民 · 参数化三维人物风格",
+  "version": "1.0.0",
+  "description": "可选原创绘本人物系列：不同头部和外套轮廓、发型、肤色、衣裤配色与附件；连续衣袖和裤腿取样同一个原生骨骼动作，保持表情与接触锚点。轻微局部 UV 色素变化，默认不覆盖全屏纸纹。",
+  "source": {"origin":"Forma","attribution":"Forma"},
+  "tags": ["三渲二","人物设计","骨骼驱动","造型","线条","纸墨"],
+  "triggers": ["人物风格","纸墨居民","绘本人物","连续衣袖","手绘人物"],
+  "runtime": {"type":"node","entry":"shared/storybook-persona.ts","requires":["three"]},
+  "checks": ["旧人物保持原样","同样的身体动作与接触求值","连续网格顶点数稳定","任意时刻重复取样一致","真实三维头部背面遮挡正面表情","无默认全画面纸纹遮罩"],
+  "status": "candidate",
+  "relations": {"uses":["algorithms/line-expression","algorithms/cel-surface","algorithms/action-library"]}
+}
