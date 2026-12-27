@@ -102,6 +102,7 @@ export function fromRegistry(unit: RegistryUnit): UnitBase {
   };
 }
 
+const capabilityPrefix="tools/capability.";
 async function capabilityUnits(ctx: Ctx): Promise<UnitBase[]> {
   const rows = await ctx.db<typeof schema>().select().from(schema.capabilities).orderBy(asc(schema.capabilities.id));
   return rows.filter(row => !isRetiredStudioCapability(row) && !isBuiltInUnitKind(row.kind)).map(row => {
@@ -113,7 +114,7 @@ async function capabilityUnits(ctx: Ctx): Promise<UnitBase[]> {
     const triggers = parseStringArray(row.triggersJson);
     const source = { origin: "capability-table", url: row.repoUrl, license: row.license, attribution: row.attribution };
     return {
-      id: `tools/capability.${slug(row.slug)}`, kind: "tool" as const, name: row.name, version: row.version || "0.0.0+db",
+      id: capabilityPrefix+slug(row.slug), kind: "tool" as const, name: row.name, version: row.version || "0.0.0+db",
       system_id: "core", origin: "capability" as const, status: row.status === "wired" ? "verified" as const : "candidate" as const,
       tags: row.kind ? [row.kind] : [], triggers, film_types: [], ref: `db:capabilities/${row.slug}`,
       content_hash: sha256(JSON.stringify({ name: row.name, description: row.description, version: row.version, source, checks, triggers, body })),
@@ -164,6 +165,11 @@ function comboWarnings(unit: UnitBase, registry: DesignRegistry, libraryDir: str
   });
 }
 
+function ambiguousUnit(units: UnitBase[]) {
+  const first=units[0]!;
+  return `设计系统「${first.system_id}」内单元「${first.id}」来源冲突：${units.map(u=>u.ref).join("、")}。请核对原始标识。`;
+}
+
 export async function loadDesignUnits(ctx: Ctx, options: { refresh?: boolean; systemId?: string | undefined } = {}) {
   const libraryDir = designSystemsDir(ctx);
   const registry = getDesignRegistry(options.refresh ?? false, libraryDir);
@@ -177,13 +183,26 @@ export async function loadDesignUnits(ctx: Ctx, options: { refresh?: boolean; sy
     const list = warnings.get(unit.id) ?? [];
     return { ...unit, open_case_ids: list.map(item => item.case_id), review_warnings: list, protocol_warnings: comboWarnings(unit, registry, libraryDir) };
   });
-  return { registry, units: detailed };
+  // Capabilities are projected at query time. Never add database diagnostics
+  // to the cached filesystem registry shared by callers.
+  const groups=new Map<string,UnitBase[]>();
+  for(const unit of units){
+    if(unit.system_id!=="core"||!unit.id.startsWith(capabilityPrefix))continue;
+    const key=unit.id;
+    const group=groups.get(key);
+    if(group)group.push(unit);
+    else groups.set(key,[unit]);
+  }
+  const issues=[...registry.issues];
+  for(const group of groups.values())if(group.length>1)issues.push(ambiguousUnit(group));
+  return { registry, units: detailed, issues };
 }
 
 export async function findDesignUnit(ctx: Ctx, id: string, systemId?: string): Promise<UnitDetail> {
   const { units } = await loadDesignUnits(ctx, { systemId });
   const found = units.filter(unit => unit.id === id);
   if (!found.length) throw new BusinessError(`设计单元「${id}」不存在`);
+  if (found.length > 1 && found.every(u=>u.system_id===found[0]!.system_id)) throw new BusinessError(ambiguousUnit(found));
   if (found.length > 1) throw new BusinessError(`设计单元「${id}」出现在 ${found.map(unit => unit.system_id).join("、")}，请指定 system_id`);
   return found[0]!;
 }

@@ -1,0 +1,39 @@
+{
+  "schema": "director-unit/v1",
+  "id": "skills/character-performance",
+  "kind": "skill",
+  "name": "骨骼表演与接触检查",
+  "version": "1.0.0",
+  "description": "按镜头选择骨架、驱动方式和接触检测，支持手动编排与自定义表演。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma"
+  },
+  "tags": [
+    "角色",
+    "骨骼",
+    "动作"
+  ],
+  "triggers": [
+    "骨骼动画",
+    "角色表演",
+    "人物走路",
+    "角色交接",
+    "VRM"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/skeletal-motion/units/skills/character-performance/SKILL.md",
+    "requires": []
+  },
+  "checks": [
+    "核对关节连续性和镜头中的接触目标"
+  ],
+  "status": "candidate",
+  "relations": {
+    "uses": [
+      "algorithms/limb-ik",
+      "algorithms/actor-motion"
+    ]
+  }
+}

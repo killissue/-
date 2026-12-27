@@ -17,10 +17,11 @@ export type SketchInspectionInput=z.input<typeof sketchInspectionRequestSchema>;
 
 const n=z.number();
 const box=z.tuple([n,n,n,n]);
+const lowDeltaThreshold=15;
 const element=z.strictObject({
  id:z.string(),kind:z.string(),order:z.number().int(),
  x:n,y:n,w:n,h:n,rotation:n,opacity:n,fill:z.string(),shadow:z.boolean(),
- bounds_px:box,delta_luma_pp:n,backdrop_delta_luma_pp:n.optional(),outside_pct:n,
+ bounds_px:box,low_delta_l:z.boolean().optional(),delta_luma_pp:n,backdrop_delta_luma_pp:n.optional(),outside_pct:n,
  text_width_px:n.optional(),text_font_size_px:n.optional(),text_overflow_px:n.optional(),text_height_overflow:z.boolean().optional(),
  cast:z.strictObject({dx_px:n,dy_px:n,blur_px:n,opacity:n,color:z.string(),box_on_canvas_pct:n}).optional(),
 });
@@ -30,6 +31,7 @@ export const sketchInspectionSchema=z.strictObject({
  measure:z.strictObject({
   basis:z.literal("evaluated-sketch-box-and-sdr-code/v1"),
   note:z.string(),
+  low_delta_l_count:n,delta_l_sample_count:n,low_delta_l_threshold_pp:n,
   shape_count:n,visible_count:n,overlap_count:n,overflow_count:n,text_overflow_count:n,cast_count:n,cast_box_outside_count:n,
   offset:n,limit:n,has_more:z.boolean(),
   elements:z.array(element).max(64),
@@ -120,10 +122,13 @@ export function inspectSketchFrame(doc:SketchDocument,input:SketchInspectionInpu
   const cast=resolveSketchCast(doc.light,shape);
   const castInfo=cast?{dx_px:round(cast.worldDx*sx),dy_px:round(cast.worldDy*sy),blur_px:round(cast.blur*sx),
    opacity:cast.opacity,color:cast.color,box_on_canvas_pct:round(percent(polygonArea(intersect(poly.map(v=>({x:v.x+cast.worldDx,y:v.y+cast.worldDy})),canvas)),area))}:undefined;
+  const delta=known?round(colorDelta(rgb(fill),backdrop,clamp(opacity)/100)):undefined;
+  const measurable=opacity>eps&&area>eps&&outside_pct<100&&center.x>=0&&center.x<1000&&center.y>=0&&center.y<height;
   return {id,kind,order,x:round(x),y:round(y),w:round(w),h:round(h),rotation:round(rotation),opacity:round(opacity),fill,shadow,
    bounds_px:[round(bb[0]*sx),round(bb[1]*sy),round(bb[2]*sx),round(bb[3]*sy)] as [number,number,number,number],
    delta_luma_pp:round(colorDelta(rgb(fill),bg,clamp(opacity)/100)),
-   ...(known&&{backdrop_delta_luma_pp:round(colorDelta(rgb(fill),backdrop,clamp(opacity)/100))}),
+   ...(delta!==undefined&&{backdrop_delta_luma_pp:delta}),
+   ...(measurable&&delta!==undefined&&{low_delta_l:delta<lowDeltaThreshold}),
    outside_pct,...(extra&&{text_width_px:round(extra.width*sx),text_font_size_px:round(extra.fontSize*sy),
     text_overflow_px:round(Math.max(0,extra.width-w*10)*sx),text_height_overflow:extra.overflowY}),...(castInfo&&{cast:castInfo})};
  });
@@ -145,7 +150,10 @@ export function inspectSketchFrame(doc:SketchDocument,input:SketchInspectionInpu
  });
  return {frame,time:frame/doc.fps,fps:doc.fps,aspect:doc.aspect,width_px,height_px,background:evaluated.background,
   measure:{basis:"evaluated-sketch-box-and-sdr-code/v1",
-   note:"姿态采用真实草图采样（插值和脚本）；x/y/w/h/opacity 为画布百分比，数值保留至 0.001，bounds_px 为标准导出尺寸的旋转盒外接框[x,y,w,h]。重叠/越界是旋转盒面积，不等于实际轮廓或遮挡；未计阴影、纹理、描边和蒙版；cast 另给投影偏移/模糊及未模糊的平移盒落入画幅比例。ΔL 是名义填色与底色的 SDR RGB 编码值 Y′ 百分点代理量（非像素、非线性亮度）；中心底色仅估算扁平矩形，复杂下层省略。文字为字宽估算，不是实际字体测量。不打分，重叠可能是有意设计。",
+   note:"姿态采用真实草图采样（插值和脚本）；x/y/w/h/opacity 为画布百分比，数值保留至 0.001，bounds_px 为标准导出尺寸的旋转盒外接框[x,y,w,h]。重叠/越界是旋转盒面积，不等于实际轮廓或遮挡；未计阴影、纹理、描边和蒙版；cast 另给投影偏移/模糊及未模糊的平移盒落入画幅比例。ΔL 是名义填色与底色的 SDR RGB 编码值 Y′ 百分点代理量（非像素、非线性亮度）；中心底色仅估算扁平矩形，复杂下层省略。文字为字宽估算，不是实际字体测量。中心底色可估算且中心在画内的可见元素，明度差低于 15 个百分点时提示，未知不计。不打分，不阻断。",
+   low_delta_l_count:elements.filter(v=>v.low_delta_l).length,
+   delta_l_sample_count:elements.filter(v=>v.low_delta_l!==undefined).length,
+   low_delta_l_threshold_pp:lowDeltaThreshold,
    shape_count:items.length,visible_count:visible.length,overlap_count:overlaps.length,overflow_count:overflow.length,
    text_overflow_count:elements.filter(v=>v.opacity>eps&&((v.text_overflow_px??0)>eps||v.text_height_overflow)).length,
    cast_count:elements.filter(v=>v.opacity>eps&&v.cast).length,

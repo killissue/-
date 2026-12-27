@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {taskIndex} from "./lib/task-index.mjs";
 import { guidance } from "../shared/creative-guidance.mjs";
 import { reviewEvidence } from "./lib/creative-review.mjs";
 import {createHash} from "node:crypto";
@@ -49,8 +50,10 @@ async function main(){
     return response.headers.get("content-length")==="0" ? "empty" : "ok";
   };
   const sources=localSources(action,get,probe);
-  if (command === "index") {
+  if(command==="index" && options.tasks)result=await taskIndex(get,action);
+  else if (command === "index") {
     result=await action("getIndex");
+    result.task_lookup=["index","--tasks"];
     const scope=uniqueScope(result);
     if(scope){
       try{

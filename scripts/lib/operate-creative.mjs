@@ -9,11 +9,14 @@ function inside(parent,child){
   return !!path&&!isAbsolute(path)&&!/^\.\.(?:[/\\]|$)/.test(path);
 }
 async function editInput(file) {
-  const path=await realpath(resolve(file)), repo=await realpath(root);
+  const repo=await realpath(root);
+  const path=await realpath(resolve(file)).catch(()=>{throw new Error("--apply 无法找到编辑文件，请检查项目内的 JSON 文件路径。");});
   if(!inside(repo,path))throw new Error("编辑 JSON 必须是本项目内的显式文件。");
   const info=await stat(path);
   if(!info.isFile()||info.size>limit)throw new Error("编辑 JSON 必须是 1 MB 以内的普通文件。");
-  const value=JSON.parse(await readFile(path,"utf8"));
+  let value;
+  try { value=JSON.parse((await readFile(path,"utf8")).replace(/^\uFEFF/,"")); }
+  catch { throw new Error("--apply 无法读取编辑文件，请检查读取权限和 JSON 格式。"); }
   if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("编辑 JSON 必须包含一个类型明确的对象。");
   return value;
 }

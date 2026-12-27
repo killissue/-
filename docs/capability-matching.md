@@ -174,3 +174,33 @@ AI 先确定同一对象的效果、维度、制作方式和真实现有输入�
 尚无上述合法输入时不要伪称已准备。三维粉尘、物理求解或任意新镜头不由此覆盖；SVG 伪厚度也不是三维模型。搜索有可用路线时仍可能显示其他被拒路线的缺口（`issues[].via`），不等于当前选中的路线也缺该输入。原型验证命令：`bun test tests/capability-supply.test.ts`；本机浏览器与 FFmpeg 已准备后，`bun tests/capability-supply-render-e2e.ts`（可追加一个新输出目录，实际使用原落罩镜头、原生 SVG 文字渲染、FFmpeg 解码并检查像素/文字边界）。验证文件只是技术证据，不是完整作品或物理真实性证明。
 
 同时补齐已有硬边投光场景、照片模板、Aura 交互、FFmpeg 拼接等已知接口；其他手动登记本地配方（VRM、纸片 shader、卡点台、返工验收）按其真实边界提供契约，未登记的能力不会仅因 manifest 存在就参与寻路。手动登记可继续使用原 `register-capabilities.mjs`；不自动安装或调用外部工具。
+
+## 指南检索和本地视频交付
+
+两种需求复用 matchCapabilityNeeds 和 findCapabilityPaths。使用已有输入做匹配，需要从目标反查上游时再寻路。未采用的建议不填 usage，查到候选也不会修改项目。
+
+|用途|effect|已有输入|目标输出|实际核验|
+|---|---|---|---|---|
+|网页指南|ext:web-guide-lookup|guide-query|guide-index|用 listGuides 搜关键词，核对 guides 内的标识、摘要。total 是全库总数。需要正文时另查文件|
+|本地交付|ext:local-video-delivery|mp4|local-video-ref|核对成片、工作区交付目录、本机链接和文件内容。不给外网生成链接|
+
+以下示例用于向 findCapabilityPaths 传入目标，目录中有可用的 FFmpeg 契约时可由 mp4-segments 反查拼接步骤。若已持有成片，将 inputs 改成 ["mp4"]。只在片段顺序、规格和成片验收要求明确后实际执行。
+
+```json
+{
+  "goal": {
+    "key": "deliver",
+    "subject": "当前剪辑版本",
+    "effect": "ext:local-video-delivery",
+    "dimension": "any",
+    "mode": "authored",
+    "outcome": "提供可在本机读取的成片",
+    "inputs": ["mp4-segments"],
+    "output": "local-video-ref"
+  }
+}
+```
+
+本机检查返回 files-found 表示索引或目录存在。写入权限、实际成片和交付链接都需另验。missing 时核对配置和路径，避免创建错目录。空搜索结果可改词，缺少兼容契约时可自主选择其他方法。
+
+muse-file-distribution 沿用旧标识，当前本地适配器版本为 local-1。回退到内置契约前检查来源、版本、类型和接通状态。显式空契约保持停用，自定义契约优先使用。用户自定义的分发服务不能只按历史标识转换。

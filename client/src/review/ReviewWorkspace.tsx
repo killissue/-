@@ -1,3 +1,4 @@
+import {useBatchAcceptance} from "./useBatchAcceptance";
 import {DirectorReferenceCard,DirectorReferencePicker} from "../story-stage/DirectorReferences";
 import type {DirectorReferencePointer} from "../../../shared/director-reference";
 import { CreationLabel } from "../CreationLabel";
@@ -69,7 +70,8 @@ import {
   timecode,
   type Asset,
 } from "./model";
-import { matchesBatchCloseout, isLateReview } from "../../../shared/run-closeout";
+import {acceptanceBlocker,closeoutMismatch} from "./delivery-state";
+import { isLateReview } from "../../../shared/run-closeout";
 import "./review.css";
 import "./studio.css";
 import "./audio-timeline.css";
@@ -365,13 +367,8 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
   const workflow = run.workflow ?? runWorkflow(run.status, run.steps, run.blocking_annotation_count,
     run.addressed_annotation_count, latestBatch, run.failure_reason);
   const finalBatchSelected = selectedBatch && selectedBatch.id === latestBatch?.id && run.status === "done";
-  const mismatch = selectedBatch && finalBatchSelected && !matchesBatchCloseout(selectedBatch, run.outputs);
-  const canAccept = !mismatch && !editingVideo && !!run.workflow && selectedBatch?.id === latestBatch?.id && !selectedBatch?.reviewed_at &&
-    ["review", "completed"].includes(workflow.phase) &&
-    !selectedBatch?.checks?.some(check => check.result === "fail") &&
-    !run.blocking_annotation_count && !run.addressed_annotation_count &&
-    (run.status === "done" || run.steps.every(step => step.status === "completed" || run.steps.some(child => child.parent_key === step.key))) &&
-    (run.check_scope !== "run" || run.status === "done" || run.checks.every(label => selectedBatch?.checks?.some(check => check.check === label)));
+  const blocker=selectedBatch?acceptanceBlocker(run,selectedBatch):null;
+  const canAccept=!!selectedBatch&&!editingVideo&&!blocker;
   const mediaEnd = asset && duration !== undefined ? asset.start + Math.ceil(duration * timeline.fps) : undefined;
   const sketchVideo = !!sketchRequest && asset?.type === "video" && asset.start === 0 &&
     (!selectedBatch || selectedBatch.full_timeline || !selectedBatch.covers.length);
@@ -559,11 +556,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       onTool?.(tool, initialFrame, timelineOpen, scene ? { scene_label: scene.id, moment: "f" + frame } : undefined);
     } catch (error) { onError(error); }
   }
-  const accept = useMutation({
-    mutationFn: (id: string) => api.acceptRunBatch({ run_id: run.id, batch_id: id }),
-    onSuccess: async () => { setNotice(exportVideo ? "本批视频已验收。" : "本批交付已验收。"); setError(""); await refresh(); },
-    onError,
-  });
+  const accept=useBatchAcceptance(()=>{
+    setNotice(exportVideo ? "本批视频已验收。" : "本批交付已验收。");
+    setError("");
+  },onError);
   const linkedMotion = draft?.anchor && !draft.audioAnchor ? draft.motion : undefined;
   const annotationText = draftText.trim() || (linkedMotion
     ? `运动参考「${linkedMotion.to.name}」· ${motionSummary(linkedMotion)}` : "");
@@ -1006,10 +1002,10 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
             finalOutputs={finalBatchSelected ? run.outputs : undefined} finishedAt={run.finished_at} runStatus={run.status} required={run.check_scope === "run" ? run.checks : []}
             beatRows={beatRows} beatFps={timeline.fps} canLocateBeat={canLocateBeat} onBeat={reviewBeat} />
           {canAccept ? (
-            <button type="button" className="review-primary review-accept" disabled={accept.isPending || !hasFrame} onClick={() => accept.mutate(selectedBatch.id)}>
-              {accept.isPending ? "验收中…" : finalBatchSelected ? "补记验收" : "验收此版"}
+            <button type="button" className="review-primary review-accept" disabled={accept.pending || !hasFrame} onClick={() => accept.submit(run.id,selectedBatch.id)}>
+              {accept.pending ? "验收中…" : finalBatchSelected ? "补记验收" : "验收此版"}
             </button>
-          ) : mismatch ? <span role="status">结单产物与批次不一致</span>
+          ) : blocker && (!selectedBatch.reviewed_at || blocker===closeoutMismatch) ? <span className="review-blocker" role="status">{blocker}</span>
             : selectedBatch.reviewed_at ? <span className="review-batch-reviewed" data-result="pass">{isLateReview(run.finished_at, selectedBatch.reviewed_at) ? "结单后补验" : exportVideo ? "本批视频已验收" : "本批交付已验收"}</span> : null}
         </div>
       ) : null}

@@ -1,3 +1,5 @@
+import {assembleActions} from "./assemble";
+import publishedOrder from "./published-order.json";
 import { shotRevisionActions } from "./shot-revisions";
 import {creativeChainActions} from "./creative-chain";
 import {keywordBridgeActions} from "./keyword-bridge";
@@ -62,214 +64,92 @@ import { styleReverseActions } from "./style-reverse";
 // 收藏动作组只实例化一次，分组清单与合并展开共用同一份对象。
 const collectionActions = makeCollectionActions(parseRunBatches, parseRunOutputs, audited);
 
-// 分组清单：用于重名检查和 tests/action-contract.test.ts 的一致性检查（分组动作数之和必须等于 Actions 动作数）。
-export const actionGroups: Record<string, ActionsModule> = {
-  lci: lciActions,
-  design: designActions,
-  textReview: textReviewActions,
-  collection: collectionActions,
-  inbox: inboxActions,
-  preferences: preferenceActions,
-  presetsIndex: presetsIndexActions,
-  projects: projectActions,
-  scenes: sceneActions,
-  sceneResources: sceneResourceActions,
-  reviewVideoEdit: reviewVideoEditActions,
-  scriptRelationGraph: scriptRelationGraphActions,
-  colorSchemes: colorSchemeActions,
-  runs: runActions,
-  batches: batchActions,
-  annotations: annotationActions,
-  receipts: receiptActions,
-  projectAddresses: projectAddressActions,
-  capabilities: capabilityActions,
-  reviews: reviewActions,
-  comparisons: comparisonActions,
-  lessons: lessonActions,
-  data: dataActions,
-  reviewCases: reviewCaseActions,
-  designUnits: designUnitActions,
-  intent: intentActions,
-  annotationTags: annotationTagActions,
-  designLibrary: designLibraryActions,
-  designResourceManagement: designResourceManagementActions,
-  runMode: runModeActions,
-  designAuthoring: designAuthoringActions,
-  designStack: designStackActions,
-  debugLoop: debugLoopActions,
-  relationDebug: relationDebugActions,
-  storyboard: storyboardActions,
-  capabilityIntake: capabilityIntakeActions,
-  unitVersions: unitVersionActions,
-  designAdmin: designAdminActions,
-  standardOverrides: standardOverrideActions,
-  continuity: continuityActions,
-  filmTypes: filmTypeActions,
-  runFocus: runFocusActions,
-  skillRelease: skillReleaseActions,
-  workflowCapabilities: workflowCapabilityActions,
-  humanTasks: humanTaskActions,
-  libraryFavorites: libraryFavoriteActions,
-  sceneTransitions: sceneTransitionActions,
-  styleReverse: styleReverseActions,
-  shotControls: shotControlActions,
-  shotRevisions: shotRevisionActions,
-  sceneGuides: sceneGuideActions,
-  reusableUnits: reusableUnitActions,
-  palettePresets: palettePresetActions,
-  selfCheck: selfCheckActions,
-  storyStage: storyStageActions,
-  directorReference: directorReferenceActions,
-  creativeDraft: creativeDraftActions,
-  creativePath:creativePathActions,
-  imagination:projectImaginationActions,
-  collaboration:collaborationActions,
-  creativeTrials:creativeTrialActions,
-  delivery:deliveryActions,
-  keywordBridge:keywordBridgeActions,
-  creativeChain:creativeChainActions,
-};
+// 每个服务端动作组只注册一次。维护层不影响权限、执行顺序或创作选择。
+export const layerLabels = {
+  interaction:"用户交互", decision:"创作决策", production:"制作执行",
+  design:"设计系统", resources:"能力与资源", infrastructure:"基础设施",
+} as const;
 
-// 运行时重名检查：任意两组出现同名动作即启动失败
-const seen = new Map<string, string>();
-for (const [group, mod] of Object.entries(actionGroups)) {
-  for (const name of Object.keys(mod)) {
-    if (seen.has(name)) {
-      throw new Error(`动作重名：${name}（${seen.get(name)} 与 ${group}）`);
-    }
-    seen.set(name, group);
-  }
-}
+const registry = {
+  lci: {layer:"infrastructure", actions:lciActions},
+  design: {layer:"production", actions:designActions},
+  textReview: {layer:"interaction", actions:textReviewActions},
+  collection: {layer:"interaction", actions:collectionActions},
+  inbox: {layer:"interaction", actions:inboxActions},
+  preferences: {layer:"interaction", actions:preferenceActions},
+  presetsIndex: {layer:"resources", actions:presetsIndexActions},
+  projects: {layer:"interaction", actions:projectActions},
+  scenes: {layer:"production", actions:sceneActions},
+  sceneResources: {layer:"production", actions:sceneResourceActions},
+  reviewVideoEdit: {layer:"production", actions:reviewVideoEditActions},
+  scriptRelationGraph: {layer:"decision", actions:scriptRelationGraphActions},
+  colorSchemes: {layer:"design", actions:colorSchemeActions},
+  runs: {layer:"production", actions:runActions},
+  batches: {layer:"production", actions:batchActions},
+  annotations: {layer:"interaction", actions:annotationActions},
+  receipts: {layer:"infrastructure", actions:receiptActions},
+  projectAddresses: {layer:"infrastructure", actions:projectAddressActions},
+  capabilities: {layer:"resources", actions:capabilityActions},
+  reviews: {layer:"interaction", actions:reviewActions},
+  comparisons: {layer:"decision", actions:comparisonActions},
+  lessons: {layer:"decision", actions:lessonActions},
+  data: {layer:"infrastructure", actions:dataActions},
+  reviewCases: {layer:"decision", actions:reviewCaseActions},
+  designUnits: {layer:"design", actions:designUnitActions},
+  intent: {layer:"interaction", actions:intentActions},
+  annotationTags: {layer:"interaction", actions:annotationTagActions},
+  designLibrary: {layer:"resources", actions:designLibraryActions},
+  designResourceManagement: {layer:"resources", actions:designResourceManagementActions},
+  runMode: {layer:"production", actions:runModeActions},
+  designAuthoring: {layer:"design", actions:designAuthoringActions},
+  designStack: {layer:"design", actions:designStackActions},
+  debugLoop: {layer:"infrastructure", actions:debugLoopActions},
+  relationDebug: {layer:"infrastructure", actions:relationDebugActions},
+  storyboard: {layer:"production", actions:storyboardActions},
+  capabilityIntake: {layer:"resources", actions:capabilityIntakeActions},
+  unitVersions: {layer:"design", actions:unitVersionActions},
+  designAdmin: {layer:"design", actions:designAdminActions},
+  standardOverrides: {layer:"design", actions:standardOverrideActions},
+  continuity: {layer:"design", actions:continuityActions},
+  filmTypes: {layer:"design", actions:filmTypeActions},
+  runFocus: {layer:"production", actions:runFocusActions},
+  skillRelease: {layer:"resources", actions:skillReleaseActions},
+  workflowCapabilities: {layer:"resources", actions:workflowCapabilityActions},
+  humanTasks: {layer:"interaction", actions:humanTaskActions},
+  libraryFavorites: {layer:"interaction", actions:libraryFavoriteActions},
+  sceneTransitions: {layer:"production", actions:sceneTransitionActions},
+  styleReverse: {layer:"decision", actions:styleReverseActions},
+  shotControls: {layer:"production", actions:shotControlActions},
+  shotRevisions: {layer:"production", actions:shotRevisionActions},
+  sceneGuides: {layer:"production", actions:sceneGuideActions},
+  reusableUnits: {layer:"design", actions:reusableUnitActions},
+  palettePresets: {layer:"design", actions:palettePresetActions},
+  selfCheck: {layer:"infrastructure", actions:selfCheckActions},
+  storyStage: {layer:"production", actions:storyStageActions},
+  directorReference: {layer:"decision", actions:directorReferenceActions},
+  creativeDraft: {layer:"production", actions:creativeDraftActions},
+  creativePath: {layer:"decision", actions:creativePathActions},
+  imagination: {layer:"decision", actions:projectImaginationActions},
+  collaboration: {layer:"interaction", actions:collaborationActions},
+  creativeTrials: {layer:"decision", actions:creativeTrialActions},
+  delivery: {layer:"interaction", actions:deliveryActions},
+  keywordBridge: {layer:"decision", actions:keywordBridgeActions},
+  creativeChain: {layer:"decision", actions:creativeChainActions},
+} satisfies Record<string,{layer:keyof typeof layerLabels;actions:ActionsModule}>;
 
-const { matchCapabilityNeeds, findCapabilityPaths, ...existingWorkflowCapabilities } = workflowCapabilityActions;
-
-const {listSketches,...existingDesignActions}=designActions;
-const { recordRunTechnicalProbe, reviewRunShotJudgment, ...existingRunActions } = runActions;
-
-const actionsImpl = {
-  ...lciActions,
-  ...existingDesignActions,
-  ...textReviewActions,
-  ...collectionActions,
-  ...inboxActions,
-  ...preferenceActions,
-  ...presetsIndexActions,
-  ...projectActions,
-  ...sceneActions,
-  ...colorSchemeActions,
-  ...existingRunActions,
-  ...batchActions,
-  ...annotationActions,
-  ...receiptActions,
-  ...projectAddressActions,
-  ...capabilityActions,
-  ...reviewActions,
-  ...comparisonActions,
-  ...lessonActions,
-
-  // ----- 全量导出 / 导入 -----
-
-  ...dataActions,
-
-  // ----- 审查池案件（V0.1） -----
-
-  ...reviewCaseActions,
-
-  // ----- 设计单元（设计系统综合体第 2 期） -----
-
-  ...designUnitActions,
-
-  // ----- 意图契约与受控修改（意图内核 P0） -----
-
-  ...intentActions,
-
-  // ----- 批注分类标签（审查池 V0.2） -----
-
-  ...annotationTagActions,
-
-  // ----- 设计资料库管理 -----
-
-  ...designLibraryActions,
-
-  // ----- 执行模式（双模式第一阶段） -----
-
-  ...runModeActions,
-
-  // ----- 设计系统与单元维护（综合体第 3 期） -----
-
-  ...designAuthoringActions,
-
-  // ----- 项目设计系统栈（综合体第 4 期） -----
-
-  ...designStackActions,
-
-  // ----- 双模式第二、三阶段：调试闭环与极速闭环 -----
-
-  ...debugLoopActions,
-
-  // ----- 双模式第四阶段：能力沉淀；单元历史版本与回退 -----
-
-  ...capabilityIntakeActions,
-  ...unitVersionActions,
-
-  // ----- 设计系统管理界面（综合体第 5 期） -----
-
-  ...designAdminActions,
-
-  // ----- 判断标准推翻记录 -----
-
-  ...standardOverrideActions,
-
-  // ----- 规划阶段的连贯与节奏检查 -----
-
-  ...continuityActions,
-
-  // ----- 项目类型与按类型推荐 -----
-
-  ...filmTypeActions,
-  ...runFocusActions,
-  ...skillReleaseActions,
-  ...existingWorkflowCapabilities,
-  ...humanTaskActions,
-  ...libraryFavoriteActions,
-  ...sceneTransitionActions,
-  ...sceneGuideActions,
-  ...reusableUnitActions,
-  ...palettePresetActions,
-  ...sceneResourceActions,
-  ...reviewVideoEditActions,
-  ...selfCheckActions,
-  ...scriptRelationGraphActions,
-  ...relationDebugActions,
-  ...storyboardActions,
-  ...designResourceManagementActions,
-  ...storyStageActions,
-  ...directorReferenceActions,
-  ...creativeDraftActions,
-  ...creativePathActions,
-  matchCapabilityNeeds,
-  recordRunTechnicalProbe,
-  reviewRunShotJudgment,
-  ...projectImaginationActions,
-  ...collaborationActions,
-  ...creativeTrialActions,
-  listSketches,
-  ...deliveryActions,
-  ...keywordBridgeActions,
-  ...creativeChainActions,
-  ...styleReverseActions,
-  ...shotControlActions,
-  ...shotRevisionActions,
-  findCapabilityPaths,
-} satisfies ActionsModule;
+type Group = keyof typeof registry;
+type Module = (typeof registry)[Group]["actions"];
+type Combined<M> = (M extends unknown ? (module:M)=>void : never) extends (module:infer I)=>void ? I : never;
+const {actionGroups,actionLayers,implementations}=assembleActions(registry,publishedOrder);
+export {actionGroups,actionLayers};
 
 // 统一包装：每个动作包上参数层拒绝日志。
 const wrappedActions: Record<string, ActionDefinition> = {};
-for (const [name, def] of Object.entries(actionsImpl)) {
+for (const [name, def] of Object.entries(implementations)) {
   wrappedActions[name] = withParamRejectLog(
     name,
-    def as unknown as ActionDefinition,
+    def,
   ) as ActionDefinition;
 }
 
-export const Actions = wrappedActions as typeof actionsImpl;
+export const Actions = wrappedActions as Combined<Module>;

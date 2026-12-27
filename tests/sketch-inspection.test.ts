@@ -104,3 +104,9 @@ test("read/apply return opt-in inspection only, actual preview transform agrees,
   expect(plotShapes.find(s=>s.id==="chart-value-2")?.text).toBe("0");
  }finally{app.reader.raw.close();app.raw.close();}
 });
+
+test("contrast counts across pages ignore transparent shapes",()=>{
+ const frame={...doc.keyframes[0]!,shapes:["#262626","#272727","#000000"].map((fill,i)=>({...rect,id:"p"+i,x:i*30,w:25,fill,opacity:i===2?0:100}))};
+ const result=inspectSketchFrame({...doc,keyframes:[frame],motion_scripts:[]},{frame:0,limit:1});
+ expect(result.measure).toMatchObject({low_delta_l_count:1,delta_l_sample_count:2,low_delta_l_threshold_pp:15});
+});

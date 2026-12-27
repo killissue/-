@@ -1,8 +1,7 @@
-import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
 import { join, resolve } from "node:path";
-import { tmpdir } from "node:os";
-import { mkdirSync, mkdtempSync, rmSync, copyFileSync } from "node:fs";
+import { mkdirSync, copyFileSync } from "node:fs";
 import { createApplication } from "../runtime/application";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { buildRunContext } from "../scripts/run-context.mjs";
@@ -10,7 +9,7 @@ import { stepPools } from "../shared/design-pools";
 
 const root = resolve(import.meta.dir, "..");
 async function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "forma-review-"));
+  const dir = testDir("forma-review");
   const out = join(dir, "deliverables");
   mkdirSync(out);
   const previous = process.env.DIRECTOR_DELIVERABLES_DIR;
@@ -31,7 +30,6 @@ async function fixture() {
     app.reader.raw.close(); app.raw.close();
     if (previous === undefined) delete process.env.DIRECTOR_DELIVERABLES_DIR;
     else process.env.DIRECTOR_DELIVERABLES_DIR = previous;
-    releaseTestDatabaseHandles(); rmSync(dir, {recursive:true, force:true});
   }};
 }
 
@@ -154,7 +152,7 @@ test("only frozen windows measure the native output, bind the file and reject a 
 },20000);
 
 test("normal startup registers the core review skill once and still uses the policy without a catalog entry", async()=>{
-  const dir=mkdtempSync(join(tmpdir(),"forma-startup-"));
+  const dir=testDir("forma-startup");
   const slug="the-master-prompt";
   let app=await createApplication(root,dir);
   const shutdown=()=>{app.reader.raw.close();app.raw.close();};
@@ -174,5 +172,5 @@ test("normal startup registers the core review skill once and still uses the pol
     expect(await catalog()).toEqual([]);
     expect((await app.call("getRunBrief",{run_id})).data).toMatchObject({master_review:{skill:slug}});
     expect(((await app.call("listRuns",{run_id})).data as any).runs[0].drift).toBe("same");
-  } finally {shutdown();releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});}
+  } finally {shutdown();}
 });

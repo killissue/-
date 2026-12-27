@@ -1,0 +1,39 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/actor-motion",
+  "kind": "algorithm",
+  "name": "人形姿态与动作采样",
+  "version": "1.0.0",
+  "description": "故事舞台动作采样，公共标志小人、VRM 和舞台演员共用十四关节姿态快照。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma"
+  },
+  "tags": [
+    "角色",
+    "骨骼",
+    "动作"
+  ],
+  "triggers": [
+    "角色动画",
+    "人形骨骼",
+    "步态",
+    "姿态采样"
+  ],
+  "runtime": {
+    "type": "node",
+    "entry": "shared/skeletal-motion/actor-motion.mjs",
+    "requires": [
+      "three"
+    ]
+  },
+  "checks": [
+    "核对关节连续性和镜头中的接触目标"
+  ],
+  "status": "candidate",
+  "relations": {
+    "uses": [
+      "algorithms/limb-ik"
+    ]
+  }
+}

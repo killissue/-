@@ -1,3 +1,4 @@
+import {fitsLessonFormat} from "../shared/lesson-format.mjs";
 import {compactCreativeReference} from "../shared/creative-reference-brief.mjs";
 import {creativeDiscretion} from "../shared/creative-discretion.mjs";
 import { auditResources } from "../shared/resource-audit.mjs";
@@ -131,7 +132,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   const guided=!!project.creative_path_status||!!project.creative_path_group_id;
   const explore=["context","--project",String(id),"--stage","imagination"];
   if(requested==="imagination"){
-    const brief=await action("getProjectImagination",args);
+    const brief=await action("getProjectImagination",reference==="lessons"?{...args,include_lessons:true}:args);
     const state=brief.state;
     if(exploration){
       let scene;
@@ -156,6 +157,8 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
     const card=reference?.startsWith("card:")?brief.materials?.find(m=>m.id===reference.slice(5)):undefined;
     if(reference?.startsWith("card:")&&!card)throw Error("未找到指定的线索卡");
     const output={
+      ...(reference==="lessons"&&{lesson_reference:brief.lesson_reference}),
+      lesson_lookup:[...explore,"--reference","lessons"],
       ...((state.references||brief.materials?.length)&&{reference_options:{
         notes:!!state.references,cards:brief.materials?.map(m=>m.id)??[],
         usage:"需要参考时单独读取 --stage imagination --reference notes 或 card:编号。仅借用相关部分。"}}),
@@ -169,7 +172,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
     const revision=hash(output);
     return revision===since ? {project_id:id,stage:output.stage,revision,unchanged:true} : {...output,revision};
   }
-  const [{scenes,fps},detail]=await Promise.all([action("listScenes",args),action("getProject",{id,include_history_body:false,include_direction:true})]);
+  const [{scenes,fps,formats},detail]=await Promise.all([action("listScenes",args),action("getProject",{id,include_history_body:false,include_direction:true})]);
   const state=detail.direction;
   const scene=sceneId && scenes.find(s=>s.slug===sceneId);
   if(sceneId&&!scene) throw Error("当前项目没有场景 "+sceneId);
@@ -326,7 +329,11 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
             output.issues.push("经验 #"+item.id+" 曾失败 · "+short(lesson.fail_reason||lesson.rule));
             return;
           }
-          return item;
+          if(!fitsLessonFormat(lesson.rule,lesson.triggers,formats)){
+            output.issues.push("经验 #"+item.id+" 与当前画幅不符，已排除");
+            return;
+          }
+          return {...item,source:"project_search"};
         }));
         output.candidates=checked.filter(Boolean);
       }

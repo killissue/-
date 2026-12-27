@@ -8,7 +8,8 @@ import type { z } from "zod";
 import { type Ctx } from "../../../../runtime/actions";
 import { capabilityContractsSchema, matchCapabilityNeeds, type CapabilityQuery } from "../../../../shared/capability-match";
 import { type RunStep } from "../../../../shared/execution";
-import { CHAIN_CAPABILITIES } from "./presets";
+import { GUIDES } from "../../guides";
+import { LOCAL_DELIVERY, MWG_CAPABILITY, CHAIN_CAPABILITIES } from "./presets";
 import motion from "../../../../scripts/capabilities/forma-motion.json";
 import forma from "../../../../scripts/capabilities/forma-3d.json";
 import vork from "../../../../scripts/capabilities/vork.json";
@@ -32,7 +33,7 @@ import master from "../../../../scripts/capabilities/the-master-prompt.json";
 import * as schema from "../../schema";
 import { capOut, isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
-const bundled = new Map([forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
+const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
   hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length)].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
@@ -62,7 +63,9 @@ function legacyFfmpegIdentity(row:typeof schema.capabilities.$inferSelect){
 
 export function currentCapabilityContracts(row: typeof schema.capabilities.$inferSelect) {
   const manifest = bundled.get(row.slug);
-  const fallback = manifest && ((manifest.repo_url === row.repoUrl && manifest.version === row.version) || legacyFfmpegIdentity(row)) ? manifest.contracts : [];
+  const builtIn=[LOCAL_DELIVERY,MWG_CAPABILITY].find(c=>c.slug===row.slug);
+  const compatible=!builtIn||(row.kind===builtIn.kind&&row.status==="wired");
+  const fallback = compatible && manifest && ((manifest.repo_url === row.repoUrl && manifest.version === row.version) || legacyFfmpegIdentity(row)) ? manifest.contracts : [];
   const stored=parseCapabilityContracts(row.contractsJson);
   if(stored===undefined)return fallback;
   // #57 shipped stock contracts in these two rows. New contracts are strictly
@@ -125,12 +128,24 @@ export function stepCapabilityContext(step: RunStep) {
 
 // Known local entry points only. No network, no execution, no checking paths
 // extracted from untrusted manifests. Presence is weaker than render readiness.
-async function probePath(root:string,slug:string,version:string,route:string,repo:string|undefined,contract:unknown){
+async function probePath(paths:Ctx["paths"],slug:string,version:string,route:string,repo:string|undefined,contract:unknown){
+  const {root}=paths;
   const manifest=bundled.get(slug);
   if(!manifest||!((manifest.version===version&&manifest.repo_url===repo)||(slug==="ffmpeg-editing"&&ffmpegIdentity(repo??"",version)))||
       !manifest.contracts.some(row=>row.id===route&&JSON.stringify(row)===JSON.stringify(contract)))
     return {state:"unknown" as const,detail:"无对应来源、版本和契约的可信本机检查器。"};
   try{
+    if(slug===MWG_CAPABILITY.slug){
+      return GUIDES.length
+        ? {state:"files-found" as const,detail:`内置索引有 ${GUIDES.length} 条指南。请用 listGuides 核对命中项，全文需另查。`}
+        : {state:"missing" as const,detail:"内置指南索引为空。"};
+    }
+    if(slug===LOCAL_DELIVERY.slug){
+      const directory=await stat(paths.deliverables).catch(()=>null);
+      return directory?.isDirectory()
+        ? {state:"files-found" as const,detail:"已找到当前工作区交付目录。尚未写入或验证具体成片及其链接。"}
+        : {state:"missing" as const,detail:"当前工作区交付目录不存在或无法访问，请核对本地交付配置。"};
+    }
     if(slug==="ffmpeg-editing"){
       mediaTool("ffmpeg",root);mediaTool("ffprobe",root);
       return {state:"files-found" as const,detail:"找到本机 FFmpeg 与 FFprobe 可执行文件；登记版本、实际拼接规格和完整解码仍需核对。"};
@@ -196,7 +211,7 @@ export async function findRegisteredCapabilityPaths(ctx:Ctx,input:z.output<typeo
     let pending=checked.get(key);
     if(!pending){
       const provider=providers.find(p=>p.slug===choice.slug);
-      pending=probePath(ctx.paths.root,choice.slug,choice.version,choice.route,provider?.repo_url,
+      pending=probePath(ctx.paths,choice.slug,choice.version,choice.route,provider?.repo_url,
         provider?.contracts.find(c=>c.id===choice.route));checked.set(key,pending);
     }
     check.local_probe=await pending;

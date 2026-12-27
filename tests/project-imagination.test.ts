@@ -49,6 +49,14 @@ test("默认进入制作，想象池仅作旁路参考。重新构思隔离旧�
     calls.length=0;
     const side=await projectAssist({...options,stage:"imagination"},load()) as any;
     expect(calls).toEqual(["listProjects","getProjectImagination"]);
+    expect(side.lesson_reference).toBeUndefined();
+    const lookup=parseDirectorArgs(side.lesson_lookup);
+    const seed={why:"验证",check_text:"核对",status:"verified"};
+    const hit=await call("upsertLesson",{...seed,rule:"交代锤头重量",triggers:["铁砧"]});
+    await call("upsertLesson",{...seed,rule:"旧稿不得带入",triggers:["已有文案"]});
+    const found=await projectAssist(lookup,load()) as any;
+    expect(found.lesson_reference.items.map((x:any)=>x.id)).toEqual([hit.id]);
+    expect(JSON.stringify(found)).not.toContain("旧稿不得带入");
     expect(side.resume).toEqual(["context","--project",String(id)]);
     expect(side).toMatchObject({project:{goal},stage:"imagination",save:{expected_revision:1}});
     expect(JSON.stringify(side)).not.toContain("已有文案");

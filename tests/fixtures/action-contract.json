@@ -638,8 +638,8 @@
     },
     "getProjectImagination": {
       "description": "e245b844805e445c",
-      "request": "38909aea49bec169",
-      "response": "7f93d37a33903b68"
+      "request": "5421d5b3a75aef20",
+      "response": "23602db61bf0ddfb"
     },
     "getProjectTextReview": {
       "description": "b99266ced046d883",
@@ -852,9 +852,9 @@
       "response": "db94b5f9d62ee9de"
     },
     "listProjects": {
-      "description": "67ceaae21554b7f6",
-      "request": "6159c24bb999412c",
-      "response": "e8a05f22db0ee391"
+      "description": "4d2198218a67e941",
+      "request": "9d230ad757c0b469",
+      "response": "4a46913070719da8"
     },
     "listReceipts": {
       "description": "e6406e5b5b37e2a8",
@@ -924,7 +924,7 @@
     "operateCreativeDraft": {
       "description": "59a1069d27929098",
       "request": "8f6919508f44541d",
-      "response": "99b0d7b71e6f263f"
+      "response": "3ce7b7784d1faaa8"
     },
     "patchStoryStage": {
       "description": "998b3a88dd44db7e",

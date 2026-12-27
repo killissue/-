@@ -1,0 +1,35 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/limb-ik",
+  "kind": "algorithm",
+  "name": "双骨骼约束求解",
+  "version": "1.0.0",
+  "description": "统一世界坐标目标与弯曲方向，按接触需求选择严格或限幅策略。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma"
+  },
+  "tags": [
+    "角色",
+    "骨骼",
+    "动作"
+  ],
+  "triggers": [
+    "骨骼约束",
+    "双骨骼",
+    "脚底锁定",
+    "手腕定位"
+  ],
+  "runtime": {
+    "type": "node",
+    "entry": "shared/skeletal-motion/limb-ik.mjs",
+    "requires": []
+  },
+  "checks": [
+    "核对关节连续性和镜头中的接触目标"
+  ],
+  "status": "candidate",
+  "relations": {
+    "uses": []
+  }
+}

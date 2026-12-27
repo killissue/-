@@ -12,3 +12,5 @@ test("跨片共同描述保留场次，单片无提示",()=>{
  expect(all[0]?.there).toEqual([2]);
 });
 test("配乐均方根",()=>expect(rms(new Float32Array([-.5,.5]))).toBe(.5));
+
+test("blank camera is missing",()=>expect(tracks({camera:"   "},1)[4]).toBe(""));

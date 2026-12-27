@@ -23,6 +23,9 @@ const file = (url: string) => resolve(lib, url.slice(1));
 
 beforeAll(async () => {
   lib = testDir("design-library");
+  put("design-systems/registry.json",JSON.stringify({schema:"director-design-system-index/v1",systems:[]}));
+  const core=JSON.parse(readFileSync(resolve(root,"library/design-systems/core/system.json"),"utf8"));
+  put("design-systems/core/system.json",JSON.stringify({...core,units:[],catalogs:["design-assets"]}));
   put("guides/design-assets/catalog.json", JSON.stringify({ resources: [
     { id: "figure", kind: "character", origin: "local-design", title: "小人", summary: "基础人物", keywords: ["人物"], source: "用户提供", poster: "/guides/design-assets/figure/preview.png" },
   ] }, null, 2) + "\n");
@@ -219,4 +222,24 @@ test("reverse styles install once as permanent resources and supply guidance for
   const guide = (await focusGuidance(lib, [], [{id}])).items[0]!;
   expect(guide.excerpt).toContain("逐格显色");
   expect(guide.excerpt).not.toContain("私有原稿");
+});
+
+test("catalog changes reach a warm custom registry without manual refresh",async()=>{
+  const id="registry-sample";
+  const read=async(refresh=false)=>{
+    const result=(await app.call("listDesignUnits",{system_id:"core",query:"登记样本",refresh})).data as {units:{name:string;origin:string}[]};
+    return result.units.map(u=>[u.name,u.origin]);
+  };
+  const save=async(title:string,expected:Entry|null)=>
+    ((await app.call("saveDesignResource",{catalog:"design-assets",id,expected,entry:{...base,title}})).data as {entry:Entry}).entry;
+  expect(await read(true)).toEqual([]);
+  const first=await save("登记样本甲",null);
+  expect(await read()).toEqual([["登记样本甲","catalog"]]);
+  const second=await save("登记样本乙",first);
+  expect(await read()).toEqual([["登记样本乙","catalog"]]);
+  await expect(save("登记样本丙",first)).rejects.toThrow("已被修改");
+  expect(await read()).toEqual(await read(true));
+  await app.call("deleteDesignResource",{catalog:"design-assets",id,expected:second});
+  expect(await read()).toEqual([]);
+  expect(await read(true)).toEqual([]);
 });

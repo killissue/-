@@ -1,3 +1,4 @@
+import {acceptanceBlocker,deliveryOutputs} from "./review/delivery-state";
 import {CreativeChainPanel,TodayWorkspace} from "./CreativeChainPanel";
 import { Collaboration } from "./Collaboration";
 import type { HumanTaskFocus } from "../../shared/human-tasks";
@@ -398,7 +399,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   const finished = summary.total > 0 && summary.complete === summary.total;
   const pending = allRuns.filter(run => run.status === "running" || run.status === "claimed").reduce((sum, run) => sum + run.blocking_annotation_count, 0);
   const awaiting = allRuns.reduce((sum, run) => sum + run.addressed_annotation_count, 0);
-  const outputs = selected ? [...selected.batches].reverse().flatMap(batch => batch.outputs).concat(selected.outputs) : [];
+  const outputs = selected ? deliveryOutputs(selected.batches,selected.outputs) : [];
   const video = outputs.find(output => {
     const format = mediaFormat(output.ref.split(/[?#]/)[0] ?? "");
     return format?.kind === "video" && format.preview;
@@ -411,6 +412,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
   const latestBatch = selected?.batches.at(-1);
   const workflow = selected ? selected.workflow ?? runWorkflow(selected.status, selected.steps, selected.blocking_annotation_count,
     selected.addressed_annotation_count, latestBatch, selected.failure_reason) : undefined;
+  const blocker=selected&&latestBatch?acceptanceBlocker(selected,latestBatch):null;
+  const owner=workflow?.actor==="user"?"需要你处理":workflow?.actor==="ai"?"AI 制作进度":"执行结果";
   const toolProgress = current?.progress;
   const requiredChecks = selected && selected.check_scope === "run" ? selected.checks : [];
 
@@ -440,12 +443,12 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       {selected ? <>
         <div className="execution-project"><button type="button" onClick={() => onProject(selected.project_id)}>{selected.project_name} ↗</button><span>{selected.claimed_by || "AI"} · 执行单 #{selected.id}</span></div>
         <div className={`execution-current ${current ? "is-working" : finished ? "is-finished" : ""}`}>
-          <div role="status"><strong>{workflow?.label}</strong>{current ? <span>使用工具 · {current.tool}</span> : null}</div>
+          <div role="status"><span className="execution-owner" data-owner={workflow?.actor}>{owner}</span><strong>{workflow?.label}</strong>{current ? <span>使用工具 · {current.tool}</span> : null}</div>
           {toolProgress ? <div className="execution-progress"><span>{toolProgress.done} / {toolProgress.total} {toolProgress.unit}</span><progress aria-label="当前工具进度" value={toolProgress.done} max={toolProgress.total} /></div> : null}
           {summary.total ? <div className="execution-progress"><span><b>{summary.complete}</b> / {summary.total} 小目标完成</span><progress aria-label="小目标完成进度" value={summary.complete} max={summary.total} /></div> : null}
         </div>
         {stale ? <p className="execution-stale" role="status">当前目标超过 2 分钟没有更新；保留最后状态，等待 AI 回报新进度。</p> : null}
-        <div className={`execution-body ${videoUrl || previewUrl ? "has-preview" : ""}`}>
+        <div className={`execution-body ${latestBatch || videoUrl || previewUrl ? "has-preview" : ""}`}>
           <div className="goal-map-stack">
             <section className="goal-map" data-spread={rootSteps.length > 0 && rootSteps.length <= 4 || undefined} aria-labelledby="goal-map-title">
               <div className="goal-map-caption"><h3 id="goal-map-title">任务思维导图</h3><span>{steps.length ? showDecomposition ? "点选节点查看决定、工具和证据" : "点选节点查看工具与证据" : "等待拆分任务"}</span></div>
@@ -463,9 +466,12 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
             </section>
             {focusedStep ? <GoalInspector onBack={() => document.querySelector<HTMLButtonElement>('.goal-map-node[aria-pressed="true"]')?.focus()} key={`${selected.id}-${focusedStep.key}`} step={focusedStep} steps={steps} runId={selected.id} terminal={terminal} panel={inspector} /> : null}
           </div>
-          {videoUrl || previewUrl ? <aside className="execution-delivery"><h3>最新交付</h3>
+          {latestBatch || videoUrl || previewUrl ? <aside className="execution-delivery"><h3>最新交付</h3>
+            {latestBatch&&<div className="execution-batch">批次 {latestBatch.id}
+              <strong>{blocker??"请核对本批交付"}</strong>
+            </div>}
             {videoUrl ? <video src={videoUrl} poster={posterUrl ?? undefined} width={1280} height={720} controls preload="metadata" /> : previewUrl && new URL(previewUrl).origin === window.location.origin ? <iframe title="视频交互预览" src={`${previewUrl}?embed=1`} loading="lazy" /> : null}
-            <button type="button" className="app-button is-primary" onClick={() => onRun(selected.id)}>打开审片与批注 ↗</button>
+            <button type="button" className="app-button is-primary" onClick={() => onRun(selected.id,latestBatch?.id)}>打开审片与批注 ↗</button>
             {latestBatch ? <DeliveryChecks finalOutputs={selected.outputs} finishedAt={selected.finished_at} batch={latestBatch} required={requiredChecks} runStatus={selected.status} /> : null}
             {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer">打开交互预览 ↗</a> : null}
           </aside> : null}

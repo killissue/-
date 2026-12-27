@@ -11,7 +11,8 @@ import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { isLocalSoundFile, isLocalModelFile, isProjectCache, resourceInScope } from "../../../shared/design-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
-import { DESIGN_LIBRARY_DIR, getDesignRegistry } from "../design-registry";
+import { designSystemsDir } from "./lib/design-unit-lookup";
+import { invalidateDesignRegistry } from "../design-registry";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { collectPinnedModelRefs } from "../../../shared/story-stage";
@@ -131,11 +132,12 @@ export function resolveAnnotationResources(library: string, ids: string[], previ
   });
 }
 
-function writeCatalog(catalog: Catalog) {
+function writeCatalog(ctx: Ctx, catalog: Catalog) {
   const body = JSON.stringify(catalog.data, null, catalog.compact ? undefined : 2) + "\n";
   const temporary = `${catalog.file}.${process.pid}.tmp`;
   writeFileSync(temporary, body, "utf8");
   renameSync(temporary, catalog.file);
+  invalidateDesignRegistry(designSystemsDir(ctx));
 }
 
 // 与静态路由一致，使用解码后的本地路径判定共享文件，而不是比对 URL 文本。
@@ -234,12 +236,6 @@ function findEntry(catalog: Catalog, id: string, expected: Record<string, unknow
   return { index, current };
 }
 
-function afterWrite(ctx: Ctx) {
-  // 资料目录投影为 core 的设计单元；默认资料库被修改后重新扫描注册表。
-  if (resolve(ctx.paths.library) === resolve(DESIGN_LIBRARY_DIR, "..")) getDesignRegistry(true);
-  ctx.invalidateQueries();
-}
-
 // 所有版本都匹配后才改写一次目录，按剩余条目保护共享文件。
 function retainStoryModelFiles(ctx:Ctx,retained:Set<string>){
   const db=ctx.db<typeof schema>();
@@ -259,7 +255,7 @@ function deleteEntries(ctx: Ctx, catalog: Catalog, entries: Entry[], deleteFiles
   const library=ctx.paths.library;
   const targets = new Set(entries);
   catalog.data.resources = catalog.data.resources.filter(item => !targets.has(item));
-  writeCatalog(catalog);
+  writeCatalog(ctx, catalog);
   const removed: string[] = [];
   if (!deleteFiles) return removed;
   const base = resolve(library, CATALOGS["design-assets"].dir);
@@ -418,11 +414,11 @@ export const designLibraryActions = {
 
         if (index >= 0) resources[index] = next;
         else resources.push(next);
-        writeCatalog(catalog);
+        writeCatalog(ctx, catalog);
         const { removed } = replaced.length && ownedPath(resolve(library, CATALOGS["design-assets"].dir), directory)
           ? cleanOwnedFiles(library, directory, replaced.filter(url => !written.includes(url)), retainedFiles(library, catalog))
           : { removed: [] as string[] };
-        afterWrite(ctx);
+        ctx.invalidateQueries();
         return { id: args.id, entry: next, removed_files: removed };
       }, result => ({ detail: `${args.entry.title}${args.files.length ? ` · 上传 ${args.files.length} 个文件` : ""}${result.removed_files.length ? ` · 删除旧文件 ${result.removed_files.length} 个` : ""}` }));
     },
@@ -438,7 +434,7 @@ export const designLibraryActions = {
         const catalog = readCatalog(library, args.catalog);
         const { current } = findEntry(catalog, args.id, args.expected);
         const removed_files = deleteEntries(ctx, catalog, [current], args.delete_files);
-        afterWrite(ctx);
+        ctx.invalidateQueries();
         return { removed_files };
       }, result => ({ detail: args.delete_files ? `删除文件 ${result.removed_files.length} 个` : "只移出目录，保留文件" }));
     },
@@ -484,11 +480,11 @@ export const designResourceManagementActions = {
         if (operation.kind === "promote") {
           if (!entries.every(isProjectCache)) throw new BusinessError("仅工程缓存可以转正，请刷新后重新选择");
           for (const entry of entries) entry["storage"] = "long_term";
-          writeCatalog(catalog);
+          writeCatalog(ctx, catalog);
         } else {
           removed_files = deleteEntries(ctx, catalog, entries, operation.delete_files);
         }
-        afterWrite(ctx);
+        ctx.invalidateQueries();
         return { count: entries.length, removed_files };
       }, result => ({ detail: result.count + " 条资料，移除文件 " + result.removed_files.filter(ref => !ref.endsWith("/")).length + " 个" }));
     },

@@ -1,3 +1,4 @@
+import {CHAIN_CAPABILITIES, LOCAL_DELIVERY} from "../server/src/actions/lib/presets";
 import {isRetiredPresetCapability} from "../server/src/actions/lib/capability";
 import { installBundledCapability } from "./bundled-capability";
 import { installBundledAura } from "./bundled-aura";
@@ -45,6 +46,7 @@ function isReadOnlyViolation(error: unknown) {
 }
 
 export async function createApplication(root: string, dataDirectory = resolve(root, "data"), restore = true, options: ApplicationOptions = {}) {
+  const deliverables = options.deliverablesDir?resolve(options.deliverablesDir):resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables");
   dataDirectory = resolve(dataDirectory);
   const database = openDatabase(dataDirectory, resolve(root, "drizzle"));
   const reader = openReadConnection(database.databasePath);
@@ -62,7 +64,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     let fullInvalidation = false;
     const keys = new Set<string>();
     const ctx: Ctx = {
-      paths: { root, data:dataDirectory, deliverables:options.deliverablesDir?resolve(options.deliverablesDir):resolve(root,process.env.DIRECTOR_DELIVERABLES_DIR || "deliverables"), library:options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library") },
+      paths: { root, data:dataDirectory, deliverables, library:options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library") },
       db: <T extends Record<string, unknown>>() => (readOnly ? reader.db : database.db) as unknown as LocalDatabase<T>,
       invalidateQueries(scopes) {
         invalidated = true;
@@ -99,20 +101,23 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     const current = (await execute("listCapabilities", {})).data as z.output<typeof Actions.listCapabilities.response>;
     const mark = "【Codex 本地部署】";
     const retired = isRetiredPresetCapability;
+    const legacy = CHAIN_CAPABILITIES.find(c=>c.slug===LOCAL_DELIVERY.slug)!;
     const pending = current.capabilities.filter(c => retired(c)
-      || (c.slug === "muse-file-distribution" && !c.notes.includes(mark)));
+      || (c.slug === legacy.slug && c.kind===legacy.kind && c.version===legacy.version
+        && c.repo_url===legacy.repo_url && c.status===legacy.status && c.name===legacy.name
+        && c.notes===legacy.notes && !c.contracts?.length));
     if (!pending.length) return;
     backup();
-    const deliveryPath = resolve(root, "deliverables");
-    if (!existsSync(deliveryPath)) mkdirSync(deliveryPath, { recursive: true });
+
     for (const capability of pending) {
       if (retired(capability)) {
         // 只回收已退役的预置登记；不动用户自行接通的工具、项目色板或冻结任务包。
         await execute("deleteCapability", { id: capability.id });
-      } else if (capability.slug === "muse-file-distribution") {
+      } else if (capability.slug === LOCAL_DELIVERY.slug) {
+        mkdirSync(deliverables, { recursive: true });
         await execute("upsertCapability", {
           ...capability, name: "本地文件交付", description: "Codex 将产物保存到本地 deliverables/ 目录，通过本地工作台打开或下载，文件长期保存在这台电脑。",
-          version: "local-1", repo_url: "", kind: "file-contract", license: "产物按项目自身许可", attribution: "用户本地工作区",
+          version: LOCAL_DELIVERY.version, repo_url: LOCAL_DELIVERY.repo_url, kind: LOCAL_DELIVERY.kind, license: "产物按项目自身许可", attribution: "用户本地工作区",
           interfaces: [{ face: "file", note: "写入 deliverables/；浏览器通过 /deliverables/<文件名> 读取，服务只监听本机回环地址。" }],
           inputs: "项目产物文件", outputs: "本地文件路径与本机预览链接", checks: ["文件实际存在于 deliverables/", "本地 HTTP 链接可读取且内容一致"],
           triggers: ["交付", "文件", "成片", "下载"], status: "wired", notes: `${mark} 已接通本地文件交付。保留历史 slug 以兼容旧引用；兼容性测试使用虚构夹具，不保留旧项目数据。`,

@@ -5,6 +5,22 @@ import { creativePathBoardSchema } from "../../../shared/creative-path-brief";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 
+import { ordinaryLessons, matchLessonsForScenes } from "./lib/task-pack";
+import { parseFormats } from "./lib/scene";
+import { parseStringArray } from "./lib/parse";
+import { fitsLessonFormat } from "../../../shared/lesson-format.mjs";
+
+function recall(ctx:Ctx, project:typeof schema.projects.$inferSelect, constraints:string) {
+  const rows=ordinaryLessons(ctx.db<typeof schema>().select().from(schema.lessons).all(),project.stageStyleJson);
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  const formats=parseFormats(project.formatsJson);
+  const {lessons,knownFailures}=matchLessonsForScenes([],rows,[project.goal,constraints].join("\n"));
+  const eligible=lessons.filter(l=>fitsLessonFormat(l.rule,parseStringArray(byId.get(l.id)!.triggersJson),formats));
+  return {source:"project_goal_and_constraints" as const,eligible:eligible.length,
+    excluded:{format:lessons.length-eligible.length,failed:knownFailures.length},
+    items:eligible.slice(0,5).map(({id,rule,matchedBy})=>({id,rule:rule.slice(0,300),matchedBy:matchedBy.slice(0,5)}))};
+}
+
 const id = z.number().int().positive();
 const p = schema.projects;
 function load(ctx: Ctx, projectId: number) {
@@ -26,16 +42,19 @@ function hasProduction(ctx:Ctx,id:number){
 export const projectImaginationActions = {
   getProjectImagination: defineAction({
     description:"只读项目原始目标、明确要求和构思状态。重新构思时默认不带旧稿，不调取工作台推荐。",
-    request:z.strictObject({project_id:id,include_previous:z.boolean().optional()}),
+    request:z.strictObject({project_id:id,include_lessons:z.boolean().optional(),include_previous:z.boolean().optional()}),
     response:z.object({title:z.string(),goal:z.string(),state:imaginationState,has_production:z.boolean().optional(),
+      lesson_reference:z.object({source:z.literal("project_goal_and_constraints"),eligible:z.number(),
+        excluded:z.object({format:z.number(),failed:z.number()}),
+        items:z.array(z.object({id,rule:z.string(),matchedBy:z.array(z.string())}))}).optional(),
       materials:z.array(creativePathBoardSchema.shape.cards.element.pick({id:true,title:true,body:true,asset:true,stamps:true})).optional()}),
-    async handler(ctx,{project_id,include_previous}) {
+    async handler(ctx,{project_id,include_previous,include_lessons}) {
       const row = load(ctx,project_id);
       const state = readImagination(row.imaginationJson);
       if (!include_previous) delete state.previous;
       const materials = row.creativePathJson ? creativePathBoardSchema.parse(JSON.parse(row.creativePathJson)).cards
         .map(({id,title,body,asset,stamps})=>({id,title,body,asset,stamps})) : undefined;
-      return {title:row.name,goal:row.goal,state,materials,...(hasProduction(ctx,project_id)&&{has_production:true})};
+      return {title:row.name,goal:row.goal,state,materials,...(include_lessons&&{lesson_reference:recall(ctx,row,state.constraints??"")}),...(hasProduction(ctx,project_id)&&{has_production:true})};
     },
   }),
   saveProjectImagination: defineAction({

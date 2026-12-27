@@ -11,7 +11,7 @@ export function tracks(s:Scene,seconds:number){
     s.layers?.length?s.layers.length+" 层":"",
     tags(brief,/渐强|渐弱|淡入音乐|音乐淡出|静音|无配乐|音乐停顿|鼓点|重拍|弱拍|高潮/g).join("、"),
     count&&seconds>0?(count/seconds).toFixed(1)+" 字/s":"",
-    s.camera||tags(visual,/推进|拉远|平移|跟拍|环绕|推近|固定镜头|摇镜|俯冲|变焦/g).join("、"),
+    s.camera?.trim()||tags(visual,/推进|拉远|平移|跟拍|环绕|推近|固定镜头|摇镜|俯冲|变焦/g).join("、"),
     seconds>0?seconds.toFixed(1)+" s":""
   ];
 }

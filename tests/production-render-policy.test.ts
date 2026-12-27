@@ -1,9 +1,17 @@
 import { test, expect } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { chooseProductionRenderer,validateProductionRenderer } from "../shared/production-render-policy.mjs";
+
+async function runNode(args:string[],env=process.env){
+  const node=Bun.which("node");
+  if(!node)throw new Error("Node.js not found");
+  const child=Bun.spawn([node,...args],{cwd:resolve(import.meta.dir,".."),env,
+    stdout:"pipe",stderr:"pipe",signal:AbortSignal.timeout(10000)});
+  const [status,stdout,stderr]=await Promise.all([child.exited,new Response(child.stdout).text(),new Response(child.stderr).text()]);
+  return {status,stdout,stderr};
+}
 
 test("SVG is the flat default; footage and particles have a separate compositing route",()=>{
   expect(chooseProductionRenderer({}).primary).toBe("svg");
@@ -19,16 +27,15 @@ test("Any actual depth requirement takes precedence over preferred styles or ras
   expect(()=>chooseProductionRenderer({solid_subject:"false"})).toThrow();
   expect(()=>chooseProductionRenderer({sideways:true})).toThrow();
 });
-test("CLI exposes the production policy and executor rejects an invalid declared job before it starts",()=>{
-  const plan=spawnSync("node",["scripts/director.mjs","render-stack","--intent",'{"solid_subject":true}'],{encoding:"utf8",timeout:10000});
-  expect(plan.status).toBe(0);
+test("CLI exposes the production policy and executor rejects an invalid declared job before it starts",async()=>{
+  const plan=await runNode(["scripts/director.mjs","render-stack","--intent",'{"solid_subject":true}']);
+  expect(plan.status,plan.stderr).toBe(0);
   expect(JSON.parse(plan.stdout).primary).toBe("three");
   const root=testDir("reject-faux-3d"),spec=resolve(root,"spec.json"),ran=resolve(root,"ran");
   writeFileSync(spec,JSON.stringify({run_id:1,key:"fake",tool:"node",note:"test",result:"test",cwd:root,
     command:["node","-e",`require("fs").writeFileSync(${JSON.stringify(ran)},"started")`],
     rendering:{intent:{solid_subject:true},engine:"svg"}}));
-  const response=spawnSync("node",["scripts/execute-goal.mjs",spec],{encoding:"utf8",timeout:10000,
-    env:{...process.env,DIRECTOR_URL:"http://127.0.0.1:1"}});
+  const response=await runNode(["scripts/execute-goal.mjs",spec],{...process.env,DIRECTOR_URL:"http://127.0.0.1:1"});
   expect(response.status).not.toBe(0);
   expect(response.stderr).toContain("必须以三维模型制作");
   expect(existsSync(ran)).toBe(false);

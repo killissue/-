@@ -1,3 +1,4 @@
+import {sampleActor} from "../../../shared/skeletal-motion/actor-motion.mjs";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createStoryModelPool } from "./story-model-pool";
@@ -128,41 +129,24 @@ function createArt(scene: THREE.Scene) {
     }
 
     return (gesture,time) => {
-      const walking = gesture === "walk";
-      const waving = gesture === "wave";
-      const phase = time * 2 * Math.PI * 1.45;
-      const hipY = .929 + (walking ? -.033 + .025 * (Math.abs(Math.sin(phase)) - .45) : .005 * Math.sin(2.4 * time));
-      upper.position.y = hipY - .85;
-      upper.rotation.z = walking ? .043 * Math.sin(phase) : .013 * Math.sin(1.9 * time);
-      head.rotation.y = waving ? -.19 : .052 * Math.sin(time * 1.45);
-      arms.forEach(({shoulder, elbow}, i) => {
-        const side = i === 0 ? -1 : 1;
-        shoulder.rotation.set(walking ? side * .42 * Math.sin(phase) : -.057, 0, side * .13);
-        elbow.rotation.set(walking ? -.19 - .32 * Math.max(0, side * Math.sin(phase)) : -.20, 0, 0);
-        if (waving && side === 1) {
-          // Keep the upper arm raised and wave through the elbow, not a whole-body spin.
-          shoulder.rotation.set(-.39, 0, 1.95);
-          elbow.rotation.set(-.21, 0, .66 + .29 * Math.sin(time * 10));
-        }
-      });
-      for (const {side, thigh, shin, knee, foot} of legs) {
-        const angle = phase + (side > 0 ? Math.PI : 0);
-        const z = walking ? .27 * Math.sin(angle) : .012;
-        const ankleY = .101 + (walking ? .19 * Math.max(0, Math.cos(angle)) ** 1.4 : 0);
-        const x = side * .121;
-        const dy = ankleY - hipY, dz = z;
-        // Solve two equal bone lengths in the sagittal plane. Knee bends forward (+Z).
-        const length = Math.hypot(dy, dz);
-        const bend = Math.sqrt(Math.max(.0001, .425 ** 2 - (length * .5) ** 2));
-        const kneeY = hipY + dy * .5 + dz * bend / length;
-        const kneeZ = dz * .5 - dy * bend / length;
-        from.set(x, hipY, 0); to.set(x, kneeY, kneeZ);
-        bone(thigh, .164, .150);
+      const pose=sampleActor(gesture,time);
+      upper.position.y=pose.hipY-.85;
+      upper.rotation.z=pose.roll;
+      head.rotation.y=pose.yaw;
+      pose.sides.forEach(({upper,lower,leg},i)=>{
+        const {shoulder,elbow}=arms[i]!;
+        shoulder.quaternion.copy(upper);
+        elbow.quaternion.copy(lower);
+        const {thigh,knee,shin,foot}=legs[i]!;
+        from.copy(leg.from); to.copy(leg.joint);
+        bone(thigh,.164,.150);
         knee.position.copy(to);
-        from.copy(to); to.set(x, ankleY, z);
-        bone(shin, .123, .128);
-        foot.position.set(x, ankleY - .052, z + .065);
-      }
+        from.copy(to); to.copy(leg.end);
+        bone(shin,.123,.128);
+        foot.position.copy(leg.end);
+        foot.position.y-=.052;
+        foot.position.z+=.065;
+      });
     };
   }
 

@@ -14,7 +14,7 @@ export function DirectorMap({scenes,fps,projectId}:{projectId:number;scenes:Para
   const idea=lines[sentence]?expressionIdea(lines[sentence]):row;
   return <details className="director-map delivery-panel">
     <summary>全片节奏与表达 · {rows.length} 场 · {Math.round(rows.at(-1)!.end/fps)} 秒</summary>
-    <p>条宽表示计划时长，短场保留最小点击宽度。竖条高度表示声音栏文字量，不能据此判断实际语速。</p>
+    <p>条宽表示计划时长，短场保留最小点击宽度。声音栏已填 {rows.filter(r=>r.sound_chars>0).length}/{rows.length} 场。竖条表示文字量，不能据此判断实际语速。</p>
     <div className="dm-bars">{rows.map((r,i)=><button key={r.scene} type="button" title={r.title+" · "+r.seconds.toFixed(1)+" 秒"}
       aria-label={"第 "+(i+1)+" 场 "+r.title} aria-pressed={i===index} onClick={()=>{set(i);pick(0);}}
       style={{flexGrow:r.seconds}}><i style={{height:r.sound_chars*95/maxChars+"%"}}/><b>{i+1}</b></button>)}</div>

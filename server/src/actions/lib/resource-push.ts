@@ -1,3 +1,4 @@
+import {fitsLessonFormat} from "../../../../shared/lesson-format.mjs";
 import { and, desc, eq } from "drizzle-orm";
 import type { Ctx } from "../../../../runtime/actions";
 import { parseRunSteps, type RunStep } from "../../../../shared/execution";
@@ -95,14 +96,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
         // existing execution fingerprints remain unchanged.
         const current=liveLessons.get(lesson.id);
         const declared=current&&current.rule===lesson.rule?parseStringArray(current.triggers):tags;
-        const formats=Array.isArray(pack.formats)?pack.formats:[];
-        const onlyWide=formats.length===1&&formats[0]==="wide";
-        const onlyVertical=formats.length===1&&formats[0]==="vertical";
-        const taggedVertical=(declared.some((x:string)=>/^(竖屏|纵屏|vertical|portrait|9:16)$/i.test(x.trim()))&&/竖屏|纵屏|vertical|portrait|9:16/i.test(lesson.rule))||
-          /竖屏专用|仅适用于竖屏/.test(lesson.rule);
-        const taggedWide=(declared.some((x:string)=>/^(横屏|宽屏|wide|landscape|16:9)$/i.test(x.trim()))&&/横屏|宽屏|wide|landscape|16:9/i.test(lesson.rule))||
-          /横屏专用|仅适用于横屏/.test(lesson.rule);
-        if((onlyWide&&taggedVertical&&!taggedWide)||(onlyVertical&&taggedWide&&!taggedVertical))continue;
+        if(!fitsLessonFormat(lesson.rule,declared,pack.formats??[]))continue;
         add("lesson:"+lesson.id,lesson.rule,tags,1);
       }
       try {

@@ -1,0 +1,26 @@
+{
+  "schema": "director-design-system/v1",
+  "id": "skeletal-motion",
+  "name": "骨骼与角色表演",
+  "origin": "user",
+  "version": "1.0.0",
+  "description": "统一故事舞台、公共标志小人与 VRM 人形角色的动作求解和姿态交换。",
+  "extends": [
+    "core"
+  ],
+  "units": [
+    "units/algorithms/limb-ik",
+    "units/algorithms/actor-motion",
+    "units/skills/character-performance"
+  ],
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma"
+  },
+  "display": {
+    "category": "角色动画",
+    "color": "#356454",
+    "font": "",
+    "badge": ""
+  }
+}

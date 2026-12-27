@@ -103,3 +103,20 @@ test("compact AI route avoids a blank read, exposes expandable terms and only ch
     expect((await call("getProjectDiffusion",{project_id:compact.id})).snapshot?.fields.message?.value).toBe("详细说明".repeat(20));
   }finally{app.reader.raw.close();app.raw.close();}
 });
+
+test("comparison selects populated projects before limiting and excludes the current project",async()=>{
+ const app=await createApplication(root,testDir("comparison-samples"),false);
+ try{
+  const ids:number[]=[];
+  for(let i=0;i<12;i++){
+   const {id}=(await app.call("createProject",{name:"sample "+i,goal:"",script:""})).data as Result<"createProject">;
+   ids.push(id);
+   for(let j=0;j<(i===0?2:i<10?1:0);j++)await app.call("upsertScene",{project_id:id,slug:"scene"+j,title:"test",intent:"test",dur_frames:48});
+  }
+  const {comparison}=(await app.call("listProjects",{comparison_for:ids[1]})).data as Result<"listProjects">;
+  expect(comparison?.eligible).toBe(9);
+  expect(comparison?.samples).toHaveLength(8);
+  expect(comparison?.samples[0]?.id).toBe(ids[0]);
+  expect(comparison?.samples.map(s=>s.id)).not.toContain(ids[1]);
+ }finally{app.raw.close();}
+});

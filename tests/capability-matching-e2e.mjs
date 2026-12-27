@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "playwright";
+import { mediaTool } from "../scripts/lib/media-tools.mjs";
 import { testDir } from "../scripts/lib/test-work.mjs";
 
 const runNode = promisify(execFile);
@@ -32,6 +33,13 @@ try {
   }
   assert.ok(health,logs);
   assert.equal(health.database,join(fixture,"data","app.db"));
+  const guides=await call("listGuides",{query:"animation"});
+  assert.ok(guides.guides.length);
+  const video=join(outputDir,"local-check.mp4");
+  await runNode(mediaTool("ffmpeg",root),["-v","error","-f","lavfi","-i","color=c=blue:s=64x64:r=10:d=0.3","-c:v","libx264",video]);
+  const localVideo=await fetch(base+"/deliverables/local-check.mp4");
+  assert.equal(localVideo.status,200);
+  assert.deepEqual(Buffer.from(await localVideo.arrayBuffer()),await readFile(video));
   const reg = async slug => call("upsertCapability",JSON.parse(await readFile(resolve(root,"scripts/capabilities",slug+".json"),"utf8")));
   await reg("forma-svg");
   await reg("forma-3d");
@@ -48,7 +56,9 @@ try {
   const [model,dust,caption] = match.results;
   assert.equal(model.candidates[0].slug,"forma-3d");
   assert.deepEqual(model.candidates[0].missing_inputs,["forma-script"]);
-  assert.equal(dust.gap,"no-contract");
+  // Bundled 2D dust routes cannot satisfy the requested 3D effect.
+  assert.equal(dust.gap,"incompatible");
+  assert.deepEqual(dust.candidates,[]);
   const route = caption.candidates[0];
   assert.equal(route.slug,"forma-svg");
   const key="caption";
@@ -75,9 +85,13 @@ try {
   const used=(await context()).capability_matching.goals[0];
   assert.equal(used.choices[0].usage.evidence,"deliverables/"+file);
   assert.equal(used.choices.length,1);
-  assert.equal(used.results[1].gap,"no-contract");
+  assert.equal(used.results[1].gap,"incompatible");
   console.log("PASS: CLI → SQLite match and frozen context → rendered SVG overlay → explicit recorded evidence. 3D crate and dust were not rendered.");
 } finally {
   await browser?.close();
-  server.kill();
+  if(server.exitCode===null&&server.signalCode===null){
+    const stopped=new Promise(resolve=>server.once("close",resolve));
+    server.kill();
+    await stopped;
+  }
 }

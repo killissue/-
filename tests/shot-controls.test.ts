@@ -1,6 +1,6 @@
-import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, appendFileSync } from "node:fs";
+import { cpSync, mkdirSync, appendFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 
@@ -8,7 +8,7 @@ const root=resolve(import.meta.dir,"..");
 const binding={scene_id:"cover",adapter:"shelter"};
 async function sample(check:(ctx:{call:(name:string,args:object)=>Promise<any>;dir:string;project_id:number})=>Promise<void>) {
   const old=process.env.DIRECTOR_SHOT_CONTROLS;
-  const dir=mkdtempSync(join(root,"work/shot-control-"));
+  const dir=testDir("shot-control");
   for(const path of ["drizzle","client/src/live","shared","scripts","package-lock.json"]) cpSync(join(root,path),join(dir,path),{recursive:true});
   mkdirSync(join(dir,"data"));
   const app=await createApplication(dir,join(dir,"data"),false,{libraryDir:join(root,"library")});
@@ -21,7 +21,7 @@ async function sample(check:(ctx:{call:(name:string,args:object)=>Promise<any>;d
     await check({call,dir,project_id});
   } finally {
     if(old===undefined) delete process.env.DIRECTOR_SHOT_CONTROLS; else process.env.DIRECTOR_SHOT_CONTROLS=old;
-    app.reader.raw.close(); app.raw.close(); releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});
+    app.reader.raw.close(); app.raw.close();
   }
 }
 test("绑定读取真实控制项，镜内帧与全片帧分离",()=>sample(async({call,project_id})=>{

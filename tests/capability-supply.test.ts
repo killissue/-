@@ -28,7 +28,7 @@ test("fresh registration supplies real typed paths and rather reports missing/in
    const {capabilities}=await call<Registry>("listCapabilities");
    expect(capabilities.filter(c=>c.contracts?.length).map(c=>c.slug).sort()).toEqual([
      "aura-clash-ui","ffmpeg-editing","finn-light-rhythm","finn-qhd","forma-choreography","forma-motion","forma-svg",
-     "hardlight-news","procedural-audio-synthesis","rewrite-video-draft","the-master-prompt",
+     "hardlight-news","modern-web-guidance","muse-file-distribution","procedural-audio-synthesis","rewrite-video-draft","the-master-prompt",
    ].sort());
    // Registry contains existing tools, not every available manifest.
    expect(capabilities.some(c=>c.slug==="director-video-typography")).toBe(false);

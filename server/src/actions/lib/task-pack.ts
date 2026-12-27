@@ -118,6 +118,12 @@ export type MatchedFailedLesson = {
  * 逐条经验查其 triggers 是否作为子串命中（英文不区分大小写）：
  * 已验证命中 → lessons；失败命中 → knownFailures（反模式警告）；候选不带入。
  */
+export function ordinaryLessons(rows: (typeof schema.lessons.$inferSelect)[], stageJson: string) {
+  const record=readStageSelection(stageJson);
+  const phased=new Set(Object.values(record.version ? record.stages ?? {} : {}).flatMap(ids=>ids??[]));
+  return rows.filter(row=>row.styleStage===null && (!phased.has(row.id)||row.status==="failed"));
+}
+
 export function matchLessonsForScenes(
   sceneRows: (typeof schema.scenes.$inferSelect)[],
   lessonRows: (typeof schema.lessons.$inferSelect)[],
@@ -282,9 +288,8 @@ export async function buildPackObject(
   const stackRecord = await readProjectStack(ctx, projectId);
   const stageRecord = readStageSelection(p.stageStyleJson);
   const stageSelection = stageRecord.version ? stageRecord.stages : undefined;
-  const phasedIds = new Set(Object.values(stageSelection ?? {}).flatMap(ids => ids ?? []));
   const directionGoal = directionText(p);
-  const matched = matchLessonsForScenes(sceneRows, lessonRows.filter(row => row.styleStage === null && (!phasedIds.has(row.id) || row.status === "failed")), directionGoal);
+  const matched = matchLessonsForScenes(sceneRows, ordinaryLessons(lessonRows,p.stageStyleJson), directionGoal);
   const stageStyle = await readProjectStageStyle(ctx,stageSelection,false,stageRecord.digests ?? {});
   const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, resourceWorkflow ? "" : stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
   const continuity = checkContinuity(sceneRows, p.fps, p.filmType, p.goal);

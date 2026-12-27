@@ -1,3 +1,4 @@
+import { z } from "zod";
 // 动作契约快照：拆分 server/src/actions.ts 期间锁定对外接口。
 // 比较动作名单，以及每个动作的描述、请求 JSON Schema、响应 JSON Schema 的哈希。
 // 首次运行（快照不存在）时生成 tests/fixtures/action-contract.json。
@@ -8,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describeActions } from "../runtime/action-catalog";
 import { Actions } from "../server/src/actions";
-import { actionGroups } from "../server/src/actions/index";
+import { actionGroups, actionLayers, layerLabels } from "../server/src/actions/index";
 import { BusinessError, classifyError, PARAM_LOG_META } from "../server/src/actions/lib/audit";
 
 const snapshotPath = resolve(import.meta.dir, "fixtures/action-contract.json");
@@ -82,8 +83,20 @@ test("every action is registered for parameter rejection logging unless explicit
 });
 
 test("the group list and the merged action table describe the same actions", () => {
-  const total = Object.values(actionGroups).reduce((sum, group) => sum + Object.keys(group).length, 0);
-  expect(total).toBe(Object.keys(Actions).length);
+  const names=Object.values(actionGroups).flatMap(group=>Object.keys(group));
+  expect(names.sort()).toEqual(Object.keys(Actions).sort());
+  expect(Object.keys(actionLayers)).toEqual(Object.keys(actionGroups));
+  expect(Object.keys(layerLabels).sort()).toEqual([...new Set(Object.values(actionLayers))].sort());
+  for(const group of Object.values(actionGroups)){
+    for(const [name,definition] of Object.entries(group)){
+      const registered=(Actions as Record<string,typeof definition>)[name]!;
+      // Parameter logging wraps the original validator in a union.
+      const request=registered.request;
+      const strict=PARAM_LOG_META[name] && request instanceof z.ZodUnion ? request.options[0] : request;
+      expect(strict).toBe(definition.request);
+      expect(registered.response).toBe(definition.response);
+    }
+  }
 });
 
 test("business errors are classified as rejected regardless of message language", () => {

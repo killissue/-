@@ -109,3 +109,8 @@ test("可选参考只在所选分支与参考试演中出现，明确要求始�
       vote:{factor:"reference",criterion:"quality",preference:"base",reason:""}})).rejects.toThrow("交接");
   }finally{app.reader.raw.close();app.raw.close();}
 });
+test("operate rejects inline edits without echoing the payload",()=>{
+ const parse=()=>parseDirectorArgs(["operate","--project","1","--target","canvas","--apply",'{"private":"never_echo"}']);
+ expect(parse).toThrow(/JSON 文件路径/);
+ try{parse();}catch(error){expect(String(error)).not.toContain("never_echo");}
+});

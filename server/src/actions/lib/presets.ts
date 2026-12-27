@@ -23,6 +23,14 @@ export const MWG_CAPABILITY: z.infer<typeof capabilityInput> = {
   ],
   inputs: "场景文本（意图 why / 约束 / 图层内容）做关键词匹配推荐，或 2–5 词的动作型查询（动词 + UI/平台对象）直接搜索引",
   outputs: "任务包 scenes[].guides 引用（id / title / path），执行侧按 path 读取的指南全文（Markdown）",
+  contracts:[{
+    id:"lookup-guide",effect:"ext:web-guide-lookup",dimension:"any",mode:"authored",
+    accepts:["guide-query"],produces:["guide-index"],
+    gives:"用 listGuides 查询内置网页设计指南，返回匹配的标识、标题和摘要。",
+    applies_when:"需要核对具体网页交互、布局或无障碍问题，已有检索词。",
+    boundary:"索引命中仅供参考。空结果可改词重查，不自动挂载指南或运行外部工具。",
+    check:"核对 guides 数组中的 id 和摘要。total 表示全库数量，引用全文前另查文件是否存在。"
+  }],
   checks: [
     "给场景挂一篇指南后导出任务包，核对该场 guides 段含 id 与 path=guides/<id>.md；移除后 guides 为空数组",
     "指南库索引共 209 篇，搜 animation 能命中 ui-behaviors / css 相关指南",
@@ -34,6 +42,19 @@ export const MWG_CAPABILITY: z.infer<typeof capabilityInput> = {
   notes:
     "已接通（知识面）：指南索引内置可搜、场景可挂载、任务包带引用路径、执行侧按路径读全文。纯知识面不执行代码；CLI 的 legacy-scan 仍为手动调用。",
 };
+
+// Keep the historic slug for frozen references. Only the local adapter has this identity.
+export const LOCAL_DELIVERY = {
+  slug:"muse-file-distribution",version:"local-1",repo_url:"",kind:"file-contract",
+  contracts:[{
+    id:"deliver-video",effect:"ext:local-video-delivery",dimension:"any",mode:"authored",
+    accepts:["mp4"],produces:["local-video-ref"],
+    gives:"将核验过的 MP4 交付到当前工作区，返回本机可读的视频引用。",
+    applies_when:"用户要求本地交付，已有核验过的成片和明确的目标文件名。",
+    boundary:"只处理本地文件，不上传或自动发布，不覆盖原件。缺文件或读取失败时保留原件并报告原因。",
+    check:"确认交付目录中的文件存在，通过本机 /deliverables/ 链接读取并核对内容与原件一致。"
+  }]
+} satisfies Pick<z.infer<typeof capabilityInput>,"slug"|"version"|"repo_url"|"kind"|"contracts">;
 
 export const PRESET_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
   MWG_CAPABILITY,

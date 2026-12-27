@@ -51,3 +51,33 @@ test("units can be filtered by system and kind, and unknown ids are rejected", a
   expect(manifest.unit).toMatchObject({ origin: "manifest", system_id: "core", kind: "algorithm" });
   expect(manifest.unit.body.runtime?.entry).toBe("integrations/librosa/analyze.py");
 });
+
+test("skeletal motion exposes the solver, pose bridge and performance skill",async()=>{
+  const result=await list({system_id:"skeletal-motion",refresh:true});
+  expect(result.issues).toEqual([]);
+  expect(result.units.map(u=>u.id)).toEqual(expect.arrayContaining([
+    "algorithms/limb-ik","algorithms/actor-motion","skills/character-performance"
+  ]));
+});
+
+test("live capability projections report collisions without poisoning the filesystem registry",async()=>{
+  const entry={name:"来源样本",description:"",version:"1",repo_url:"",license:"",attribution:"",
+    kind:"cli",interfaces:[],inputs:"",outputs:"",checks:[],triggers:[],status:"registered-manual",notes:""};
+  const save=async(slug:string,id?:number)=>((await app.call("upsertCapability",{...entry,slug,id})).data as {id:number}).id;
+  const query={query:"来源样本",system_id:"core"};
+  const first=await save("reg-source");
+  const second=await save("REG-SOURCE");
+  try{
+    const result=await list(query);
+    expect(result.total).toBe(2);
+    expect(result.issues.join(" ")).toContain("db:capabilities/REG-SOURCE");
+    const key={system_id:"core",id:"tools/capability.reg-source"};
+    await expect(app.call("getDesignUnit",key)).rejects.toThrow("来源冲突");
+    await save("reg-other",second);
+    expect((await list(query)).issues).toEqual([]);
+    expect((await app.call("getDesignUnit",key)).data).toMatchObject({unit:{ref:"db:capabilities/reg-source"}});
+  }finally{
+    for(const id of [first,second])await app.call("deleteCapability",{id});
+  }
+  expect((await list(query)).total).toBe(0);
+});

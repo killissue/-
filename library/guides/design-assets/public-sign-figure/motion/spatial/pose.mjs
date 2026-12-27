@@ -1,3 +1,4 @@
+import {solveChain} from "./limb-ik.mjs";
 /** Pure spatial rehearsal, deterministic for arbitrary timeline seeks. */
 export function createPublicSignMotion(THREE) {
 const {Vector3:V,Quaternion:Q}=THREE;
@@ -36,15 +37,7 @@ function footAt(t,steps){
 const HIPS=.112,UPPER=.425,LOWER=.419,ARM1=.262,ARM2=.251;
 // Plane is projected in world coordinates, independent of camera.
 function limb(from,goal,a,b,pole){
- const delta=goal.clone().sub(from),distance=delta.length();
- if(!(distance>Math.abs(a-b)+.00001&&distance<a+b-.000001))
-   throw new RangeError('Unreachable anchor: '+distance.toFixed(4)+' / '+(a+b));
- const dir=delta.divideScalar(distance);
- const n=pole.clone().addScaledVector(dir,-pole.dot(dir));
- if(n.lengthSq()<1e-7)throw new Error('Bend pole is parallel to chain');
- n.normalize();
- const along=(a*a-b*b+distance*distance)/(2*distance),depth=Math.sqrt(Math.max(0,a*a-along*along));
- return {joint:from.clone().addScaledVector(dir,along).addScaledVector(n,depth),bend:n,from,end:goal,lengths:[a,b]};
+ return solveChain(from,goal,a,b,pole,"strict");
 }
 function rootWalk(t){
  const u=clamp(t/2.50);

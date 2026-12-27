@@ -998,3 +998,6 @@
   .review-inspector-heading .review-add-note { padding-inline: 4px; }
   .review-inspector-heading select { max-inline-size: 80px; }
 }
+
+.review-delivery-checks:has(.review-blocker) { flex-wrap:wrap; }
+.review-blocker { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }

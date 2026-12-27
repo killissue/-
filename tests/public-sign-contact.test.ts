@@ -112,7 +112,8 @@ test("current downloadable spatial source and original user source remain cohere
  const zip=new ZipReader(new Uint8ArrayReader(bytes),{useWebWorkers:false,checkCrc32:true});
  try{
   const files=await zip.getEntries();
-  for(const name of ["index.mjs","README.md","spatial/anchored-pose.mjs","spatial/figure.mjs","spatial/pose.mjs"]){
+  expect(readFileSync(resolve(asset,"motion/spatial/limb-ik.mjs"))).toEqual(readFileSync(resolve(root,"shared/skeletal-motion/limb-ik.mjs")));
+  for(const name of ["index.mjs","README.md","spatial/limb-ik.mjs","spatial/anchored-pose.mjs","spatial/figure.mjs","spatial/pose.mjs"]){
    const entry=files.find(e=>e.filename===name);
    if(!entry||entry.directory||!entry.getData)throw Error("missing "+name);
    expect(Buffer.from(await entry.getData(new Uint8ArrayWriter()))).toEqual(readFileSync(resolve(asset,"motion",name)));

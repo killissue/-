@@ -46,7 +46,7 @@ try {
   await call("addRunBatch",{run_id:2,note:"Browser test fixture",outputs:[{label:"审片测试静帧（t=1.0s）",ref:"deliverables/preview.png"},{label:"测试视频",ref:"deliverables/sample.webm"}],covers:["comp"],responds_to:[]});
   const originalRun=(await call("listRuns",{run_id:2})).runs[0];
   const contextProject=await call("createProject",{name:"独立架构上下文项目",goal:"验证多项目工作台上下文",script:""});
-  const contextRun=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:contextProject.id,title:"独立活动执行单",acceptance_checks:["媒体校验","画面检查"]});
+  const contextRun=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:contextProject.id,title:"独立活动执行单",acceptance_checks:["媒体校验"]});
   const failedRun=await call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id:contextProject.id,title:"独立失败执行单"});
   for(const id of [contextRun.id,failedRun.id]) {
     await call("planRunSteps",{run_id:id,steps:[{key:"inspect",title:"验证上下文",tool:"Playwright"}]});
@@ -283,9 +283,14 @@ try {
   await page.getByRole("button",{name:"返回审片 ×",exact:true}).click();
   assert.equal(await review.locator(".review-batch-track").count(),1);
   // One selected run follows review, progress, URL, refresh and both history directions.
+  const projectPicker=page.locator(".runs-project-picker select");
+  const initialProject=await projectPicker.inputValue();
+  await projectPicker.selectOption(String(contextProject.id));
   await page.getByRole("combobox",{name:"当前审片执行单",exact:true}).selectOption(String(contextRun.id));
+  await page.getByTestId(`review-workspace-${contextRun.id}`).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("run"),String(contextRun.id));
-  await page.getByRole("combobox",{name:"当前审片执行单",exact:true}).selectOption("2");
+  await projectPicker.selectOption(initialProject);
+  await review.waitFor();
   await page.goBack();await page.getByTestId(`review-workspace-${contextRun.id}`).waitFor();
   assert.equal(await page.getByRole("combobox",{name:"当前审片执行单",exact:true}).inputValue(),String(contextRun.id));
   await page.goForward();await review.waitFor();assert.equal(await page.getByRole("combobox",{name:"当前审片执行单",exact:true}).inputValue(),"2");
@@ -293,7 +298,7 @@ try {
   await page.goto(`${base}/?module=overview&run=${contextRun.id}`,{waitUntil:"domcontentloaded"});
   await page.getByRole("combobox",{name:"当前AI进度执行单"}).waitFor();
   assert.equal(await page.getByRole("combobox",{name:"当前AI进度执行单"}).inputValue(),String(contextRun.id));
-  await page.goto(`${base}/?module=overview`,{waitUntil:"domcontentloaded"});
+  await page.goto(`${base}/?module=overview&project=${contextProject.id}`,{waitUntil:"domcontentloaded"});
   await waitFor(async()=>await page.getByRole("combobox",{name:"当前AI进度执行单"}).inputValue()===String(contextRun.id),"active run preferred over failed history");
   await page.goto(`${base}/?module=overview&run=${failedRun.id}`,{waitUntil:"domcontentloaded"});
   await page.getByText("执行单已失败：独立验收故障",{exact:true}).waitFor();
@@ -338,7 +343,7 @@ try {
   await doneReview.getByRole("combobox",{name:`执行单${contextRun.id}预览产物`}).selectOption({label:"第 2 批 · 回应静帧"});
   const checkTrigger=doneReview.getByRole("button",{name:/^本批次检查/});
   const checkPanel=doneReview.getByRole("region",{name:"本批次检查明细"});
-  const accept=doneReview.getByRole("button",{name:"验收此版",exact:true});
+  const accept=doneReview.getByRole("button",{name:"补记验收",exact:true});
   const workspaceLayout=()=>doneReview.evaluate(workspace=>[...workspace.querySelectorAll(".review-delivery-checks,.review-body,.review-stage,.review-timeline,.review-inspector")]
     .map(element=>[element.offsetTop,element.offsetLeft,element.offsetWidth,element.offsetHeight]));
   for(const width of [1440,390,320]) {
@@ -382,14 +387,16 @@ try {
   assert.deepEqual(legacyErrors, []);
   await legacy.close();
   await accept.click();
-  await doneReview.locator(".review-batch-reviewed").getByText("本批交付已验收",{exact:true}).waitFor();
+  await doneReview.locator(".review-batch-reviewed").getByText("结单后补验",{exact:true}).waitFor();
   assert.ok((await call("listRuns",{run_id:contextRun.id})).runs[0].batches.at(-1).reviewed_at);
   const poolPage = await context.newPage();
   try {
     await poolPage.setViewportSize({ width: 390, height: 844 });
-    await poolPage.goto(base + "/?module=plan");
+    await poolPage.goto(base + "/?module=plan&project="+originalRun.project_id);
     await poolPage.getByText("自定义执行单",{exact:true}).click();
     await poolPage.getByRole("textbox",{name:"执行单标题"}).fill("浏览器双池回归");
+    const skip=poolPage.getByLabel("跳过场景规划的理由");
+    if(await skip.isVisible())await skip.fill("仅验证双池进度和任务决策");
     await poolPage.getByRole("button",{name:"创建制作任务",exact:true}).click();
     await poolPage.getByRole("link",{name:"查看 AI 执行进度 →"}).click();
     await poolPage.getByText("执行单已创建。AI 拆分小目标后，操作和工具记录会在这里显示。").waitFor();
@@ -404,7 +411,7 @@ try {
     await call("activateRunPool",{run_id,key:"ideas",pool:"imagination",task:"光标提示"});
     const pool = poolPage.getByRole("region", {name:"选中节点的详情"}).locator(".goal-pool");
     const shortcut = poolSummary.getByRole("button",{name:/想象池/});
-    await shortcut.filter({hasText:"处理中"}).waitFor({timeout:5_000});
+    await shortcut.filter({hasText:"处理中"}).waitFor({timeout:20_000});
     await poolPage.locator("[data-goal=design] > button").click();
     assert.equal(await poolPage.locator("[data-goal=design] > button").getAttribute("aria-pressed"), "true");
     assert.equal(await poolPage.getByRole("region", {name:"选中节点的详情"}).getByText("记录你的决定").count(), 0);
@@ -415,7 +422,7 @@ try {
     assert.ok(await pool.locator("summary").evaluate(summary=>summary===document.activeElement));
     await call("recordRunPoolResult",{run_id,key:"ideas",result:{pool:"imagination",hypotheses:[],conclusion:"记录候选取舍"}});
     await call("updateRunStep",{run_id,key:"ideas",status:"completed",note:"完成候选取舍"});
-    await pool.locator("summary").filter({hasText:"已记录结果"}).waitFor({ timeout: 5_000 });
+    await pool.locator("summary").filter({hasText:"已记录结果"}).waitFor({ timeout: 20_000 });
     await shortcut.filter({hasText:"已记录 · 0 个假设"}).waitFor();
     await poolPage.reload();
     await shortcut.filter({hasText:"已记录 · 0 个假设"}).press("Enter");

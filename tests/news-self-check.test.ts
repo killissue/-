@@ -1,9 +1,8 @@
-import { releaseTestDatabaseHandles } from "../scripts/lib/test-work.mjs";
+import { testDir } from "../scripts/lib/test-work.mjs";
 import { test, expect } from "bun:test";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, copyFileSync, appendFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, copyFileSync, appendFileSync } from "node:fs";
 import { join,resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { mediaTool } from "../scripts/lib/video-output.mjs";
@@ -12,7 +11,7 @@ const root=resolve(import.meta.dir,"..");
 const ff=(...args:string[])=>execFileSync(mediaTool("ffmpeg"),["-hide_banner","-loglevel","error","-y",...args]);
 const hasFF=(()=>{try{ff("-version");return true;}catch{return false;}})();
 test.skipIf(!hasFF)("news loop detects known failures, stops at limit, and only batches unchanged verified media",async()=>{
-  const dir=mkdtempSync(join(tmpdir(),"director-news-check-")), deliver=join(dir,"deliverables");
+  const dir=testDir("news-check"), deliver=join(dir,"deliverables");
   mkdirSync(deliver);
   const old=process.env.DIRECTOR_DELIVERABLES_DIR;
   process.env.DIRECTOR_DELIVERABLES_DIR=deliver;
@@ -66,6 +65,5 @@ test.skipIf(!hasFF)("news loop detects known failures, stops at limit, and only 
   }finally{
     app.reader.raw.close();app.raw.close();
     if(old===undefined)delete process.env.DIRECTOR_DELIVERABLES_DIR;else process.env.DIRECTOR_DELIVERABLES_DIR=old;
-    releaseTestDatabaseHandles(); rmSync(dir,{recursive:true,force:true});
   }
 },30000);

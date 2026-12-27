@@ -21,7 +21,7 @@ try{
     await delay(150);
   }
   const executablePath=process.env.DIRECTOR_TEST_BROWSER;
-  browser=await chromium.launch(executablePath?{executablePath,args:["--no-sandbox"]}:{channel:"msedge",headless:true});
+  browser=await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"],...(executablePath?{executablePath,args:["--no-sandbox"]}:{channel:"msedge",headless:true})});
   const page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:"reduce"});
   page.setDefaultTimeout(15000);
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
@@ -71,6 +71,20 @@ try{
   const movable=dialog.locator('[data-path-card="question"]');
   const paperStart=await movable.boundingBox(), originalThread=await dialog.locator('[data-thread="evidence:question"] .thread-fiber').getAttribute("d");
   const size=async sel=>(await dialog.locator(sel).boundingBox()).width;
+  for(const width of [910,930,895]){
+    await page.setViewportSize({width,height:686});
+    const samples=await dialog.locator(".path-canvas-window").evaluate(async el=>{
+      const surface=el.querySelector(".path-surface"),sizes=[];
+      for(let i=0;i<16;i++){
+        await new Promise(requestAnimationFrame);
+        if(i>=5)sizes.push([el.clientWidth,el.clientHeight,surface.offsetWidth,surface.offsetHeight].join("/"));
+      }
+      return [...new Set(sizes)];
+    });
+    assert.equal(samples.length,1,"推理板布局反复变化 "+width+" "+samples.join(", "));
+  }
+  await page.setViewportSize({width:1440,height:960});
+  await page.waitForFunction(()=>document.querySelector(".path-surface")?.offsetWidth>1000);
   const initialCanvasWidth=await size(".path-canvas-window");
   assert.ok(initialCanvasWidth>=1440*.76,"board gets the main visual area");
   assert.ok((await dialog.locator("h1").boundingBox()).height<36,"title is compact");
@@ -155,7 +169,7 @@ try{
   await regular.hover();await brain.click();
   await dialog.getByRole("button",{name:"建空壳并关联指引 →",exact:true}).click();
   await dialog.waitFor({state:"hidden"});
-  await page.getByRole("heading",{name:"最后一盏灯",exact:true}).waitFor();
+  await page.getByRole("heading",{level:2,name:"最后一盏灯",exact:true}).waitFor();
   await page.locator(".project-kind-heading[data-project-kind='path'] .project-kind-mark").getByText("推理板项目 · 待启动").waitFor();
   await page.getByRole("button",{name:"创作指引",exact:true}).click();
   const projectBrief=page.getByRole("dialog",{name:"创作指引",exact:true});
@@ -197,7 +211,7 @@ try{
     const card=page.locator(`.project-kind-card[data-project-kind="${kind}"]:not([data-board-root])`).filter({has:page.getByText(name,{exact:true})});
     await card.getByText(label,{exact:true}).waitFor();
     const ink=await card.evaluate(el=>({color:getComputedStyle(el).borderInlineStartColor,width:getComputedStyle(el).borderInlineStartWidth}));
-    assert.equal(ink.width,"4px");
+    assert.equal(ink.width,"5px");
     colors.push(ink.color);
   }
   assert.equal(new Set(colors).size,3);

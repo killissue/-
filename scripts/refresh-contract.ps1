@@ -13,6 +13,8 @@ if (-not (Test-Path $bun)) { Fail 'node_modules\bun\bin\bun.exe not found; run n
 $fixtures = Join-Path $root 'tests\fixtures'
 $originalFixtures = @{}
 try {
+  $order = Join-Path $root 'server\src\actions\published-order.json'
+  $originalFixtures[$order] = [System.IO.File]::ReadAllBytes($order)
   foreach ($name in 'action-order.json', 'action-contract-additions.json', 'action-contract.json') {
     $path = Join-Path $fixtures $name
     $originalFixtures[$path] = $null

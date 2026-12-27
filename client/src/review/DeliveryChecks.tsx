@@ -16,7 +16,10 @@ export function DeliveryChecks({ batch, finalOutputs, finishedAt, required = [],
 }) {
   const panelId = useId();
   const mismatch = runStatus === "done" && finalOutputs && !matchesBatchCloseout(batch, finalOutputs);
-  const checks = batch.checks ?? [];
+  const checks = (batch.checks ?? []).map(check =>
+    required.includes(check.check) && check.result==="pass" && !check.evidence?.trim()
+      ? {...check,result:"pending" as const,note:"尚缺必验依据。"+check.note}
+      : check);
   const pending = required.filter(label => !checks.some(check => check.check === label));
   const counts = { fail: 0, pending: pending.length, manual: 0, pass: 0 };
   for (const check of checks) counts[check.result]++;

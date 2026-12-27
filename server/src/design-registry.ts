@@ -219,6 +219,12 @@ export function loadDesignRegistry(libraryDir = DESIGN_LIBRARY_DIR, metadataOnly
 const cache = new Map<string, DesignRegistry>();
 
 // 进程内缓存（按资料库目录）；资料文件变化后传 refresh = true 重新扫描。
+// Writes invalidate only their own library. Rebuild lazily so a missing or
+// malformed index cannot turn a completed file write into a reported failure.
+export function invalidateDesignRegistry(libraryDir: string): void {
+  cache.delete(resolve(libraryDir));
+}
+
 export function getDesignRegistry(refresh = false, libraryDir = DESIGN_LIBRARY_DIR): DesignRegistry {
   const key = resolve(libraryDir);
   let registry = cache.get(key);

@@ -87,12 +87,36 @@ try{
     if(process.env.DIRECTOR_CHAIN_SCREENSHOT)await page.locator(".chain-observation").screenshot({path:process.env.DIRECTOR_CHAIN_SCREENSHOT});
     await page.setViewportSize({width:375,height:812});
     assert.equal(await page.locator(".chain-six-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1);
-    await page.getByText("今天 · 创作与审片",{exact:true}).click();
+    const today=page.locator(".chain-today");
+    await today.getByText("写想法",{exact:true}).click();
+    await today.locator("textarea").fill("保留未提交的想法");
+    await today.getByText("审片批注",{exact:true}).click();
+    await today.getByText("定位批注",{exact:true}).first().waitFor();
+    assert.equal(await today.locator(".today-review details").count(),0);
+    await today.getByText("写想法",{exact:true}).click();
+    assert.equal(await today.locator("textarea").inputValue(),"保留未提交的想法");
+    await today.getByText("确认交付",{exact:true}).click();
+    assert(await today.locator(".today-actions button").evaluateAll(nodes=>nodes.length===3&&nodes.every(n=>n.offsetHeight>=44&&n.getBoundingClientRect().right<=innerWidth)));
+    assert((await today.locator(".today-review").first().innerText()).includes(batch.batch_id));
+    await today.getByText("确认这一批",{exact:true}).first().click();
     await page.getByRole("button",{name:"行 · 验收本批",exact:true}).waitFor();
-    // Test navigation/clickability without accidentally accepting real user media.
+    // Only the isolated fixture server receives this acceptance.
+    assert.equal(new URL(page.url()).origin,base);
+    let acceptanceCount=0;
+    page.on("request",req=>{
+      if(req.url()===base+"/actions"&&req.method()==="POST"&&req.postDataJSON()?.action==="acceptRunBatch")acceptanceCount++;
+    });
+    const accepted=page.waitForResponse(response=>response.url()===base+"/actions"&&
+      response.request().method()==="POST"&&response.request().postDataJSON()?.action==="acceptRunBatch");
+    const confirm=today.getByRole("button",{name:"行 · 验收本批",exact:true});
+    await confirm.evaluate(button=>{button.click();button.click();});
+    const response=await accepted;
+    assert.deepEqual(response.request().postDataJSON().args,{run_id,batch_id:batch.batch_id});
+    assert(response.ok());
+    await confirm.waitFor({state:"detached",timeout:5000});
+    assert.equal(acceptanceCount,1);
     await browser.close();browser=undefined;
-  }
-  await call("acceptRunBatch",{run_id,batch_id:batch.batch_id});
+  }else await call("acceptRunBatch",{run_id,batch_id:batch.batch_id});
   await call("completeRun",{run_id});
   const report=await call("getChainReport",{run_id});
   assert.equal(report.rings.find(r=>r.ring==="delivery").state,"done");

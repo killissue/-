@@ -25,7 +25,7 @@ export const designUnitActions = {
     }),
     response: z.object({ total: z.number().int().nonnegative(), issues: z.array(z.string()), units: z.array(unitSummarySchema.extend({favorite:z.literal(true).optional(),semantic_family:z.string().optional(),semantic_techniques:z.array(z.string()).optional()})) }),
     async handler(ctx, args) {
-      const { registry, units } = await loadDesignUnits(ctx, { refresh: args.refresh, systemId: args.system_id });
+      const { registry, units, issues } = await loadDesignUnits(ctx, { refresh: args.refresh, systemId: args.system_id });
       const words = args.query.normalize("NFKC").toLowerCase().split(/\s+/u).filter(Boolean);
       const matched = units.filter(unit => {
         if (args.kind && unit.kind !== args.kind) return false;
@@ -47,7 +47,7 @@ export const designUnitActions = {
           return node?{...unit,semantic_family:node.semantic.family,semantic_techniques:node.semantic.techniques,
             ...(node.favorite&&{favorite:true as const})}:unit;
         });
-      return { total: matched.length, issues: registry.issues, units: page };
+      return { total: matched.length, issues, units: page };
     },
   }),
 

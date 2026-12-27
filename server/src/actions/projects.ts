@@ -23,10 +23,13 @@ import { resolveTextReferences } from "./lib/text-notes";
 
 export const projectActions = {
   listProjects: defineAction({
-    description: "默认列出全部创作项目（完整记录，兼容现有界面），按最近更新倒序。AI 可传 fields=summary，返回 project_summaries（projects 为空）及分页信息；默认最多 8 条，摘要按字节预算可能少返回，按 page.next_offset 翻页；详情按 id 调 getProject。fields=full 可显式分页完整记录。",
-    request: z.object({fields:z.enum(["full","summary"]).optional(),limit:z.number().int().min(1).max(50).optional(),offset:z.number().int().nonnegative().max(1000000).optional()}),
+    description: "传 comparison_for=当前项目 ID 时只返回至多 8 个有分镜的其他创作项目摘要，按场数和更新时间排序。默认列出全部创作项目（完整记录，兼容现有界面），按最近更新倒序。AI 可传 fields=summary，返回 project_summaries（projects 为空）及分页信息；默认最多 8 条，摘要按字节预算可能少返回，按 page.next_offset 翻页；详情按 id 调 getProject。fields=full 可显式分页完整记录。",
+    request: z.object({comparison_for:z.number().int().positive().optional(),fields:z.enum(["full","summary"]).optional(),limit:z.number().int().min(1).max(50).optional(),offset:z.number().int().nonnegative().max(1000000).optional()}),
     response: z.object({
       projects:z.array(projectOutSchema),
+      comparison:z.object({eligible:z.number(),samples:z.array(z.object({
+        id:z.number(),name:z.string(),scene_count:z.number()
+      }))}).optional(),
       project_summaries:z.array(z.object({
         id:z.number(),name:z.string(),name_truncated:z.literal(true).optional(),goal_excerpt:z.string(),goal_truncated:z.literal(true).optional(),
         fps:z.number(),film_type:z.string(),project_mode:z.literal("reverse").optional(),creative_path_group_id:z.number().int().positive().optional(),
@@ -38,6 +41,14 @@ export const projectActions = {
     }),
     async handler(ctx,args) {
       const db = ctx.db<typeof schema>();
+      if(args.comparison_for!==undefined){
+        const p=schema.projects,s=schema.scenes;
+        const eligible=db.select({id:p.id,name:p.name,scene_count:sql<number>`count(*)`})
+          .from(p).innerJoin(s,eq(p.id,s.projectId))
+          .where(sql`${p.id} <> ${args.comparison_for} and coalesce(${p.projectMode},'') <> 'reverse'`)
+          .groupBy(p.id).orderBy(sql`count(*) desc`,desc(p.updatedAt),desc(p.id)).all();
+        return {projects:[],comparison:{eligible:eligible.length,samples:eligible.slice(0,8)}};
+      }
       const versions = schema.projectVersions;
       const summaries = db.select({
         projectId: versions.projectId,
