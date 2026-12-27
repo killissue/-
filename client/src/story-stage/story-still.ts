@@ -1,12 +1,13 @@
 import { storyStageSchema, type StoryStage } from "../../../shared/story-stage";
 import { createStoryViewport,type StoryDiagnosticPass } from "./story-viewport-engine";
+import {storyRasterSizes} from "../../../shared/story-export-profile.mjs";
 
 declare global {
   interface Window {
     formaCaptureStoryShot: (stage: StoryStage, seconds: number,pass?:StoryDiagnosticPass) => Promise<string | null>;
     formaStoryCaptureError?:string;
     formaStoryCaptureWarnings?:string[];
-    formaOpenStoryCapture: (stage: StoryStage) => Promise<boolean>;
+    formaOpenStoryCapture: (stage: StoryStage, size?:{width:number;height:number}) => Promise<boolean>;
     formaCaptureStoryFrame: (seconds: number, mode?:"raster"|"pathtrace") => Promise<string|null>;
     formaCloseStoryCapture: () => void;
   }
@@ -21,6 +22,7 @@ window.formaCaptureStoryShot = async (input, seconds, pass="beauty") => {
   if (!["beauty","clay","wire"].includes(pass)||!host || !parsed.success || !Number.isFinite(seconds) || seconds<0 || seconds>parsed.data.duration) return null;
   let viewport: ReturnType<typeof createStoryViewport> | undefined;
   try {
+    host.style.width="960px";host.style.height="540px";
     viewport = createStoryViewport(host,()=>{},()=>{},()=>{});
     viewport.update(parsed.data,seconds,"shot",null,"translate",false);
     await viewport.waitForModels();
@@ -40,13 +42,14 @@ window.formaCloseStoryCapture=()=>{
   generation++;
   film?.viewport.dispose();film=null;
 };
-window.formaOpenStoryCapture=async input=>{
+window.formaOpenStoryCapture=async (input,size={width:960,height:540})=>{
   window.formaCloseStoryCapture();
   const mine=generation;
   const host=document.getElementById("story-still");
   const parsed=storyStageSchema.safeParse(input);
   window.formaStoryCaptureError=undefined;
-  if(!host||!parsed.success){window.formaStoryCaptureError="无效影棚场景";return false;}
+  if(!host||!parsed.success||!Object.values(storyRasterSizes).some(s=>s.width===size?.width&&s.height===size?.height)){window.formaStoryCaptureError="无效影棚场景或分辨率";return false;}
+  host.style.width=size.width+"px";host.style.height=size.height+"px";
   let viewport:ReturnType<typeof createStoryViewport>|undefined;
   try{
     viewport=createStoryViewport(host,()=>{},()=>{},()=>{});

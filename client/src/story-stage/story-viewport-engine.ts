@@ -1,7 +1,8 @@
-import {sampleActor} from "../../../shared/skeletal-motion/actor-motion.mjs";
+import {createStoryStageArt} from "../../../shared/story-stage-art";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createStoryModelPool } from "./story-model-pool";
+import { createStoryRig,type StoryRigReport } from "./story-model-rig";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { DEFAULT_STORY_STAGE_ENVIRONMENT, evaluateStoryStage, type StoryStage, type StoryStageEnvironment, type StoryStageVector } from "../../../shared/story-stage";
 
@@ -22,157 +23,15 @@ type StageNode = {
   modelError?:string;
   ready?:Promise<void>;
   releaseModel?:()=>void;
+  rig?:ReturnType<typeof createStoryRig>;
+  rigError?:string;
+  latest?:{sample:Sample;time:number};
   pose?: Pose;
 };
 const DEG = Math.PI / 180;
-const OPEN_UP = new THREE.Vector3(0, 1, 0);
 const SHOT_LOOK_FALLBACK = new THREE.Vector3(0, 0, -1);
 const LEGACY_FOG_COLOR = "#29343d";
 
-function createArt(scene: THREE.Scene) {
-  const shapes = {
-    box: new THREE.BoxGeometry(1, 1, 1),
-    sphere: new THREE.SphereGeometry(.5, 32, 24),
-    cylinder: new THREE.CylinderGeometry(.5, .5, 1, 32),
-    cone: new THREE.ConeGeometry(.5, 1, 32),
-  };
-  const capsule = new THREE.CapsuleGeometry(.5, 1, 6, 16);
-  const sphere = shapes.sphere;
-  const dark = new THREE.MeshStandardMaterial({ color: "#222e37", roughness: .79 });
-  const joint = new THREE.MeshStandardMaterial({ color: "#a8adad", roughness: .78 });
-  const visor = new THREE.MeshStandardMaterial({ color: "#263a44", roughness: .5, metalness: .2 });
-  const mark = new THREE.MeshStandardMaterial({ color: "#e1dcca", roughness: .9 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: DEFAULT_STORY_STAGE_ENVIRONMENT.floor_color, roughness: .98 });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
-  const grid = new THREE.GridHelper(24, 24, "#ad9692", "#7b858d");
-  grid.position.y = .008;
-  grid.material.transparent = true;
-  grid.material.opacity = .21;
-  grid.material.depthWrite = false;
-  scene.add(grid);
-
-  function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, group: THREE.Object3D) {
-    const m = new THREE.Mesh(geometry, material);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    group.add(m);
-    return m;
-  }
-
-  function buildActor(root: THREE.Group, suit: THREE.MeshStandardMaterial): Pose {
-    const upper = new THREE.Group();
-    root.add(upper);
-    // Capsules sit on their normalized Y axis, with rounded ends on shoulders and elbows.
-    const body = mesh(capsule, suit, upper);
-    body.position.set(0, 1.215, 0);
-    body.scale.set(.42, .28, .27);
-    const waist = mesh(sphere, dark, upper);
-    waist.position.set(0, .966, 0);
-    waist.scale.set(.322, .195, .217);
-    const neck = mesh(shapes.cylinder, joint, upper);
-    neck.position.set(0, 1.478, 0);
-    neck.scale.set(.109, .143, .109);
-    const head = new THREE.Group();
-    head.position.set(0, 1.605, .022);
-    upper.add(head);
-    const skull = mesh(sphere, joint, head);
-    skull.scale.set(.25, .307, .238);
-    const face = mesh(sphere, visor, head);
-    face.position.set(0, .012, .093);
-    face.scale.set(.193, .138, .101);
-    const cue = mesh(sphere, mark, head);
-    cue.position.set(-.043, .027, .142);
-    cue.scale.set(.043, .013, .012);
-
-    const arms = [-1, 1].map(side => {
-      const shoulder = new THREE.Group();
-      shoulder.position.set(side * .207, 1.373, 0);
-      upper.add(shoulder);
-      const ball = mesh(sphere, suit, shoulder);
-      ball.scale.set(.157, .156, .149);
-      const bicep = mesh(capsule, suit, shoulder);
-      bicep.position.y = -.127;
-      bicep.scale.set(.126, .115, .135);
-      const elbow = new THREE.Group();
-      elbow.position.y = -.273;
-      shoulder.add(elbow);
-      const forearm = mesh(capsule, dark, elbow);
-      forearm.position.y = -.094;
-      forearm.scale.set(.102, .106, .106);
-      const hand = mesh(sphere, joint, elbow);
-      hand.position.y = -.224;
-      hand.scale.set(.096, .133, .081);
-      return { shoulder, elbow };
-    });
-    const legs = [-1, 1].map(side => {
-      const thigh = mesh(capsule, suit, root);
-      const shin = mesh(capsule, dark, root);
-      const foot = mesh(capsule, dark, root);
-      const knee = mesh(sphere, joint, root);
-      knee.scale.set(.119, .115, .12);
-      // Feet are squashed rounded solids, extending toward the actor's forward (+Z).
-      foot.rotateX(Math.PI / 2);
-      foot.scale.set(.147, .133, .093);
-      return { side, thigh, shin, knee, foot };
-    });
-
-    const from = new THREE.Vector3(), to = new THREE.Vector3(), axis = new THREE.Vector3();
-    function bone(part: THREE.Mesh, width: number, depth: number) {
-      axis.subVectors(to, from);
-      const length = axis.length();
-      part.position.addVectors(from, to).multiplyScalar(.5);
-      part.scale.set(width, (length + width * .5) * .5, depth);
-      part.quaternion.setFromUnitVectors(OPEN_UP, axis.normalize());
-    }
-
-    return (gesture,time) => {
-      const pose=sampleActor(gesture,time);
-      upper.position.y=pose.hipY-.85;
-      upper.rotation.z=pose.roll;
-      head.rotation.y=pose.yaw;
-      pose.sides.forEach(({upper,lower,leg},i)=>{
-        const {shoulder,elbow}=arms[i]!;
-        shoulder.quaternion.copy(upper);
-        elbow.quaternion.copy(lower);
-        const {thigh,knee,shin,foot}=legs[i]!;
-        from.copy(leg.from); to.copy(leg.joint);
-        bone(thigh,.164,.150);
-        knee.position.copy(to);
-        from.copy(to); to.copy(leg.end);
-        bone(shin,.123,.128);
-        foot.position.copy(leg.end);
-        foot.position.y-=.052;
-        foot.position.z+=.065;
-      });
-    };
-  }
-
-  function build(sample: Sample): StageNode {
-    const object = new THREE.Group();
-    object.userData.storyId = sample.id;
-    if(sample.kind==="model")return {object,kind:"model"};
-    const material = new THREE.MeshStandardMaterial({ color: sample.color, roughness: sample.kind === "actor" ? .74 : .67 });
-    const pose = sample.kind === "actor" ? buildActor(object,material) : undefined;
-    if (sample.kind !== "actor") mesh(shapes[sample.kind], material,object).position.y = .5;
-    return { object, kind:sample.kind, material, pose };
-  }
-
-  return {
-    grid, build,
-    setFloorColor(color: string) { floorMat.color.set(color); },
-    dispose() {
-      for (const geometry of Object.values(shapes)) geometry.dispose();
-      floor.geometry.dispose();
-      grid.geometry.dispose();
-      grid.material.dispose();
-      capsule.dispose();
-      for (const material of [dark,joint,visor,mark,floorMat]) material.dispose();
-    },
-  };
-}
 
 export function createStoryViewport(
   host: HTMLElement,
@@ -180,6 +39,7 @@ export function createStoryViewport(
   onAvailability: (available: boolean) => void,
   onTransform: StoryTransformCallback,
   onModels?: (loading:number,errors:string[])=>void,
+  onRigs?: (reports:Record<string,StoryRigReport>)=>void,
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -198,7 +58,7 @@ export function createStoryViewport(
   const fog = new THREE.Fog(LEGACY_FOG_COLOR, 26, 300);
   scene.background = background;
   scene.fog = fog;
-  const art = createArt(scene);
+  const art = createStoryStageArt(scene,DEFAULT_STORY_STAGE_ENVIRONMENT.floor_color);
   const hemi = new THREE.HemisphereLight("#e5edf4", "#8b7365", 2.0);
   scene.add(hemi);
   const key = new THREE.DirectionalLight(DEFAULT_STORY_STAGE_ENVIRONMENT.light_color, DEFAULT_STORY_STAGE_ENVIRONMENT.light_intensity);
@@ -360,19 +220,36 @@ export function createStoryViewport(
   canvas.addEventListener("webglcontextlost",lose);
   canvas.addEventListener("webglcontextrestored",restore);
 
+  let priorRigReport="";
   function modelStatus(){
     const states=[...nodes.values()];
     const loading=states.filter(node=>node.modelState==="loading").length;
-    const errors=states.flatMap(node=>node.modelState==="error"?[node.modelError??"模型加载失败"]:[]);
+    const errors=states.flatMap(node=>node.modelState==="error"?[node.modelError??"模型加载失败"]:node.rigError?[node.rigError]:[]);
     host.dataset.storyModels=errors.length?"error":loading?"loading":"ready";
     onModels?.(loading,errors);
+    if(onRigs){
+      const reports=Object.fromEntries([...nodes].flatMap(([id,node])=>node.rig&&node.modelKey?[[id,{modelKey:node.modelKey,bones:node.rig.catalog,active:node.rig.active&&!node.rigError,...(node.rigError&&{error:node.rigError})}]]:[]));
+      const signature=JSON.stringify(reports);
+      if(signature!==priorRigReport){priorRigReport=signature;onRigs(reports);}
+    }
     return {loading,errors};
   }
   function release(node:StageNode) {
     scene.remove(node.object);
+    node.rig?.dispose();
     if(node.modelKey)node.object.traverse(child=>{if(child instanceof THREE.SkinnedMesh)child.skeleton.dispose();});
     node.releaseModel?.();
     node.material?.dispose();
+  }
+  function sampleRig(node:StageNode,sample:Sample,time:number){
+    node.latest={sample,time};
+    if(!node.rig)return;
+    try{
+      node.rig.apply(sample.rig??null,sample.gesture,time);
+      node.rigError=undefined;
+    }catch(error){
+      node.rigError=sample.name+" · 骨骼映射："+(error instanceof Error?error.message:String(error));
+    }
   }
   function mountModel(node:StageNode,sample:Sample){
     if(!sample.model)return;
@@ -380,8 +257,11 @@ export function createStoryViewport(
     const handle=models.acquire(sample.model);
     node.releaseModel=handle.release;
     node.ready=handle.ready.then(instance=>{
-      if(disposed||nodes.get(sample.id)!==node)return;
-      node.object.add(instance);node.modelState="ready";modelStatus();schedule();
+      if(disposed||nodes.get(sample.id)!==node){instance.traverse(child=>{if(child instanceof THREE.SkinnedMesh)child.skeleton.dispose();});return;}
+      node.object.add(instance);
+      node.rig=createStoryRig(instance,node.object);
+      if(node.latest)sampleRig(node,node.latest.sample,node.latest.time);
+      node.modelState="ready";modelStatus();schedule();
     }).catch(error=>{
       if(disposed||nodes.get(sample.id)!==node)return;
       node.modelState="error";node.modelError=sample.name+"："+(error instanceof Error?error.message:String(error));
@@ -424,6 +304,7 @@ export function createStoryViewport(
           node.object.scale.fromArray(sample.scale);
         }
         node.pose?.(sample.gesture,time);
+        if(sample.kind==="model")sampleRig(node,sample,time);
       }
       for (const [id,node] of nodes) if (!existing.has(id)) {
         if (transform.object===node.object) {cancelTransform();transform.detach();}
@@ -449,7 +330,7 @@ export function createStoryViewport(
       if(status.loading||status.errors.length)throw Error(status.errors.join("；")||"模型尚未加载完成");
     },
     captureShot(pass:StoryDiagnosticPass="beauty"): string | null {
-      if (mode!=="shot" || disposed || contextLost || !host.clientWidth || !host.clientHeight || [...nodes.values()].some(node=>node.modelState&&node.modelState!=="ready")) return null;
+      if (mode!=="shot" || disposed || contextLost || !host.clientWidth || !host.clientHeight || [...nodes.values()].some(node=>(node.modelState&&node.modelState!=="ready")||!!node.rigError)) return null;
       // Read in the same turn as render; WebGL may discard its drawing buffer
       // after compositing. The editor still uses its usual rAF rendering.
       cancelAnimationFrame(pending);

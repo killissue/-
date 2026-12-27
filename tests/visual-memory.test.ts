@@ -36,3 +36,23 @@ test("同机位识别可见数量变化，未报告数量不等于零",()=>{
  expect(report.comparisons[0]?.review).toContain("可见数量变化");
  expect(report.comparisons[1]?.review).not.toContain("可见数量变化");
 });
+
+test("遮挡、出画与 unknown 是观测事件，不把不可见段落误判为跳变",()=>{
+ const samples=[
+  sample(10,{visibility:"visible",position:[.2,.5]}),
+  sample(11,{visibility:"occluded",occluder:"wall",position:[.3,.5],velocity:[-.2,0]}),
+  sample(12,{visibility:"occluded",occluder:"post",position:[.7,.5],state:"转身"}),
+  sample(13,{visibility:"visible",position:[.9,.5],state:"招手"}),
+  sample(14,{visibility:"out_of_frame",position:undefined}),
+  sample(15,{visibility:"unknown",visibility_basis:"unverified_model"}),
+  sample(16,{visibility:"visible",position:[.3,.5]}),
+  sample(17,{visibility:"visible",position:[.95,.5]}),
+ ];
+ const report=read(samples);
+ expect(report.visibilityEvents.map(x=>x.kind)).toEqual(["occlusion_enter","occluder_change","occlusion_exit","frame_exit","unknown_enter","unknown_clear"]);
+ expect(report.comparisons.slice(0,6).every(x=>x.review.length===0)).toBe(true);
+ expect(report.comparisons.at(-1)?.review).toContain("位置跳变");
+ expect(read(samples.slice(0,3)).lastVisible[0]?.frame).toBe(10);
+ expect(read([sample(10,{visibility:"occluded"},"front"),sample(11,{visibility:"visible"},"side")]).visibilityEvents[0]?.kind).toBe("camera_change");
+ expect(read([sample(10,{visibility:"occluded"}),sample(12,{visibility:"visible"})]).visibilityEvents).toEqual([]);
+});

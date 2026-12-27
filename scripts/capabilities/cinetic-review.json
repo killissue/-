@@ -6,6 +6,10 @@
   "interfaces": [
     {
       "face": "cli",
+      "note": "在既有 Forma 局部对照命令后显式传 --cinetic：node scripts/scene-review.mjs --run … --scene … --before … --from … --to … --candidate work/clip.mp4 --cinetic；按冻结范围匹配契约、生成独立复盘回执，不改原批次。"
+    },
+    {
+      "face": "cli",
       "note": "python integrations/cinetic-studio/upstream/scripts/tempo.py 本地视频.mp4 --out work/pace.json --tail 1.2"
     },
     {

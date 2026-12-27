@@ -42,3 +42,8 @@ SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可�
 ### 火柴人、象形人物与跨地面动作
 
 简笔、平涂或受光角色均可参考相同的骨骼关系，而不是固定一种画风。对于跳跃、落地、登阶、接触交接，优先读取 [身体与足底分开编排](../design-assets/public-sign-figure/motion/README.md#跨地面动作身体与足底分开编排)：`createAnchoredPose` 支持独立身体位移及真实足底目标，作者负责时间和支撑转换；不可达拒绝，不宣称物理求解。配合原生骨架、平涂/受光分支，从最终机位直接看动作。
+
+
+### 统一动作库与资源去重
+
+Forma 的「骨骼与角色表演」设计系统 1.1 管理共用动作目录。工作台内通过 integrations/public-sign-action/player.mjs 的 createPublicSignActionPlayer 选择站立、走路、招手、伸手与收回，或原生搬运配方；不再为不同角色复制动作源码。公共小人的原始造型、色彩和完整搬运接触约束保留。在线 spatial/pose.mjs、spatial/limb-ik.mjs 是引用唯一共享源的轻量入口，独立下载 spatial-source.zip 仍完整、可离线使用。旧对白和侧跑资源保留作为独立兼容能力，不冒充已迁移的新动作。

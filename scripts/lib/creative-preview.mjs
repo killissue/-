@@ -1,6 +1,7 @@
 import { lstat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { renderBrowser } from "./media-tools.mjs";
+import {storyExportSize,storyExportMaxFrames,storyExportPngLimit} from "../../shared/story-export-profile.mjs";
 
 const fileNames = { manuscript:"manuscript-preview.png", storyboard:"storyboard-preview.png", canvas:"canvas-preview.png", studio:"studio-preview.png", review:"review-preview.png" };
 const localHosts = new Set(["localhost","127.0.0.1","[::1]"]);
@@ -280,16 +281,17 @@ export async function previewCreativeArtifact({base,projectId,target,locator={},
 // The caller consumes one PNG at a time: no wall clock, screenshots, or camera
 // edits are involved, and no action endpoint is accessible to the render page.
 /**
- * @param {{base:string,stage:import("../../shared/story-stage").StoryStage,fps:number,frames:number,signal:AbortSignal,render_mode?:"raster"|"pathtrace"}} input
+ * @param {{base:string,stage:import("../../shared/story-stage").StoryStage,fps:number,frames:number,signal:AbortSignal,render_mode?:"raster"|"pathtrace",resolution?:"540p"|"720p"|"1080p"}} input
  * @param {(bytes:Buffer,index:number,warnings?:string[])=>Promise<void>} consume
  */
-export async function captureStoryStageFrames({base,stage,fps,frames,signal,render_mode="raster"},consume) {
+export async function captureStoryStageFrames({base,stage,fps,frames,signal,render_mode="raster",resolution},consume) {
   const url=localBase(base);
   if(![12,24,30].includes(fps)||!positive(frames)||frames>3600||
      !(stage.duration>=.5&&stage.duration<=120)||((frames-1)/fps)>=stage.duration||frames/fps<stage.duration)
     throw new Error("影棚导出时间轴无效");
   if(!["raster","pathtrace"].includes(render_mode)||(render_mode==="pathtrace"&&(fps!==12||stage.duration>2)))throw Error("路径追踪试片规格无效");
-  const expectedWidth=render_mode==="pathtrace"?320:960,expectedHeight=render_mode==="pathtrace"?180:540;
+  const {width:expectedWidth,height:expectedHeight}=storyExportSize(render_mode,resolution);
+  if(frames>storyExportMaxFrames(expectedWidth,expectedHeight))throw Error("影棚导出超过渲染预算");
   const modelPaths=new Set(stage.objects.flatMap(o=>o.kind==="model"&&typeof o.model?.ref==="string"&&/^\/guides\/design-assets\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\.glb$/i.test(o.model.ref)?[o.model.ref]:[]));
   signal.throwIfAborted();
   const {chromium}=await import("playwright");
@@ -309,11 +311,11 @@ export async function captureStoryStageFrames({base,stage,fps,frames,signal,rend
     if(!response?.ok()||!(await page.evaluate(()=>typeof window.formaOpenStoryCapture==="function"&&
       typeof window.formaCaptureStoryFrame==="function"&&typeof window.formaCloseStoryCapture==="function")))
       throw Error("影棚导出页面缺失，请重新构建 Forma 界面。");
-    const opened=await page.evaluate(async input=>{
+    const opened=await page.evaluate(async ({input,width,height})=>{
       let timer;
-      try{return await Promise.race([window.formaOpenStoryCapture(input),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),25_000);})]);}
+      try{return await Promise.race([window.formaOpenStoryCapture(input,{width,height}),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),25_000);})]);}
       finally{clearTimeout(timer);}
-    },stage);
+    },{input:stage,width:render_mode==="raster"?expectedWidth:960,height:render_mode==="raster"?expectedHeight:540});
     if(opened!==true){
       const reason=await page.evaluate(()=>window.formaStoryCaptureError);
       throw Error("影棚场景或模型无法载入"+(typeof reason==="string"?": "+reason.slice(0,160):""));
@@ -328,10 +330,10 @@ export async function captureStoryStageFrames({base,stage,fps,frames,signal,rend
         }finally{clearTimeout(timer);}
       },{seconds:i/fps,mode:render_mode});
       const png=captured.png;
-      if(typeof png!=="string"||png.length>8_000_000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(png))
+      if(typeof png!=="string"||png.length>Math.ceil(storyExportPngLimit/3)*4+22||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(png))
         throw Error("影棚第 "+(i+1)+" 帧无法绘制 WebGL 画面");
       const bytes=Buffer.from(png.slice("data:image/png;base64,".length),"base64");
-      if(bytes.length<33||bytes.subarray(0,8).toString("hex")!=="89504e470d0a1a0a"||
+      if(bytes.length<33||bytes.length>storyExportPngLimit||bytes.subarray(0,8).toString("hex")!=="89504e470d0a1a0a"||
          bytes.readUInt32BE(16)!==expectedWidth||bytes.readUInt32BE(20)!==expectedHeight)
         throw Error("影棚第 "+(i+1)+" 帧的 PNG 尺寸与导出模式不符");
       const warnings=Array.isArray(captured.warnings)?captured.warnings.filter(x=>typeof x==="string").map(x=>x.slice(0,150)).slice(0,30):[];

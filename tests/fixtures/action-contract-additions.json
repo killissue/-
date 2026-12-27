@@ -23,6 +23,16 @@
     "upsertCapability",
     "activateRunPool",
     "listRuns",
-    "reviewRunShotJudgment"
+    "reviewRunShotJudgment",
+    "buildStoryStageEnvironment",
+    "getStoryStage",
+    "operateCreativeDraft",
+    "patchStoryStage",
+    "saveStoryStage",
+    "getReviewInbox",
+    "getRunBrief",
+    "listAnnotations",
+    "listScenes",
+    "setSceneDirectorReference"
   ]
 }

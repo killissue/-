@@ -7,11 +7,12 @@ import {storyStageSchema,type StoryStage} from "../../shared/story-stage";
 import {captureStoryStageFrames} from "../../scripts/lib/creative-preview.mjs";
 import {captureStoryStageFramesViaNode} from "../../scripts/lib/story-stage-node-capture.mjs";
 import {mediaTool,probeStreams,verifyVideoOutput} from "../../scripts/lib/video-output.mjs";
+import {storyRasterResolutions,storyExportSize,storyExportMaxFrames,storyExportPngLimit} from "../../shared/story-export-profile.mjs";
 
 const fpsSchema=z.union([z.literal(12),z.literal(24),z.literal(30)]);
 const positive=z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const requestSchema=z.discriminatedUnion("op",[
- z.strictObject({op:z.literal("start"),project_id:positive,expected_revision:positive,fps:fpsSchema.default(24),render_mode:z.enum(["raster","pathtrace"]).default("raster")}),
+ z.strictObject({op:z.literal("start"),project_id:positive,expected_revision:positive,fps:fpsSchema.default(24),render_mode:z.enum(["raster","pathtrace"]).default("raster"),resolution:z.enum(storyRasterResolutions).optional()}),
  z.strictObject({op:z.literal("status"),id:z.uuid()}),
  z.strictObject({op:z.literal("cancel"),id:z.uuid()}),
 ]);
@@ -21,6 +22,7 @@ const jobDeadline=60*60*1000;
 
 type Fps=z.infer<typeof fpsSchema>;
 type RenderMode="raster"|"pathtrace";
+type Resolution=typeof storyRasterResolutions[number];
 type Plan={render_mode:RenderMode;width:number;height:number;fps:Fps;frames:number;duration_seconds:number;authored_duration_seconds:number};
 type Result=Plan&{id:string;revision:number;project_id:number;state:"working"|"ready"|"failed"|"cancelled";progress:number;bytes?:number;error?:string;warnings?:string[]};
 type Job={result:Result;controller:AbortController;path:string;cancelRequested:boolean;completion?:Promise<void>};
@@ -29,7 +31,7 @@ type Capture=typeof captureStoryStageFrames;
 
 /** Fixed authored seconds. Only i/fps < duration is sampled; a fractional
  * tail occupies one normal-rate video frame, never an extra terminal pose. */
-export function planStoryStageExport(duration:number,fps:Fps,render_mode:RenderMode="raster"):Plan {
+export function planStoryStageExport(duration:number,fps:Fps,render_mode:RenderMode="raster",resolution?:Resolution):Plan {
  if(!Number.isFinite(duration)||duration<.5||duration>120||!fpsSchema.safeParse(fps).success)
   throw Error("影棚视频时长或帧率不支持");
  let frames=Math.ceil(duration*fps);
@@ -39,7 +41,9 @@ export function planStoryStageExport(duration:number,fps:Fps,render_mode:RenderM
  while(frames/fps<duration)frames++;
  if(frames<1||frames>3600)throw Error("影棚视频超过 3600 帧");
  if(render_mode==="pathtrace"&&(duration>2||fps!==12))throw Error("路径追踪试片仅支持 2 秒以内、12 fps；请缩短场景或使用实时渲染。");
- return {render_mode,width:render_mode==="pathtrace"?320:960,height:render_mode==="pathtrace"?180:540,fps,frames,duration_seconds:frames/fps,authored_duration_seconds:duration};
+ const {width,height}=storyExportSize(render_mode,resolution);
+ if(frames>storyExportMaxFrames(width,height))throw Error("画面分辨率与时长超过影棚渲染预算，请降低分辨率、帧率或分段导出。");
+ return {render_mode,width,height,fps,frames,duration_seconds:frames/fps,authored_duration_seconds:duration};
 }
 
 async function render(job:Job,base:string,stage:StoryStage,capture:Capture){
@@ -69,10 +73,10 @@ async function render(job:Job,base:string,stage:StoryStage,capture:Capture){
  const timer=setTimeout(()=>aborted.abort(new Error("影棚导出超过 1 小时")),jobDeadline);
  timer.unref();
  try {
-  await capture({base,stage,frames:result.frames,fps:result.fps,signal,render_mode:result.render_mode},async(bytes,index,warnings)=>{
+  await capture({base,stage,frames:result.frames,fps:result.fps,signal,render_mode:result.render_mode,...(result.render_mode==="raster"&&{resolution:(result.height+"p") as Resolution})},async(bytes,index,warnings)=>{
    if(warnings?.length)result.warnings=[...new Set([...(result.warnings??[]),...warnings])].slice(0,30);
    signal.throwIfAborted();
-   if(index!==received||!Buffer.isBuffer(bytes)||bytes.length<33||bytes.length>6_000_000||
+   if(index!==received||!Buffer.isBuffer(bytes)||bytes.length<33||bytes.length>storyExportPngLimit||
       bytes.subarray(0,8).toString("hex")!=="89504e470d0a1a0a"||bytes.readUInt32BE(16)!==result.width||
       bytes.readUInt32BE(20)!==result.height)throw Error("影棚帧位或尺寸不符");
    if(pipeError)throw pipeError;
@@ -153,7 +157,7 @@ export class StoryStageExports {
    // scene data or a guessed filename. Parse clones it before any async work.
    const {revision,stage}=snapshotSchema.parse(await this.ctx.readStage(args.project_id));
    if(revision!==args.expected_revision)throw Error("剧情影棚已有新修订，请重新保存场景后再导出");
-   const plan=planStoryStageExport(stage.duration,args.fps,args.render_mode);
+   const plan=planStoryStageExport(stage.duration,args.fps,args.render_mode,args.resolution);
    const folder=resolve(this.ctx.data,"story-stage-exports");
    await mkdir(folder,{recursive:true});
    const folderInfo=await lstat(folder);

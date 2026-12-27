@@ -1,0 +1,38 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/contact-carry",
+  "kind": "algorithm",
+  "name": "原生搬运与支撑接触配方",
+  "version": "1.0.0",
+  "description": "公共标志小人的原有绝对时间步态、脚底支撑、取物与转身；唯一执行源，同时派生共享伸手动作。离线包内只保存该源的生成副本。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "公共标志小人原有表演配方（Forma）"
+  },
+  "tags": [
+    "骨骼",
+    "接触",
+    "搬运"
+  ],
+  "triggers": [
+    "走近取物",
+    "支撑脚",
+    "接触约束"
+  ],
+  "runtime": {
+    "type": "node",
+    "entry": "shared/skeletal-motion/public-sign-carry.mjs",
+    "requires": [
+      "three"
+    ]
+  },
+  "checks": [
+    "脚底支撑、握点零偏差、不可达拒绝、旧配方完全一致"
+  ],
+  "status": "candidate",
+  "relations": {
+    "uses": [
+      "algorithms/limb-ik"
+    ]
+  }
+}

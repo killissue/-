@@ -12,7 +12,7 @@ import {testDir} from "../scripts/lib/test-work.mjs";
 
 const exec=promisify(execFile);
 const id="5cb315a8-a6a7-4be3-b74b-d2293ae4f0fc";
-test("影棚导出采用绝对秒数、半开采样区间与固定 960x540 规格",()=>{
+test("影棚导出采用绝对秒数、半开采样区间与默认 960x540 规格",()=>{
  for(const fps of [12,24,30] as const){
   for(const duration of [.5,.51,1.75,100/24,119.98,120]){
    const p=planStoryStageExport(duration,fps);
@@ -112,4 +112,15 @@ test("path traced film mode keeps strict half-open time and a bounded CPU profil
  expect(()=>planStoryStageExport(2.01,12,"pathtrace")).toThrow("2 秒");
  expect(()=>planStoryStageExport(1,24,"pathtrace")).toThrow("12 fps");
  expect(planStoryStageExport(5,30).render_mode).toBe("raster");
+});
+
+
+test("HD export resolution is explicit and shares a bounded pixel-frame budget",()=>{
+ expect(planStoryStageExport(1.25,24,"raster","720p")).toMatchObject({width:1280,height:720,frames:30});
+ expect(planStoryStageExport(30,30,"raster","1080p")).toMatchObject({width:1920,height:1080,frames:900});
+ expect(()=>planStoryStageExport(30.01,30,"raster","1080p")).toThrow("预算");
+ expect(()=>planStoryStageExport(120,30,"raster","720p")).toThrow("预算");
+ expect(planStoryStageExport(75,12,"raster","1080p").frames).toBe(900);
+ expect(()=>planStoryStageExport(1,12,"pathtrace","1080p")).toThrow("固定");
+ expect(()=>planStoryStageExport(1,12,"raster","4k" as never)).toThrow("不支持");
 });

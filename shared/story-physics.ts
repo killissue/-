@@ -18,7 +18,7 @@ export type StoryContactConstraint={
  target_joint?:"leftHand"|"rightHand"|"leftFoot"|"rightFoot";
 };
 type BodyDefinition={id:string;kind:string;physics?:StoryPhysicsConfig|null;contact?:StoryContactConstraint|null};
-type Pose={id:string;kind:string;gesture?:"idle"|"walk"|"wave";position:PhysicsVector;rotation:PhysicsVector;scale:PhysicsVector};
+type Pose={id:string;kind:string;gesture?:"idle"|"walk"|"wave"|"reach";position:PhysicsVector;rotation:PhysicsVector;scale:PhysicsVector};
 type State={position:PhysicsVector;velocity:PhysicsVector};
 type Definitions={duration:number;objects:BodyDefinition[]};
 type Sampler<T extends Pose>=(at:number)=>T[];

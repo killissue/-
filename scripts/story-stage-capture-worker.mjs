@@ -3,6 +3,7 @@
 import {StringDecoder} from "node:string_decoder";
 import {storyStageSchema} from "../shared/story-stage.ts";
 import {captureStoryStageFrames} from "./lib/creative-preview.mjs";
+import {storyExportLineLimit} from "../shared/story-export-profile.mjs";
 
 const controller=new AbortController(), decoder=new StringDecoder("utf8");
 let pending="",started=false,finished=false,resolveInput,rejectInput;
@@ -31,12 +32,12 @@ process.stdin.on("error",fail);
 process.stdout.on("error",fail);
 try{
   const raw=await input;
-  if(!raw||typeof raw!=="object"||Object.keys(raw).some(k=>!["base","stage","fps","frames","render_mode"].includes(k)))throw Error("影棚捕获输入无效");
+  if(!raw||typeof raw!=="object"||Object.keys(raw).some(k=>!["base","stage","fps","frames","render_mode","resolution"].includes(k)))throw Error("影棚捕获输入无效");
   const stage=storyStageSchema.parse(raw.stage);
   await captureStoryStageFrames({...raw,stage,signal:controller.signal},async(bytes,index,warnings)=>{
     controller.signal.throwIfAborted();
     const line=JSON.stringify({index,png:bytes.toString("base64"),warnings:warnings??[]})+"\n";
-    if(line.length>8_100_000)throw Error("影棚帧超过传输上限");
+    if(line.length>storyExportLineLimit)throw Error("影棚帧超过传输上限");
     await new Promise((resolve,reject)=>process.stdout.write(line,error=>error?reject(error):resolve()));
   });
 }catch(error){

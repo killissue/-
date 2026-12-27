@@ -1,0 +1,55 @@
+import * as T from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {createStoryStageArt} from "../../shared/story-stage-art.ts";
+import {createPublicSignActionPlayer} from "../../integrations/public-sign-action/player.mjs";
+import {createStoryRig} from "../../client/src/story-stage/story-model-rig.ts";
+import {suggestStoryRigJoints,storyRigRoles,storyRigMappingSchema} from "../../shared/story-model-rig.ts";
+import {actionById,stageActionPose} from "../../shared/skeletal-motion/action-library.mjs";
+import {createEmptyStoryStage,evaluateStoryStage, type StoryStageGesture} from "../../shared/story-stage.ts";
+import {limbDirections,signPose} from "../../shared/skeletal-motion/actor-motion.mjs";
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1);renderer.setSize(1248,464,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;
+renderer.domElement.style.cssText="width:1248px;height:464px;display:block";
+document.getElementById("view")!.appendChild(renderer.domElement);
+const config=()=>{const scene=new T.Scene();scene.background=new T.Color("#24343e");
+ const amb=new T.HemisphereLight("#e9f5ff","#72766f",2.2);scene.add(amb);
+ const key=new T.DirectionalLight("#fff1dc",2.4);key.position.set(-3,5,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=key.shadow.camera.bottom=-3;key.shadow.camera.right=key.shadow.camera.top=3;scene.add(key);
+ const camera=new T.PerspectiveCamera(33,416/464,.1,60);camera.position.set(2.45,1.65,4.4);camera.lookAt(0,.93,0);
+ return {scene,camera};};
+const panels=[config(),config(),config()];
+const arts=panels.map(p=>{const art=createStoryStageArt(p.scene,"#515c62");art.grid.visible=false;return art;});
+const stage=createEmptyStoryStage();stage.objects=[{id:"actor",kind:"actor",name:"公共影棚演员",color:"#79b7d0",position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],keys:[],gesture:"idle"}];
+const node=arts[0]!.build(evaluateStoryStage(stage,0).objects[0]!);panels[0]!.scene.add(node.object);
+const sign=createPublicSignActionPlayer(T,{light:"#41ac77",shade:"#216b51",style:"flat"});panels[1]!.scene.add(sign.group);
+const modelBytes=await fetch("/integrations/humanoid-rig/models/kuangya-miner.vrm").then(r=>{if(!r.ok)throw Error("模型未找到");return r.arrayBuffer();});
+const hex=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",modelBytes)),b=>b.toString(16).padStart(2,"0")).join("");
+const gltf=await new GLTFLoader().parseAsync(modelBytes,"");
+const frame=new T.Group();frame.add(gltf.scene);panels[2]!.scene.add(frame);
+gltf.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;}});
+frame.updateMatrixWorld(true);
+const bounds=new T.Box3().setFromObject(frame),height=bounds.max.y-bounds.min.y;
+frame.scale.setScalar(1.65/height);frame.position.y=-bounds.min.y*frame.scale.y;frame.updateMatrixWorld(true);
+const rig=createStoryRig(gltf.scene,frame),suggested=suggestStoryRigJoints(rig.catalog);
+if(Object.keys(suggested).length!==storyRigRoles.length)throw Error("矿芽标准映射未能解析");
+const mapping=storyRigMappingSchema.parse({model_sha256:hex,forward:"+z",joints:suggested});
+function render(seconds:number){
+ const id:StoryStageGesture=seconds<2.4?"reach":"wave";
+ const time=seconds<2.4?seconds:seconds-2.4;
+ node.pose!(id,time);
+ const pose=sign.applyAction(id,time);
+ rig.apply(mapping,id,time);
+ const reference=limbDirections(stageActionPose(id,time)),observed=limbDirections(signPose(pose));
+ const maxDirectionError=Math.max(...reference.map((seg,i)=>seg.direction.distanceTo(observed[i]!.direction)));
+ if(maxDirectionError>1e-6)throw Error("公共小人方向误差 "+maxDirectionError);
+ renderer.setScissorTest(true);
+ for(let i=0;i<panels.length;i++){
+  const {scene,camera}=panels[i]!;renderer.setScissor(i*416,0,416,464);renderer.setViewport(i*416,0,416,464);renderer.render(scene,camera);
+ }
+ renderer.setScissorTest(false);
+ document.getElementById("current")!.textContent=actionById(id).label;
+ document.getElementById("timestamp")!.textContent=time.toFixed(2)+" s";
+ document.getElementById("progress")!.style.width=(seconds/4.8*100)+"%";
+ return {id,time,maxDirectionError,model:hex,roles:Object.keys(mapping.joints).length};
+}
+Object.assign(window,{renderSharedAction:render});
+render(0);

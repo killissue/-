@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { StoryStage } from "../../../shared/story-stage";
+import type { StoryRigReport } from "./story-model-rig";
 import { createStoryViewport, type StoryViewportView, type StoryTransformCallback, type StoryTransformTool, type StoryInspectionCamera } from "./story-viewport-engine";
 
 export type StoryViewportHandle={getInspectionCamera:()=>StoryInspectionCamera|null;capturePathTrace:(denoise?:boolean)=>Promise<{png:string;report:{warnings:string[];samples:number;bounces:number;denoised:boolean}}>};
@@ -14,18 +15,21 @@ export type StoryViewportProps = {
   tool?: StoryTransformTool;
   transformEnabled?: boolean;
   onTransform?: StoryTransformCallback;
+  onRigReports?: (reports:Record<string,StoryRigReport>)=>void;
 };
 
-export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="translate",transformEnabled=true,onTransform}:StoryViewportProps) {
+export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="translate",transformEnabled=true,onTransform,onRigReports}:StoryViewportProps) {
   const host=useRef<HTMLDivElement>(null);
   const surface=useRef<ReturnType<typeof createStoryViewport> | null>(null);
   const latestPick=useRef(onSelect);
   const latestTransform=useRef(onTransform);
+  const latestRigs=useRef(onRigReports);
   const mayTransform=transformEnabled&&!!onTransform;
   const live=useRef({stage,time,view,selectedId,tool,mayTransform});
   live.current={stage,time,view,selectedId,tool,mayTransform};
   latestPick.current=onSelect;
   latestTransform.current=onTransform;
+  latestRigs.current=onRigReports;
   const [modelMessage,setModelMessage]=useState("");
   const [status,setStatus]=useState<"initializing" | "ready" | "unavailable">("initializing");
 
@@ -40,7 +44,7 @@ export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="tra
     try {
       viewport=createStoryViewport(host.current,id=>latestPick.current?.(id),available=>setStatus(available?"ready":"unavailable"),
         (id,pose,final)=>latestTransform.current?.(id,pose,final),
-        (loading,errors)=>setModelMessage(errors.length?errors.join("；"):loading?"正在校验并加载 "+loading+" 个模型…":""));
+        (loading,errors)=>setModelMessage(errors.length?errors.join("；"):loading?"正在校验并加载 "+loading+" 个模型…":""),reports=>latestRigs.current?.(reports));
       surface.current=viewport;
       const props=live.current;
       viewport.update(props.stage,props.time,props.view,props.selectedId??null,props.tool,props.mayTransform);

@@ -23,6 +23,35 @@ node scripts/register-capabilities.mjs cinetic-studio cinetic-fx cinetic-review
 
 已存在的 slug 不重复登记：原生脚本会更新现有记录。登记只写本机数据库；GitHub 合并不等于本机已登记或已验收。
 
+## Forma 中的可选局部复盘（正式入口）
+
+在相同执行单、同一冻结镜头上已有一份登记批次以及 work 目录中的等帧率候选时，
+直接沿用审片局部对照命令，显式加 `--cinetic`：
+
+```sh
+node scripts/scene-review.mjs --run 2 --scene shot-05 --before batch-1 --from 10 --to 13 --candidate work/observe/clip.mp4 --cinetic
+```
+
+先生成现有左右对照、local.json 和 SHA-256，再通过 Forma 的 `matchCapabilityNeeds`
+匹配已登记的 `cinetic-review` 固定版本的 pace/export 契约。不得根据关键词直接声称工具已使用。
+只在两条契约都有可用路线、固定上游文件摘要和本机 Python/NumPy/FFmpeg/ffprobe 预检通过后运行。
+优先使用根目录 `.venv-cinetic`，可设置 `DIRECTOR_CINETIC_PYTHON` 为独立解释器的**绝对路径**。
+不自动登记、不自动安装或升格、不写入用户选择。
+
+- 当前范围：0.4–30 秒、最多 1800 帧的同一冻结场景；原片与候选必须与项目帧率匹配。
+  生成 640×360 静音、等长安全本地证据副本，默认分析完整局部区间（tempo 尾段不自动忽略）。
+- 复盘件（原/候选各一份的 clip、report.json、delta.csv、抽帧，联合 pace.json 和 receipt.json）
+  保存在本次对照目录的 `cinetic/` 子目录，含 run、scene、全片时钟、原片/候选/对照和各报告 SHA-256。
+  pace 时间以局部片起点为 0，映射回全片须加 receipt.span.from。
+- `cinetic.status=complete` 表示两个本地证据片均成功分析；`issues` 表示上游技术检查记录了问题，
+  需要人工阅读；`unavailable` / `failed`（非零退出状态）表示没有完整 Cinetic 结果，
+  但原 Forma 对照仍可单独查看。已有文件、批次、用户验收和选择不改动。
+- 技术报告只证明重新编码后的局部证据副本能按冻结时间轴解码，不验证原始声音、原片导出规格、完整成片或审美。
+  变化率/安静段是复看片段，不作质量打分。用户看到原速对照后仍自行选择。
+- 运行 `node tests/cinetic-review-e2e.mjs` 启动隔离数据目录和服务作端到端复测。
+  需要保留生成的原创证明片时设置 `DIRECTOR_CINETIC_KEEP_PROOF=1`（Windows PowerShell 先设环境变量）。
+  测试覆盖缺登记、缺解释器、成功匹配与解码、源文件与审批不被改动。
+
 ## 依赖、独立命令
 
 Python 3.10+、FFmpeg（含 libx264）和 ffprobe；节奏分析另需 NumPy。选择独立 venv，不修改 Forma Node.js 依赖或全局 Python。基本复盘与可选 FX 分开安装。

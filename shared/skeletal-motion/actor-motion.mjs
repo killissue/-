@@ -1,13 +1,38 @@
 import {Vector3,Quaternion,Euler} from "three";
 import {solveChain} from "./limb-ik.mjs";
+import {createPublicSignMotion} from "./public-sign-carry.mjs";
 
 const V=(x,y,z)=>new Vector3(x,y,z);
 const rotation=(x,y,z)=>new Quaternion().setFromEuler(new Euler(x,y,z));
+const signMotion=createPublicSignMotion({Vector3,Quaternion});
+export const stageActionIds=Object.freeze(/** @type {const} */ (["idle","walk","wave","reach"]));
+// Derive a repeatable reach-and-return from the public sign actor's authored
+// reach (before grasp). No prop acquisition or new contact is inferred.
+function reachActor(time){
+  const base=sampleActor("idle",time);
+  const phase=((time%2.4)+2.4)%2.4;
+  const u=phase<.95?phase/.95:phase<1.2?1:Math.max(0,(2.15-phase)/.95);
+  const source=signMotion.sampleCarry(2.75+(3.39-2.75)*u).arms.N;
+  const torso=rotation(0,0,base.roll),inverse=torso.clone().invert();
+  const down=V(0,-1,0),upperDir=source.joint.clone().sub(source.from).normalize();
+  const foreDir=source.end.clone().sub(source.joint).normalize();
+  const upper=new Quaternion().setFromUnitVectors(down,upperDir.clone().applyQuaternion(inverse));
+  const upperWorld=torso.clone().multiply(upper);
+  const lower=new Quaternion().setFromUnitVectors(down,foreDir.clone().applyQuaternion(upperWorld.clone().invert()));
+  const from=base.sides[0].arm.from.clone();
+  const joint=from.clone().addScaledVector(upperDir,.273),end=joint.clone().addScaledVector(foreDir,.224);
+  base.sides[0]={...base.sides[0],upper,lower,arm:{from,joint,end}};
+  return base;
+}
 
-/** Metres, seconds, Y up, +Z forward. Left/right are the actor's own sides. */
+/** @typedef {{from:Vector3,joint:Vector3,end:Vector3}} Chain */
+/** @typedef {{hipY:number,roll:number,yaw:number,sides:{upper:Quaternion,lower:Quaternion,leg:Chain,arm:Chain}[]}} ActorSample */
+/** Metres, seconds, Y up, +Z forward. Left/right are the actor's own sides.
+ * @param {string} gesture @param {number} time @returns {ActorSample} */
 export function sampleActor(gesture,time){
-  if(!Number.isFinite(time)||!["idle","walk","wave"].includes(gesture))
+  if(!Number.isFinite(time)||!stageActionIds.includes(gesture))
     throw new RangeError("Invalid stage sample");
+  if(gesture==="reach")return reachActor(time);
   const walking=gesture==="walk", waving=gesture==="wave";
   const phase=time*2*Math.PI*1.45;
   const hipY=.929+(walking?-.033+.025*(Math.abs(Math.sin(phase))-.45):.005*Math.sin(2.4*time));

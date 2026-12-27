@@ -532,6 +532,17 @@ const server = Bun.serve({
         if (!musicKeyPattern.test(key)) return json({ok:false,error:"音乐文件不存在"},404);
         return serveFile(musicDirectory(dirname(app.databasePath)),`${key}.m4a`,request);
       }
+      // The public-sign live resource contains small compatibility re-exports.
+      // Publish only these two public, dependency-free canonical modules, not
+      // the shared tree or arbitrary local files. Offline ZIPs contain bytes.
+      if ((request.method==="GET"||request.method==="HEAD") &&
+          (url.pathname==="/shared/skeletal-motion/public-sign-carry.mjs"||
+           url.pathname==="/shared/skeletal-motion/limb-ik.mjs")) {
+        if(request.headers.get("sec-fetch-site")==="cross-site")
+          return json({ok:false,error:"资源仅供本机 Forma 使用"},403);
+        return serveFile(resolve(root,"shared/skeletal-motion"),
+          url.pathname.endsWith("/limb-ik.mjs")?"limb-ik.mjs":"public-sign-carry.mjs",request);
+      }
       const mounts: [string, string][] = [
         ["/design-systems/", resolve(libraryDir, "design-systems")],
         ["/guides/", resolve(libraryDir, "guides")],
