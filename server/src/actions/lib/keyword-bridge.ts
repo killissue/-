@@ -96,7 +96,7 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
   const load:Record<Kind,()=>Promise<Omit<Source,"kind">>>={
     capability:async()=>{
       const all=await db.select().from(schema.capabilities);
-      const records=activeCapabilityRows(all).map(row=>({...capOut(row),contracts:currentCapabilityContracts(row)}));
+      const records=activeCapabilityRows(all).map(row=>{const out=capOut(row);return {...out,status:out.wired_unverified?"wired（自报接通、未核验）":out.status,contracts:currentCapabilityContracts(row)};});
       const items=records.map(r=>({ref:r.slug,label:r.name,status:r.status,fields:capabilitySearchFields(r).map(([key,value,weight]:[string,unknown,number])=>
         field(key==="title"?"name":key==="id"?"slug":key,value,weight,["id","title","triggers","contract.effect","contract.accepts","contract.produces"].includes(key)))}));
       return {items,scope_filtered:records.length!==all.length,query:(q,l)=>plainPage(searchCapabilities(records,q,l,entry=>savedCapabilities.has(entry.id)))};

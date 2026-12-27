@@ -10,6 +10,7 @@ import { designResourceRecords } from "../design-library";
 import { splitIntent,terms as visualTerms } from "./visual-intent";
 import { parseRunBatches } from "./run";
 import { parseStringArray } from "./parse";
+import { isWiredUnverified } from "./capability";
 
 type Item = NonNullable<RunStep["resource_push"]>[number];
 const stages = [
@@ -59,7 +60,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       .from(runs).where(and(eq(runs.projectId,projectId),eq(runs.status,"done")))
       .orderBy(desc(runs.id)).limit(12).all());
     const ranked:{item:Item;score:number}[] = [];
-    function add(ref:string,title:string,keywords:string[],base=0,styleMatch="") {
+    function add(ref:string,title:string,keywords:string[],base=0,styleMatch="",note="") {
       if (!title || ref.length>220) return;
       const text = [title,ref.split(":")[1],...keywords].join(" ").toLowerCase();
       const hits = [...terms(text)].filter(t=>local.has(t)||general.has(t));
@@ -75,13 +76,13 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
       if (!score) return;
       const bonus = weights.get(ref) ?? 0;
       ranked.push({score:score+bonus,item:{ref,title:title.slice(0,120),state:"pending",
-        reason:[styleMatch||hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
+        reason:[styleMatch||hits.slice(0,4).join("、") || (base?"冻结经验":"阶段相关"),note,bonus?"已验收版本用过":""].filter(Boolean).join(" · ")}});
     }
     const ids = new Set((pack.capabilities ?? []).map((c:{id:string})=>c.id));
     const c = schema.capabilities;
-    for (const row of db.select({slug:c.slug,name:c.name,triggers:c.triggersJson,kind:c.kind}).from(c).all()) {
+    for (const row of db.select({slug:c.slug,name:c.name,triggers:c.triggersJson,kind:c.kind,status:c.status,notes:c.notes}).from(c).all()) {
       if (!ids.has(row.slug)) continue;
-      add((row.kind==="skill"?"skill:":"capability:")+row.slug,row.name,[row.triggers]);
+      add((row.kind==="skill"?"skill:":"capability:")+row.slug,row.name,[row.triggers],0,"",isWiredUnverified(row)?"自报接通、未核验":"");
     }
     const saved=new Set(readFavoriteIds(ctx).resource_ids);
     if (!pack.resource_workflow) {

@@ -17,6 +17,7 @@ export const PRIMARY_MODULES = [
 ] as const;
 export type ModuleKey = (typeof PRIMARY_MODULES)[number]["key"];
 export const PRIMARY_NAVIGATION = [
+  { key: "overview", label: "今天", modules: ["overview"], sub: "写想法 · 审片批注 · 行/不行" },
   { key: "projects", label: "项目", modules: ["projects", "plan", "design", "capabilities", "systems", "lessons"], sub: "创作与资料" },
   { key: "runs", label: "工作台", modules: ["runs", "mailbox"], sub: "预览与标注" },
   { key: "settings", label: "设置", modules: ["settings"], sub: "偏好与维护" },

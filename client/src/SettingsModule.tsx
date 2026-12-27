@@ -212,7 +212,7 @@ export function SettingsModule({
                 })
               }
             >
-              <option value="overview">创作总览</option>
+              <option value="overview">今天（写想法 · 审片批注 · 行/不行）</option>
               <option value="projects">创作项目</option>
               <option value="runs">执行与审片</option>
             </select>

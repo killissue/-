@@ -1052,7 +1052,7 @@ try {
       assert.deepEqual((await placements()).map(item => [item.from_scene_id, item.to_scene_id]), [[intro, middle]]);
       const { id: run } = await call("createRun", { project_id: id });
       await page.goto(`${base}/?module=overview&run=${run}`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: "创作总览", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
       assert.equal(await page.getByRole("link", { name: "场景转场", exact: true }).count(), 0);
       await page.goto(`${base}/?module=plan&project=${id}#plan-transitions`, { waitUntil: "domcontentloaded" });
       await firstPill.waitFor();

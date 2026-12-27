@@ -379,8 +379,8 @@ function CapabilityRegistry({ active, category, onCategory }: {
                   {c.slug}
                   {c.version ? ` · ${c.version}` : ""}
                 </span>
-                <Badge tone={c.status === "wired" ? "ok" : "accent"}>
-                  {c.kind === builtInSkillKind ? "内置 Skill" : c.kind === builtInResourceKind ? "内置资源" : CAP_STATUS_LABEL[c.status]}
+                <Badge tone={c.status === "wired" && !c.wired_unverified ? "ok" : "accent"}>
+                  {c.kind === builtInSkillKind ? "内置 Skill" : c.kind === builtInResourceKind ? "内置资源" : c.wired_unverified ? "自报接通、未核验" : CAP_STATUS_LABEL[c.status]}
                 </Badge>
                 {registered && defaultPurpose !== purpose
                   ? <Badge tone="accent">{registered === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}

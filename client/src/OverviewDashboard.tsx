@@ -419,11 +419,14 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
 
   return <div className="dashboard dashboard-focus">
     <header className="page-heading dashboard-heading">
-      <div><h1>创作总览</h1></div>
+      <div><h1>今天</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
+    </header>
+    <TodayWorkspace runs={allRuns} onProject={onProject} onRun={onRun}/>
+    <details className="dashboard-ledger">
+      <summary>制作账本 · AI 进度、双池与记录（展开查看，不删功能）</summary>
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
-    </header>
 
     {index.isError || runs.isError || historic.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
@@ -432,7 +435,6 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <button type="button" aria-expanded={queue==="awaiting"} onClick={() => setQueue(queue==="awaiting" ? null : "awaiting")}><strong>{awaiting}</strong> 条待确认批注</button>
     </div>
     {queue && <AnnotationQueue runs={allRuns} kind={queue} />}
-    <TodayWorkspace runs={allRuns} onProject={onProject} onRun={onRun}/>
     {projectId!==null&&project?.project_mode!=="reverse"&&<CreativeChainPanel key={projectId+":"+(selected?.id??"draft")} projectId={projectId} runId={selected?.id}/>}
     {project && !resolvingProject && project.project_mode!=="reverse" && project.creative_path_status!=="waiting" &&
       <Collaboration key={project.id} id={project.id} runId={selected?.id} steps={steps} terminal={terminal} video={videoUrl} onStep={selectNode}/>}
@@ -501,5 +503,6 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
         <button type="button" onClick={() => onNavigate("lessons")}><span className="shortcut-dot" data-cat="d" aria-hidden="true" />经验沉淀 <span>{count("lessons")} ↗</span></button>
       </div></section>
     </div>
+    </details>
   </div>;
 }

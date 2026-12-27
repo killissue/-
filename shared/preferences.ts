@@ -31,7 +31,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   default_run_intent: "work",
   theme: "system",
   density: "comfortable",
-  start_page: "projects",
+  start_page: "overview", // 今天页三步为默认面，账本模块下沉一层
   review_muted: true,
   review_rate: 1,
   show_markers: true,

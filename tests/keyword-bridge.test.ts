@@ -15,7 +15,7 @@ test("real forma-motion registration with empty triggers is discoverable from it
   try{
     expect(motion.triggers).toEqual([]);
     // The real manifest is registered through the standard action, not a synthetic alias.
-    await app.call("upsertCapability",motion);
+    await app.call("upsertCapability",{...motion,wired_evidence:{kind:"probe",ref:"bundled files present: shared/motion-score.ts"}});
     const project=(await app.call("createProject",{goal:"冲击联动"})).data as {
       id:number;candidate_keywords:{term:string;sources:{ref:string;field:string}[]}[];keyword_revision:string;
     };

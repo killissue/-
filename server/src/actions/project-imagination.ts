@@ -5,20 +5,11 @@ import { creativePathBoardSchema } from "../../../shared/creative-path-brief";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 
-import { ordinaryLessons, matchLessonsForScenes } from "./lib/task-pack";
-import { parseFormats } from "./lib/scene";
-import { parseStringArray } from "./lib/parse";
-import { fitsLessonFormat } from "../../../shared/lesson-format.mjs";
+import { recallLessons } from "./lib/lesson-recall";
 
 function recall(ctx:Ctx, project:typeof schema.projects.$inferSelect, constraints:string) {
-  const rows=ordinaryLessons(ctx.db<typeof schema>().select().from(schema.lessons).all(),project.stageStyleJson);
-  const byId=new Map(rows.map(row=>[row.id,row]));
-  const formats=parseFormats(project.formatsJson);
-  const {lessons,knownFailures}=matchLessonsForScenes([],rows,[project.goal,constraints].join("\n"));
-  const eligible=lessons.filter(l=>fitsLessonFormat(l.rule,parseStringArray(byId.get(l.id)!.triggersJson),formats));
-  return {source:"project_goal_and_constraints" as const,eligible:eligible.length,
-    excluded:{format:lessons.length-eligible.length,failed:knownFailures.length},
-    items:eligible.slice(0,5).map(({id,rule,matchedBy})=>({id,rule:rule.slice(0,300),matchedBy:matchedBy.slice(0,5)}))};
+  return {source:"project_goal_and_constraints" as const,
+    ...recallLessons(ctx,project,[project.goal,constraints].join("\n"))};
 }
 
 const id = z.number().int().positive();

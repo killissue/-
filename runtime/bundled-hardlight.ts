@@ -7,7 +7,8 @@ export async function installBundledHardlight(root: string, dataDirectory: strin
   const asset = resolve(root, "library/guides/design-assets/hardlight-news");
   const manifest = resolve(root, "scripts/capabilities/hardlight-news.json");
   if (![manifest, ...["index.html", "src/engine.js", "src/scene.js", "src/app.js", "src/dialogue-cues.js", "src/performance.js", "src/photo-board.js", "render.mjs"].map(file => resolve(asset, file))].every(existsSync)) return;
-  const capability: { slug: string } = JSON.parse(readFileSync(manifest, "utf8"));
+  const capability: { slug: string; status?: string; wired_evidence?: unknown } = JSON.parse(readFileSync(manifest, "utf8"));
+  if (capability.status === "wired" && !capability.wired_evidence) capability.wired_evidence = { kind: "probe", ref: "bundled files present: library/guides/design-assets/hardlight-news" };
   if (capability.slug !== "hardlight-news") throw new Error("内置硬边投光的能力标识不一致");
   const { capabilities } = (await call("listCapabilities", { query: capability.slug })).data as { capabilities: { slug: string }[] };
   if (!capabilities.some(item => item.slug === capability.slug)) await call("upsertCapability", capability);

@@ -77,7 +77,7 @@ export function TodayWorkspace({runs,onProject,onRun}:{runs:Run[];onProject:(id:
       <strong>今天 · 创作与审片</strong><span>{mode==="all"?"收起":"展开全部"}</span>
     </button>
     <div className="today-actions">
-      {([["write","写想法"],["review","审片批注"],["confirm","确认交付"]] as const).map(([key,label])=>
+      {([["write","写想法"],["review","审片批注"],["confirm","行 / 不行"]] as const).map(([key,label])=>
         <button type="button" className="app-button" key={key} aria-expanded={mode===key||mode==="all"}
           onClick={()=>setMode(mode===key?null:key)}>{label}</button>)}
     </div>
@@ -87,7 +87,7 @@ export function TodayWorkspace({runs,onProject,onRun}:{runs:Run[];onProject:(id:
     </form>}
     {error&&<p role="alert" className="settings-error">{error}</p>}
     {open&&<>
-      <h3>{mode==="confirm"?"待确认的交付":"待审片"}</h3>
+      <h3>{mode==="confirm"?"待确认的交付 · 说行或不行":"待审片"}</h3>
       {details.isPending&&<p role="status">正在核对交付批次…</p>}
       {(details.isError||details.data?.partial)&&<p role="alert">部分交付读取失败。<button className="app-button" onClick={()=>void details.refetch()}>重试</button></p>}
       {review.map(({run,b,video})=><article key={run.id+":"+b.id} className="today-review">

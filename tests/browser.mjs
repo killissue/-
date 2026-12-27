@@ -16,7 +16,7 @@ page.on("console", (message) => { if (message.type() === "error") errors.push(me
 const checked = [];
 try {
   await page.goto(base+"/?module=overview", { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "创作总览", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
   await page.locator(".compact-shortcuts").getByRole("link", { name: "设计系统", exact: true }).waitFor();
   await page.screenshot({ path: resolve(output, "desktop.png"), fullPage: true });
   const labels = ["项目", "设置", "工作台"];

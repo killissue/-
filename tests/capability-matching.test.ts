@@ -73,8 +73,8 @@ test("six independent real execution tickets retain separately authored needs, f
   try {
     // Import actual registered definitions, including the upgrade case where rows existed before contracts.
     const { contracts: _old, ...oldForma } = forma;
-    const form = await call("upsertCapability",oldForma);
-    for (const item of [matter,svg,vork,tone]) await call("upsertCapability",item);
+    const form = await call("upsertCapability",{...oldForma,wired_evidence:{kind:"user",ref:"测试夹具：用户确认接通"}});
+    for (const item of [matter,svg,vork,tone]) await call("upsertCapability",{...item,...(item.status==="wired"?{wired_evidence:{kind:"user",ref:"测试夹具：用户确认接通"}}:{})});
     const saved = [];
     for (const {brief,needs} of cases) {
       const project = await call("createProject",{name:brief,goal:brief,script:"开场，动作发生，然后收尾。"});
@@ -115,7 +115,7 @@ test("six independent real execution tickets retain separately authored needs, f
     expect(adopted.find(item=>item.slug==="forma-3d")?.usage).toBeNull();
 
     // Explicit [] disables automatic matching without touching already frozen history.
-    await call("upsertCapability",{...oldForma,id:form.id,contracts:[]});
+    await call("upsertCapability",{...oldForma,id:form.id,contracts:[],wired_evidence:{kind:"user",ref:"测试夹具：用户确认接通"}});
     expect((await call<Match>("matchCapabilityNeeds",{needs:[wood[0]]})).results[0]!.gap).toBe("no-contract");
     expect((await call<Ticket>("getRunFocus",{run_id:saved[0]!.run.id,scene_id:"shot"})).capability_matching!.goals[0])
       .toEqual(saved[0]!.match);

@@ -17,6 +17,15 @@ export const poolActivationSchema = z.object({
   prompt_budget_chars: z.number().int().min(200).max(1600),
   prompt_chars: z.number().int().min(0).max(1600),
   elements: z.array(poolElementSchema).max(4),
+  // 与 resource_push 共用同一套经验召回（DU-003）；also_pushed 表示推送也推了同一条。
+  lesson_reference: z.object({
+    eligible: z.number().int().min(0),
+    excluded: z.object({ format: z.number().int().min(0), failed: z.number().int().min(0) }),
+    items: z.array(z.object({
+      id: z.number().int().positive(), rule: text(300),
+      matchedBy: z.array(text(60)).max(5), also_pushed: z.boolean().optional(),
+    })).max(5),
+  }).optional(),
   batch: z.object({ id: text(160), outputs: z.array(z.object({ label: text(200), ref: text(2000) })).min(1) }).optional(),
 });
 

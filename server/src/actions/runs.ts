@@ -9,6 +9,7 @@ import {verifyPerformanceAssets} from "./lib/performance-assets";
 import {deliverySelection,deliverySummary,frozenDelivery} from "../../../shared/production-handoff";
 import {selectDelivery} from "./lib/delivery";
 import { recommend, recordFeedback } from "./lib/resource-push";
+import { recallLessons } from "./lib/lesson-recall";
 import { resourcePushSchema } from "../../../shared/execution";
 import { frozenPath, pathSummarySchema } from "../../../shared/creative-path-work-order";
 import { suggestions } from "./lib/review-learning";
@@ -687,7 +688,7 @@ export const runActions = {
   }),
 
   activateRunPool: defineAction({
-    description: "先用 planRunSteps 拆目标、claimRun 领取（先后均可），再用 updateRunStep 将叶目标设为 running。传同一 key，执行单可为 claimed 或 running。按任务和冻结场景召回想象池或审查池。仅无命中且未交结果时可按 hint 调整后重试。审查无批次只能报预测风险。",
+    description: "先用 planRunSteps 拆目标、claimRun 领取（先后均可），再用 updateRunStep 将叶目标设为 running。传同一 key，执行单可为 claimed 或 running。按任务和冻结场景召回想象池或审查池，并以与 resource_push 相同的经验召回附 lesson_reference（also_pushed 表示推送也推了同一条）。仅无命中且未交结果时可按 hint 调整后重试。审查无批次只能报预测风险。",
     request: z.object({
       run_id: z.number().int().positive(), key: stepPlanSchema.shape.key,
       ...poolActivationSchema.pick({ pool: true, task: true, scene_id: true }).shape,
@@ -719,6 +720,22 @@ export const runActions = {
         const activation = activateDesignPool({ pool, task, ...(scene_id ? { scene_id } : {}), at: now.toISOString(), prompt_budget_chars,
           ...(batch ? { batch: { id: batch.id, outputs: batch.outputs } } : {}) }, context, undefined,
             pack?.visual_direction ? new Set(frozenTells(pack, scene_id).map(t => t.unit_id.replace("standards/review.", ""))) : undefined);
+        // 双池与 resource_push 共用同一套经验召回（DU-003）：推送推过的经验
+        // 在这里以 also_pushed 标注，双池问到的经验推送侧同样可见。
+        const project = ctx.db<typeof schema>().select().from(schema.projects).where(eq(schema.projects.id, run.projectId)).get();
+        if (project) {
+          const pushed = new Set([...(step.resource_push ?? []), ...recommend(ctx, run.projectId, run.taskPackJson, step)]
+            .flatMap(item => item.ref.startsWith("lesson:") ? [Number(item.ref.slice(7))] : []));
+          const recall = recallLessons(ctx, project, [task, step.title, project.goal, ...context].join("\n"), pushed);
+          const items = [];
+          let chars = activation.prompt_chars;
+          for (const item of recall.items) {
+            const cost = item.rule.length + item.matchedBy.join("、").length + 12;
+            if (chars + cost > prompt_budget_chars) continue;
+            items.push(item); chars += cost;
+          }
+          if (items.length) { activation.lesson_reference = { ...recall, items }; activation.prompt_chars = chars; }
+        }
         putStepPool(step, { activation });
         savePoolSteps(ctx, run, steps, now);
         return activationResponse(activation);

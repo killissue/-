@@ -95,7 +95,7 @@ try{
     assert.equal(await today.locator(".today-review details").count(),0);
     await today.getByText("写想法",{exact:true}).click();
     assert.equal(await today.locator("textarea").inputValue(),"保留未提交的想法");
-    await today.getByText("确认交付",{exact:true}).click();
+    await today.getByText("行 / 不行",{exact:true}).click();
     assert(await today.locator(".today-actions button").evaluateAll(nodes=>nodes.length===3&&nodes.every(n=>n.offsetHeight>=44&&n.getBoundingClientRect().right<=innerWidth)));
     assert((await today.locator(".today-review").first().innerText()).includes(batch.batch_id));
     await today.getByText("确认这一批",{exact:true}).first().click();

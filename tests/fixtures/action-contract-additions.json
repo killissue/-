@@ -19,6 +19,10 @@
     "getDesignSpace",
     "applyDesignSpace",
     "getRunRevisionPlan",
-    "listCapabilities"
+    "listCapabilities",
+    "upsertCapability",
+    "activateRunPool",
+    "listRuns",
+    "reviewRunShotJudgment"
   ]
 }

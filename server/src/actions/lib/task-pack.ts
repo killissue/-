@@ -26,7 +26,7 @@ import { findGuide } from "../../guides";
 import * as schema from "../../schema";
 import { availableDesignResources } from "../design-library";
 import { colorSchemeOut } from "./color";
-import { isRetiredStudioCapability, parseInterfaces } from "./capability";
+import { isRetiredStudioCapability, isWiredUnverified, parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { currentSceneResourceUnits, frozenSceneResources, isCurrentSceneResource, readResourceWorkflow, readSceneResourcePlans } from "./scene-resources";
 import { asRecord, normalizeTriggers, parseStringArray } from "./parse";
@@ -505,7 +505,7 @@ export async function buildPackObject(
         ...(transition && next ? { transition_to_next: { scene_id: next.slug, resource: transition.resource } } : {}),
       };
     }),
-    capabilities: caps.map(c => ({ id: c.slug, use: c.status === "wired" ? "wired" : "manual",
+    capabilities: caps.map(c => ({ id: c.slug, use: c.status === "wired" ? "wired" : "manual", ...(isWiredUnverified(c) ? { wired_unverified: true } : {}),
       ...(c.reusableUnit ? { reusable_unit: { ...c.reusableUnit, version: c.version } } : {}) })),
     checks: checksArr,
     // 已执行证据：本项目登记过的时刻验证收据汇总（按场景计数、最近执行时间与验证状态）

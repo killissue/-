@@ -30,7 +30,7 @@ const ComparisonsModule = lazy(() => import("./modules/ComparisonsModule").then(
 const ReviewMailboxModule = lazy(() => import("./modules/ReviewMailboxModule").then(module => ({ default: module.ReviewMailboxModule })));
 const DesignSpace = lazy(() => import("./DesignSpace"));
 const DesignSystemsModule = lazy(() => import("./modules/DesignSystemsModule"));
-const projectModules = PRIMARY_NAVIGATION[0].modules;
+const projectModules = PRIMARY_NAVIGATION.find(item => item.key === "projects")!.modules;
 const projectTabsByCategory = {
   项目工作: MODULES.filter(({ key }) => key === "projects" || key === "plan"),
   共享资料: MODULES.filter(({ key }) => key === "capabilities" || key === "systems" || key === "lessons"),

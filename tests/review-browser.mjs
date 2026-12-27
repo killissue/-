@@ -228,7 +228,7 @@ try {
   await page.goto(base+"/?module=settings",{waitUntil:"domcontentloaded"});
   await page.screenshot({path:resolve(fixture,"settings-desktop.png"),fullPage:true});
   await page.goto(base+"/?module=overview",{waitUntil:"domcontentloaded"});
-  await page.getByRole("heading",{name:"创作总览",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"今天",exact:true}).waitFor();
   await page.screenshot({path:resolve(fixture,"dashboard-desktop.png"),fullPage:true});
   const touchContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const touch=await touchContext.newPage();await touch.goto(base+"/?module=runs&run=2",{waitUntil:"domcontentloaded"});

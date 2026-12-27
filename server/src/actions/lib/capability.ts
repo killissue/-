@@ -27,7 +27,31 @@ export function parseCapabilityContracts(raw: string | null) {
   catch { return []; } // Malformed stored override never enables bundled contracts.
 }
 
+// wired 证据门（DU-026）：升为已接通须附证据，证据以标记行存入 notes，
+// 读取时解析为结构化字段且不回显标记本身。存量 wired 无证据不追溯降级，
+// 但 wired_unverified=true，搜索与推送须标注「自报接通、未核验」。
+export const wiredEvidenceSchema = z.object({
+  kind: z.enum(["probe", "batch", "user"]),
+  ref: z.string().trim().min(1).max(500).regex(/^[^\[\]\n]+$/, "证据引用不能含方括号或换行"),
+});
+export type WiredEvidence = z.infer<typeof wiredEvidenceSchema>;
+const wiredMarker = /\n?\[wired-evidence:(probe|batch|user):([^\[\]\n]+)\]/;
+export function wiredEvidenceOf(notes: string): WiredEvidence | undefined {
+  const match = notes.match(wiredMarker);
+  return match ? { kind: match[1] as WiredEvidence["kind"], ref: match[2]!.trim() } : undefined;
+}
+export function stripWiredEvidence(notes: string): string {
+  return notes.replace(wiredMarker, "").trimEnd();
+}
+export function withWiredEvidence(notes: string, evidence: WiredEvidence | undefined): string {
+  const base = stripWiredEvidence(notes);
+  return evidence ? `${base}${base ? "\n" : ""}[wired-evidence:${evidence.kind}:${evidence.ref}]` : base;
+}
+export const isWiredUnverified = (row: { status: string; notes: string }) =>
+  row.status === "wired" && !wiredEvidenceOf(row.notes);
+
 export function capOut(row: typeof schema.capabilities.$inferSelect) {
+  const wired_evidence = wiredEvidenceOf(row.notes);
   return {
     id: row.id,
     slug: row.slug,
@@ -44,8 +68,10 @@ export function capOut(row: typeof schema.capabilities.$inferSelect) {
     checks: parseStringArray(row.checksJson),
     triggers: parseStringArray(row.triggersJson),
     status: row.status,
+    ...(wired_evidence ? { wired_evidence } : {}),
+    ...(isWiredUnverified(row) ? { wired_unverified: true } : {}),
     contracts: parseCapabilityContracts(row.contractsJson),
-    notes: row.notes,
+    notes: stripWiredEvidence(row.notes),
     updated_at: row.updatedAt.toISOString(),
   };
 }
@@ -66,6 +92,8 @@ export const capabilityOut = z.object({
   checks: z.array(z.string()),
   triggers: z.array(z.string()),
   status: z.enum(["registered-manual", "wired"]),
+  wired_evidence: wiredEvidenceSchema.optional(),
+  wired_unverified: z.boolean().optional(),
   notes: z.string(),
   contracts: capabilityContractsSchema.optional(),
   updated_at: z.string(),
@@ -86,7 +114,9 @@ export const capabilityInput = z.object({
   outputs: z.string(),
   checks: z.array(z.string()),
   triggers: z.array(z.string()),
-  status: z.enum(["registered-manual", "wired"]),
+  // 新登记默认仅登记；升 wired 须附 wired_evidence（探针/批次/用户确认）。
+  status: z.enum(["registered-manual", "wired"]).default("registered-manual"),
+  wired_evidence: wiredEvidenceSchema.optional(),
   notes: z.string(),
   contracts: capabilityContractsSchema.optional(),
 });

@@ -43,7 +43,7 @@ test("scene selection freezes by version, persists exclusions, and yields to an 
   }
   const register = (slug: string, name: string, kind: string, triggers: string[], status: "wired" | "registered-manual" = "wired") =>
     call("upsertCapability", { slug, name, kind, triggers, status, description: name, version: "1.0.0",
-      repo_url: "", license: "", attribution: "", interfaces: [], checks: [], inputs: "", outputs: "", notes: "" });
+      repo_url: "", license: "", attribution: "", interfaces: [], checks: [], inputs: "", outputs: "", notes: "", ...(status === "wired" ? { wired_evidence: { kind: "user" as const, ref: "测试夹具：用户确认接通" } } : {}) });
   try {
     await register("fixture-type", "标题排版精调", "skill", ["标题排版"]);
     await register("fixture-particles", "标题排版粒子入场", "skill", ["标题排版", "彩带", "粒子"]);

@@ -6,7 +6,7 @@ import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { isBuiltInUnitKind } from "../../../shared/skill-kind";
 import { readLibraryFavorites } from "./library-favorites";
 import { audited, BusinessError, diffSummary } from "./lib/audit";
-import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability, isRetiredPresetCapability } from "./lib/capability";
+import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability, isRetiredPresetCapability, wiredEvidenceOf, withWiredEvidence, stripWiredEvidence } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
 import { activeCapabilityRows, capabilityContractDiagnostic, currentCapabilityContracts } from "./lib/capability-match";
 
@@ -50,9 +50,9 @@ export const capabilityActions = {
   }),
 
   upsertCapability: defineAction({
-    description: "新增或编辑一条能力注册记录（接口面可多选、状态如实标注）。",
+    description: "新增或编辑一条能力注册记录（接口面可多选、状态如实标注）。新登记默认 registered-manual；升为 wired 须附 wired_evidence：probe=本机探针结果引用（且 checks 非空）、batch=实际引用过的交付批次 id（须真实存在）、user=用户确认记录。无证据的 wired 会被拒绝；存量 wired 不追溯，但搜索与推送标注「自报接通、未核验」。",
     request: capabilityInput,
-    response: z.object({ id: z.number() }),
+    response: z.object({ id: z.number(), status: z.enum(["registered-manual", "wired"]) }),
     async handler(ctx, args) {
       let logDetail = "";
       return audited(
@@ -86,7 +86,7 @@ export const capabilityActions = {
             triggersJson: JSON.stringify(args.triggers),
             contractsJson: args.contracts === undefined ? null : JSON.stringify(args.contracts),
             status: args.status,
-            notes: args.notes,
+            notes: stripWiredEvidence(args.notes),
           };
           return db.transaction(tx => {
             const retired = (row:Parameters<typeof isRetiredPresetCapability>[0]&{repoUrl:string})=>isRetiredStudioCapability(row)||isRetiredPresetCapability(row);
@@ -96,9 +96,23 @@ export const capabilityActions = {
               if (sameSlug.length === 1 && Object.entries(values).every(([key,value]) =>
                   (key === "contractsJson" && args.contracts === undefined) || existing[key as keyof typeof existing] === value)) {
                 logDetail = "相同能力已登记，保持原编号与历史引用";
-                return {id:existing.id};
+                return {id:existing.id,status:existing.status};
               }
               throw new BusinessError("能力 slug 已存在："+args.slug+"；记录 "+sameSlug.map(row=>"#"+row.id).join("、")+"。请读取后明确指定 id 编辑，不能重复登记。");
+            }
+            // wired 证据门（DU-026）：新登记或由仅登记升级为 wired 必须附证据；
+            // 已是 wired 的存量记录编辑时不追溯，旧证据标记保留。
+            const prior = args.id ? tx.select().from(schema.capabilities).where(eq(schema.capabilities.id, args.id)).limit(1).all()[0] : undefined;
+            if (args.status === "wired") {
+              const evidence = args.wired_evidence ?? (prior?.status === "wired" ? wiredEvidenceOf(prior.notes) : undefined);
+              if (!evidence) throw new BusinessError("升为已接通（wired）须附证据 wired_evidence：probe=本机探针结果引用、batch=实际引用过的交付批次 id、user=用户确认记录；没有证据请用 registered-manual 仅登记，验证后再升级。");
+              if (evidence.kind === "probe" && !args.checks.length) throw new BusinessError("probe 证据须同时填写 checks（探针的验收法），否则无法复核。");
+              if (evidence.kind === "batch") {
+                const found = tx.select({ batchesJson: schema.runs.batchesJson }).from(schema.runs).all()
+                  .some(row => { try { return (JSON.parse(row.batchesJson) as { id?: string }[]).some(b => b.id === evidence.ref); } catch { return false; } });
+                if (!found) throw new BusinessError("batch 证据指向的交付批次不存在：" + evidence.ref + "；请填真实引用过的批次 id，或改用 probe/user 证据。");
+              }
+              values.notes = withWiredEvidence(values.notes, evidence);
             }
             if (args.id) {
               if (sameSlug.some(row=>row.id!==args.id)) throw new BusinessError("能力 slug 冲突："+args.slug+"；请先明确解决重复记录，保留已有历史。");
@@ -138,16 +152,16 @@ export const capabilityActions = {
                   ) || "无字段变化"
                 : "原记录不存在，仅执行了更新";
               ctx.invalidateQueries();
-              return { id: args.id };
+              return { id: args.id, status: args.status };
             }
             const [row] = tx
               .insert(schema.capabilities)
               .values(values)
               .returning({ id: schema.capabilities.id }).all();
             if (!row) throw new Error("upsertCapability: insert returned no rows");
-            logDetail = `状态：${args.status === "wired" ? "已接通" : "仅登记"}；接口面 ${args.interfaces.length} 个；验收法 ${args.checks.length} 条`;
+            logDetail = `状态：${args.status === "wired" ? "已接通（证据 " + (args.wired_evidence?.kind ?? "存量") + "）" : "仅登记"}；接口面 ${args.interfaces.length} 个；验收法 ${args.checks.length} 条`;
             ctx.invalidateQueries();
-            return { id: row.id };
+            return { id: row.id, status: args.status };
           });
         },
         (r) => ({ targetId: r.id, detail: logDetail }),
