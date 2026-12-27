@@ -3,9 +3,11 @@ import {StringDecoder} from "node:string_decoder";
 import {fileURLToPath} from "node:url";
 import {renderNode} from "./media-tools.mjs";
 
-const lineLimit=8_100_000;
+import {storyExportPngLimit,storyExportLineLimit} from "../../shared/story-export-profile.mjs";
+
+const lineLimit=storyExportLineLimit;
 const inputLimit=1_000_000;
-const pngLimit=6_000_000;
+const pngLimit=storyExportPngLimit;
 const helper=fileURLToPath(new URL("../story-stage-capture-worker.mjs",import.meta.url));
 
 /** Validate a single worker frame before it can reach the existing FFmpeg path. */
@@ -29,9 +31,9 @@ export function decodeStoryFrameMessage(line,expectedIndex){
  * @param {Parameters<typeof import("./creative-preview.mjs").captureStoryStageFrames>[1]} consume
  */
 export async function captureStoryStageFramesViaNode(input,consume){
-  const {signal,base,stage,frames,fps,render_mode="raster"}=input;
+  const {signal,base,stage,frames,fps,render_mode="raster",resolution}=input;
   signal.throwIfAborted();
-  const request=JSON.stringify({base,stage,frames,fps,render_mode})+"\n";
+  const request=JSON.stringify({base,stage,frames,fps,render_mode,resolution})+"\n";
   if(Buffer.byteLength(request)>inputLimit)throw Error("影棚冻结场景超过输入上限");
   const child=spawn(renderNode(),[helper],{windowsHide:true,stdio:["pipe","pipe","pipe"]});
   let stderr="",stopping=false,killTimer;

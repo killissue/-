@@ -11,7 +11,7 @@ import {mediaTool} from "./lib/media-tools.mjs";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const options=Object.fromEntries("run project scene before after from to media-before media-after lesson trial candidate decision pick reason line concept ideas memory start view".split(" ").map(k=>[k,{type:"string"}]));
-const {values:v}=parseArgs({options:{...options,handoffs:{type:"boolean"},preflight:{type:"boolean"},execute:{type:"boolean"},help:{type:"boolean"}}});
+const {values:v}=parseArgs({options:{...options,handoffs:{type:"boolean"},preflight:{type:"boolean"},execute:{type:"boolean"},cinetic:{type:"boolean"},help:{type:"boolean"}}});
 const host=new URL(process.env.DIRECTOR_URL||"http://127.0.0.1:18735");
 if(!["localhost","127.0.0.1"].includes(host.hostname)||host.protocol!=="http:")throw Error("仅限本机 Forma");
 async function call(action,args){
@@ -41,7 +41,8 @@ async function source(run,id,choice){
   return {id,ref,path,duration,hash:await digest(path),covers:batch.full_timeline?[]:batch.covers??[]};
 }
 async function main(){
-  if(v.help)return {memory:"--run 2 --scene shot-05 --preflight --handoffs --memory 轨迹.json [--start 全片起始帧 --view 机位]",handoffs:"--run 2 --scene shot-05 --preflight --handoffs [--line 4]",ideas:"--run 2 --scene shot-05 --preflight --line 4 --ideas 方案.json，字段见 docs/局部试演.md",preflight:"--run 2 --scene shot-05 --preflight [--line 3 --concept 画面构思]，也可使用 --project",local:"--run 2 --scene shot-05 --before batch-1 --from 258.233333 --to 266.166667 --candidate work/clip.mp4",decision:"--run 2 --scene shot-05 --decision work/scene-review/local-xxx/local.json --pick original|candidate|neither --reason 理由",plan:"--project 1 或 --run 1",compare:"--run 1 --before batch-1 --after batch-2 --scene shot-04 [--from 180 --to 186] [--media-before deliverables/a.mp4 --media-after deliverables/b.mp4]",trial:"--run 1 --scene shot-04 --trial 参数文件.json [--execute 提交试演，不自动采用]",learn:"--run 1 --lesson 复盘记录.json（proof 可指向已选择的 local.json 或批次 proof.json，另填 rule、reason、check、exception、triggers）"};
+  if(v.help)return {cinetic:"在原有局部对照命令末尾加 --cinetic，按能力契约运行可选 Cinetic 复盘；证据不自动验收。",memory:"--run 2 --scene shot-05 --preflight --handoffs --memory 轨迹.json [--start 全片起始帧 --view 机位]",handoffs:"--run 2 --scene shot-05 --preflight --handoffs [--line 4]",ideas:"--run 2 --scene shot-05 --preflight --line 4 --ideas 方案.json，字段见 docs/局部试演.md",preflight:"--run 2 --scene shot-05 --preflight [--line 3 --concept 画面构思]，也可使用 --project",local:"--run 2 --scene shot-05 --before batch-1 --from 258.233333 --to 266.166667 --candidate work/clip.mp4",decision:"--run 2 --scene shot-05 --decision work/scene-review/local-xxx/local.json --pick original|candidate|neither --reason 理由",plan:"--project 1 或 --run 1",compare:"--run 1 --before batch-1 --after batch-2 --scene shot-04 [--from 180 --to 186] [--media-before deliverables/a.mp4 --media-after deliverables/b.mp4]",trial:"--run 1 --scene shot-04 --trial 参数文件.json [--execute 提交试演，不自动采用]",learn:"--run 1 --lesson 复盘记录.json（proof 可指向已选择的 local.json 或批次 proof.json，另填 rule、reason、check、exception、triggers）"};
+  if(v.cinetic&&(!v.run||!v.scene||!v.before||!v.candidate||v.decision||v.trial||v.after||v.preflight||v.lesson||v.execute||v.project))throw Error("--cinetic 仅支持执行单内原片与局部候选对照");
   if((v.start!==undefined||v.view!==undefined)&&v.memory===undefined)throw Error("仅轨迹预检支持 --start 和 --view");
   if(v.memory!==undefined&&(!v.run||!v.preflight||!v.handoffs||v.line!==undefined))throw Error("视觉记忆需要执行单和整场衔接预检");
   if(!v.preflight&&(v.handoffs||v.line!==undefined||v.concept!==undefined||v.ideas!==undefined))throw Error("逐句构思需要 --preflight");
@@ -92,7 +93,12 @@ async function main(){
     const {compareLocal,decideLocal}=await import("./lib/local-comparison.mjs");
     if(v.decision)return decideLocal({root,id,v,digest,source,run});
     const before=await source(run,v.before,v["media-before"]);
-    return compareLocal({root,id,scene,fps,before,v,digest,total:rows.at(-1).end});
+    const comparison=await compareLocal({root,id,scene,fps,before,v,digest,total:rows.at(-1).end});
+    if(!v.cinetic)return comparison;
+    const {reviewCineticComparison}=await import("./lib/cinetic-review.mjs");
+    const cinetic=await reviewCineticComparison({root,call,digest,comparison:{...comparison,sceneStart:scene.start/fps}});
+    if(cinetic.status==="failed"||cinetic.status==="unavailable")process.exitCode=1;
+    return {...comparison,cinetic};
   }
   if(v.lesson){
     const input=JSON.parse(await readFile(v.lesson,"utf8"));

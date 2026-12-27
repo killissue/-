@@ -10,6 +10,8 @@ import {findDesignResources,resourceInScope,isLocalModelFile} from "../../../sha
 import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
 import StoryStageOutput from "./StoryStageOutput";
 import StoryStageAudit from "./StoryStageAudit";
+import StoryRigPanel from "./StoryRigPanel";
+import type {StoryRigReport} from "./story-model-rig";
 import "./story-stage.css";
 
 const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员",model:"三维模型"};
@@ -44,6 +46,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  const [time,setTime]=useState(0),[play,setPlay]=useState(false),[view,setView]=useState<"editor"|"shot">("editor");
  const [tool,setTool]=useState<"translate"|"rotate"|"scale">("translate");
  const [selected,setSelected]=useState<string|null>(null),[pending,setPending]=useState(false);
+ const [rigReports,setRigReports]=useState<Record<string,StoryRigReport>>({});
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[conflict,setConflict]=useState(false);
  const [history,setHistory]=useState<StoryStage[]>([]);
  const ticket=useRef(0), timing=useRef(0), importInput=useRef<HTMLInputElement>(null),viewportRef=useRef<StoryViewportHandle>(null);
@@ -223,7 +226,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     </div>
     <div className="story-shot" data-story-view={view}>
      <StoryViewport ref={viewportRef} stage={stage} time={time} view={view} selectedId={selected} onSelect={setSelected} tool={effectiveTool}
-      onTransform={blocked||poseLocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}}/>
+      onTransform={blocked||poseLocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}} onRigReports={setRigReports}/>
     </div>
     <div className="story-timeline" aria-label="剧情时间轴">
      <div className="story-timeline-heading">
@@ -296,14 +299,21 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     <fieldset disabled={blocked} className="story-inspector-fields">
      {active&&pose?<div key={active.id}>
       <div className="story-entity"><span>{labels[active.kind]}</span><h3>{active.name}</h3></div>
-      {active.kind==="actor"&&<><label className="story-plain">表演<select aria-label="表演" value={pose.gesture} onChange={e=>objectPoint(active.id,{gesture:e.target.value as StoryStageGesture})}>
+      {(active.kind==="actor"||active.rig)&&<><label className="story-plain">表演<select aria-label="表演" disabled={poseLocked} value={pose.gesture} onChange={e=>objectPoint(active.id,{gesture:e.target.value as StoryStageGesture})}>
        {Object.entries(gestures).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-       <button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={walk}>向前走两米</button></>}
+       {active.kind==="actor"&&<button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={walk}>向前走两米</button>}</>}
+      {active.model&&<StoryRigPanel key={active.id+":"+active.model.sha256+":"+JSON.stringify(active.rig??null)}
+       report={rigReports[active.id]?.modelKey===active.model.ref+":"+active.model.sha256?rigReports[active.id]:undefined}
+       rig={active.rig} modelSha={active.model.sha256} apply={rig=>{edit([{kind:"update_object",id:active.id,changes:{rig}}]);}} clear={()=>{
+        // Keep every authored transform, scale and note. Remove only joint drive.
+        edit([{kind:"update_object",id:active.id,changes:{rig:null,gesture:"idle"}},
+         ...active.keys.filter(key=>key.gesture&&key.gesture!=="idle").map(key=>({kind:"set_object_key" as const,id:active.id,key:{...key,gesture:"idle" as const}}))]);
+       }}/>}
       <label className="story-plain">表演提示<input key={active.id+":"+at} aria-label="表演提示" maxLength={160}
        defaultValue={active.keys.find(k=>k.time===at)?.cue??""} placeholder="如：推门前停顿，转身招手"
        onBlur={e=>{const cue=e.currentTarget.value.trim();if(cue||active.keys.some(k=>k.time===at&&k.cue))objectPoint(active.id,{cue});}}/></label>
       <div className="story-inspector-tools"><button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={()=>{
-       edit([{kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,...(active.kind==="actor"?{gesture:pose.gesture}:active.kind==="model"?{scale:pose.scale}:{})}}]);
+       edit([{kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,...(active.kind==="actor"||active.rig?{gesture:pose.gesture}:{}),...(active.kind==="model"?{scale:pose.scale}:{})}}]);
       }}>记录表演</button>
        <button type="button" className="app-button" disabled={!active.keys.some(k=>k.time===at)} onClick={()=>edit([{kind:"remove_object_key",id:active.id,time:at}])}>移除当前点</button>
       </div>

@@ -19,6 +19,11 @@
     "getDesignSpace",
     "applyDesignSpace",
     "getRunRevisionPlan",
-    "listCapabilities"
+    "listCapabilities",
+    "buildStoryStageEnvironment",
+    "getStoryStage",
+    "operateCreativeDraft",
+    "patchStoryStage",
+    "saveStoryStage"
   ]
 }

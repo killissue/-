@@ -1,39 +1,14 @@
-import {Object3D,PerspectiveCamera,Vector3} from "three";
 import {z} from "zod";
 import type {StoryStage} from "./story-stage";
-import {evaluateStoryStage,storyStageSchema,stagePose} from "./stage-sampling.mjs";
+import {storyStageSchema} from "./stage-sampling.mjs";
+import {createStoryVisibilityEvaluator,stageVisibilityEvidence,type StoryAnchor} from "./story-stage-visibility.ts";
 
-type Anchor={id:string;kind:"actor"|"object";position:[number,number];state?:string};
-
+type Anchor=StoryAnchor;
+// Preserve the legacy projected-point list (no off-frame points); add actual
+// depth status for in-frame observations. Full visual memory uses the explicit
+// evidence sampler instead, so out-of-frame is distinguished from missing.
 export function stageAnchors(stage:StoryStage,time:number,aspect:number){
-  const frame=evaluateStoryStage(stage,time);
-  const camera=new PerspectiveCamera(frame.camera.fov,aspect,.04,420);
-  camera.position.fromArray(frame.camera.position);
-  const target=new Vector3().fromArray(frame.camera.target);
-  if(target.distanceToSquared(camera.position)<1e-8)target.copy(camera.position).add(new Vector3(0,0,-1));
-  camera.lookAt(target);
-  camera.updateMatrixWorld();
-  const entities:Anchor[]=[];
-  for(const o of frame.objects){
-    const root=new Object3D();
-    root.position.fromArray(o.position);
-    root.rotation.set(...o.rotation.map(a=>a*Math.PI/180) as [number,number,number]);
-    root.scale.fromArray(o.scale);
-    root.updateMatrixWorld();
-    function add(id:string,local:number[],kind:Anchor["kind"],state?:string){
-      const p=new Vector3().fromArray(local).applyMatrix4(root.matrixWorld).project(camera);
-      if(!p.toArray().every(n=>Math.abs(n)<=1))return;
-      entities.push({id,kind,position:[(1+p.x)/2,(1-p.y)/2],state});
-    }
-    if(o.kind==="actor"){
-      const joints=stagePose(o.gesture,time).joints;
-      add("actor:"+o.id,joints.hips,"actor",o.gesture);
-      for(const [key,value] of Object.entries(joints)){
-        if(key!=="hips")add("joint:"+o.id+":"+key,value as number[],"object");
-      }
-    }else add("object:"+o.id,[0,o.kind==="model"?0:.5,0],"object",o.kind);
-  }
-  return entities;
+  return stageVisibilityEvidence(stage,time,aspect).filter((point):point is typeof point & {position:[number,number]}=>point.position!==undefined);
 }
 
 const common={scene:z.string().trim().min(1),view:z.string().trim().min(1),start:z.number().int().nonnegative()};
@@ -55,17 +30,23 @@ export function renderedMemory(raw:unknown){
     const last=samples.at(-1);
     if(last&&c.start<=last.frame)throw Error("轨迹区间重叠或顺序错误");
     let previous=new Map<string,Anchor>();
-    for(let f=0;f<length;f++){
-      const points="stage" in c?stageAnchors(c.stage,f/fps,c.aspect):c.sketch.frames[f]!;
-      const entities=points.map(point=>{
-        const prev=previous.get(point.id);
-        if(!prev)return point;
-        const [x,y]=point.position;
-        return {...point,velocity:[x-prev.position[0],y-prev.position[1]]};
-      });
-      samples.push({frame:c.start+f,view:c.view,scene:c.scene,entities});
-      previous=new Map(points.map(p=>[p.id,p]));
-    }
+    const evaluator="stage" in c?createStoryVisibilityEvaluator(c.stage,c.aspect):null;
+    try{
+      for(let f=0;f<length;f++){
+        const points:Anchor[]=evaluator?evaluator.sample(f/fps):("sketch" in c?c.sketch.frames[f]!:[]);
+        const entities=points.map(point=>{
+          const prev=previous.get(point.id);
+          // A hidden/unknown/out-of-frame anchor has a latent projection, not
+          // an observed screen trajectory. Never infer velocity across it.
+          const observed=(p:Anchor)=>p.visibility===undefined||p.visibility==="visible";
+          if(!prev?.position||!point.position||!observed(prev)||!observed(point))return point;
+          const [x,y]=point.position;
+          return {...point,velocity:[x-prev.position[0],y-prev.position[1]]};
+        });
+        samples.push({frame:c.start+f,view:c.view,scene:c.scene,entities});
+        previous=new Map(points.map(p=>[p.id,p]));
+      }
+    }finally{evaluator?.dispose();}
   }
   return {run,fps,samples};
 }
