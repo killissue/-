@@ -1,0 +1,88 @@
+{
+  "aura-clash-ui": [
+    "4d3b857bfbadc5c57dfd38902a8bcb26598b47fa12fc4fb999820c8eedb33140",
+    "5a3357fd08f6218cb0c91d48b804631463ccead50d6f1e2ff63446009255a3aa"
+  ],
+  "cinetic-fx": [
+    "7a67d633ee50a3bc487968ea5e7e8c41560e9a3074772a0e0c2f8ac738e72237",
+    "2b8e537fdc895de7b3c1d3f281defe82dac269033805b9ac0b25c6e2be1505ff"
+  ],
+  "cinetic-review": [
+    "6a8798e315f7bfffc415b715ca3baee0f234f64e78bf6e3af26ee9f55516d93a",
+    "c8c5d660673e959ab5141db63a6e6bd6ab2d63c8d2fa5ecdd79bfea502b1a768"
+  ],
+  "cinetic-studio": [
+    "6aec98cac1fa4cf9a666c53fd8f7eae64daea3b36f143c8c7e348b51ec5f906a",
+    "a13c55e25d37786af843abe8c488871fa3c26be6b4f9dd96f950fe56861e811b"
+  ],
+  "director-revision-check": [
+    "ed098a72775c2b9e6c8e88a9258d9f51f67b91c27f1c6a3fe70da7bf9ee5c980",
+    "3a1968fa1e2553bb3d1f953ce72f7ee90a1d4eaf9077b93545de3020f0d6b8f8"
+  ],
+  "director-video-typography": [
+    "d6f8be55d5d66a34f41cd4c17b2581e2d410c0ecfc396b3bdd126c8f0e923fb9",
+    "39220a86e78c757a7b5abee69314bfca9b88f826a9b7daa9285e07031b3f7907"
+  ],
+  "effectcraft": [
+    "7cef4798415edf91afe180bc71cdae1a609304527c1e5539fb2e369d82330d23"
+  ],
+  "finn-qhd": [
+    "f59f31ee2be825e251bc971e48e0dfac23ec76923672257c4aaeb5d7d45c9ea4",
+    "31c89c57ca66b09944d3de5e0bddd253059fa7d1f2e21962fa1ee858a633be46"
+  ],
+  "forma-route-paper-bake-2d": [
+    "d91ff4aa1736df5ebc7b73a60bd21065220788124b1ea3ef76d63be73e8fb218",
+    "2565841883b9f050744ecd1c2179e3553e2b239b8cce307bf8a2d38febacf693"
+  ],
+  "forma-route-storybook-3d": [
+    "6ae8b3b1b1220d7d99570b8f6f828db95b9faf320613d0f760be4cfb0ccd3e4f",
+    "888e848d5a89860e79b9b434a9096ff52d8ba2cc466faffb0556059c313d4075"
+  ],
+  "forma-vfx-rain": [
+    "cac5f362d0eab06d4230e635d6e9aefcec58f9cb44f40d207519db98638cc11e",
+    "b9ed422486839b2a10b055a2cd98660ea1268216cb82d7a0fdd524bf5257a695"
+  ],
+  "glslify-paper-shader": [
+    "a5c817b1195085d3427aa8cf0b0d707774ee1a1b7f97e2548e596bc9d50c7d5d",
+    "6425d612016f1a44dbb2d8e470f42459364e93720b7c8b9c684c9376dad11385"
+  ],
+  "hardlight-news": [
+    "897e1e9a8515ee387920d68646c2809b051f39aed70e63369b6486040dfca5a7",
+    "53f0e35e97849f26dab0ce97227f75768a393d478e7b74464b190a9c8316e1d1"
+  ],
+  "humanoid-rig-local": [
+    "93d1226a3948d83a925300a3e3aae2f9197521fb1ad3ff995570382b8279dddf",
+    "9a3d574d2178aec2ecf1ec6673b8b5efb98c933007acbdc76445e0e6de112b17"
+  ],
+  "manim": [
+    "ac4f6c6c26971675cf5478057c5fcf78bc0f64e0a3e935b5170ee09af18f8aa0"
+  ],
+  "matter-js": [
+    "9cb15b89d305b29ab15931fd543fc428c54c10c000580539b1fb6167ed349eaa",
+    "c104d407f73c839c1168bcf1c578496f50bf2ebfba4eb85eb36d78e62905d3a1"
+  ],
+  "procedural-raster": [
+    "844c33d1fe607ed818dbc3719905a29f7383b995e407af12f0c8bdb07c642ae4",
+    "01e92ce28f2f13e8fe35d14020441db603248dd1c94b69de0255d82dc5d02914"
+  ],
+  "rewrite-video-draft": [
+    "d53122ed9c429ea1581831e2cdf557450ea80f22c07f7922543f6a89b7ffb709",
+    "8dac48437b7c199a6168de08f789c930c4616bcbb8d29f7169d0dd9ec84c25fd"
+  ],
+  "rhythm-metronome": [
+    "1bfd7f1d898850016b35cf434e7208d8d804505c9e2be60fbe337d7255eb76df",
+    "e4901a8a243156769b4a700989e0ac7cbce479d6d0d78ed09d6361478e33559e"
+  ],
+  "roughjs": [
+    "155ad4c40ed85d0fe449fa3051615ac2c4455125531ddc86791db425b076ca09",
+    "e1383a7d8a55f2adada774960943f2ab2decae9a8aed1c19a1632a05ce639491"
+  ],
+  "the-master-prompt": [
+    "78222e6f4f97d2e7da69748a7ba0de5f716945c163a00bfb8ae69c3df72f7398",
+    "04b742be41c3281845dff949fd6afcb4a55fbcf07343d8613fefc0bebaadd870"
+  ],
+  "tone-js": [
+    "8b42b1987cb0a01c40c5f8fd036d1879db3a982f17aaac9b3d6469ed161447f1",
+    "8fe69d3f8755773a3f2b5241ed767ddf6be11faf561f5f0e9875c791dd604bcf"
+  ]
+}

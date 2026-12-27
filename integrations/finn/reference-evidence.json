@@ -1,0 +1,51 @@
+{
+  "schema": "forma-capability-evidence/v1",
+  "testedEnvironment": "Linux cloud, Node 24.24, Chromium 131.0.6778.0; host readiness must be rechecked",
+  "commands": [
+    "node integrations/finn/cli.mjs doctor",
+    "prepare NEW_PROJECT",
+    "npm ci --ignore-scripts",
+    "node render-qhd.cjs check custom",
+    "frames custom 0.5",
+    "proof custom --from 0 --to 0.5 --audio none --name forma-test",
+    "render custom --from 0 --to 0.5 --audio verification-silence.wav --name forma-qhd-test"
+  ],
+  "archives": [
+    {
+      "name": "kutzergast.zip",
+      "sha256": "7b4440bc52bda30ea0a0d6c78e2b198cd1a9257e8feb2226f685e416d80d2840",
+      "status": "ok",
+      "bytes": 149156
+    },
+    {
+      "name": "finn-light.zip",
+      "sha256": "39290f68067f97a345d7f7a019a12fa075a80d6936f74cf031b7bd7ab559d0bf",
+      "status": "ok",
+      "bytes": 405648
+    }
+  ],
+  "results": {
+    "sourceFrames": 360,
+    "sourceFps": 30,
+    "jpeg": [
+      2560,
+      1440
+    ],
+    "proof": [
+      960,
+      540,
+      15
+    ],
+    "render": {
+      "codec": "h264",
+      "width": 2560,
+      "height": 1440,
+      "fps": 30,
+      "frames": 15,
+      "duration": 0.5,
+      "aacDuration": 0.5,
+      "decoded": true
+    }
+  },
+  "limits": "12-second silent PCM fixture generated locally; sample only 0.5-second window; no finished music or narration, source package not redistributed."
+}

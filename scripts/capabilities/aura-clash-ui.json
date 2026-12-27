@@ -7,14 +7,75 @@
   "repo_url": "https://github.com/finktheartist/aura-clash-ui",
   "license": "MIT",
   "attribution": "Justin Finkelman",
-  "interfaces": [{ "face": "file", "note": "本地示例：在项目根目录运行 node scripts/aura-clash-preview.mjs，打开命令输出的独立预览链接。源码及许可见 integrations/aura-clash-ui/。" }],
+  "interfaces": [
+    {
+      "face": "file",
+      "note": "本地示例：在项目根目录运行 node scripts/aura-clash-preview.mjs，打开命令输出的独立预览链接。源码及许可见 integrations/aura-clash-ui/。"
+    },
+    {
+      "face": "cli",
+      "note": "自建网页导出：node integrations/aura-clash-ui/build.mjs NEW_OUTPUT_DIRECTORY；浏览器实测 node tests/aura-clash-browser.mjs（AURA_TEST_BROWSER 设置实际浏览器）。"
+    }
+  ],
   "inputs": "网页里的自定义元素属性和用户交互。",
   "outputs": "实时交互动效；不自动导出视频。",
-  "checks": ["原始 JS 源码与锁定上游提交一致", "独立预览只监听本机，不访问 Forma 数据", "浏览器能渲染控件并触发交互"],
-  "triggers": ["Aura Clash UI", "网页交互动效", "格斗动效", "交互反馈"],
+  "checks": [
+    "原始 JS 源码与锁定上游提交一致",
+    "独立预览只监听本机，不访问 Forma 数据",
+    "浏览器能渲染控件并触发交互"
+  ],
+  "triggers": [
+    "Aura Clash UI",
+    "网页交互动效",
+    "格斗动效",
+    "交互反馈"
+  ],
   "status": "registered-manual",
-  "notes": "已随仓库分发源码。使用现有的 Vite/esbuild 依赖本地打包，独立预览需要手动启动和支持 WebGL2 的浏览器。不向全局设计系统添加规则，不自动安装 Skill。",
-  "contracts":[
-    {"id":"interactive-controls","effect":"ext:interactive-web","dimension":"2d","mode":"authored","accepts":["aura-web-page"],"produces":["interactive-preview"],"gives":"已有本地 Aura 网页自定义元素在浏览器呈现交互反馈。","applies_when":"创作者准备含 Aura 控件的 HTML 和属性，手动运行独立本地预览并支持 WebGL2。","boundary":"非视频引擎，不自动导出 MP4、接管工作台或更改主界面。","check":"实际预览离线只绑定回环地址，验证控件渲染和点击/滑动反馈。"}
+  "notes": "已随仓库分发源码。使用现有的 Vite/esbuild 依赖本地打包，独立预览需要手动启动和支持 WebGL2 的浏览器。不向全局设计系统添加规则，不自动安装 Skill。 自建网页可导出独立 ESM 与 MIT 许可；不覆盖目录。云端 Chromium 实测详见 integrations/aura-clash-ui/reference-evidence.json；本机须重新验证 WebGL2。",
+  "contracts": [
+    {
+      "id": "interactive-controls",
+      "effect": "ext:interactive-web",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "aura-web-page"
+      ],
+      "produces": [
+        "interactive-preview"
+      ],
+      "gives": "已有本地 Aura 网页自定义元素在浏览器呈现交互反馈。",
+      "applies_when": "使用已分发独立示例或自建页面导入生成 ESM 与 Aura 元素 API，有实际 WebGL2。独立预览仅运行项目示例。",
+      "boundary": "非视频引擎，不自动导出 MP4、接管工作台或更改主界面。",
+      "check": "实际预览离线只绑定回环地址，验证控件渲染和点击/滑动反馈。",
+      "style_hints": {
+        "families": [
+          "粒子光效"
+        ],
+        "examples": [
+          {
+            "name": "实时充能、冲击、控件反馈",
+            "fit": "demonstrated",
+            "note": "真实交互测试覆盖按钮蓄力释放、滑块驱动仪表。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "aura-module-export",
+      "effect": "ext:aura-module-export",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [],
+      "produces": [
+        "javascript-module"
+      ],
+      "gives": "生成可在自建网页导入的 WebGL2 控件 ESM 和原始许可文件。",
+      "applies_when": "本机已安装 Forma Vite/esbuild 依赖；新目标目录不存在。",
+      "boundary": "不自动修改输入页面或工作台；不分发可选音频素材。",
+      "check": "执行 build.mjs，检查实际生成的 JS 和 LICENSE，重复目标拒绝覆盖；真实页面 WebGL2 验收。"
+    }
   ]
 }

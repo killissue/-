@@ -1,0 +1,44 @@
+{
+  "slug": "effectcraft",
+  "name": "EffectCraft 动态图形与合成",
+  "description": "ArtCraft 团队用纯 Rust 从零写的开源动态图形与合成工具：合成、图层、关键帧、308 种效果、图层样式、表达式、三维摄像机与灯光、渲染队列；Lottie 双向导入导出；工程文件是可读的版本化 JSON（.ecproj）；编解码全部是 Rust 实现，不依赖 FFmpeg。2026-10 才开始开发，仍是 alpha，作者明确说暂不建议用于正式客户交付。",
+  "version": "alpha（2026-11 登记）",
+  "repo_url": "https://github.com/storytold/effectcraft",
+  "license": "MIT 或 Apache-2.0（二选一）；ArtCraft 商标不在许可内；附带资源各自许可见 ATTRIBUTION.md",
+  "attribution": "ArtCraft Team 与 EffectCraft 贡献者",
+  "kind": "motion-compositor",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "effectcraft-cli：一次性命令输出 JSON，例如 set 改属性关键帧、render --comp Main --out main.mp4 无界面渲染、exec file.exportLottie 导出 Lottie"
+    },
+    {
+      "face": "mcp",
+      "note": "effectcraft-cli mcp 通过 stdio 提供 MCP，可无界面运行，或用 --bridge 9877 连到正在运行的应用；工具覆盖命令、工程与属性树、关键帧和渲染帧"
+    },
+    {
+      "face": "file",
+      "note": ".ecproj 版本化 JSON 工程，可直接 diff；Lottie JSON / .lottie 导入导出；渲染输出 MP4（H.264/HEVC/AV1）、ProRes MOV（含透明通道）、WebM、PNG/EXR 序列、GIF、WAV"
+    }
+  ],
+  "inputs": ".ecproj 工程、素材（视频、图片序列、音频、字体）、Lottie JSON",
+  "outputs": "渲染视频或图片序列、Lottie JSON、更新后的 .ecproj",
+  "checks": [
+    "渲染成片能实际解码，时长和帧率与合成设置一致",
+    "导出的 Lottie 能在播放器里打开，并核对导出时列出的不支持项",
+    "改动后的 .ecproj 能重新打开，diff 只包含本次修改"
+  ],
+  "triggers": [
+    "EffectCraft",
+    "effectcraft",
+    "动态图形",
+    "合成",
+    "After Effects 替代",
+    "Lottie",
+    "关键帧动画",
+    "动效合成",
+    "图层合成"
+  ],
+  "status": "registered-manual",
+  "notes": "【登记 2026-11-23】本机尚未安装，按仅登记处理。安装：Releases 页有 Windows x64 MSI 和免安装 zip（默认装到 %LOCALAPPDATA%\\Programs\\ArtCraft\\EffectCraft，不需要管理员）；命令行工具 effectcraft-cli 随包提供。接通前需在本机实际跑通一次 effectcraft-cli render 并回写证据，再升级为已接通。注意：作者说明 macOS 测得最多，Windows 上有基础交互问题，自动渲染测试目前只覆盖小合成。"
+}

@@ -1,0 +1,44 @@
+{
+  "baseline": "addressed",
+  "skill_reject": [
+    [
+      "批注原件与要求版本",
+      "pass"
+    ],
+    [
+      "新片解码与保留规格",
+      "fail"
+    ],
+    [
+      "音轨内容与起点",
+      "fail"
+    ],
+    [
+      "画面改动与保留项",
+      "manual"
+    ]
+  ],
+  "wrong_source_rejected_as_default": "deliverables/A.mp4",
+  "good": [
+    [
+      "批注原件与要求版本",
+      "pass"
+    ],
+    [
+      "新片解码与保留规格",
+      "pass"
+    ],
+    [
+      "音轨内容与起点",
+      "pass"
+    ],
+    [
+      "画面改动与保留项",
+      "manual"
+    ]
+  ],
+  "usage": "审片返工验收",
+  "audio_relative_shift": "blocked",
+  "stale": "blocked",
+  "fixture": "synthetic video and audio, isolated temporary project"
+}

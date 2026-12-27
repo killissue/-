@@ -15,3 +15,18 @@
 - 登记到现有能力中心（本机导演台运行时，从项目根目录执行）：`node scripts/register-capabilities.mjs glslify-paper-shader`。
 
 纸片 Shader 为本项目原创；glslify (MIT) 为独立构建依赖，来源 https://github.com/glslify/glslify 。交付的 HTML 只含已拼接的本项目着色器，不带 glslify 运行代码。
+
+## V1 机器采样入口
+
+已编译 demo 的固定渲染函数直接接入 Playwright（无需重装 glslify）。不会加载任意用户 HTML、脚本或 GLSL。先确认已有 Chromium 可用（Playwright 默认浏览器或 FORMA_PAPER_CHROMIUM 为绝对路径）。
+```sh
+node integrations/paper-shader/cli.mjs probe
+node integrations/paper-shader/cli.mjs render --input plan.json --output work/paper-frame
+```
+plan.json:
+```json
+{"schema":"forma-paper-shader/v1","mode":"tear","seconds":2,"leftAmplitude":0.035,"rightAmplitude":0.188}
+```
+允许模式 tear/peel/wipe、秒数 0..5、毛边幅度 0.01..0.26，拒绝其他字段。输出 960×354 双栏 PNG 与校验摘要。V1 只是固定对照样式的真实采样，不能承诺任意图片或成片渲染；纹理密度和阴影可在原 GLSL 源模块中手动修改，不是此入口参数。源模块仍可供自己的 WebGL2 镜头编译和复用。
+
+云端实测：独立 Chromium SwiftShader WebGL2，三种模式在相同输入时间实际 PNG 输出均有不同 SHA；同一时刻先采样→回退→再采样 PNG 完全一致。三份轻量回执见 evidence/。本机安装和生产设备性能未测试。

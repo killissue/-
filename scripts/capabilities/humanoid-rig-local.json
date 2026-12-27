@@ -27,6 +27,10 @@
     {
       "face": "cli",
       "note": "连续动作：node integrations/humanoid-rig/snow-animation/run.mjs verify --action carry；preview 可拖时间轴，render 可出片。"
+    },
+    {
+      "face": "cli",
+      "note": "复验：node tests/humanoid-rig-smoke.mjs；node integrations/humanoid-rig/snow-animation/run.mjs verify --action carry；DIRECTOR_RIG_BROWSER 指向实际浏览器。"
     }
   ],
   "inputs": "本地 VRM 1.0 模型（单文件内嵌资源）；左手站姿取放配方。",
@@ -51,8 +55,67 @@
     "道具交接"
   ],
   "status": "registered-manual",
-  "notes": "接雪/取放原行为不变。新增走近、停稳、拿杯、转身动作和自检；不是通用走跑、网格碰撞或物理抓握系统。",
-  "contracts":[
-    {"id":"vrm-contact-bake","effect":"contact-motion","dimension":"3d","mode":"authored","accepts":["vrm-model","rig-contact-recipe"],"produces":["pose-track"],"gives":"本地 humanoid-rig CLI 对适配 VRM 骨骼的既有取放配方求值并输出 24fps 姿态序列。","applies_when":"已有合法单文件 VRM 1.0 和支持的站姿取放配方，骨骼可通过原检查。","boundary":"仅适配明确配方的骨骼和锚点；不是任意角色动作生成、通用网格碰撞或物理抓握。","check":"运行 inspect/verify，腕点、脚锚和肘方向通过后才 bake；帧序列可读。"}
+  "notes": "接雪/取放原行为不变。新增走近、停稳、拿杯、转身动作和自检；不是通用走跑、网格碰撞或物理抓握系统。 实际矿芽蒙皮和浏览器自检通过 501 取放样本及 175 连续动作帧；见 integrations/humanoid-rig/reference-evidence.json。尚未接管任意影棚模型或通用运动系统。",
+  "contracts": [
+    {
+      "id": "vrm-contact-bake",
+      "effect": "contact-motion",
+      "dimension": "3d",
+      "mode": "authored",
+      "accepts": [
+        "vrm-model",
+        "rig-contact-recipe"
+      ],
+      "produces": [
+        "pose-track"
+      ],
+      "gives": "本地 humanoid-rig CLI 对适配 VRM 骨骼的既有取放配方求值并输出 24fps 姿态序列。",
+      "applies_when": "已有合法单文件 VRM 1.0 和支持的站姿取放配方，骨骼可通过原检查。",
+      "boundary": "仅适配明确配方的骨骼和锚点；不是任意角色动作生成、通用网格碰撞或物理抓握。",
+      "check": "运行 inspect/verify，腕点、脚锚和肘方向通过后才 bake；帧序列可读。",
+      "style_hints": {
+        "families": [
+          "三维场景"
+        ],
+        "examples": [
+          {
+            "name": "积木角色取放与接触",
+            "fit": "demonstrated",
+            "note": "矿芽真实 VRM 蒙皮，固定脚点及肘方向验证。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "vrm-carry-sequence",
+      "effect": "contact-motion",
+      "dimension": "3d",
+      "mode": "authored",
+      "accepts": [],
+      "produces": [
+        "interactive-preview",
+        "mp4"
+      ],
+      "gives": "原有矿芽内置连续动作：走近、停稳、拿杯并转身；本地预览、接触自检或静音视频导出。",
+      "applies_when": "选择内置矿芽 carry 动作与既有时间轴，不需要外部动作配方；实际浏览器必须可用；出片需 FFmpeg/渲染依赖。",
+      "boundary": "不是任意角色模型或即时动作生成；不代表与所有影棚角色自动联通。",
+      "check": "verify --action carry；175 帧验证脚锚、握点、交接、肘方向及随机时间求值；出片另行解码。",
+      "style_hints": {
+        "families": [
+          "三维场景"
+        ],
+        "examples": [
+          {
+            "name": "积木人物连续表演",
+            "fit": "demonstrated",
+            "note": "真实矿芽动作 175 帧，接触及三种负对照验证通过。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    }
   ]
 }

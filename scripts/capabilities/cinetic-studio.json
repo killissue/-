@@ -11,6 +11,10 @@
     {
       "face": "file",
       "note": "integrations/cinetic-studio/upstream/references/launch.md、directing.md、effects.md、type-and-vfx.md、tools.md"
+    },
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/cli.py probe studio 校验固定上游 25 文件摘要及 Forma Skill 入口；这不是渲染器。"
     }
   ],
   "inputs": "创作 brief、已有文案、目标画幅、可用素材和需要表达的变化；参考视频可选。",
@@ -29,7 +33,7 @@
     "电影式转场",
     "视觉论证"
   ],
-  "notes": "已打包并校对上游文件；工作台尚未实际注册。仅导演指导，需运行具体渲染器，不能当作自动成片引擎。",
+  "notes": "固定上游完整性与 Forma Skill 入口已核验。供 AI/人实际阅读执行导演指导，未自动生成镜头或成片。工作台登记与本机部署仍需确认。",
   "contracts": [
     {
       "id": "launch-direction",

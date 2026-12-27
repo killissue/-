@@ -26,6 +26,11 @@ export const sketchSurfaceSchema = z.strictObject({
   textureStrength: unit,
   textureScale: z.number().min(.5).max(3),
 });
+export const sketchRoughSchema=z.strictObject({
+ seed:z.number().int().min(1).max(2147483647),roughness:z.number().min(.1).max(2.5),
+ bowing:z.number().min(0).max(2),fillStyle:z.enum(["hachure","solid","cross-hatch","zigzag"]),
+});
+export type SketchRough=z.infer<typeof sketchRoughSchema>;
 export type SketchSurface = z.infer<typeof sketchSurfaceSchema>;
 export const defaultSketchSurface: Readonly<SketchSurface> = {
   material: "flat", texture: "none", roughness: .55, textureStrength: .35, textureScale: 1,
@@ -92,6 +97,7 @@ export const sketchShapeSchema = z.object({
   pose: sketchPoseSchema.optional(),
   // Absence preserves the appearance and serialized data of existing elements.
   surface: sketchSurfaceSchema.optional(),
+  rough: sketchRoughSchema.nullable().optional().describe("可选 Rough.js 手绘外观；仅矩形、椭圆、线条、箭头，保持原几何与位置；null 关闭，保留原材质"),
   primitive: sketchPrimitiveSchema.optional(),
   // Describes the incoming interval for the same element in the same section.
   motion: sketchMotionSchema.optional(),
@@ -104,6 +110,7 @@ export const sketchShapeSchema = z.object({
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效")
   .refine(shape => shape.kind==="text" || [shape.font,shape.fontSize,shape.fontWeight,shape.letterSpacing,shape.textAlign].every(v=>v===undefined),
     {message:"字体、字号、字重、字距和文字对齐仅适用于 text 元素",path:["font"]})
+  .refine(shape=>!shape.rough||(!shape.ink&&["rect","ellipse","line","arrow"].includes(shape.kind)),{message:"手绘外观仅支持平面基础形状（不含自由笔划）",path:["rough"]})
   .refine(shape => (shape.kind === "primitive3d") === !!shape.primitive,
     {message:"只有 3D 元素可以包含几何对象，且必须指定形状和旋转", path:["primitive"]});
 

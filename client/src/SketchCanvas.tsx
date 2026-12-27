@@ -1,7 +1,8 @@
+import {defaultRoughStyle} from "../../shared/rough-paths.mjs";
 import {Consistency} from "./Consistency";
 import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { defaultSketchLight,sketchFontSchema, defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive,type SketchLight, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
+import { defaultSketchLight,sketchFontSchema, defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive,type SketchLight, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface, type SketchRough } from "../../shared/design-sketch";
 import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import {lockedSketchCastChanges} from "../../shared/sketch-light";
 import {pruneBindings} from "../../shared/sketch-scripts";
@@ -474,8 +475,13 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   const patchShape = (fields:Partial<SketchShape>) => { if(shape) changeShape({...shape,...fields}); };
   // A material belongs to the element, not its motion endpoint. Applying it
   // together preserves authored motion and doesn't create an intermediate frame.
+  function changeRough(value:SketchRough|null){
+    if(!shape||shape.locks.color||busy.current||conflict||!canEditFrame||shape.ink||!["rect","ellipse","line","arrow"].includes(shape.kind))return;
+    const keyframes=doc.keyframes.map(k=>k.section_id!==section?.id?k:{...k,shapes:k.shapes.map(item=>item.id===shape.id&&item.kind===shape.kind&&!item.locks.color&&!item.ink?{...item,rough:value}:item)});
+    commit({...doc,keyframes});
+  }
   function changeSurface(update:Partial<SketchSurface>,final:boolean) {
-    if(!shape||shape.locks.color||busy.current||conflict){setPreview(null);return;}
+    if(!shape||shape.rough||shape.locks.color||busy.current||conflict){setPreview(null);return;}
     if(!final){setPreview({...shape,surface:{...(shape.surface??defaultSketchSurface),...update}});return;}
     setPreview(null);
     let changed=false;
@@ -1174,8 +1180,19 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           :shape ? <div className="sketch-fields">
           <h4 className="desk-caption">元素属性</h4>
           <SketchAppearance key={`surface:${shape.id}`} surface={selectedShape?.surface} primitive={selectedShape?.primitive}
-            disabled={!!work||conflict} orientationDisabled={!canEditFrame} surfaceLocked={shape.locks.color} positionLocked={shape.locks.position}
+            disabled={!!work||conflict} orientationDisabled={!canEditFrame} surfaceLocked={shape.locks.color||!!shape.rough} positionLocked={shape.locks.position}
             changeSurface={changeSurface} changePrimitive={changePrimitive} cancel={()=>setPreview(null)}/>
+          {!shape.ink&&["rect","ellipse","line","arrow"].includes(shape.kind)?<details className="sketch-advanced" open={!!shape.rough}><summary>手绘外观（Rough.js）</summary>
+            <label className="sketch-check"><input type="checkbox" aria-label="启用手绘外观" checked={!!shape.rough} disabled={shape.locks.color||!!work||conflict||!canEditFrame}
+              onChange={e=>changeRough(e.currentTarget.checked?{...defaultRoughStyle}:null)}/>手绘外观</label>
+            {shape.rough?<><p className="cds-muted">保留原图形与材质；关闭即恢复。固定种子在此片段内一致。</p>
+              <label>排线<select aria-label="手绘填充" value={shape.rough.fillStyle} disabled={shape.locks.color||!!work||conflict||!canEditFrame}
+              onChange={e=>changeRough({...shape.rough!,fillStyle:e.currentTarget.value as SketchRough["fillStyle"]})}>
+                <option value="hachure">排线</option><option value="cross-hatch">交叉线</option><option value="solid">实心</option><option value="zigzag">锯齿</option>
+              </select></label>
+              <label>粗糙度<input aria-label="手绘粗糙度" type="number" min=".1" max="2.5" step=".1" key={shape.rough.roughness} defaultValue={shape.rough.roughness}
+              disabled={shape.locks.color||!!work||conflict||!canEditFrame} onBlur={e=>{if(Number.isFinite(e.currentTarget.valueAsNumber))changeRough({...shape.rough!,roughness:clamp(e.currentTarget.valueAsNumber,.1,2.5)})}}/></label>
+            </>:null}</details>:null}
           <label>元素名称<input key={shape.id+shape.name} defaultValue={shape.name} maxLength={80} onBlur={e=>{if(e.target.value.trim()&&e.target.value.trim()!==shape.name) patchShape({name:e.target.value.trim()});}} /></label>
           <div className="sketch-position" ref={positionControls}>
             {(["x","y","w","h","rotation","opacity"] as const).map((key,index)=><label key={key}>{["横向 %","纵向 %","宽 %","高 %","旋转 °","透明度 %"][index]}

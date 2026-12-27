@@ -1,15 +1,19 @@
 import { readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, isAbsolute, delimiter, join } from "node:path";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { mediaTool, renderBrowser } from "../../../../scripts/lib/media-tools.mjs";
 import { findCapabilityPaths, type capabilityPathInput } from "../../../../shared/capability-paths";
 import type { z } from "zod";
 import { type Ctx } from "../../../../runtime/actions";
+import {creativeAdapterOf} from "../../../../shared/creative-adapter-index";
 import { capabilityContractsSchema, matchCapabilityNeeds, type CapabilityQuery } from "../../../../shared/capability-match";
 import { type RunStep } from "../../../../shared/execution";
 import { GUIDES } from "../../guides";
 import { LOCAL_DELIVERY, MWG_CAPABILITY, CHAIN_CAPABILITIES, TECHNICAL_ROUTE_CAPABILITIES } from "./presets";
+import cineticStudio from "../../../../scripts/capabilities/cinetic-studio.json";
+import cineticFx from "../../../../scripts/capabilities/cinetic-fx.json";
+import cineticReview from "../../../../scripts/capabilities/cinetic-review.json";
 import rain from "../../../../scripts/capabilities/forma-vfx-rain.json";
 import motion from "../../../../scripts/capabilities/forma-motion.json";
 import forma from "../../../../scripts/capabilities/forma-3d.json";
@@ -17,6 +21,8 @@ import vork from "../../../../scripts/capabilities/vork.json";
 import matter from "../../../../scripts/capabilities/matter-js.json";
 import tone from "../../../../scripts/capabilities/tone-js.json";
 import svg from "../../../../scripts/capabilities/forma-svg.json";
+import manim from "../../../../scripts/capabilities/manim.json";
+import effectcraft from "../../../../scripts/capabilities/effectcraft.json";
 import rough from "../../../../scripts/capabilities/roughjs.json";
 import choreography from "../../../../scripts/capabilities/forma-choreography.json";
 import finnLight from "../../../../scripts/capabilities/finn-light-rhythm.json";
@@ -35,7 +41,7 @@ import * as schema from "../../schema";
 import { capOut, isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
-  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, rain, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, rain, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
@@ -127,6 +133,12 @@ export function stepCapabilityContext(step: RunStep) {
 }
 
 
+async function findLocalExecutable(name:string){
+ for(const p of (process.env.PATH||"").split(delimiter).filter(p=>p&&isAbsolute(p)).slice(0,128)){
+  for(const candidate of [join(p,name),join(p,name+".exe")]){const f=await stat(candidate).catch(()=>null);if(f?.isFile()&&f.size>0)return candidate;}
+ }
+}
+
 // Known local entry points only. No network, no execution, no checking paths
 // extracted from untrusted manifests. Presence is weaker than render readiness.
 async function probePath(paths:Ctx["paths"],slug:string,version:string,route:string,repo:string|undefined,contract:unknown){
@@ -136,6 +148,25 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
       !manifest.contracts.some(row=>row.id===route&&JSON.stringify(row)===JSON.stringify(contract)))
     return {state:"unknown" as const,detail:"无对应来源、版本和契约的可信本机检查器。"};
   try{
+    if(slug==="roughjs"){
+      for(const entry of ["shared/rough-paths.mjs","client/src/rough-sketch.ts","integrations/roughjs/cli.mjs"]){
+        const file=await stat(resolve(root,entry));if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"手绘外观入口缺失。"};
+      }
+      const pkg=createRequire(resolve(root,"package.json")).resolve("roughjs/package.json");
+      const found=JSON.parse(await readFile(pkg,"utf8")) as {version:string};
+      return found.version===version?{state:"files-found" as const,detail:"固定版本 Rough.js 与 SVG 适配入口存在；可显式调用创作工具 probe/render。"}:{state:"unknown" as const,detail:"Rough.js 版本与登记不同，需核对依赖。"};
+    }
+    if(slug==="manim"||slug==="effectcraft"){
+      const script=await stat(resolve(root,"integrations",slug,"cli.mjs"));
+      if(!script.isFile()||!script.size)return {state:"missing" as const,detail:"本地适配器缺失。"};
+      const env=slug==="manim"?"FORMA_MANIM_BIN":"FORMA_EFFECTCRAFT_BIN";
+      const configured=process.env[env],name=slug==="manim"?"manim":"effectcraft-cli";
+      // Read-only availability check. Never execute paths mentioned by a
+      // manifest, never install. Explicit CLI probe verifies actual versions.
+      const candidates=configured?(isAbsolute(configured)?[configured]:[]):(process.env.PATH||"").split(delimiter).filter(p=>p&&isAbsolute(p)).slice(0,128).flatMap(p=>[join(p,name),join(p,name+".exe")]);
+      for(const candidate of candidates){const st=await stat(candidate).catch(()=>null);if(st?.isFile()&&st.size>0)return {state:"files-found" as const,detail:"找到适配器和本机可选 CLI 文件；须显式运行 node scripts/creative-tool.mjs "+slug+" probe 核对版本与依赖。"};}
+      return {state:"missing" as const,detail:"可选工具未就绪；请安装固定版本或配置 "+env+"（可选下载，不自动安装）。"};
+    }
     if(slug==="forma-vfx-rain"){
       for(const entry of ["shared/vfx/rain.ts","client/src/story-stage/vfx-rain-adapter.ts","examples/vfx-rain-baseline/sample.mjs"]){
         const file=await stat(resolve(root,entry));if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"共享降雨实现缺失。"};
@@ -190,16 +221,29 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
       }
       return {state:"files-found" as const,detail:"找到本机浏览器及 SVG 源码；字体、叠层原件与实际输出仍需核验。"};
     }
-    if(slug==="matter-js"){
-      const require=createRequire(resolve(root,"package.json"));
-      const file=require.resolve("matter-js/package.json");
-      const actual=(JSON.parse(await readFile(file,"utf8")) as {version?:string}).version;
-      return actual===version?{state:"files-found" as const,detail:"当前项目可解析对应版本；尚未运行刚体求解。"}:{state:"unknown" as const,detail:"当前项目解析到不同版本，需确认手动工具。"};
+    if(slug==="matter-js"||slug==="tone-js"){
+      const key=slug==="matter-js"?"FORMA_MATTER_NODE_MODULES":"FORMA_TONE_NODE_MODULES";
+      const mods=process.env[key];
+      const req=createRequire(mods&&isAbsolute(mods)?resolve(mods,"../package.json"):resolve(root,"integrations",slug,"cli.mjs"));
+      const file=slug==="matter-js"?req.resolve("matter-js/package.json"):resolve(req.resolve("tone"),"../../../package.json");
+      const actual=(JSON.parse(await readFile(file,"utf8")) as {version:string}).version;
+      if(actual!==version)return {state:"unknown" as const,detail:"可选库版本不匹配，请运行适配器 probe。"};
+      return {state:"files-found" as const,detail:"已发现固定版本可选依赖。显式 probe/render 核对运行环境；"+(slug==="tone-js"?"还需可用浏览器。":"需真实运行刚体求解。")};
+    }
+    const known=creativeAdapterOf(slug);
+    if(known){
+      for(const entry of known.files){const f=await stat(resolve(root,entry));if(!f.isFile()||!f.size)return {state:"missing" as const,detail:"已知入口缺失："+entry};}
+      if(["cinetic-review","cinetic-fx","procedural-raster","director-video-typography"].includes(slug)){
+        const python=await findLocalExecutable("python");
+        const python3=await findLocalExecutable("python3");
+        if(!python&&!python3)return {state:"missing" as const,detail:"找到适配源码，但本机 Python 未找到；"+known.hint};
+      }
+      return {state:"files-found" as const,detail:known.hint+" 已核对本地入口文件；尚未调用或确认外部依赖齐全。"};
     }
     return {state:"unknown" as const,detail:"无此工具版本的可信本机检查器；不推断已安装。"};
   }catch(error){
     const e=error as NodeJS.ErrnoException;
-    if(slug==="matter-js"&&e.code==="MODULE_NOT_FOUND")return {state:"unknown" as const,detail:"当前项目模块未解析到 Matter.js；手动安装路径未知。"};
+    if((slug==="matter-js"||slug==="tone-js"||slug==="roughjs")&&e.code==="MODULE_NOT_FOUND")return {state:"missing" as const,detail:"固定版本的本机依赖尚未找到；可选安装后运行 probe。"};
     if(slug==="ffmpeg-editing"&&/缺少本机 ffmpeg|缺少本机 ffprobe|指向的本机程序无法执行/.test(e.message))return {state:"missing" as const,detail:"本机 FFmpeg 或 FFprobe 不可用；检查 DIRECTOR_FFMPEG / DIRECTOR_FFPROBE 配置，不自动安装。"};
     if(e.code==="ENOENT"||/找不到本机/.test(e.message))return {state:"missing" as const,detail:"当前项目已知入口或本机浏览器缺失；不自动安装。"};
     return {state:"unknown" as const,detail:"本机检查异常；请人工核对环境。"};

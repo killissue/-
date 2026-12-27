@@ -1,0 +1,51 @@
+{
+  "schema": "director-unit/v1",
+  "id": "tools/effectcraft-composition",
+  "kind": "tool",
+  "name": "EffectCraft 可编辑动态图层合成",
+  "version": "0.1.0",
+  "description": "引用已验证的 EffectCraft 0.27.0 真实 CLI 声明式 JSON 适配。原生可编辑工程、H.264、独立 PNG、可选 Lottie；不另建影棚和时间轴，不自动安装。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma 适配；EffectCraft 仍采用其上游许可"
+  },
+  "tags": [
+    "特效",
+    "合成",
+    "关键帧",
+    "Lottie"
+  ],
+  "triggers": [
+    "可编辑合成",
+    "动态合成",
+    "Lottie"
+  ],
+  "runtime": {
+    "type": "node",
+    "entry": "integrations/effectcraft/cli.mjs",
+    "requires": [
+      "EffectCraft CLI 0.27.0",
+      "FFmpeg",
+      "FFprobe"
+    ]
+  },
+  "checks": [
+    "实际 probe 确认版本和环境；声明式计划范围校验；工程与 MP4 解码、PNG；Lottie 需另验回读"
+  ],
+  "relations": {
+    "uses": [
+      "guides/effect-routing"
+    ],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "capability_refs": [
+      "effectcraft/compose-native",
+      "effectcraft/compose-lottie"
+    ],
+    "reference_evidence": "integrations/effectcraft/examples/verification-receipt.json",
+    "ownership": "existing-external-adapter"
+  }
+}

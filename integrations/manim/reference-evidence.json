@@ -1,0 +1,88 @@
+{
+  "schema": "forma-manim-reference-evidence/v1",
+  "testedRuntime": "Manim Community 0.22.1, Cairo, Python 3.12.16, isolated Linux; no user-local installation",
+  "sourcePlan": "integrations/manim/example-plan.json",
+  "commands": [
+    "node integrations/manim/cli.mjs probe",
+    "node integrations/manim/cli.mjs render --input integrations/manim/example-plan.json --output <new directory>",
+    "same plan with quality=standard"
+  ],
+  "preview": {
+    "schema": "forma-manim-render-receipt/v1",
+    "ok": true,
+    "version": "0.22.1",
+    "input": {
+      "sha256": "efc21fdc7c047b55144c46d56306a7670020acdd00640c33f6eb449f3a746edd",
+      "normalizedSha256": "5e63877a0153877d9a8e4a462bdc8d304dca9cad222625e7092f91710354d55f"
+    },
+    "plan": "plan.json",
+    "output": {
+      "video": {
+        "file": "scene.mp4",
+        "bytes": 139171,
+        "sha256": "51acc97cc38b75bd481d97034eb2876908b0517ec189423b9de2ce500313f191",
+        "width": 854,
+        "height": 480,
+        "fps": 15,
+        "frames": 140,
+        "duration": 9.333333,
+        "codec": "h264",
+        "decodeVerified": true
+      },
+      "still": {
+        "file": "final.png",
+        "bytes": 43139,
+        "sha256": "41ff6c677a0028787ee30c3c0137eec98b3cd8e8dbf933a3d4fc2a24874eacc6",
+        "width": 854,
+        "height": 480,
+        "codec": "png",
+        "decodeVerified": true
+      }
+    },
+    "expectedFrames": 140,
+    "renderer": "cairo",
+    "sceneSourceSha256": "f08e1cb38ba844004ac1fe2e1723919faa330c7f2966adb65a30d3c5be7551dd",
+    "limit": "二维声明式几何和至多四次多项式；不执行用户 Python，不接受 TeX、素材路径、脚本或任意数学函数。"
+  },
+  "standard": {
+    "schema": "forma-manim-render-receipt/v1",
+    "ok": true,
+    "version": "0.22.1",
+    "input": {
+      "sha256": "d0c81ac6238619e5ddbd922b4a2e3bd961d0d7ad6ac5aed91a9e089f8e662212",
+      "normalizedSha256": "bf3ae0bd4d0e109d5771d22b290d6954b32e18b9ab04e56332df93eaedf1357e"
+    },
+    "plan": "plan.json",
+    "output": {
+      "video": {
+        "file": "scene.mp4",
+        "bytes": 190649,
+        "sha256": "1b6b6da87f2da1a03fd40db7d0ac3ac012cf29448ce7ce01337202fa527946ce",
+        "width": 1280,
+        "height": 720,
+        "fps": 30,
+        "frames": 140,
+        "duration": 4.666341,
+        "codec": "h264",
+        "decodeVerified": true
+      },
+      "still": {
+        "file": "final.png",
+        "bytes": 70192,
+        "sha256": "28b0d567a69598c763bec4c6235ec0613317c90e4ff281b0e599ae3dadcc24c6",
+        "width": 1280,
+        "height": 720,
+        "codec": "png",
+        "decodeVerified": true
+      }
+    },
+    "expectedFrames": 140,
+    "renderer": "cairo",
+    "sceneSourceSha256": "f08e1cb38ba844004ac1fe2e1723919faa330c7f2966adb65a30d3c5be7551dd",
+    "limit": "二维声明式几何和至多四次多项式；不执行用户 Python，不接受 TeX、素材路径、脚本或任意数学函数。"
+  },
+  "limits": [
+    "No arbitrary user Python/TeX or file paths.",
+    "No local Windows installation or GUI integration verified."
+  ]
+}

@@ -3,6 +3,7 @@ import {isRetiredPresetCapability} from "../server/src/actions/lib/capability";
 import { installBundledCapability } from "./bundled-capability";
 import { installBundledAura } from "./bundled-aura";
 import { installBundledHardlight } from "./bundled-hardlight";
+import {installAdaptedCreativeCapabilities} from "./adapted-creative-capabilities";
 import { installBundledLessons } from "./bundled-lessons";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -165,6 +166,11 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     catch (error) { console.warn("Aura Clash UI 尚未登记，下次启动会重试：", error); }
     try { await installBundledHardlight(root, dataDirectory, call); }
     catch (error) { console.warn("硬边投光尚未登记，下次启动会重试：", error); }
+    try { await installAdaptedCreativeCapabilities(root,dataDirectory,call,
+      id=>(database.raw.query("SELECT contracts_json FROM capabilities WHERE id=?").get(id) as {contracts_json:string|null}|null)?.contracts_json,
+      backup);
+    }catch(error){console.warn("可选创作能力登记未完成，下次启动重试：",error);}
+
   }
 
   function backup() {

@@ -3,8 +3,8 @@
   "id": "video-vfx",
   "name": "特效与画面合成",
   "origin": "user",
-  "version": "0.2.0",
-  "description": "与骨骼与角色表演并列的横向设计系统。保留既有视频特效 Skill，按事件编排、算法、渲染适配和合成工具管理已有实现；本版新增共享绝对帧降雨与纸艺/Three.js 双适配基准。尚未覆盖任意流体、布料或自动影棚特效轨。",
+  "version": "0.3.0",
+  "description": "与骨骼与角色表演并列的横向设计系统。保留既有视频特效 Skill，按事件编排、算法、渲染适配和合成工具管理已有实现；本版新增共享绝对帧降雨与纸艺/Three.js 双适配基准。尚未覆盖任意流体、布料或自动影棚特效轨。 V0.3 新增 EffectCraft 声明式可编辑合成适配入口（可选外部 CLI）。",
   "extends": [
     "core"
   ],
@@ -18,7 +18,8 @@
     "units/algorithms/paper-ink-layer",
     "units/tools/cinetic-compositing",
     "units/recipes/shared-rain-baseline",
-    "units/guides/effect-routing"
+    "units/guides/effect-routing",
+    "units/tools/effectcraft-composition"
   ],
   "source": {
     "origin": "github.com/majidmanzarpour/threejs-game-skills",

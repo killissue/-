@@ -1,20 +1,24 @@
 {
   "slug": "roughjs",
   "name": "Rough.js 手绘草图图形",
-  "description": "不到 9 kB 的图形库：把线、曲线、弧、多边形、圆、椭圆和 SVG 路径画成手绘草图的样子，支持 Canvas 和 SVG。填充有排线、实心、锯齿、交叉线、点、虚线等样式；粗糙度（roughness）和弯曲度（bowing）控制手绘感强弱。适合草图预演、白板讲解、涂鸦风格的画面，让草图一眼看出不是定稿。",
-  "version": "npm roughjs（2026-11 登记）",
+  "description": "Rough.js 4.6.6 已接入 Forma 原生 SVG 画布；为矩形/椭圆/线条/箭头可选手绘表现，并提供有限 SVG path 到 SVG 文件的真实 CLI。固定 seed、保留原几何。",
+  "version": "4.6.6",
   "repo_url": "https://github.com/rough-stuff/rough",
   "license": "MIT",
   "attribution": "Preet Shihn",
   "kind": "graphics-library",
   "interfaces": [
     {
-      "face": "file",
-      "note": "npm 包 roughjs（CommonJS / ESM / 浏览器 IIFE 三种打包）；在 Canvas 或 SVG 上调用 rectangle、circle、ellipse、line、polygon、arc、curve、path，选项含 fill、fillStyle、roughness、bowing、stroke、strokeWidth、hachureAngle、hachureGap"
+      "face": "module",
+      "note": "shared/rough-paths.mjs、client/src/rough-sketch.ts 和 SketchSurfacePicture；原生元素 rough 字段可选，保留原几何。"
+    },
+    {
+      "face": "cli",
+      "note": "node integrations/roughjs/cli.mjs probe；render --input integrations/roughjs/sample.json --output work/rough-path-new"
     }
   ],
-  "inputs": "几何参数或 SVG 路径，以及填充与手绘程度选项",
-  "outputs": "绘制在 Canvas 上的图形，或可写入 SVG 的节点",
+  "inputs": "有限 SVG path 和明确画布尺寸、样式；或可编辑原生基础图形与 rough 样式",
+  "outputs": "drawing.svg + evidence.json；或原生 SVG 画布中真实手绘表现，几何保持可编辑",
   "checks": [
     "同一组参数加固定随机种子（seed）时，重复渲染结果一致",
     "手绘线条在成片分辨率下不发糊、不断线",
@@ -32,8 +36,8 @@
     "rough.js",
     "roughjs"
   ],
-  "status": "registered-manual",
-  "notes": "【登记 2026-11-23】项目依赖里尚未加入 roughjs，按仅登记处理。使用时在对应渲染工程里安装 npm 包 roughjs（AI 不代为安装，先问用户）。逐帧渲染要固定 seed，否则每帧的抖动不同会闪烁。接通条件：在一个实际镜头里用它出图并回写成片或静帧路径作为证据，再升级为已接通。",
+  "status": "wired",
+  "notes": "轻量固定版本依赖随 Forma 安装；元素属性打开手绘外观，关闭恢复原材质。原生 SVG 预览和逐帧出口共用绘制；旧 Pixi 拒绝手绘特性而非悄悄丢失；不支持任意 SVG 文档、文本、自由笔或三维。",
   "contracts": [
     {
       "id": "hand-drawn-path",
@@ -50,6 +54,41 @@
       "applies_when": "目标是草图、图标或手绘轮廓。",
       "boundary": "不承担精确文字排版或三维物体侧面。",
       "check": "固定种子，核对目标尺寸线条与填充可读性。"
+    },
+    {
+      "id": "rough-sketch-shape",
+      "effect": "planar-graphics",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "native-sketch-shape",
+        "rough-style"
+      ],
+      "produces": [
+        "svg"
+      ],
+      "gives": "原生可编辑草图基础形状的手绘外观。",
+      "applies_when": "已有矩形、椭圆、普通线条或箭头，按 rough 字段附种子与样式。",
+      "boundary": "不处理自由笔、文字、人物或三维；保留形状和原材质，关闭恢复。",
+      "check": "原生浏览器预览及导出一致，重复帧固定种子可复现。",
+      "style_hints": {
+        "families": [
+          "插画图形"
+        ],
+        "examples": [
+          {
+            "name": "手绘草图／白板讲解",
+            "fit": "demonstrated",
+            "note": "固定种子手绘路径与原生基础形状经过真实试演；不是独立风格引擎。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
     }
-  ]
+  ],
+  "wired_evidence": {
+    "kind": "probe",
+    "ref": "integrations/roughjs/reference-evidence.json; native SketchSurfacePicture and pinned dependency"
+  }
 }

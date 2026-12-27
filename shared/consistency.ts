@@ -7,7 +7,7 @@ export const defaults:Rules={造型:"严格",颜色:"严格",位置:"自由",时
 export type Baseline={version:number;revision:number;rules:Rules;doc:SketchDocument};
 type Group=keyof Rules;
 export type Diff={group:Group;level:Rules[Group];where:string;detail:string;frame?:string;item?:string};
-function style(s:SketchShape){return {fill:s.fill,stroke:s.stroke,opacity:s.opacity,shadow:s.shadow,border:s.border,surface:s.surface,cast:s.cast,paint:s.ink?.paint}}
+function style(s:SketchShape){return {fill:s.fill,stroke:s.stroke,opacity:s.opacity,shadow:s.shadow,border:s.border,surface:s.surface,rough:s.rough,cast:s.cast,paint:s.ink?.paint}}
 function form(s:SketchShape){return {w:s.w,h:s.h,kind:s.kind,text:s.text,font:s.font,fontSize:s.fontSize,fontWeight:s.fontWeight,letterSpacing:s.letterSpacing,textAlign:s.textAlign,pose:s.pose,primitive:s.primitive,width:s.ink?.width,points:s.ink?.points}}
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 function reference(base:SketchDocument,f:SketchDocument["keyframes"][number]){
@@ -62,7 +62,7 @@ export function repair(base:SketchDocument,doc:SketchDocument,d:Diff){
     if(s.id!==d.item)return s;
     if(d.group==="位置")return {...s,x:a.x,y:a.y,rotation:a.rotation};
     if(d.group==="时间")return {...s,motion:a.motion};
-    if(d.group==="颜色")return {...s,fill:a.fill,stroke:a.stroke,border:a.border,shadow:a.shadow,opacity:a.opacity,surface:a.surface,cast:a.cast,ink:s.ink&&{...s.ink,paint:a.ink?.paint}};
+    if(d.group==="颜色")return {...s,fill:a.fill,stroke:a.stroke,border:a.border,shadow:a.shadow,opacity:a.opacity,surface:a.surface,rough:a.rough,cast:a.cast,ink:s.ink&&{...s.ink,paint:a.ink?.paint}};
     return {...s,w:a.w,h:a.h,kind:a.kind,primitive:a.primitive,pose:a.pose,text:a.text,font:a.font,fontSize:a.fontSize,fontWeight:a.fontWeight,letterSpacing:a.letterSpacing,textAlign:a.textAlign,ink:a.ink&&{...a.ink,paint:s.ink?.paint}};
   })};
  });

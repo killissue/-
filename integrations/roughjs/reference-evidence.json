@@ -1,0 +1,66 @@
+{
+  "schema": "forma-rough-path-evidence/v1",
+  "capability": "roughjs",
+  "version": "4.6.6",
+  "inputSha256": "af3f6fddbb8f412e229c89f898a24c375f121ff4045f5f0161ce05c95fa6ff62",
+  "artifacts": {
+    "svg": {
+      "path": "drawing.svg",
+      "sha256": "22be29df36645acf8203e0a1e7ba5766e2a1623fd4b523285de785a4bf4ccad6"
+    }
+  },
+  "seed": 2718,
+  "paths": 2,
+  "repeatPathsIdentical": true,
+  "independent_trial": {
+    "engine": "Rough.js",
+    "version": "4.6.6",
+    "seededPathIdentical": true,
+    "differentSeedDifferentPath": true,
+    "frame75AfterSeekIdentical": true,
+    "frame75Sha256": "36d5ee23af69dab6f831748d65327b90a0a2a23b0a4d90d1102ff04f841a7753",
+    "svgFrames": 144,
+    "fps": 24,
+    "output": [
+      1280,
+      720
+    ],
+    "use": "真实 rough.generator().path/rectangle/circle/line → toPaths SVG；动画由作者时钟编排，不是 Rough.js 自带动画",
+    "source": "https://github.com/rough-stuff/rough",
+    "repeatedActualRasterPixelIdentical": true,
+    "rasterSha256": "de0dcb6b04a8efa3da105009283c94a20d27ba7558a8156e56f3357c21d89560",
+    "mp4Decoded": true,
+    "videoSha256": "afcfd29df1163c9f75b9e6a69bcfe244a37b7cac0cbdfa67b3ca997524eedddd"
+  },
+  "native_sketch": {
+    "actual_browser_controls": true,
+    "toggle_restores_material": true,
+    "saved_geometry_and_seed": true,
+    "frame_preview_svg_sha256": "f5556a4a88a28daf5cb18384aa370262a84df548542f3b4809ac66ff9c7ea1e5",
+    "native_preview_mp4_sha256": "74b277e911d1c401b5186533cb447e4ce12f78a8fe472a8ab7600d82dc5484ae",
+    "frames": 24,
+    "fps": 12,
+    "decoded": true,
+    "isolated_usage": {
+      "step": [
+        {
+          "slug": "roughjs",
+          "kind": "capability",
+          "name": "Rough.js 手绘草图图形",
+          "version": "4.6.6",
+          "at": "2026-12-27T15:22:58.701Z",
+          "evidence": "deliverables/manual-rough-proof/evidence.json"
+        }
+      ],
+      "aggregate": {
+        "slug": "roughjs",
+        "finished": 0,
+        "successful": 0,
+        "failed": 0,
+        "goals": 1
+      }
+    },
+    "render_method": "saved native frame-preview SVG sequence + FFmpeg",
+    "formal_remotion": "environment blocked uv_interface_addresses; actual native SVG previews and manual export verified"
+  }
+}

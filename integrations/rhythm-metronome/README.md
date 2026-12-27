@@ -39,3 +39,8 @@
 - 本轮是独立试用工具，没装进导演台、没改 GitHub。它接受已有音乐分析的输出，不直接分析 MP3/WAV 的节拍；也不自动识别任意视频、自动改镜头或生成实际音效。导出 WAV 上限 5 分钟，试听一次最多 60 秒。
 
 在项目根目录运行 `node integrations/rhythm-metronome/cli.mjs integrations/rhythm-metronome/examples/off-grid.json plan.json click.wav`，可复跑《偏拍》的时间表（不包含影片素材）。手动登记能力：导演台运行后执行 `node scripts/register-capabilities.mjs rhythm-metronome`。登记不安装依赖、不增加导演台入口，也不改已有音乐分析、审片或项目数据的格式。
+
+统一的可执行接口（保留旧 CLI、网页和同一 engine.mjs）：
+node integrations/rhythm-metronome/adapter.mjs probe
+node integrations/rhythm-metronome/adapter.mjs render --input integrations/rhythm-metronome/examples/off-grid.json --output work/rhythm-output
+上限60秒、48kHz、1000 cue；同样的算法导出时间表和 PCM 点击提示音及哈希证据，并非分析音乐或创作配乐。

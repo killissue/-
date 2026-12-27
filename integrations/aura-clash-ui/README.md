@@ -8,3 +8,6 @@
 3. 在「能力与资料 → 能力登记」搜 `Aura Clash UI`。入口不改变工作台主题、控件、Skill 名单或视频渲染。对自己的网页，可复用生成的 `aura-clash.js` 或修改上游源文件后构建，复制时随附原许可。
 
 独立示例不连工作台数据库，也不需要网络或音频素材。未承诺浏览器全覆盖；制作成片仍需要另行捕获和验收。
+
+## 自建网页接入
+`node integrations/aura-clash-ui/build.mjs NEW_OUTPUT_DIRECTORY` 生成单独的 `aura-clash.js` 与 `LICENSE`，不覆盖已有目录、不修改 Forma 主界面。将 JS 引入自己的 HTTP(S) 页面，按原项目元素 API 使用，例如 `<script type="module" src="./aura-clash.js"></script>`。预览测试：`node tests/aura-clash-browser.mjs`（可用 `AURA_TEST_BROWSER` 指定已安装浏览器）。音频样例没有随 Forma 分发，默认示例静音；自行使用合法音源，不把缺失音频当成已适配。浏览器必须实际通过 WebGL2 和控件交互自检。

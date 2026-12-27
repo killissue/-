@@ -1,0 +1,34 @@
+{
+  "schema": "forma-raster-evidence/v1",
+  "pillow": "13.0.0",
+  "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "inputSha256": "b67d7e8d6afa6ffcf27388ba5e116f42511f437a57fbb4d5e204dae53041813e",
+  "assets": [
+    {
+      "file": "orb.png",
+      "sha256": "ae9e4b942c59523731b28a1cc211ad8a80a1e1708846c340abb39a093c318ca1"
+    },
+    {
+      "file": "card.png",
+      "sha256": "6498b1b559c35cd8363f81468e504f555821c7ba966ed26a784f773d6acffd1c"
+    }
+  ],
+  "video": {
+    "codec_name": "h264",
+    "width": 480,
+    "height": 270,
+    "r_frame_rate": "24/1",
+    "nb_read_frames": "72"
+  },
+  "decodeVerified": true,
+  "artifacts": {
+    "mp4": {
+      "path": "scene.mp4",
+      "sha256": "d0cc58d684f7a934d0ab3fac0554aeb5ac2a15354c5083376a82e20229e5b5b5"
+    },
+    "png": {
+      "path": "final.png",
+      "sha256": "af8193631abddaa1dcfd3ea4041ad9be7d2df8c8283a65b7879ff398c62e302d"
+    }
+  }
+}

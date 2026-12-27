@@ -82,7 +82,7 @@ function intersect(subject:Poly,clip:Poly):Poly{
 }
 const contains=(p:Poly,v:Point)=>p.every((a,i)=>cross(a,p[(i+1)%p.length]!,v)>=-eps);
 
-function flatRectangle(s:SketchShape){return s.kind==="rect"&&!s.ink&&(!s.surface||(s.surface.material==="flat"&&s.surface.texture==="none"));}
+function flatRectangle(s:SketchShape){return s.kind==="rect"&&!s.ink&&!s.rough&&(!s.surface||(s.surface.material==="flat"&&s.surface.texture==="none"));}
 const percent=(n:number,d:number)=>d>eps?clamp(n/d*100):0;
 
 /** Evaluate with the same playback sampler used by the SVG preview. This receipt

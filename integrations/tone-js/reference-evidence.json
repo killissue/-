@@ -1,0 +1,19 @@
+{
+  "schema": "forma-tone-evidence/v1",
+  "version": "15.1.22",
+  "inputSha256": "97db13c68a5e9c33a8aac1a381f24e0ce032f28c3344ce5836e8bcf426598c11",
+  "artifacts": {
+    "wav": {
+      "path": "effects.wav",
+      "sha256": "c6ade2e9b05bc6aa8ccf0b034e408f5f7e6764f81986c10adb118f361e49a464"
+    }
+  },
+  "sampleRate": 48000,
+  "sampleCount": 72000,
+  "peak": 0.29863470792770386,
+  "startOffsetsMs": [
+    0.06249999999999312,
+    0.06249999999996536,
+    0.08333333333321313
+  ]
+}

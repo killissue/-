@@ -1,0 +1,22 @@
+{
+  "schema": "forma-capability-evidence/v1",
+  "testedEnvironment": "Linux cloud, Node 24.24, Chromium 131.0.6778.0; host readiness must be rechecked",
+  "command": "node tests/aura-clash-browser.mjs",
+  "result": "Aura Clash: local preview, 12 registered definitions, WebGL2, charge/release, slider/meter, no page errors",
+  "bundle": {
+    "command": "node integrations/aura-clash-ui/build.mjs NEW_OUTPUT_DIRECTORY",
+    "bytes": 467091,
+    "files": [
+      "aura-clash.js",
+      "LICENSE"
+    ],
+    "refuses_existing_directory": true,
+    "browserSmoke": {
+      "command": "node integrations/aura-clash-ui/build-smoke.mjs",
+      "customPage": true,
+      "webgl2": true,
+      "noPageErrors": true
+    }
+  },
+  "limits": "Browser WebGL2 runtime required; no music samples bundled, no generic video export."
+}

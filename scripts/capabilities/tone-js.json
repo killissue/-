@@ -8,7 +8,10 @@
   "attribution": "Tone.js 贡献者",
   "kind": "audio-synthesis",
   "interfaces": [
-    { "face": "file", "note": "在浏览器内用 OfflineAudioContext 生成 AudioBuffer。可以按作品需求导出音频素材或做交互试听。" }
+    {
+      "face": "cli",
+      "note": "node integrations/tone-js/cli.mjs probe；render --input plan.json --output NEW_DIR；可选 Tone.js 15.1.22 与现有本机 Chromium/Edge"
+    }
   ],
   "inputs": "节拍点、音高、合成器参数、包络和采样率",
   "outputs": "合成音效、节拍试听轨和触发时刻",
@@ -17,9 +20,15 @@
     "检查采样率、缓冲长度和峰值电平",
     "真实项目中核对音效与画面关键帧的听感"
   ],
-  "triggers": ["Tone.js", "节拍试听", "音效合成", "节拍提示音", "转场音效"],
+  "triggers": [
+    "Tone.js",
+    "节拍试听",
+    "音效合成",
+    "节拍提示音",
+    "转场音效"
+  ],
   "status": "registered-manual",
-  "notes": "2026-11-25 在 Edge 离线试跑 48 kHz 合成 1.5 秒音频，三个音效起始点与计划的最大偏差约 2.1 ms。与已有 librosa 分析能力配合，适用于音效和节拍试听。见 docs/verification/草图预演与动画工具验证-2026-11-25.md。",
+  "notes": "2026-11-25 在 Edge 离线试跑 48 kHz 合成 1.5 秒音频，三个音效起始点与计划的最大偏差约 2.1 ms。与已有 librosa 分析能力配合，适用于音效和节拍试听。见 docs/verification/草图预演与动画工具验证-2026-11-25.md。 受限 JSON→真实 Tone.Offline 音效 WAV CLI；区别于基础节拍器，它可控制波形与 ADSR 包络。",
   "contracts": [
     {
       "id": "cue-synth",
@@ -30,11 +39,11 @@
         "audio-cues"
       ],
       "produces": [
-        "audio-buffer"
+        "wav"
       ],
       "gives": "按触发时刻合成离线音效缓冲。",
       "applies_when": "已有时刻、合成器参数和采样率。",
-      "boundary": "不是实录拟音，也不直接保证真实金属共振。",
+      "boundary": "V1 仅单声道、顺序非重叠合成音效和提示音；不生成配乐、不拟音实录、不自动混音。",
       "check": "核对音效起始帧、峰值和缓冲时长。"
     }
   ]

@@ -15,6 +15,10 @@
     {
       "face": "cli",
       "note": "node library/guides/design-assets/hardlight-news/render.mjs verify；render deliverables/新文件.mp4 [both/linlan/zhouheng/dialogue 或场景.json]；CLI 需要 Chromium、Playwright 和 FFmpeg。"
+    },
+    {
+      "face": "cli",
+      "note": "照片模式检查：node library/guides/design-assets/hardlight-news/verify-photo.mjs；可设置 CHROMIUM_PATH。证据 integrations/hardlight-news/reference-evidence.json。"
     }
   ],
   "inputs": "hardlight/1 场景 JSON：SVG 路径图层、关键帧、遮罩及可选的发光/接收锚点。 或 hardlight-photo/1：嵌入照片、取景焦点、主播、标题、说明、来源。",
@@ -35,9 +39,69 @@
     "Canvas 动画"
   ],
   "status": "registered-manual",
-  "notes": "含预先编排的口型与表情；允许导入配套音轨对照，不含配音模型、语音生成或自动口型识别。CLI 仍是手动调用。 照片模式只改画面，配音与多镜拼接沿用原流程。",
-  "contracts":[
-    {"id":"hardlight-scene","effect":"ext:hardlight-animation","dimension":"2d","mode":"authored","accepts":["hardlight-scene"],"produces":["mp4","png"],"gives":"原生 hardlight/1 场景 JSON 的路径图层、时间关键帧、光束及接收锚点转为无声画面。","applies_when":"已有本地合法场景 JSON，按 README 手动启动 Chromium、Playwright、FFmpeg。","boundary":"不从文字自动建角色、不生成语音或真实三维光线追踪。","check":"renderer verify 后实际解码、按冻结帧数抽验锚点光影和底色。"},
-    {"id":"hardlight-photo","effect":"ext:photo-board","dimension":"2d","mode":"authored","accepts":["hardlight-photo-scene"],"produces":["mp4","png"],"gives":"已编排新闻照片模式的背景、角色及字幕组合成可预览无声画面。","applies_when":"提供合法 hardlight-photo/1 场景及内嵌已授权照片、取景焦点和文字。","boundary":"只执行自身模板与交付画幅；不查找照片、不生成主播新动作或旁白。","check":"净照片面积至少 40% 且无分区底板；抽检字幕、角色与照片无遮挡并完全解码。"}
+  "notes": "含预先编排的口型与表情；允许导入配套音轨对照，不含配音模型、语音生成或自动口型识别。CLI 仍是手动调用。 照片模式只改画面，配音与多镜拼接沿用原流程。 云端已在真实浏览器通过重复帧/光锚/对白/240帧照片模式净面积检查，并实际导出原创林岚单人无声动画；本机仍需 Chromium/Playwright/FFmpeg 自检。",
+  "contracts": [
+    {
+      "id": "hardlight-scene",
+      "effect": "ext:hardlight-animation",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "hardlight-scene"
+      ],
+      "produces": [
+        "mp4",
+        "png"
+      ],
+      "gives": "原生 hardlight/1 场景 JSON 的路径图层、时间关键帧、光束及接收锚点转为无声画面。",
+      "applies_when": "已有本地合法场景 JSON，按 README 手动启动 Chromium、Playwright、FFmpeg。",
+      "boundary": "不从文字自动建角色、不生成语音或真实三维光线追踪。",
+      "check": "renderer verify 后实际解码、按冻结帧数抽验锚点光影和底色。",
+      "style_hints": {
+        "families": [
+          "插画图形"
+        ],
+        "examples": [
+          {
+            "name": "硬边投光新闻角色动画",
+            "fit": "demonstrated",
+            "note": "林岚/周衡单人和对话预设通过浏览器验证，非自动口型生成。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "hardlight-photo",
+      "effect": "ext:photo-board",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "hardlight-photo-scene"
+      ],
+      "produces": [
+        "mp4",
+        "png"
+      ],
+      "gives": "已编排新闻照片模式的背景、角色及字幕组合成可预览无声画面。",
+      "applies_when": "提供合法 hardlight-photo/1 场景及内嵌已授权照片、取景焦点和文字。",
+      "boundary": "只执行自身模板与交付画幅；不查找照片、不生成主播新动作或旁白。",
+      "check": "净照片面积至少 40% 且无分区底板；抽检字幕、角色与照片无遮挡并完全解码。",
+      "style_hints": {
+        "families": [
+          "实拍质感"
+        ],
+        "examples": [
+          {
+            "name": "新闻照片与硬边角色合成",
+            "fit": "demonstrated",
+            "note": "以合成测试图验证净面积、背景和遮挡，实际使用需授权实拍照片。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    }
   ]
 }

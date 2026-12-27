@@ -1,0 +1,71 @@
+{
+  "fixture": "original synthetic illustration, not user footage",
+  "method": "real font_check.py CLI on declared text runs; Pillow same font, size, face and baseline",
+  "font_file": "NotoSansCJK-Regular.ttc",
+  "font_index": 2,
+  "format": [
+    640,
+    360
+  ],
+  "checks": {
+    "proposed": {
+      "exit_code": 0,
+      "ok": true,
+      "runs": [
+        {
+          "text": "月光下的港口",
+          "missing": [],
+          "ink": [
+            40,
+            68,
+            256,
+            104
+          ],
+          "inside": true
+        }
+      ]
+    },
+    "outside": {
+      "exit_code": 1,
+      "ok": false,
+      "runs": [
+        {
+          "text": "月光下的港口",
+          "missing": [],
+          "ink": [
+            500,
+            68,
+            716,
+            104
+          ],
+          "inside": false
+        }
+      ]
+    },
+    "missing-glyph": {
+      "exit_code": 1,
+      "ok": false,
+      "runs": [
+        {
+          "text": "􏿿",
+          "missing": [
+            "U+10FFFF 􏿿"
+          ],
+          "ink": [
+            40,
+            68,
+            76,
+            104
+          ],
+          "inside": true
+        }
+      ]
+    }
+  },
+  "manual_pending": [
+    "scene subject visibility",
+    "reading order",
+    "actual target-size viewing",
+    "final moving export and compression"
+  ]
+}

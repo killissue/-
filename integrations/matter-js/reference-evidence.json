@@ -1,0 +1,19 @@
+{
+  "schema": "forma-matter-evidence/v1",
+  "version": "0.20.0",
+  "inputSha256": "e5ab34fe0686446ffd709be6a164ac02b38c5e0c13dd967f67035ffabf770403",
+  "artifacts": {
+    "motionTrack": {
+      "path": "motion-track.json",
+      "sha256": "c6906f28a6008f66b7723174cb77541575db04397cf58e5ca0a2d948deffa21c"
+    },
+    "contactEvents": {
+      "path": "contact-events.json",
+      "sha256": "9619232d97eaf1281c8d1830f6c7b40b8656d3f5235836eb6a4b8d232e15ce3a"
+    }
+  },
+  "frames": 150,
+  "collisions": 3,
+  "repeatIdentical": true,
+  "maxConstraintError": 1.4210854715202004e-14
+}

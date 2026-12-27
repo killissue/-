@@ -80,3 +80,16 @@ python integrations/cinetic-studio/upstream/scripts/fx_preview.py --case transfe
 ## 证据和边界
 
 evidence/ 下的实测是本次独立环境的结果，不等于 Forma 服务已运行或用户现场已验收。导入后保持现有记录，不覆盖同 slug 的用户版本。examples/ 给出可选能力匹配样例，供规划器显式选择；未改变 Forma 默认的能力匹配逻辑。
+
+## 可选机器探针及 FX PNG 序列入口
+
+从项目根目录运行（使用前述独立 Python 环境）：
+```sh
+python integrations/cinetic-studio/cli.py probe studio
+python integrations/cinetic-studio/cli.py probe review
+python integrations/cinetic-studio/cli.py probe fx
+python integrations/cinetic-studio/cli.py render --before work/a.png --after work/b.png --effect split --frames 48 --output work/fx-frames
+```
+probe 校验 25 个上游文件 SHA-256；Studio 仅核实 Skill 可读，不将其伪装为自动导演；Review 不替换已有 scene-review 局部对照正式入口。FX 支持原上游 split/coarse_cut 两个固定效果，V1 只接受等尺寸不透明 8-bit RGB PNG（不接受任意 Python/命令/着色器），限制画幅、帧数和总像素量；输出新目录 PNG 序列及 SHA-256/端点/随机取帧一致性回执。RGBA 和其余效果仍可通过原模块手动使用，不冒充已由 V1 自动覆盖。
+
+2026-12-27 云端测试：Studio 25 文件通过；Review 正式 E2E PASS（90 帧，原案跳切变化峰值 .23003，连续候选 .11275，检查缺登记/依赖和未改原片/批次）；FX OpenCV 4.12.0 / NumPy 2.3.5，两种实际各 48 帧、480×270，端点像素完全一致、同时间重取一致、全部 PNG 解码一致，见 receipts。独立 V1 不代表正式工作台所有能力路径已启用，也不默认安装。

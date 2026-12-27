@@ -1,0 +1,21 @@
+{
+  "schema": "forma-rhythm-evidence/v1",
+  "version": "0.1.0",
+  "inputSha256": "bddb805d0230452980182f42b47421316d8bdd73f57d232924c5d456ca0d540a",
+  "repeatPlanIdentical": true,
+  "protectedCuesUnchanged": true,
+  "points": 51,
+  "cues": 8,
+  "sampleRate": 48000,
+  "sampleCount": 576000,
+  "artifacts": {
+    "timingTable": {
+      "path": "timing-table.json",
+      "sha256": "ba407333d5efb33eb7db4ec69c4a9f204e9453148c824895533980111e5a34ac"
+    },
+    "wav": {
+      "path": "click.wav",
+      "sha256": "b3d8f3bc907cd09f82e72e5e68107a9c3bf48be0b65eb052f49c7c0459738b8b"
+    }
+  }
+}

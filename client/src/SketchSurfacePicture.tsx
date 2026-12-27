@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { defaultSketchSurface, type SketchShape, type SketchSurface } from "../../shared/design-sketch";
+import {sketchRoughPaths} from "./rough-sketch";
 import { measureSketchText } from "../../shared/sketch-typography";
 import { mixSketchColor, projectSketchPrimitive } from "./sketch-primitive";
 
@@ -116,6 +117,11 @@ function SolidPaint({shape,w,h,id}:PaintProps) {
   </g>;
 }
 
+function RoughPaint({shape,w,h}:PaintProps){
+ const strokes=useMemo(()=>sketchRoughPaths(shape,w,h),[shape,w,h]);
+ return <g data-sketch-rough="true">{strokes.map((p,i)=><path key={i} d={p.d} fill={p.fill} stroke={p.stroke} strokeWidth={p.strokeWidth} strokeLinecap="round" strokeLinejoin="round"/>)}</g>;
+}
+
 export function SketchSurfacePicture(props: PaintProps) {
   const {shape,w,h,id}=props, surface=shape.surface??defaultSketchSurface;
   if(shape.ink){
@@ -125,6 +131,7 @@ export function SketchSurfacePicture(props: PaintProps) {
       <polyline points={points.map(([u,v])=>[u*w/100,v*h/100].join(",")).join(" ")}
         fill={shape.ink.paint??"none"} stroke={shape.fill} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>;
   }
+  if(shape.rough)return <RoughPaint {...props}/>;
   if(shape.kind==="primitive3d") return <g data-sketch-surface={surface.material} data-sketch-texture={surface.texture}><SolidPaint {...props}/></g>;
   if(surface.material==="flat" && surface.texture==="none") return layerArt(props,shape.fill);
   const textured=surface.texture!=="none"&&surface.textureStrength>0;

@@ -27,11 +27,14 @@ test("fresh registration supplies real typed paths and rather reports missing/in
  try{
    const {capabilities}=await call<Registry>("listCapabilities");
    expect(capabilities.filter(c=>c.contracts?.length).map(c=>c.slug).sort()).toEqual([
-     "aura-clash-ui","ffmpeg-editing","finn-light-rhythm","finn-qhd","forma-choreography","forma-motion","forma-route-paper-bake-2d","forma-route-storybook-3d","forma-svg","forma-vfx-rain",
-     "hardlight-news","modern-web-guidance","muse-file-distribution","procedural-audio-synthesis","rewrite-video-draft","the-master-prompt",
+     "aura-clash-ui","cinetic-fx","cinetic-review","cinetic-studio","director-revision-check","director-video-typography",
+     "effectcraft","ffmpeg-editing","finn-light-rhythm","finn-qhd","forma-choreography","forma-motion","forma-route-paper-bake-2d",
+     "forma-route-storybook-3d","forma-svg","forma-vfx-rain","glslify-paper-shader","hardlight-news","humanoid-rig-local","manim",
+     "matter-js","modern-web-guidance","muse-file-distribution","procedural-audio-synthesis","procedural-raster","rewrite-video-draft",
+     "rhythm-metronome","roughjs","the-master-prompt","tone-js",
    ].sort());
-   // Registry contains existing tools, not every available manifest.
-   expect(capabilities.some(c=>c.slug==="director-video-typography")).toBe(false);
+   // Verified optional skills are registered but not declared an auto-executor.
+   expect(capabilities.find(c=>c.slug==="director-video-typography")?.status).toBe("registered-manual");
    expect(choices(await path(dust))).toEqual([["forma-motion/shelter-dust-trial"]]);
    expect(choices(await path(title))).toContainEqual(["forma-svg/planar-title"]);
    const nativeWind={...title,key:"wind",inputs:["wind-title-document"],subject:"原生可编辑风吹标题"};

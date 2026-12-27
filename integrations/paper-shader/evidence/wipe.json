@@ -1,0 +1,19 @@
+{
+  "schema": "forma-paper-shader-receipt/v1",
+  "ok": true,
+  "renderer": "webgl2",
+  "mode": "wipe",
+  "parameters": {
+    "schema": "forma-paper-shader/v1",
+    "mode": "wipe",
+    "seconds": 2,
+    "leftAmplitude": 0.035,
+    "rightAmplitude": 0.188
+  },
+  "files": {
+    "frame.png": "ef55afeb06b61990a6702d41eb3e0a96f3901e41e9cd9a5cab8342df3ed06207"
+  },
+  "sourceSHA256": "36f0d1f068e0948f209969bc68e1c0628a85653438a52ded35724e0c3bc7ff27",
+  "width": 960,
+  "height": 354
+}

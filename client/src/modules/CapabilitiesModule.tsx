@@ -365,7 +365,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
             const stat = usageBySlug.get(c.slug);
             const registered = registeredSkillKind(c.kind);
             const route = capabilityCategoryOf(c.kind) === "route";
-            const styleHints=route?c.contracts?.find(contract=>contract.style_hints)?.style_hints:undefined;
+            const styleHints=c.contracts?.find(contract=>contract.style_hints)?.style_hints;
             const builtInUnit = builtInUnitRef(c);
             const defaultPurpose = registered === "skill-pack" ? "skillPack" : registered ? "skill"
               : c.kind === "knowledge-base" ? "guide" : /^(cli|mcp-server|file-contract)$/.test(c.kind) ? "tool" : "ability";
@@ -435,7 +435,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
                 </div>)}</div>
               </div> : null}
 
-              {route ? <div className="mt-3 text-sm" aria-label="技术路线功能契约">
+              {<div className="mt-3 text-sm" aria-label={route?"技术路线功能契约":"功能契约"}>
                 <p className="font-semibold">可独立匹配的功能</p>
                 {c.contracts?.length ? <div className="mt-1 space-y-2">{c.contracts.map(contract => <details key={contract.id} className="rounded border px-2 py-2" style={{borderColor:"var(--border)"}}>
                   <summary className="cursor-pointer break-words">{contract.gives} <span className="text-xs" style={{color:"var(--dim)"}}>· {contract.dimension==="3d"?"真实三维":contract.dimension==="2d"?"二维":contract.dimension}</span></summary>
@@ -448,7 +448,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
                     <p>验收：{contract.check}</p>
                   </div>
                 </details>)}</div> : <p style={{color:"var(--dim)"}}>暂无类型契约，不能参与自动寻路。请按实际功能登记版本化契约后再调用。</p>}
-              </div> : null}
+              </div>}
 
               {c.checks.length > 0 ? (
                 <div className="mt-3 text-sm">

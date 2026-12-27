@@ -1,0 +1,336 @@
+{
+  "schema": "forma-effectcraft-composition/v1",
+  "width": 640,
+  "height": 360,
+  "fps": 24,
+  "frames": 72,
+  "background": "#102331",
+  "layers": [
+    {
+      "id": "card",
+      "type": "shape",
+      "shape": "rounded",
+      "size": [
+        572,
+        180
+      ],
+      "position": [
+        320,
+        205
+      ],
+      "fill": "#1C3440"
+    },
+    {
+      "id": "node1",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        60,
+        60
+      ],
+      "position": [
+        144,
+        192
+      ],
+      "fill": "#14313D",
+      "stroke": {
+        "color": "#5D9BA6",
+        "width": 2
+      }
+    },
+    {
+      "id": "core1",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        14,
+        14
+      ],
+      "position": [
+        144,
+        192
+      ],
+      "fill": "#5D9BA6"
+    },
+    {
+      "id": "node2",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        60,
+        60
+      ],
+      "position": [
+        320,
+        192
+      ],
+      "fill": "#14313D",
+      "stroke": {
+        "color": "#5D9BA6",
+        "width": 2
+      }
+    },
+    {
+      "id": "core2",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        14,
+        14
+      ],
+      "position": [
+        320,
+        192
+      ],
+      "fill": "#5D9BA6"
+    },
+    {
+      "id": "node3",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        60,
+        60
+      ],
+      "position": [
+        496,
+        192
+      ],
+      "fill": "#14313D",
+      "stroke": {
+        "color": "#5D9BA6",
+        "width": 2
+      }
+    },
+    {
+      "id": "core3",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        14,
+        14
+      ],
+      "position": [
+        496,
+        192
+      ],
+      "fill": "#5D9BA6"
+    },
+    {
+      "id": "rail1",
+      "type": "shape",
+      "shape": "rect",
+      "size": [
+        116,
+        2
+      ],
+      "position": [
+        232,
+        192
+      ],
+      "fill": "#5D9BA6"
+    },
+    {
+      "id": "rail2",
+      "type": "shape",
+      "shape": "rect",
+      "size": [
+        116,
+        2
+      ],
+      "position": [
+        408,
+        192
+      ],
+      "fill": "#5D9BA6"
+    },
+    {
+      "id": "halo",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        38,
+        38
+      ],
+      "position": [
+        144,
+        192
+      ],
+      "fill": "#F5A864",
+      "gaussianBlur": 12,
+      "opacity": 67,
+      "keyframes": {
+        "position": [
+          {
+            "frame": 0,
+            "value": [
+              144,
+              192
+            ]
+          },
+          {
+            "frame": 12,
+            "value": [
+              144,
+              192
+            ]
+          },
+          {
+            "frame": 28,
+            "value": [
+              320,
+              192
+            ]
+          },
+          {
+            "frame": 40,
+            "value": [
+              320,
+              192
+            ]
+          },
+          {
+            "frame": 56,
+            "value": [
+              496,
+              192
+            ]
+          },
+          {
+            "frame": 71,
+            "value": [
+              496,
+              192
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pulse",
+      "type": "shape",
+      "shape": "ellipse",
+      "size": [
+        17,
+        17
+      ],
+      "position": [
+        144,
+        192
+      ],
+      "fill": "#FFE0A4",
+      "keyframes": {
+        "position": [
+          {
+            "frame": 0,
+            "value": [
+              144,
+              192
+            ]
+          },
+          {
+            "frame": 12,
+            "value": [
+              144,
+              192
+            ]
+          },
+          {
+            "frame": 28,
+            "value": [
+              320,
+              192
+            ]
+          },
+          {
+            "frame": 40,
+            "value": [
+              320,
+              192
+            ]
+          },
+          {
+            "frame": 56,
+            "value": [
+              496,
+              192
+            ]
+          },
+          {
+            "frame": 71,
+            "value": [
+              496,
+              192
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tag",
+      "type": "text",
+      "text": "FORMA    /    EFFECTCRAFT",
+      "position": [
+        320,
+        37
+      ],
+      "size": 13,
+      "color": "#75A4AC"
+    },
+    {
+      "id": "title",
+      "type": "text",
+      "text": "SIGNAL RELAY",
+      "position": [
+        320,
+        77
+      ],
+      "size": 33,
+      "color": "#EFE3CE"
+    },
+    {
+      "id": "input",
+      "type": "text",
+      "text": "01 / INPUT",
+      "position": [
+        144,
+        254
+      ],
+      "size": 11,
+      "color": "#C7D2CC"
+    },
+    {
+      "id": "relay",
+      "type": "text",
+      "text": "02 / RELAY",
+      "position": [
+        320,
+        254
+      ],
+      "size": 11,
+      "color": "#C7D2CC"
+    },
+    {
+      "id": "output",
+      "type": "text",
+      "text": "03 / OUTPUT",
+      "position": [
+        496,
+        254
+      ],
+      "size": 11,
+      "color": "#C7D2CC"
+    },
+    {
+      "id": "footer",
+      "type": "text",
+      "text": "NATIVE KEYFRAMES   /   EDITABLE PROJECT   /   H.264",
+      "position": [
+        320,
+        326
+      ],
+      "size": 11,
+      "color": "#75A4AC"
+    }
+  ]
+}

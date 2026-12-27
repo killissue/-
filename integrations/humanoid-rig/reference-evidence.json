@@ -1,0 +1,108 @@
+{
+  "schema": "forma-capability-evidence/v1",
+  "testedEnvironment": "Linux cloud, Node 24.24, Chromium 131.0.6778.0; host readiness must be rechecked",
+  "commands": [
+    "node tests/humanoid-rig-smoke.mjs",
+    "node --test tests/humanoid-carry-action.test.mjs tests/humanoid-walk-arms.test.mjs",
+    "node integrations/humanoid-rig/snow-animation/run.mjs verify --action carry",
+    "node integrations/humanoid-rig/snow-animation/run.mjs render --action carry --out NEW.mp4"
+  ],
+  "sample": {
+    "ok": true,
+    "report": {
+      "ok": true,
+      "model": "矿芽 · Brick Miner",
+      "modelSha256": "aa23959913281fb836b9fc3f6172dd794cd3c86dbd01d0100320135ad12badc5",
+      "baseline": {
+        "samples": 501,
+        "maxFoot": 1.9675159943996247e-16,
+        "maxGrip": 4.484050470211362e-16,
+        "wristError": 5.23691153334427e-16,
+        "below": 330,
+        "jump": 0.006572107118570772,
+        "rawWrist": 0,
+        "rawFootDrift": 1.9675159943996247e-16,
+        "lateral": 0.1894149102643461,
+        "armLength": 0.40292975901039474
+      },
+      "tuned": {
+        "samples": 501,
+        "maxFoot": 1.9675159943996247e-16,
+        "maxGrip": 4.47545209131181e-16,
+        "wristError": 5.688200336284365e-16,
+        "below": 501,
+        "jump": 0.006845646258227864,
+        "rawWrist": 0,
+        "rawFootDrift": 1.9675159943996247e-16,
+        "lateral": 0.038737339296027185,
+        "armLength": 0.40292975901039474
+      },
+      "issues": [],
+      "externalRequests": 0,
+      "framesWritten": 121
+    },
+    "negativeCases": [
+      "肘部外翻",
+      "取放目标超出臂长",
+      "拒绝覆盖已有文件"
+    ],
+    "preview": "播放、暂停、时间轴、检查接触"
+  },
+  "unitTests": {
+    "passed": 10,
+    "failed": 0
+  },
+  "carry": {
+    "ok": true,
+    "frames": 175,
+    "footError": 2.482534153247273e-16,
+    "tableError": 0,
+    "gripError": 0,
+    "supportDrift": 2.0396099332657776e-16,
+    "handoffs": 1,
+    "weak": {
+      "left": [],
+      "right": []
+    },
+    "failures": [],
+    "seekError": 0,
+    "model": "矿芽 · Brick Miner",
+    "negativeControls": [
+      {
+        "index": 68,
+        "time": 2.8333333333333335,
+        "kind": "support-slide",
+        "side": 0,
+        "drift": 0.026999999999999996
+      },
+      {
+        "index": 100,
+        "time": 4.166666666666667,
+        "kind": "handoff",
+        "jump": 0.05809505684791105,
+        "contact": 0.00013265104583865082
+      },
+      {
+        "index": 75,
+        "time": 3.125,
+        "kind": "elbow-flip",
+        "side": "left",
+        "prior": 74,
+        "angle": 179.99586436637108,
+        "travel": 0.6765758353736961
+      }
+    ],
+    "externalRequests": 0
+  },
+  "limits": "Actual bundled Kuangya VRM model, not arbitrary models or direct native stage connection.",
+  "render": {
+    "width": 640,
+    "height": 360,
+    "fps": 24,
+    "timelineSamplesIncludingEndpoint": 175,
+    "videoFrames": 174,
+    "duration": 7.25,
+    "audio": false,
+    "decoded": true
+  }
+}

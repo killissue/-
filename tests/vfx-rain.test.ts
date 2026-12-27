@@ -39,7 +39,7 @@ test("existing VFX system becomes independent domain without moving original ski
  expect(reg.systems.some(x=>x.id==="skeletal-motion")).toBe(true);
  const u=reg.units.filter(x=>x.system_id==="video-vfx");
  expect(u.find(x=>x.manifest.id==="skills/video-vfx-builder")?.manifest.status).toBe("candidate");
- expect(u.length).toBe(10);
+ expect(u.length).toBe(11);
  for(const unit of u){expect(existsSync(resolve(root,unit.manifest.runtime!.entry!))).toBe(true);}
  for(const unit of u){
   for(const link of (unit.manifest.body?.capability_refs??[]) as string[]){

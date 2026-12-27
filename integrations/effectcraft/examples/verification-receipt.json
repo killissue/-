@@ -1,0 +1,80 @@
+{
+  "schema": "forma-effectcraft-receipt/v1",
+  "ok": true,
+  "version": "0.27.0",
+  "backend": "effectcraft-cli native renderer",
+  "renderer": "Software Rendering (no GPU compositor is attached to this session)",
+  "inputSha256": "5ff1f7f032b0cd3317664b2b0babe50c8760f77297570f0017500234a0b8c547",
+  "projectReopened": true,
+  "previewFrame": 36,
+  "video": {
+    "codec": "h264",
+    "width": 640,
+    "height": 360,
+    "fps": 24,
+    "frames": 72,
+    "duration": 3,
+    "decoded": true,
+    "audio": false
+  },
+  "lottie": {
+    "exportWarnings": [],
+    "importWarnings": [],
+    "nativeReimportRendered": true,
+    "thirdPartyPlayerVerified": false
+  },
+  "artifacts": [
+    {
+      "file": "composition.ecproj",
+      "type": "effectcraft-project",
+      "bytes": 684630,
+      "sha256": "790733238ebe82705490d7c68cfe1a2f636f9581fc5a0624ba8565e4c43c60dd"
+    },
+    {
+      "file": "composition.mp4",
+      "type": "mp4",
+      "bytes": 82244,
+      "sha256": "0d70c5b91793c9bdfd83954e7c49cb746556ffadc99ac50ee6302a61a49364e8"
+    },
+    {
+      "file": "preview.png",
+      "type": "png",
+      "bytes": 36298,
+      "sha256": "5ba962da7db5fd0e54e9e7302535e33e8687e693ddc1e0288de1cfb82280e54d"
+    },
+    {
+      "file": "plan.json",
+      "type": "effectcraft-composition-plan",
+      "bytes": 5644,
+      "sha256": "7dcf89357e9f807118d71471b5939d715c89f411ad539b04251c2f04b87355ac"
+    },
+    {
+      "file": "native-commands.json",
+      "type": "evidence",
+      "bytes": 8136,
+      "sha256": "c76cd52901a21a828b583f10790fc9152def82f084bc67f26bb84d3740de7f13"
+    },
+    {
+      "file": "composition.lottie.json",
+      "type": "lottie",
+      "bytes": 76270,
+      "sha256": "261cf00384bf15d0c1a273849a572a3bdfa13f866e9f44c69f4d67614e808238"
+    },
+    {
+      "file": "roundtrip.ecproj",
+      "type": "evidence",
+      "bytes": 1626005,
+      "sha256": "63b05106abd46e35d7f92f955a76187553bea0da55f1934da6875723f28a3882"
+    },
+    {
+      "file": "roundtrip.png",
+      "type": "evidence",
+      "bytes": 36284,
+      "sha256": "674d3009344c3f781fff6e05d6c84a22c58d706a0c191e7fd8f1129eb44c60e6"
+    }
+  ],
+  "notes": [
+    "no external media, scripts, expressions, audio or project input",
+    "third-party Lottie playback is not verified"
+  ]
+}

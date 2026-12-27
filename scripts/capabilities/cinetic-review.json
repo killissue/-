@@ -19,6 +19,10 @@
     {
       "face": "file",
       "note": "integrations/cinetic-studio/upstream/assets/review.html 等可生成的本地审片页面"
+    },
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/cli.py probe review；校验固定上游、NumPy 和 FFmpeg/ffprobe。实际审片仍使用 --cinetic 原入口。"
     }
   ],
   "inputs": "已存在的本地成片，预期期限、画幅、帧率（可选）；分镜/音画标记可选。",
@@ -38,7 +42,7 @@
     "镜头审查",
     "导出检查"
   ],
-  "notes": "已用《伴光》16秒片验证 tempo 与 review。导出报告不改原片、不改变 Forma 批次审批或审片状态。用户本机未注册，依赖仍须预检。",
+  "notes": "已有 Forma --cinetic 局部对照端到端入口实测 PASS（90 帧），原片/候选节奏报告和源摘要、批次审批不变；检查仅针对局部证据副本，非语义质量判断。本机部署需预检。",
   "contracts": [
     {
       "id": "pace",

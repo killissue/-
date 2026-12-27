@@ -11,6 +11,10 @@
     {
       "face": "cli",
       "note": "python integrations/cinetic-studio/upstream/scripts/fx_preview.py --case transfer --movie work/cinetic-proof.mp4 --width 480"
+    },
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/cli.py probe fx；python integrations/cinetic-studio/cli.py render --before a.png --after b.png --effect split --frames 48 --output work/fx-demo（另支持 coarse-cut）。"
     }
   ],
   "inputs": "同尺寸 uint8 RGB 或预乘 RGBA 图层、进度及效果参数；必要时另给遮罩。",
@@ -30,7 +34,7 @@
     "遮罩交接",
     "合成"
   ],
-  "notes": "已在独立环境用 OpenCV 验证上游预览；用户本机尚未安装可选依赖或注册。QHD/4K、实时帧率需另测，不替代物理求解。",
+  "notes": "本地可选 OpenCV 4.12 / NumPy 2.3.5 实测两种合成，固定入口输出 PNG 序列和像素/摘要回执；未安装用户电脑。",
   "contracts": [
     {
       "id": "composite",
@@ -48,6 +52,24 @@
       "applies_when": "有原始画面、尺寸和透明通道约定，需实现具有视觉关系的短转场。",
       "boundary": "不生成主体，不求解三维物理，不为所有镜头添加效果。",
       "check": "核对端点像素、边缘、跨帧同一输入一致性，以及原速手动观看。"
+    },
+    {
+      "id": "composite-png-sequence",
+      "effect": "ext:compositing-transition",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "rgb-png-plates",
+        "transition-parameters"
+      ],
+      "produces": [
+        "png-sequence",
+        "composition-receipt"
+      ],
+      "gives": "从同尺寸 RGB PNG 使用原生 Cinetic split/coarse_cut 生成新序列。",
+      "applies_when": "需要快速 2D 图层之间局部转场，已提供两个 PNG。",
+      "boundary": "V1 仅固定两种效果和透明度为 100% 的 8-bit RGB PNG；RGBA 仍通过上游模块手动使用，不直接生成视频。",
+      "check": "真实原生端点像素、同时间重取、所有输出 PNG 回读验证。"
     }
   ],
   "version": "v3@3f7836b",
