@@ -3,19 +3,19 @@
 // No full-screen texture or runtime art re-baking is used.
 import { chromium } from "playwright";
 import {readFile,writeFile,mkdir} from "node:fs/promises";
-import {resolve,dirname,join} from "node:path";
+import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {resolvePaperBakeSources} from "./sources.mjs";
 import {createHash} from "node:crypto";
-const here=dirname(fileURLToPath(import.meta.url)),out=resolve(process.argv[2]??"work/paper-bake-cards");
+const here=dirname(fileURLToPath(import.meta.url));
+const {out,specs,cardDirectory}=await resolvePaperBakeSources(process.argv.slice(2),here);
 const sha=b=>createHash("sha256").update(b).digest("hex");
 await mkdir(out,{recursive:true});
 const legacy=await readFile(join(here,"legacy/print-fx.js"),"utf8");
 const defaults=JSON.parse(await readFile(join(here,"legacy/print-fx-default.json"),"utf8")).printFxDefault;
-const specs=[{id:"bookmark",width:210,height:420,feetY:null,anchors:{grip:[106,72],bottom:[106,350],top:[105,70]}},
-{id:"return-tag",width:340,height:180,feetY:null,anchors:{base:[170,164],center:[170,90]}},
-{id:"stand-card",width:320,height:350,feetY:318,anchors:{feet:[160,318],center:[160,175]}}];
 const browser=await chromium.launch({executablePath:process.env.DIRECTOR_DEBUG_BROWSER,headless:true,args:["--no-sandbox"]});
 const page=await browser.newPage();
+await page.route("**/*",route=>route.abort());
 try{
  await page.setContent("<html><body></body></html>");
  // Original clamp and fbm helpers were not included in the historical
@@ -34,7 +34,7 @@ try{
  const previous=await readFile(join(out,"manifest.json"),"utf8").then(JSON.parse).catch(()=>null);
  const oldCards=new Map((previous?.cards??[]).map(c=>[c.id,c]));
  for(const spec of specs){
-  const svg=await readFile(join(here,"cards",spec.id+".svg"),"utf8");
+  const svg=await readFile(join(cardDirectory,spec.id+".svg"),"utf8");
   const cacheKey=sha(JSON.stringify({spec,svg:sha(svg),legacyPrintFx:sha(legacy),defaults,adapter:"forma-paper-bake/1.0",lightDir:[-.51,.13],seed:673,basePigment:6}));
   const old=oldCards.get(spec.id);
   if(old?.cacheKey===cacheKey&&old.alreadyBaked){

@@ -1,0 +1,181 @@
+{
+  "schema": "forma-three-route-benchmark-reference/v1",
+  "source_commit": "bd51db044bdbffa135aa1ce6f084e8ca160bfa55",
+  "title": "把光还给夜晚",
+  "shared": {
+    "fps": 24,
+    "frames": 360,
+    "width": 1280,
+    "height": 720,
+    "silent": true,
+    "cut_frames": [
+      0,
+      84,
+      168,
+      252,
+      360
+    ]
+  },
+  "variants": [
+    {
+      "route": "storybook",
+      "clip": {
+        "source": "storybook/run-1/native-storybook.mp4",
+        "sha256": "7e224fa84a6cd60693ca8772416bd1a3cab6418d4a2411cb9aceff77de1787da",
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "frames": 360,
+        "duration": 15.0,
+        "codec": "h264",
+        "audio_streams": 0,
+        "decoded": true,
+        "bytes": 1358144
+      },
+      "initial_gap": "needs-input",
+      "initial_candidates": [
+        {
+          "slug": "forma-route-storybook-3d",
+          "contract": "character-animation-3d",
+          "missing_inputs": [
+            "story-stage-scene"
+          ]
+        }
+      ],
+      "actual_matches": [
+        {
+          "slug": "forma-route-storybook-3d",
+          "contract": "character-animation-3d",
+          "missing_inputs": [],
+          "readiness": "check-install"
+        }
+      ],
+      "actual_uses": [
+        "forma-route-storybook-3d"
+      ],
+      "usage_goals": [
+        {
+          "slug": "forma-route-storybook-3d",
+          "finished": 0,
+          "successful": 0,
+          "failed": 0,
+          "goals": 1
+        }
+      ],
+      "batch_evidence_count": 4,
+      "frozen_pack_unchanged": true,
+      "pending_count": 1
+    },
+    {
+      "route": "paper",
+      "clip": {
+        "source": "paper/paper-collage.mp4",
+        "sha256": "3668da6067f76aa48304bff8402daf1603a8380b98fdaa270502a2980e9ac54a",
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "frames": 360,
+        "duration": 15.0,
+        "codec": "h264",
+        "audio_streams": 0,
+        "decoded": true,
+        "bytes": 1195933
+      },
+      "initial_gap": "needs-input",
+      "initial_candidates": [
+        {
+          "slug": "forma-route-paper-bake-2d",
+          "contract": "character-animation-2d",
+          "missing_inputs": [
+            "baked-paper-cards",
+            "paper-shot-plan",
+            "paper-asset-set"
+          ]
+        }
+      ],
+      "actual_matches": [
+        {
+          "slug": "forma-route-paper-bake-2d",
+          "contract": "character-animation-2d",
+          "missing_inputs": [],
+          "readiness": "check-install"
+        }
+      ],
+      "actual_uses": [
+        "forma-route-paper-bake-2d"
+      ],
+      "usage_goals": [
+        {
+          "slug": "forma-route-paper-bake-2d",
+          "finished": 0,
+          "successful": 0,
+          "failed": 0,
+          "goals": 1
+        }
+      ],
+      "batch_evidence_count": 4,
+      "frozen_pack_unchanged": true,
+      "pending_count": 1
+    },
+    {
+      "route": "motion",
+      "clip": {
+        "source": "motion/native-output/scene.mp4",
+        "sha256": "cd81c44a2a5049e9830bfd41032060fb51a1741aad4d89833e5111e101a6671b",
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "frames": 360,
+        "duration": 15.0,
+        "codec": "h264",
+        "audio_streams": 0,
+        "decoded": true,
+        "bytes": 813252
+      },
+      "initial_gap": "no-contract",
+      "initial_candidates": [],
+      "actual_matches": [
+        {
+          "slug": "forma-choreography",
+          "contract": "render-authored-motion-film",
+          "missing_inputs": [],
+          "readiness": "check-local"
+        }
+      ],
+      "actual_uses": [
+        "forma-choreography"
+      ],
+      "usage_goals": [
+        {
+          "slug": "forma-choreography",
+          "finished": 0,
+          "successful": 0,
+          "failed": 0,
+          "goals": 1
+        }
+      ],
+      "batch_evidence_count": 4,
+      "frozen_pack_unchanged": true,
+      "pending_count": 1
+    }
+  ],
+  "manual_review": "pending; no artificial user approval, runs kept running",
+  "limits": [
+    "3 independent real renderer executions, only 3 actual usage records (not 12 scene invocations)",
+    "same narrative and timing, not identical visual designs or hardware-controlled speed comparison",
+    "dynamic graphics route was absent from whole-MP4 search before additive contract; original frozen answer unchanged",
+    "3D jar geometry and native rig, but lid/gesture synchronized with authored keyframes, not solved physical grasp or ground illumination",
+    "paper original 17 cards historical compatible printFx and explicit 2D relations, not physical or generic IK"
+  ],
+  "native_paper_custom_sources_retest": {
+    "cards": 17,
+    "base_png_sha_match": 17,
+    "baked_png_sha_match": 17,
+    "cache_key_match": 17,
+    "second_run_cache_hits": 17,
+    "default_cards_checks_passed": 3,
+    "manifest_sha256": "34ebdc81e60f3191bfba34d6824269c0524ed7147da9fc6ec44946f92c7feb03",
+    "command": "node integrations/paper-bake/bake.mjs <output> --specs <benchmark>/paper/specs.json --cards <benchmark>/paper/cards",
+    "scope": "复用原生 baker 重新生成与原样片相同卡片，未替换已交付影片。"
+  }
+}

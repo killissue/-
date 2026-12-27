@@ -1,0 +1,98 @@
+{
+  "id": "return-the-light-v1",
+  "title": "把光还给夜晚",
+  "logline": "夜路上的小孩想把一束微光留在身边，却发现被困住的萤火虫渐渐失去亮光；当他打开罐子，萤火虫回到伙伴中，照亮了他的归途。",
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "frames": 360,
+  "duration": 15,
+  "audio": "三条原生输出静音；对照以共同声音策略控制变量，不加配乐或字幕。",
+  "invariants": [
+    "故事由动作而非解释性文字推动",
+    "同一孩子、金色萤火虫、透明小罐、夜草地和归途",
+    "四个镜头相同的时长与因果顺序",
+    "保持角色、罐子与萤火虫前后状态连续",
+    "不是要求三条路线同一画风"
+  ],
+  "shots": [
+    {
+      "id": "find",
+      "title": "发现微光",
+      "start": 0,
+      "end": 84,
+      "intent": "孩子在夜色草地上看到一只金色萤火虫，沿小径靠近。",
+      "camera": "宽景，主体和微光同框，交代环境及方向。",
+      "keep": "萤火虫自由飞行；孩子尚未捕捉。"
+    },
+    {
+      "id": "catch",
+      "title": "留住微光",
+      "start": 84,
+      "end": 168,
+      "intent": "切到更靠近孩子和罐子的画面，萤火虫被捕入透明小罐，光亮逐渐减弱。",
+      "camera": "中近景，动作和罐内光源清楚。",
+      "keep": "同一孩子与罐子；捕捉后萤火虫留在罐内，暗下。"
+    },
+    {
+      "id": "release",
+      "title": "归还微光",
+      "start": 168,
+      "end": 252,
+      "intent": "孩子看见微光衰弱，停顿后打开罐子，萤火虫从罐口飞出，恢复亮光。",
+      "camera": "中近景，罐口、手和飞出关系可读。",
+      "keep": "先开盖后飞出；释放时光重新变亮。"
+    },
+    {
+      "id": "home",
+      "title": "照亮归途",
+      "start": 252,
+      "end": 360,
+      "intent": "切回宽景，萤火虫与伙伴合流，在前方形成温暖的光点路径，孩子沿归途前行。",
+      "camera": "宽景，视线沿路径延伸，收束成完整结尾。",
+      "keep": "只有释放后的光点引导孩子，罐子不再困住光。"
+    }
+  ],
+  "routes": [
+    {
+      "id": "storybook",
+      "title": "三渲二纸墨居民",
+      "style": "真实三维几何、骨骼和清线内部色块；无全屏纸纹。",
+      "slug": "forma-route-storybook-3d",
+      "route": "character-animation-3d",
+      "effect": "ext:character-animation",
+      "dimension": "3d",
+      "expectedInputs": [
+        "story-stage-scene"
+      ]
+    },
+    {
+      "id": "paper",
+      "title": "二维纸艺拼贴",
+      "style": "对象局部纸张纹理与切边、独立投影、层叠剪纸；不假装真实三维。",
+      "slug": "forma-route-paper-bake-2d",
+      "route": "character-animation-2d",
+      "effect": "ext:character-animation",
+      "dimension": "2d",
+      "expectedInputs": [
+        "baked-paper-cards",
+        "paper-shot-plan",
+        "paper-asset-set"
+      ]
+    },
+    {
+      "id": "motion",
+      "title": "动态图形",
+      "style": "编辑式几何动态图形、清晰的对比与节奏；不依赖字幕说明故事。",
+      "slug": "forma-choreography",
+      "effect": "ext:motion-graphics-film",
+      "dimension": "2d",
+      "expectedInputs": [
+        "analytic-scene",
+        "motion-render-spec"
+      ],
+      "route": "render-authored-motion-film"
+    }
+  ],
+  "revision": "1.1-route-contract"
+}

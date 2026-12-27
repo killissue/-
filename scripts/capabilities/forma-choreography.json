@@ -24,6 +24,11 @@
     {"id":"camera","effect":"spatial-shot","dimension":"3d","mode":"authored","accepts":["world-anchors"],"produces":["screen-points"],
       "gives":"镜头环绕、推进、滚转和离焦采样。","applies_when":"已有空间点，需按焦距投影。","boundary":"不生成几何体，不自动处理遮挡。","check":"焦平面不漂移，近远面外对象裁除。"},
     {"id":"exposure","effect":"ext:motion-exposure","dimension":"any","mode":"authored","accepts":["analytic-scene"],"produces":["motion-film"],
-      "gives":"按快门时长多重采样、线性光累积、最后绘制标题。","applies_when":"能在小数帧求值。","boundary":"不直接处理编码视频。","check":"切镜不串帧，标题清晰。"}
+      "gives":"按快门时长多重采样、线性光累积、最后绘制标题。","applies_when":"能在小数帧求值。","boundary":"不直接处理编码视频。","check":"切镜不串帧，标题清晰。"},
+    {"id":"render-authored-motion-film","effect":"ext:motion-graphics-film","dimension":"2d","mode":"authored","accepts":["analytic-scene","motion-render-spec"],"produces":["mp4"],
+      "gives":"实际复用本地 film() 时间求值，并用原 render-motion.mjs 的 Chromium 与 FFmpeg 入口输出已编排的二维动态图形影片。",
+      "applies_when":"已有作者审阅的本地 client/src/motion/*.scene.ts 模块和合法 JSON 渲染参数；明确尺寸、帧率、镜头切点与帧范围。没有音轨也能制作。",
+      "boundary":"只执行可信本地场景模块，AI 必须先编写画面；不自动生成故事、下载依赖、执行上传脚本或读取任意工程。",
+      "check":"用原 CLI 实际输出 H264，核对源、帧率、帧数、完整解码，抽查顺序/反向同帧和镜头边界；不把技术验收当作审美批准。"}
   ]
 }

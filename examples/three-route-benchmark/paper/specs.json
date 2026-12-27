@@ -1,0 +1,225 @@
+[
+  {
+    "id": "distant-hills",
+    "width": 1280,
+    "height": 365,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "meadow",
+    "width": 1280,
+    "height": 345,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "trail",
+    "width": 1000,
+    "height": 338,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "moon",
+    "width": 146,
+    "height": 146,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "tuft1",
+    "width": 150,
+    "height": 134,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "tuft2",
+    "width": 150,
+    "height": 134,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "tuft3",
+    "width": 150,
+    "height": 134,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "reed",
+    "width": 118,
+    "height": 210,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "stone",
+    "width": 90,
+    "height": 36,
+    "feetY": null,
+    "anchors": {}
+  },
+  {
+    "id": "child-wonder",
+    "width": 138,
+    "height": 224,
+    "feetY": null,
+    "anchors": {
+      "shoulder": [
+        91,
+        133
+      ],
+      "other": [
+        41,
+        137
+      ],
+      "hip1": [
+        52,
+        209
+      ],
+      "hip2": [
+        96,
+        209
+      ],
+      "eyes": [
+        88,
+        76
+      ]
+    }
+  },
+  {
+    "id": "child-sad",
+    "width": 138,
+    "height": 224,
+    "feetY": null,
+    "anchors": {
+      "shoulder": [
+        91,
+        133
+      ],
+      "other": [
+        41,
+        137
+      ],
+      "hip1": [
+        52,
+        209
+      ],
+      "hip2": [
+        96,
+        209
+      ],
+      "eyes": [
+        88,
+        76
+      ]
+    }
+  },
+  {
+    "id": "child-smile",
+    "width": 138,
+    "height": 224,
+    "feetY": null,
+    "anchors": {
+      "shoulder": [
+        91,
+        133
+      ],
+      "other": [
+        41,
+        137
+      ],
+      "hip1": [
+        52,
+        209
+      ],
+      "hip2": [
+        96,
+        209
+      ],
+      "eyes": [
+        88,
+        76
+      ]
+    }
+  },
+  {
+    "id": "arm",
+    "width": 34,
+    "height": 100,
+    "feetY": null,
+    "anchors": {
+      "start": [
+        17,
+        6
+      ],
+      "grip": [
+        17,
+        89
+      ]
+    }
+  },
+  {
+    "id": "leg",
+    "width": 47,
+    "height": 97,
+    "feetY": null,
+    "anchors": {
+      "start": [
+        20,
+        3
+      ],
+      "feet": [
+        20,
+        87
+      ]
+    }
+  },
+  {
+    "id": "jar",
+    "width": 86,
+    "height": 118,
+    "feetY": null,
+    "anchors": {
+      "grip": [
+        22,
+        91
+      ],
+      "center": [
+        43,
+        59
+      ],
+      "mouth": [
+        43,
+        19
+      ]
+    }
+  },
+  {
+    "id": "lid",
+    "width": 56,
+    "height": 20,
+    "feetY": null,
+    "anchors": {
+      "center": [
+        28,
+        9
+      ]
+    }
+  },
+  {
+    "id": "firefly",
+    "width": 34,
+    "height": 27,
+    "feetY": null,
+    "anchors": {
+      "center": [
+        21,
+        13
+      ]
+    }
+  }
+]

@@ -1,0 +1,94 @@
+{
+  "schema": "director-render-relations/v1",
+  "scene_id": "paper-benchmark",
+  "digest": "fe7f7308e9f160b340b899ac85174fa53372d196d0fdd9f6b7ab155062025a32",
+  "frames": 360,
+  "fps": 24,
+  "relations": [
+    {
+      "id": "jar-grip",
+      "kind": "bound_to",
+      "scope": {
+        "start_frame": 0,
+        "end_frame": 360
+      },
+      "from": "jar",
+      "to": "arm-far",
+      "anchors": {
+        "child": "grip",
+        "parent": "grip",
+        "max_error_px": 1
+      }
+    },
+    {
+      "id": "lid-closed-start",
+      "kind": "bound_to",
+      "scope": {
+        "start_frame": 0,
+        "end_frame": 95
+      },
+      "from": "lid",
+      "to": "jar",
+      "anchors": {
+        "child": "center",
+        "parent": "mouth",
+        "max_error_px": 1
+      }
+    },
+    {
+      "id": "lid-closed-after-catch",
+      "kind": "bound_to",
+      "scope": {
+        "start_frame": 136,
+        "end_frame": 195
+      },
+      "from": "lid",
+      "to": "jar",
+      "anchors": {
+        "child": "center",
+        "parent": "mouth",
+        "max_error_px": 1
+      }
+    },
+    {
+      "id": "fly-in-jar",
+      "kind": "bound_to",
+      "scope": {
+        "start_frame": 128,
+        "end_frame": 220
+      },
+      "from": "fly",
+      "to": "jar",
+      "anchors": {
+        "child": "center",
+        "parent": "center",
+        "max_error_px": 1
+      }
+    },
+    {
+      "id": "hand-front-jar",
+      "kind": "occludes",
+      "scope": {
+        "start_frame": 0,
+        "end_frame": 360
+      },
+      "from": "arm-front",
+      "to": "jar"
+    },
+    {
+      "id": "glow-source",
+      "kind": "bound_to",
+      "scope": {
+        "start_frame": 0,
+        "end_frame": 360
+      },
+      "from": "halo",
+      "to": "fly",
+      "anchors": {
+        "child": "center",
+        "parent": "center",
+        "max_error_px": 1
+      }
+    }
+  ]
+}

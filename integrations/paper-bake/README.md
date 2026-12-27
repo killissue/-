@@ -19,6 +19,8 @@
 
     node integrations/paper-bake/bake.mjs work/paper-bake-cards
     node integrations/paper-bake/bake.mjs work/paper-bake-cards
+    # 可选：作者提供的新 SVG 纸卡同样走原生烘焙，保留原默认卡。
+    node integrations/paper-bake/bake.mjs work/custom-paper --specs /your/local/specs.json --cards /your/local/cards
     python integrations/paper-bake/render.py work/paper-bake-preview --assets /your/local/design-assets --cards work/paper-bake-cards --preview
     python integrations/paper-bake/render.py work/paper-bake-final --assets /your/local/design-assets --cards work/paper-bake-cards
     python integrations/paper-bake/test_bake.py work/paper-bake-cards

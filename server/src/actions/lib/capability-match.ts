@@ -74,12 +74,13 @@ export function currentCapabilityContracts(row: typeof schema.capabilities.$infe
   const fallback = compatible && manifest && ((manifest.repo_url === row.repoUrl && manifest.version === row.version) || legacyFfmpegIdentity(row)) ? manifest.contracts : [];
   const stored=parseCapabilityContracts(row.contractsJson);
   if(stored===undefined)return fallback;
-  // #57 shipped stock contracts in these two rows. New contracts are strictly
+  // A few native providers shipped stock contract arrays. New contracts are strictly
   // append-only. Recognize the exact previous stock array, never a subset,
   // altered title, reordered array, malformed value or explicit empty override.
   // Do not write any registration or re-freeze an earlier execution ticket.
   const previousStock=row.slug==="forma-motion"?{count:3,sha256:"0189538e136c2cd1e9dc0b05655f2cc77d05b491c3e919473d3360c698f338e4"}
-    :row.slug==="forma-svg"?{count:1,sha256:"8f4ef699d25e1cf419e79d6d657ffdccfaf9416270fd7dd042d91f90cb0c978b"}:undefined;
+    :row.slug==="forma-svg"?{count:1,sha256:"8f4ef699d25e1cf419e79d6d657ffdccfaf9416270fd7dd042d91f90cb0c978b"}
+    :row.slug==="forma-choreography"?{count:6,sha256:"13686094549e6cc6fe48d9f520396980e7700a0d4c47ddabb7f44a95feee858c"}:undefined;
   if(previousStock&&fallback.length>previousStock.count&&stored.length===previousStock.count){
     const original=JSON.stringify(stored);
     if(original===JSON.stringify(fallback.slice(0,previousStock.count))&&
@@ -196,6 +197,13 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
     if(slug==="ffmpeg-editing"){
       mediaTool("ffmpeg",root);mediaTool("ffprobe",root);
       return {state:"files-found" as const,detail:"找到本机 FFmpeg 与 FFprobe 可执行文件；登记版本、实际拼接规格和完整解码仍需核对。"};
+    }
+    if(slug==="forma-choreography"&&route==="render-authored-motion-film"){
+      for(const entry of ["client/src/motion/render.ts","shared/press-motion.ts","shared/motion-optics.ts","scripts/render-motion.mjs","scripts/lib/motion-run.mjs"]){
+        const file=await stat(resolve(root,entry));if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"已知原生影片编排入口缺失："+entry};
+      }
+      mediaTool("ffmpeg",root);mediaTool("ffprobe",root);renderBrowser();
+      return {state:"files-found" as const,detail:"找到原生 film() 和实际编码入口、浏览器/媒体工具文件；须核对作者编排的本地场景与 JSON，并实际渲染，不把存在当作运行成功。"};
     }
     if(slug==="forma-motion"){
       const entries=route==="shelter-dust-trial"?["client/src/live/scenes/shelter.live.ts","client/src/live/scenes/shelter-art.js","scripts/live-preview.mjs"]:["shared/motion-score.ts"];

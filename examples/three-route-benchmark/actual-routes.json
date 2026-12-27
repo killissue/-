@@ -1,0 +1,131 @@
+[
+  {
+    "route": "storybook",
+    "used": [
+      "forma-route-storybook-3d"
+    ],
+    "actualInputFormats": [
+      "story-stage-scene"
+    ],
+    "verifiedNarrative": false,
+    "files": [
+      {
+        "label": "原生三渲二影片",
+        "path": "storybook/run-1/native-storybook.mp4",
+        "name": "film.mp4"
+      },
+      {
+        "label": "原生导出回执",
+        "path": "storybook/run-1/evidence.json",
+        "name": "evidence.json"
+      },
+      {
+        "label": "原生场景",
+        "path": "storybook/run-1/stage.json",
+        "name": "stage.json"
+      },
+      {
+        "label": "镜头计划",
+        "path": "storybook/run-1/plan.json",
+        "name": "plan.json"
+      },
+      {
+        "label": "代表帧对照",
+        "path": "storybook/run-1/contact-sheet.jpg",
+        "name": "contact.jpg"
+      }
+    ]
+  },
+  {
+    "route": "paper",
+    "used": [
+      "forma-route-paper-bake-2d"
+    ],
+    "actualInputFormats": [
+      "baked-paper-cards",
+      "paper-shot-plan",
+      "paper-asset-set"
+    ],
+    "verifiedNarrative": false,
+    "files": [
+      {
+        "label": "纸艺拼贴影片",
+        "path": "paper/paper-collage.mp4",
+        "name": "film.mp4"
+      },
+      {
+        "label": "原生烘焙与成片回执",
+        "path": "paper/evidence.json",
+        "name": "evidence.json"
+      },
+      {
+        "label": "镜头编排",
+        "path": "paper/story.json",
+        "name": "story.json"
+      },
+      {
+        "label": "卡片材质规格",
+        "path": "paper/specs.json",
+        "name": "specs.json"
+      },
+      {
+        "label": "缓存清单",
+        "path": "paper/baked/manifest.json",
+        "name": "manifest.json"
+      },
+      {
+        "label": "锚点检查",
+        "path": "paper/anchor-evidence.json",
+        "name": "anchors.json"
+      },
+      {
+        "label": "关系配置",
+        "path": "paper/relations.json",
+        "name": "relations.json"
+      }
+    ]
+  },
+  {
+    "route": "motion",
+    "used": [
+      "forma-choreography"
+    ],
+    "actualInputFormats": [
+      "analytic-scene",
+      "motion-render-spec"
+    ],
+    "verifiedNarrative": false,
+    "files": [
+      {
+        "label": "原生动效影片",
+        "path": "motion/native-output/scene.mp4",
+        "name": "film.mp4"
+      },
+      {
+        "label": "实际运行回执",
+        "path": "motion/evidence.json",
+        "name": "evidence.json"
+      },
+      {
+        "label": "原生渲染报告",
+        "path": "motion/native-output/report.json",
+        "name": "report.json"
+      },
+      {
+        "label": "可编辑场景原件",
+        "path": "motion/night.scene.ts",
+        "name": "scene.ts"
+      },
+      {
+        "label": "渲染参数",
+        "path": "motion/native-job.json",
+        "name": "job.json"
+      },
+      {
+        "label": "代表帧对照",
+        "path": "motion/output/contact.png",
+        "name": "contact.png"
+      }
+    ]
+  }
+]
