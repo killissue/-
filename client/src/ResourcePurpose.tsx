@@ -20,6 +20,7 @@ const marks = {
   skillPack: { sign: "包", label: "Skill 包", tone: "teal" },
   tool: { sign: "具", label: "执行工具", tone: "neutral" },
   ability: { sign: "能", label: "能力", tone: "neutral" },
+  route: { sign: "路", label: "技术路线", tone: "teal" },
   video: { sign: "▶", label: "视频", tone: "rose" },
   still: { sign: "帧", label: "静帧", tone: "blue" },
   sketch: { sign: "稿", label: "画布元素", tone: "teal" },

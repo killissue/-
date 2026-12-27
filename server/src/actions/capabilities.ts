@@ -27,6 +27,7 @@ export const capabilityActions = {
               r.description,
               r.slug,
               ...parseStringArray(r.triggersJson),
+              ...(r.kind==="technical-route"?currentCapabilityContracts(r).flatMap(c=>c.style_hints?[...c.style_hints.families,...c.style_hints.examples.flatMap(e=>[e.name,...e.resource_ids,...e.style_refs.map(ref=>ref.id)])]:[]):[]),
             ]
               .join(" ")
               .toLowerCase();

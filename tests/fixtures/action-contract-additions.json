@@ -33,6 +33,7 @@
     "getRunBrief",
     "listAnnotations",
     "listScenes",
-    "setSceneDirectorReference"
+    "setSceneDirectorReference",
+    "matchCapabilityNeeds"
   ]
 }

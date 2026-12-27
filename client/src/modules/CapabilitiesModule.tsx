@@ -8,7 +8,7 @@ import { useInlineEditor } from "../app/useInlineEditor";
 import { Badge, CAP_STATUS_LABEL, type Capability, type CapStatus, EmptyNote, FACE_LABEL, FACES, Field, GhostButton, PrimaryButton, Select, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
-import { builtInResourceKind, builtInSkillKind, builtInUnitRef, registeredSkillKind } from "../../../shared/skill-kind";
+import { builtInResourceKind, builtInSkillKind, builtInUnitRef, registeredSkillKind, capabilityCategoryOf, technicalRouteKind, type CapabilityCategory } from "../../../shared/skill-kind";
 import { purposeFromTopics, ResourcePurpose } from "../ResourcePurpose";
 import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { FavoriteButton, useCapabilityUsage, useLibraryFavorites } from "../library-favorites";
@@ -53,7 +53,6 @@ export const emptyCapForm: CapFormState = {
 
 const LciDiagnostics = lazy(() => import("../LciDiagnostics").then(m => ({ default: m.LciDiagnostics })));
 
-type CapabilityCategory = "all" | "skill" | "other";
 
 export function CapabilitiesModule({ openResources = false }: { openResources?: boolean }) {
   const [view, setView] = useState<"registry" | "design">(openResources ? "design" : "registry");
@@ -107,6 +106,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
   active: boolean; category: CapabilityCategory; onCategory: (next: CapabilityCategory) => void;
 }) {
   const skillsOnly = category === "skill";
+  const routesOnly = category === "route";
   const invalidate = useInvalidate();
   const formId = useId();
   const [query, setQuery] = useState("");
@@ -120,7 +120,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
   const favorites = useLibraryFavorites(active);
   const { stats: usageBySlug, compare } = useCapabilityUsage(active);
   const isFavorite = (item: Capability) => favorites.capabilities.has(item.id);
-  const caps = favoriteFirst(allCaps.filter(item => (category === "all" || Boolean(registeredSkillKind(item.kind)) === skillsOnly) &&
+  const caps = favoriteFirst(allCaps.filter(item => (category === "all" || capabilityCategoryOf(item.kind) === category) &&
     (!onlyFavorites || isFavorite(item))), isFavorite, compare);
 
   const { editing, heading: editorHeading, open: openEditor, close: closeEditor } = useInlineEditor();
@@ -190,6 +190,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
   return (
     <div>
       <h2 className="sr-only">能力登记</h2>
+      {routesOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>技术路线是已登记的组合型能力；通过独立功能契约匹配，调用原本的工具与配方，不弄混画风或写稿 Skill。是否可执行仍须核对真实输入和环境。</p> : null}
       {skillsOnly ? <p className="mb-3 text-sm" style={{ color: "var(--dim)" }}>
         这里列出已登记的 Skill 和设计系统 Skill。逆向安装的风格可在设计资料库中查看。
       </p> : null}
@@ -206,7 +207,8 @@ function CapabilityRegistry({ active, category, onCategory }: {
               onChange={event => onCategory(event.target.value as CapabilityCategory)}>
               <option value="all">全部能力</option>
               <option value="skill">Skill</option>
-              <option value="other">其他能力</option>
+              <option value="route">技术路线</option>
+              <option value="other">功能能力</option>
             </Select>
           </div>
           <button type="button" className="app-button shrink-0" aria-pressed={onlyFavorites}
@@ -216,7 +218,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
             <PrimaryButton
               onClick={() => {
                 openEditor("new");
-                setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : emptyCapForm);
+                setForm(skillsOnly ? { ...emptyCapForm, kind: "skill", faces: { skill: "" } } : routesOnly ? { ...emptyCapForm, kind: technicalRouteKind, faces: { file: "", cli: "" } } : emptyCapForm);
                 setErr("");
               }}
             >
@@ -247,7 +249,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
                 <option value="skill">Skill</option>
                 <option value="skill-pack">Skill 包</option>
               </Select>
-            </Field> : <Field label="类型 kind" hint="skill / skill-pack / mcp-server / cli / knowledge-base …">
+            </Field> : <Field label="类型 kind" hint="technical-route / skill / skill-pack / mcp-server / cli / knowledge-base …">
               <TextInput aria-label="能力类型" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} />
             </Field>}
             <Field label="版本 / commit">
@@ -352,7 +354,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
         </div>
       ) : null}
 
-      {skillsOnly ? <h3 className="mb-2 font-display text-base font-bold">已登记 Skill</h3> : null}
+      {skillsOnly ? <h3 className="mb-2 font-display text-base font-bold">已登记 Skill</h3> : routesOnly ? <h3 className="mb-2 font-display text-base font-bold">已登记技术路线</h3> : null}
       {list.isPending || (onlyFavorites && favorites.isPending) ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
       ) : caps.length === 0 ? (
@@ -362,10 +364,12 @@ function CapabilityRegistry({ active, category, onCategory }: {
           {caps.map((c) => {
             const stat = usageBySlug.get(c.slug);
             const registered = registeredSkillKind(c.kind);
+            const route = capabilityCategoryOf(c.kind) === "route";
+            const styleHints=route?c.contracts?.find(contract=>contract.style_hints)?.style_hints:undefined;
             const builtInUnit = builtInUnitRef(c);
             const defaultPurpose = registered === "skill-pack" ? "skillPack" : registered ? "skill"
               : c.kind === "knowledge-base" ? "guide" : /^(cli|mcp-server|file-contract)$/.test(c.kind) ? "tool" : "ability";
-            const purpose = purposeFromTopics(c.name, [c.slug], defaultPurpose);
+            const purpose = route ? "route" : purposeFromTopics(c.name, [c.slug], defaultPurpose);
             return (
             <div
               key={c.id}
@@ -382,6 +386,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
                 <Badge tone={c.status === "wired" && !c.wired_unverified ? "ok" : "accent"}>
                   {c.kind === builtInSkillKind ? "内置 Skill" : c.kind === builtInResourceKind ? "内置资源" : c.wired_unverified ? "自报接通、未核验" : CAP_STATUS_LABEL[c.status]}
                 </Badge>
+                {route ? <Badge tone="accent">组合型能力</Badge> : null}
                 {registered && defaultPurpose !== purpose
                   ? <Badge tone="accent">{registered === "skill-pack" ? "Skill 包" : "Skill"}</Badge> : null}
                 {c.license ? <Badge>{c.license}</Badge> : null}
@@ -419,6 +424,31 @@ function CapabilityRegistry({ active, category, onCategory }: {
                   <dd>{c.outputs || "—"}</dd>
                 </div>
               </dl>
+
+              {styleHints ? <div className="mt-3 text-sm" aria-label="可能适用的风格类型">
+                <p className="font-semibold">可能适用的风格类型 <span className="font-normal text-xs" style={{color:"var(--dim)"}}>仅建议，不绑定</span></p>
+                <div className="mt-1 flex flex-wrap gap-1">{styleHints.families.map(family=><Badge key={family}>{family}</Badge>)}</div>
+                <div className="mt-2 space-y-1">{styleHints.examples.map(example=><div key={example.name} className="break-words text-xs">
+                  <span className="font-semibold">{example.name}</span>{" "}<Badge tone={example.fit==="demonstrated"?"ok":"accent"}>{example.fit==="demonstrated"?"样片实证":"可尝试"}</Badge>
+                  <p style={{color:"var(--dim)"}}>{example.note}</p>
+                  {(example.resource_ids.length||example.style_refs.length)?<p style={{color:"var(--dim)"}}>资料引用：{[...example.resource_ids,...example.style_refs.map(ref=>ref.system_id+"/"+ref.id)].join("、")}</p>:null}
+                </div>)}</div>
+              </div> : null}
+
+              {route ? <div className="mt-3 text-sm" aria-label="技术路线功能契约">
+                <p className="font-semibold">可独立匹配的功能</p>
+                {c.contracts?.length ? <div className="mt-1 space-y-2">{c.contracts.map(contract => <details key={contract.id} className="rounded border px-2 py-2" style={{borderColor:"var(--border)"}}>
+                  <summary className="cursor-pointer break-words">{contract.gives} <span className="text-xs" style={{color:"var(--dim)"}}>· {contract.dimension==="3d"?"真实三维":contract.dimension==="2d"?"二维":contract.dimension}</span></summary>
+                  <div className="mt-2 space-y-1 text-xs break-words">
+                    <p style={{color:"var(--dim)"}}>{contract.id} · {contract.effect}</p>
+                    <p>输入：{contract.accepts.join("、")||"已内置的指定参考"}</p>
+                    <p>输出：{contract.produces.join("、")}</p>
+                    <p>适用：{contract.applies_when}</p>
+                    <p>边界：{contract.boundary}</p>
+                    <p>验收：{contract.check}</p>
+                  </div>
+                </details>)}</div> : <p style={{color:"var(--dim)"}}>暂无类型契约，不能参与自动寻路。请按实际功能登记版本化契约后再调用。</p>}
+              </div> : null}
 
               {c.checks.length > 0 ? (
                 <div className="mt-3 text-sm">

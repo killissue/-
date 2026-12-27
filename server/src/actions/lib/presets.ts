@@ -1,6 +1,8 @@
 // 由 server/src/actions.ts 原样迁出（拆分第 4 组，2026-11-22），逻辑未改。
 import { z } from "../../../../runtime/actions";
 import { capabilityInput } from "./capability";
+import storybookRoute from "../../../../scripts/capabilities/forma-route-storybook-3d.json";
+import paperBakeRoute from "../../../../scripts/capabilities/forma-route-paper-bake-2d.json";
 
 // Modern Web Guidance：知识面已接通（V0.2）。新装按此预置；已存在的旧记录由 seedPresets 定向更新到此口径（按 slug，不新增重复）
 export const MWG_CAPABILITY: z.infer<typeof capabilityInput> = {
@@ -150,6 +152,9 @@ export const CHAIN_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
   },
 ];
 
+// A technical route is a compositional capability, not a second registry.
+export const TECHNICAL_ROUTE_CAPABILITIES: z.infer<typeof capabilityInput>[] =
+  [storybookRoute,paperBakeRoute].map(row=>capabilityInput.parse(row));
 export const EXTRA_CAPABILITIES: z.infer<typeof capabilityInput>[] = [
   ...CHAIN_CAPABILITIES,
 ];

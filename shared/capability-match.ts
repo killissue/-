@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STYLE_FAMILIES } from "./style-tree";
 
 // Controlled outcome IDs, not trigger words. Only the planning agent reads the brief.
 export const capabilityEffects = [
@@ -22,6 +23,17 @@ export const capabilityContractSchema = z.strictObject({
   id: key, effect: z.union([builtInEffect.exclude(["custom"]), extensionEffect]), dimension, mode,
   accepts: formats, produces: formats.min(1),
   gives: note, applies_when: note, boundary: note, check: note,
+  // Reference-only suggestions. Never used as a compatibility gate or style lock.
+  style_hints: z.object({
+    families:z.array(z.enum(STYLE_FAMILIES)).min(1).max(8),
+    examples:z.array(z.object({
+      name:z.string().trim().min(1).max(80),
+      fit:z.enum(["demonstrated","potential"]),
+      note,
+      resource_ids:z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]*$/)).max(8).default([]),
+      style_refs:z.array(z.object({system_id:token,id:z.string().regex(/^styles\/[a-z0-9][a-z0-9._-]*$/)})).max(6).default([]),
+    })).min(1).max(12),
+  }).optional(),
 });
 export const capabilityContractsSchema = z.array(capabilityContractSchema).max(20)
   .refine(items => new Set(items.map(item => item.id)).size === items.length, "同一工具的契约 id 不能重复");

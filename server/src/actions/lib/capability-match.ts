@@ -9,7 +9,7 @@ import { type Ctx } from "../../../../runtime/actions";
 import { capabilityContractsSchema, matchCapabilityNeeds, type CapabilityQuery } from "../../../../shared/capability-match";
 import { type RunStep } from "../../../../shared/execution";
 import { GUIDES } from "../../guides";
-import { LOCAL_DELIVERY, MWG_CAPABILITY, CHAIN_CAPABILITIES } from "./presets";
+import { LOCAL_DELIVERY, MWG_CAPABILITY, CHAIN_CAPABILITIES, TECHNICAL_ROUTE_CAPABILITIES } from "./presets";
 import motion from "../../../../scripts/capabilities/forma-motion.json";
 import forma from "../../../../scripts/capabilities/forma-3d.json";
 import vork from "../../../../scripts/capabilities/vork.json";
@@ -34,7 +34,7 @@ import * as schema from "../../schema";
 import { capOut, isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
-  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length)].map(manifest => [manifest.slug, {
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
@@ -135,6 +135,16 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
       !manifest.contracts.some(row=>row.id===route&&JSON.stringify(row)===JSON.stringify(contract)))
     return {state:"unknown" as const,detail:"无对应来源、版本和契约的可信本机检查器。"};
   try{
+    if(slug==="forma-route-storybook-3d"||slug==="forma-route-paper-bake-2d"){
+      const entries=slug==="forma-route-storybook-3d"
+        ? ["shared/story-stage.ts","shared/story-stage-art.ts","client/src/story-stage/story-viewport-engine.ts","examples/storybook-persona-baseline/render.mjs","examples/storybook-persona-baseline/reference-evidence.json"]
+        : ["integrations/paper-bake/bake.mjs","integrations/paper-bake/legacy/print-fx.js","integrations/paper-bake/render.py","integrations/paper-bake/reference-evidence.json"];
+      for(const entry of entries){const file=await stat(resolve(root,entry));
+        if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"已登记组合路线的本地原件缺失："+entry};}
+      return {state:"files-found" as const,detail:slug==="forma-route-storybook-3d"
+        ?"找到共享骨骼、演员三维清线、原生影棚及指定基准源码；实际场景、Chromium/FFmpeg 和渲染环境仍需核对。"
+        :"找到历史印刷算法和二维缓存/关系合成源码；仍需用户授权的完整输入素材、Chromium、Python/FFmpeg；原包兼容边界见 README。"};
+    }
     if(slug===MWG_CAPABILITY.slug){
       return GUIDES.length
         ? {state:"files-found" as const,detail:`内置索引有 ${GUIDES.length} 条指南。请用 listGuides 核对命中项，全文需另查。`}

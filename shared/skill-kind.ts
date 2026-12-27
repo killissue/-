@@ -24,3 +24,12 @@ export function registeredSkillKind(kind: string) {
   if (value === builtInSkillKind) return "skill";
   return value === "skill" || value === "skill-pack" ? value : undefined;
 }
+
+// Technical routes are compositional capabilities, not skills or separate
+// tool implementations. Existing arbitrary capability kinds remain functions.
+export const technicalRouteKind = "technical-route";
+export type CapabilityCategory = "all" | "skill" | "route" | "other";
+export function capabilityCategoryOf(kind: string): Exclude<CapabilityCategory,"all"> {
+  if (kind.trim().toLowerCase() === technicalRouteKind) return "route";
+  return registeredSkillKind(kind) ? "skill" : "other";
+}
