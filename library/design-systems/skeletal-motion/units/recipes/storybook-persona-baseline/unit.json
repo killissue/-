@@ -1,0 +1,11 @@
+{
+ "schema":"director-unit/v1","id":"recipes/storybook-persona-baseline","kind":"recipe","name":"三渲二人物技术栈基准 V1 · 纸墨居民","version":"1.0.0",
+ "description":"已确定的这条三渲二人物创作技术路线的设计与复现基准：原生三维关系、共享骨骼与线稿表情、连续服装、轻内部材质，默认无全屏纸纹遮罩。四位原创人物以实际正侧背视图和10秒转面表演为对照；不替换已有风格。",
+ "source":{"origin":"Forma","attribution":"Forma"},
+ "tags":["三渲二","人物风格","基准","原生影棚","表情","连续服装"],
+ "triggers":["三渲二技术栈基准","纸墨居民","人物风格基准","绘本人物验收"],
+ "runtime":{"type":"node","entry":"examples/storybook-persona-baseline/render.mjs","requires":["three","playwright","ffmpeg","ffprobe","python","Pillow"]},
+ "checks":["四角色造型与共享姿态","真实正侧背面遮挡","重复时刻出图一致","默认无全屏遮罩","240帧原生视频解码及色彩验收","原有造型和骨骼路径未被替换"],
+ "status":"candidate","relations":{"uses":["algorithms/storybook-persona","algorithms/line-expression","algorithms/cel-surface","algorithms/action-library"]},
+ "body":{"baseline_decision":"2026-12-27 纸墨居民为这条技术路线的指定对照基准","fixture":"examples/storybook-persona-baseline/story.mjs","reference":"examples/storybook-persona-baseline/reference.jpg","evidence":"examples/storybook-persona-baseline/reference-evidence.json","scope":"仅本三渲二人物风格分支，其他风格保持可选"}
+}

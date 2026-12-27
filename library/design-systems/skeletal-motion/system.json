@@ -3,8 +3,8 @@
   "id": "skeletal-motion",
   "name": "骨骼与角色表演",
   "origin": "user",
-  "version": "1.6.0",
-  "description": "统一故事舞台、公共标志小人与 VRM 人形角色的动作目录、绝对时刻求值、姿态交换及接触边界。 V1.2 增加共享语义表情层，面部关键帧与身体动作独立；模型形变显式映射。 V1.3 增加基于真实头部曲面的三维清线表情适配器，沿用共享动作和表情轨。 V1.4 复用线稿表情、骨骼并提供小猫可选造型与角色内部赛璐珞材质。 V1.5 增加复古手绘色块与纸面纹理、可选卡通头部比例和服装曲线，保持骨骼与表情控制。 V1.6 增加纸墨居民人物系列，并基于同一骨骼链生成连续服装与差异化造型。",
+  "version": "1.6.1",
+  "description": "统一故事舞台、公共标志小人与 VRM 人形角色的动作目录、绝对时刻求值、姿态交换及接触边界。 V1.2 增加共享语义表情层，面部关键帧与身体动作独立；模型形变显式映射。 V1.3 增加基于真实头部曲面的三维清线表情适配器，沿用共享动作和表情轨。 V1.4 复用线稿表情、骨骼并提供小猫可选造型与角色内部赛璐珞材质。 V1.5 增加复古手绘色块与纸面纹理、可选卡通头部比例和服装曲线，保持骨骼与表情控制。 V1.6 增加纸墨居民人物系列，并基于同一骨骼链生成连续服装与差异化造型。 V1.6.1 固化纸墨居民为本三渲二人物路线指定基准与复现配方。",
   "extends": [
     "core"
   ],
@@ -16,7 +16,8 @@
     "units/skills/character-performance",
     "units/algorithms/facial-expression",
     "units/algorithms/line-expression",
-    "units/algorithms/storybook-persona"
+    "units/algorithms/storybook-persona",
+    "units/recipes/storybook-persona-baseline"
   ],
   "source": {
     "origin": "Forma",

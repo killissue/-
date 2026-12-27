@@ -1,0 +1,36 @@
+{
+  "reference_version": "1.0.0",
+  "approved_as_style_baseline": "2026-12-27",
+  "reference_media": {
+    "media": {
+      "width": 1280,
+      "height": 720,
+      "fps": 24,
+      "frames": 240,
+      "duration_seconds": 10,
+      "start_seconds": 0
+    },
+    "color": "bt709",
+    "intentionalSilence": true,
+    "screenGrain": false,
+    "reviewErrors": [],
+    "sha256": "62aed121bce7cd1b9ff6fc43b1d61110129f2543fb05ccdc2fd471a0457a5fb7"
+  },
+  "native_seek_repeat": true,
+  "native_different_time": true,
+  "views": [
+    "0",
+    "45",
+    "180",
+    "face"
+  ],
+  "prior_scene_material_comparison": "2.85s native cat rerender with lower UV pigment and no full-frame texture; the prior authored shot and geometry stayed intact.",
+  "test_scope": "46 targeted tests, typecheck, build, native MP4 and Cinetic silent review passed before baseline registration. Hash records the delivered artifact; rerenders may vary by GPU/encoder.",
+  "release_fixture_replay": {
+    "frames_compared": 27,
+    "byte_identical_png": 27,
+    "seek_repeat": true,
+    "different_time": true,
+    "scope": "same cloud Chromium renderer; no assertion of cross-device bitwise equality"
+  }
+}
