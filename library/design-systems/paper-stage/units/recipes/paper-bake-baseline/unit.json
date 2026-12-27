@@ -1,0 +1,11 @@
+{
+ "schema":"director-unit/v1","id":"recipes/paper-bake-baseline","kind":"recipe","name":"二维纸片烘焙技术路线 · 遗落的书签","version":"1.0.0",
+ "description":"复用原 1.6 纸片底板和人物动作卡，烘焙三张新纸卡并按既有二维关系、绝对帧时钟、锚点绑定与前后遮挡输出 9 秒故事试样。缓存复用与透明边界验证作为候选技术基准，后续使用完整原包核对。",
+ "source":{"origin":"Forma","attribution":"历史 paper-stage-pack 原件＋Forma 已有关系合成和故事节拍检查"},
+ "tags":["纸片","二维动画","技术路线","烘焙缓存","接触约束","分层"],
+ "triggers":["二维纸片技术栈","2D纸片烘焙","纸片动画基准","分层纸偶","剪纸故事"],
+ "runtime":{"type":"node","entry":"integrations/paper-bake/bake.mjs","requires":["playwright","Chromium","Pillow","numpy","ffmpeg","ffprobe"]},
+ "checks":["只烘一次且缓存哈希一致","三张新纸卡透明轮廓与底稿完全一致","保留 v1.6 原始底板、卡片及锚点","纸片握点与手部一致、图层遮挡证据有覆盖","216帧完整解码与真实主体事件变化","原有三渲二技术栈不变"],
+ "status":"candidate","relations":{"uses":["skills/print-layer-bake","styles/paper-layers"]},
+ "body":{"bake":"integrations/paper-bake/bake.mjs","render":"integrations/paper-bake/render.py","plan":"integrations/paper-bake/sample.json","boundary":"当前原件为历史组件和局部重建，非完整原包；yaw 原始 6 秒规格已恢复但本试片只验二维裁切镜头，不声明已复现原舞台 yaw"}
+}

@@ -1,0 +1,7 @@
+{
+ "schema":"director-design-system/v1","id":"paper-stage","name":"纸片舞台 · 二维烘焙","origin":"user","version":"0.4.0",
+ "description":"恢复用户自建 paper-stage-pack 的纸片舞台路线。复用历史 1.4 印刷层定版算法与 1.6 已烘焙角色、场景卡；按对象烘焙 RGBA、独立锚点、缓存与二维关系合成。与原骨骼及三渲二人物基准并列，不替换其他引擎。原完整 Muse 端包到达后再核对未恢复组件。",
+ "extends":["core"],"units":["units/skills/print-layer-bake","units/recipes/paper-bake-baseline"],
+ "source":{"origin":"Forma 恢复用户自建 paper-stage-pack 历史能力","attribution":"030c4a8 历史定版快照与原画资源；当前 0.4.0 为兼容恢复候选","license":"用户项目自制；历史印刷层机制借鉴 xikhar/papercraft (MIT)，独立实现"},
+ "display":{"category":"纸片动画","color":"#826548","font":"","badge":""}
+}

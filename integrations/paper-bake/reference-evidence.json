@@ -1,0 +1,105 @@
+{
+  "status": "technical-pass; creative review pending; full original pack not yet available",
+  "source": "historical 030c4a8 printFx excerpt and 1.6 original baked asset subset",
+  "bake": {
+    "cards": [
+      {
+        "id": "bookmark",
+        "alphaChanges": 0,
+        "offChanges": 0,
+        "repeatChanges": 0,
+        "changedRgb": 1981,
+        "bandChanges": 0,
+        "rimChanges": 1981,
+        "cacheKey": "078ebf611a41e45122610fdbbf149dd5b2fbc3f65aefb25b4367f571e6078cc5",
+        "bakedSha256": "478b97eab9a0f1541609b95fb7e65a2a0e8f0b5a12ffc20584560e5ede509327"
+      },
+      {
+        "id": "return-tag",
+        "alphaChanges": 0,
+        "offChanges": 0,
+        "repeatChanges": 0,
+        "changedRgb": 981,
+        "bandChanges": 0,
+        "rimChanges": 981,
+        "cacheKey": "3cbefc145122a60d84d9d5e248f23e8811825db0170b796126b0d3167c3df7e1",
+        "bakedSha256": "821145acf76ed11444850cd78c5d4e90ebb96f41fd07c98620d658bdf360db58"
+      },
+      {
+        "id": "stand-card",
+        "alphaChanges": 0,
+        "offChanges": 0,
+        "repeatChanges": 0,
+        "changedRgb": 25870,
+        "bandChanges": 24829,
+        "rimChanges": 1403,
+        "cacheKey": "d815fe57524fd349126124f1a5dade2d7a5a5065e80a73db0c7c6d080e28b852",
+        "bakedSha256": "ae1efcf3877510ba77b160c2538b4fb333d9f869babee41a907d8e079efb8f83"
+      }
+    ],
+    "cache_hits": 3,
+    "legacy_excerpt_sha256": "e9eaae193f8159cf55801ddfd42d8ee38253f3dc2cc4d5144fb2fd7659b6ea9d",
+    "runtime_helper": "compatible seeded noise; original helper pending"
+  },
+  "render": {
+    "video": "遗落的书签-二维纸片烘焙.mp4",
+    "width": 720,
+    "height": 1280,
+    "fps": 24,
+    "frames": 216,
+    "color": "bt709",
+    "audio": "9.000000",
+    "full_decode": true,
+    "screen_overlay": false,
+    "bake_manifest_sha256": "786931650e0aa5d5042b7ab01c7c4e5d9510e7018e4f0c4492bc0de4be7004f3",
+    "old_assets": "historical baked cards reused without re-baking",
+    "contact": {
+      "id": "grip-warden",
+      "tested_frames": 29,
+      "overlap_frames": 0,
+      "failed_frames": 0,
+      "max_error_px": 0.3905124837952978,
+      "handoff_px": null
+    }
+  },
+  "videoSha256": "8b50cef972b79496bba74c7732c3f473a8815ccd28ff41e2b35032700f71f0c7",
+  "handoffs": {
+    "handoffs": [
+      {
+        "from_frame": 125,
+        "to_frame": 126,
+        "grip_before": [
+          390,
+          729
+        ],
+        "grip_after": [
+          390,
+          729
+        ],
+        "jump_px": 0.0
+      },
+      {
+        "from_frame": 154,
+        "to_frame": 155,
+        "grip_before": [
+          390,
+          729
+        ],
+        "grip_after": [
+          390,
+          729
+        ],
+        "jump_px": 0.0
+      }
+    ],
+    "same_time_repeated_identically": true
+  },
+  "cinetic_errors": [],
+  "original_sample": {
+    "status": "technical-pass",
+    "issues": [],
+    "peakGapFrames": 45,
+    "creativeReview": "pending"
+  },
+  "scope": "Source code and offline renderer only, not a formal database work-order batch or UI integration. Assets are private recovered originals, not re-added to public tree."
+}

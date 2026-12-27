@@ -1,11 +1,11 @@
 """Reproduce the paper-stage sample. Existing stage and character assets stay read-only."""
-import argparse, hashlib, io, json, math, random, subprocess, wave, zipfile
+import argparse, hashlib, io, json, math, os, random, subprocess, wave, zipfile
 from array import array
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageFilter
 
 HERE = Path(__file__).resolve().parent
-ASSETS = HERE.parent.parent / "library/guides/design-assets"
+ASSETS = Path(os.environ["FORMA_PAPER_ASSETS"]).resolve() if os.environ.get("FORMA_PAPER_ASSETS") else HERE.parent.parent / "library/guides/design-assets"
 PLAN = json.loads((HERE / "sample.json").read_text())
 FPS, COUNT = PLAN["fps"], PLAN["frames"]
 CUES = {e["id"]:e["frame"] for s in PLAN["shots"] for e in s["events"]}

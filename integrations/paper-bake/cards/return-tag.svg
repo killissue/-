@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="180" viewBox="0 0 340 180">
+<path d="M19 12 L325 14 Q331 19 329 28 L322 165 L15 164 Q10 163 12 152 L12 24 Q11 13 19 12 Z" fill="#e8cf9e" stroke="#7d5439" stroke-width="3"/>
+<path d="M30 28 L310 29 L305 149 L30 149 Z" fill="#f3e3bd" stroke="#b18b57" stroke-width="2"/>
+<circle cx="71" cy="89" r="25" fill="#66877b"/>
+<path d="M59 89 L69 100 L86 78" fill="none" stroke="#f0e3be" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="107" y="102" fill="#486559" font-size="42" font-family="Noto Sans CJK SC,sans-serif" font-weight="700">找到了</text>
+<path d="M109 118 L273 118" stroke="#bca278" stroke-width="2"/>
+</svg>

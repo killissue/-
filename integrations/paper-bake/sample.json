@@ -1,0 +1,8 @@
+{
+ "fps":24,"frames":216,"maxGapSeconds":2.5,
+ "shots":[
+  {"name":"arrive","intent":"小栗带书进来，把书交给还书台","start":0,"end":64,"events":[{"id":"walk","frame":14,"kind":"acting","subject":"小栗","result":"带着书向还书台前进"},{"id":"stop","frame":48,"kind":"acting","subject":"小栗","result":"停在还书台旁"},{"id":"book","frame":60,"kind":"prop-state","subject":"旧书","result":"从携带卡切换为独立道具卡"}]},
+  {"name":"discover","intent":"旧书滑到桌上，书签从书里露出来","start":64,"end":126,"events":[{"id":"slide","frame":76,"kind":"prop-state","subject":"旧书","result":"滑到台面上"},{"id":"reveal","frame":108,"kind":"reveal","subject":"书签","result":"露出金色星形书签"}]},
+  {"name":"return","intent":"机器人接住书签，放在桌边并向小栗展示找回的物品","start":126,"end":216,"events":[{"id":"grip","frame":126,"kind":"contact","subject":"书签","result":"书签握点与馆长手部卡的实际锚点重合"},{"id":"return","frame":166,"kind":"prop-state","subject":"书签","result":"从手部移动到桌面近侧"},{"id":"found","frame":188,"kind":"reveal","subject":"小栗","result":"表示开心，找回小卡出现"}]}
+ ]
+}

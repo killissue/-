@@ -1,0 +1,11 @@
+{
+ "schema":"director-unit/v1","id":"skills/print-layer-bake","kind":"skill","name":"二维纸片 · 印刷层烘焙","version":"1.4.1",
+ "description":"保留原 paper-stage-pack 1.4 用户定版 printFx 原代码与参数。实际 RGBA 轮廓内侧的 rim 深线与迎光纸芯唇、贴地根部接触暗带；烘焙一次逐帧仅复用纸卡；透明轮廓和锚点不变。已有烘焙资产不重复处理。原完整噪声辅助函数尚待补齐，当前接口以兼容确定性噪声运行。",
+ "source":{"origin":"Forma 用户自建 paper-stage-pack 1.4；Git 030c4a8 历史快照","attribution":"原 print-fx.js 按原始字节使用；当前仅 Canvas 2D 适配、确定性噪声助手及内容缓存","license":"用户项目自制；旧机制借鉴 xikhar/papercraft MIT，独立实现"},
+ "tags":["2D","纸片","烘焙","印刷层","裁边","接触暗带","RGBA","缓存"],
+ "triggers":["二维纸片烘焙","纸片舞台","纸片动画","纸边","纸芯暖唇","接触暗带"],
+ "runtime":{"type":"node","entry":"integrations/paper-bake/bake.mjs","requires":["playwright","Chromium"]},
+ "checks":["关闭通道与底稿逐像素相同","透明轮廓零变化","重复烘焙哈希相同","缓存按 SVG、光向、锚点、算法与参数来源失效","无脚位仅 rim、有根部可暗带","只烘焙未处理过的原始卡，不加全屏遮罩"],
+ "status":"candidate","relations":{"uses":[]},
+ "body":{"skill_files":["SKILL.md"],"original_excerpt":"integrations/paper-bake/legacy/print-fx.js","historical_default":"integrations/paper-bake/legacy/print-fx-default.json","history":"旧版曾由用户批准强参数；现有完整 Muse 端包尚未取得，当前兼容恢复实现另行实测。"}
+}
