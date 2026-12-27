@@ -15,7 +15,7 @@ test("optional six-grid and evidence-backed nine-ring report freeze decisions, n
   const restored=await createApplication(root,testDir("creative-chain-restored"),false);
   const call=async<N extends keyof typeof Actions>(name:N,args:unknown)=>(await app.call(name,args)).data as Result<N>;
   try{
-    await call("upsertCapability",motion);
+    await call("upsertCapability",{...motion,wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});
     const {id:project,diffusion_hint}=await call("createProject",{goal:"给一款智能水杯做个产品宣传视频",diffusion_hints:true,keyword_hints:false});
     expect(diffusion_hint?.fields.length).toBe(6);
     const blank=await call("getProjectDiffusion",{project_id:project});expect(blank.snapshot).toBeNull();
@@ -130,7 +130,7 @@ test("manual choices are visible without implying use, and removed choices disap
   const app=await createApplication(root,testDir("chain-choice"),false);
   const call=async<N extends keyof typeof Actions>(name:N,args:unknown)=>(await app.call(name,args)).data as Result<N>;
   try{
-    await call("upsertCapability",motion);
+    await call("upsertCapability",{...motion,wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});
     const {id:project_id}=await call("createProject",{goal:"对照选用和实际回报",keyword_hints:false});
     const {id:run_id}=await call("createRun",{project_id,scene_skip_reason:"测试选择"});
     const key="sample",slug=motion.slug;

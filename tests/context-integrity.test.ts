@@ -11,13 +11,16 @@ test("capability registration is idempotent under competing calls and rejects id
  const app=await createApplication(root,testDir("identity"),false);
  const call=async(name:string,args:unknown)=>(await app.call(name,args)).data as any;
  try{
-  const registered=await Promise.all(Array.from({length:8},()=>call("upsertCapability",svg)));
+  const fixture={...svg,wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}};
+  const registered=await Promise.all(Array.from({length:8},()=>call("upsertCapability",fixture)));
   expect(new Set(registered.map(x=>x.id)).size).toBe(1);
   const id=registered[0].id;
+  await expect(call("upsertCapability",{...fixture,wired_evidence:{kind:"probe",ref:"isolated test fixture: different evidence"}})).rejects.toThrow("slug 已存在");
+  expect((await call("listCapabilities",{query:"forma-svg"})).capabilities.find((x:any)=>x.id===id)?.wired_evidence).toEqual(fixture.wired_evidence);
   expect((await call("listCapabilities",{query:"forma-svg"})).capabilities.filter((x:any)=>x.slug==="forma-svg")).toHaveLength(1);
-  await expect(call("upsertCapability",{...svg,version:"different"})).rejects.toThrow("slug 已存在");
-  const other=await call("upsertCapability",{...svg,slug:"another-svg"});
-  await expect(call("upsertCapability",{...svg,id:other.id})).rejects.toThrow("slug 冲突");
+  await expect(call("upsertCapability",{...fixture,version:"different"})).rejects.toThrow("slug 已存在");
+  const other=await call("upsertCapability",{...fixture,slug:"another-svg"});
+  await expect(call("upsertCapability",{...fixture,id:other.id})).rejects.toThrow("slug 冲突");
   const match=await call("matchCapabilityNeeds",{needs:[{key:"cap",subject:"文字",effect:"caption-overlay",dimension:"2d",mode:"authored",inputs:["caption-text"],output:"svg",outcome:"叠层"}]});
   expect(match.results[0].candidates.map((x:any)=>x.slug)).toContain("forma-svg");
   expect((await call("listCapabilities",{query:"forma-svg"})).capabilities[0].id).toBe(id);

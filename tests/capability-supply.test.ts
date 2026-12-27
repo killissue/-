@@ -57,8 +57,8 @@ test("pre-existing stock arrays and null fallbacks gain supply read-only; explic
  try{
    // Legacy no-contract state (prior frozen gap); the current candidate set must
    // never mutate the saved plan, even when a subsequent default is supplied.
-   const a=await call("upsertCapability",{...motion,contracts:[]});
-   const b=await call("upsertCapability",{...svg,contracts:[]});
+   const a=await call("upsertCapability",{...motion,contracts:[],wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});
+   const b=await call("upsertCapability",{...svg,contracts:[],wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});
    const {contracts:_hardlight,...oldHardlight}=hardlight;
    await call("upsertCapability",oldHardlight);
    const {contracts:_type,...oldType}=typography;

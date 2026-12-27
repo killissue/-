@@ -93,8 +93,12 @@ export const capabilityActions = {
             const sameSlug = tx.select().from(schema.capabilities).where(eq(schema.capabilities.slug,args.slug)).all().filter(row=>retired(row)===retired(values));
             if (!args.id && sameSlug.length) {
               const existing = sameSlug[0]!;
-              if (sameSlug.length === 1 && Object.entries(values).every(([key,value]) =>
-                  (key === "contractsJson" && args.contracts === undefined) || existing[key as keyof typeof existing] === value)) {
+              const previousEvidence = wiredEvidenceOf(existing.notes);
+              const sameEvidence = !args.wired_evidence || (previousEvidence?.kind === args.wired_evidence.kind &&
+                previousEvidence.ref === args.wired_evidence.ref);
+              if (sameSlug.length === 1 && sameEvidence && Object.entries(values).every(([key,value]) =>
+                  (key === "contractsJson" && args.contracts === undefined) ||
+                  (key === "notes" ? stripWiredEvidence(existing.notes) === value : existing[key as keyof typeof existing] === value))) {
                 logDetail = "相同能力已登记，保持原编号与历史引用";
                 return {id:existing.id,status:existing.status};
               }

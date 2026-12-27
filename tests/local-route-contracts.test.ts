@@ -32,10 +32,10 @@ test("guide lookup and local delivery share planning without auto-writing or ove
     expect(missing.routes[0]?.checks[0]?.local_probe?.state).toBe("missing");
     const items=(await call("listCapabilities",{})).capabilities;
     const localRecord=items.find(c=>c.slug==="muse-file-distribution")!;
-    await call("upsertCapability",{...localRecord,contracts:[]});
+    await call("upsertCapability",{...localRecord,contracts:[],wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});
     expect((await call("findCapabilityPaths",{goal:delivery})).routes).toHaveLength(0);
     const knowledge=items.find(c=>c.slug==="modern-web-guidance")!;
-    await call("upsertCapability",{...knowledge,contracts:undefined,version:"custom"});
+    await call("upsertCapability",{...knowledge,contracts:undefined,version:"custom",wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});
     expect((await call("findCapabilityPaths",{goal:guide})).routes).toHaveLength(0);
   }finally{app.reader.raw.close();app.raw.close();}
 });

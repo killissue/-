@@ -56,7 +56,7 @@ test("real action uses only registered definitions and its result is accepted by
  const root=resolve(import.meta.dir,"..");const app=await createApplication(root,testDir("path-action"),false);
  const call=async(name:string,args:unknown)=>(await app.call(name,args)).data as any;
  try{
-   await call("upsertCapability",motion);await call("upsertCapability",matter);
+   await call("upsertCapability",{...motion,wired_evidence:{kind:"probe",ref:"isolated test fixture: capability contract"}});await call("upsertCapability",matter);
    const before=await call("listCapabilities",{});
    const result=await call("findCapabilityPaths",{goal:impact}) as z.output<typeof capabilityPathResult>;
    expect(result.routes).toHaveLength(1);expect(await call("listCapabilities",{})).toEqual(before);
