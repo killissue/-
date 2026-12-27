@@ -157,7 +157,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   if (restore) {
     try { await installBundledLessons(root, dataDirectory, call); }
     catch (error) { console.warn("内置经验包尚未导入，下次启动会重试：", error); }
-    for (const slug of ["rewrite-video-draft", "the-master-prompt", "forma-motion", "forma-choreography", "forma-svg", "finn-light-rhythm", "finn-qhd", "forma-route-storybook-3d", "forma-route-paper-bake-2d"] as const) {
+    for (const slug of ["rewrite-video-draft", "the-master-prompt", "forma-motion", "forma-choreography", "forma-svg", "finn-light-rhythm", "finn-qhd", "forma-route-storybook-3d", "forma-route-paper-bake-2d", "forma-vfx-rain"] as const) {
       try { await installBundledCapability(slug, root, dataDirectory, call); }
       catch (error) { console.warn(slug, "尚未登记，下次启动会重试", error); }
     }

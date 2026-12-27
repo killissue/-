@@ -1,0 +1,42 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/rain-three-adapter",
+  "kind": "algorithm",
+  "name": "三维降雨线段适配",
+  "version": "0.1.0",
+  "description": "复用 Three BufferGeometry，接受同一降雨帧并生成空间线段；无新时钟，使用深度测试；V1基准已调用，并未自动接入影棚编辑器。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "三维降雨线段适配"
+  ],
+  "runtime": {
+    "type": "bun",
+    "entry": "client/src/story-stage/vfx-rain-adapter.ts",
+    "requires": []
+  },
+  "checks": [
+    "有效顶点数与原始粒子一致；坐标真实保留 z；关闭/重采样清空 drawRange"
+  ],
+  "relations": {
+    "uses": [
+      "algorithms/rain-events"
+    ],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "entrypoint": "createRainLineLayer",
+    "capability_refs": [
+      "forma-vfx-rain/three-rain"
+    ],
+    "stage_editor": "not-connected"
+  }
+}

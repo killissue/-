@@ -1,0 +1,22 @@
+{
+  "schema": "forma-vfx-baseline-evidence/v1",
+  "frames": 144,
+  "fps": 24,
+  "dimensions": [
+    1280,
+    720
+  ],
+  "firstFrameEmpty": true,
+  "lastFrameEmpty": true,
+  "allAdapterCountsMatch": true,
+  "repeatedActualPngIdentical": true,
+  "sampleFrame60": "97528da57515fbec1168676cc38808c7559416c7167a61e2b04a6947e6cc4bfa",
+  "contacts": 170,
+  "maxVisible": 43,
+  "pageErrors": [],
+  "video_sha256": "560f5af9513f7df93a82cd152897e3d1c488dc223b0f5204642976f4c561b5cf",
+  "sample_json_sha256": "7200f44743f5072f8517409509bf30af928950c989d0f06868d1545cc317b270",
+  "decoded": true,
+  "source_plan": "examples/vfx-rain-baseline/rain.json",
+  "boundary": "Standalone comparison in actual Canvas2D and WebGL; not an accepted run batch or automatic StoryStage edit track."
+}

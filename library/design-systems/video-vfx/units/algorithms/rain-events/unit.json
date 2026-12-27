@@ -1,0 +1,47 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/rain-events",
+  "kind": "algorithm",
+  "name": "共享降雨事件与轨迹",
+  "version": "0.1.0",
+  "description": "用原 particleField 实现有限发射范围、速度、漂移、生命周期及解析水平面接触；三维坐标是共享语义，二维与三维适配独立。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "共享降雨事件与轨迹"
+  ],
+  "runtime": {
+    "type": "bun",
+    "entry": "shared/vfx/rain.ts",
+    "requires": []
+  },
+  "checks": [
+    "同帧跨顺序完全一致；发射与结束边界、唯一落点及轨迹校验",
+    "碰撞仅为声明的平面，不是深度图或网格碰撞"
+  ],
+  "relations": {
+    "uses": [
+      "algorithms/analytic-particles"
+    ],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "entrypoint": "compileRain",
+    "capability_refs": [
+      "forma-vfx-rain/sample-rain"
+    ],
+    "dimensions": [
+      "2d",
+      "3d"
+    ],
+    "evidence": "tests/vfx-rain.test.ts"
+  }
+}

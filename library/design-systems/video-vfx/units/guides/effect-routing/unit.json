@@ -1,0 +1,54 @@
+{
+  "schema": "director-unit/v1",
+  "id": "guides/effect-routing",
+  "kind": "guide",
+  "name": "特效门类与能力路由",
+  "version": "0.1.0",
+  "description": "统一说明 Skill、算法、渲染适配、合成能力的角色；保留旧能力 ID，无需重复登记和迁移历史项目。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "特效门类与能力路由"
+  ],
+  "runtime": {
+    "type": "markdown",
+    "entry": "library/design-systems/video-vfx/units/guides/effect-routing/GUIDE.md",
+    "requires": []
+  },
+  "checks": [
+    "新特效必须声明输入输出、时空坐标、运行条件、约束、证据与适用画风"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "source_ref": "library/design-systems/video-vfx/SOURCES.md",
+    "existing_capabilities": [
+      "forma-motion",
+      "forma-choreography",
+      "cinetic-fx",
+      "effectcraft",
+      "vork",
+      "glslify-paper-shader",
+      "finn-light-rhythm",
+      "hardlight-news",
+      "aura-clash-ui"
+    ],
+    "branch_candidates": [
+      "流体与烟雾",
+      "火焰",
+      "光学后期",
+      "破碎",
+      "风场"
+    ]
+  }
+}

@@ -15,7 +15,7 @@ afterAll(() => app.raw.close());
 const list = async (args: Record<string, unknown>) => (await app.call("listDesignUnits", args)).data as Listed;
 
 test("guides are listed as core units with the markdown file as their content hash", async () => {
-  const guides = await list({ kind: "guide", limit: 200, refresh: true });
+  const guides = await list({ kind: "guide", system_id: "core", limit: 200, refresh: true });
   expect(guides.issues).toEqual([]);
   expect(guides.total).toBe(GUIDES.length);
   expect((await list({ query: "fluid scaling" })).units.map(unit => unit.id)).toContain("guides/css.fluid-scaling");

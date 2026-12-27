@@ -1,0 +1,40 @@
+{
+  "schema": "director-unit/v1",
+  "id": "tools/cinetic-compositing",
+  "kind": "tool",
+  "name": "Cinetic 局部合成与转场",
+  "version": "0.1.0",
+  "description": "索引原 Cinetic FX 模块，针对有真实 RGBA 输入的遮罩、墨迹转移、错位和光溢出。需按原能力登记及环境核验，非原生自动执行。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "Cinetic 局部合成与转场"
+  ],
+  "runtime": {
+    "type": "python",
+    "entry": "integrations/cinetic-studio/upstream/scripts/fx.py",
+    "requires": []
+  },
+  "checks": [
+    "端点、透明边、确定性、真实输出检查"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "capability_refs": [
+      "cinetic-fx/composite"
+    ],
+    "ownership": "external-existing",
+    "runtime_status": "manual"
+  }
+}

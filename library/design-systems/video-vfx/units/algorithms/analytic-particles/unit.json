@@ -1,0 +1,41 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/analytic-particles",
+  "kind": "algorithm",
+  "name": "绝对帧粒子取样",
+  "version": "0.1.0",
+  "description": "索引现有 particleField 和 linkShots；共享种子和轨迹回调，不宣称粒子间碰撞。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "绝对帧粒子取样"
+  ],
+  "runtime": {
+    "type": "bun",
+    "entry": "shared/motion-score.ts",
+    "requires": []
+  },
+  "checks": [
+    "顺序、倒序和跳帧一致；切点状态由原有 linkShots 保持"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "entrypoint": "particleField",
+    "capability_refs": [
+      "forma-motion/particles",
+      "forma-motion/dust-trajectories"
+    ],
+    "ownership": "existing-shared"
+  }
+}

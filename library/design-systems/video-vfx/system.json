@@ -1,25 +1,34 @@
 {
   "schema": "director-design-system/v1",
   "id": "video-vfx",
-  "name": "视频特效技能",
+  "name": "特效与画面合成",
   "origin": "user",
-  "version": "0.1.0",
-  "description": "为离线渲染视频制作特效的技能系统。包含五拍编排、轮廓多样化、局部泛光管线、舞台锚点与音画同步，按统一片时驱动。",
+  "version": "0.2.0",
+  "description": "与骨骼与角色表演并列的横向设计系统。保留既有视频特效 Skill，按事件编排、算法、渲染适配和合成工具管理已有实现；本版新增共享绝对帧降雨与纸艺/Three.js 双适配基准。尚未覆盖任意流体、布料或自动影棚特效轨。",
   "extends": [
     "core"
   ],
   "units": [
-    "units/skills/video-vfx-builder"
+    "units/skills/video-vfx-builder",
+    "units/algorithms/impact-clock",
+    "units/algorithms/analytic-particles",
+    "units/algorithms/rain-events",
+    "units/algorithms/rain-paper-adapter",
+    "units/algorithms/rain-three-adapter",
+    "units/algorithms/paper-ink-layer",
+    "units/tools/cinetic-compositing",
+    "units/recipes/shared-rain-baseline",
+    "units/guides/effect-routing"
   ],
   "source": {
     "origin": "github.com/majidmanzarpour/threejs-game-skills",
     "url": "https://github.com/majidmanzarpour/threejs-game-skills/tree/main/skills/threejs-aaa-vfx-builder",
     "license": "MIT（改编，见 SOURCES.md）",
-    "attribution": "Majid Manzarpour（原作）；视频版改编：Muse（2026-12-01，用户指示）"
+    "attribution": "Majid Manzarpour（原作）；视频版改编：Muse（2026-12-01，用户指示）；2026-12-27 Forma 扩展与共享算法归类，原技能的 MIT 来源见原 SOURCES.md"
   },
   "display": {
-    "category": "技能",
-    "color": "",
+    "category": "视觉特效",
+    "color": "#526e94",
     "font": "",
     "badge": ""
   }

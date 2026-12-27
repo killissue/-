@@ -1,0 +1,42 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/rain-paper-adapter",
+  "kind": "algorithm",
+  "name": "纸艺降雨投影适配",
+  "version": "0.1.0",
+  "description": "将共享降雨头尾三维坐标映射至显式二维纸面坐标；画风由纸卡和图层控制。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "纸艺降雨投影适配"
+  ],
+  "runtime": {
+    "type": "bun",
+    "entry": "shared/vfx/rain.ts",
+    "requires": []
+  },
+  "checks": [
+    "粒子 ID 与源完全一致；投影参数有限，图层由作者管理"
+  ],
+  "relations": {
+    "uses": [
+      "algorithms/rain-events"
+    ],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "entrypoint": "projectRainToPaper",
+    "capability_refs": [
+      "forma-vfx-rain/paper-rain"
+    ],
+    "style_reference": "core/styles/paper-collage"
+  }
+}

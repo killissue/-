@@ -1,0 +1,37 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/paper-ink-layer",
+  "kind": "algorithm",
+  "name": "纸片墨迹局部特效",
+  "version": "0.1.0",
+  "description": "索引已存在的 FluidInk 卡片局部透明密度序列，通过绑定 source 锚点合成。固定原墨迹缓存而非任意流体求解。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "纸片墨迹局部特效"
+  ],
+  "runtime": {
+    "type": "python",
+    "entry": "integrations/paper-render-relations/card_effects.py",
+    "requires": []
+  },
+  "checks": [
+    "指定图层锚点与正确遮挡，零全屏遮罩；原缓存长度与透明通道校验"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "entrypoint": "FluidInk",
+    "ownership": "existing-paper-relations"
+  }
+}

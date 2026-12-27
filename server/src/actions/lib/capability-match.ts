@@ -10,6 +10,7 @@ import { capabilityContractsSchema, matchCapabilityNeeds, type CapabilityQuery }
 import { type RunStep } from "../../../../shared/execution";
 import { GUIDES } from "../../guides";
 import { LOCAL_DELIVERY, MWG_CAPABILITY, CHAIN_CAPABILITIES, TECHNICAL_ROUTE_CAPABILITIES } from "./presets";
+import rain from "../../../../scripts/capabilities/forma-vfx-rain.json";
 import motion from "../../../../scripts/capabilities/forma-motion.json";
 import forma from "../../../../scripts/capabilities/forma-3d.json";
 import vork from "../../../../scripts/capabilities/vork.json";
@@ -34,7 +35,7 @@ import * as schema from "../../schema";
 import { capOut, isRetiredStudioCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
-  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, master, rain, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
@@ -135,6 +136,12 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
       !manifest.contracts.some(row=>row.id===route&&JSON.stringify(row)===JSON.stringify(contract)))
     return {state:"unknown" as const,detail:"无对应来源、版本和契约的可信本机检查器。"};
   try{
+    if(slug==="forma-vfx-rain"){
+      for(const entry of ["shared/vfx/rain.ts","client/src/story-stage/vfx-rain-adapter.ts","examples/vfx-rain-baseline/sample.mjs"]){
+        const file=await stat(resolve(root,entry));if(!file.isFile()||!file.size)return {state:"missing" as const,detail:"共享降雨实现缺失。"};
+      }
+      return {state:"files-found" as const,detail:"共享降雨与适配源码存在；仍需合法场景和真实渲染环境。"};
+    }
     if(slug==="forma-route-storybook-3d"||slug==="forma-route-paper-bake-2d"){
       const entries=slug==="forma-route-storybook-3d"
         ? ["shared/story-stage.ts","shared/story-stage-art.ts","client/src/story-stage/story-viewport-engine.ts","examples/storybook-persona-baseline/render.mjs","examples/storybook-persona-baseline/reference-evidence.json"]

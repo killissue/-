@@ -1,0 +1,49 @@
+{
+  "schema": "director-unit/v1",
+  "id": "recipes/shared-rain-baseline",
+  "kind": "recipe",
+  "name": "共享降雨双适配基准",
+  "version": "0.1.0",
+  "description": "使用同一个轨迹和接触数据输出纸艺与真实 Three.js 场景的对照试片；不独立重复编写粒子轨迹。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "共享降雨双适配基准"
+  ],
+  "runtime": {
+    "type": "node",
+    "entry": "examples/vfx-rain-baseline/render.mjs",
+    "requires": [
+      "Chromium",
+      "Playwright",
+      "FFmpeg",
+      "three",
+      "bun"
+    ]
+  },
+  "checks": [
+    "两种适配器消费相同粒子 ID；发射和接触按同一全片帧，样片输出完整解码"
+  ],
+  "relations": {
+    "uses": [
+      "algorithms/rain-events",
+      "algorithms/rain-paper-adapter",
+      "algorithms/rain-three-adapter"
+    ],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "example": "examples/vfx-rain-baseline/rain.json",
+    "render": "examples/vfx-rain-baseline/render.mjs",
+    "reference_evidence": "examples/vfx-rain-baseline/reference-evidence.json",
+    "sample": "examples/vfx-rain-baseline/sample.mjs"
+  }
+}

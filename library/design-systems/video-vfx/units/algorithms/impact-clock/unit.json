@@ -1,0 +1,40 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/impact-clock",
+  "kind": "algorithm",
+  "name": "接触与冲击事件轨",
+  "version": "0.1.0",
+  "description": "索引现有 impactTrack：接触点驱动抖动、曝光及粒子强度，音效 cue 只排程一次。原实现不搬迁。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma; referenced upstream retains original licensing"
+  },
+  "tags": [
+    "特效",
+    "复用"
+  ],
+  "triggers": [
+    "接触与冲击事件轨"
+  ],
+  "runtime": {
+    "type": "bun",
+    "entry": "shared/motion-score.ts",
+    "requires": []
+  },
+  "checks": [
+    "冲击前为零；任意时刻一致；音效事件不随取帧重复"
+  ],
+  "relations": {
+    "uses": [],
+    "conflicts": [],
+    "supersedes": []
+  },
+  "status": "candidate",
+  "body": {
+    "entrypoint": "impactTrack",
+    "capability_refs": [
+      "forma-motion/impact"
+    ],
+    "ownership": "existing-shared"
+  }
+}
