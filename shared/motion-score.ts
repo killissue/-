@@ -1,5 +1,5 @@
 // All clocks are absolute timeline frames. Rendering has no dependency on playback order.
-import type { z } from "zod";
+import { z } from "zod";
 import type { motionContactsSchema } from "./motion-handoff";
 
 type Contacts = Pick<z.output<typeof motionContactsSchema>, "fps" | "points">;
@@ -68,4 +68,41 @@ export function particleField<P>(count:number,seed:number,init:(index:number,ran
       visit(p,head,past===frame ? head : position(p,past));
     }
   };
+}
+
+// A production contract over the existing renderers, not a second animation
+// engine. All authoring time is one integer-frame, half-open film timeline.
+const id=z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+const frame=z.number().int().nonnegative();
+const shot=z.strictObject({id,label:z.string().min(1).max(100),start:frame,frames:z.number().int().positive(),adapter:z.enum(["forma-motion","story-stage","svg-sketch","external-clip"])});
+const event=z.strictObject({id,frame,kind:z.enum(["authored","contact-start","contact-release","physical-impact","handoff"]),label:z.string().min(1).max(100),sound:z.enum(["click","thud","swish"]).optional(),strength:z.number().min(0).max(1).default(1)});
+export const animationStackSchema=z.strictObject({
+ schema:z.literal("forma-animation-stack/v1"),fps:z.union([z.literal(12),z.literal(24),z.literal(30)]),
+ width:z.number().int().positive().max(1920).refine(n=>n%2===0),height:z.number().int().positive().max(1920).refine(n=>n%2===0),
+ shots:z.array(shot).min(1).max(100),events:z.array(event).max(500),
+}).superRefine((p,ctx)=>{
+ let next=0;const ids=new Set<string>();const events=new Set<string>();
+ for(const [i,s] of p.shots.entries()){
+  if(ids.has(s.id)||s.start!==next)ctx.addIssue({code:"custom",path:["shots",i],message:"镜头 ID 必须唯一并且全片区间连续"});
+  ids.add(s.id);next=s.start+s.frames;
+ }
+ if(next>14400||p.width*p.height>1920*1080)ctx.addIssue({code:"custom",path:["shots"],message:"超出基准预算"});
+ for(const [i,e] of p.events.entries()){
+  if(events.has(e.id)||e.frame>=next||(i>0&&e.frame<p.events[i-1]!.frame))ctx.addIssue({code:"custom",path:["events",i],message:"事件 ID 唯一，按全片帧排序并位于镜头范围内"});
+  events.add(e.id);
+ }
+});
+export type AnimationStack=z.input<typeof animationStackSchema>;
+export function compileAnimationStack(raw:unknown){
+ const plan=animationStackSchema.parse(raw);
+ const totalFrames=plan.shots.at(-1)!.start+plan.shots.at(-1)!.frames;
+ const points=plan.events.filter(e=>e.sound).map(e=>({id:e.id,frame:e.frame}));
+ const score=impactTrack({fps:plan.fps,points},Object.fromEntries(plan.events.filter(e=>e.sound).map(e=>[e.id,{strength:e.strength,decaySeconds:.16,shake:.13,light:.75,burst:1,sound:1}])));
+ const at=(frame:number)=>{
+  if(!Number.isFinite(frame)||frame<0||frame>=totalFrames)throw Error("帧超出冻结动画栈");
+  const shot=plan.shots.find(s=>frame>=s.start&&frame<s.start+s.frames)!;
+  return {shot,globalFrame:frame,localFrame:frame-shot.start,seconds:frame/plan.fps,localSeconds:(frame-shot.start)/plan.fps};
+ };
+ const audioCues=score.audioCues.map(c=>({...c,sound:plan.events.find(e=>e.id===c.id)!.sound!}));
+ return {plan,totalFrames,at,audioCues,impact:score.at};
 }

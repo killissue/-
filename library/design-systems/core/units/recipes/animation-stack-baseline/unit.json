@@ -1,0 +1,10 @@
+{
+ "schema":"director-unit/v1","id":"recipes/animation-stack-baseline","kind":"recipe","name":"Forma 动画技术栈基准 V1","version":"1.0.0",
+ "description":"既有二维、三维、骨骼、物理、镜头与合成在统一帧时钟下的可运行验收基准；不是新的引擎。",
+ "source":{"origin":"Forma","attribution":"Forma"},
+ "tags":["动画技术栈","验收基准","全片时间","骨骼","二维三维","物理"],
+ "triggers":["动画技术栈基准","跨引擎动画","跨镜头动作衔接","全片动画验收"],
+ "runtime":{"type":"node","entry":"scripts/animation-stack-baseline.mjs","requires":["three","playwright","ffmpeg","ffprobe","python","numpy"]},
+ "checks":["冻结帧率与连续镜头区间","真实手部接触及释放、实际落地","二维三维同一语义锚点","完整解码与色彩转换"],
+ "status":"candidate","relations":{"uses":[]}
+}

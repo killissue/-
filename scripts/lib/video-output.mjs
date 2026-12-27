@@ -61,6 +61,13 @@ export async function probeStreams(path, timeout) {
   return JSON.parse(stdout);
 }
 
+// Convert generated sRGB adapter frames with a known YUV matrix. This is
+// an actual transfer conversion, never a metadata-only color retag.
+export function generatedSrgbToRec709Filter(matrix) {
+  if (!["bt709", "smpte170m"].includes(matrix)) throw new Error("必须声明已知 sRGB 源的 YUV 矩阵");
+  return `colorspace=ispace=${matrix}:itrc=srgb:iprimaries=bt709:irange=tv:all=bt709:range=tv:format=yuv420p`;
+}
+
 export const runFfmpeg = args => invoke("ffmpeg",args);
 export const isVideoOutput = path => /\.(mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(path);
 
