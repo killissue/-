@@ -29,7 +29,7 @@ function sync(sample:Sample,node:StoryStageArtNode,at:number){
  node.object.position.fromArray(sample.position);
  node.object.rotation.set(...sample.rotation.map(a=>a*Math.PI/180) as [number,number,number]);
  node.object.scale.fromArray(sample.scale);
- node.pose?.(sample.gesture,at);
+ node.pose?.(sample.gesture,at,sample.face);
 }
 
 /**
@@ -69,7 +69,7 @@ export function createStoryVisibilityEvaluator(stage:StoryStage,aspect:number){
   const position=projected.position;
   if(nodes.get(owner)?.kind==="model")return {...item,position,visibility:"unknown",visibility_basis:"unverified_model"};
   ray.setFromCamera(projected.ndc,camera);
-  const hits=ray.intersectObjects(targets,false).filter(hit=>hit.distance>1e-8&&clip(hit.point,camera));
+  const hits=ray.intersectObjects(targets,false).filter(hit=>{let node:Object3D|null=hit.object;while(node){if(!node.visible)return false;node=node.parent;}return hit.distance>1e-8&&clip(hit.point,camera);});
   const subject=hits.find(hit=>owners.get(hit.object)===owner);
   if(!subject)return {...item,position,visibility:"unknown",visibility_basis:"no_subject_surface"};
   // Near-coplanar triangle hits are ambiguous at this precision; do not

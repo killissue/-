@@ -4,7 +4,7 @@ import {stageActionPose} from "../../../shared/skeletal-motion/action-library.mj
 import {storyRigRoles,validateStoryRigCatalog,type StoryRigBone,type StoryRigMapping,type StoryRigRole} from "../../../shared/story-model-rig";
 import type {StoryStageGesture} from "../../../shared/story-stage";
 
-export type StoryRigReport={modelKey:string;bones:StoryRigBone[];error?:string;active:boolean};
+export type StoryRigReport={modelKey:string;bones:StoryRigBone[];error?:string;active:boolean;morphNames?:string[];faceError?:string};
 
 type Entry={bone:THREE.Bone;initial:THREE.Quaternion};
 

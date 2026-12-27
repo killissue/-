@@ -227,3 +227,19 @@
 .story-export-job p{width:100%;margin:0}
 .story-physics-report ul{margin:.4rem 0;padding-left:1.1rem;font-size:.8rem}
 .story-physics-badge[data-warning="true"]{color:#c87d41}
+
+/* Independent facial lane, using the existing stage palette and layout. */
+.story-face-panel { border: 1px solid var(--stage-line, #43525c); border-radius: 8px; padding: 8px; min-width: 0; }
+.story-face-panel > summary { cursor: pointer; font-size: .82rem; font-weight: 650; }
+.story-face-panel > summary span { font-size: .68rem; color: var(--stage-dim); margin-inline-start: 6px; }
+.story-face-panel > :not(summary) { margin-block: 6px; }
+.story-face-presets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.story-stage .story-face-presets .app-button { padding: 4px 0; min-width: 0; min-height: 28px; font-size: .72rem; }
+.story-face-channels { display: grid; gap: 6px; margin-top: 8px; }
+.story-face-channels label,.story-face-strength { display:grid;grid-template-columns: 1fr auto;gap:2px 5px;font-size:.72rem; }
+.story-face-channels input,.story-face-strength input { width:100%;grid-column:1/-1;accent-color:#ae99da; }
+.story-face-mapping { display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:.68rem;overflow-wrap:anywhere; }
+.story-face-timeline { display:flex;align-items:center;gap:12px;padding:4px 8px 5px; color:var(--stage-dim);font-size:.7rem; }
+.story-face-rail { position:relative;flex:1;height:14px;border-radius:3px;background:rgba(136,115,182,.16);margin-inline:7px; }
+.story-stage .story-face-rail button { appearance:none;position:absolute;top:3px;width:9px;height:9px;min-width:0;min-height:0;max-width:9px;max-height:9px;box-sizing:border-box;transform:translateX(-50%) rotate(45deg);border:0;border-radius:1px;background:#a68bd4;cursor:pointer;padding:0; }
+.story-face-rail button[aria-pressed="true"] { background:#e9dfff;outline:1px solid #b9a6e3; }

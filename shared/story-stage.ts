@@ -3,6 +3,7 @@ import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
 import { evaluateStoryPhysics } from "./story-physics.ts";
 import { storyRigMappingSchema } from "./story-model-rig.ts";
+import {faceTrackSchema,faceKeySchema,sampleFace,setFaceKey} from "./skeletal-motion/facial-expression.ts";
 import {stageActionIds} from "./skeletal-motion/actor-motion.mjs";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
 const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
@@ -41,7 +42,7 @@ export type StoryStageContact=z.infer<typeof storyContactSchema>;
 export const storyStageObjectSchema=objectPose.extend({
   id:objectId,
   name,kind:storyStageKindSchema,model:storyStageModelSchema.optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
-  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),
+  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),face:faceTrackSchema.nullable().optional(),
 });
 const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
 const environmentColor=z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -59,6 +60,9 @@ const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i
 const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
  .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
+ .refine(s=>s.objects.every(o=>!o.face||(o.kind==="actor"&&!o.face.binding)||(o.kind==="model"&&o.face.binding?.model_sha256===o.model?.sha256)),{path:["objects"],message:"表情仅用于演员或具有同一模型指纹的显式 morph 映射"})
+ .refine(s=>s.objects.every(o=>!o.face||ordered(o.face.keys,s.duration)),{path:["objects"],message:"表情关键帧必须位于场景时间范围内"})
+ .refine(s=>s.objects.reduce((sum,o)=>sum+(o.face?.keys.length??0),0)<=640,{path:["objects"],message:"一场最多 640 个表情关键帧"})
  .refine(s=>s.objects.every(o=>!o.rig||(o.kind==="model"&&o.model?.sha256===o.rig.model_sha256)),{path:["objects"],message:"外部蒙皮映射须绑定同一三维模型原件指纹"})
  .refine(s=>s.objects.every(o=>o.kind!=="model"||!!o.rig||((!o.gesture||o.gesture==="idle")&&o.keys.every(k=>!k.gesture||k.gesture==="idle"))),{path:["objects"],message:"三维模型须先配置有效蒙皮映射，才能使用共享骨骼动作（走路、招手或伸手）"})
  .refine(s=>[...new Map(s.objects.flatMap(o=>o.model?[[o.model.ref+":"+o.model.sha256,o.model.bytes] as const]:[])).values()].reduce((a,b)=>a+b,0)<=256*1024*1024,{path:["objects"],message:"单场不同 GLB 原件合计最多 256 MiB，同一原件的多个实例只计一次"})
@@ -100,7 +104,7 @@ function sampleAuthoredObjects(stage:StoryStage,at:number){
   for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}
   // Scale keys are sparse; an unrelated movement key does not reset the size.
   const sizes=adjacent({time:0,scale:object.scale},object.keys.flatMap(key=>key.scale?[{time:key.time,scale:key.scale}]:[]),at);
-  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),...(object.rig&&{rig:object.rig}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
+  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),...(object.rig&&{rig:object.rig}),...(object.face&&{face:sampleFace(object.face,at),faceBinding:object.face.binding}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
  });
 }
 export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
@@ -142,6 +146,8 @@ export const storyStageOperationSchema=z.discriminatedUnion("kind",[
  z.strictObject({kind:z.literal("remove_object"),id:objectId}),
  z.strictObject({kind:z.literal("set_object_key"),id:objectId,key:objectKey}),
  z.strictObject({kind:z.literal("remove_object_key"),id:objectId,time}),
+ z.strictObject({kind:z.literal("set_face_key"),id:objectId,key:faceKeySchema}),
+ z.strictObject({kind:z.literal("remove_face_key"),id:objectId,time}),
 ]);
 export const storyStageOperationsSchema=z.array(storyStageOperationSchema).min(1).max(48);
 export type StoryStageOperation=z.infer<typeof storyStageOperationSchema>;
@@ -175,7 +181,9 @@ export function applyStoryStageOperations(stage:StoryStage,operations:StoryStage
   if(op.kind==="update_object")Object.assign(object,op.changes);
   else if(op.kind==="remove_object")next.objects.splice(i,1);
   else if(op.kind==="set_object_key")object.keys=setTimeKey(object.keys,op.key);
-  else object.keys=removeTimeKey(object.keys,op.time);
+  else if(op.kind==="remove_object_key")object.keys=removeTimeKey(object.keys,op.time);
+  else if(op.kind==="set_face_key"){if(!object.face)throw Error("请先启用表情轨");object.face=setFaceKey(object.face,op.key);}
+  else if(op.kind==="remove_face_key"){if(!object.face)throw Error("未启用表情轨");object.face={...object.face,keys:removeTimeKey(object.face.keys,op.time)};}
  }
  const result=storyStageSchema.safeParse(next);
  if(!result.success)throw new Error(`批量修改后的剧情场景无效：${result.error.issues[0]?.message??"请选择有效的参数"}`);

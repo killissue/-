@@ -3,9 +3,10 @@
 // the same deterministic actor pose. No collision proxy is used for visibility.
 import * as THREE from "three";
 import {sampleStageActionArt} from "./skeletal-motion/action-library.mjs";
+import {resolveFace,type FaceValues} from "./skeletal-motion/facial-expression.ts";
 import type {evaluateStoryStage} from "./story-stage.ts";
 type Sample=ReturnType<typeof evaluateStoryStage>["objects"][number];
-type Pose=(gesture: Sample["gesture"],time:number)=>void;
+type Pose=(gesture: Sample["gesture"],time:number,face?:FaceValues)=>void;
 export type StoryStageArtNode={object:THREE.Group;kind:Sample["kind"];material?:THREE.MeshStandardMaterial;pose?:Pose};
 const OPEN_UP = new THREE.Vector3(0, 1, 0);
 
@@ -22,6 +23,8 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
   const joint = new THREE.MeshStandardMaterial({ color: "#a8adad", roughness: .78 });
   const visor = new THREE.MeshStandardMaterial({ color: "#263a44", roughness: .5, metalness: .2 });
   const mark = new THREE.MeshStandardMaterial({ color: "#e1dcca", roughness: .9 });
+  const faceInk = new THREE.MeshBasicMaterial({color:"#d9f7f5"});
+  const facePupil = new THREE.MeshBasicMaterial({color:"#1a4a55"});
   const floorMat = new THREE.MeshStandardMaterial({ color: floorColor, roughness: .98 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -56,7 +59,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const neck = mesh(shapes.cylinder, joint, upper);
     neck.position.set(0, 1.478, 0);
     neck.scale.set(.109, .143, .109);
-    const head = new THREE.Group();
+    const head = new THREE.Group();head.name="forma-actor-head";
     head.position.set(0, 1.605, .022);
     upper.add(head);
     const skull = mesh(sphere, joint, head);
@@ -67,6 +70,39 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const cue = mesh(sphere, mark, head);
     cue.position.set(-.043, .027, .142);
     cue.scale.set(.043, .013, .012);
+    // Optional expressive visor, on the exact same head/rig. Legacy actors are
+    // visually unchanged until an author deliberately enables a facial track.
+    const facePanel=new THREE.Group();facePanel.name="forma-expression";facePanel.visible=false;head.add(facePanel);
+    function ink(material:THREE.Material){
+      const part=new THREE.Mesh(sphere,material);part.castShadow=false;part.receiveShadow=false;facePanel.add(part);return part;
+    }
+    const eyes=[-1,1].map(side=>({side,eye:ink(faceInk),pupil:ink(facePupil),brow:ink(faceInk)}));
+    const mouth=Array.from({length:16},()=>ink(faceInk));
+    function applyFace(values?:FaceValues){
+      facePanel.visible=!!values;cue.visible=!values;if(!values)return;
+      const f=resolveFace(values);
+      for(const {side,eye,pupil,brow} of eyes){
+        const open=side<0?f.rightOpen:f.leftOpen;
+        const x=side*.041,y=.026;
+        eye.position.set(x,y,.146);eye.scale.set(.032,Math.max(.0023,.025*open),.005);
+        pupil.visible=open>.24;pupil.position.set(x-.007*f.gazeX,y+.004*f.gazeY*Math.min(1,open),.15);
+        pupil.scale.set(.012,Math.max(.003,.014*Math.min(1,open)),.003);
+        brow.position.set(x,.052+.011*f.browHeight,.139);brow.scale.set(.035,.005,.004);
+        brow.rotation.z=-side*(.38*f.innerBrow+.12*values.browRaise);
+      }
+      const width=.032*(1-.40*f.pucker);
+      for(const [i,part] of mouth.entries()){
+        if(f.jaw>.14){
+          const a=i/16*Math.PI*2,x=width*Math.cos(a),y=-.029+(.003+.015*f.jaw)*Math.sin(a)+f.smile*.006*(Math.cos(a)**2-.5);
+          part.visible=true;part.position.set(x,y,.138);part.scale.set(.006,.0055,.003);
+        }else{
+          part.visible=i<12;const u=i/11*2-1;
+          part.position.set(width*u,-.028+.013*f.smile*(u*u-.55),.139);
+          part.scale.set(.007,.006,.003);
+        }
+      }
+    }
+
 
     const arms = [-1, 1].map(side => {
       const shoulder = new THREE.Group();
@@ -109,7 +145,8 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       part.quaternion.setFromUnitVectors(OPEN_UP, axis.normalize());
     }
 
-    return (gesture,time) => {
+    return (gesture,time,values) => {
+      applyFace(values);
       const pose=sampleStageActionArt(gesture,time);
       upper.position.y=pose.hipY-.85;
       upper.rotation.z=pose.roll;
@@ -150,7 +187,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       grid.geometry.dispose();
       grid.material.dispose();
       capsule.dispose();
-      for (const material of [dark,joint,visor,mark,floorMat]) material.dispose();
+      for (const material of [dark,joint,visor,mark,faceInk,facePupil,floorMat]) material.dispose();
     },
   };
 }

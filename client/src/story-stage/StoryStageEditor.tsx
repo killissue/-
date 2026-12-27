@@ -12,6 +12,7 @@ import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
 import StoryStageOutput from "./StoryStageOutput";
 import StoryStageAudit from "./StoryStageAudit";
 import StoryRigPanel from "./StoryRigPanel";
+import StoryFacePanel from "./StoryFacePanel";
 import type {StoryRigReport} from "./story-model-rig";
 import "./story-stage.css";
 
@@ -209,12 +210,13 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
    <div className="story-center">
     <div className="story-views">
      <div className="story-segmented" role="group" aria-label="视口模式">
-      <button type="button" className="app-button" aria-pressed={view==="editor"} onClick={()=>setView("editor")}>排练视角</button>
+      <button type="button" className="app-button" aria-pressed={view==="editor"} onClick={()=>{viewportRef.current?.clearFaceFocus();setView("editor");}}>排练视角</button>
       <button type="button" className="app-button" aria-pressed={view==="shot"} onClick={()=>setView("shot")}>镜头预览</button>
      </div>
+     {active?.kind==="actor"&&<button type="button" className="app-button" onClick={()=>{if(viewportRef.current?.focusActorFace(active.id)){setView("editor");}else setError("演员面部预览尚未就绪");}}>面部特写</button>}
      {view==="editor"&&<><div className="story-segmented story-gizmo" role="group" aria-label="三维操作">
-       <button type="button" className="app-button" aria-pressed={effectiveTool==="translate"} onClick={()=>setTool("translate")}>移动</button>
-       <button type="button" className="app-button" aria-pressed={effectiveTool==="rotate"} onClick={()=>setTool("rotate")}>旋转</button>
+       <button type="button" className="app-button" aria-pressed={effectiveTool==="translate"} onClick={()=>{viewportRef.current?.clearFaceFocus();setTool("translate");}}>移动</button>
+       <button type="button" className="app-button" aria-pressed={effectiveTool==="rotate"} onClick={()=>{viewportRef.current?.clearFaceFocus();setTool("rotate");}}>旋转</button>
        {active?.kind==="model"&&<button type="button" className="app-button" aria-pressed={effectiveTool==="scale"} onClick={()=>setTool("scale")}>缩放</button>}
       </div>
       <button type="button" className="app-button story-adopt" disabled={blocked} onClick={()=>{
@@ -241,6 +243,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       <input type="range" aria-label="播放位置（秒）" disabled={pending} min="0" max={stage.duration} step=".01" value={time} onChange={e=>seek(e.currentTarget.valueAsNumber)}/>
       <output>{display(time)} / {display(stage.duration)}</output>
      </div>
+     {active?.face&&<div className="story-face-timeline" aria-label="独立表情轨"><strong>表情轨</strong><div className="story-face-rail">{active.face.keys.map(k=><button key={k.time} type="button" title={"表情 "+display(k.time)} aria-label={"跳到表情 "+display(k.time)} aria-pressed={at===k.time} style={{left:(k.time/stage.duration*100)+"%"}} onClick={()=>seek(k.time)}/>)}</div></div>}
      {points.length>0&&<div className="story-cues" aria-label="时间点">
       {points.map(k=><button key={k.time} type="button" className="app-button"
        aria-pressed={at===k.time} title={"cue" in k?String(k.cue??""):"镜头位置"} onClick={()=>seek(k.time)}>{display(k.time)}{"cue" in k&&typeof k.cue==="string"&&k.cue?" · "+k.cue:""}</button>)}
@@ -310,6 +313,12 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
         edit([{kind:"update_object",id:active.id,changes:{rig:null,gesture:"idle"}},
          ...active.keys.filter(key=>key.gesture&&key.gesture!=="idle").map(key=>({kind:"set_object_key" as const,id:active.id,key:{...key,gesture:"idle" as const}}))]);
        }}/>}
+      {(active.kind==="actor"||active.model)&&<StoryFacePanel key={active.id+":"+(active.model?.sha256??"native")}
+       track={active.face} value={pose.face} at={at} duration={stage.duration} modelSha={active.model?.sha256}
+       morphNames={active.model&&rigReports[active.id]?.modelKey===active.model.ref+":"+active.model.sha256?rigReports[active.id]?.morphNames:undefined} faceError={rigReports[active.id]?.faceError}
+       apply={face=>{edit([{kind:"update_object",id:active.id,changes:{face}}]);}}
+       record={keys=>{edit(keys.map(key=>({kind:"set_face_key" as const,id:active.id,key})));}}
+       remove={()=>{edit([{kind:"remove_face_key",id:active.id,time:at}]);}} seek={seek}/>}
       <label className="story-plain">表演提示<input key={active.id+":"+at} aria-label="表演提示" maxLength={160}
        defaultValue={active.keys.find(k=>k.time===at)?.cue??""} placeholder="如：推门前停顿，转身招手"
        onBlur={e=>{const cue=e.currentTarget.value.trim();if(cue||active.keys.some(k=>k.time===at&&k.cue))objectPoint(active.id,{cue});}}/></label>
