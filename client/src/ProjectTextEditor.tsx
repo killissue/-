@@ -8,7 +8,7 @@ import { scriptParagraphs, type ScriptParagraph, type ScriptSpan } from "../../s
 import { textAssistLimits, textAssistSkillOrder, textAssistSkillSlugsSchema, withRewriteSkill, type TextAssistRequest, type TextAssistResult } from "../../shared/text-assist";
 import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
 import { CreativeSuggestions } from "./CreativeSuggestions";
-import { registeredSkillKind } from "../../shared/skill-kind";
+import { manuscriptSkill } from "../../shared/skill-kind";
 import { usePreferenceMutation, usePreferences } from "./preferences";
 import { DesignResourcePicker } from "./DesignResourceReferences";
 import type { AnnotationDesignResource } from "../../shared/annotation-resources";
@@ -207,7 +207,7 @@ export default function ProjectTextEditor({ projectName, title, projectId, proje
     queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}),
     enabled: !reference && (rewritePickerOpen || Boolean(chosenRewriteSlug || defaultRewriteSlug)),
   });
-  const rewriteChoices = rewriteCatalog.data?.capabilities.filter(item => registeredSkillKind(item.kind) && item.slug.length <= 256) ?? [];
+  const rewriteChoices = rewriteCatalog.data?.capabilities.filter(item => manuscriptSkill(item) && item.slug.length <= 256) ?? [];
   const defaultRewriteSkill = rewriteChoices.find(item => item.slug === defaultRewriteSlug);
   const chosenRewriteSkill = rewriteChoices.find(item => item.slug === chosenRewriteSlug);
   const assistRequest = useRef<AbortController | null>(null);
@@ -583,7 +583,7 @@ export default function ProjectTextEditor({ projectName, title, projectId, proje
   </div>;
 
   const directionGraph = <ScriptDirectionGraph graph={relationGraph.data?.graph} status={relationGraph.data?.status}
-    version={latest?.version_no??null} changed={changed} pending={generateGraph.isPending}
+    version={latest?.version_no??null} projectId={projectId} versionId={versionId} changed={changed} pending={generateGraph.isPending}
     error={generateGraph.error?.message??(relationGraph.isError?"暂时无法读取已有图谱。":undefined)}
     onGenerate={()=>generateGraph.mutate()}/>;
   const fullEdit = mode==="edit" && !localEdit;

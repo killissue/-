@@ -37,11 +37,13 @@ import revision from "../../../../scripts/capabilities/director-revision-check.j
 import typography from "../../../../scripts/capabilities/director-video-typography.json";
 import rewrite from "../../../../scripts/capabilities/rewrite-video-draft.json";
 import ruleAdventure from "../../../../scripts/capabilities/rule-adventure-draft.json";
+import preprocessGraph from "../../../../scripts/capabilities/preprocess-relation-graph.json";
+import preprocessProgression from "../../../../scripts/capabilities/preprocess-story-progression.json";
 import * as schema from "../../schema";
 import { capOut, isRetiredCatalogCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
-  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, ruleAdventure, rain, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, ruleAdventure, preprocessGraph, preprocessProgression, rain, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 

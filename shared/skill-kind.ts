@@ -33,3 +33,12 @@ export function capabilityCategoryOf(kind: string): Exclude<CapabilityCategory,"
   if (kind.trim().toLowerCase() === technicalRouteKind) return "route";
   return registeredSkillKind(kind) ? "skill" : "other";
 }
+
+// Dedicated stage skills remain in the existing Skill category, but must not
+// be accidentally used as rewrite/default or generic drawing guidance.
+export const preprocessSkills = { graph: "preprocess-relation-graph", progression: "preprocess-story-progression" } as const;
+export type PreprocessStage = keyof typeof preprocessSkills;
+export function preprocessStageOf(slug:string):PreprocessStage|undefined {
+  return slug===preprocessSkills.graph?"graph":slug===preprocessSkills.progression?"progression":undefined;
+}
+export function manuscriptSkill(item:{kind:string;slug:string}) {return registeredSkillKind(item.kind)&&!preprocessStageOf(item.slug);}

@@ -1,0 +1,8 @@
+.semantic-preprocess{margin:12px 0;padding:10px;border:1px solid var(--border,#b9baa9);border-radius:6px;background:color-mix(in srgb,var(--surface,#fff) 75%,transparent);min-width:0;overflow-wrap:anywhere}
+.semantic-preprocess>summary{font-size:13px;font-weight:650;cursor:pointer}
+.semantic-preprocess p,.semantic-preprocess small{font-size:12px;line-height:1.5}
+.semantic-preprocess-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.semantic-preprocess-actions button{max-width:100%;white-space:normal}
+.semantic-preprocess-preview h5{margin:6px 0;font-size:13px}.semantic-preprocess-list,.semantic-preprocess-evidence ul{max-height:270px;overflow:auto;margin:6px 0;padding-left:18px;font-size:12px}
+.semantic-preprocess-list li,.semantic-preprocess-evidence li{margin:5px 0}.semantic-preprocess-list small,.semantic-preprocess-evidence q,.semantic-preprocess-evidence small{display:block}
+.semantic-preprocess-error,.semantic-preprocess-warning{color:#9f562b}.semantic-preprocess-check{display:flex;gap:5px;align-items:center;font-size:12px}

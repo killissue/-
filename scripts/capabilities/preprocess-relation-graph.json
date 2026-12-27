@@ -1,0 +1,45 @@
+{
+  "slug": "preprocess-relation-graph",
+  "name": "预处理 · 关系图谱",
+  "kind": "skill",
+  "version": "1.0.0",
+  "description": "理解世界结构，识别稳定对象和有方向的关系；只生成原生关系图谱候选，适用于有可表达关系的已保存文稿。",
+  "repo_url": "",
+  "license": "",
+  "attribution": "Forma 项目原创",
+  "interfaces": [
+    {
+      "face": "skill",
+      "note": "项目内 .agents/skills/preprocess-relation-graph/SKILL.md。独立调用入口：编导图谱；只生成候选，不作为文案润色技能。"
+    }
+  ],
+  "inputs": "已保存文稿（不要求剧情事件轨或镜头）。",
+  "outputs": "原生关系图谱候选与原文证据/推测说明。",
+  "checks": [
+    "只读已保存文稿",
+    "区分原文依据与假设",
+    "原生结构校验",
+    "保留旧版本与用户确认"
+  ],
+  "triggers": [],
+  "status": "registered-manual",
+  "notes": "预处理阶段；允许外部 AI 使用已导出上下文生成候选，在线模型不可用不伪造输出。正式项目仍通过原有 applyDesignSpace 保存。",
+  "contracts": [
+    {
+      "id": "preprocess-candidate",
+      "effect": "ext:relation-graph-preprocess",
+      "dimension": "any",
+      "mode": "authored",
+      "accepts": [
+        "saved-manuscript"
+      ],
+      "produces": [
+        "script-relation-graph-candidate"
+      ],
+      "gives": "原生关系图谱候选与原文证据/推测说明。",
+      "applies_when": "已保存文稿（不要求剧情事件轨或镜头）。",
+      "boundary": "只输出候选；不写稿、不决定风格、不自动提交项目或渲染。",
+      "check": "验证原文引用、唯一 ID、原生 schema 及当前文稿/设计/镜头版本。"
+    }
+  ]
+}

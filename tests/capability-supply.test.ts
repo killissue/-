@@ -30,7 +30,7 @@ test("fresh registration supplies real typed paths and rather reports missing/in
      "aura-clash-ui","cinetic-fx","cinetic-review","cinetic-studio","director-revision-check","director-video-typography",
      "effectcraft","ffmpeg-editing","finn-light-rhythm","finn-qhd","forma-choreography","forma-motion","forma-route-paper-bake-2d",
      "forma-route-storybook-3d","forma-svg","forma-vfx-rain","glslify-paper-shader","hardlight-news","humanoid-rig-local","manim",
-     "matter-js","modern-web-guidance","muse-file-distribution","procedural-audio-synthesis","procedural-raster","rewrite-video-draft",
+     "matter-js","modern-web-guidance","muse-file-distribution","preprocess-relation-graph","preprocess-story-progression","procedural-audio-synthesis","procedural-raster","rewrite-video-draft",
      "rhythm-metronome","roughjs","rule-adventure-draft","tone-js",
    ].sort());
    // Verified optional skills are registered but not declared an auto-executor.

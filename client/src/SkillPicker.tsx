@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { builtInSkillKind, registeredSkillKind } from "../../shared/skill-kind";
+import { builtInSkillKind, registeredSkillKind, manuscriptSkill } from "../../shared/skill-kind";
 import { api } from "./api";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { useCapabilityUsage, useLibraryFavorites } from "./library-favorites";
@@ -14,7 +14,7 @@ export function SkillPicker({ selected, onAdd, onRemove, description, maximum, l
   const [open, setOpen] = useState(false);
   const [next, setNext] = useState("");
   const catalog = useQuery({ queryKey: ["capabilities", ""], queryFn: () => api.listCapabilities({}), enabled: open || selected.length > 0 });
-  const options = catalog.data?.capabilities.filter(item => registeredSkillKind(item.kind) && item.slug.length <= 256) ?? [];
+  const options = catalog.data?.capabilities.filter(item => manuscriptSkill(item) && item.slug.length <= 256) ?? [];
   const favorites = useLibraryFavorites(open);
   const { compare } = useCapabilityUsage(open);
   const isFavorite = (item: { id: number }) => favorites.capabilities.has(item.id);

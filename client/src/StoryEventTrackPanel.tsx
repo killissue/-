@@ -2,6 +2,7 @@ import {useMemo,useState,useRef} from "react";
 import {compileStoryEventTrack,storyEventTrackInputSchema,storyEventTrackSchema} from "../../shared/story-event-track";
 import type {DesignView,DesignOperation} from "../../shared/design-space";
 import "./story-event-track.css";
+import {SemanticPreprocessPanel} from "./SemanticPreprocessPanel";
 
 export default function StoryEventTrackPanel({view,save,busy}:{view:DesignView;save:(op:DesignOperation)=>Promise<DesignView>;busy:boolean}){
  const record=view.state.story_event_track;
@@ -41,6 +42,7 @@ export default function StoryEventTrackPanel({view,save,busy}:{view:DesignView;s
    <header><div><span className="story-event-kicker">共享制作数据</span><h2>统一剧情事件轨</h2><p>同一份角色、对象状态、动作与切点，供三渲二、纸艺和动态图形读取。</p></div>
    <div className="cds-actions"><button className="app-button" type="button" disabled={busy} onClick={()=>input.current?.click()}>导入事件轨</button>{record&&<button className="app-button" type="button" onClick={download}>导出 JSON</button>}
    <input ref={input} type="file" accept=".json,application/json" hidden aria-label="选择剧情事件轨 JSON" onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)void importTrack(f)}}/></div></header>
+   <SemanticPreprocessPanel stage="progression" projectId={view.project_id} graphCurrent={!!view.state.script_relation_graph&&view.state.script_relation_graph.script_version===view.script_version} disabled={busy||!view.script_version}/>
    {error&&<p className="cds-notice" role="alert">{error}</p>}
    {!record||!compiled?<p className="story-event-empty">尚无事件轨。通过 AI 编排或导入含镜头、对象、状态和事件的 JSON；不自动推断剧情或重写原文。</p>:<>
     <div className="story-event-info"><span>修订 r{record.track_revision}</span><span>{record.track.fps} fps</span><span>{compiled.totalFrames} 帧</span><span>{record.track.events.length} 事件</span><strong>{view.story_event_status?.state==="stale"?"待重新核对": "与分镜一致"}</strong></div>

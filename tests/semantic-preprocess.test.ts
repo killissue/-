@@ -1,0 +1,130 @@
+import {test,expect} from "bun:test";
+import {resolve} from "node:path";
+import {createApplication} from "../runtime/application";
+import {testDir} from "../scripts/lib/test-work.mjs";
+import {resolveTextAssistSkills} from "../runtime/text-assist-skills";
+import {createSemanticPreprocess, type PreprocessContext} from "../server/src/semantic-preprocess";
+import {generateSemanticPreprocess} from "../server/src/text-assist";
+import {preprocessSkills,manuscriptSkill} from "../shared/skill-kind";
+import {preprocessCandidateSchema,type PreprocessCandidate} from "../shared/semantic-preprocess";
+import {compileStoryEventTrack} from "../shared/story-event-track";
+import {manuscript,graphContent,progressionContent,shots} from "../examples/semantic-preprocess/sample.mts";
+const root=resolve(import.meta.dir,".."),signal=new AbortController().signal;
+test("两预处理阶段真实原生交接：无镜头可建关系图、独立剧情、链接剧情、确认与冻结、失效拒绝",async()=>{
+ const dir=testDir("semantic-preprocess"),app=await createApplication(root,dir);
+ const c=async(name:string,args:unknown={})=>(await app.call(name,args)).data as any;
+ const load=async(slug:string)=>((await resolveTextAssistSkills([slug],(await c("listCapabilities",{})).capabilities,resolve(dir,"skills"),root,"preprocess"))??[])[0];
+ let modelCalls=0;
+ const handler=createSemanticPreprocess((n,a)=>app.call(n,a),load,async(stage,ctx,sig)=>generateSemanticPreprocess(stage,ctx,sig,async(prompt,schema)=>{
+   modelCalls++;expect(prompt).toContain(preprocessSkills[stage]);expect(prompt).toContain("不写入项目");
+   if(stage==="graph")expect(prompt).not.toContain(preprocessSkills.progression);
+   else expect(prompt).not.toContain(preprocessSkills.graph);
+   return {result:schema.parse(stage==="graph"?graphContent(ctx.basis.script_version):progressionContent(ctx))};
+ }));
+ const doRequest=async(r:unknown)=>(await handler(r,signal)) as {candidate?:PreprocessCandidate;context?:PreprocessContext;view?:any};
+ try{
+   const caps=(await c("listCapabilities",{})).capabilities;
+   for(const slug of Object.values(preprocessSkills)){
+    const entry=caps.find((x:any)=>x.slug===slug);expect(entry).toMatchObject({slug,kind:"skill",status:"registered-manual"});
+    expect(manuscriptSkill(entry)).toBeFalsy();
+    const contract=entry.contracts[0];
+    const goal={key:"prep",subject:entry.name,effect:contract.effect,dimension:"any",mode:"authored",output:contract.produces[0],inputs:contract.accepts,outcome:contract.gives};
+    expect((await c("findCapabilityPaths",{goal})).routes.some((r:any)=>r.plan.choices.some((choice:any)=>choice.slug===slug))).toBe(true);
+    expect((await c("findCapabilityPaths",{goal:{...goal,inputs:[]}})).routes).toHaveLength(0);
+    expect(await resolveTextAssistSkills([slug],caps,resolve(dir,"skills"),root)).toBeNull();
+    expect((await load(slug))?.source).toBe("installed");
+    await expect(c("updatePreferences",{patch:{default_rewrite_skill:slug}})).rejects.toThrow();
+   }
+   const {id:project}=await c("createProject",{name:"双预处理真实文稿",goal:"同一规则与杠杆故事",script:manuscript,keyword_hints:false});
+   const graphReq={project_id:project,stage:"graph" as const};
+   const graphCtx=(await doRequest({op:"context",...graphReq})).context!;
+   expect(graphCtx.clock).toBeNull();expect(graphCtx.graph).toBeNull();expect(graphCtx.script).toBe(manuscript);
+   expect(await c("getScriptRelationGraph",{project_id:project})).toMatchObject({status:"absent"});
+   const candidate=(await doRequest({op:"generate",...graphReq})).candidate!;
+   expect(candidate.stage).toBe("graph");
+   expect(modelCalls).toBe(1);
+   expect(await c("getScriptRelationGraph",{project_id:project})).toMatchObject({status:"absent"});
+   expect(preprocessCandidateSchema.safeParse(candidate).success).toBe(true);
+   const badQuote=structuredClone(candidate);
+   badQuote.claims[0]!.quote="此句并不存在";
+   await expect(doRequest({op:"validate",candidate:badQuote})).rejects.toThrow("原文引用未找到");
+   const missing=structuredClone(candidate);missing.claims.pop();
+   await expect(doRequest({op:"validate",candidate:missing})).rejects.toThrow("没有依据");
+   const cycle=structuredClone(candidate);if(cycle.stage!=="graph")throw Error("graph");
+   cycle.graph.edges.push({id:"bad",from:"power",to:"push",kind:"before"});
+   cycle.claims.push({target:"edge",id:"bad",source:"assumption",quote:null,note:"构造反向环路"});
+   await expect(doRequest({op:"validate",candidate:cycle})).rejects.toThrow("成环");
+   await expect(doRequest({op:"apply",candidate,confirm:false})).rejects.toThrow();
+   expect((await c("listScenes",{project_id:project})).scenes).toHaveLength(0);
+   const graphSaved=(await doRequest({op:"apply",candidate,confirm:true})).view!;
+   expect(graphSaved.state.script_relation_graph.nodes).toHaveLength(12);
+   expect((await c("getProject",{id:project})).versions[0].script).toBe(manuscript);
+   // No clock -> no progression and no write, not a made-up default timeline.
+   await expect(doRequest({op:"context",stage:"progression",project_id:project,use_graph:true})).rejects.toThrow("镜头时钟");
+   await c("setProjectFps",{project_id:project,fps:24});for(const s of shots())await c("upsertScene",{project_id:project,slug:s.id,title:s.label,intent:s.label,dur_frames:s.frames});
+   const req={project_id:project,stage:"progression" as const,use_graph:true};
+   const ctx=(await doRequest({op:"context",...req})).context!;
+   expect(ctx.graph?.graph_revision).toBe(graphSaved.state.script_relation_graph.graph_revision);
+   expect(ctx.clock?.shots).toEqual(shots());
+   // External assistant can author from the exported context, without an online model.
+   const external=preprocessCandidateSchema.parse({schema:"forma-preprocess-candidate/v1",stage:"progression",basis:ctx.basis,...progressionContent(ctx)});
+   expect((await doRequest({op:"validate",candidate:external})).candidate).toEqual(external);
+   const generated=(await doRequest({op:"generate",...req})).candidate!;
+   expect(generated).toEqual(external);
+   if(generated.stage!=="progression")throw Error("progression");
+   expect(generated.track.track.objects.every(o=>o.id===o.graph_node)).toBe(true);
+   expect((await c("getDesignSpace",{project_id:project})).state.story_event_track).toBeUndefined();
+   const badGraph=structuredClone(generated);badGraph.track.track.objects[0]!.graph_node="not-in-graph";
+   await expect(doRequest({op:"validate",candidate:badGraph})).rejects.toThrow();
+   const badOrder=structuredClone(generated);badOrder.track.track.events.find(e=>e.id==="cross")!.frame=210;
+   await expect(doRequest({op:"validate",candidate:badOrder})).rejects.toThrow();
+   const saved=(await doRequest({op:"apply",candidate:generated,confirm:true})).view!;
+   expect(saved.story_event_status.state).toBe("current");
+   expect(compileStoryEventTrack(saved.state.story_event_track.track).at(410).state.latched).toBe("yes");
+   const run=await c("createRun",{project_id:project,title:"预处理验证冻结",keyword_hints:false});
+   const old=(await c("listRuns",{run_id:run.id})).runs[0].task_pack_json;
+   expect(JSON.parse(old).story_event_track.track.events).toHaveLength(16);
+   await expect(doRequest({op:"apply",candidate:generated,confirm:true})).rejects.toThrow("候选来源已变化");
+   // Clock changes independently of design revision must also invalidate candidates.
+   const graphChangedCtx=(await doRequest({op:"context",...req})).context!;
+   const graphBoundCandidate=preprocessCandidateSchema.parse({schema:"forma-preprocess-candidate/v1",stage:"progression",basis:graphChangedCtx.basis,...progressionContent(graphChangedCtx)});
+   const {graph_revision:_existingRev,...oldGraph}=graphChangedCtx.graph!;
+   await c("applyDesignSpace",{project_id:project,expected_revision:graphChangedCtx.basis.design_revision,actor:"user",operation:{kind:"script_relation_graph",graph:oldGraph}});
+   await expect(doRequest({op:"apply",candidate:graphBoundCandidate,confirm:true})).rejects.toThrow();
+   expect((await c("getDesignSpace",{project_id:project})).story_event_status.state).toBe("stale");
+   const ctx2=(await doRequest({op:"context",...req})).context!;
+   const oldTrack=preprocessCandidateSchema.parse({schema:"forma-preprocess-candidate/v1",stage:"progression",basis:ctx2.basis,...progressionContent(ctx2)});
+   const goalScene=(await c("listScenes",{project_id:project})).scenes.find((s:any)=>s.slug==="goal");
+   await c("upsertScene",{id:goalScene.id,project_id:project,slug:"goal",title:"目标",intent:"目标",dur_frames:97});
+   await expect(doRequest({op:"apply",candidate:oldTrack,confirm:true})).rejects.toThrow();
+   expect((await c("listRuns",{run_id:run.id})).runs[0].task_pack_json).toBe(old);
+
+   const {id:independent}=await c("createProject",{name:"独立推进验证",goal:"无需图谱",script:manuscript,keyword_hints:false});
+   await c("setProjectFps",{project_id:independent,fps:24});for(const s of shots())await c("upsertScene",{project_id:independent,slug:s.id,title:s.label,intent:s.label,dur_frames:s.frames});
+   const independentReq={project_id:independent,stage:"progression" as const,use_graph:false};
+   const independentDraft=(await doRequest({op:"generate",...independentReq})).candidate!;
+   if(independentDraft.stage!=="progression")throw Error("progression");
+   expect(independentDraft.track.graph_revision).toBeUndefined();
+   expect(independentDraft.track.track.objects.every(o=>!o.graph_node)).toBe(true);
+   const savedIndependent=(await doRequest({op:"apply",candidate:independentDraft,confirm:true})).view!;
+   expect(savedIndependent.story_event_status.state).toBe("current");
+   expect((await c("getScriptRelationGraph",{project_id:independent})).status).toBe("absent");
+   const outage=createSemanticPreprocess((n,a)=>app.call(n,a),load,async()=>({notice:"模拟在线模型不可用"}));
+   const revBefore=(await c("getDesignSpace",{project_id:independent})).revision;
+   await expect(outage({op:"generate",...independentReq},signal)).rejects.toThrow("模拟在线模型不可用");
+   expect((await c("getDesignSpace",{project_id:independent})).revision).toBe(revBefore);
+   const again=(await doRequest({op:"context",...independentReq})).context!;
+   const priorText=preprocessCandidateSchema.parse({schema:"forma-preprocess-candidate/v1",stage:"progression",basis:again.basis,...progressionContent(again)});
+   await c("saveVersion",{project_id:independent,script:manuscript+"\n\n再做一次核对。",change_reason:"更新原文"});
+   await expect(doRequest({op:"apply",candidate:priorText,confirm:true})).rejects.toThrow("保存或刷新");
+   // Scoped graph is protected against replacement even before a model call.
+   const gv=await c("getDesignSpace",{project_id:project});
+   const {graph_revision:_scopeRev,...scopedGraph}=gv.state.script_relation_graph;
+   const binding=scopedGraph.edges.find((e:any)=>e.id==="weight-on-beam");
+   binding.scope={scene_id:"apply",start_frame:0,end_frame:100};
+   binding.anchors={child:"weight-anchor",parent:"beam-anchor",max_error_px:2};
+   await c("applyDesignSpace",{project_id:project,expected_revision:gv.revision,actor:"user",operation:{kind:"script_relation_graph",graph:scopedGraph}});
+   await expect(doRequest({op:"context",...graphReq})).rejects.toThrow("已有镜头绑定");
+
+ }finally{app.reader.raw.close();app.raw.close()}
+},30000);

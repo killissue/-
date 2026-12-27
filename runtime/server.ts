@@ -1,3 +1,4 @@
+import {createSemanticPreprocess} from "../server/src/semantic-preprocess";
 import {draftReverseSegment} from "../server/src/reverse-segment";
 import {receiveReference} from "../server/src/reverse-upload";
 import {CanvasWriteError} from "../shared/canvas-write-error";
@@ -32,7 +33,7 @@ import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
-import { draftNode, imagineProject, generateFirstDraft, generateScriptRelationGraph, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
+import { draftNode, imagineProject, generateFirstDraft, generateScriptRelationGraph, generateSemanticPreprocess, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
 import { prepareVideoRevision, publishVerifiedVideo } from "../scripts/lib/production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
@@ -53,6 +54,10 @@ const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "cli
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
 const libraryDir = resolve(root, process.env["DIRECTOR_LIBRARY_DIR"] || "library");
 const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"), true, { libraryDir });
+const semanticPreprocess=createSemanticPreprocess((name,args)=>app.call(name,args),async slug=>{
+  const catalog=(await app.call("listCapabilities",{})).data as {capabilities:TextAssistCatalogEntry[]};
+  return (await resolveTextAssistSkills([slug],catalog.capabilities,resolve(process.env["CODEX_HOME"]||resolve(homedir(),".codex"),"skills"),root,"preprocess"))?.[0];
+},generateSemanticPreprocess);
 const maintenance=resourceMaintenance(dirname(app.databasePath),libraryDir,async(name,args)=>(await app.call(name,args)).data);
 const isolatedWithoutLibrary=Boolean(process.env["DIRECTOR_DATA_DIR"] && !process.env["DIRECTOR_LIBRARY_DIR"] &&
   resolve(root,process.env["DIRECTOR_DATA_DIR"])!==resolve(root,"data"));
@@ -411,6 +416,14 @@ const server = Bun.serve({
           }
           if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
           return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill, undefined,resourceGuidance)) });
+        }
+        if(url.pathname==="/api/semantic-preprocess"){
+          server.timeout(request,60);
+          const raw=await request.json().catch(()=>null);
+          try{
+            const data=await creation.during("projects",()=>semanticPreprocess(raw,request.signal));
+            return json({ok:true,data});
+          }catch(error){return json({ok:false,error:error instanceof Error?error.message.slice(0,900):"预处理未完成，项目未改动"},409);}
         }
         if (url.pathname === "/api/script-relation-graph") {
           const id=z.number().int().positive();

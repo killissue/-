@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { builtInSkillKind, builtInUnitRef, registeredSkillKind } from "../shared/skill-kind";
+import { builtInSkillKind, builtInUnitRef, registeredSkillKind, preprocessStageOf } from "../shared/skill-kind";
 import { getDesignRegistry } from "../server/src/design-registry";
 import { readBuiltInSkillGuidance } from "../server/src/actions/reusable-units";
 import type { TextAssistSkillReference } from "../shared/text-assist";
@@ -27,8 +27,8 @@ async function installedGuidance(skillRoot: string, slug: string) {
   }
 }
 
-export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssistCatalogEntry[], skillRoot: string, projectRoot?: string) {
-  const registered = new Map(catalog.filter(item => registeredSkillKind(item.kind)).map(item => [item.slug, item]));
+export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssistCatalogEntry[], skillRoot: string, projectRoot?: string, purpose:"text"|"preprocess"="text") {
+  const registered = new Map(catalog.filter(item => registeredSkillKind(item.kind) && (purpose==="preprocess"?!!preprocessStageOf(item.slug):!preprocessStageOf(item.slug))).map(item => [item.slug, item]));
   const entries = slugs.map(slug => registered.get(slug));
   if (entries.some(item => !item)) return null;
   const systemsDir = projectRoot && entries.some(item => item?.kind === builtInSkillKind) ? resolve(projectRoot, "library/design-systems") : null;
@@ -44,7 +44,7 @@ export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssi
       const guidance = unit && systemsDir ? await readBuiltInSkillGuidance(systemsDir, unit) : "";
       return guidance ? { ...shared, source: "builtin", guidance } : null;
     }
-    const bundled = projectRoot && (entry.slug === "rewrite-video-draft" || entry.slug === "rule-adventure-draft")
+    const bundled = projectRoot && (entry.slug === "rewrite-video-draft" || entry.slug === "rule-adventure-draft" || !!preprocessStageOf(entry.slug))
       ? await installedGuidance(resolve(projectRoot, ".agents", "skills"), entry.slug) : "";
     const installed = bundled || await installedGuidance(skillRoot, entry.slug);
     return {

@@ -1,6 +1,6 @@
 import { inArray } from "drizzle-orm";
 import { type Ctx, type LocalDatabase } from "../../../../runtime/actions";
-import { registeredSkillKind } from "../../../../shared/skill-kind";
+import { manuscriptSkill } from "../../../../shared/skill-kind";
 import { hasTextReferences, normalizeScript, textNoteStateSchema, type TextRange, type TextReferenceInput, type TextReferences } from "../../../../shared/text-review";
 import * as schema from "../../schema";
 import { findGuide } from "../../guides";
@@ -28,7 +28,7 @@ export function resolveTextReferences(ctx: Ctx, input: TextReferenceInput, previ
     const rows = ctx.db<typeof schema>().select({ slug: table.slug, name: table.name, kind: table.kind })
       .from(table).where(inArray(table.slug, missing)).all();
     for (const { slug, name, kind } of rows) {
-      if (!isCoreReviewSlug(slug) && registeredSkillKind(kind)) known.set(slug, { slug, name: name.trim() || slug });
+      if (!isCoreReviewSlug(slug) && manuscriptSkill({kind,slug})) known.set(slug, { slug, name: name.trim() || slug });
     }
   }
   const guideIds = [...new Set(input.guide_ids ?? previous?.guides?.map(guide => guide.id) ?? [])];

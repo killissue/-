@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {SemanticPreprocessPanel} from "./SemanticPreprocessPanel";
 import type {ScriptRelationGraph} from "../../shared/script-relation-graph";
 
 const labels={in_front:"在前",occludes:"遮挡",before:"先于",looks_at:"看向",part_of:"属于",bound_to:"绑定到"};
@@ -9,8 +10,8 @@ const groups=[
   {id:"beats",name:"叙事顺序",kinds:["before"]},
 ] as const;
 
-export function ScriptDirectionGraph({graph,status,changed,version,pending,error,onGenerate}:{
-  graph?:ScriptRelationGraph|null;status?:string;changed:boolean;version:number|null;pending:boolean;error?:string;onGenerate:()=>void;
+export function ScriptDirectionGraph({graph,status,changed,version,projectId,versionId,pending,error,onGenerate}:{
+  graph?:ScriptRelationGraph|null;status?:string;changed:boolean;version:number|null;projectId?:number;versionId?:number|null;pending:boolean;error?:string;onGenerate:()=>void;
 }) {
   const [copied,setCopied]=useState(false);
   const labelsById=new Map(graph?.nodes.map(node=>[node.id,node.label]));
@@ -39,6 +40,7 @@ export function ScriptDirectionGraph({graph,status,changed,version,pending,error
       </button>
       {canUse?<button type="button" className="app-button" onClick={()=>void copy()}>{copied?"已复制":"复制工作指导"}</button>:null}
     </div>
+    {projectId!==undefined&&<SemanticPreprocessPanel stage="graph" projectId={projectId} versionId={versionId??undefined} disabled={changed||version===null||!!scoped||pending}/>}
     {scoped?<p className="text-editor-muted">已有镜头关系，整稿重生成已锁定。AI 可在原图逐条更新。</p>:null}
     {changed?<p className="text-editor-muted">先保存正文，再为这个版本生成图谱。</p>:null}
     {error?<p className="script-direction-message" role="alert">{error}</p>:null}
