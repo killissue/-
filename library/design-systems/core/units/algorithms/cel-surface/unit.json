@@ -1,0 +1,8 @@
+{
+ "schema":"director-unit/v1","id":"algorithms/cel-surface","kind":"algorithm","name":"三渲二内部材质与表面色块","version":"1.0.0",
+ "description":"由真实三维表面 UV 承载确定性毛色、布纹、木纹、水纹、石质与拉丝材质；离散渐变光照形成赛璐珞色阶，不依赖屏幕贴图。",
+ "source":{"origin":"Forma","attribution":"Forma"},"tags":["三渲二","内部材质","赛璐珞","纹理","三维","清线"],"triggers":["内部材质","三渲二","卡通材质","赛璐珞","木纹","水纹","猫毛"],
+ "runtime":{"type":"node","entry":"shared/story-cel-material.ts","requires":["three"]},
+ "checks":["已有平涂选择不变","不同材质角色有不同确定性 UV 纹理","光栅导出使用真实表面；背面不透视"],
+ "status":"candidate","relations":{"uses":[]}
+}

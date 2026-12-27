@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {Vector3,Quaternion,Euler} from "three";
 import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
 import { evaluateStoryPhysics } from "./story-physics.ts";
@@ -11,8 +12,10 @@ const name=z.string().trim().min(1).max(100);
 export const storyStageGestureSchema=z.enum(stageActionIds);
 export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor","model"]);
 const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSchema.optional()});
-export const actorLookSchema=z.strictObject({kind:z.literal("line-art"),ink:z.string().regex(/^#[0-9a-f]{6}$/i).default("#25333c"),stroke:z.number().min(.0015).max(.009).default(.004)});
+export const actorLookSchema=z.strictObject({kind:z.literal("line-art"),ink:z.string().regex(/^#[0-9a-f]{6}$/i).default("#25333c"),stroke:z.number().min(.0015).max(.009).default(.004),surface:z.enum(["flat","cel"]).optional(),character:z.enum(["human","cat"]).optional()});
 export type ActorLook=z.output<typeof actorLookSchema>;
+export const surfaceProfileSchema=z.strictObject({kind:z.literal("cel"),role:z.enum(["plain","fur","fabric","wood","water","stone","metal"]).default("plain")});
+export type SurfaceProfile=z.output<typeof surfaceProfileSchema>;
 const cameraPose=z.strictObject({position,target:position});
 const objectId=z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
 const objectKey=objectPose.extend({time,scale:scale.optional(),cue:z.string().trim().max(160).optional()});
@@ -41,10 +44,16 @@ export const storyContactSchema=z.strictObject({
 });
 export type StoryStagePhysics=z.infer<typeof storyPhysicsSchema>;
 export type StoryStageContact=z.infer<typeof storyContactSchema>;
+// A native visual length connector: local +Y model from origin to one metre.
+// Endpoint anchors are evaluated AFTER normal pose / contact / physics.
+// It is not a rope solver and never participates in rigid-body collision.
+export const storySpanSchema=z.strictObject({from_id:objectId,to_id:objectId,from_anchor:position,to_anchor:position});
+export type StorySpan=z.output<typeof storySpanSchema>;
+
 export const storyStageObjectSchema=objectPose.extend({
   id:objectId,
   name,kind:storyStageKindSchema,model:storyStageModelSchema.optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
-  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),face:faceTrackSchema.nullable().optional(),actor_look:actorLookSchema.nullable().optional(),
+  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),face:faceTrackSchema.nullable().optional(),actor_look:actorLookSchema.nullable().optional(),surface_profile:surfaceProfileSchema.nullable().optional(),span:storySpanSchema.nullable().optional(),
 });
 const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
 const environmentColor=z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -62,6 +71,8 @@ const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i
 const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
  .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
+ .refine(s=>s.objects.every(o=>!o.span||(o.kind==="model"&&!o.physics&&!o.contact&&!o.keys.length&&o.span.from_id!==o.id&&o.span.to_id!==o.id&&o.span.from_id!==o.span.to_id&&[o.span.from_id,o.span.to_id].every(id=>s.objects.some(t=>t.id===id&&!t.span)))),{path:["objects"],message:"空间连接仅用于标准 +Y GLB 线段；端点必须为其他非连接对象，不能同时施加约束、物理或变换关键帧"})
+ .refine(s=>s.objects.every(o=>!o.surface_profile||!(o.kind==="actor"||o.kind==="model")),{path:["objects"],message:"内部赛璐珞材质配置目前支持基础几何；角色通过其画风选择"})
  .refine(s=>s.objects.every(o=>!o.actor_look||o.kind==="actor"),{path:["objects"],message:"三维清线风格目前用于内置演员"})
  .refine(s=>s.objects.every(o=>!o.face||(o.kind==="actor"&&!o.face.binding)||(o.kind==="model"&&o.face.binding?.model_sha256===o.model?.sha256)),{path:["objects"],message:"表情仅用于演员或具有同一模型指纹的显式 morph 映射"})
  .refine(s=>s.objects.every(o=>!o.face||ordered(o.face.keys,s.duration)),{path:["objects"],message:"表情关键帧必须位于场景时间范围内"})
@@ -107,13 +118,19 @@ function sampleAuthoredObjects(stage:StoryStage,at:number){
   for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}
   // Scale keys are sparse; an unrelated movement key does not reset the size.
   const sizes=adjacent({time:0,scale:object.scale},object.keys.flatMap(key=>key.scale?[{time:key.time,scale:key.scale}]:[]),at);
-  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),...(object.rig&&{rig:object.rig}),...(object.face&&{face:sampleFace(object.face,at),faceBinding:object.face.binding}),...(object.actor_look&&{actorLook:object.actor_look}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
+  return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),...(object.rig&&{rig:object.rig}),...(object.face&&{face:sampleFace(object.face,at),faceBinding:object.face.binding}),...(object.actor_look&&{actorLook:object.actor_look}),...(object.surface_profile&&{surfaceProfile:object.surface_profile}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
  });
 }
 export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
  const at=Math.max(0,Math.min(stage.duration,Number.isFinite(requestedTime)?requestedTime:0));
  const camera=sampleStoryCamera(stage.camera,stage.camera.keys,at);
  const physics=evaluateStoryPhysics(stage,at,time=>sampleAuthoredObjects(stage,time));
+ const byId=new Map(physics.objects.map(o=>[o.id,o]));
+ const v=(p:StoryStageVector)=>new Vector3(...p),anchor=(o:typeof physics.objects[number],local:StoryStageVector)=>v(local).multiply(v(o.scale)).applyEuler(new Euler(...o.rotation.map(x=>x*Math.PI/180) as [number,number,number])).add(v(o.position));
+ for(const def of stage.objects){if(!def.span)continue;const line=byId.get(def.id)!,start=anchor(byId.get(def.span.from_id)!,def.span.from_anchor),end=anchor(byId.get(def.span.to_id)!,def.span.to_anchor),delta=end.clone().sub(start),length=delta.length();
+  const e=new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),length>1e-9?delta.normalize():new Vector3(0,1,0)));
+  line.position=start.toArray();line.rotation=[e.x,e.y,e.z].map(x=>x*180/Math.PI) as StoryStageVector;line.scale=[line.scale[0],Math.max(1e-6,length),line.scale[2]];
+ }
  return {camera:{position:camera.position,target:camera.target,fov:camera.fov??stage.camera.fov},...physics};
 }
 export function createEmptyStoryStage():StoryStage{return {title:"未命名剧情场景",duration:6,camera:{position:[0,2.4,8],target:[0,1,0],fov:40,keys:[]},objects:[]};}

@@ -4,14 +4,17 @@
 import * as THREE from "three";
 import {sampleStageActionArt} from "./skeletal-motion/action-library.mjs";
 import {createLineFace} from "./line-stroke-art.ts";
+import {createCelMaterialBank} from "./story-cel-material.ts";
+import {skullPoint} from "./skeletal-motion/line-expression.ts";
 import {neutralFace,resolveFace,type FaceValues} from "./skeletal-motion/facial-expression.ts";
 import type {evaluateStoryStage} from "./story-stage.ts";
 type Sample=ReturnType<typeof evaluateStoryStage>["objects"][number];
 type Pose=(gesture: Sample["gesture"],time:number,face?:FaceValues)=>void;
-export type StoryStageArtNode={object:THREE.Group;kind:Sample["kind"];material?:THREE.MeshStandardMaterial|THREE.MeshBasicMaterial;pose?:Pose;dispose?:()=>void};
+export type StoryStageArtNode={object:THREE.Group;kind:Sample["kind"];material?:THREE.MeshStandardMaterial|THREE.MeshBasicMaterial|THREE.MeshToonMaterial;pose?:Pose;dispose?:()=>void};
 const OPEN_UP = new THREE.Vector3(0, 1, 0);
 
 export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
+  const cel=createCelMaterialBank();
   const shapes = {
     box: new THREE.BoxGeometry(1, 1, 1),
     sphere: new THREE.SphereGeometry(.5, 32, 24),
@@ -47,13 +50,18 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     return m;
   }
 
-  function buildActor(root: THREE.Group, suit: THREE.MeshStandardMaterial|THREE.MeshBasicMaterial,look?:Sample["actorLook"]): {pose:Pose;dispose?:()=>void} {
+  function buildActor(root: THREE.Group, suit: THREE.MeshStandardMaterial|THREE.MeshBasicMaterial|THREE.MeshToonMaterial,look?:Sample["actorLook"]): {pose:Pose;dispose?:()=>void} {
     // Opt-in K4/K6/K26-inspired flat fill plus real 3D outline. Duplicate
     // back faces are geometrical silhouettes, not a screen-space composite.
     const lineInk=look?new THREE.MeshBasicMaterial({color:look.ink}):null;
     const shellMaterial=look?new THREE.MeshBasicMaterial({color:look.ink,side:THREE.BackSide}):null;
-    const paper=look?new THREE.MeshBasicMaterial({color:"#fff2d9"}):null;
-    const pale=look?new THREE.MeshBasicMaterial({color:"#d9d3c9"}):null;
+    const layered=look?.surface==="cel",cat=look?.character==="cat";
+    const paper=look?(layered?cel.material("#fff1d5"):new THREE.MeshBasicMaterial({color:"#fff2d9"})):null;
+    const pale=look?(layered?cel.material(cat?"#edb77b":"#d9d3c9"):new THREE.MeshBasicMaterial({color:cat?"#e5b27c":"#d9d3c9"})):null;
+    const fur=cat?(layered?cel.material("#ffffff","fur"):new THREE.MeshBasicMaterial({color:"#e6b378"})):null;
+    const pink=cat?(layered?cel.material("#d88b84"):new THREE.MeshBasicMaterial({color:"#d88b84"})):null;
+    const catGeometries:THREE.BufferGeometry[]=[];
+    let tail:THREE.Group|null=null;
     const outlineParts:{part:THREE.Mesh;outline:THREE.Mesh;size:THREE.Vector3}[]=[];
     function solid(geometry:THREE.BufferGeometry,material:THREE.Material,group:THREE.Object3D){
       const part=mesh(geometry,material,group);
@@ -78,7 +86,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const head = new THREE.Group();head.name="forma-actor-head";
     head.position.set(0, 1.605, .022);
     upper.add(head);
-    const skull = solid(sphere, paper??joint, head);
+    const skull = solid(sphere, fur??paper??joint, head);
     skull.scale.set(.25, .307, .238);
     const face = mesh(sphere, visor, head);
     face.position.set(0, .012, .093);
@@ -88,6 +96,31 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     cue.scale.set(.043, .013, .012);
     const lineFace=look&&lineInk?createLineFace(lineInk,sphere,look.stroke):null;
     if(lineFace){lineFace.apply(neutralFace());head.add(lineFace.group);face.visible=false;cue.visible=false;}
+    if(cat&&fur&&pink&&lineInk){
+      // Ears, nose, whiskers and a tail are original small meshes on the
+      // existing rig. No extra facial controls or duplicate skeleton.
+      const ears=new THREE.BufferGeometry();
+      ears.setAttribute("position",new THREE.Float32BufferAttribute([-.052,-.044,.025,.052,-.044,.025,0,.103,.025,-.052,-.044,-.025,.052,-.044,-.025,0,.103,-.025],3));
+      ears.setAttribute("uv",new THREE.Float32BufferAttribute([0,0,1,0,.5,1,0,0,1,0,.5,1],2));
+      ears.setIndex([0,1,2,5,4,3,0,3,4,0,4,1,1,4,5,1,5,2,2,5,3,2,3,0]);ears.computeVertexNormals();catGeometries.push(ears);
+      const inner=new THREE.BufferGeometry();inner.setAttribute("position",new THREE.Float32BufferAttribute([-.036,-.032,.027,.036,-.032,.027,0,.077,.027],3));inner.computeVertexNormals();catGeometries.push(inner);
+      for(const side of [-1,1]){const ear=solid(ears,fur,head);ear.position.set(side*.081,.137,-.006);ear.rotation.z=-side*.19;mesh(inner,pink,ear).castShadow=false;}
+      const noseG=new THREE.CircleGeometry(1,3);catGeometries.push(noseG);
+      const nose=new THREE.Mesh(noseG,lineInk);nose.position.fromArray(skullPoint(0,-.006,.004));nose.scale.set(.013,.009,1);nose.rotation.z=Math.PI;head.add(nose);
+      for(const side of [-1,1])for(let i=0;i<3;i++){
+        const curve=new THREE.CatmullRomCurve3([new THREE.Vector3().fromArray(skullPoint(side*.049,-.026+i*.010,.004)),
+          new THREE.Vector3(side*.096,-.031+i*.017,.089),new THREE.Vector3(side*.149,-.044+i*.024,.067)]);
+        const g=new THREE.TubeGeometry(curve,13,.0016,5,false);catGeometries.push(g);const whisker=new THREE.Mesh(g,lineInk);head.add(whisker);
+      }
+      tail=new THREE.Group();tail.name="forma-cat-tail";tail.position.set(0,.96,-.11);root.add(tail);
+      const tailCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(.01,.02,-.19),new THREE.Vector3(.05,.12,-.37),new THREE.Vector3(.11,.32,-.45),new THREE.Vector3(.17,.37,-.42)]);
+      const tailGeo=new THREE.TubeGeometry(tailCurve,24,.034,10,false);catGeometries.push(tailGeo);solid(tailGeo,fur,tail);
+      const tip=mesh(sphere,fur,tail);tip.position.set(.17,.37,-.42);tip.scale.set(.07,.07,.07);
+      // Interior shirt details, visible even in a flat orthographic shot.
+      for(const y of [1.24,1.13]){const button=mesh(sphere,paper!,upper);button.position.set(0,y,.139);button.scale.set(.028,.028,.012);}
+      const pocket=mesh(shapes.box,paper!,upper);pocket.position.set(.09,1.18,.123);pocket.scale.set(.086,.079,.012);pocket.rotation.y=.32;
+    }
+
 
     // Optional expressive visor, on the exact same head/rig. Legacy actors are
     // visually unchanged until an author deliberately enables a facial track.
@@ -185,16 +218,17 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
         foot.position.y-=.052;
         foot.position.z+=.065;
       });
+      if(tail)tail.rotation.y=.38*Math.sin(time*2.2)+.12;
       updateOutlines();
     };
-    return {pose,dispose:()=>{lineFace?.dispose();lineInk?.dispose();paper?.dispose();pale?.dispose();shellMaterial?.dispose();}};
+    return {pose,dispose:()=>{lineFace?.dispose();lineInk?.dispose();paper?.dispose();pale?.dispose();fur?.dispose();pink?.dispose();shellMaterial?.dispose();catGeometries.forEach(g=>g.dispose());}};
   }
 
   function build(sample: Sample): StoryStageArtNode {
     const object = new THREE.Group();
     object.userData.storyId = sample.id;
     if(sample.kind==="model")return {object,kind:"model"};
-    const material = sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
+    const material=sample.surfaceProfile?cel.material(sample.color,sample.surfaceProfile.role):sample.actorLook?.surface==="cel"?cel.material(sample.color,"fabric"):sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
     const actor=sample.kind==="actor"?buildActor(object,material,sample.actorLook):undefined;
     if(sample.kind!=="actor")mesh(shapes[sample.kind],material,object).position.y=.5;
     return {object,kind:sample.kind,material,pose:actor?.pose,dispose:actor?.dispose};
@@ -209,6 +243,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       grid.geometry.dispose();
       grid.material.dispose();
       capsule.dispose();
+      cel.dispose();
       for (const material of [dark,joint,visor,mark,faceInk,facePupil,floorMat]) material.dispose();
     },
   };

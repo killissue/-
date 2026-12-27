@@ -62,7 +62,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  const pose=sample?.objects.find(o=>o.id===selected);
  const rigidMode=active?.physics?.mode;
  const constrained=!!active?.contact&&time>=active.contact.start&&time<=active.contact.end;
- const poseLocked=constrained||((rigidMode==="dynamic"||rigidMode==="static")&&at!==0);
+ const poseLocked=!!active?.span||constrained||((rigidMode==="dynamic"||rigidMode==="static")&&at!==0);
  const effectiveTool=tool==="scale"&&active?.kind!=="model"?"translate":tool;
  function seek(target:number){setPlay(false);setTime(target);}
  async function load(replace:boolean){
@@ -137,7 +137,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   if(!sample||!stage)return;
   const current=sample.objects.find(o=>o.id===id), base=stage.objects.find(o=>o.id===id);
   if(!current||!base)return;
-  if(poseLocked){setError("当前姿态由物理或接触约束求得。请在起点修改初始位置，或先取消接触约束。");return;}
+  if(poseLocked){setError("当前姿态由空间连接、物理或接触约束求得。请先调整连接锚点或解除相应约束。");return;}
   if(at===0&&!base.keys.some(k=>k.time===0)&&change.cue===undefined){
    const {cue:_cue,...direct}=change;
    edit([{kind:"update_object",id,changes:direct}]);return;
@@ -306,10 +306,13 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       {active.kind==="actor"&&<><label className="story-plain">角色画风<select aria-label="角色画风" value={active.actor_look?.kind??"original"} onChange={e=>{
        edit([{kind:"update_object",id:active.id,changes:{actor_look:e.target.value==="line-art"?{kind:"line-art",ink:"#25333c",stroke:.004}:null}}]);
       }}><option value="original">原始材质</option><option value="line-art">三维清线漫画</option></select></label>
-      {active.actor_look&&<><label className="story-plain">线稿颜色<input type="color" aria-label="线稿颜色" value={active.actor_look.ink} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,ink:e.target.value}}}])}/></label>
+      {active.actor_look&&<><label className="story-plain">角色造型<select aria-label="角色造型" value={active.actor_look.character??"human"} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,character:e.target.value as "human"|"cat"}}}])}><option value="human">小人</option><option value="cat">小猫</option></select></label>
+       <label className="story-plain">内部材质<select aria-label="角色内部材质" value={active.actor_look.surface??"flat"} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,surface:e.target.value as "flat"|"cel"}}}])}><option value="flat">平涂</option><option value="cel">赛璐珞分层 + 材质纹理</option></select></label>
+       <label className="story-plain">线稿颜色<input type="color" aria-label="线稿颜色" value={active.actor_look.ink} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,ink:e.target.value}}}])}/></label>
        <Numeric label="线宽（毫米）" value={active.actor_look.stroke*1000} min={1.5} max={9} step={.5} change={n=>edit([{kind:"update_object",id:active.id,changes:{actor_look:{...active.actor_look!,stroke:n/1000}}}])}/>
        <p className="story-hint">清线的面部曲线贴在真实三维头部，光栅渲染保留遮挡。与原表情轨和骨骼动作共用。</p></>}
       </>}
+      {active.kind!=="actor"&&active.kind!=="model"&&<label className="story-plain">内部材质<select aria-label="道具内部材质" value={active.surface_profile?.role??"original"} onChange={e=>{const role=e.target.value;edit([{kind:"update_object",id:active.id,changes:{surface_profile:role==="original"?null:{kind:"cel",role:role as "plain"|"fur"|"fabric"|"wood"|"water"|"stone"|"metal"}}}]);}}><option value="original">原材质</option><option value="plain">赛璐珞纯色</option><option value="wood">木纹</option><option value="water">水纹</option><option value="fabric">布纹</option><option value="fur">毛色</option><option value="stone">石质</option><option value="metal">拉丝金属</option></select></label>}
       {(active.kind==="actor"||active.rig)&&<><label className="story-plain">表演<select aria-label="表演" disabled={poseLocked} value={pose.gesture} onChange={e=>objectPoint(active.id,{gesture:e.target.value as StoryStageGesture})}>
        {Object.entries(gestures).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
        {active.kind==="actor"&&<button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={walk}>向前走两米</button>}</>}
@@ -329,7 +332,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       <label className="story-plain">表演提示<input key={active.id+":"+at} aria-label="表演提示" maxLength={160}
        defaultValue={active.keys.find(k=>k.time===at)?.cue??""} placeholder="如：推门前停顿，转身招手"
        onBlur={e=>{const cue=e.currentTarget.value.trim();if(cue||active.keys.some(k=>k.time===at&&k.cue))objectPoint(active.id,{cue});}}/></label>
-      <div className="story-inspector-tools"><button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={()=>{
+      <div className="story-inspector-tools"><button type="button" className="app-button" disabled={!!active.span||rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={()=>{
        edit([{kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,...(active.kind==="actor"||active.rig?{gesture:pose.gesture}:{}),...(active.kind==="model"?{scale:pose.scale}:{})}}]);
       }}>记录表演</button>
        <button type="button" className="app-button" disabled={!active.keys.some(k=>k.time===at)} onClick={()=>edit([{kind:"remove_object_key",id:active.id,time:at}])}>移除当前点</button>
@@ -338,6 +341,12 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        <fieldset disabled={poseLocked}><legend>世界位置</legend><VectorFields label="位置" value={pose.position} change={position=>objectPoint(active.id,{position})}/></fieldset>
        <fieldset disabled={poseLocked}><legend>朝向（°）</legend><VectorFields label="旋转" value={pose.rotation} min={-180} max={180} step={1} change={rotation=>objectPoint(active.id,{rotation})}/></fieldset>
       </div>
+      {active.span&&<details className="story-physics-settings" open><summary>空间连接 · 自动跟随两端</summary>
+       <p className="story-hint">从 {stage.objects.find(o=>o.id===active.span!.from_id)?.name??active.span.from_id} 到 {stage.objects.find(o=>o.id===active.span!.to_id)?.name??active.span.to_id}。长度、位置和朝向由实际端点求值，不使用独立位移关键帧。</p>
+       <VectorFields label="起端局部锚点" value={active.span.from_anchor} change={from_anchor=>edit([{kind:"update_object",id:active.id,changes:{span:{...active.span!,from_anchor}}}])}/>
+       <VectorFields label="末端局部锚点" value={active.span.to_anchor} change={to_anchor=>edit([{kind:"update_object",id:active.id,changes:{span:{...active.span!,to_anchor}}}])}/>
+       <button type="button" className="app-button" onClick={()=>edit([{kind:"update_object",id:active.id,changes:{span:null}}])}>解除空间连接</button>
+      </details>}
       <details className="story-physics-settings"><summary>物理与接触</summary>
        <label className="story-plain">物理模式<select aria-label="物理模式" value={active.physics?.mode??"authored"} onChange={e=>{
         const mode=e.target.value;
@@ -380,7 +389,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        <div className="story-settings-fields">
         <label className="story-plain">名称<input aria-label="对象名称" key={active.name} defaultValue={active.name} maxLength={100} onBlur={e=>{if(e.target.value.trim())edit([{kind:"update_object",id:active.id,changes:{name:e.target.value.trim()}}]);}}/></label>
         <small className="story-id">ID: {active.id}</small>
-        <fieldset><legend>{active.kind==="model"?"缩放倍率":"尺寸"}</legend><VectorFields label="尺寸" value={active.kind==="model"?pose.scale:active.scale} min={.05} max={40} change={scale=>active.kind==="model"?objectPoint(active.id,{scale}):edit([{kind:"update_object",id:active.id,changes:{scale}}])}/></fieldset>
+        <fieldset disabled={!!active.span}><legend>{active.kind==="model"?"缩放倍率":"尺寸"}</legend><VectorFields label="尺寸" value={active.kind==="model"?pose.scale:active.scale} min={.05} max={40} change={scale=>active.kind==="model"?objectPoint(active.id,{scale}):edit([{kind:"update_object",id:active.id,changes:{scale}}])}/></fieldset>
         {active.model?<p className="story-hint" title={active.model.sha256}>原件：{active.model.resource_id} · {active.model.sha256.slice(0,8)}<br/>保留原始材质、原点与米制比例。</p>:<label className="story-plain">颜色<input type="color" value={active.color} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{color:e.target.value}}])}/></label>}
         <button type="button" className="app-button story-remove" onClick={()=>{if(edit([{kind:"remove_object",id:active.id}]))setSelected(null);}}>移除对象</button>
        </div>
