@@ -18,7 +18,7 @@ export default function StoryRigPanel({report,rig,modelSha,apply,clear}:{report?
   {report?.error&&<p role="alert" className="story-error">{report.error}</p>}
   {!report?<p className="story-hint">正在读取模型和蒙皮骨架；无映射时保留模型原始姿态。</p>:!bones.length?
    <p className="story-hint">未发现可映射的蒙皮骨骼，此模型继续作为普通道具。</p>:<>
-   <p className="story-hint">已读取 {bones.length} 个蒙皮关节；按角色自己的左右选择。先映射，再使用站立、走路、招手表演。</p>
+   <p className="story-hint">已读取 {bones.length} 个蒙皮关节；按角色自己的左右选择。先映射，再使用站立、走路、招手、伸手表演。</p>
    <button type="button" className="app-button" onClick={()=>setJoints(suggestStoryRigJoints(bones))}>名称匹配建议</button>
    <label className="story-plain">模型正前方<select aria-label="模型正前方" value={forward} onChange={e=>setForward(e.currentTarget.value as StoryRigMapping["forward"])}>
     {(["+z","-z","+x","-x"] as const).map(axis=><option key={axis} value={axis}>{axis.toUpperCase()}</option>)}

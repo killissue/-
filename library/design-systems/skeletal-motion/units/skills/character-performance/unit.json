@@ -3,7 +3,7 @@
   "id": "skills/character-performance",
   "kind": "skill",
   "name": "骨骼表演与接触检查",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "按镜头选择骨架、驱动方式和接触检测，支持手动编排与自定义表演。",
   "source": {
     "origin": "Forma",
@@ -33,7 +33,8 @@
   "relations": {
     "uses": [
       "algorithms/limb-ik",
-      "algorithms/actor-motion"
+      "algorithms/actor-motion",
+      "algorithms/action-library"
     ]
   }
 }

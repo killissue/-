@@ -24,6 +24,11 @@
     "getStoryStage",
     "operateCreativeDraft",
     "patchStoryStage",
-    "saveStoryStage"
+    "saveStoryStage",
+    "getReviewInbox",
+    "getRunBrief",
+    "listAnnotations",
+    "listScenes",
+    "setSceneDirectorReference"
   ]
 }

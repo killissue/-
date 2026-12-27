@@ -1,3 +1,4 @@
+import {stageActionLabels} from "../../../shared/skeletal-motion/action-library.mjs";
 import {useEffect,useRef,useState} from "react";
 import {api} from "../api";
 import {copyText} from "../app/shared";
@@ -15,7 +16,7 @@ import type {StoryRigReport} from "./story-model-rig";
 import "./story-stage.css";
 
 const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员",model:"三维模型"};
-const gestures:Record<StoryStageGesture,string>={idle:"站立",walk:"走路",wave:"招手"};
+const gestures:Record<StoryStageGesture,string>=stageActionLabels;
 const swatches=["#63939e","#c67f54","#8d9b70","#9299bf","#ba8eaa"];
 const seconds=(time:number)=>Number(time.toFixed(2));
 const display=(time:number)=>time.toFixed(2)+" s";

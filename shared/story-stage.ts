@@ -3,10 +3,11 @@ import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
 import { evaluateStoryPhysics } from "./story-physics.ts";
 import { storyRigMappingSchema } from "./story-model-rig.ts";
+import {stageActionIds} from "./skeletal-motion/actor-motion.mjs";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
 const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
 const name=z.string().trim().min(1).max(100);
-export const storyStageGestureSchema=z.enum(["idle","walk","wave"]);
+export const storyStageGestureSchema=z.enum(stageActionIds);
 export const storyStageKindSchema=z.enum(["box","sphere","cylinder","cone","actor","model"]);
 const objectPose=z.strictObject({position,rotation,gesture:storyStageGestureSchema.optional()});
 const cameraPose=z.strictObject({position,target:position});
@@ -59,7 +60,7 @@ const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1
 export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
  .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
  .refine(s=>s.objects.every(o=>!o.rig||(o.kind==="model"&&o.model?.sha256===o.rig.model_sha256)),{path:["objects"],message:"外部蒙皮映射须绑定同一三维模型原件指纹"})
- .refine(s=>s.objects.every(o=>o.kind!=="model"||!!o.rig||((!o.gesture||o.gesture==="idle")&&o.keys.every(k=>!k.gesture||k.gesture==="idle"))),{path:["objects"],message:"三维模型须先配置有效蒙皮映射，才能使用内置演员的走路或招手骨骼动作"})
+ .refine(s=>s.objects.every(o=>o.kind!=="model"||!!o.rig||((!o.gesture||o.gesture==="idle")&&o.keys.every(k=>!k.gesture||k.gesture==="idle"))),{path:["objects"],message:"三维模型须先配置有效蒙皮映射，才能使用共享骨骼动作（走路、招手或伸手）"})
  .refine(s=>[...new Map(s.objects.flatMap(o=>o.model?[[o.model.ref+":"+o.model.sha256,o.model.bytes] as const]:[])).values()].reduce((a,b)=>a+b,0)<=256*1024*1024,{path:["objects"],message:"单场不同 GLB 原件合计最多 256 MiB，同一原件的多个实例只计一次"})
  .refine(s=>new Set(s.objects.map(o=>o.id)).size===s.objects.length,{path:["objects"],message:"影棚对象标识不能重复"})
  .refine(s=>ordered(s.camera.keys,s.duration)&&s.objects.every(o=>ordered(o.keys,s.duration)),{message:"镜头与表演时间点必须严格递增，并位于场景时长内"})

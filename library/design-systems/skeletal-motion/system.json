@@ -3,14 +3,16 @@
   "id": "skeletal-motion",
   "name": "骨骼与角色表演",
   "origin": "user",
-  "version": "1.0.0",
-  "description": "统一故事舞台、公共标志小人与 VRM 人形角色的动作求解和姿态交换。",
+  "version": "1.1.0",
+  "description": "统一故事舞台、公共标志小人与 VRM 人形角色的动作目录、绝对时刻求值、姿态交换及接触边界。",
   "extends": [
     "core"
   ],
   "units": [
     "units/algorithms/limb-ik",
+    "units/algorithms/contact-carry",
     "units/algorithms/actor-motion",
+    "units/algorithms/action-library",
     "units/skills/character-performance"
   ],
   "source": {

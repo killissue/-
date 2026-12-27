@@ -2,7 +2,7 @@
 // and offline visibility raycast instantiate these exact meshes and sample
 // the same deterministic actor pose. No collision proxy is used for visibility.
 import * as THREE from "three";
-import {sampleActor} from "./skeletal-motion/actor-motion.mjs";
+import {sampleStageActionArt} from "./skeletal-motion/action-library.mjs";
 import type {evaluateStoryStage} from "./story-stage.ts";
 type Sample=ReturnType<typeof evaluateStoryStage>["objects"][number];
 type Pose=(gesture: Sample["gesture"],time:number)=>void;
@@ -110,7 +110,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     }
 
     return (gesture,time) => {
-      const pose=sampleActor(gesture,time);
+      const pose=sampleStageActionArt(gesture,time);
       upper.position.y=pose.hipY-.85;
       upper.rotation.z=pose.roll;
       head.rotation.y=pose.yaw;

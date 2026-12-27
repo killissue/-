@@ -13,6 +13,7 @@ import {mediaTool} from "../scripts/lib/media-tools.mjs";
 import {verifyVideoOutput,probeStreams} from "../scripts/lib/video-output.mjs";
 import {testDir} from "../scripts/lib/test-work.mjs";
 const root=process.cwd(),dir=testDir("story-rig-real");
+const firstGesture=process.env.DIRECTOR_STORY_RIG_PRIMARY_ACTION??"wave";assert.ok(["wave","reach"].includes(firstGesture));
 const library=resolve(dir,"library"),assets=resolve(library,"guides/design-assets");
 await mkdir(assets,{recursive:true});await writeFile(resolve(assets,"catalog.json"),'{"resources":[]}');
 const port=process.env.DIRECTOR_STUDIO_RIG_PORT??"18921",base="http://127.0.0.1:"+port;
@@ -78,13 +79,13 @@ try{
  await one.selectOption(correct);assert.equal(await button("应用骨骼映射").isEnabled(),true);
  await button("应用骨骼映射").click();
  await editor.getByText("外部模型骨骼 · 已绑定",{exact:true}).waitFor();
- await editor.getByRole("combobox",{name:"表演",exact:true}).selectOption("wave");
+ await editor.getByRole("combobox",{name:"表演",exact:true}).selectOption(firstGesture);
  const time=editor.getByRole("slider",{name:"播放位置（秒）",exact:true});
  await time.fill("1.2");await editor.getByRole("combobox",{name:"表演",exact:true}).selectOption("walk");
  await button("保存场景").click();await editor.getByText("已保存 · r2",{exact:true}).waitFor();
  const mapped=await call("getStoryStage",{project_id}),o=mapped.stage.objects[0];
  assert.equal(o.rig.model_sha256,pin.sha256);assert.equal(Object.keys(o.rig.joints).length,12);
- assert.equal(o.gesture,"wave");assert.equal(o.keys[0].time,1.2);assert.equal(o.keys[0].gesture,"walk");
+ assert.equal(o.gesture,firstGesture);assert.equal(o.keys[0].time,1.2);assert.equal(o.keys[0].gesture,"walk");
  assert.deepEqual(o.position,stage.objects[0].position);
  assert.deepEqual(o.model,pin);
  await page.reload();await editor.getByRole("list",{name:"场景对象"}).getByRole("button",{name:/矿芽/}).click();
@@ -115,16 +116,16 @@ try{
  // independently sampled gesture intervals. At 240×135 the short forearm
  // wave occupies far fewer pixels than a change to the whole bind pose.
  const stationary=Math.max(...Array.from({length:23},(_,i)=>difference(frame(baseline,0),frame(baseline,i+1))));
- const wave=Math.max(...Array.from({length:14},(_,i)=>difference(frame(driven,0),frame(driven,i+1))));
+ const primaryMotion=Math.max(...Array.from({length:14},(_,i)=>difference(frame(driven,0),frame(driven,i+1))));
  const walk=Math.max(...Array.from({length:8},(_,i)=>difference(frame(driven,15),frame(driven,i+16))));
  const changed=difference(frame(baseline,0),frame(driven,0));
- assert.ok(stationary<30,JSON.stringify({stationary,wave,walk,changed}));
- assert.ok(wave>stationary+50&&walk>stationary+100&&changed>500,JSON.stringify({stationary,wave,walk,changed}));
- console.log("PASS actual rig UI, saved mapping, invalid-map refusal, deterministic pixel seek, native decoded motion",JSON.stringify({stationary,wave,walk,changed,model:pin.sha256,roles:Object.keys(o.rig.joints).length}));
+ assert.ok(stationary<30,JSON.stringify({stationary,primaryGesture:firstGesture,primaryMotion,walk,changed}));
+ assert.ok(primaryMotion>stationary+50&&walk>stationary+100&&changed>500,JSON.stringify({stationary,primaryGesture:firstGesture,primaryMotion,walk,changed}));
+ console.log("PASS actual rig UI, saved mapping, invalid-map refusal, deterministic pixel seek, native decoded motion",JSON.stringify({stationary,primaryGesture:firstGesture,primaryMotion,walk,changed,model:pin.sha256,roles:Object.keys(o.rig.joints).length}));
  if(process.env.DIRECTOR_STORY_RIG_PROOF_DIR){
   const folder=resolve(process.env.DIRECTOR_STORY_RIG_PROOF_DIR);await mkdir(folder,{recursive:true});
   await copyFile(before,resolve(folder,"rig-before.mp4"));await copyFile(after,resolve(folder,"rig-after.mp4"));
-  await writeFile(resolve(folder,"rig-evidence.json"),JSON.stringify({project_id,model_sha256:pin.sha256,before_revision:original.revision,after_revision:mapped.revision,fps:12,frames:24,width:960,height:540,stationary,wave,walk,changed,exact_seek:true,invalid_capture_refused:true,rig:o.rig,gestures:[{time:0,gesture:"wave"},{time:1.2,gesture:"walk"}]},null,2)+"\n");
+  await writeFile(resolve(folder,"rig-evidence.json"),JSON.stringify({project_id,model_sha256:pin.sha256,before_revision:original.revision,after_revision:mapped.revision,fps:12,frames:24,width:960,height:540,stationary,primaryGesture:firstGesture,primaryMotion,walk,changed,exact_seek:true,invalid_capture_refused:true,rig:o.rig,gestures:[{time:0,gesture:firstGesture},{time:1.2,gesture:"walk"}]},null,2)+"\n");
  }
  passed=true;
 }finally{

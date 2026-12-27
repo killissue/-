@@ -1,10 +1,11 @@
+import {stageActionLabels} from "../../../shared/skeletal-motion/action-library.mjs";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {api} from "../api";
 import {directorReferencePointerSchema,type DirectorReference,type DirectorReferencePointer} from "../../../shared/director-reference";
 import "./director-references.css";
 
-const gestures={idle:"站立",walk:"走路",wave:"招手"};
+const gestures=stageActionLabels;
 const stamp=(time:number)=>time.toFixed(2)+" 秒";
 const handoffKey=(projectId:number)=>"forma.director-handoff."+projectId;
 export function keepDirectorHandoff(projectId:number,pointer:DirectorReferencePointer) {

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import {stagePose,limbDirections} from "../../../shared/skeletal-motion/actor-motion.mjs";
+import {limbDirections} from "../../../shared/skeletal-motion/actor-motion.mjs";
+import {stageActionPose} from "../../../shared/skeletal-motion/action-library.mjs";
 import {storyRigRoles,validateStoryRigCatalog,type StoryRigBone,type StoryRigMapping,type StoryRigRole} from "../../../shared/story-model-rig";
 import type {StoryStageGesture} from "../../../shared/story-stage";
 
@@ -47,13 +48,13 @@ export function createStoryRig(instance:THREE.Object3D,frame:THREE.Object3D){
   if(invalid)throw Error(invalid);
   const entries=Object.fromEntries(storyRigRoles.map(role=>[role,byPath.get(rig.joints[role])!])) as Record<StoryRigRole,Entry>;
   // Validate all rest-chain vectors before accepting any live mapping.
-  for(const segment of limbDirections(stagePose("idle",0))){
+  for(const segment of limbDirections(stageActionPose("idle",0))){
    const parent=entries[segment.bone as StoryRigRole].bone,child=entries[segment.child as StoryRigRole].bone;
    if(!parent.parent||parent.getWorldPosition(new THREE.Vector3()).distanceToSquared(child.getWorldPosition(new THREE.Vector3()))<1e-14)
     throw Error("骨链长度为零或父级缺失："+segment.bone);
   }
   selected=entries;current=rig;key=next;
-  for(const segment of limbDirections(stagePose("idle",0)))impacted.add(entries[segment.bone as StoryRigRole]);
+  for(const segment of limbDirections(stageActionPose("idle",0)))impacted.add(entries[segment.bone as StoryRigRole]);
   for(const mesh of skinMeshes)mesh.frustumCulled=false;
   active=true;
  }
@@ -67,7 +68,7 @@ export function createStoryRig(instance:THREE.Object3D,frame:THREE.Object3D){
   reset();
   try{
    orientation.setFromAxisAngle(up,forwardYaw[current.forward]);
-   const segments=limbDirections(stagePose(gesture,seconds));
+   const segments=limbDirections(stageActionPose(gesture,seconds));
    // Direction expressed in stage-model's local +Y-up frame. Convert through
    // actual parent inverse matrix, including outer object nonuniform scale.
    for(const segment of segments){

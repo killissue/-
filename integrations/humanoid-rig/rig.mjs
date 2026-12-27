@@ -1,5 +1,6 @@
 import {solveChain} from "../../shared/skeletal-motion/limb-ik.mjs";
 import {humanoidPose,limbDirections} from "../../shared/skeletal-motion/actor-motion.mjs";
+import {sampleSharedAction} from "../../shared/skeletal-motion/action-library.mjs";
 // Local humanoid API. VRM reads/updates the skin; the action and its IK are Director Desk's.
 import { Vector3, Quaternion } from 'three';
 export const V = (x=0,y=0,z=0) => new Vector3(x,y,z);
@@ -29,8 +30,7 @@ export function bindHumanoid(vrm) {
   const required = ['hips','spine','head', ...['left','right'].flatMap(s=>['UpperArm','LowerArm','Hand','UpperLeg','LowerLeg','Foot'].map(k=>s+k))];
   const missing=required.filter(k=>!bones[k]);
   if(missing.length) throw new Error('缺少骨骼：'+missing.join(', '));
-  return { bones, bendBasis:bones.upperChest??bones.chest??bones.spine,
-    applyLimbs(pose){
+  const applyLimbs=pose=>{
       const segments=limbDirections(pose);
       for(const {bone,child} of segments){
         if(!bones[bone].parent||bones[child].parent!==bones[bone]||bones[child].position.lengthSq()<1e-12)
@@ -41,6 +41,14 @@ export function bindHumanoid(vrm) {
         aim(node,bones[child],world(node).add(direction),node.parent.getWorldQuaternion(Q()));
       }
       return humanoidPose(bones,pose.time);
+  };
+  return { bones, bendBasis:bones.upperChest??bones.chest??bones.spine,applyLimbs,
+    applyAction(id,seconds,{allowDirectionOnly=false}={}){
+      const sample=sampleSharedAction(id,seconds);
+      if(sample.contactCues.policy==="native-sign-only"&&!allowDirectionOnly)
+        throw new Error("该动作含原生接触约束；需要明确选择仅迁移四肢，或使用原生接触适配器");
+      return {pose:applyLimbs(sample.pose),action:sample.action,rootTrack:sample.rootTrack,
+        contactCues:sample.contactCues,contactSolved:false};
     },
     snapshot:time=>humanoidPose(bones,time),
     raw:name=>vrm.humanoid.getRawBoneNode(name),

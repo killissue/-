@@ -1,0 +1,44 @@
+{
+  "schema": "director-unit/v1",
+  "id": "algorithms/action-library",
+  "kind": "algorithm",
+  "name": "跨角色共享动作配方库",
+  "version": "1.1.0",
+  "description": "绝对时间动作目录、公共标志小人原生接触配方及影棚/蒙皮可迁移姿态，避免角色资源重复编写运动。",
+  "source": {
+    "origin": "Forma",
+    "attribution": "Forma"
+  },
+  "tags": [
+    "骨骼",
+    "动作库",
+    "公共标志小人",
+    "角色"
+  ],
+  "triggers": [
+    "共享动作",
+    "角色动作迁移",
+    "伸手",
+    "走路",
+    "招手",
+    "拿取",
+    "跨角色动画"
+  ],
+  "runtime": {
+    "type": "node",
+    "entry": "shared/skeletal-motion/action-library.mjs",
+    "requires": [
+      "three"
+    ]
+  },
+  "checks": [
+    "真实关节轨迹、接触证据与不可达边界；角色原件与旧动作不改变"
+  ],
+  "status": "candidate",
+  "relations": {
+    "uses": [
+      "algorithms/actor-motion",
+      "algorithms/limb-ik"
+    ]
+  }
+}
