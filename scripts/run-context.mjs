@@ -77,6 +77,7 @@ export function buildRunContext(run, annotations, base) {
       goal: pack.project?.goal, script: pack.project?.script,
       fps: pack.fps, formats: pack.formats, design_system: run.design_system_name,
       ...(pack.basic_element_motion ? { basic_element_motion: pack.basic_element_motion } : {}),
+      ...(pack.story_event_track ? {story_event_track:{track_revision:pack.story_event_track.track_revision,script_version:pack.story_event_track.script_version,events:pack.story_event_track.track.events.length,read_more:"context --run "+run.id+" --full"}}:{}),
       scenes: (Array.isArray(pack.scenes) ? pack.scenes : []).filter(scene => scene && typeof scene === "object").map(scene => ({ id: scene.id, title: scene.title, dur: scene.dur, why: scene.why,
         style: scene.style, ...(scene.style_ref && {style_ref: scene.style_ref}), camera: scene.camera, motion: scene.motion, material: scene.material, sound: scene.sound, constraints: scene.constraints,
         ...(scene.guides?.length ? {guides:scene.guides} : {}),

@@ -13,6 +13,7 @@ import { CompositionOverlay, VisualPlanPane } from "./VisualPlan";
 import SketchCanvas from "./SketchCanvas";
 import { sketchDocumentSchema } from "../../shared/design-sketch";
 import { DesignMotion } from "./MotionReference";
+import StoryEventTrackPanel from "./StoryEventTrackPanel";
 import { MusicTimingEditor } from "./MusicTimingEditor";
 import { appendCreativeNote, creativeContext } from "../../shared/creative-suggestions";
 import { CreativeSuggestions } from "./CreativeSuggestions";
@@ -20,11 +21,11 @@ import "./design-space.css";
 
 const StoryStageEditor = lazy(() => import("./story-stage/StoryStageEditor"));
 const SketchPlayback = lazy(() => import("./SketchPlayback"));
-type DesignSpaceMode = "sketch" | "options" | "story";
+type DesignSpaceMode = "sketch" | "options" | "story" | "events";
 function readDesignView(value: unknown): DesignSpaceMode | undefined {
   // Bookmarks and session preferences from versions with the old studio still open a studio.
   if (value === "studio") return "story";
-  return value === "sketch" || value === "options" || value === "story" ? value : undefined;
+  return value === "sketch" || value === "options" || value === "story" || value === "events" ? value : undefined;
 }
 
 const marks = { green: "●", gray: "○", yellow: "▲", red: "■" };
@@ -32,7 +33,7 @@ const names = { green: "有效", gray: "未确认", yellow: "待复核", red: "�
 const order: DesignStatus[] = ["red", "yellow", "gray", "green"];
 const ruleLabels = { soft: "偏好", hard: "硬约束", free: "自由变量" };
 const relations = { scene: "共享场景", object: "重复对象", transition: "转场衔接" };
-const revisionNames: Record<string,string> = { music_reference:"更新节拍参考",motion_reference:"更新动作参考",sketch:"保存关键帧草图",initialize:"导入", append:"新增段落", edit:"编辑段落", adopt_script_paragraph:"采用新版文案段落", split:"拆分", merge:"合并", move:"重排", archive:"归档", restore:"恢复历史", rule:"修改规则", remove_rule:"移除规则", override:"撤销例外", candidate:"保存候选", select:"选择候选", confirm:"确认设计", review_many:"批量复核", relation:"记录关系", remove_relation:"移除关系" };
+const revisionNames: Record<string,string> = { story_event_track:"剧情事件轨修订", music_reference:"更新节拍参考",motion_reference:"更新动作参考",sketch:"保存关键帧草图",initialize:"导入", append:"新增段落", edit:"编辑段落", adopt_script_paragraph:"采用新版文案段落", split:"拆分", merge:"合并", move:"重排", archive:"归档", restore:"恢复历史", rule:"修改规则", remove_rule:"移除规则", override:"撤销例外", candidate:"保存候选", select:"选择候选", confirm:"确认设计", review_many:"批量复核", relation:"记录关系", remove_relation:"移除关系" };
 const keys = Object.keys(propertyLabels) as PropertyKey[];
 const candidateKey = (option: { id: string; revision: number }) => `${option.id}:v${option.revision}`;
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
@@ -534,9 +535,9 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
     }}>
       <summary><CreationLabel target="designViews">视图</CreationLabel></summary>
       <div className="cds-actions" role="group" aria-label="设计空间视图">
-        {([["sketch","设计画布"],["options","方案与规则"],["story","剧情影棚"]] as const).map(([key,label])=><button key={key} type="button" className="app-button"
+        {([["sketch","设计画布"],["options","方案与规则"],["story","剧情影棚"],["events","剧情事件轨"]] as const).map(([key,label])=><button key={key} type="button" className="app-button"
           aria-pressed={mode===key} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setMode(key);shell.current?.closest(".sketch-workspace")?.scrollTo({top:0,behavior:"instant"});}}>
-          <CreationLabel target={key === "options" ? "design" : key}>{label}</CreationLabel></button>)}
+          {key==="events"?label:<CreationLabel target={key === "options" ? "design" : key}>{label}</CreationLabel>}</button>)}
         {mode==="options" ? <button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button> : null}
       </div>
     </details> : null}
@@ -545,10 +546,11 @@ function DesignProject({ projectId, embedded, runId, startInSketch, initialFrame
         <button type="button" className="app-button" aria-pressed={mode==="sketch"} onClick={()=>onOpenSketch ? onOpenSketch(projectId) : setMode("sketch")}><CreationLabel target="sketch">设计画布</CreationLabel></button>
         <button type="button" className="app-button" aria-pressed={mode==="options"} onClick={()=>setMode("options")}><CreationLabel target="design">方案与规则</CreationLabel></button>
         <button type="button" className="app-button" aria-pressed={mode==="story"} onClick={()=>setMode("story")}><CreationLabel target="story">剧情影棚</CreationLabel></button>
+        <button type="button" className="app-button" aria-pressed={mode==="events"} onClick={()=>setMode("events")}>剧情事件轨</button>
         {mode==="options"?<button type="button" className="app-button" disabled={!view.statuses.some(item=>item.contract_active)||exportContract.isPending} onClick={()=>exportContract.mutate()}>导出有效设计契约</button>:null}
       </div></div> : null}
     <p className="cds-notice" role={run.isError || exportContract.isError ? "alert" : "status"}>{run.isError ? String(run.error) : exportContract.isError ? String(exportContract.error) : notice}</p>
-    {mode === "story" ? <Suspense fallback={<p role="status">正在打开剧情影棚…</p>}>{directorHandoff&&<dialog ref={handoffDialog} className="director-handoff" aria-label="导演数据引用去向" onClose={()=>setDirectorHandoff(null)}>
+    {mode === "events" ? <StoryEventTrackPanel key={view.state.story_event_track?.track_revision??0} view={view} save={run.mutateAsync} busy={run.isPending}/> : mode === "story" ? <Suspense fallback={<p role="status">正在打开剧情影棚…</p>}>{directorHandoff&&<dialog ref={handoffDialog} className="director-handoff" aria-label="导演数据引用去向" onClose={()=>setDirectorHandoff(null)}>
         <strong>选择引用去向 · {directorHandoff.pointer.time.toFixed(2)} 秒 · r{directorHandoff.pointer.revision}</strong>
         <small>{directorHandoff.stored?"打开目标后，在「导演数据」使用影棚选中的时刻。只暂存选择，不自动写入。":"未能暂存选择；到目标页面后仍可手动选择时刻。"}</small>
         <div className="director-handoff-actions">

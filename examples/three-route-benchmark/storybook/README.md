@@ -11,3 +11,5 @@ node_modules/.bin/bun work/three-route-benchmark/storybook/render.mjs work/three
 输出目录必须是新的独立目录，实际机器需要配置可用 Chromium及库依赖；源码依赖已有 Forma 项目。GLB 只依赖项目本地 three 库，无外部资产或网络。使用 saveDesignResource、createProject、setProjectFps、upsertScene、saveStoryStage、原生 capture、原生 /api/story-stage-export，非另写渲染器。
 
 原生 3D 模型真实前后关系与透明材质由影棚/WebGL 渲染。8 张代表帧与逆向时间重复取样经过实际浏览器调用；为局部光体积示意，不是萤火虫真实光线照明或物理光散射。罐盖与角色伸手/萤火轨迹是同一时间轴上的显式关键帧；未声称真实手抓接触求解，某些举盖帧的手腕与盖位置存在距离。未承诺自由的动作生成、全角色 IK、碰撞模拟、任意姿态或审美满分。该样片是技术路线比较，不是最终风格唯一标准。
+
+V1.2：native Story Stage 按同一个事件轨和路线局部锚点重编关键帧；微光强度使用共享状态的模型大小代用值，不声称物理照明或自动接触求解。保存项目的 event_track 修订采用现有设计空间 API。

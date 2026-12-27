@@ -1,3 +1,4 @@
+import { freezeStoryEventTrack } from "../../../../shared/story-event-track";
 import {readDiffusion} from "../../../../shared/creative-chain";
 import { resolveSelectedStyle } from "./style-tree";
 import {prepareDelivery} from "./delivery";
@@ -224,7 +225,12 @@ export async function buildPackObject(
     }
   }
   const sceneRows = await ensureSceneSlugs(ctx, projectId);
-  const performancePlan=(await readDesignLatest(ctx,projectId)).state.performance_plan;
+  const designState=(await readDesignLatest(ctx,projectId)).state;
+  const performancePlan=designState.performance_plan;
+  let storyEventTrack:ReturnType<typeof freezeStoryEventTrack>|undefined, storyEventWarning:string|undefined;
+  if(designState.story_event_track)try{
+    storyEventTrack=freezeStoryEventTrack(designState.story_event_track,latest?.versionNo,p.fps,sceneRows.map(s=>({id:s.slug,dur:s.durFrames})),designState.script_relation_graph);
+  }catch(error){storyEventWarning=error instanceof Error?error.message:"剧情事件轨已过期";}
   let cast:ReturnType<typeof freezePerformancePlan>|undefined, castWarning:string|undefined;
   if(performancePlan)try{
     cast=freezePerformancePlan(performancePlan,latest?.versionNo,p.fps,sceneRows.map(s=>({id:s.slug,dur:s.durFrames})));
@@ -311,6 +317,8 @@ export async function buildPackObject(
     ...(diffusion&&diffusion.goal===p.goal&&p.projectMode!=="reverse"&&{diffusion}),
     ...(selectedStyle&&{selected_style:selectedStyle}),
     ...(castWarning?{performance_plan_warning:castWarning}:{}),
+    ...(storyEventTrack?{story_event_track:storyEventTrack}:{}),
+    ...(storyEventWarning?{story_event_track_warning:storyEventWarning}:{}),
     ...((handoff.items.length||handoff.awaiting_confirmation)&&{production_handoff:handoff}),
     ...(kickoff && {creative_path_kickoff:kickoff,
       creative_path_snapshot:pathSummary(kickoff.work_order,kickoff.brief_revision)}),

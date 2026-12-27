@@ -18,3 +18,14 @@
 
 ## 实战揭示的下一步
 接口匹配只能提示输入缺失，不会自动创造原件；三条路线目前由作者分别编码动作。需要将共享剧情事件、对象状态和约束作为可编辑的中间输入；在已有时间轴/接触机制上做通道适配，再实现由证据驱动的修改传播。3D 抓盖部分缺精确 IK 接触，2D 纸艺则已有逐帧具名锚点；不应把二维锚点误认为三维物理解算。记录每一次真正的渲染/使用，区分试样、实际采用和用户审美选择，再做同硬件串行成本对比。
+
+
+## V1.2 统一事件轨与修改传播
+历史 reference-evidence.json 仍只证明 V1.1 实片，不能冒充新版。event-track.json 为唯一公共语义时间源；route-bindings.json 是各路线已有的本地动作锚点，不是三份重写的故事。现有三渲二、纸片和动态图形绘制源码均已接入同一编译轨；编排仍是可编辑的作者原件。
+
+- `bun examples/three-route-benchmark/prepare-event-replay.mts` 创建两个不同修订（释放220→232帧）与真实冻结执行单，输出新的 `work/event-track-base` 和 `work/event-track-delay`，拒绝覆盖。
+- 分别在工作副本运行 `bun examples/three-route-benchmark/compile-event-tape.mts work/event-track-base` 与 delay。Python 纸艺读取同一编译采样清单并验证源 SHA；有旧真实烘焙卡则复用，否则原生 baker 配 --specs/--cards 生成。
+- 三渲二与动态图形直接读取各自工作副本的同源 event-track.json，经共享 route-clock 编译后调用原生渲染入口。两条 motion 的临时 .scene.ts 包装及 native-job.json 的 scene 名应与工作副本相符；用自己的新输出目录。
+- 新的时间修改不是自动渲染或重新创作所有造型。须实际重新输出影片，历史批次继续绑定原冻结版本。
+
+- 两个版本的影片均完成后，执行 `bun examples/three-route-benchmark/verify-event-replay.mts work/event-track-validation/render-evidence.json` 核验六部真实媒体、纸艺关系、三维原生姿态、修订指纹等。生成同帧实际对照图到 validation/deliver，另执行 `bun examples/three-route-benchmark/record-event-evidence.mts` 登记两份隔离执行单的并列输出与真实能力用量；不作用户批准。

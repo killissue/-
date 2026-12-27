@@ -4,7 +4,11 @@ from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 P=Path(__file__).resolve().parent; root=P.parents[2]; sys.path.insert(0,str(root/'integrations/paper-render-relations'))
 from relations import Layer, PaperRelations
-W,H=1280,720; FPS=24; N=360
+tape=json.loads((P.parent/'compiled-event-tape.json').read_text())
+assert tape['track_sha256']==hashlib.sha256((P.parent/'event-track.json').read_bytes()).hexdigest(), "stale compiled event tape"
+track=json.loads((P.parent/'event-track.json').read_text())
+W,H=track['width'],track['height']; FPS=tape['fps']; N=tape['frames']
+def event(key):return tape['events'][key]['frame']
 spec=json.loads((P/'specs.json').read_text()); cards={x['id']:Image.open(P/'baked'/(x['id']+'.png')).convert('RGBA') for x in spec}
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def smoother(t):t=max(0,min(1,t));return t*t*(3-2*t)
@@ -62,9 +66,9 @@ for key,pt,s in foreground:
 # trapped firefly stays jar-local, escaped fly takes authored world trajectory.
 relations=[
  dict(id='jar-grip',kind='bound_to',scope=dict(start_frame=0,end_frame=N),**{'from':'jar','to':'arm-far'},anchors=dict(child='grip',parent='grip',max_error_px=1)),
- dict(id='lid-closed-start',kind='bound_to',scope=dict(start_frame=0,end_frame=95),**{'from':'lid','to':'jar'},anchors=dict(child='center',parent='mouth',max_error_px=1)),
- dict(id='lid-closed-after-catch',kind='bound_to',scope=dict(start_frame=136,end_frame=195),**{'from':'lid','to':'jar'},anchors=dict(child='center',parent='mouth',max_error_px=1)),
- dict(id='fly-in-jar',kind='bound_to',scope=dict(start_frame=128,end_frame=220),**{'from':'fly','to':'jar'},anchors=dict(child='center',parent='center',max_error_px=1)),
+ dict(id='lid-closed-start',kind='bound_to',scope=dict(start_frame=0,end_frame=event('open-first')),**{'from':'lid','to':'jar'},anchors=dict(child='center',parent='mouth',max_error_px=1)),
+ dict(id='lid-closed-after-catch',kind='bound_to',scope=dict(start_frame=event('close-and-dim'),end_frame=event('open-for-release')),**{'from':'lid','to':'jar'},anchors=dict(child='center',parent='mouth',max_error_px=1)),
+ dict(id='fly-in-jar',kind='bound_to',scope=dict(start_frame=event('capture'),end_frame=event('release')),**{'from':'fly','to':'jar'},anchors=dict(child='center',parent='center',max_error_px=1)),
  dict(id='hand-front-jar',kind='occludes',scope=dict(start_frame=0,end_frame=N),**{'from':'arm-front','to':'jar'}),
  dict(id='glow-source',kind='bound_to',scope=dict(start_frame=0,end_frame=N),**{'from':'halo','to':'fly'},anchors=dict(child='center',parent='center',max_error_px=1)),
 ]
@@ -72,12 +76,12 @@ contract=dict(schema='director-render-relations/v1',scene_id='paper-benchmark',d
 (P/'relations.json').write_text(json.dumps(contract,ensure_ascii=False,indent=2))
 engine=PaperRelations(contract)
 # Child's body moves forward along path, legs step in opposition; phase stops for jar handling.
-def actor(f):
+def actor(f,state=None):
     x=interp(f,[(0,280),(16,280),(84,585),(251,585),(360,910)]);baseY=interp(f,[(0,607),(84,590),(251,590),(360,470)])
     walk=interp(f,[(0,0),(13,1),(78,1),(87,0),(251,0),(262,1),(360,1)])
     phase=f*.25;bob=abs(math.sin(phase))*5*walk
     y=baseY-297-bob
-    pose='wonder' if f<165 else 'sad' if f<216 else 'smile'
+    pose=('sad' if state['child-mood']=='sad' else 'smile' if state['child-mood']=='happy' else 'wonder') if state else ('wonder' if f<165 else 'sad' if f<216 else 'smile')
     body=card('child-'+pose,(x-65,y),1,{'shoulder':(91,133),'other':(41,137),'hip1':(52,209),'hip2':(96,209),'eyes':(88,76)})
     pFar=world(body,'hip1');pNear=world(body,'hip2')
     l1=limb('leg',pFar,(pFar[0]-5+math.sin(phase)*23*walk,baseY-6-max(0,math.cos(phase))*13*walk),(20,3),(20,87),.87)
@@ -91,10 +95,10 @@ def actor(f):
     jar=card('jar',(grip[0]-22,grip[1]-91),1,{'grip':(22,91),'center':(43,59),'mouth':(43,19)})
     jmouth=world(jar,'mouth');jcenter=world(jar,'center')
     # Front reaching hand lifts lid; palm returns to the jar side when watching.
-    lift=interp(f,[(0,0),(91,0),(108,52),(122,52),(136,0),(188,0),(208,57),(235,57),(251,0)])
+    lift=(57*state["lid-opening"]) if state else interp(f,[(0,0),(91,0),(108,52),(122,52),(136,0),(188,0),(208,57),(235,57),(251,0)])
     touch=interp(f,[(0,0),(75,0),(94,1),(147,1),(166,.15),(187,.15),(198,1),(240,1),(252,0)])
     handrest=(other[0]-6+math.sin(phase)*12*walk,other[1]+81)
-    lidpos=(jmouth[0]-16*(lift/57),jmouth[1]-lift)
+    lidpos=handrest if state and state["child-action"]=="walk" else (jmouth[0]-16*(lift/57),jmouth[1]-lift)
     hand_target=(lidpos[0]-13,lidpos[1]+2) if lift>0 else (jmouth[0]-18,jmouth[1]+8)
     reach=(handrest[0]+(hand_target[0]-handrest[0])*touch,handrest[1]+(hand_target[1]-handrest[1])*touch)
     arm_front=limb('arm',other,reach,(17,6),(17,89),1)
@@ -119,9 +123,10 @@ def fly_layer(pt,strength,sc=1):
     im=card('firefly',(pt[0]-21*sc,pt[1]-13*sc),sc,{'center':(21,13)})
     if strength<.99:im.image.putalpha(im.image.getchannel('A').point(lambda x:round(x*(.45+.55*strength))))
     return im
-def make_frame(f):
-    x,baseY,body,l1,l2,arm_far,arm_front,jar,lid,jcenter=actor(f);pt=fly_xy(f)
-    intensity=interp(f,[(0,.95),(117,1),(128,.9),(156,.16),(196,.10),(219,.15),(231,1),(360,1)])
+def make_frame(gf):
+    sample=tape['samples'][gf];state=sample['state'];f=sample['routeFrames']['paper']
+    x,baseY,body,l1,l2,arm_far,arm_front,jar,lid,jcenter=actor(f,state);pt=jcenter if state['fly-container']=='jar' else fly_xy(f)
+    intensity=state['fly-brightness']
     pulse=intensity*(.9+.1*math.sin(f*.34))
     fly=fly_layer(pt,intensity,.85)
     haloim=glow(40+28*pulse,pulse);halo=Layer(haloim, (round(pt[0]-haloim.width/2),round(pt[1]-haloim.height/2)),{'center':(haloim.width//2,haloim.height//2)})
@@ -131,17 +136,18 @@ def make_frame(f):
     # In final shot other glowing paper insects materialize progressively along the path.
     if f>=252:
         for k,(px,py) in enumerate([(812,406),(930,378),(1014,454),(1098,390),(1164,458),(1199,368)]):
-            a=smoother((f-(253+k*7))/22)
+            a=state["swarm-presence"]*smoother((f-(253+k*7))/22)
             if a<=0:continue
             p=(px+13*math.sin(f*.12+k),py+12*math.sin(f*.09+k*1.7));g=glow(45,a*(.8+.2*math.sin(f*.18+k)));layers['glow'+str(k)]=Layer(g,(round(p[0]-g.width/2),round(p[1]-g.height/2)))
             layers['firefly'+str(k)]=fly_layer(p,a,.45)
     scene=sky.copy()
-    engine.draw(scene,f,layers)
+    engine.draw(scene,gf,layers)
     scene.alpha_composite(fg)
     cam=position_camera(f)
     if cam!=(0,0,W,H):scene=scene.crop(cam).resize((W,H),Image.Resampling.LANCZOS)
     return scene.convert('RGB')
 # Direct pipe to FFmpeg, no giant frame file. Exact authored frame clock.
+(P/'frames').mkdir(exist_ok=True)
 out=P/'paper-collage.mp4'
 cmd=['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-movflags','+faststart',str(out)]
 proc=subprocess.Popen(cmd,stdin=subprocess.PIPE);shots={18,73,116,147,182,215,238,280,341}
@@ -159,6 +165,6 @@ info=json.loads(subprocess.check_output(['ffprobe','-v','error','-count_frames',
 v=info['streams'][0];assert len(info['streams'])==1 and v['codec_type']=='video' and (int(v['nb_read_frames']),v['width'],v['height'],v['r_frame_rate'])==(360,1280,720,'24/1') and abs(float(v['duration'])-15)<.001
 subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(out),'-f','null','-'],check=True)
 manifest=json.loads((P/'baked/manifest.json').read_text())
-ev={'title':'把光还给夜晚','route':'2D cut-paper card bake','video':out.name,'video_sha256':sha(out),'frames':360,'unique_authored_frames':len(unique),'duration':15,'size':[1280,720],'fps':24,'silent':True,'decodeVerified':True,'codec':v['codec_name'],'source':{'story_sha256':sha(P/'story.json'),'render_sha256':sha(P/'render_story.py'),'relations_sha256':sha(P/'relations.json'),'bake_manifest_sha256':sha(P/'baked/manifest.json'),'native_baker_sha256':sha(root/'integrations/paper-bake/bake.mjs'),'legacy_print_fx_sha256':manifest['legacyPrintFxSha256']},'card_count':len(manifest['cards']),'relation_checks':evidence['checks'],'limitations':'2D authored limbs and plane anchors, no skeletal IK or actual physics; local light aura not path tracing. Original historical algorithm with compatible noise shim; story-specific specs/path substitution only; offscreen artifact not Forma UI runtime.'}
+ev={'title':'把光还给夜晚','route':'2D cut-paper card bake','event_track_sha256':tape['track_sha256'],'release_frame':event('release'),'video':out.name,'video_sha256':sha(out),'frames':360,'unique_authored_frames':len(unique),'duration':15,'size':[1280,720],'fps':24,'silent':True,'decodeVerified':True,'codec':v['codec_name'],'source':{'story_sha256':sha(P/'story.json'),'render_sha256':sha(P/'render_story.py'),'relations_sha256':sha(P/'relations.json'),'bake_manifest_sha256':sha(P/'baked/manifest.json'),'native_baker_sha256':sha(root/'integrations/paper-bake/bake.mjs'),'legacy_print_fx_sha256':manifest['legacyPrintFxSha256']},'card_count':len(manifest['cards']),'relation_checks':evidence['checks'],'limitations':'2D authored limbs and plane anchors, no skeletal IK or actual physics; local light aura not path tracing. Original historical algorithm with compatible noise shim; story-specific specs/path substitution only; offscreen artifact not Forma UI runtime.'}
 (P/'evidence.json').write_text(json.dumps(ev,ensure_ascii=False,indent=2))
 print('PASS',ev,flush=True)

@@ -1,3 +1,4 @@
+import { freezeStoryEventTrack, summarizeStoryEventTrack, storyEventSummarySchema } from "../../../shared/story-event-track";
 import { requiredHandoff } from "../../../shared/creative-guidance.mjs";
 import { bindings, freezeShots } from "./lib/shot-controls";
 import {makeChainSummary} from "./lib/creative-chain";
@@ -223,11 +224,19 @@ export const runActions = {
             pack.voice_version_id = version.id;
             pack.project = { ...asRecord(basePack.project), version: version.versionNo, script: version.script };
             pack.scenes = [];
+            delete pack.story_event_track;delete pack.story_event_track_warning;
             delete pack.review_feedback;
             pack.index = { ...asRecord(pack.index), scenes: [] };
           }
           if(args.voice_version_id===undefined&&pack.scenes.length){
             const {state}=await readDesignLatest(ctx,args.project_id);
+            if(state.story_event_track){
+              const sceneList=pack.scenes.map(raw=>{const s=asRecord(raw);return {id:String(s?.id??""),dur:Number(s?.dur)}});
+              pack.story_event_track=freezeStoryEventTrack(state.story_event_track,
+                typeof asRecord(pack.project)?.version==="number"?Number(asRecord(pack.project)?.version):undefined,
+                Number(pack.fps),sceneList,state.script_relation_graph);
+              delete pack.story_event_track_warning;
+            }
             const graph=state.script_relation_graph;
             const render=graph&&freezeRenderRelations(graph,asRecord(pack.project)?.version,pack.fps,pack.scenes);
             if(render)pack.render_relations=render;
@@ -527,6 +536,7 @@ export const runActions = {
       style_summary: styleSummarySchema.optional(),
       selected_style: selectedStyleSchema.optional(),
       master_review: masterReviewSchema.optional(),
+      story_event_track: storyEventSummarySchema.optional(),
       contact_handoff: motionHandoffSchema.optional(),
       capability_matching: capabilityStepViewSchema.optional(),
       capability_acceptance: z.object({required:z.number(),recorded:z.number(),preview_recorded:z.number().optional(),
@@ -656,7 +666,8 @@ export const runActions = {
         ...(selectedStyle && { selected_style: selectedStyle }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
-        ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status), planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
+        ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status),
+        story_event_track:summarizeStoryEventTrack(pack?.story_event_track,args.scene_id),planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(frozenIntent && {creative_intent:compactCreativeReference(frozenIntent,"context --run "+run.id+" --full")}),
         ...frozenPath(pack),...frozenDelivery(pack),
         ...(requirements && {creative_requirements:compactCreativeReference(requirements,"context --run "+run.id+" --full")}),

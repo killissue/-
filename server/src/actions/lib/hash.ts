@@ -84,6 +84,8 @@ export function packFingerprint(pack: unknown, scopedChecks?: string[]): string 
     recipes: recipeRefs, capabilities: o.capabilities, checks: scopedChecks ?? o.checks,
     ...(o.stage_style ? { stage_style:o.stage_style, stage_style_unavailable:o.stage_style_unavailable } : {}),
     ...(o.script_layout ? { script_layout: o.script_layout } : {}),
+    ...(o.story_event_track ? { story_event_track: o.story_event_track } : {}),
+    ...(o.story_event_track_warning ? { story_event_track_warning: o.story_event_track_warning } : {}),
     ...(asRecord(o.diffusion) ? {diffusion:{revision:asRecord(o.diffusion)!.revision,goal:asRecord(o.diffusion)!.goal}} : {}),
     lessons: o.lessons, knownFailures: o.knownFailures, designContracts: o.designContracts,
     // 设计系统栈只取解析指纹；没有栈的旧快照不带这个键，指纹与以前一致

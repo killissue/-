@@ -18,3 +18,5 @@ rm client/src/motion/benchmark-night-workonly.scene.ts
 Cloud uses temporary Chromium 131.0.6778.0, executable /tmp/forma-benchmark-browser/chromium and adjacent libraries via LD_LIBRARY_PATH=/tmp/forma-benchmark-browser. Not part of deliverable; install your own system-compatible browser.
 
 Evidence: actual sampled PNGs and contact sheet in output/, complete local native CLI report in native-output/ if successful, media probe and decode checks, all source retained. No Windows/device/mobile tests; 15s runtime independently verified.
+
+V1.2：从 event-track.json 直接采样公共状态与 route-bindings.json 的局部时钟。捕入、释放、开盖、微光和同伴显现采用共享状态；原 native film()/render-motion 仍是实际绘制与编码入口。

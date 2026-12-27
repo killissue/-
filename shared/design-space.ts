@@ -1,3 +1,4 @@
+import {storyEventTrackInputSchema,storyEventTrackRecordSchema} from "./story-event-track";
 import {performancePlanInput,performancePlanSchema} from "./performance-assets";
 import {scriptRelationGraphInput, scriptRelationGraphSchema} from "./script-relation-graph";
 import { z } from "zod";
@@ -68,7 +69,7 @@ const relation = z.object({ from: designId, to: designId, kind: z.enum(["scene",
 export const designStateSchema = z.object({ schema_version: z.literal(1), segments: z.array(segment).max(500), archived: z.array(segment),
   aliases: z.record(designId, designId), rules: z.array(rule).max(600), relations: z.array(relation).max(1500),
   sketches: z.array(sketchDraftSchema).max(80).optional(),
-  script_relation_graph:scriptRelationGraphSchema.optional(), performance_plan:performancePlanSchema.optional() });
+  script_relation_graph:scriptRelationGraphSchema.optional(), performance_plan:performancePlanSchema.optional(), story_event_track:storyEventTrackRecordSchema.optional() });
 export type DesignState = z.infer<typeof designStateSchema>;
 export type Segment = z.infer<typeof segment>;
 export type Candidate = z.infer<typeof candidate>;
@@ -81,6 +82,7 @@ const id = { segment_id: designId };
 export const designOperationSchema = z.discriminatedUnion("kind", [
   sketchDrawingOperation,
   z.object({kind:z.literal("performance_plan"),plan:performancePlanInput.nullable()}),
+  z.strictObject({kind:z.literal("story_event_track"),track:storyEventTrackInputSchema.nullable()}),
   z.object({kind:z.literal("script_relation_graph"),graph:scriptRelationGraphInput}),
   z.strictObject({ kind: z.literal("sketch"), sketch_id: designId, sketch: sketchWriteDocumentSchema }),
   z.object({ kind: z.literal("music_reference"), ...id, reference:musicReferenceInput.nullable() }),
@@ -111,7 +113,7 @@ export const designOperationSchema = z.discriminatedUnion("kind", [
 export type DesignOperation = z.infer<typeof designOperationSchema>;
 export const designStatus = z.enum(["green", "gray", "yellow", "red"]);
 export type DesignStatus = z.infer<typeof designStatus>;
-export const designViewSchema = z.object({ project_id: z.number(), revision: z.number(), fps:z.number(), script_version:z.number().int().positive().optional(), state: designStateSchema,
+export const designViewSchema = z.object({ project_id: z.number(), revision: z.number(), fps:z.number(), script_version:z.number().int().positive().optional(), state: designStateSchema, story_event_status:z.object({state:z.enum(["current","stale"]),reason:z.string().optional()}).optional(),
   statuses: z.array(z.object({ id: designId, status: designStatus, reasons: z.array(z.string()), fingerprint: z.string(), contract_active: z.boolean() })),
   scenes: z.array(z.object({ id: z.number(), title: z.string() })),
 });

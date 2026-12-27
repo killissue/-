@@ -1,0 +1,135 @@
+{
+  "schema": "forma-story-route-bindings/v1",
+  "routes": {
+    "storybook": [
+      {
+        "event": "open-first",
+        "edge": "start",
+        "localFrame": 91.2
+      },
+      {
+        "event": "first-open",
+        "edge": "start",
+        "localFrame": 98.4
+      },
+      {
+        "event": "capture",
+        "edge": "start",
+        "localFrame": 115.2
+      },
+      {
+        "event": "close-and-dim",
+        "edge": "start",
+        "localFrame": 116.4
+      },
+      {
+        "event": "open-for-release",
+        "edge": "start",
+        "localFrame": 192
+      },
+      {
+        "event": "second-open",
+        "edge": "start",
+        "localFrame": 200.64
+      },
+      {
+        "event": "release",
+        "edge": "start",
+        "localFrame": 207.6
+      },
+      {
+        "event": "release",
+        "edge": "end",
+        "localFrame": 233.28
+      }
+    ],
+    "paper": [
+      {
+        "event": "open-first",
+        "edge": "start",
+        "localFrame": 95
+      },
+      {
+        "event": "first-open",
+        "edge": "start",
+        "localFrame": 108
+      },
+      {
+        "event": "capture",
+        "edge": "start",
+        "localFrame": 128
+      },
+      {
+        "event": "close-and-dim",
+        "edge": "start",
+        "localFrame": 136
+      },
+      {
+        "event": "open-for-release",
+        "edge": "start",
+        "localFrame": 188
+      },
+      {
+        "event": "second-open",
+        "edge": "start",
+        "localFrame": 208
+      },
+      {
+        "event": "release",
+        "edge": "start",
+        "localFrame": 220
+      },
+      {
+        "event": "release",
+        "edge": "end",
+        "localFrame": 248
+      }
+    ],
+    "motion": [
+      {
+        "event": "first-open",
+        "edge": "start",
+        "localFrame": 100
+      },
+      {
+        "event": "capture",
+        "edge": "start",
+        "localFrame": 116.64
+      },
+      {
+        "event": "close-and-dim",
+        "edge": "start",
+        "localFrame": 125.28
+      },
+      {
+        "event": "open-for-release",
+        "edge": "start",
+        "localFrame": 178.8
+      },
+      {
+        "event": "second-open",
+        "edge": "start",
+        "localFrame": 200.16
+      },
+      {
+        "event": "release",
+        "edge": "start",
+        "localFrame": 205.2
+      },
+      {
+        "event": "release",
+        "edge": "end",
+        "localFrame": 236.4
+      }
+    ]
+  },
+  "paper_boundaries": [
+    0,
+    95,
+    136,
+    195,
+    128,
+    220,
+    360
+  ]
+}

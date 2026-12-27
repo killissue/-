@@ -1,0 +1,568 @@
+{
+  "schema": "forma-story-event-track/v1",
+  "fps": 24,
+  "width": 1280,
+  "height": 720,
+  "shots": [
+    {
+      "id": "find",
+      "label": "发现微光",
+      "start": 0,
+      "frames": 84
+    },
+    {
+      "id": "catch",
+      "label": "留住微光",
+      "start": 84,
+      "frames": 84
+    },
+    {
+      "id": "release",
+      "label": "归还微光",
+      "start": 168,
+      "frames": 84
+    },
+    {
+      "id": "home",
+      "label": "照亮归途",
+      "start": 252,
+      "frames": 108
+    }
+  ],
+  "objects": [
+    {
+      "id": "child",
+      "label": "归途的小孩",
+      "role": "actor"
+    },
+    {
+      "id": "jar",
+      "label": "透明玻璃罐",
+      "role": "prop"
+    },
+    {
+      "id": "lid",
+      "label": "罐盖",
+      "role": "prop"
+    },
+    {
+      "id": "firefly",
+      "label": "主萤火虫",
+      "role": "light"
+    },
+    {
+      "id": "swarm",
+      "label": "同行萤火虫",
+      "role": "group"
+    },
+    {
+      "id": "path",
+      "label": "夜间小径",
+      "role": "environment"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "child-action",
+      "object": "child",
+      "property": "action",
+      "label": "角色行动",
+      "type": "enum",
+      "values": [
+        "idle",
+        "approach",
+        "reach",
+        "watch",
+        "release",
+        "walk"
+      ],
+      "initial": "idle"
+    },
+    {
+      "id": "child-mood",
+      "object": "child",
+      "property": "mood",
+      "label": "角色心情",
+      "type": "enum",
+      "values": [
+        "wonder",
+        "focused",
+        "sad",
+        "happy"
+      ],
+      "initial": "wonder"
+    },
+    {
+      "id": "approach-progress",
+      "object": "child",
+      "property": "approach",
+      "label": "靠近进度",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "home-progress",
+      "object": "child",
+      "property": "home",
+      "label": "归途进度",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "lid-state",
+      "object": "lid",
+      "property": "state",
+      "label": "罐盖状态",
+      "type": "enum",
+      "values": [
+        "closed",
+        "open"
+      ],
+      "initial": "closed"
+    },
+    {
+      "id": "lid-opening",
+      "object": "lid",
+      "property": "openness",
+      "label": "罐盖开启量",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "fly-container",
+      "object": "firefly",
+      "property": "container",
+      "label": "萤火虫的容器",
+      "type": "reference",
+      "initial": null
+    },
+    {
+      "id": "capture-progress",
+      "object": "firefly",
+      "property": "capture",
+      "label": "捕捉进度",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "escape-progress",
+      "object": "firefly",
+      "property": "release",
+      "label": "释放进度",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "fly-brightness",
+      "object": "firefly",
+      "property": "brightness",
+      "label": "微光强度",
+      "type": "number",
+      "initial": 1
+    },
+    {
+      "id": "swarm-presence",
+      "object": "swarm",
+      "property": "presence",
+      "label": "伙伴显现量",
+      "type": "number",
+      "initial": 0
+    }
+  ],
+  "events": [
+    {
+      "id": "approach",
+      "frame": 16,
+      "kind": "authored",
+      "label": "发现并靠近微光",
+      "actor": "child",
+      "target": "firefly",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "approach"
+        },
+        {
+          "kind": "ramp",
+          "lane": "approach-progress",
+          "value": 1,
+          "frames": 62,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "arrive",
+      "frame": 78,
+      "kind": "authored",
+      "label": "停在微光旁",
+      "actor": "child",
+      "target": "jar",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "idle"
+        }
+      ],
+      "after": [
+        "approach"
+      ]
+    },
+    {
+      "id": "reach-to-catch",
+      "frame": 84,
+      "kind": "authored",
+      "label": "伸手准备捕捉",
+      "actor": "child",
+      "target": "jar",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "reach"
+        },
+        {
+          "kind": "set",
+          "lane": "child-mood",
+          "value": "focused"
+        }
+      ]
+    },
+    {
+      "id": "open-first",
+      "frame": 90,
+      "kind": "authored",
+      "label": "打开罐口",
+      "actor": "child",
+      "target": "lid",
+      "effects": [
+        {
+          "kind": "ramp",
+          "lane": "lid-opening",
+          "value": 1,
+          "frames": 15,
+          "ease": "smooth"
+        }
+      ],
+      "requires": [
+        {
+          "lane": "lid-state",
+          "equals": "closed"
+        }
+      ]
+    },
+    {
+      "id": "first-open",
+      "frame": 105,
+      "kind": "contact-release",
+      "label": "盖已开启",
+      "actor": "child",
+      "target": "lid",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "lid-state",
+          "value": "open"
+        }
+      ],
+      "after": [
+        "open-first"
+      ],
+      "requires": [
+        {
+          "lane": "lid-opening",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "capture-flight",
+      "frame": 106,
+      "kind": "authored",
+      "label": "萤火虫飞进罐口",
+      "actor": "firefly",
+      "target": "jar",
+      "effects": [
+        {
+          "kind": "ramp",
+          "lane": "capture-progress",
+          "value": 1,
+          "frames": 22,
+          "ease": "smooth"
+        }
+      ],
+      "after": [
+        "first-open"
+      ],
+      "requires": [
+        {
+          "lane": "lid-state",
+          "equals": "open"
+        },
+        {
+          "lane": "fly-container",
+          "equals": null
+        }
+      ]
+    },
+    {
+      "id": "capture",
+      "frame": 128,
+      "kind": "contact-start",
+      "label": "捕捉：光点归入罐内",
+      "actor": "child",
+      "target": "firefly",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "fly-container",
+          "value": "jar"
+        },
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "watch"
+        },
+        {
+          "kind": "ramp",
+          "lane": "lid-opening",
+          "value": 0,
+          "frames": 8,
+          "ease": "smooth"
+        }
+      ],
+      "after": [
+        "capture-flight"
+      ],
+      "requires": [
+        {
+          "lane": "capture-progress",
+          "equals": 1
+        },
+        {
+          "lane": "lid-state",
+          "equals": "open"
+        }
+      ]
+    },
+    {
+      "id": "close-and-dim",
+      "frame": 136,
+      "kind": "authored",
+      "label": "盖合上，微光衰减",
+      "actor": "child",
+      "target": "lid",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "lid-state",
+          "value": "closed"
+        },
+        {
+          "kind": "ramp",
+          "lane": "fly-brightness",
+          "value": 0.15,
+          "frames": 32,
+          "ease": "smooth"
+        }
+      ],
+      "after": [
+        "capture"
+      ],
+      "requires": [
+        {
+          "lane": "lid-opening",
+          "equals": 0
+        },
+        {
+          "lane": "fly-container",
+          "equals": "jar"
+        }
+      ]
+    },
+    {
+      "id": "worry",
+      "frame": 168,
+      "kind": "authored",
+      "label": "察觉光变弱",
+      "actor": "child",
+      "target": "firefly",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-mood",
+          "value": "sad"
+        }
+      ],
+      "after": [
+        "close-and-dim"
+      ]
+    },
+    {
+      "id": "open-for-release",
+      "frame": 188,
+      "kind": "authored",
+      "label": "决定打开罐盖",
+      "actor": "child",
+      "target": "lid",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "release"
+        },
+        {
+          "kind": "set",
+          "lane": "child-mood",
+          "value": "focused"
+        },
+        {
+          "kind": "ramp",
+          "lane": "lid-opening",
+          "value": 1,
+          "frames": 20,
+          "ease": "smooth"
+        }
+      ],
+      "requires": [
+        {
+          "lane": "lid-state",
+          "equals": "closed"
+        },
+        {
+          "lane": "fly-container",
+          "equals": "jar"
+        }
+      ]
+    },
+    {
+      "id": "second-open",
+      "frame": 208,
+      "kind": "contact-release",
+      "label": "罐口已畅通",
+      "actor": "child",
+      "target": "lid",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "lid-state",
+          "value": "open"
+        }
+      ],
+      "after": [
+        "open-for-release"
+      ],
+      "requires": [
+        {
+          "lane": "lid-opening",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "release",
+      "frame": 220,
+      "kind": "contact-release",
+      "label": "归还微光：放飞，重新亮起",
+      "actor": "child",
+      "target": "firefly",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "fly-container",
+          "value": null
+        },
+        {
+          "kind": "ramp",
+          "lane": "escape-progress",
+          "value": 1,
+          "frames": 16,
+          "ease": "smooth"
+        },
+        {
+          "kind": "ramp",
+          "lane": "fly-brightness",
+          "value": 1,
+          "frames": 12,
+          "ease": "smooth"
+        },
+        {
+          "kind": "set",
+          "lane": "child-mood",
+          "value": "happy"
+        }
+      ],
+      "after": [
+        "second-open"
+      ],
+      "requires": [
+        {
+          "lane": "lid-state",
+          "equals": "open"
+        },
+        {
+          "lane": "fly-container",
+          "equals": "jar"
+        }
+      ]
+    },
+    {
+      "id": "ready-to-walk",
+      "frame": 248,
+      "kind": "authored",
+      "label": "放飞动作结束",
+      "actor": "child",
+      "target": "path",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "idle"
+        }
+      ],
+      "after": [
+        "release"
+      ]
+    },
+    {
+      "id": "home",
+      "frame": 252,
+      "kind": "authored",
+      "label": "群体光点显现、沿小径前行",
+      "actor": "child",
+      "target": "path",
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "child-action",
+          "value": "walk"
+        },
+        {
+          "kind": "ramp",
+          "lane": "home-progress",
+          "value": 1,
+          "frames": 107,
+          "ease": "smooth"
+        },
+        {
+          "kind": "ramp",
+          "lane": "swarm-presence",
+          "value": 1,
+          "frames": 28,
+          "ease": "smooth"
+        }
+      ],
+      "after": [
+        "ready-to-walk"
+      ],
+      "requires": [
+        {
+          "lane": "fly-container",
+          "equals": null
+        }
+      ]
+    }
+  ]
+}

@@ -31,6 +31,11 @@ try{
    const project_id=project.id;
    await call("setProjectFps",{project_id,fps:brief.fps});
    for(const s of brief.shots)await call("upsertScene",{project_id,slug:s.id,title:s.title,intent:s.intent,dur_frames:s.end-s.start,style:route.style,camera:s.camera,keep:s.keep,avoid:"不要靠字幕解释情节，不把本路线强加给其他路线。"});
+   const eventPath=join(import.meta.dir,"event-track.json");
+   if(existsSync(eventPath)){
+    const design=await call("getDesignSpace",{project_id});
+    await call("applyDesignSpace",{project_id,expected_revision:design.revision,actor:"ai",operation:{kind:"story_event_track",track:{script_version:design.script_version,track:JSON.parse(readFileSync(eventPath,"utf8"))}}});
+   }
    const run=await call("createRun",{project_id,title:route.title+" · 三路线对照",require_batch_review:true,acceptance_checks:checks,keyword_hints:false});
    const run_id=run.id;
    // One real renderer invocation supplies all four segments. Four shot leaves allow

@@ -2,6 +2,11 @@
 // Geometry is authored separately; actual frame/exposure/cut clock from Forma film.
 import {film} from "../../../client/src/motion/render";
 import {progress} from "../../../shared/press-motion";
+import {compileStoryRouteClock} from "../../../shared/story-route-clock";
+import eventTrack from "../event-track.json";
+import bindings from "../route-bindings.json";
+const routeClock=compileStoryRouteClock(eventTrack,bindings,"motion");
+type StoryState=ReturnType<typeof routeClock.shared.at>["state"];
 type C=CanvasRenderingContext2D;
 const W=1280,H=720, TAU=Math.PI*2;
 const pal={night:'#132c3b',dark:'#0f2432',hill:'#1d4550',hill2:'#24555c',ground:'#326469',teal:'#65b7b0',cream:'#e5e8ca',gold:'#ffdb79',light:'#ffedaa',sand:'#466f70',skin:'#dfb494',skinlight:'#f4ccaa',hair:'#25313b',red:'#c9695e',coat:'#6dbfb2',pant:'#394953'};
@@ -86,7 +91,7 @@ function jar(c:C,x:number,y:number,s:number,open:number,light:number,t:number,in
  rrect(c,-38,-5,76,15,4,'#b7a578');line(c,[[-32,1],[33,1]],'#dbc48c',2.4);
  for(let i=-30;i<34;i+=9)line(c,[[i,3],[i,8]],'#8b805d',1.2);c.restore();c.restore();
 }
-function child(c:C,x:number,feet:number,s:number,t:number,walk:number,reach:number,look:number,smile:number,jarVisible:boolean){
+function child(c:C,x:number,feet:number,s:number,t:number,walk:number,reach:number,look:number,smile:number,jarVisible:boolean,jarOpening=0){
  // Each silhouette part is an editable geometric layer with a common scale/feet root.
  c.save();c.translate(x,feet);c.scale(s,s);const step=sin(t*11)*walk;
  ell(c,0,5,55,8,'rgba(13,35,44,.45)');
@@ -112,7 +117,7 @@ function child(c:C,x:number,feet:number,s:number,t:number,walk:number,reach:numb
  strokeArc(c,17,10,9,.2,2.2,smile?'#7b544a':'#9d6958',2.0);
  ell(c,19,10,5.4,3.2,'#d5937e');
  c.restore();
- if(jarVisible)jar(c,-29-7*step,-66,.35,0,0,t,false);
+ if(jarVisible)jar(c,-29-7*step,-66,.35,jarOpening,0,t,false);
  c.restore();
 }
 function tallChild(c:C,t:number,opening:boolean,jx:number,jy:number,scale:number,open:number,smile:number){
@@ -160,35 +165,35 @@ function scene1(c:C,t:number){
  // single brief circle on noticing, small and not continuously flashing.
  const ping=ease(t,.65,1.3);if(t<1.4&&t>.6){c.save();c.globalAlpha=.26*(1-ping);strokeArc(c,fx,fy,20+50*ping,0,TAU,pal.gold,2);c.restore()}
 }
-function scene2(c:C,t:number){
+function scene2(c:C,t:number,state:StoryState){
  const q=t-3.5;
  closeBackdrop(c,q,0);
  const jx=860,jy=434,s=2.72;
- const capture=ease(q,.15,1.36),lid=1-ease(q,1.35,1.72),dim=1-.9*ease(q,1.85,3.05);
+ const capture=Number(state["capture-progress"]),lid=Number(state["lid-opening"]),dim=Number(state["fly-brightness"]);
  tallChild(c,q,false,jx,jy,s,lid,0);
- jar(c,jx,jy,s,lid,dim,q,capture>.999);
+ jar(c,jx,jy,s,lid,dim,q,state["fly-container"]==="jar");
  // Second hand carries lid, always anchored to its actual position.
  const lidX=jx+5*s*lid,lidY=jy+(-57-49*lid)*s;
  line(c,[[469,366],[563,243],[lidX-98,lidY]],'#85cab8',57);
  ell(c,lidX-93,lidY,32,24,pal.skinlight);
  // Supporting fingers overlap only glass side, leaving the insect readable.
  ell(c,jx-121,jy+144,33,24,pal.skinlight);
- if(capture<.999){
+ if(state["fly-container"]!=="jar"){
   const x=mix(1050,jx+7*s,capture)+14*sin(q*5)*(1-capture);
   const y=mix(154,jy+9*s,capture)-40*sin(capture*Math.PI);
   firefly(c,x,y,q,1,1.65);
  }
 }
-function scene3(c:C,t:number){
+function scene3(c:C,t:number,state:StoryState){
  const q=t-7, jx=860,jy=434,s=2.72;
  closeBackdrop(c,q,0);
- const open=ease(q,.45,1.34),escape=ease(q,1.55,2.85),bright=.12+.88*ease(q,1.22,2.05);
+ const open=Number(state["lid-opening"]),escape=Number(state["escape-progress"]),bright=Number(state["fly-brightness"]);
  tallChild(c,q,true,jx,jy,s,open,ease(q,1.6,2.8));
- jar(c,jx,jy,s,open,bright,q,escape<.004);
+ jar(c,jx,jy,s,open,bright,q,state["fly-container"]==="jar");
  const lidX=jx+5*s*open,lidY=jy+(-57-49*open)*s;
  line(c,[[469,366],[563,243],[lidX-98,lidY]],'#85cab8',57);
  ell(c,lidX-93,lidY,32,24,pal.skinlight);ell(c,jx-121,jy+144,33,24,pal.skinlight);
- if(escape>=.004){
+ if(state["fly-container"]!=="jar"){
   // Travels through the jar's open mouth before curving away.
   const u=escape;
   const fx=u<.46?mix(jx+7*s,jx,u/.46):mix(jx,1088,(u-.46)/.54);
@@ -197,15 +202,15 @@ function scene3(c:C,t:number){
   for(let i=1;i<5;i++){circle(c,fx-10*i,fy+11*i,2.2-i*.3,'rgba(255,221,126,'+(.3-i*.05)+')')}
  }
 }
-function scene4(c:C,t:number){
+function scene4(c:C,t:number,state:StoryState){
  const q=t-10.5;
  landscape(c,t,true);
  const p=ease(q,0,4.3);const x=mix(440,812,p),foot=mix(625,492,p),s=mix(1.43,.78,p);
- child(c,x,foot,s,t,1-.42*ease(q,3.9,4.5),.12,.3,1,true);
+ child(c,x,foot,s,t,1-.42*ease(q,3.9,4.5),.12,.3,1,true,Number(state["lid-opening"]));
  const positions=[[705,425],[800,362],[923,406],[1016,345],[777,487],[624,531]];
  for(let i=0;i<positions.length;i++){
   const [px,py]=positions[i]!;
-  const reveal=i===0?1:ease(q,.25+i*.30,1+i*.34);
+  const reveal=i===0?1:Number(state["swarm-presence"])*ease(q,.25+i*.30,1+i*.34);
   const a=sin(t*2.1+i*1.4),b=cos(t*1.7+i*.9);
   const fx=px+a*17,fy=py+b*10;
   if(reveal>0) {
@@ -220,9 +225,9 @@ function scene4(c:C,t:number){
  }
 }
 export default function make(){
- return film({frames:360,fps:24,bpm:60,samples:1,shutterSeconds:0,scale:2/3},undefined,{
- cuts:[84,168,252],draw(c,m){c.scale(1.5,1.5);c.translate(-640,-360);
- const t=m.seconds;
- if(t<3.5)scene1(c,t);else if(t<7)scene2(c,t);else if(t<10.5)scene3(c,t);else scene4(c,t);
+ return film({frames:routeClock.shared.totalFrames,fps:eventTrack.fps,bpm:60,samples:1,shutterSeconds:0,scale:2/3},undefined,{
+ cuts:routeClock.shared.track.shots.slice(1).map(s=>s.start),draw(c,m){c.scale(1.5,1.5);c.translate(-640,-360);
+ const frame=Math.min(routeClock.shared.totalFrames-1e-6,Math.max(0,m.seconds*eventTrack.fps)),sample=routeClock.shared.at(frame), t=routeClock.localFrame(frame)/eventTrack.fps;
+ if(sample.shot==="find")scene1(c,t);else if(sample.shot==="catch")scene2(c,t,sample.state);else if(sample.shot==="release")scene3(c,t,sample.state);else scene4(c,t,sample.state);
  }});
 }

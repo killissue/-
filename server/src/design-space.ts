@@ -1,6 +1,7 @@
 import {CanvasWriteError} from "../../shared/canvas-write-error";
 import {resolveSketchCast} from "../../shared/sketch-light";
 import {readableParameterIssues} from "./actions/lib/audit";
+import {freezeStoryEventTrack} from "../../shared/story-event-track";
 import {freezePerformancePlan} from "../../shared/performance-assets";
 import {pinPerformanceAssets} from "./actions/lib/performance-assets";
 import { designPaperRevisionSchema, type AnnotationPaper, type AnnotationPaperPointer } from "../../shared/annotation-paper";
@@ -97,7 +98,12 @@ async function readSources(ctx: Ctx, id: number) {
 
 function view(project_id: number, revision: number, state: DesignState, sources: SourceVersions) {
   markMissingSources(state, sources);
-  return { project_id, revision, fps:sources.fps, script_version:sources.version?.versionNo, state, statuses: designProjection(state, sources.external), scenes: sources.scenes.map(({ id, title }) => ({ id, title })) };
+  let story_event_status:{state:"current"|"stale";reason?:string}|undefined;
+  if(state.story_event_track)try{
+    freezeStoryEventTrack(state.story_event_track,sources.version?.versionNo,sources.fps,sources.scenes.map(s=>({id:s.slug,dur:s.durFrames})),state.script_relation_graph);
+    story_event_status={state:"current"};
+  }catch(error){story_event_status={state:"stale",reason:error instanceof Error?error.message:"事件轨已过期"};}
+  return { project_id, revision, fps:sources.fps, script_version:sources.version?.versionNo, state, story_event_status, statuses: designProjection(state, sources.external), scenes: sources.scenes.map(({ id, title }) => ({ id, title })) };
 }
 
 function readableBatches(raw: string) {
@@ -315,6 +321,16 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
           state.performance_plan=saved;
           result.touched=saved.shots.map(s=>s.scene_id);
         } else delete state.performance_plan;
+      } else if(op.kind==="story_event_track"){
+        if(op.track){
+          const saved={...op.track,track_revision:loaded.revision+1};
+          freezeStoryEventTrack(saved,sources.version?.versionNo,sources.fps,sources.scenes.map(s=>({id:s.slug,dur:s.durFrames})),state.script_relation_graph);
+          state.story_event_track=saved;
+          result.touched=saved.track.shots.map(s=>s.id);
+        } else {
+          result.touched=state.story_event_track?.track.shots.map(s=>s.id)??[];
+          delete state.story_event_track;
+        }
       } else if(op.kind==="script_relation_graph"){
         if(op.graph.script_version!==sources.version?.versionNo)throw Error("文稿版本已变化，请先重读源文稿");
         state.script_relation_graph={...op.graph,graph_revision:loaded.revision+1};
