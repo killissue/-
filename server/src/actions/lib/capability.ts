@@ -132,9 +132,11 @@ export async function capabilityNameBySlug(
 
 
 // Keep the old built-in integration record for backups/evidence, but never offer it as a current capability.
-// A separately registered tool using this same slug with a different repository remains available.
-export function isRetiredStudioCapability(row: { slug: string; repoUrl: string }) {
-  return row.slug === "viz3d" && /^https:\/\/github\.com\/codepawl\/viz3d(?:\.git)?\/?$/i.test(row.repoUrl.trim());
+// A separately registered viz3d tool with a different repository remains available.
+// Core review is a native protocol, not an independent selectable tool. Retain raw historical rows.
+export const isCoreReviewSlug = (slug:string) => slug === "the-master-prompt";
+export function isRetiredCatalogCapability(row: { slug: string; repoUrl: string }) {
+  return isCoreReviewSlug(row.slug) || row.slug === "viz3d" && /^https:\/\/github\.com\/codepawl\/viz3d(?:\.git)?\/?$/i.test(row.repoUrl.trim());
 }
 
 // Shared with startup/restore reconciliation. Retired preset records remain

@@ -6,7 +6,7 @@ import { favoriteFirst } from "../../../shared/library-ranking.mjs";
 import { isBuiltInUnitKind } from "../../../shared/skill-kind";
 import { readLibraryFavorites } from "./library-favorites";
 import { audited, BusinessError, diffSummary } from "./lib/audit";
-import { capabilityInput, capabilityOut, capOut, isRetiredStudioCapability, isRetiredPresetCapability, wiredEvidenceOf, withWiredEvidence, stripWiredEvidence } from "./lib/capability";
+import { capabilityInput, capabilityOut, capOut, isRetiredCatalogCapability, isCoreReviewSlug, isRetiredPresetCapability, wiredEvidenceOf, withWiredEvidence, stripWiredEvidence } from "./lib/capability";
 import { okResponse, parseStringArray } from "./lib/parse";
 import { activeCapabilityRows, capabilityContractDiagnostic, currentCapabilityContracts } from "./lib/capability-match";
 
@@ -18,7 +18,7 @@ export const capabilityActions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const rows = (await db.select().from(schema.capabilities).orderBy(asc(schema.capabilities.id)))
-        .filter(row => !isRetiredStudioCapability(row));
+        .filter(row => !isRetiredCatalogCapability(row));
       const q = args.query.trim().toLowerCase();
       const filtered = q
         ? rows.filter((r) => {
@@ -66,6 +66,7 @@ export const capabilityActions = {
           targetLabel: args.name,
         },
         async () => {
+          if (isCoreReviewSlug(args.slug)) throw new BusinessError("基础审查已并入原生执行单，不再独立登记。历史记录仍保留。");
           const kind = args.kind.trim().toLowerCase();
           if (isBuiltInUnitKind(kind)) {
             throw new BusinessError("内置 Skill 和资源请通过设计单元升格。");
@@ -90,7 +91,7 @@ export const capabilityActions = {
             notes: stripWiredEvidence(args.notes),
           };
           return db.transaction(tx => {
-            const retired = (row:Parameters<typeof isRetiredPresetCapability>[0]&{repoUrl:string})=>isRetiredStudioCapability(row)||isRetiredPresetCapability(row);
+            const retired = (row:Parameters<typeof isRetiredPresetCapability>[0]&{repoUrl:string})=>isRetiredCatalogCapability(row)||isRetiredPresetCapability(row);
             const sameSlug = tx.select().from(schema.capabilities).where(eq(schema.capabilities.slug,args.slug)).all().filter(row=>retired(row)===retired(values));
             if (!args.id && sameSlug.length) {
               const existing = sameSlug[0]!;

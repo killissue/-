@@ -1,4 +1,4 @@
-// Fixed trusted source entries for the 22 previously manual registrations.
+// Fixed trusted source entries for the 21 remaining previously manual registrations.
 // This is an index into existing integrations, not a second capability registry.
 // No path from a user-editable manifest is executed or checked as an executable.
 export const creativeAdapterIndex={
@@ -22,7 +22,6 @@ export const creativeAdapterIndex={
  "procedural-raster":{kind:"graphics-rendering",files:["integrations/procedural-raster/cli.py"],hint:"限定 PNG 图层合成；python integrations/procedural-raster/cli.py probe 检查 Pillow+FFmpeg。"},
  "rewrite-video-draft":{kind:"skill",files:[".agents/skills/rewrite-video-draft/SKILL.md","runtime/text-assist-skills.ts"],hint:"文稿选段按需加载；在线模型可用性须实际检查。"},
  "rhythm-metronome":{kind:"utility",files:["integrations/rhythm-metronome/adapter.mjs","integrations/rhythm-metronome/engine.mjs"],hint:"现有节拍时间表、锁定点与点击 WAV；不是正式配乐。"},
- "the-master-prompt":{kind:"skill",files:[".agents/skills/the-master-prompt/SKILL.md","server/src/actions/runs.ts"],hint:"工作台基础审查指导；原执行单机制已存在，不依赖目录激活。"},
  "tone-js":{kind:"audio-synthesis",files:["integrations/tone-js/cli.mjs"],hint:"可选 Tone.js 15.1.22；FORMA_TONE_NODE_MODULES 与 Chromium，显式 probe。"}
 } as const;
 export type CreativeAdapterSlug=keyof typeof creativeAdapterIndex;

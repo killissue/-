@@ -5,13 +5,15 @@ import {createApplication} from "../runtime/application";
 import {testDir} from "../scripts/lib/test-work.mjs";
 import {creativeAdapterIndex,creativeAdapterSlugs} from "../shared/creative-adapter-index";
 import {capabilityContractsSchema} from "../shared/capability-match";
-test("all original 22 manual capabilities are independently registered and typed, with no forced renderer or installation",async()=>{
- expect(creativeAdapterSlugs).toHaveLength(22);
+test("all 21 remaining manual capabilities are independently registered and typed, with no forced renderer or installation",async()=>{
+ expect(creativeAdapterSlugs).toHaveLength(21);
  const root=resolve(import.meta.dir,"..");
  const app=await createApplication(root,testDir("creative-22"),true);
  try{
   const call=async(n:string,args:unknown={})=>(await app.call(n,args)).data as any;
   const list=(await call("listCapabilities")).capabilities;
+  expect(list.some((c:any)=>c.slug==="the-master-prompt")).toBe(false);
+  expect(list.some((c:any)=>c.slug==="aura-clash-ui")).toBe(true);
   for(const slug of creativeAdapterSlugs){
    for(const f of creativeAdapterIndex[slug].files)expect(existsSync(resolve(root,f))).toBe(true);
    const m=JSON.parse(readFileSync(resolve(root,"scripts/capabilities",slug+".json"),"utf8"));

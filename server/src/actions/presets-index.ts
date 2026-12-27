@@ -4,7 +4,7 @@ import { type ActionsModule, defineAction, z } from "../../../runtime/actions";
 import { loadVendoredIndex } from "../design-registry";
 import { GUIDES } from "../guides";
 import * as schema from "../schema";
-import { isRetiredStudioCapability } from "./lib/capability";
+import { isRetiredCatalogCapability } from "./lib/capability";
 import { logOp } from "./lib/audit";
 import { designSystemsDir } from "./lib/design-unit-lookup";
 import { parseStringArray } from "./lib/parse";
@@ -170,7 +170,7 @@ export const presetsIndexActions = {
         .select({ projectId: schema.scenes.projectId })
         .from(schema.scenes);
       const capRows = (await db.select().from(schema.capabilities).orderBy(asc(schema.capabilities.id)))
-        .filter(row => !isRetiredStudioCapability(row));
+        .filter(row => !isRetiredCatalogCapability(row));
       const lessonRows = await db
         .select()
         .from(schema.lessons)

@@ -10,7 +10,7 @@ import { designResourceRecords } from "../design-library";
 import { splitIntent,terms as visualTerms } from "./visual-intent";
 import { parseRunBatches } from "./run";
 import { parseStringArray } from "./parse";
-import { isWiredUnverified } from "./capability";
+import { isWiredUnverified, isCoreReviewSlug } from "./capability";
 
 type Item = NonNullable<RunStep["resource_push"]>[number];
 const stages = [
@@ -81,7 +81,7 @@ export function recommend(ctx:Ctx, projectId:number, raw:string, step?:RunStep):
     const ids = new Set((pack.capabilities ?? []).map((c:{id:string})=>c.id));
     const c = schema.capabilities;
     for (const row of db.select({slug:c.slug,name:c.name,triggers:c.triggersJson,kind:c.kind,status:c.status,notes:c.notes}).from(c).all()) {
-      if (!ids.has(row.slug)) continue;
+      if (!ids.has(row.slug) || isCoreReviewSlug(row.slug)) continue;
       add((row.kind==="skill"?"skill:":"capability:")+row.slug,row.name,[row.triggers],0,"",isWiredUnverified(row)?"自报接通、未核验":"");
     }
     const saved=new Set(readFavoriteIds(ctx).resource_ids);

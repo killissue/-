@@ -7,7 +7,7 @@
 | 审片返工验收 `director-revision-check/revision-verify` | `.agents/skills/director-revision-check/SKILL.md`、`node scripts/review-revision.mjs prepare/verify` | `node tests/review-revision-skill-e2e.mjs`（指定 DIRECTOR_TEST_BUN） | 专门以批注、原件及要求版本锁定返工，不等同通用视频导出检查 |
 | 视频字体与构图 `director-video-typography/typography-guidance` | `.agents/skills/director-video-typography/SKILL.md`、原有 Python 字形检查脚本 | `typography-reference-evidence.json`；`typography-sample.py` | 文字参与构图，暴露缺字、裁切与安全区域问题，不等同字幕渲染器 |
 | 文案初稿改写 `rewrite-video-draft/draft-guidance` | 文稿选段 → 追加 Skill → 明确诊断/改写 → 在线模型 | `tests/bundled-draft-skill.test.ts`、`runtime/text-assist-skills.ts` | 选段情绪提取与叙事提案；实际写稿而非分镜渲染。离线模型不可冒充已用 Skill |
-| 基础审查 `the-master-prompt/review-checklist` | 原 `getRunBrief` / `getRunExecutionPlan` 中 `master_review` | `tests/master-review.test.ts` | 引导下一步复测及冻结任务的审查；已是本体策略，目录仅供按需查阅，不重复执行 |
+| 基础审查（原登记已归档） | 原 `getRunBrief` / `getRunExecutionPlan` 中 `master_review` | `tests/master-review.test.ts` | 引导下一步复测及冻结任务的审查；已是本体策略，V2 规则已进入原生审查；不再登记或独立执行 |
 
 ## 按任务路由，勿全局自动注入
 

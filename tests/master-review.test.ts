@@ -5,6 +5,8 @@ import { mkdirSync, copyFileSync } from "node:fs";
 import { createApplication } from "../runtime/application";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { buildRunContext } from "../scripts/run-context.mjs";
+import { masterReview, masterPolicy } from "../shared/master-review.mjs";
+import archived from "../integrations/skill-workflows/archived-master-prompt-registration.json";
 import { stepPools } from "../shared/design-pools";
 
 const root = resolve(import.meta.dir, "..");
@@ -69,12 +71,12 @@ test("master review is frozen by default across handoffs and work modes, without
     const run_id = await start({acceptance_checks:["核对主体"]});
     const run = await list(run_id);
     const frozen = JSON.parse(run.task_pack_json);
-    expect(frozen.master_review).toMatchObject({skill:"the-master-prompt",version:1});
+    expect(frozen.master_review).toMatchObject({skill:"the-master-prompt",version:2});
     expect(frozen.fixed_region).toBeUndefined();
     const plan = () => call("getRunExecutionPlan",{run_id});
     for (const item of [await call("getRunBrief",{run_id}), await plan(),
       await call("getRunFocus",{run_id,scene_id:"intro"}),buildRunContext(run,[],"http://localhost")]) {
-      expect(item.master_review).toMatchObject({phase:"sample",pending:["核对主体"],version:1});
+      expect(item.master_review).toMatchObject({phase:"sample",pending:["核对主体"],version:2});
     }
     expect(buildRunContext({...run,task_pack_json:"{}"},[],"http://localhost")).not.toHaveProperty("master_review");
     await call("setProjectFps",{project_id,fps:24,reinterpret_existing:true});
@@ -151,26 +153,60 @@ test("only frozen windows measure the native output, bind the file and reject a 
   }finally{close();}
 },20000);
 
-test("normal startup registers the core review skill once and still uses the policy without a catalog entry", async()=>{
+test("native V2 retains useful decision guidance, rejects ambiguous pass, preserves V1 semantics",()=>{
+  const base={project:{goal:"保留主体"},checks:["主体"],master_review:masterPolicy};
+  const review=(pack:any,batch:any=null,status="running",escalated=false)=>masterReview(pack,batch,null,status,escalated).master_review!;
+  expect(review(base).next).toContain("原样保留、删去冗余、局部替换");
+  expect(review({...base,project:{goal:""}}).next).toContain("未确认推断");
+  expect(review(base,{id:"b",checks:[]}).next).toContain("技术合格与审美选择分开");
+  const conflicting={id:"b",checks:[{check:"主体",result:"pass",evidence:"b.png"},{check:"主体",result:"fail"}]};
+  expect(review(base,conflicting)).toMatchObject({phase:"retest",pending:["主体"]});
+  expect(review(base,{id:"b",checks:[{check:"主体",result:"pass",evidence:"  "}]}).pending).toEqual(["主体"]);
+  expect(review(base,{id:"b",checks:[{check:"主体",result:"pass",evidence:"b.png"}]}).pending).toEqual([]);
+  expect(review(base,null,"running",true).next).toContain("重试上限");
+  expect(review(base,null,"done").next).toContain("未验证什么");
+  const old={...base,master_review:{skill:masterPolicy.skill,version:1,sample:"冻结旧提示"}};
+  expect(review(old)).toMatchObject({version:1,next:"冻结旧提示"});
+  expect(review(old,conflicting)).toMatchObject({version:1,pending:[],phase:"retest"});
+  expect(review(old,null,"done").next).toBe("核对最终证据与人工验收状态。");
+});
+
+test("retired independent registration never appears, old records and policies survive restart", async()=>{
   const dir=testDir("forma-startup");
-  const slug="the-master-prompt";
+  const slug=archived.slug;
   let app=await createApplication(root,dir);
+  const call=async(name:string,args:unknown={})=>(await app.call(name,args)).data as any;
   const shutdown=()=>{app.reader.raw.close();app.raw.close();};
   try {
-    const catalog=async()=>((await app.call("listCapabilities",{query:slug})).data as any).capabilities;
-    const items=await catalog();
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({slug,kind:"skill"});
-    const {resolveTextAssistSkills}=await import("../runtime/text-assist-skills");
-    const selected=await resolveTextAssistSkills([slug],items,dir,root);
-    expect(selected?.[0]?.guidance).toContain("单次只改一个因素");
-    const {id:project_id}=(await app.call("createProject",{name:"审查",goal:"目标",script:""})).data as {id:number};
-    const {id:run_id}=(await app.call("createRun",{ scene_skip_reason: "仅测试执行单流程，无需制作画面",project_id})).data as {id:number};
-    await app.call("deleteCapability",{id:items[0].id});
-    shutdown();
-    app=await createApplication(root,dir);
+    const catalog=async()=>(await call("listCapabilities",{query:slug})).capabilities;
     expect(await catalog()).toEqual([]);
-    expect((await app.call("getRunBrief",{run_id})).data).toMatchObject({master_review:{skill:slug}});
-    expect(((await app.call("listRuns",{run_id})).data as any).runs[0].drift).toBe("same");
+    expect((await call("listCapabilities",{query:"aura-clash-ui"})).capabilities).toHaveLength(1);
+    const {id:project_id}=await call("createProject",{name:"审查",goal:"目标",script:""});
+    const {id:run_id}=await call("createRun",{scene_skip_reason:"仅测试执行单流程，无需制作画面",project_id});
+    const original=(await call("listRuns",{run_id})).runs[0].task_pack_json;
+    const old=JSON.parse(original);old.master_review={skill:slug,version:1,sample:"旧冻结提示"};
+    const oldJson=JSON.stringify(old);
+    app.raw.query("UPDATE runs SET task_pack_json=? WHERE id=?").run(oldJson,run_id);
+    // Simulate a legacy imported active registration, without calling the now-disabled new registration API.
+    app.raw.query("INSERT INTO capabilities (slug,name,kind,version,repo_url,contracts_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)")
+      .run(slug,archived.name,archived.kind,archived.version,archived.repo_url,JSON.stringify(archived.contracts),Date.now(),Date.now());
+    const raw=app.raw.query("SELECT * FROM capabilities WHERE slug=?").get(slug);
+    shutdown();app=await createApplication(root,dir);
+    expect(await catalog()).toEqual([]);
+    expect(app.raw.query("SELECT * FROM capabilities WHERE slug=?").get(slug)).toEqual(raw);
+    expect(JSON.parse((await call("exportAll")).json).capabilities.some((c:any)=>c.slug===slug)).toBe(true);
+    expect((await call("getRunBrief",{run_id})).master_review).toMatchObject({skill:slug,version:1,next:"旧冻结提示"});
+    expect((await call("listRuns",{run_id})).runs[0]).toMatchObject({task_pack_json:oldJson,drift:"same"});
+    const c=archived.contracts[0]!;
+    const goal={key:"review",subject:"审查",effect:c.effect,dimension:"2d",mode:c.mode,output:c.produces[0],inputs:c.accepts,outcome:c.gives};
+    expect((await call("findCapabilityPaths",{goal})).routes).toEqual([]);
+    expect((await call("matchCapabilityNeeds",{needs:[goal]})).results[0].candidates.some((r:any)=>r.slug===slug)).toBe(false);
+    await expect(call("upsertCapability",archived)).rejects.toThrow("不再独立登记");
+    const {id:newRun}=await call("createRun",{scene_skip_reason:"仅测试执行单流程，无需制作画面",project_id});
+    expect((await call("getRunBrief",{run_id:newRun})).master_review).toMatchObject({skill:slug,version:2});
+    await call("planRunSteps",{run_id:newRun,steps:[{key:"review",title:"审查"}]});
+    expect((await call("getRunStepCapabilities",{run_id:newRun,key:"review"})).options.some((r:any)=>r.slug===slug)).toBe(false);
+    await expect(call("recordRunStepCapability",{run_id:newRun,key:"review",slug,change:{kind:"choose",selected:true}})).rejects.toThrow("移除");
+    expect((await call("getCapabilityUsage")).rows.some((r:any)=>r.slug===slug)).toBe(false);
   } finally {shutdown();}
 });

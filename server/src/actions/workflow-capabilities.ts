@@ -12,7 +12,7 @@ import { lciEventSchema } from "../../../shared/lci-event.mjs";
 import { materializeLciTraces } from "../lci";
 import * as schema from "../schema";
 import { audited } from "./lib/audit";
-import { isRetiredStudioCapability } from "./lib/capability";
+import { isRetiredCatalogCapability, isCoreReviewSlug } from "./lib/capability";
 import { asRecord, okResponse, parseStringArray } from "./lib/parse";
 import { getRunRow } from "./lib/run";
 
@@ -114,7 +114,7 @@ export const workflowCapabilityActions = {
       });
       if (args.scene_id && !scenes.some(scene => scene.id === args.scene_id)) throw new Error("此场景不在当前执行单的冻结计划里");
       const corpus = normalize([step.title, ...scenes.filter(scene => !args.scene_id || scene.id === args.scene_id).map(scene => scene.text)].join("\n"));
-      const catalogue = (await ctx.db<typeof schema>().select().from(schema.capabilities)).filter(row => !isRetiredStudioCapability(row));
+      const catalogue = (await ctx.db<typeof schema>().select().from(schema.capabilities)).filter(row => !isRetiredCatalogCapability(row));
       const history = step.capability_match ? new Map() : await recentHistory(ctx, catalogue);
       const choices = new Set(step.capability_choices ?? []);
       const used = new Set((step.usage ?? []).map(item => item.slug));
@@ -165,14 +165,14 @@ export const workflowCapabilityActions = {
         if (args.change.kind === "choose") {
           const choices = new Set(step.capability_choices ?? []);
           if (args.change.selected) {
-            if (!capability || isRetiredStudioCapability(capability)) throw new Error("此能力已从当前登记表移除");
+            if (!capability || isRetiredCatalogCapability(capability)) throw new Error("此能力已从当前登记表移除");
             if (choices.has(args.slug)) return { ok: true as const };
             if (choices.size >= 30) throw new Error("每个小目标最多选用 30 项能力");
             choices.add(args.slug);
           } else if (!choices.delete(args.slug)) return { ok: true as const };
           step.capability_choices = [...choices];
         } else {
-          if (!capability || isRetiredStudioCapability(capability)) throw new Error("此能力已从当前登记表移除");
+          if (!capability || isRetiredCatalogCapability(capability)) throw new Error("此能力已从当前登记表移除");
           if (step.status === "pending") throw new Error("小目标尚未开始，请在实际执行或采用后登记证据");
           const records = [...(step.usage ?? [])];
           const existing = records.find(item => item.slug === capability.slug && item.version === capability.version);
@@ -207,7 +207,7 @@ export const workflowCapabilityActions = {
             CASE ${lci.kind} WHEN 'tool_started' THEN 'tool_finished' ELSE 'tool_started' END
         )`),
       ]);
-      const rows = new Map(caps.map(capability => [capability.slug,
+      const rows = new Map(caps.filter(capability=>!isCoreReviewSlug(capability.slug)).map(capability => [capability.slug,
         { slug: capability.slug, finished: 0, successful: 0, failed: 0, goals: 0 }]));
       for (const run of runs) {
         for (const step of parseRunSteps(run.stepsJson)) {

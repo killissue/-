@@ -26,7 +26,7 @@ import { findGuide } from "../../guides";
 import * as schema from "../../schema";
 import { availableDesignResources } from "../design-library";
 import { colorSchemeOut } from "./color";
-import { isRetiredStudioCapability, isWiredUnverified, parseInterfaces } from "./capability";
+import { isRetiredCatalogCapability, isWiredUnverified, parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
 import { currentSceneResourceUnits, frozenSceneResources, isCurrentSceneResource, readResourceWorkflow, readSceneResourcePlans } from "./scene-resources";
 import { asRecord, normalizeTriggers, parseStringArray } from "./parse";
@@ -251,7 +251,7 @@ export async function buildPackObject(
   const sceneResourcePlans = resourceWorkflow ? undefined : await readSceneResourcePlans(ctx, sceneRows);
   const resourceUnits = sceneResourcePlans && [...sceneResourcePlans.values()].some(plan => plan.selected.length)
     ? await currentSceneResourceUnits(ctx, p) : undefined;
-  const capabilityRows = (await db.select().from(schema.capabilities)).filter(row => !isRetiredStudioCapability(row));
+  const capabilityRows = (await db.select().from(schema.capabilities)).filter(row => !isRetiredCatalogCapability(row));
   const availableUnits = capabilityRows.some(c => isBuiltInUnitKind(c.kind))
     ? new Map((await loadDesignUnits(ctx)).units.filter(unit => unit.origin === "manifest" && unit.status === "verified" &&
       unit.body["production_ready"] && !unit.open_case_ids.length).map(unit => [unit.ref, unit.content_hash]))

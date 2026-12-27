@@ -32,6 +32,7 @@ import { fixedRegionSchema } from "../../../shared/style-observation";
 import { regionCheck } from "./lib/fixed-region";
 import { attemptState } from "../../../shared/run-mode";
 import { masterReview, masterPolicy, hasMasterReview } from "../../../shared/master-review.mjs";
+import { isCoreReviewSlug } from "./lib/capability";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
 import { loadRecord } from "./run-mode";
 import { runStage } from "../../../scripts/local-assist.mjs";
@@ -975,6 +976,7 @@ export const runActions = {
             .where(inArray(schema.capabilities.slug, [...new Set(usage.map(item => item.slug))]));
           const records = [...(target.usage ?? [])];
           for (const item of usage) {
+            if (isCoreReviewSlug(item.slug)) throw new Error("基础审查已并入执行单，不再单独记录能力使用");
             const cap = caps.find(row => row.slug === item.slug);
             if (!cap) throw new Error(`能力未登记：${item.slug}`);
             if (item.kind === "skill" && !["skill", "skill-pack"].includes(cap.kind.trim().toLowerCase())
