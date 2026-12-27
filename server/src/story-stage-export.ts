@@ -5,6 +5,7 @@ import {dirname,resolve} from "node:path";
 import {z} from "zod";
 import {storyStageSchema,type StoryStage} from "../../shared/story-stage";
 import {captureStoryStageFrames} from "../../scripts/lib/creative-preview.mjs";
+import {captureStoryStageFramesViaNode} from "../../scripts/lib/story-stage-node-capture.mjs";
 import {mediaTool,probeStreams,verifyVideoOutput} from "../../scripts/lib/video-output.mjs";
 
 const fpsSchema=z.union([z.literal(12),z.literal(24),z.literal(30)]);
@@ -105,7 +106,7 @@ async function render(job:Job,base:string,stage:StoryStage,capture:Capture){
 export class StoryStageExports {
  private jobs=new Map<string,Job>();
  private starting=false;
- constructor(private ctx:Context,private capture:Capture=captureStoryStageFrames){}
+ constructor(private ctx:Context,private capture:Capture=process.platform==="win32"?captureStoryStageFramesViaNode:captureStoryStageFrames){}
  file(id:string){
   const job=this.jobs.get(id);
   return job?.result.state==="ready"?job.path:undefined;

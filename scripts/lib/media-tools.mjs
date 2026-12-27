@@ -50,6 +50,13 @@ export function mediaTool(name, root = projectRoot) {
   return path;
 }
 
+/** Resolve a local Node executable from an absolute PATH entry, not cwd. */
+export function renderNode() {
+  const path=explicit("DIRECTOR_NODE")??fromPath(["node"]);
+  if(!path)throw Error("找不到本机 Node.js；Windows 影棚视频捕获需要 Node.js，可配置 DIRECTOR_NODE。");
+  return path;
+}
+
 /** Return only a local browser; do not trigger a browser download during export. */
 export function renderBrowser(extra = []) {
   const appDirs = windows

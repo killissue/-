@@ -72,5 +72,19 @@ try {
  assert.ok(last.x-first.x>14,"model did not move independently of wall time: "+JSON.stringify({first,last}));
  const latest=await action("getStoryStage",{project_id});assert.equal(latest.revision,changed.revision);assert.equal(latest.stage.objects[0].color,"#00ff00");
  if(process.env.DIRECTOR_STORY_EXPORT_PROOF){await copyFile(media,process.env.DIRECTOR_STORY_EXPORT_PROOF);}
+ // The browser worker may be starting or streaming; cancellation must never
+ // publish a partial clip and must release the one-job gate.
+ const abortJob=await exportCall({op:"start",project_id,expected_revision:changed.revision,fps:12});
+ await exportCall({op:"cancel",id:abortJob.id});
+ let cancelled;
+ for(let i=0;i<300;i++){
+  cancelled=await exportCall({op:"status",id:abortJob.id});
+  if(cancelled.state!=="working")break;
+  await delay(100);
+ }
+ assert.equal(cancelled?.state,"cancelled",JSON.stringify(cancelled));
+ assert.equal((await fetch(base+"/api/story-stage-export/"+abortJob.id+".mp4")).status,404);
+ assert.equal((await action("getStoryStage",{project_id})).revision,changed.revision);
+
  console.log("PASS: native WebGL stage export 12/12 silent H.264 frames, exact revision, movement, no writes to stage.", JSON.stringify({first,last,bytes:done.bytes}));
 }finally{if(service.exitCode===null)service.kill();await stopped;}
