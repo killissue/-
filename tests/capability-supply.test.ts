@@ -31,7 +31,7 @@ test("fresh registration supplies real typed paths and rather reports missing/in
      "effectcraft","ffmpeg-editing","finn-light-rhythm","finn-qhd","forma-choreography","forma-motion","forma-route-paper-bake-2d",
      "forma-route-storybook-3d","forma-svg","forma-vfx-rain","glslify-paper-shader","hardlight-news","humanoid-rig-local","manim",
      "matter-js","modern-web-guidance","muse-file-distribution","procedural-audio-synthesis","procedural-raster","rewrite-video-draft",
-     "rhythm-metronome","roughjs","tone-js",
+     "rhythm-metronome","roughjs","rule-adventure-draft","tone-js",
    ].sort());
    // Verified optional skills are registered but not declared an auto-executor.
    expect(capabilities.find(c=>c.slug==="director-video-typography")?.status).toBe("registered-manual");

@@ -1,0 +1,18 @@
+{
+  "slug": "rule-adventure-draft",
+  "name": "文稿改编 · 规则冒险",
+  "kind": "skill",
+  "version": "1.0.0",
+  "description": "以角色目标、试探反馈、规则发现和实际应用组织原创冒险或机制科普文稿；适用于以行动而非解说推动的影片。保留原稿事实与作者决策，不固定视觉风格。",
+  "repo_url": "",
+  "license": "",
+  "attribution": "Forma 原创方法；高层叙事参考 Alan Becker《Animation vs. Math》",
+  "interfaces": [{"face":"skill","note":"项目内 .agents/skills/rule-adventure-draft/SKILL.md。选段追加 Skill 或设为首稿技能；在线模型可用时才实际调用。"}],
+  "inputs": "创作目标或已有文稿选段、上下文、规则与叙事约束",
+  "outputs": "原创规则冒险文稿或局部改编提案，供后续剧情事件轨编辑",
+  "checks": ["目标可见","同一规则解释失败与成功","因果先于结果","无新增未授权事实","不锁定风格与渲染器"],
+  "triggers": [],
+  "status": "registered-manual",
+  "notes": "与已有初稿润色技能并存，明确选择才加载；无在线模型不伪造技能执行。参考仅高层叙事方法，样片为独立原创。",
+  "contracts": [{"id":"rule-adventure-proposal","effect":"ext:rule-adventure-draft","dimension":"any","mode":"authored","accepts":["draft-selection"],"produces":["rewrite-proposal"],"gives":"原文改编为角色通过观察与试探发现规则并解决困境的候选稿。","applies_when":"已选用规则冒险技能、明确改编范围且在线模型可调用。","boundary":"仅提案，不覆盖原稿、不默认创作额外事实、不生成分镜或影片。","check":"失败与成功同源、因果与规则一致、原文及候选分别保留。","style_hints":{"families":["插画图形","三维场景","纸艺"],"examples":[{"name":"无对白机制冒险","fit":"demonstrated","note":"原创《给春天开一扇门》平面动态图形实片；不限定后续风格。"},{"name":"三渲二规则世界","fit":"potential","note":"可由已有三维影棚、角色和事件轨承载，须另做真实样片。"},{"name":"纸艺冒险","fit":"potential","note":"可由纸片技术路线承载，须另行实测。"}]}}]
+}

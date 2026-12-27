@@ -44,7 +44,7 @@ export async function resolveTextAssistSkills(slugs: string[], catalog: TextAssi
       const guidance = unit && systemsDir ? await readBuiltInSkillGuidance(systemsDir, unit) : "";
       return guidance ? { ...shared, source: "builtin", guidance } : null;
     }
-    const bundled = projectRoot && entry.slug === "rewrite-video-draft"
+    const bundled = projectRoot && (entry.slug === "rewrite-video-draft" || entry.slug === "rule-adventure-draft")
       ? await installedGuidance(resolve(projectRoot, ".agents", "skills"), entry.slug) : "";
     const installed = bundled || await installedGuidance(skillRoot, entry.slug);
     return {

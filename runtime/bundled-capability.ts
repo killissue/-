@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export async function installBundledCapability(slug: "forma-motion" | "forma-choreography" | "forma-svg" | "rewrite-video-draft" | "finn-light-rhythm" | "finn-qhd" | "forma-route-storybook-3d" | "forma-route-paper-bake-2d" | "forma-vfx-rain", root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
+export async function installBundledCapability(slug: "forma-motion" | "forma-choreography" | "forma-svg" | "rewrite-video-draft" | "rule-adventure-draft" | "finn-light-rhythm" | "finn-qhd" | "forma-route-storybook-3d" | "forma-route-paper-bake-2d" | "forma-vfx-rain", root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
   const marker = resolve(dataDirectory, `capability-${slug}-v1.json`);
   if (existsSync(marker)) return;
   const manifest = resolve(root, `scripts/capabilities/${slug}.json`);

@@ -36,11 +36,12 @@ import rhythm from "../../../../scripts/capabilities/rhythm-metronome.json";
 import revision from "../../../../scripts/capabilities/director-revision-check.json";
 import typography from "../../../../scripts/capabilities/director-video-typography.json";
 import rewrite from "../../../../scripts/capabilities/rewrite-video-draft.json";
+import ruleAdventure from "../../../../scripts/capabilities/rule-adventure-draft.json";
 import * as schema from "../../schema";
 import { capOut, isRetiredCatalogCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
-  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, rain, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, ruleAdventure, rain, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 
