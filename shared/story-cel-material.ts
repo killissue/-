@@ -7,6 +7,7 @@ export function createCelMaterialBank(){
  const gradient=new T.DataTexture(new Uint8Array([92,165,225,255]),4,1,T.RedFormat);
  gradient.minFilter=T.NearestFilter;gradient.magFilter=T.NearestFilter;gradient.generateMipmaps=false;gradient.needsUpdate=true;
  const textures=new Map<CelRole,T.DataTexture>();
+ const paperTextures=new Map<CelRole,T.DataTexture>();
  const n=128;const clamp=(x:number)=>Math.max(0,Math.min(255,Math.round(x)));
  function texture(role:CelRole){
   if(role==="plain")return null;
@@ -46,7 +47,35 @@ export function createCelMaterialBank(){
   }
   const tex=new T.DataTexture(data,n,n,T.RGBAFormat);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.needsUpdate=true;textures.set(role,tex);return tex;
  }
- return {material(color:string,role:CelRole="plain"){return new T.MeshToonMaterial({color,gradientMap:gradient,map:texture(role)});},
-  dispose(){for(const t of textures.values())t.dispose();gradient.dispose();}
+ // Unlit ink-and-colour artwork: lightly mottled pigment on the actual UV
+ // surface. The texture is deliberately far softer than the cel fabric ramp.
+ function storybookTexture(role:CelRole){
+  const prior=paperTextures.get(role);if(prior)return prior;
+  const data=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const u=x/n,v=y/n;
+   const hash=((Math.imul(x+13,73856093)^Math.imul(y+17,19349663))>>>0)%997/997;
+   const grain=1.7*(hash-.5)+2*Math.sin(u*27+v*13)+1.4*Math.cos(v*39-u*18);
+   let r=248,g=247,b=243;
+   if(role==="fur"){
+    const cream=Math.exp(-(((u-.25)/.13)**2+((v-.38)/.22)**2));
+    const stripe=v>.63&&Math.cos((u-.25)*57+Math.sin(v*11))>.73;
+    r=stripe?180:222;g=stripe?119:165;b=stripe?76:111;
+    r+=(250-r)*cream;g+=(219-g)*cream;b+=(169-b)*cream;
+   }else if(role==="wood"){
+    const grainline=Math.abs(Math.sin(v*48+Math.sin(u*9)*.7))<.085;
+    if(grainline){r-=40;g-=41;b-=38;}
+   }else if(role==="water"){
+    const ripple=Math.sin(v*33+Math.sin(u*11)*1.4)>.95&&Math.cos(u*48+v*5)>.55;
+    if(ripple){r=255;g=255;b=255;}else{r=242;g=245;b=243;}
+   }else if(role==="fabric"){
+    const seam=Math.abs(u-.25)<.006;r-=seam?30:0;g-=seam?28:0;b-=seam?26:0;
+   }
+   const i=(y*n+x)*4;data[i]=clamp(r+grain);data[i+1]=clamp(g+grain);data[i+2]=clamp(b+grain);data[i+3]=255;
+  }
+  const tex=new T.DataTexture(data,n,n,T.RGBAFormat);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.needsUpdate=true;paperTextures.set(role,tex);return tex;
+ }
+ return {storybookMaterial(color:string,role:CelRole="plain"){return new T.MeshBasicMaterial({color,map:storybookTexture(role),toneMapped:false});},material(color:string,role:CelRole="plain"){return new T.MeshToonMaterial({color,gradientMap:gradient,map:texture(role)});},
+  dispose(){for(const t of [...textures.values(),...paperTextures.values()])t.dispose();gradient.dispose();}
  };
 }

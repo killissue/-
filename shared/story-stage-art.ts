@@ -53,13 +53,16 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
   function buildActor(root: THREE.Group, suit: THREE.MeshStandardMaterial|THREE.MeshBasicMaterial|THREE.MeshToonMaterial,look?:Sample["actorLook"]): {pose:Pose;dispose?:()=>void} {
     // Opt-in K4/K6/K26-inspired flat fill plus real 3D outline. Duplicate
     // back faces are geometrical silhouettes, not a screen-space composite.
-    const lineInk=look?new THREE.MeshBasicMaterial({color:look.ink}):null;
-    const shellMaterial=look?new THREE.MeshBasicMaterial({color:look.ink,side:THREE.BackSide}):null;
-    const layered=look?.surface==="cel",cat=look?.character==="cat";
-    const paper=look?(layered?cel.material("#fff1d5"):new THREE.MeshBasicMaterial({color:"#fff2d9"})):null;
-    const pale=look?(layered?cel.material(cat?"#edb77b":"#d9d3c9"):new THREE.MeshBasicMaterial({color:cat?"#e5b27c":"#d9d3c9"})):null;
-    const fur=cat?(layered?cel.material("#ffffff","fur"):new THREE.MeshBasicMaterial({color:"#e6b378"})):null;
-    const pink=cat?(layered?cel.material("#d88b84"):new THREE.MeshBasicMaterial({color:"#d88b84"})):null;
+    const lineInk=look?new THREE.MeshBasicMaterial({color:look.ink,toneMapped:look.surface!=="storybook"}):null;
+    const shellMaterial=look?new THREE.MeshBasicMaterial({color:look.ink,side:THREE.BackSide,toneMapped:look.surface!=="storybook"}):null;
+    const layered=look?.surface==="cel",cat=look?.character==="cat",storybook=look?.surface==="storybook";
+    const storyMaterial=(c:string,role:"plain"|"fur"|"fabric"="plain")=>cel.storybookMaterial(c,role);
+    const pants=storybook?storyMaterial("#67564b","fabric"):null;
+    const shoes=storybook?storyMaterial("#493b32"):null;
+    const paper=look?(storybook?storyMaterial("#f5e4bd"):layered?cel.material("#fff1d5"):new THREE.MeshBasicMaterial({color:"#fff2d9"})):null;
+    const pale=look?(storybook?storyMaterial(cat?"#e4ad74":"#dfbc97"):layered?cel.material(cat?"#edb77b":"#d9d3c9"):new THREE.MeshBasicMaterial({color:cat?"#e5b27c":"#d9d3c9"})):null;
+    const fur=cat?(storybook?storyMaterial("#ffffff","fur"):layered?cel.material("#ffffff","fur"):new THREE.MeshBasicMaterial({color:"#e6b378"})):null;
+    const pink=cat?(storybook?storyMaterial("#d48b77"):layered?cel.material("#d88b84"):new THREE.MeshBasicMaterial({color:"#d88b84"})):null;
     const catGeometries:THREE.BufferGeometry[]=[];
     let tail:THREE.Group|null=null;
     const outlineParts:{part:THREE.Mesh;outline:THREE.Mesh;size:THREE.Vector3}[]=[];
@@ -76,16 +79,17 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     // Capsules sit on their normalized Y axis, with rounded ends on shoulders and elbows.
     const body = solid(capsule, suit, upper);
     body.position.set(0, 1.215, 0);
-    body.scale.set(.42, .28, .27);
-    const waist = solid(sphere, pale??dark, upper);
+    body.scale.set(storybook?.455:.42, .28, .27);
+    const waist = solid(sphere, pants??pale??dark, upper);
     waist.position.set(0, .966, 0);
     waist.scale.set(.322, .195, .217);
-    const neck = solid(shapes.cylinder, paper??joint, upper);
+    const neck = solid(shapes.cylinder, storybook?paper!:paper??joint, upper);
     neck.position.set(0, 1.478, 0);
     neck.scale.set(.109, .143, .109);
     const head = new THREE.Group();head.name="forma-actor-head";
     head.position.set(0, 1.605, .022);
     upper.add(head);
+    if(storybook){head.scale.set(1.55,1.39,1.30);head.position.y+=.045;}
     const skull = solid(sphere, fur??paper??joint, head);
     skull.scale.set(.25, .307, .238);
     const face = mesh(sphere, visor, head);
@@ -105,6 +109,11 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       ears.setIndex([0,1,2,5,4,3,0,3,4,0,4,1,1,4,5,1,5,2,2,5,3,2,3,0]);ears.computeVertexNormals();catGeometries.push(ears);
       const inner=new THREE.BufferGeometry();inner.setAttribute("position",new THREE.Float32BufferAttribute([-.036,-.032,.027,.036,-.032,.027,0,.077,.027],3));inner.computeVertexNormals();catGeometries.push(inner);
       for(const side of [-1,1]){const ear=solid(ears,fur,head);ear.position.set(side*.081,.137,-.006);ear.rotation.z=-side*.19;mesh(inner,pink,ear).castShadow=false;}
+      if(storybook){
+        for(const side of [-1,1]){
+          const blush=mesh(sphere,pink,head);blush.position.set(side*.083,-.032,.080);blush.scale.set(.044,.025,.014);blush.rotation.y=side*.62;
+        }
+      }
       const noseG=new THREE.CircleGeometry(1,3);catGeometries.push(noseG);
       const nose=new THREE.Mesh(noseG,lineInk);nose.position.fromArray(skullPoint(0,-.006,.004));nose.scale.set(.013,.009,1);nose.rotation.z=Math.PI;head.add(nose);
       for(const side of [-1,1])for(let i=0;i<3;i++){
@@ -118,10 +127,25 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       const tip=mesh(sphere,fur,tail);tip.position.set(.17,.37,-.42);tip.scale.set(.07,.07,.07);
       // Interior shirt details, visible even in a flat orthographic shot.
       for(const y of [1.24,1.13]){const button=mesh(sphere,paper!,upper);button.position.set(0,y,.139);button.scale.set(.028,.028,.012);}
-      const pocket=mesh(shapes.box,paper!,upper);pocket.position.set(.09,1.18,.123);pocket.scale.set(.086,.079,.012);pocket.rotation.y=.32;
+      const pocket=mesh(shapes.box,storybook?suit:paper!,upper);pocket.position.set(.09,1.18,.123);pocket.scale.set(.086,.079,.012);pocket.rotation.y=.32;
     }
 
 
+    if(storybook&&lineInk&&paper){
+      // Fold and collar strokes are surface-attached 3D decorations, not
+      // camera-space lines. Changes of viewpoint occlude them naturally.
+      function stroke(points:number[][],thickness=.0027,parent:THREE.Object3D=upper){
+        const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(v=>new THREE.Vector3(v[0],v[1],v[2]))),12,thickness,5,false);catGeometries.push(g);
+        mesh(g,lineInk!,parent).castShadow=false;
+      }
+      stroke([[-.098,1.34,.118],[-.052,1.296,.137],[0,1.315,.142],[.063,1.304,.137],[.111,1.35,.114]]);
+      stroke([[.065,1.25,.14],[.13,1.25,.12],[.127,1.19,.128],[.101,1.167,.137],[.066,1.193,.139],[.065,1.25,.14]],.002);
+      stroke([[-.16,1.08,.103],[-.133,1.055,.118],[-.105,1.048,.128]],.002);
+      for(const side of [-1,1]){
+        const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute([0,1.36,.139,side*.077,1.406,.109,side*.104,1.355,.125],3));g.computeVertexNormals();catGeometries.push(g);
+        const collar=new THREE.Mesh(g,paper);collar.material.side=THREE.DoubleSide;upper.add(collar);
+      }
+    }
     // Optional expressive visor, on the exact same head/rig. Legacy actors are
     // visually unchanged until an author deliberately enables a facial track.
     const facePanel=new THREE.Group();facePanel.name="forma-expression";facePanel.visible=false;head.add(facePanel);
@@ -161,7 +185,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * .207, 1.373, 0);
       upper.add(shoulder);
-      const ball = solid(sphere, suit, shoulder);
+      const ball = storybook?mesh(sphere,suit,shoulder):solid(sphere, suit, shoulder);
       ball.scale.set(.157, .156, .149);
       const bicep = solid(capsule, suit, shoulder);
       bicep.position.y = -.127;
@@ -175,14 +199,16 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       const hand = solid(sphere, paper??joint, elbow);
       hand.position.y = -.224;
       hand.scale.set(.096, .133, .081);
+      if(storybook){const cuff=solid(shapes.cylinder,suit,elbow);cuff.position.y=-.009;cuff.scale.set(.124,.051,.124);}
+
       return { shoulder, elbow };
     });
     const legs = [-1, 1].map(side => {
-      const thigh = solid(capsule, suit, root);
-      const shin = solid(capsule, pale??dark, root);
-      const foot = solid(capsule, pale??dark, root);
-      const knee = solid(sphere, paper??joint, root);
-      knee.scale.set(.119, .115, .12);
+      const thigh = solid(capsule, pants??suit, root);
+      const shin = solid(capsule, pants??pale??dark, root);
+      const foot = solid(capsule, shoes??pale??dark, root);
+      const knee = storybook?mesh(sphere,pants!,root):solid(sphere, paper??joint, root);
+      knee.scale.set(storybook?.147:.119, .115, storybook?.14:.12);
       // Feet are squashed rounded solids, extending toward the actor's forward (+Z).
       foot.rotateX(Math.PI / 2);
       foot.scale.set(.147, .133, .093);
@@ -221,14 +247,14 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       if(tail)tail.rotation.y=.38*Math.sin(time*2.2)+.12;
       updateOutlines();
     };
-    return {pose,dispose:()=>{lineFace?.dispose();lineInk?.dispose();paper?.dispose();pale?.dispose();fur?.dispose();pink?.dispose();shellMaterial?.dispose();catGeometries.forEach(g=>g.dispose());}};
+    return {pose,dispose:()=>{lineFace?.dispose();lineInk?.dispose();paper?.dispose();pale?.dispose();fur?.dispose();pink?.dispose();pants?.dispose();shoes?.dispose();shellMaterial?.dispose();catGeometries.forEach(g=>g.dispose());}};
   }
 
   function build(sample: Sample): StoryStageArtNode {
     const object = new THREE.Group();
     object.userData.storyId = sample.id;
     if(sample.kind==="model")return {object,kind:"model"};
-    const material=sample.surfaceProfile?cel.material(sample.color,sample.surfaceProfile.role):sample.actorLook?.surface==="cel"?cel.material(sample.color,"fabric"):sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
+    const material=sample.surfaceProfile?.kind==="storybook"?cel.storybookMaterial(sample.color,sample.surfaceProfile.role):sample.surfaceProfile?cel.material(sample.color,sample.surfaceProfile.role):sample.actorLook?.surface==="storybook"?cel.storybookMaterial(sample.color,"fabric"):sample.actorLook?.surface==="cel"?cel.material(sample.color,"fabric"):sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
     const actor=sample.kind==="actor"?buildActor(object,material,sample.actorLook):undefined;
     if(sample.kind!=="actor")mesh(shapes[sample.kind],material,object).position.y=.5;
     return {object,kind:sample.kind,material,pose:actor?.pose,dispose:actor?.dispose};

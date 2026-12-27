@@ -33,3 +33,26 @@ test("native +Y GLB span follows solved object anchors at fractional frames with
  const expected=new T.Vector3(0,.5,0).multiply(new T.Vector3(...target.scale)).applyEuler(new T.Euler(...target.rotation.map(x=>x*Math.PI/180) as [number,number,number])).add(new T.Vector3(...target.position));expect(v.distanceTo(expected)).toBeLessThan(1e-9);}
  expect(storyStageSchema.safeParse({...stage,objects:stage.objects.map(o=>o.id==="link"?{...o,span:{...o.span,from_id:"link"}}:o)}).success).toBe(false);
 });
+
+test("storybook uses deterministic pigment on real UVs and preserves native pose",()=>{
+ const a=createCelMaterialBank(),b=createCelMaterialBank();
+ const one=a.storybookMaterial("#bf6653","fabric"),two=b.storybookMaterial("#bf6653","fabric"),wood=a.storybookMaterial("#bf6653","wood");
+ expect(one.isMeshBasicMaterial).toBe(true);expect(one.toneMapped).toBe(false);
+ expect(one.map).toBe(a.storybookMaterial("#ffffff","fabric").map);
+ const data=(m:T.MeshBasicMaterial)=>(m.map as T.DataTexture).image.data;
+ expect(data(one)).toEqual(data(two));expect(data(one)).not.toEqual(data(wood));
+ const stage=createDemoStoryStage(),authored=applyStoryStageOperations(stage,[
+ {kind:"update_object",id:"actor",changes:{actor_look:{kind:"line-art",ink:"#533c34",stroke:.0062,surface:"storybook",character:"cat"}}},
+ {kind:"update_object",id:"post",changes:{surface_profile:{kind:"storybook",role:"wood"}}}
+ ]);
+ const old=evaluateStoryStage(stage,1),next=evaluateStoryStage(authored,1);
+ expect(next.camera).toEqual(old.camera);expect(next.diagnostics).toEqual(old.diagnostics);
+ const {actorLook,...sample}=next.objects.find(o=>o.id==="actor")!;expect(sample).toEqual(old.objects.find(o=>o.id==="actor")!);
+ const art=createStoryStageArt(new T.Scene(),"#d6d4a3"),node=art.build(next.objects.find(o=>o.id==="actor")!);
+ expect(node.material).toBeInstanceOf(T.MeshBasicMaterial);expect(node.object.getObjectByName("forma-actor-head")!.scale.x).toBe(1.55);
+ expect(node.object.getObjectByName("forma-line-expression")).toBeDefined();
+ node.pose?.("reach",2);node.object.updateMatrixWorld(true);
+ const first=node.object.getObjectByName("forma-actor-head")!.matrixWorld.toArray();node.pose?.("idle",.1);node.pose?.("reach",2);node.object.updateMatrixWorld(true);
+ expect(node.object.getObjectByName("forma-actor-head")!.matrixWorld.toArray()).toEqual(first);
+ node.dispose?.();node.material?.dispose();art.dispose();one.dispose();two.dispose();wood.dispose();a.dispose();b.dispose();
+});
