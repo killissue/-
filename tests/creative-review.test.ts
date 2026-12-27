@@ -36,3 +36,28 @@ test("独立配乐仅随完整复盘读取",()=>{
  expect(()=>parseDirectorArgs([...args,"--music","bed.wav"])).toThrow();
  expect(()=>parseDirectorArgs([...args,"--full","--music"])).toThrow();
 });
+
+import {reviewFocus} from "../scripts/lib/review-focus.mjs";
+test("双区域停顿保留原区间并关联跨句图版，不吞并短暂停顿",()=>{
+  const rows=[0,2,4].map((start,i)=>({start,end:start+2,sheet:1,row:i+1,text:String(i)}));
+  const focus=reviewFocus({stillness:{
+    middle:{longest_seconds:[[1,4]]},whole:{longest_seconds:[[1.2,4],[5,7]]}
+  }},rows);
+  expect(focus.pauses).toEqual([
+    {ranges:{middle:[1,4],whole:[1.2,4]},lines:["1/1","1/2"]},
+    {ranges:{whole:[5,7]},lines:["1/3"]}
+  ]);
+});
+test("相似采样按左闭右开匹配，字幕空隙不猜测，缺失证据不产生结论",()=>{
+  const rows=[{start:1,end:2,sheet:3,row:1,text:"测试",question:"画面如何变化？"}];
+  const focus=reviewFocus({visual:{examples_seconds:[[1,2],[0,3]]}},rows);
+  expect(focus.echoes.map(e=>e.lines)).toEqual([["3/1",null],[null,null]]);
+  expect(focus.lines["3/1"].question).toBe("画面如何变化？");
+  expect(reviewFocus({}).pauses).toEqual([]);
+});
+
+test("检测尾部跨一帧不引入下一句，短句完整覆盖仍保留",()=>{
+  const rows=([{start:0,end:2},{start:2,end:2.15},{start:2.15,end:5}]).map((t,i)=>({...t,sheet:2,row:i+1,text:String(i)}));
+  const focus=reviewFocus({stillness:{middle:{longest_seconds:[[0,2.18]]}}},rows);
+  expect(focus.pauses[0]?.lines).toEqual(["2/1","2/2"]);
+});

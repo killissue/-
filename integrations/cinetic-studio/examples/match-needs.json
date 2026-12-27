@@ -1,0 +1,9 @@
+{
+  "needs": [
+    {"key":"plan","subject":"原创概念片","effect":"ext:launch-direction","dimension":"any","mode":"authored","outcome":"把主题转成具有动作证据的分段导演计划","inputs":["creative-brief"],"output":"timed-visual-plan","priority":"optional"},
+    {"key":"fx","subject":"两个已经渲染的图层","effect":"ext:compositing-transition","dimension":"2d","mode":"authored","outcome":"以事先定义的进度完成局部接缝或遮罩转场","inputs":["rgba-frames","transition-parameters"],"output":"composited-frames","priority":"optional"},
+    {"key":"pace","subject":"现有粗剪本地文件","effect":"ext:visual-pace-review","dimension":"any","mode":"authored","outcome":"定位长安静段和视觉变化窗口用于人审","inputs":["candidate-video"],"output":"pace-report","priority":"optional"},
+    {"key":"export","subject":"待验收成片","effect":"ext:export-verification","dimension":"any","mode":"authored","outcome":"实际解码并检查交付规格","inputs":["candidate-video"],"output":"export-review","priority":"optional"}
+  ],
+  "exclude": []
+}

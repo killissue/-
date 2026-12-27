@@ -1,0 +1,189 @@
+{
+  "file": "\u4f34\u5149-AI\u53f0\u706f\u6982\u5ff5\u77ed\u7247.mp4",
+  "video_codec": "h264",
+  "fps": 24.0,
+  "frames": 384,
+  "pixel_format": "yuvj420p",
+  "colorspace": "bt470bg",
+  "seconds": 16.0,
+  "dimensions": [
+    1280,
+    720
+  ],
+  "signal": {
+    "color_primaries": null,
+    "color_transfer": null,
+    "color_space": "bt470bg",
+    "color_range": "pc",
+    "sample_aspect_ratio": "1:1",
+    "field_order": "progressive"
+  },
+  "inspect": {
+    "irregular_timestamps": [],
+    "possible_doubled_frames": [],
+    "local_flashes_xy": {},
+    "low_motion_runs": [
+      [
+        187,
+        192
+      ]
+    ],
+    "near_solid_runs": [],
+    "isolated_spikes": [
+      84
+    ],
+    "largest_changes": [
+      84,
+      232,
+      40,
+      138,
+      105,
+      194,
+      19,
+      290
+    ]
+  },
+  "errors": [],
+  "audio": {
+    "codec": "aac",
+    "channels": 2,
+    "rate": "48000",
+    "duration": "16.000000",
+    "offset_ms": 0.0,
+    "integrated_lufs": -27.3,
+    "true_peak_dbtp": -5.9
+  },
+  "sheets": [
+    {
+      "file": "overview.png",
+      "cols": 6,
+      "frames_in_reading_order": [
+        0,
+        11,
+        22,
+        33,
+        44,
+        55,
+        66,
+        77,
+        88,
+        98,
+        109,
+        120,
+        131,
+        142,
+        153,
+        164,
+        175,
+        186,
+        197,
+        208,
+        219,
+        230,
+        241,
+        252,
+        263,
+        274,
+        285,
+        295,
+        306,
+        317,
+        328,
+        339,
+        350,
+        361,
+        372,
+        383
+      ],
+      "center": null
+    },
+    {
+      "file": "strip-00048.png",
+      "cols": 5,
+      "frames_in_reading_order": [
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ],
+      "center": 48
+    },
+    {
+      "file": "strip-00144.png",
+      "cols": 5,
+      "frames_in_reading_order": [
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151
+      ],
+      "center": 144
+    },
+    {
+      "file": "strip-00240.png",
+      "cols": 5,
+      "frames_in_reading_order": [
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        246,
+        247
+      ],
+      "center": 240
+    },
+    {
+      "file": "strip-00336.png",
+      "cols": 5,
+      "frames_in_reading_order": [
+        329,
+        330,
+        331,
+        332,
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        339,
+        340,
+        341,
+        342,
+        343
+      ],
+      "center": 336
+    }
+  ]
+}

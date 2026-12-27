@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
+import { evaluateStoryPhysics } from "./story-physics.ts";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
 const position=z.tuple([coordinate,coordinate,coordinate]), rotation=z.tuple([angle,angle,angle]), scale=z.tuple([size,size,size]);
 const name=z.string().trim().min(1).max(100);
@@ -19,9 +20,26 @@ export const storyStageModelSchema=z.strictObject({
   bytes:z.number().int().positive().max(64*1024*1024),
 });
 export type StoryStageModel=z.infer<typeof storyStageModelSchema>;
+// Physics is opt-in and serialized with the same scene revision. Null clears a
+// previously stored configuration via a JSON partial update; old v1 documents
+// omit these properties and retain their original authored transforms.
+const velocity=z.number().min(-20).max(20);
+export const storyPhysicsSchema=z.strictObject({
+ mode:z.enum(["static","kinematic","dynamic"]),
+ collider:z.strictObject({kind:z.literal("box"),size:scale,center:position}).optional(),
+ mass:z.number().min(.01).max(1000).optional(),restitution:z.number().min(0).max(1).optional(),
+ friction:z.number().min(0).max(1).optional(),velocity:z.tuple([velocity,velocity,velocity]).optional(),
+});
+export const storyContactSchema=z.strictObject({
+ target_id:objectId,start:time,end:time,anchor:position,target_anchor:position,
+ target_joint:z.enum(["leftHand","rightHand","leftFoot","rightFoot"]).optional(),
+});
+export type StoryStagePhysics=z.infer<typeof storyPhysicsSchema>;
+export type StoryStageContact=z.infer<typeof storyContactSchema>;
 export const storyStageObjectSchema=objectPose.extend({
   id:objectId,
   name,kind:storyStageKindSchema,model:storyStageModelSchema.optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
+  physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),
 });
 const cameraSchema=cameraPose.extend({fov:z.number().min(15).max(85),keys:z.array(cameraKey).max(64)});
 const environmentColor=z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -44,7 +62,20 @@ export const storyStageSchema=z.strictObject({title:name,duration:z.number().min
  .refine(s=>new Set(s.objects.map(o=>o.id)).size===s.objects.length,{path:["objects"],message:"影棚对象标识不能重复"})
  .refine(s=>ordered(s.camera.keys,s.duration)&&s.objects.every(o=>ordered(o.keys,s.duration)),{message:"镜头与表演时间点必须严格递增，并位于场景时长内"})
  .refine(s=>s.camera.keys.length+s.objects.reduce((sum,o)=>sum+o.keys.length,0)<=640,{message:"一场最多 640 个镜头和表演点"})
- .refine(s=>[s.camera,...s.camera.keys].every(c=>distance(c.position,c.target)>=.1),{path:["camera"],message:"镜头不能与取景目标在同一位置"});
+ .refine(s=>[s.camera,...s.camera.keys].every(c=>distance(c.position,c.target)>=.1),{path:["camera"],message:"镜头不能与取景目标在同一位置"})
+ .refine(s=>s.objects.every(o=>!o.physics||o.physics.mode==="kinematic"||o.keys.length===0),{path:["objects"],message:"静态或动态物体不能同时含表演关键点；保留关键点时使用运动学模式"})
+ .refine(s=>s.objects.every(o=>!o.physics||(o.kind!=="actor"&&o.kind!=="model")||!!o.physics.collider),{path:["objects"],message:"演员或导入模型启用物理前需要明确的盒形碰撞代理"})
+ .refine(s=>s.objects.every(o=>!o.contact||o.physics?.mode!=="static"),{path:["objects"],message:"静态物体不能作为接触约束的跟随者；请使用运动学或动态模式"})
+ .refine(s=>s.objects.every(o=>!o.contact||(o.contact.start<o.contact.end&&o.contact.end<=s.duration&&o.contact.target_id!==o.id&&s.objects.some(t=>t.id===o.contact!.target_id))),{path:["objects"],message:"接触约束目标必须是另一现有对象，且时间区间在场景内"})
+ .refine(s=>s.objects.every(o=>!o.contact?.target_joint||s.objects.some(t=>t.id===o.contact!.target_id&&t.kind==="actor")),{path:["objects"],message:"骨骼接触目标须为影棚内置演员"} )
+ .refine(s=>{
+  const targets=new Map(s.objects.flatMap(o=>o.contact?[[o.id,o.contact.target_id] as const]:[]));
+  for(const id of targets.keys()){
+   const seen=new Set<string>();let at:string|undefined=id;
+   while(at){if(seen.has(at))return false;seen.add(at);at=targets.get(at);}
+  }
+  return true;
+ },{path:["objects"],message:"接触约束不能形成循环"});
 export type StoryStage=z.infer<typeof storyStageSchema>;
 export type StoryStageObject=z.infer<typeof storyStageObjectSchema>;
 export type StoryStageVector=z.infer<typeof position>;
@@ -59,17 +90,21 @@ function adjacent<T extends {time:number}>(base:T,keys:readonly T[],at:number){
  for(const right of keys){if(right.time>at)return {left,right,t:(at-left.time)/(right.time-left.time)};left=right;}
  return {left,right:left,t:0};
 }
-export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
- const at=Math.max(0,Math.min(stage.duration,Number.isFinite(requestedTime)?requestedTime:0));
- const camera=sampleStoryCamera(stage.camera,stage.camera.keys,at);
- return {camera:{position:camera.position,target:camera.target,fov:camera.fov??stage.camera.fov},objects:stage.objects.map(object=>{
+function sampleAuthoredObjects(stage:StoryStage,at:number){
+ return stage.objects.map(object=>{
   const o=adjacent({time:0,position:object.position,rotation:object.rotation},object.keys,at);
   let gesture:StoryStageGesture=object.gesture??"idle";
   for(const key of object.keys){if(key.time>at)break;if(key.gesture)gesture=key.gesture;}
   // Scale keys are sparse; an unrelated movement key does not reset the size.
   const sizes=adjacent({time:0,scale:object.scale},object.keys.flatMap(key=>key.scale?[{time:key.time,scale:key.scale}]:[]),at);
   return {id:object.id,name:object.name,kind:object.kind,color:object.color,...(object.model&&{model:object.model}),scale:vector(sizes.left.scale,sizes.right.scale,sizes.t),position:vector(o.left.position,o.right.position,o.t),rotation:vector(o.left.rotation,o.right.rotation,o.t,spin),gesture};
- })};
+ });
+}
+export function evaluateStoryStage(stage:StoryStage,requestedTime:number){
+ const at=Math.max(0,Math.min(stage.duration,Number.isFinite(requestedTime)?requestedTime:0));
+ const camera=sampleStoryCamera(stage.camera,stage.camera.keys,at);
+ const physics=evaluateStoryPhysics(stage,at,time=>sampleAuthoredObjects(stage,time));
+ return {camera:{position:camera.position,target:camera.target,fov:camera.fov??stage.camera.fov},...physics};
 }
 export function createEmptyStoryStage():StoryStage{return {title:"未命名剧情场景",duration:6,camera:{position:[0,2.4,8],target:[0,1,0],fov:40,keys:[]},objects:[]};}
 export function createDemoStoryStage():StoryStage{

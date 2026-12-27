@@ -1,0 +1,10 @@
+Forma reference commit: 642fccd72e4e3e1ec8d15292047866f96a17aa79
+Cinetic reference commit: 3f7836b6b7b49f09c4b9768d8930b1ca8004164b
+Confirmed commit identities using GitHub commits API.
+ 
+- Upstream 25 files: Git blob SHA-1 verified against repository tree; SHA-256 recorded.
+- Actual Forma Zod schemas: 3/3 capability records valid, 4/4 matching routes resolve to one candidate, all registered-manual/check-install; omission of a needed FX input resolves to needs-input.
+- Installer: dry run writes nothing; apply creates only missing files; repeat identical; mock local registry preserves an existing wired record, registers only missing slugs; duplicate registration does not change previous records; changed destination file halts before writes.
+- Cinetic tempo.py and review.py executed against the delivered 16 s original lamp video. Review errors array empty for selected expected dimensions, fps and duration. This was not the stricter --web mode.
+- Cinetic FX preview generated all eight effect sample rows; transfer demo rendered 96 frames at 60 fps (1.6 s, 480×270, silent), FFmpeg decode exit 0.
+- No actual Forma service, database, local checkout or real device was modified or verified. Registry registration was only tested with a mock HTTP server. Optional full tool dependency set (Skia, HarfBuzz, SciPy and listening pages) not fully tested.

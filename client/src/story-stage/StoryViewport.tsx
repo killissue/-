@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import type { StoryStage } from "../../../shared/story-stage";
 import { createStoryViewport, type StoryViewportView, type StoryTransformCallback, type StoryTransformTool, type StoryInspectionCamera } from "./story-viewport-engine";
 
-export type StoryViewportHandle={getInspectionCamera:()=>StoryInspectionCamera|null};
+export type StoryViewportHandle={getInspectionCamera:()=>StoryInspectionCamera|null;capturePathTrace:(denoise?:boolean)=>Promise<{png:string;report:{warnings:string[];samples:number;bounces:number;denoised:boolean}}>};
 
 export type StoryViewportProps = {
   ref?: Ref<StoryViewportHandle>;
@@ -31,6 +31,7 @@ export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="tra
 
   useImperativeHandle(ref,()=>({
     getInspectionCamera:()=>surface.current?.getInspectionCamera()??null,
+    capturePathTrace:async(denoise=true)=>{if(!surface.current)throw Error("三维视口未就绪。");return surface.current.capturePathTrace("still",denoise);},
   }),[]);
 
   useEffect(()=>{

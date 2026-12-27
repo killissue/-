@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeAnchors } from "./lib/write-anchors.mjs";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { selectSketchRenderer } from "../shared/sketch-appearance.mjs";
 import { sketchRenderFrames } from "../shared/sketch-duration.mjs";
 import { chromium } from "playwright";
@@ -156,12 +157,19 @@ try {
       remotion_version:remotionVersion,probe},null,2),{flag:"wx"});
     return {probe,artifact:await mediaArtifact("render.json",[media[0].id])};
   }, result=>({evidence:proof,artifacts:[result.artifact]}));
+  let memory;
+  try{
+    const {sampleFrame}=await import(pathToFileURL(resolve(delivery,"sketch-sampler.mjs")).href);
+    const file=resolve(scratch,"anchors.json");
+    await writeAnchors(file,run_id,input.sketch.fps,renderFrames,sampleFrame);
+    memory=file;
+  }catch(error){console.warn("草图轨迹未生成",error.message);}
   const {batch_id}=await call("addRunBatch",{run_id,note:`「${input.title}」草图预演 · 修订 ${input.design_revision} · ${input.keyframe_count} 张关键帧。`,
     outputs:[{label:"草图首帧",ref:artifacts+"first-frame.png"},{label:"媒体检查",ref:proof},{label:"草图预演",ref:artifacts+"preview.mp4"},
       {label:"可编辑稿纸",ref:artifacts+"sketch-paper.json"},{label:"参数采样模块",ref:artifacts+"sketch-sampler.mjs"},{label:"草图参数指纹",ref:artifacts+"sketch-source.json"}],
     checks:[{check:"草图预演可解码",result:"pass",note:`${width} × ${height}，${renderFrames} 帧`,evidence:proof}]});
   await progress("completed",`已交付草图预演 ${batch_id}。关键帧按提交修订重建。`,artifacts+"preview.mp4");
-  console.log(JSON.stringify({run_id,key,batch_id,ref:artifacts+"preview.mp4",engine,probe}));
+  console.log(JSON.stringify({run_id,key,batch_id,memory,ref:artifacts+"preview.mp4",engine,probe}));
 } catch(error) {
   await progress("failed",String(error instanceof Error?error.message:error).slice(0,1900));
   throw error;

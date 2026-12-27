@@ -1,0 +1,77 @@
+{
+  "slug": "cinetic-review",
+  "name": "Cinetic · 成片节奏与技术复盘",
+  "kind": "media-analysis",
+  "description": "低分辨率时间采样寻找安静段、视觉重拍与变化窗口；从实际解码片核对帧率、时长、画幅、音轨、色彩及时间标记。",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/upstream/scripts/tempo.py 本地视频.mp4 --out work/pace.json --tail 1.2"
+    },
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/upstream/scripts/review.py 本地视频.mp4 --fps 24 --seconds 16 --size 1280x720 --out work/cinetic-review --at 2 6 10 14"
+    },
+    {
+      "face": "file",
+      "note": "integrations/cinetic-studio/upstream/assets/review.html 等可生成的本地审片页面"
+    }
+  ],
+  "inputs": "已存在的本地成片，预期期限、画幅、帧率（可选）；分镜/音画标记可选。",
+  "outputs": "时间序列 JSON、可核查的技术报告与指定帧图；按需本地播放对照。",
+  "checks": [
+    "报告与实际成片摘要一一对应",
+    "解码帧数、PTS 和时长一致",
+    "检查长安静段及强变化窗口",
+    "不把像素变化率当成质量分"
+  ],
+  "triggers": [
+    "Cinetic review",
+    "tempo",
+    "节奏复盘",
+    "成片检查",
+    "时间对照",
+    "镜头审查",
+    "导出检查"
+  ],
+  "notes": "已用《伴光》16秒片验证 tempo 与 review。导出报告不改原片、不改变 Forma 批次审批或审片状态。用户本机未注册，依赖仍须预检。",
+  "contracts": [
+    {
+      "id": "pace",
+      "effect": "ext:visual-pace-review",
+      "dimension": "any",
+      "mode": "authored",
+      "accepts": [
+        "candidate-video"
+      ],
+      "produces": [
+        "pace-report"
+      ],
+      "gives": "测量实际解码画面在约200毫秒间隔的变化面积，标出复盘窗口。",
+      "applies_when": "已有可解码本地粗剪或成片，要找节奏候选问题。",
+      "boundary": "大面积变化不等于好，局部细腻动作可能被阈值忽略，必须人看。",
+      "check": "核查报告时间点、原速播放、静音阅读和上下文。"
+    },
+    {
+      "id": "export",
+      "effect": "ext:export-verification",
+      "dimension": "any",
+      "mode": "authored",
+      "accepts": [
+        "candidate-video"
+      ],
+      "produces": [
+        "export-review"
+      ],
+      "gives": "检查实际输出规格与技术线索，生成可审片的报告、抽帧。",
+      "applies_when": "已有本地成片和预期规格。",
+      "boundary": "不替代语义质量、事实或用户验收；严格标准需明确参数。",
+      "check": "核对帧率、时长、尺寸、音轨、色彩信息和异常候选。"
+    }
+  ],
+  "version": "v3@3f7836b",
+  "repo_url": "https://github.com/Leonxlnx/cinetic",
+  "license": "MIT；上游声音/第三方资源单独授权，本包无录音或样片素材",
+  "attribution": "Leonxlnx / Cinetic Studio；Forma 接入适配",
+  "status": "registered-manual"
+}

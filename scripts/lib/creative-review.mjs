@@ -1,3 +1,4 @@
+import { reviewFocus } from "./review-focus.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
@@ -12,6 +13,15 @@ const limits={timeout:15000,windowsHide:true,maxBuffer:1500000};
 
 export async function reviewEvidence(context,music){
   const output=await videoEvidence(context);
+  // Derive on read so existing video caches get the same review as fresh decodes.
+  if(output.expression?.manifest){
+    try{
+      const {rows}=JSON.parse(await readFile(output.expression.manifest,"utf8"));
+      output.focus=reviewFocus(output,rows);
+    }catch{
+      output.focus={note:"图版索引不可用，请按检测时间直接核对原片。"};
+    }
+  }
   if(!music)return output;
   // Music is optional and never stored in the video cache.
   try{

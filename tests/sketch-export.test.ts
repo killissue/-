@@ -1,3 +1,5 @@
+import {writeAnchors} from "../scripts/lib/write-anchors.mjs";
+import {sketchAnchors} from "../shared/sketch-anchors.mjs";
 import {expect,test} from "bun:test";
 import {resolve,join} from "node:path";
 import {mkdtemp,readFile,rm,stat} from "node:fs/promises";
@@ -62,6 +64,13 @@ test("portable export pins old revision; same SVG and all sampled frames, no ove
   const module=await import(pathToFileURL(join(output,"sketch-sampler.mjs")).href);
   expect(module.getDocument()).toEqual(frozen.sketch);
   for(let frame=0;frame<metadata.rendered_frames;frame++)expect(module.sampleFrame(frame)).toEqual(sketchFrameAt(frozen.sketch,frame));
+  expect(sketchAnchors(module.sampleFrame(0))[0]).toMatchObject({id:"shape:s0",kind:"actor"});
+  expect(sketchAnchors(module.sampleFrame(10))).toEqual(sketchAnchors(sketchFrameAt(frozen.sketch,10)));
+  const track=join(folder,"anchors.json");
+  await writeAnchors(track,1,metadata.fps,metadata.rendered_frames,module.sampleFrame);
+  const anchors=JSON.parse(await readFile(track,"utf8"));
+  expect(anchors.frames).toHaveLength(metadata.rendered_frames);
+  expect(anchors.frames[10]).toEqual(sketchAnchors(sketchFrameAt(frozen.sketch,10)));
   expect(module.sampleSeconds(10/24)).toEqual(module.sampleFrame(10));
   expect(()=>module.sampleFrame(metadata.rendered_frames)).toThrow();
   const copy=module.getDocument();copy.keyframes[0].shapes[0].x=99;

@@ -40,6 +40,7 @@ import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
 import { readReviewMailbox } from "../server/src/review-mailbox";
 import { readRevisionOrigin } from "../server/src/revision-origin";
 import { VideoExports } from "../server/src/video-export";
+import { StoryStageExports } from "../server/src/story-stage-export";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEntry } from "./text-assist-skills";
@@ -67,6 +68,9 @@ const editContext = {
   call: async (name: string, args: unknown) => (await managedAction(name, args)).data,
 };
 const videoExports = new VideoExports(editContext);
+const storyStageExports = new StoryStageExports({data:editContext.data,base:`http://127.0.0.1:${port}`,
+  readStage:project_id=>editContext.call("getStoryStage",{project_id}),
+});
 const jointLoop = new JointDebugLoop({
   root, data:editContext.data,
   async state(id) {
@@ -186,6 +190,15 @@ const server = Bun.serve({
           return json({ok:false,error:"素材仅供本机 Forma 使用"},403);
         return await serveCreativePathAsset(editContext.data,url.pathname.slice("/api/creative-path-assets/".length),request)
           ?? json({ok:false,error:"素材原件未找到"},404);
+      }
+      const stageExport = /^\/api\/story-stage-export\/([a-f0-9-]{36})\.mp4$/.exec(url.pathname);
+      if(stageExport?.[1]&&(request.method==="GET"||request.method==="HEAD")){
+        if(request.headers.get("sec-fetch-site")==="cross-site")return json({ok:false,error:"视频仅供本机 Forma 下载"},403);
+        const file=storyStageExports.file(stageExport[1]);
+        if(!file)return json({ok:false,error:"影棚导出未完成或已过期"},404);
+        const response=await serveFile(dirname(file),stageExport[1]+".mp4",request);
+        if(response.ok)response.headers.set("Content-Disposition","attachment");
+        return response;
       }
       const exported = /^\/api\/video-export\/([a-f0-9-]{36})\.mp4$/.exec(url.pathname);
       if (exported?.[1] && (request.method === "GET" || request.method === "HEAD")) {
@@ -349,6 +362,9 @@ const server = Bun.serve({
             },
           });
           return json({ok:true,data});
+        }
+        if(url.pathname==="/api/story-stage-export"){
+          return json({ok:true,data:await storyStageExports.handle(await request.json())});
         }
         if (url.pathname === "/api/video-export") {
           return json({ok:true,data:await videoExports.handle(await request.json())});
@@ -554,6 +570,7 @@ async function shutdown() {
   server.stop(true);
   clearInterval(keepAlive);
   for (const client of eventClients) { try { client.close(); } catch { /* disconnected */ } }
+  await storyStageExports.close();
   await jointLoop.close();
   await maintenance.idle();
   app.raw.close();

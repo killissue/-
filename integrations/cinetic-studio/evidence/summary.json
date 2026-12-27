@@ -1,0 +1,121 @@
+{
+  "input": {
+    "file": "伴光-AI台灯概念短片.mp4",
+    "sha256": "40510284b36d57cd657c37c04117c8314b30df02b8a11558e4684bbbae4b92ba"
+  },
+  "upstream_commit": "3f7836b6b7b49f09c4b9768d8930b1ca8004164b",
+  "environment": {
+    "python": "3.12.16",
+    "numpy": "2.3.5",
+    "opencv": "4.12.0.88 (isolated)"
+  },
+  "tempo": {
+    "seconds": 16.0,
+    "frames": 384,
+    "median_area": 0.02177,
+    "localized_fraction": 0.10274,
+    "broad_fraction": 0.0,
+    "quiet_runs": [
+      {
+        "start": 9.9,
+        "end": 14.7,
+        "first": 238,
+        "last": 353,
+        "mean_area": 0.01849,
+        "peak_area": 0.02927
+      },
+      {
+        "start": 5.9,
+        "end": 9.6,
+        "first": 142,
+        "last": 230,
+        "mean_area": 0.01864,
+        "peak_area": 0.03549
+      },
+      {
+        "start": 1.8,
+        "end": 3.6,
+        "first": 43,
+        "last": 86,
+        "mean_area": 0.01831,
+        "peak_area": 0.03443
+      },
+      {
+        "start": 0.0,
+        "end": 1.6,
+        "first": 0,
+        "last": 38,
+        "mean_area": 0.02077,
+        "peak_area": 0.03689
+      }
+    ],
+    "inspect": [
+      {
+        "start": 7.2,
+        "end": 8.6,
+        "first": 173,
+        "last": 206,
+        "mean_area": 0.01305,
+        "peak_area": 0.03217
+      },
+      {
+        "start": 11.7,
+        "end": 13.1,
+        "first": 281,
+        "last": 314,
+        "mean_area": 0.01664,
+        "peak_area": 0.0244
+      },
+      {
+        "start": 2.2,
+        "end": 3.6,
+        "first": 53,
+        "last": 86,
+        "mean_area": 0.0164,
+        "peak_area": 0.02937
+      }
+    ],
+    "strongest": {
+      "start": 5.0,
+      "end": 6.4,
+      "first": 120,
+      "last": 154,
+      "mean_area": 0.03786,
+      "peak_area": 0.04229
+    }
+  },
+  "review": {
+    "video_codec": "h264",
+    "fps": 24.0,
+    "frames": 384,
+    "seconds": 16.0,
+    "dimensions": [
+      1280,
+      720
+    ],
+    "errors": [],
+    "audio": {
+      "codec": "aac",
+      "channels": 2,
+      "rate": "48000",
+      "duration": "16.000000",
+      "offset_ms": 0.0,
+      "integrated_lufs": -27.3,
+      "true_peak_dbtp": -5.9
+    }
+  },
+  "fx": {
+    "sheet": "fx-sheet.jpg (8 effects, 5 samples per effect)",
+    "transfer": "fx-transfer.mp4",
+    "duration": 1.6,
+    "frames": 96,
+    "fps": 60,
+    "dimensions": [
+      480,
+      270
+    ],
+    "silent": true,
+    "decode": "pass"
+  },
+  "limits": "独立环境实测；没有连接本机 Forma、没有注册或升级能力；未验证全量可选工具；安静段是复盘候选，不是缺陷或质量分。"
+}

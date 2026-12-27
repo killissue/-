@@ -1,0 +1,58 @@
+{
+  "slug": "cinetic-fx",
+  "name": "Cinetic · 画面合成与转场",
+  "kind": "motion-compositor",
+  "description": "CPU 局部图像合成：分辨率折叠、推进遮罩、接缝展开、错位带、墨迹转移、局部光溢出等。以既有图层为输入，使用 NumPy/OpenCV。",
+  "interfaces": [
+    {
+      "face": "module",
+      "note": "Python 导入 integrations/cinetic-studio/upstream/scripts/fx.py；参考 integrations/cinetic-studio/upstream/references/effects.md"
+    },
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/upstream/scripts/fx_preview.py --case transfer --movie work/cinetic-proof.mp4 --width 480"
+    }
+  ],
+  "inputs": "同尺寸 uint8 RGB 或预乘 RGBA 图层、进度及效果参数；必要时另给遮罩。",
+  "outputs": "合成图层/帧序列；预览工具可输出无声效果对照和接触表。",
+  "checks": [
+    "0/1 端点保持原像素",
+    "同一时刻可重复取样",
+    "透明边和遮挡正确",
+    "原有素材保持不变"
+  ],
+  "triggers": [
+    "Cinetic FX",
+    "ink transfer",
+    "mask",
+    "compositing",
+    "墨迹转移",
+    "遮罩交接",
+    "合成"
+  ],
+  "notes": "已在独立环境用 OpenCV 验证上游预览；用户本机尚未安装可选依赖或注册。QHD/4K、实时帧率需另测，不替代物理求解。",
+  "contracts": [
+    {
+      "id": "composite",
+      "effect": "ext:compositing-transition",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "rgba-frames",
+        "transition-parameters"
+      ],
+      "produces": [
+        "composited-frames"
+      ],
+      "gives": "对已生成的前后图层在指定局部时间做可控合成。",
+      "applies_when": "有原始画面、尺寸和透明通道约定，需实现具有视觉关系的短转场。",
+      "boundary": "不生成主体，不求解三维物理，不为所有镜头添加效果。",
+      "check": "核对端点像素、边缘、跨帧同一输入一致性，以及原速手动观看。"
+    }
+  ],
+  "version": "v3@3f7836b",
+  "repo_url": "https://github.com/Leonxlnx/cinetic",
+  "license": "MIT；上游声音/第三方资源单独授权，本包无录音或样片素材",
+  "attribution": "Leonxlnx / Cinetic Studio；Forma 接入适配",
+  "status": "registered-manual"
+}

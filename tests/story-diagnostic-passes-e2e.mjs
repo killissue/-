@@ -17,9 +17,15 @@ try{
  const {id:project_id}=await call("createProject",{goal:"影棚诊断：灰模、线框和正常材质同机位",script:"一镜"});
  const create=await call("operateCreativeDraft",{project_id,target:"studio",intent:"apply",edit:{kind:"build_environment",expected_revision:0,preset:"street",title:"黄昏街口",lighting:"dusk"}});
  const stage=await call("operateCreativeDraft",{project_id,target:"studio",intent:"apply",edit:{kind:"patch_stage",expected_revision:create.revision,operations:[{kind:"add_object",object:{id:"actor",name:"行人",kind:"actor",position:[0,0,2],rotation:[0,0,0],scale:[1,1,1],color:"#c8ac91",gesture:"idle",keys:[{time:1,position:[0,0,2],rotation:[0,0,0],gesture:"wave"}]}}]}});
+ let baseline;
  const render=async(pass)=>{
   const {stdout}=await exec(process.execPath,["scripts/director.mjs","operate","--project",String(project_id),"--target","studio","--preview","--time","1.5","--pass",pass],{env,timeout:90000,maxBuffer:2_000_000});
   const result=JSON.parse(stdout);assert.equal(result.preview?.ready,true,JSON.stringify(result.preview));assert.equal(result.preview.diagnostic_pass,pass);assert.equal(result.revision,stage.revision);
+  const anchors=result.preview.anchors;
+  assert.ok(anchors.some(a=>a.id==="actor:actor"&&a.state==="wave"));
+  assert.ok(anchors.some(a=>a.id==="joint:actor:rightHand"));
+  baseline??=anchors;
+  assert.deepEqual(anchors,baseline);
   const path=resolve(result.preview.preview);dirs.add(resolve(path,".."));const png=await readFile(path);assert.equal(png.readUInt32BE(16),960);assert.equal(png.readUInt32BE(20),540);
   if(process.env.DIRECTOR_DIAGNOSTIC_PROOF_DIR){await mkdir(process.env.DIRECTOR_DIAGNOSTIC_PROOF_DIR,{recursive:true});await copyFile(path,resolve(process.env.DIRECTOR_DIAGNOSTIC_PROOF_DIR,pass+".png"));}
   return png;

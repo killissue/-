@@ -217,3 +217,13 @@
 .story-model-picker { display:grid; gap:6px; min-width:0; margin-top:6px; }
 .story-model-picker .story-object-list { max-height:180px; overflow:auto; }
 .story-model-picker .story-object-list button > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Optional studio output and physical diagnostics; no changes to base layout. */
+.story-output-tools,.story-physics-report,.story-physics-settings{border:1px solid var(--line,#68758055);border-radius:7px;padding:.55rem .7rem;margin:.3rem 0}
+.story-output-tools summary,.story-physics-report summary,.story-physics-settings summary{cursor:pointer;font-size:.9rem;font-weight:600}
+.story-output-tools[open]>*:not(summary),.story-physics-settings[open]>*:not(summary){margin-top:.5rem}
+.story-export-job{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.8rem}
+.story-export-job progress{max-width:50%;width:10rem}
+.story-export-job p{width:100%;margin:0}
+.story-physics-report ul{margin:.4rem 0;padding-left:1.1rem;font-size:.8rem}
+.story-physics-badge[data-warning="true"]{color:#c87d41}

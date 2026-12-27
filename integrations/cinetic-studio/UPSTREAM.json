@@ -1,0 +1,158 @@
+{
+  "repo": "https://github.com/Leonxlnx/cinetic",
+  "commit": "3f7836b6b7b49f09c4b9768d8930b1ca8004164b",
+  "source_path": "skills/cinetic-studio/",
+  "license": "MIT",
+  "files": [
+    {
+      "path": "LICENSE.txt",
+      "git_blob": "48a2f6640b81ff8eca9ce7f6a96337692713ef5b",
+      "sha256": "4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df",
+      "size": 1065
+    },
+    {
+      "path": "SKILL.md",
+      "git_blob": "2dea636ee251aeac719be75251f10c242456eba6",
+      "sha256": "193d51a99b7a6280a4ce6695721899c8d95f281d51abad68ebaa4fbb5a311868",
+      "size": 15238
+    },
+    {
+      "path": "agents/openai.yaml",
+      "git_blob": "02a5374496ff93fad3f3cda99514b44f6e02c400",
+      "sha256": "2e2c92cbf9a6607b3732826619752123aa87253f949fb182066bc21f7afd118b",
+      "size": 249
+    },
+    {
+      "path": "assets/listen.html",
+      "git_blob": "e45553ec837f94c5c87895cc36f6a0d269a7392d",
+      "sha256": "a49620d654bdea27dc37788ebbb7a155c761241a34da438035bc7214245d1622",
+      "size": 26326
+    },
+    {
+      "path": "assets/pair.html",
+      "git_blob": "4354c323e0de413a9761e4579bdaa52e1ab96e23",
+      "sha256": "05df7b1258fd9bb82778346695ba1411981073cf1e71362b598ccd8a5420d6bc",
+      "size": 18397
+    },
+    {
+      "path": "assets/review.html",
+      "git_blob": "3f0806bad206dd863d2cf3d2afa1c9769e644839",
+      "sha256": "bb0494913d41194a5d26f0b1299089f6e7073691c5b25327bd93af29a1c2b57a",
+      "size": 24662
+    },
+    {
+      "path": "assets/script.html",
+      "git_blob": "5a42926991f5759cea51d75dac3d97572b83ce2e",
+      "sha256": "b2e3f302d5916c6c4019d16454d04e2d86a9782efcc59ded3c007429733dc18b",
+      "size": 22433
+    },
+    {
+      "path": "references/catalog.json",
+      "git_blob": "86c2df9a6fd88ce9c75d91e37e0167bf3c95ed7c",
+      "sha256": "196e4aa5add7932b11fbc8008b1c739876c874de8499a1ee634793a668be4b46",
+      "size": 49635
+    },
+    {
+      "path": "references/directing.md",
+      "git_blob": "77fbe25213b107aad3fd1c1376964fad2bffbc09",
+      "sha256": "c198ff0f039613e74625b6aa78aa5deb0602de6a914393c5cf55b65259dfc4cc",
+      "size": 18676
+    },
+    {
+      "path": "references/effects.md",
+      "git_blob": "ecd4313b7c2edb30b5c75d96f39349cadb9c1fa4",
+      "sha256": "b736dae8b01c2b6c664db66d34daebfe5e49ee91ce2e3b74b15d59a58f790e87",
+      "size": 10901
+    },
+    {
+      "path": "references/launch.md",
+      "git_blob": "f4e653668a32d03bb38c6c2273ec00cd62210907",
+      "sha256": "9f4e964340b2b25f4f01894715d4ce1ca057e5cc9a3e219c8953fafce1be17ae",
+      "size": 35236
+    },
+    {
+      "path": "references/tools.md",
+      "git_blob": "e9a489ae029d4783106e58360e901cc4a0f33a66",
+      "sha256": "897b2a8878159fc85b29d453c8043ac5d76d1bbea285431ecb2409218ec81010",
+      "size": 66951
+    },
+    {
+      "path": "references/type-and-vfx.md",
+      "git_blob": "b2779f6d7ae0de241cd6f759ef77022c5e98b96b",
+      "sha256": "e700eb8991d737afd23b8915a3267f8f779182dc4cde451587c9c8f61b51ca3a",
+      "size": 33827
+    },
+    {
+      "path": "scripts/fx.py",
+      "git_blob": "1fce27f2c056ad591957378148a1a49bfa4d6fbd",
+      "sha256": "1f1f457a4a5955bbcd674fa77cfa909b0620a0e6650044f4ab89c891bb4345b3",
+      "size": 20946
+    },
+    {
+      "path": "scripts/fx_preview.py",
+      "git_blob": "5500b03c38e91b7d94cf6f77239b6ba7e5b57e84",
+      "sha256": "84cbd6d97b61c69bf0d2aee8506b6635f7e045e2004577e84fbe81f3a2bbe97a",
+      "size": 8785
+    },
+    {
+      "path": "scripts/kinetic.py",
+      "git_blob": "49a8d2fc776c96721b4bdb9ac5af1c85b9fd143b",
+      "sha256": "82bae86657f6a2bd739b2fd62bb28a74ebd18e9372f1310eb6daacda6a46b6e7",
+      "size": 33380
+    },
+    {
+      "path": "scripts/lettering.py",
+      "git_blob": "64ab2d87d520e5280416f6c41628fa576907f3f0",
+      "sha256": "3e1f1eba4a9179aea19b1a4dd4d8e5b7324096f44a06525748bc81a07b19d82f",
+      "size": 25505
+    },
+    {
+      "path": "scripts/listen.py",
+      "git_blob": "ed2a18328524d621daf7514aea24d0ad75a03387",
+      "sha256": "663d40e660b4f3aa728e1c9a1016c9fc1bcd240dda57371f69ae42d0bb4e101e",
+      "size": 18520
+    },
+    {
+      "path": "scripts/motion.py",
+      "git_blob": "3720f0ce23e6d90005247262978a73a2414ee3e3",
+      "sha256": "5de4ea021161452a0e7faf0418ef4f0ff1e9d8f4ef6a83b6bb6fbd9fa7fefb14",
+      "size": 20791
+    },
+    {
+      "path": "scripts/review.py",
+      "git_blob": "168cbab65cffba61028ebc12f22b64d7de98deb4",
+      "sha256": "e354fed745d052c33780cb79fb8c0e50947c566b071384091a77427fa2718f7c",
+      "size": 45385
+    },
+    {
+      "path": "scripts/rhythm.py",
+      "git_blob": "bfa9a154aaa412bd040fb2c65709d036070667cc",
+      "sha256": "3629192efdd5378fb8af6321409199d7148d458d2faae1d923e1bcd5b2b64fe5",
+      "size": 18453
+    },
+    {
+      "path": "scripts/sound.py",
+      "git_blob": "0928af80f95d7f90e74941c07885cf9b738e5cd4",
+      "sha256": "8668e4b8b81074bdf45421f9173dfb15f807b2b6d0d4c17d55ef2eab859396d6",
+      "size": 14541
+    },
+    {
+      "path": "scripts/stage.py",
+      "git_blob": "97458c1c8872586211c49df0e35230e5c8ba2cf0",
+      "sha256": "844961d8cbbf2c46ffab3412986b68df721861048ee93525979fe91ecb71ca02",
+      "size": 49016
+    },
+    {
+      "path": "scripts/study.py",
+      "git_blob": "a4c105df4d04d65dddf25cb633d165ab03492c20",
+      "sha256": "2c6d5bc91d3863d1f51b12a0b4624407a5b3cb4bc6f1c13871f66a100a4b4524",
+      "size": 37569
+    },
+    {
+      "path": "scripts/tempo.py",
+      "git_blob": "328f0415be99b6d896ba329dc276fcd464f31c1b",
+      "sha256": "6688516374011af959baf683b5d0aa0887752e2dfe5f85d5dd69c131e50d7df7",
+      "size": 6820
+    }
+  ]
+}

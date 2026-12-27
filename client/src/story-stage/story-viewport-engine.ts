@@ -468,6 +468,21 @@ export function createStoryViewport(
         if(debug)schedule();
       }
     },
+    async capturePathTrace(profile:"still"|"film"="still",denoise=true) {
+      if(disposed||contextLost||activeTransform)throw Error("请结束当前变换并确认三维视口可用。");
+      await Promise.all([...nodes.values()].flatMap(node=>node.ready?[node.ready]:[]));
+      if(disposed||modelStatus().loading||modelStatus().errors.length)throw Error("模型尚未就绪。");
+      const {renderStoryPathTrace}=await import("./story-path-tracer");
+      if(disposed||contextLost)throw Error("三维视口已关闭。");
+      // Always trace the authored shot camera, not the free rehearsal camera.
+      const camera=shot.clone();camera.aspect=16/9;camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);scene.updateMatrixWorld(true);
+      const traced=renderStoryPathTrace(scene,camera,{width:320,height:180,samples:profile==="film"?4:8,bounces:3,seed:173,denoise,exclude:[art.grid,manipulator,outline]});
+      const output=document.createElement("canvas");output.width=traced.width;output.height=traced.height;
+      const ctx=output.getContext("2d");if(!ctx)throw Error("无法创建路径追踪输出。");
+      const buffer=ctx.createImageData(traced.width,traced.height);buffer.data.set(traced.pixels);ctx.putImageData(buffer,0,0);
+      return {png:output.toDataURL("image/png"),report:traced.report};
+    },
     getInspectionCamera():StoryInspectionCamera|null {
       if (contextLost || disposed || mode!=="editor") return null;
       const position=vector(inspection.position.x,inspection.position.y,inspection.position.z);

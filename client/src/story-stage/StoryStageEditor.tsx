@@ -8,6 +8,8 @@ import {useLibraryFavorites} from "../library-favorites";
 import {favoriteFirst} from "../../../shared/library-ranking.mjs";
 import {findDesignResources,resourceInScope,isLocalModelFile} from "../../../shared/design-resources.mjs";
 import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
+import StoryStageOutput from "./StoryStageOutput";
+import StoryStageAudit from "./StoryStageAudit";
 import "./story-stage.css";
 
 const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员",model:"三维模型"};
@@ -53,6 +55,9 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  const stage=snapshot?.stage, at=seconds(time), sample=stage?evaluateStoryStage(stage,time):null;
  const active=stage?.objects.find(o=>o.id===selected);
  const pose=sample?.objects.find(o=>o.id===selected);
+ const rigidMode=active?.physics?.mode;
+ const constrained=!!active?.contact&&time>=active.contact.start&&time<=active.contact.end;
+ const poseLocked=constrained||((rigidMode==="dynamic"||rigidMode==="static")&&at!==0);
  const effectiveTool=tool==="scale"&&active?.kind!=="model"?"translate":tool;
  function seek(target:number){setPlay(false);setTime(target);}
  async function load(replace:boolean){
@@ -127,6 +132,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   if(!sample||!stage)return;
   const current=sample.objects.find(o=>o.id===id), base=stage.objects.find(o=>o.id===id);
   if(!current||!base)return;
+  if(poseLocked){setError("当前姿态由物理或接触约束求得。请在起点修改初始位置，或先取消接触约束。");return;}
   if(at===0&&!base.keys.some(k=>k.time===0)&&change.cue===undefined){
    const {cue:_cue,...direct}=change;
    edit([{kind:"update_object",id,changes:direct}]);return;
@@ -217,7 +223,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     </div>
     <div className="story-shot" data-story-view={view}>
      <StoryViewport ref={viewportRef} stage={stage} time={time} view={view} selectedId={selected} onSelect={setSelected} tool={effectiveTool}
-      onTransform={blocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}}/>
+      onTransform={blocked||poseLocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}}/>
     </div>
     <div className="story-timeline" aria-label="剧情时间轴">
      <div className="story-timeline-heading">
@@ -227,8 +233,8 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        onClick={()=>onDirectorReference({revision:snapshot.revision,time:at,...(active?{objectId:active.id}:{})})}>引用导演数据</button>}
      </div>
      <div className="story-time-row">
-      <button type="button" className="app-button story-primary" onClick={()=>{if(play){setPlay(false);return;}timing.current=time>=stage.duration?0:time;if(time>=stage.duration)setTime(0);setPlay(true);}}>{play?"暂停":"播放"}</button>
-      <input type="range" aria-label="播放位置（秒）" min="0" max={stage.duration} step=".01" value={time} onChange={e=>seek(e.currentTarget.valueAsNumber)}/>
+      <button type="button" className="app-button story-primary" disabled={pending} onClick={()=>{if(play){setPlay(false);return;}timing.current=time>=stage.duration?0:time;if(time>=stage.duration)setTime(0);setPlay(true);}}>{play?"暂停":"播放"}</button>
+      <input type="range" aria-label="播放位置（秒）" disabled={pending} min="0" max={stage.duration} step=".01" value={time} onChange={e=>seek(e.currentTarget.valueAsNumber)}/>
       <output>{display(time)} / {display(stage.duration)}</output>
      </div>
      {points.length>0&&<div className="story-cues" aria-label="时间点">
@@ -237,12 +243,32 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
      </div>}
     </div>
     <p className="story-hint story-view-hint">{view==="editor"?"拖彩色轴摆位，拖空白处转视角；滚轮或双指缩放。":"正在看已编排的机位，不会跟随排练视角变化。"}</p>
+    <details className="story-physics-report">
+     <summary><span className="story-physics-badge" data-warning={sample.diagnostics.penetrations.length>0}>空间检查 · {sample.diagnostics.penetrations.length} 项穿模 · {sample.diagnostics.contacts.length} 项接触</span></summary>
+     <p className="story-hint">当前采样时刻 {display(at)}。只报告支持的碰撞形状；真实网格与骨骼内部不作精确保证。</p>
+     <ul>
+      {sample.diagnostics.penetrations.map((p,i)=><li key={"collision-"+i}>{stage.objects.find(o=>o.id===p.a)?.name??p.a} × {p.b==="$floor"?"地面":stage.objects.find(o=>o.id===p.b)?.name??p.b}：{p.depth.toFixed(3)} m{p.approximate?"（近似）":""}</li>)}
+      {sample.diagnostics.contacts.map((p,i)=><li key={"contact-"+i}>{stage.objects.find(o=>o.id===p.object_id)?.name??p.object_id} → {stage.objects.find(o=>o.id===p.target_id)?.name??p.target_id}：锚点偏差 {p.error.toFixed(4)} m</li>)}
+      {sample.diagnostics.unsupported.map((p,i)=><li key={"unsupported-"+i}>{stage.objects.find(o=>o.id===p.object_id)?.name??p.object_id}：未检测 · {p.reason}</li>)}
+     </ul>
+     <StoryStageAudit stage={stage} blocked={blocked} seek={seek}/>
+    </details>
+    <StoryStageOutput projectId={projectId} revision={snapshot.revision} dirty={snapshot.dirty} blocked={blocked} duration={stage.duration} onTrace={async denoise=>{
+      if(!viewportRef.current)throw Error("影棚视口还未就绪。");
+      setPending(true);
+      try{
+       const result=await viewportRef.current.capturePathTrace(denoise);
+       const a=document.createElement("a");a.download="Forma-路径追踪-"+(snapshot.dirty?"草稿":"r"+snapshot.revision)+"-"+at.toFixed(2)+".png";a.href=result.png;a.click();
+       return "已导出 "+result.report.samples+" 样本/像素 · "+result.report.bounces+" 路径段"+(result.report.denoised?" · 几何引导降噪":" · 原始光追")+(result.report.warnings.length?"；"+result.report.warnings.join("；"):"");
+      }finally{setPending(false);}
+    }}/>
+
    </div>
    <aside className="story-scene" aria-label="布景">
     <div className="story-title-bar"><strong>布景</strong><button type="button" className="app-button story-quiet" aria-pressed={!active&&view==="shot"} onClick={()=>{setSelected(null);setView("shot");}}>编辑机位</button></div>
     <ul className="story-object-list" aria-label="场景对象">
      {stage.objects.map(o=><li key={o.id}><button type="button" className="app-button" aria-pressed={selected===o.id}
-      onClick={()=>setSelected(o.id)}><i style={{background:o.color}}/><span className="story-object-name">{o.name}</span><small>{labels[o.kind]}</small></button></li>)}
+      onClick={()=>setSelected(o.id)}><i style={{background:o.color}}/><span className="story-object-name">{o.name}</span><small>{labels[o.kind]}{sample.diagnostics.penetrations.some(p=>p.a===o.id||p.b===o.id)?" · 穿模":""}</small></button></li>)}
     </ul>
     {!stage.objects.length&&<p className="story-hint story-empty">添加道具或演员开始摆场。</p>}
     <fieldset className="story-add" aria-label="放入场景" disabled={blocked||stage.objects.length>=48}>
@@ -272,19 +298,57 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       <div className="story-entity"><span>{labels[active.kind]}</span><h3>{active.name}</h3></div>
       {active.kind==="actor"&&<><label className="story-plain">表演<select aria-label="表演" value={pose.gesture} onChange={e=>objectPoint(active.id,{gesture:e.target.value as StoryStageGesture})}>
        {Object.entries(gestures).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-       <button type="button" className="app-button" onClick={walk}>向前走两米</button></>}
+       <button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={walk}>向前走两米</button></>}
       <label className="story-plain">表演提示<input key={active.id+":"+at} aria-label="表演提示" maxLength={160}
        defaultValue={active.keys.find(k=>k.time===at)?.cue??""} placeholder="如：推门前停顿，转身招手"
        onBlur={e=>{const cue=e.currentTarget.value.trim();if(cue||active.keys.some(k=>k.time===at&&k.cue))objectPoint(active.id,{cue});}}/></label>
-      <div className="story-inspector-tools"><button type="button" className="app-button" onClick={()=>{
+      <div className="story-inspector-tools"><button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={()=>{
        edit([{kind:"set_object_key",id:active.id,key:{time:at,position:pose.position,rotation:pose.rotation,...(active.kind==="actor"?{gesture:pose.gesture}:active.kind==="model"?{scale:pose.scale}:{})}}]);
       }}>记录表演</button>
        <button type="button" className="app-button" disabled={!active.keys.some(k=>k.time===at)} onClick={()=>edit([{kind:"remove_object_key",id:active.id,time:at}])}>移除当前点</button>
       </div>
       <div className="story-transform">
-       <fieldset><legend>世界位置</legend><VectorFields label="位置" value={pose.position} change={position=>objectPoint(active.id,{position})}/></fieldset>
-       <fieldset><legend>朝向（°）</legend><VectorFields label="旋转" value={pose.rotation} min={-180} max={180} step={1} change={rotation=>objectPoint(active.id,{rotation})}/></fieldset>
+       <fieldset disabled={poseLocked}><legend>世界位置</legend><VectorFields label="位置" value={pose.position} change={position=>objectPoint(active.id,{position})}/></fieldset>
+       <fieldset disabled={poseLocked}><legend>朝向（°）</legend><VectorFields label="旋转" value={pose.rotation} min={-180} max={180} step={1} change={rotation=>objectPoint(active.id,{rotation})}/></fieldset>
       </div>
+      <details className="story-physics-settings"><summary>物理与接触</summary>
+       <label className="story-plain">物理模式<select aria-label="物理模式" value={active.physics?.mode??"authored"} onChange={e=>{
+        const mode=e.target.value;
+        if(mode==="authored"){edit([{kind:"update_object",id:active.id,changes:{physics:null}}]);return;}
+        if(mode!=="static"&&mode!=="kinematic"&&mode!=="dynamic")return;
+        const collider=active.physics?.collider??((active.kind==="actor"||active.kind==="model")?{kind:"box" as const,size:(active.kind==="actor"?[.7,1.8,.5]:[1,1,1]) as StoryStageVector,center:(active.kind==="actor"?[0,.9,0]:[0,.5,0]) as StoryStageVector}:undefined);
+        edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics,mode,...(collider?{collider}:{}),...(mode==="dynamic"?{mass:active.physics?.mass??1,restitution:active.physics?.restitution??.2,friction:active.physics?.friction??.6,velocity:active.physics?.velocity??[0,0,0]}:{})}}}]);
+       }}>
+       <option value="authored">原有关键帧</option><option value="static" disabled={active.keys.length>0||!!active.contact}>静态刚体</option><option value="kinematic">关键帧碰撞体</option><option value="dynamic" disabled={active.keys.length>0}>动力刚体</option>
+       </select></label>
+       {active.physics?.mode==="dynamic"&&<>
+        <Numeric label="质量" value={active.physics.mass??1} min={.01} max={1000} change={mass=>edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics!,mass}}}])}/>
+        <Numeric label="弹性" value={active.physics.restitution??.2} min={0} max={1} change={restitution=>edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics!,restitution}}}])}/>
+        <Numeric label="摩擦" value={active.physics.friction??.6} min={0} max={1} change={friction=>edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics!,friction}}}])}/>
+        <fieldset><legend>初速度（m/s）</legend><VectorFields label="速度" value={active.physics.velocity??[0,0,0]} min={-20} max={20} change={velocity=>edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics!,velocity}}}])}/></fieldset>
+       </>}
+       {active.physics?.collider&&<>
+        <p className="story-hint">碰撞盒是近似代理，不是逐三角面碰撞；请按真实角色/模型校准。</p>
+        <fieldset><legend>包围盒尺寸</legend><VectorFields label="碰撞盒尺寸" value={active.physics.collider.size} min={.05} max={40} change={size=>edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics!,collider:{...active.physics!.collider!,size}}}}])}/></fieldset>
+        <fieldset><legend>包围盒中心</legend><VectorFields label="碰撞盒中心" value={active.physics.collider.center} min={-100} max={100} change={center=>edit([{kind:"update_object",id:active.id,changes:{physics:{...active.physics!,collider:{...active.physics!.collider!,center}}}}])}/></fieldset>
+       </>}
+       <label className="story-plain">接触目标<select aria-label="接触目标" disabled={active.physics?.mode==="static"} value={active.contact?.target_id??""} onChange={e=>{
+        const target_id=e.target.value;if(!target_id){edit([{kind:"update_object",id:active.id,changes:{contact:null}}]);return;}
+        const prior=active.contact??{start:Math.min(at,Math.max(0,stage.duration-.1)),end:stage.duration,anchor:[0,0,0] as StoryStageVector,target_anchor:[0,1,0] as StoryStageVector};
+        edit([{kind:"update_object",id:active.id,changes:{contact:{...prior,target_id,target_joint:undefined}}}]);
+       }}><option value="">不绑定</option>{stage.objects.filter(o=>o.id!==active.id).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+       {active.contact&&<>
+        {stage.objects.some(o=>o.id===active.contact!.target_id&&o.kind==="actor")&&<label className="story-plain">演员骨骼锚点<select aria-label="演员骨骼锚点" value={active.contact.target_joint??""} onChange={e=>{
+         const joint=e.target.value as ""|"leftHand"|"rightHand"|"leftFoot"|"rightFoot";
+         edit([{kind:"update_object",id:active.id,changes:{contact:{...active.contact!,target_joint:joint||undefined,target_anchor:[0,0,0]}}}]);
+        }}><option value="">角色根节点</option><option value="leftHand">左手</option><option value="rightHand">右手</option><option value="leftFoot">左脚踝</option><option value="rightFoot">右脚踝</option></select></label>}
+        <Numeric label="接触起点（秒）" value={active.contact.start} min={0} max={Math.max(0,active.contact.end-.01)} step={.01} change={start=>edit([{kind:"update_object",id:active.id,changes:{contact:{...active.contact!,start}}}])}/>
+        <Numeric label="接触终点（秒）" value={active.contact.end} min={active.contact.start+.01} max={stage.duration} step={.01} change={end=>edit([{kind:"update_object",id:active.id,changes:{contact:{...active.contact!,end}}}])}/>
+        <fieldset><legend>本物体局部锚点</legend><VectorFields label="接触锚点" value={active.contact.anchor} min={-100} max={100} change={anchor=>edit([{kind:"update_object",id:active.id,changes:{contact:{...active.contact!,anchor}}}])}/></fieldset>
+        <fieldset><legend>{active.contact.target_joint?"关节偏移（角色局部）":"目标局部锚点"}</legend><VectorFields label="目标锚点" value={active.contact.target_anchor} min={-100} max={100} change={target_anchor=>edit([{kind:"update_object",id:active.id,changes:{contact:{...active.contact!,target_anchor}}}])}/></fieldset>
+        <p className="story-hint">区间内保持锚点一致。内置演员可挂接手脚，动作仍由现有骨骼系统驱动；不自动求抓握 IK。</p>
+       </>}
+      </details>
       <details className="story-object-settings"><summary>对象设置</summary>
        <div className="story-settings-fields">
         <label className="story-plain">名称<input aria-label="对象名称" key={active.name} defaultValue={active.name} maxLength={100} onBlur={e=>{if(e.target.value.trim())edit([{kind:"update_object",id:active.id,changes:{name:e.target.value.trim()}}]);}}/></label>
@@ -299,7 +363,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       <fieldset><legend>相机位置</legend><VectorFields label="机位" value={sample.camera.position} change={position=>cameraPoint({position})}/></fieldset>
       <fieldset><legend>取景目标</legend><VectorFields label="目标" value={sample.camera.target} change={target=>cameraPoint({target})}/></fieldset>
       <Numeric label="视野角（°）" value={sample.camera.fov} min={15} max={85} step={1} change={fov=>cameraPoint({fov})}/>
-      <div className="story-inspector-tools"><button type="button" className="app-button" onClick={()=>{
+      <div className="story-inspector-tools"><button type="button" className="app-button" disabled={rigidMode==="static"||rigidMode==="dynamic"||constrained} onClick={()=>{
        edit([{kind:"set_camera_key",key:{time:at,position:sample.camera.position,target:sample.camera.target,fov:sample.camera.fov}}]);
       }}>记录机位</button>
        <button type="button" className="app-button" disabled={!stage.camera.keys.some(k=>k.time===at)} onClick={()=>edit([{kind:"remove_camera_key",time:at}])}>移除当前点</button>
