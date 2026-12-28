@@ -26,6 +26,7 @@ import { findDesignSystem } from "../../design-systems";
 import { findGuide } from "../../guides";
 import * as schema from "../../schema";
 import { availableDesignResources } from "../design-library";
+import { parseAssetRef } from "../../../../shared/route-decision";
 import { colorSchemeOut } from "./color";
 import { isRetiredCatalogCapability, isWiredUnverified, parseInterfaces } from "./capability";
 import { readProjectStack, resolveDesignStack, stackCorpus } from "./design-stack";
@@ -213,7 +214,7 @@ export async function buildPackObject(
         const target = locateTextAnchor(note.anchor, script, latest.id);
         if (target.start !== null && target.end !== null) {
           const refs = note.references;
-          if (refs.design_resources.length) catalog ??= availableDesignResources(ctx.paths.library);
+          if (refs.design_resources.length) catalog ??= availableDesignResources(ctx.paths.library, undefined, ctx.paths.data);
           const design_resources = refs.design_resources.filter(resource => catalog?.has(resource.id));
           const unavailable_design_resources = refs.design_resources.filter(resource => !catalog?.has(resource.id));
           scriptLayout.references.push({
@@ -493,12 +494,24 @@ export async function buildPackObject(
           ...Object.fromEntries(marks.map((m) => [m.name, m.frame])),
         },
         cues,
-        // 挂载的参考指南（Modern Web Guidance 知识面）：执行侧按 path 读全文，未挂时为空数组
+        // 挂载的参考指南与设计资料：执行侧按 path 读全文，未挂时为空数组
         guides: parseGuideIds(s.guidesJson).flatMap((id) => {
           const g = findGuide(id);
-          return g
-            ? [{ id: g.id, title: g.title, path: `guides/${g.id}.md` }]
-            : [];
+          if (g) return [{ id: g.id, title: g.title, path: `guides/${g.id}.md` }];
+          const parsed = parseAssetRef(id);
+          if (parsed.kind === "resource" || parsed.kind === "bare") {
+            const resources = availableDesignResources(ctx.paths.library, undefined, ctx.paths.data);
+            const entry = resources.get(parsed.id);
+            if (entry || parsed.kind === "resource") {
+              return [{
+                id: `resource:${parsed.id}`,
+                title: entry?.title ?? parsed.id,
+                path: `guides/design-assets/${parsed.id}/prompt.md`,
+                kind: "resource" as const,
+              }];
+            }
+          }
+          return [];
         }),
         addresses: sceneAddresses(s.slug, layers),
         constraints: {

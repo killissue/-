@@ -13,6 +13,7 @@ import { isLocalSoundFile, isLocalModelFile, isProjectCache, resourceInScope } f
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { designSystemsDir } from "./lib/design-unit-lookup";
 import { invalidateDesignRegistry } from "../design-registry";
+import { readMergedDesignCatalog, writeCatalogState } from "../../../runtime/catalog-state";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { collectPinnedModelRefs } from "../../../shared/story-stage";
@@ -21,7 +22,7 @@ import { stableStringify } from "./lib/hash";
 import { parsedAnnotationResources } from "./lib/run";
 
 type Entry = Record<string, unknown> & { id: string };
-interface Catalog { data: Record<string, unknown> & { resources: Entry[] }; compact: boolean; file: string }
+interface Catalog { data: Record<string, unknown> & { resources: Entry[] }; staticResources?: Entry[]; compact: boolean; file: string }
 
 const CATALOGS = {
   "design-assets": { dir: "guides/design-assets", label: "本地设计资料" },
@@ -72,33 +73,31 @@ function inside(base: string, full: string): boolean {
   return Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-function readCatalog(library: string, name: CatalogName): Catalog {
+function readCatalog(library: string, name: CatalogName, dataDir?: string): Catalog {
   const file = resolve(library, CATALOGS[name].dir, "catalog.json");
   if (!existsSync(file)) throw new BusinessError(`${CATALOGS[name].label}的目录文件不存在`);
-  const raw = readFileSync(file, "utf8");
-  const data = JSON.parse(raw) as Catalog["data"];
-  if (!data || !Array.isArray(data.resources)) throw new BusinessError(`${CATALOGS[name].label}的目录格式无效`);
-  return { data, compact: !raw.startsWith("{\n"), file };
+  const merged = readMergedDesignCatalog<Entry>(library, dataDir);
+  return { data: merged.data, staticResources: merged.staticResources, compact: merged.compact, file: merged.file };
 }
 
-export function installedStyleGuides(library: string) {
+export function installedStyleGuides(library: string, dataDir?: string) {
   const ids = new Set<string>();
   if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return ids;
-  for (const entry of readCatalog(library, "design-assets").data.resources) {
+  for (const entry of readCatalog(library, "design-assets", dataDir).data.resources) {
     if (entry["reverse_skill"] && entry["guide"] === "/guides/design-assets/" + entry.id + "/methods.md") ids.add(entry.id);
   }
   return ids;
 }
 
 // Single scoped directory reader for annotations and recommendation. No binary scans.
-export function designResourceRecords(library:string,scope?:{projectId?:number}) {
+export function designResourceRecords(library:string,scope?:{projectId?:number},dataDir?:string) {
   if (!existsSync(resolve(library, CATALOGS["design-assets"].dir, "catalog.json"))) return [];
-  return readCatalog(library,"design-assets").data.resources.filter(entry=>!scope||resourceInScope(entry,scope.projectId));
+  return readCatalog(library,"design-assets",dataDir).data.resources.filter(entry=>!scope||resourceInScope(entry,scope.projectId));
 }
 
-export function availableDesignResources(library: string, scope?: { projectId?: number }): Map<string, AnnotationDesignResource> {
+export function availableDesignResources(library: string, scope?: { projectId?: number }, dataDir?: string): Map<string, AnnotationDesignResource> {
   const items = new Map<string, AnnotationDesignResource>();
-  for (const entry of designResourceRecords(library,scope)) {
+  for (const entry of designResourceRecords(library,scope,dataDir)) {
     const title = entry["title"];
     if (typeof title === "string" && title.trim()) items.set(entry.id, { id: entry.id, title: title.trim() });
   }
@@ -106,24 +105,24 @@ export function availableDesignResources(library: string, scope?: { projectId?: 
 }
 
 // A scene may reuse its earlier snapshot even after the source was removed.
-export function resolveSoundResources(library: string, ids: string[], previous: AnnotationDesignResource[]) {
+export function resolveSoundResources(library: string, ids: string[], previous: AnnotationDesignResource[], dataDir?: string) {
   const keep = new Set(previous.map(item=>item.id));
   const added = ids.filter(id=>!keep.has(id));
   if (added.length) {
-    const sounds = new Set(readCatalog(library,"design-assets").data.resources
+    const sounds = new Set(readCatalog(library,"design-assets",dataDir).data.resources
       .filter(entry=>entry["kind"]==="sound" && Array.isArray(entry["files"]) && entry["files"]
         .some(file=>typeof file?.ref==="string" && isLocalSoundFile(file.ref)))
       .map(entry=>entry.id));
     if(added.some(id=>!sounds.has(id))) throw new BusinessError("请选择声音采样库中的本地音频。");
   }
-  return resolveAnnotationResources(library,ids,previous);
+  return resolveAnnotationResources(library,ids,previous,dataDir);
 }
 
-export function resolveAnnotationResources(library: string, ids: string[], previous: AnnotationDesignResource[] = []): AnnotationDesignResource[] {
+export function resolveAnnotationResources(library: string, ids: string[], previous: AnnotationDesignResource[] = [], dataDir?: string): AnnotationDesignResource[] {
   const known = new Map(previous.map(item => [item.id, item]));
   const unique = [...new Set(ids)];
   if (unique.some(id => !known.has(id))) {
-    for (const [id, entry] of availableDesignResources(library)) if (!known.has(id)) known.set(id, entry);
+    for (const [id, entry] of availableDesignResources(library, undefined, dataDir)) if (!known.has(id)) known.set(id, entry);
   }
   return unique.map(id => {
     const entry = known.get(id);
@@ -133,6 +132,11 @@ export function resolveAnnotationResources(library: string, ids: string[], previ
 }
 
 function writeCatalog(ctx: Ctx, catalog: Catalog) {
+  if (catalog.staticResources) {
+    writeCatalogState(ctx.paths.data, catalog.staticResources, catalog.data.resources);
+    invalidateDesignRegistry(designSystemsDir(ctx));
+    return;
+  }
   const body = JSON.stringify(catalog.data, null, catalog.compact ? undefined : 2) + "\n";
   const temporary = `${catalog.file}.${process.pid}.tmp`;
   writeFileSync(temporary, body, "utf8");
@@ -289,7 +293,7 @@ export const designLibraryActions = {
     async handler(ctx, args) {
       return audited(ctx, { module: "library", action: args.expected ? "编辑设计资料" : "新增设计资料", targetType: "design_resource", targetLabel: `${args.catalog}/${args.id}` }, async () => {
         const library = ctx.paths.library;
-        const catalog = readCatalog(library, args.catalog);
+        const catalog = readCatalog(library, args.catalog, ctx.paths.data);
         const resources = catalog.data.resources;
         let index = -1;
         let current: Entry | null = null;
@@ -431,7 +435,7 @@ export const designLibraryActions = {
     async handler(ctx, args) {
       return audited(ctx, { module: "library", action: "删除设计资料", targetType: "design_resource", targetLabel: `${args.catalog}/${args.id}` }, async () => {
         const library = ctx.paths.library;
-        const catalog = readCatalog(library, args.catalog);
+        const catalog = readCatalog(library, args.catalog, ctx.paths.data);
         const { current } = findEntry(catalog, args.id, args.expected);
         const removed_files = deleteEntries(ctx, catalog, [current], args.delete_files);
         ctx.invalidateQueries();
@@ -475,7 +479,7 @@ export const designResourceManagementActions = {
         targetType: "design_resource", targetLabel: ids.join(", ").slice(0, 200) }, async () => {
         if (new Set(ids).size !== ids.length) throw new BusinessError("选择的资料重复");
         const library = ctx.paths.library;
-        const catalog = readCatalog(library, "design-assets");
+        const catalog = readCatalog(library, "design-assets", ctx.paths.data);
         const entries = items.map(item => findEntry(catalog, item.id, item.expected).current);
         let removed_files: string[] = [];
         if (operation.kind === "promote") {

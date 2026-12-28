@@ -43,7 +43,7 @@ export function resolveTextReferences(ctx: Ctx, input: TextReferenceInput, previ
       if (!skill) throw new Error(`Skill「${slug}」不存在或分类有变，请重新选择`);
       return skill;
     }),
-    design_resources: resolveAnnotationResources(ctx.paths.library, input.design_resource_ids, previous?.design_resources),
+    design_resources: resolveAnnotationResources(ctx.paths.library, input.design_resource_ids, previous?.design_resources, ctx.paths.data),
   };
 }
 

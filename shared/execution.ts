@@ -52,6 +52,7 @@ export const stepUpdateSchema = z.object({
 });
 export const resourcePushSchema = z.array(z.object({
   ref:z.string(), title:z.string(), reason:z.string(),
+  summary:z.string().max(120).optional(),
   state:z.enum(["pending","used","reference","skipped","unreported"]),
 })).max(3);
 export const runStepSchema = stepPlanSchema.extend({

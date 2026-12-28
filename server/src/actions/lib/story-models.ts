@@ -32,7 +32,7 @@ export function verifyStoryModelBindings(ctx:Ctx,projectId:number,before:StorySt
   const oldPins=new Set(old.values());
   const changed=next.objects.flatMap(object=>object.model&&old.get(object.id)!==signature(object.model)?[object.model]:[]);
   if(!changed.length)return;
-  const resources=designResourceRecords(ctx.paths.library,{projectId});
+  const resources=designResourceRecords(ctx.paths.library,{projectId},ctx.paths.data);
   const seen=new Set<string>();
   for(const pin of changed){
     const sig=signature(pin);

@@ -3,6 +3,9 @@ import { resolveSelectedStyle, selectedStyleSchema } from "../lib/style-tree";
 import { compactCreativeReference } from "../../../../shared/creative-reference-brief.mjs";
 import { deliverySummary, frozenDelivery } from "../../../../shared/production-handoff";
 import { recommend } from "../lib/resource-push";
+import { routeBriefSchema } from "../../../../shared/route-decision";
+import { probeLocalReadiness } from "../../../../runtime/readiness-probe";
+import { adviseRoute } from "../../route-advisor";
 import { resourcePushSchema } from "../../../../shared/execution";
 import { frozenPath, pathSummarySchema } from "../../../../shared/creative-path-work-order";
 import { creativeRequirements, creativeIntent, adoptedIntent, explicitRequirements } from "../../../../shared/project-imagination";
@@ -196,6 +199,7 @@ export const queryRunActions = {
       annotations: z.array(z.object({ id: z.number(), req_version: z.number(), status: z.string(), address: z.string(), frame: z.number().nullable(),
         text: z.string(), truncated: z.boolean(), design_resources: annotationDesignResourcesSchema, design_paper: annotationPaperSchema.optional(), director_reference: directorReferenceSchema.optional() })), omitted_annotations: z.number(),
       scene: z.object({ first_frame: z.number(), fps: z.number(), plan: z.record(z.string(), z.unknown()) }).optional(),
+      route_brief: routeBriefSchema.optional(),
     }),
     async handler(ctx, args) {
       const run = await getRunRow(ctx, args.run_id);
@@ -333,6 +337,11 @@ export const queryRunActions = {
           director_reference: parsedDirectorReference(row.directorReferenceJson),
           truncated: Math.max(row.text.length, row.prompt.length) > 240 || !!(row.text && row.prompt && row.text !== row.prompt),
         })), omitted_annotations: Math.max(0, unresolved.length - 3), ...(scene ? { scene } : {}),
+        route_brief: adviseRoute({
+          goal: typeof goal === "string" ? goal : run.title,
+          creative_intent: frozenIntent?.intent,
+          readiness: probeLocalReadiness(ctx.paths),
+        }),
       };
     },
   }),

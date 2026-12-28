@@ -145,7 +145,7 @@ export const filmTypeActions = {
         const explicitlyExcluded=(u:UnitDetail)=>visualTerms([u.name,u.description,...u.tags,...u.triggers].join(" "))
           .some(axis=>axis.values.some(term=>excluded.has(term)));
         let available:Set<string>;
-        try{available=new Set(designResourceRecords(ctx.paths.library,{projectId:args.project_id}).map(entry=>entry.id));}
+        try{available=new Set(designResourceRecords(ctx.paths.library,{projectId:args.project_id},ctx.paths.data).map(entry=>entry.id));}
         catch{return [];}
         return all.filter(unit=>unit.status!=="deprecated"&&unit.body.catalog==="design-assets"&&
           typeof unit.body.entry_id==="string"&&wanted.has(unit.body.entry_id)&&available.has(unit.body.entry_id)&&!blocked.has(styleKey(unit))&&!explicitlyExcluded(unit))

@@ -10,14 +10,18 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createApplication } from "../runtime/application";
+import { readMergedDesignCatalog } from "../runtime/catalog-state";
 
 type Entry = Record<string, unknown> & { id: string; title?: string; poster?: string; archive?: string };
 const root = resolve(import.meta.dir, "..");
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0p8AAAAASUVORK5CYII=";
 let app: Awaited<ReturnType<typeof createApplication>>;
 let lib = "";
+let dataDir = "";
 const put = (path: string, content: string | Buffer) => { mkdirSync(dirname(resolve(lib, path)), { recursive: true }); writeFileSync(resolve(lib, path), content); };
-const catalog = (name: "design-assets" | "openmotion") => JSON.parse(readFileSync(resolve(lib, `guides/${name}/catalog.json`), "utf8")) as { commit?: string; resources: Entry[] };
+const catalog = (name: "design-assets" | "openmotion") => (name === "design-assets"
+  ? readMergedDesignCatalog<Entry>(lib, dataDir).data
+  : JSON.parse(readFileSync(resolve(lib, `guides/${name}/catalog.json`), "utf8"))) as { commit?: string; resources: Entry[] };
 const entry = (name: "design-assets" | "openmotion", id: string) => catalog(name).resources.find(item => item.id === id)!;
 const file = (url: string) => resolve(lib, url.slice(1));
 
@@ -37,7 +41,8 @@ beforeAll(async () => {
   ] }) + "\n");
   put("guides/openmotion/posters/shared.jpg", "shared");
   put("guides/openmotion/posters/own.jpg", "own");
-  app = await createApplication(root, testDir("design-library-data"), false, { libraryDir: lib });
+  dataDir = testDir("design-library-data");
+  app = await createApplication(root, dataDir, false, { libraryDir: lib });
 });
 afterAll(() => { app.reader.raw.close(); app.raw.close(); });
 

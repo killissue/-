@@ -23,6 +23,14 @@
     "updateRunStep",
     "addRunBatch",
     "listResourcePacks",
-    "ensurePack"
+    "ensurePack",
+    "claimRun",
+    "createProject",
+    "createRun",
+    "getProject",
+    "getRunBrief",
+    "inspectResourceKeywords",
+    "listRuns",
+    "listScenes"
   ]
 }

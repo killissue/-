@@ -36,7 +36,7 @@ export const directorReferenceActions = {
       const note = args.note ?? row.note;
       const previousSounds=parsedAnnotationResources(row.sound);
       const sounds=args.sound_resource_ids===undefined ? previousSounds
-        : resolveSoundResources(ctx.paths.library,args.sound_resource_ids,previousSounds);
+        : resolveSoundResources(ctx.paths.library,args.sound_resource_ids,previousSounds,ctx.paths.data);
       const sound=JSON.stringify(sounds);
       if (raw !== row.raw || note !== row.note || sound!==row.sound) {
         const [updated] = await db.update(table).set({

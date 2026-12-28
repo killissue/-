@@ -4,6 +4,8 @@ import { readPerformanceHandoff } from "../../../shared/performance-handoff";
 import { asc, eq } from "drizzle-orm";
 import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/actions";
 import { findGuide } from "../guides";
+import { parseAssetRef } from "../../../shared/route-decision";
+import { designResourceRecords } from "./design-library";
 import * as schema from "../schema";
 import { audited, diffSummary, logOp } from "./lib/audit";
 import { recordPickerUse } from "./lib/picker-stats";
@@ -13,6 +15,23 @@ import { ensureSceneSlugs, layerMomentNames, MARK_NAME_RE, parseCarry, parseCues
 import { carryWithSceneTransitions, parseSceneTransitions } from "./lib/scene-transitions";
 import { loadStyleNodes } from "./lib/style-tree";
 import { readDiffusion } from "../../../shared/creative-chain";
+
+function resolveGuideOrResourceId(raw: string, library: string, dataDir?: string): string | null {
+  const parsed = parseAssetRef(raw);
+  if (parsed.kind === "guide") {
+    return findGuide(parsed.id) ? parsed.id : null;
+  }
+  if (parsed.kind === "resource") {
+    const exists = designResourceRecords(library, undefined, dataDir).some((r) => r.id === parsed.id);
+    return exists ? parsed.canonical : null;
+  }
+  if (parsed.kind === "bare") {
+    if (findGuide(parsed.id)) return parsed.id;
+    const exists = designResourceRecords(library, undefined, dataDir).some((r) => r.id === parsed.id);
+    return exists ? `resource:${parsed.id}` : null;
+  }
+  return null;
+}
 
 export const sceneActions = {
   listScenes: defineAction({
@@ -38,7 +57,7 @@ export const sceneActions = {
         ? await db.select().from(schema.scenes).where(eq(schema.scenes.projectId,args.project_id))
           .orderBy(asc(schema.scenes.sortOrder),asc(schema.scenes.id))
         : await ensureSceneSlugs(ctx, args.project_id);
-      return { fps, formats, scenes: rows.map((r) => sceneOut(r, fps, formats)) };
+      return { fps, formats, scenes: rows.map((r) => sceneOut(r, fps, formats, ctx.paths.library, ctx.paths.data)) };
     },
   }),
 
@@ -221,13 +240,18 @@ export const sceneActions = {
       if (new Set(cueIds).size !== cueIds.length) {
         throw new Error("同一场景内声音 cue id 不能重复");
       }
-      // 参考指南 id 必须在指南库索引内（去重保序）
+      // 参考指南或设计资料 id 必须在指南库或设计资料库索引内（统一存为指南 id 或 resource:<id>，去重保序）
       const guideIds: string[] = [];
       for (const gid of args.guide_ids) {
-        if (input.guide_ids !== undefined && !findGuide(gid)) {
-          throw new Error(`指南库中没有 id「${gid}」`);
+        let normalized = gid;
+        if (input.guide_ids !== undefined) {
+          const resolved = resolveGuideOrResourceId(gid, ctx.paths.library, ctx.paths.data);
+          if (!resolved) {
+            throw new Error(`指南库与设计资料库中均没有 id「${gid}」（可用 resources --id <id> 查询设计资料）`);
+          }
+          normalized = resolved;
         }
-        if (!guideIds.includes(gid)) guideIds.push(gid);
+        if (!guideIds.includes(normalized)) guideIds.push(normalized);
       }
       // 标记载荷的着重技能 skillId 必须引用能力中心真实存在的 slug（悬空拒绝并点名到标记）
       for (const m of input.marks ?? []) {
@@ -493,17 +517,30 @@ const sceneGuideRequest = z.object({ project_id: z.number().int().positive(), sc
 function changeSceneGuide(ctx: Ctx, { project_id, scene_id, guide_id }: z.infer<typeof sceneGuideRequest>, attach: boolean) {
   const action = attach ? "挂载场景指南" : "取消挂载场景指南";
   return audited(ctx, { module: "guide", action, targetType: "scene", targetId: scene_id, detail: guide_id }, async () => {
-    if (attach && !findGuide(guide_id)) throw new Error("该指南已不在目录中，请刷新后重试");
+    let targetId = guide_id;
+    if (attach) {
+      const resolved = resolveGuideOrResourceId(guide_id, ctx.paths.library, ctx.paths.data);
+      if (!resolved) throw new Error(`该指南或设计资料「${guide_id}」不在目录中（可用 resources --id <id> 查询设计资料）`);
+      targetId = resolved;
+    } else {
+      const parsed = parseAssetRef(guide_id);
+      if (parsed.kind === "bare") {
+        // Detach accepts either bare resource ID or canonical resource:<id>
+        targetId = guide_id;
+      }
+    }
     const changed = ctx.db<typeof schema>().transaction(tx => {
       const scene = tx.select({ projectId: schema.scenes.projectId, guides: schema.scenes.guidesJson })
         .from(schema.scenes).where(eq(schema.scenes.id, scene_id)).get();
       if (!scene || scene.projectId !== project_id) throw new Error("场景不存在或不属于当前项目");
       const ids = parseGuideIds(scene.guides);
-      if (ids.includes(guide_id) === attach) return false;
-      const next = attach ? [...ids, guide_id] : ids.filter(id => id !== guide_id);
+      const detachCandidates = attach ? [targetId] : [targetId, `resource:${targetId}`];
+      const hasTarget = detachCandidates.some(candidate => ids.includes(candidate));
+      if (hasTarget === attach) return false;
+      const next = attach ? [...ids, targetId] : ids.filter(id => !detachCandidates.includes(id));
       tx.update(schema.scenes).set({ guidesJson: JSON.stringify(next), updatedAt: new Date() })
         .where(eq(schema.scenes.id, scene_id)).run();
-      if (attach) recordPickerUse(tx, "guide", [guide_id]);
+      if (attach) recordPickerUse(tx, "guide", [targetId]);
       return true;
     });
     if (changed) ctx.invalidateQueries();

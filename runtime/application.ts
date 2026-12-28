@@ -6,6 +6,7 @@ import { installBundledHardlight } from "./bundled-hardlight";
 import {installAdaptedCreativeCapabilities} from "./adapted-creative-capabilities";
 import { installBundledLessons } from "./bundled-lessons";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { registerCatalogDataDir } from "./catalog-state";
 import { resolve } from "node:path";
 import { Actions } from "../server/src/actions";
 import type { ActionDefinition, Ctx, LocalDatabase } from "./actions";
@@ -56,7 +57,7 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
     let fullInvalidation = false;
     const keys = new Set<string>();
     const ctx: Ctx = {
-      paths: { root, data:dataDirectory, deliverables, library:options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library") },
+      paths: { root, data:dataDirectory, deliverables, library:(() => { const lib = options.libraryDir ? resolve(options.libraryDir) : resolve(root, "library"); registerCatalogDataDir(lib, dataDirectory); return lib; })() },
       db: <T extends Record<string, unknown>>() => (readOnly ? reader.db : database.db) as unknown as LocalDatabase<T>,
       invalidateQueries(scopes) {
         invalidated = true;

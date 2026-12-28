@@ -173,7 +173,7 @@ export const annotationActions = {
           if(args.design_paper_source&&args.audio_anchor)throw new Error("音频批注请引用音效包；设计稿用于画面批注。");
           const designPaper=args.design_paper_source?await resolveAnnotationPaper(ctx,row.projectId,args.design_paper_source):undefined;
           const directorReference = args.director_source ? await resolveDirectorReference(ctx, row.projectId, args.director_source) : undefined;
-          const resources = resolveAnnotationResources(ctx.paths.library, args.design_resource_ids ?? []);
+          const resources = resolveAnnotationResources(ctx.paths.library, args.design_resource_ids ?? [], [], ctx.paths.data);
           const [ins] = await db
             .insert(schema.annotations)
             .values({
@@ -284,7 +284,7 @@ export const annotationActions = {
           const previousResources = parsedAnnotationResources(ann.designResourcesJson);
           const newResources = args.design_resource_ids === undefined
             ? previousResources
-            : resolveAnnotationResources(ctx.paths.library, args.design_resource_ids, previousResources);
+            : resolveAnnotationResources(ctx.paths.library, args.design_resource_ids, previousResources, ctx.paths.data);
           const previousPaper=parsedAnnotationPaper(ann.designPaperJson);
           const keepPaper=args.design_paper_source===undefined||(
             !!previousPaper&&JSON.stringify(paperPointer(previousPaper))===JSON.stringify(args.design_paper_source));

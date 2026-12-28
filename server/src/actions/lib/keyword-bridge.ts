@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
@@ -17,13 +17,15 @@ import { rankStylesBySemantic } from "../../../../shared/style-tree";
 import { capOut } from "./capability";
 import { activeCapabilityRows, currentCapabilityContracts } from "./capability-match";
 import { BusinessError } from "./audit";
+import { designResourceRecords } from "../design-library";
+import { extractNegatedTerms, stripNegated } from "./negation";
 
 const kinds = ["capability", "lesson", "resource", "unit", "film_type"] as const;
 type Kind = typeof kinds[number];
 const kindSchema=z.enum(kinds);
 const sourceSchema=z.object({kind:kindSchema, ref:z.string(), field:z.string(), status:z.string().optional(), system_id:z.string().optional()});
 type SourceRef=z.infer<typeof sourceSchema>;
-const candidateSchema=z.object({term:z.string(), sources:z.array(sourceSchema), relation:z.enum(["literal","related-source","explore"])});
+const candidateSchema=z.object({term:z.string(), sources:z.array(sourceSchema), relation:z.enum(["literal","related-source","explore","negated"])});
 type Candidate=z.infer<typeof candidateSchema>;
 const sourceState=z.object({kind:kindSchema, state:z.enum(["available","unavailable"]).optional(), scope_filtered:z.boolean().optional(), note:z.string().optional()});
 const resultSchema=z.object({ref:z.string(),label:z.string(),status:z.string().optional(),system_id:z.string().optional(),
@@ -112,8 +114,8 @@ async function loadSources(ctx:Ctx,projectId:number|undefined, scopes:Kind[]):Pr
       }};
     },
     resource:async()=>{
-      const raw=JSON.parse(readFileSync(resolve(ctx.paths.library,"guides/design-assets/catalog.json"),"utf8"));
-      if(!Array.isArray(raw?.resources))throw Error("资料目录格式无效");
+      const rawResources=designResourceRecords(ctx.paths.library,undefined,ctx.paths.data);
+      const raw={resources:rawResources};
       const all:MotionResource[]=raw.resources.filter((r:unknown):r is MotionResource=>!!r&&typeof r==="object"
         && typeof (r as MotionResource).id==="string"&&typeof (r as MotionResource).title==="string");
       const records=unique(all.filter(r=>resourceInScope(r,projectId)),r=>r.id).map(r=>({
@@ -191,7 +193,9 @@ function phraseTerms(f:Field,expand:boolean,stopWord:(s:string)=>boolean) {
 }
 type TermInfo={term:string; sources:SourceRef[]; sourceKeys:Set<string>; score:number; relation:Candidate["relation"]};
 function vocabulary(sources:Source[],goal:string) {
-  const goalNormalized=normalize(goal), goalTerms=retrievalTerms(goal).filter(t=>!stop(t)).slice(0,48);
+  const positiveGoal=stripNegated(goal);
+  const negatedNormalized=normalize(extractNegatedTerms(goal).join(" "));
+  const goalNormalized=normalize(positiveGoal), goalTerms=retrievalTerms(positiveGoal).filter(t=>!stop(t)).slice(0,48);
   const collected=new Map<string,TermInfo>();
   const memo=new Map<string,boolean>();
   const stopWord=(word:string)=>{
@@ -215,10 +219,11 @@ function vocabulary(sources:Source[],goal:string) {
           field.field.startsWith("contract.")&&goalTerms.some(t=>keywordPosition(field.normalized,t)>=0));
         for(const term of terms){
           const literal=keywordPosition(goalNormalized,term)>=0;
-          const relation:Candidate["relation"]=literal?"literal":relevance?"related-source":"explore";
+          const negated=!literal&&negatedNormalized.length>0&&keywordPosition(negatedNormalized,term)>=0;
+          const relation:Candidate["relation"]=literal?"literal":negated?"negated":relevance?"related-source":"explore";
           const exact=exactTerms.has(term);
           const humanTitle=["name","title","label"].includes(f.field)&&/\p{Script=Han}/u.test(term);
-          const score=(literal?75:0)+Math.min(75,relevance*2)+f.weight*2+(exact?12:0)+(nameOrId?7:0)+(humanTitle?25:0)+(directContract?18:0)
+          const score=(literal?75:0)-(negated?35:0)+Math.min(75,relevance*2)+f.weight*2+(exact?12:0)+(nameOrId?7:0)+(humanTitle?25:0)+(directContract?18:0)
             +(source.kind==="capability"?4:0)-(entry.status==="failed"?9:0)-(f.field==="source_project"?15:0);
           const prev=collected.get(term);
           if(!prev)collected.set(term,{term,sources:[src],sourceKeys:new Set([sourceKey]),score,relation});

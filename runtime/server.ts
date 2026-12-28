@@ -6,6 +6,7 @@ import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
 import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
 import { resourceSyncStatus } from "./resource-sync";
 import { packManagerFor } from "./pack-manager";
+import { readMergedDesignCatalog } from "./catalog-state";
 import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
 import { installRequest, installReverseSkill } from "./reverse-skill-install";
@@ -683,6 +684,13 @@ const server = Bun.serve({
         const packed = packManager.servePath(url.pathname);
         if (!packed) return json({ ok: false, error: "资源包文件不存在" }, 404);
         return serveFile(packManager.root, packed.slice(packManager.root.length + 1), request, url.pathname);
+      }
+      if (url.pathname === "/guides/design-assets/catalog.json" && (request.method === "GET" || request.method === "HEAD")) {
+        const merged = readMergedDesignCatalog(libraryDir, dirname(app.databasePath));
+        const body = JSON.stringify(merged.data);
+        return new Response(request.method === "HEAD" ? null : body, {
+          headers: { ...securityHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+        });
       }
       const mounts: [string, string][] = [
         ["/design-systems/", resolve(libraryDir, "design-systems")],
