@@ -71,3 +71,38 @@ test("canvas action sub-schemas keep the common request compact and disclose com
   assert.ok(r.actions[0].request);
  }
 });
+
+test("single-action lookup folds oversized schemas and --schema full returns the complete contract", async () => {
+  const { Actions, actionGroups } = await import("../server/src/actions/index");
+  assert.equal(cli("--name", "applyDesignSpace", "--schema", "full"),
+    "/api/actions?schema=1&part=full&name=applyDesignSpace");
+  const readReal = (query: string) =>
+    readActionCatalog(Actions, actionGroups, new URLSearchParams(query)) as any;
+
+  const folded = readReal("schema=1&name=applyDesignSpace");
+  assert.ok(Buffer.byteLength(JSON.stringify(folded)) < 4096);
+  assert.equal(folded.actions[0].schema_folded, true);
+  assert.ok(folded.actions[0].schema_bytes > 100_000);
+  assert.deepEqual(folded.actions[0].request.fields,
+    ["project_id", "expected_revision", "actor", "operation"]);
+  assert.ok(folded.actions[0].request.variants.operation.includes("sketch_draw"));
+  assert.ok(folded.actions[0].response.fields.includes("scenes"));
+  assert.match(folded.actions[0].note, /--schema full/);
+
+  // 请求小、响应大的动作只折响应，请求契约原样保留。
+  const focus = readReal("schema=1&name=getRunFocus");
+  assert.ok(focus.actions[0].request.properties.run_id);
+  assert.equal(focus.actions[0].response.folded, true);
+  assert.ok(focus.actions[0].response.fields.includes("run_id"));
+  assert.ok(Buffer.byteLength(JSON.stringify(focus)) < 4096);
+
+  // full 与折叠前逐字节一致；每个动作的默认单查都不再超过约 9.5KB。
+  for (const name of ["applyDesignSpace", "getRunFocus", "listAnnotations"]) {
+    assert.deepEqual(readReal(`schema=1&name=${name}&part=full`).actions,
+      describeActions(Actions, true, name));
+  }
+  for (const name of Object.keys(Actions)) {
+    const bytes = Buffer.byteLength(JSON.stringify(readReal(`schema=1&name=${name}`)));
+    assert.ok(bytes < 10_000, `${name} default schema is ${bytes} bytes`);
+  }
+});

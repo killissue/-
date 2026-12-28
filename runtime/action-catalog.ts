@@ -5,6 +5,56 @@ export function describeActions(actions: ActionsModule, schema = false, name?: s
   return describeSelection(actions, name === undefined ? Object.keys(actions) : [name], schema);
 }
 
+// 单动作查询是 AI 每天查参数的入口：一侧 schema 超过 8KB 时默认折叠为
+// 顶层字段与子动作清单，完整契约用 --schema full 取回（零丢失、可重读）。
+// describeActions 本身不变，契约快照与全目录 schema 路径不受影响。
+const FOLD_BYTES = 8192;
+const byteLength = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+function variantKinds(node: any): string[] {
+  const variants = node?.oneOf ?? node?.anyOf ?? node?.items?.oneOf ?? node?.items?.anyOf;
+  if (!Array.isArray(variants)) return [];
+  return variants.map(v => v?.properties?.kind?.const).filter((k): k is string => typeof k === "string");
+}
+
+function foldSide(name: string, side: "request" | "response", schema: any) {
+  const bytes = byteLength(schema);
+  if (bytes <= FOLD_BYTES) return schema;
+  const properties = schema?.properties ?? {};
+  const fields = Object.keys(properties);
+  const variants: Record<string, string[]> = {};
+  for (const [field, property] of Object.entries(properties)) {
+    const kinds = variantKinds(property);
+    if (kinds.length) variants[field] = kinds;
+  }
+  const only = fields.length === 1 ? properties[fields[0]!] : undefined;
+  const itemFields = only?.items?.properties ? Object.keys(only.items.properties)
+    : !fields.length && schema?.items?.properties ? Object.keys(schema.items.properties) : undefined;
+  const subSchema = side === "request" && (name === "applyDesignSpace" || name === "operateCreativeDraft")
+    && Object.values(variants)[0]?.[0];
+  return {
+    folded: true, bytes,
+    ...(fields.length ? { fields } : {}),
+    ...(Array.isArray(schema?.required) ? { required: schema.required } : {}),
+    ...(itemFields?.length ? { item_fields: itemFields } : {}),
+    ...(Object.keys(variants).length ? { variants } : {}),
+    read: subSchema
+      ? `actions --name ${name} --schema <子动作>（如 ${subSchema}）；完整契约用 --schema full`
+      : `actions --name ${name} --schema full`,
+  };
+}
+
+function compactEntry(name: string, entry: Record<string, unknown>) {
+  const request = foldSide(name, "request", entry["request"]);
+  const response = foldSide(name, "response", entry["response"]);
+  if (request === entry["request"] && response === entry["response"]) return entry;
+  return {
+    ...entry, request, response,
+    schema_folded: true, schema_bytes: byteLength({ actions: [entry] }),
+    note: `大 schema 已折叠，只留顶层字段与子动作清单；完整请求/响应契约用 actions --name ${name} --schema full 取回，不丢信息。`,
+  };
+}
+
 function describeSelection(actions: ActionsModule, names: string[], schema: boolean) {
   return names.map(key => {
     const action = actions[key]!;
@@ -93,7 +143,7 @@ export function readActionCatalog(actions: ActionsModule, groups: Record<string,
   const group = params.get("group");
   const paged = params.has("offset") || params.has("limit");
   const part=params.get("part");
-  if(part!==null){if(!schema||!name||group!==null||paged||params.has("groups")||params.getAll("part").length!==1)throw Error("子 schema 需指定单个动作与 schema");return subSchema(actions,name,part);}
+  if(part!==null){if(!schema||!name||group!==null||paged||params.has("groups")||params.getAll("part").length!==1)throw Error("子 schema 需指定单个动作与 schema");if(part==="full")return {actions:describeActions(actions,true,name)};return subSchema(actions,name,part);}
   for (const key of ["group", "groups", "offset", "limit"]) {
     if (params.getAll(key).length > 1) throw new Error(`重复的动作目录参数：${key}`);
   }
@@ -101,7 +151,11 @@ export function readActionCatalog(actions: ActionsModule, groups: Record<string,
     if (schema || name !== undefined || group !== null || paged) throw new Error("groups 仅用于列出动作组");
     return { groups: Object.entries(groups).map(([name, mod]) => ({ name, count: Object.keys(mod).length })) };
   }
-  if (group === null && !paged) return { actions: describeActions(actions, schema, name) };
+  if (group === null && !paged) {
+    if (schema && name !== undefined)
+      return { actions: [compactEntry(name, describeActions(actions, true, name)[0]!)] };
+    return { actions: describeActions(actions, schema, name) };
+  }
   if (name !== undefined) throw new Error("name 不能与分组或分页混用");
   if (group !== null && !Object.hasOwn(groups, group)) throw new Error(`未知动作组：${group}，请用 actions --groups 查看`);
   const offset = pageNumber(params, "offset") ?? 0;

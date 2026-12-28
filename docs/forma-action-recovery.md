@@ -2,7 +2,7 @@
 
 ## 从小目录定位动作
 
-运行以下命令前，在仓库根目录启动本地服务。第一行仅返回分组与数量。第二行返回组内摘要，结果有下一页时，将 nextOffset 作为下一次的 --offset。单动作查询仍包含请求与响应结构。需要旧版全目录结构时使用 actions --schema。
+运行以下命令前，在仓库根目录启动本地服务。第一行仅返回分组与数量。第二行返回组内摘要，结果有下一页时，将 nextOffset 作为下一次的 --offset。单动作查询包含请求与响应结构；一侧超过 8KB 时默认折叠为顶层字段与子动作清单，完整契约用 actions --name <动作名> --schema full 取回。需要旧版全目录结构时使用 actions --schema。
 
 ```sh
 node scripts/director.mjs actions --groups
