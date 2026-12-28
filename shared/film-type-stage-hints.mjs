@@ -15,11 +15,11 @@ export const FILM_TYPE_STAGE_HINTS = Object.freeze({
   }),
   "data-story": Object.freeze({
     script: "每个数字先写出处，一次只论证一个对比或转折，不罗列指标。",
-    visual: "一次只让观众看一个对比，用比例、聚焦或形态变化揭示关系，动画必须服务于论证。",
-    production: "核对每个数字与出处一致，对比动画完成后仍能读出变化前后。",
+    visual: "一次只让观众看一个对比，转场先清掉上一层数据再引入下一组，图例与流向标注留出空隙和换行且不压数据点。次要标签在 720p H.264 压缩后仍须可读，动画必须服务于论证。",
+    production: "核对每个数字与出处一致，对比动画完成后仍能读出变化前后。转场须清掉上一数据层，图例与流向标注不得裁切或压点，次要标签在 720p 压缩后仍可读。",
     reverse: "只提炼数据如何对照、聚焦和收束结论，不把原片图表皮肤写成片型规则。",
     revision: "先区分技术缺陷和方向变更，只修被指出的出处、对比或结论跳跃，并绑定新批次证据，不沿用过期检查。",
-    review: "每个数字能否指出出处、一次是否只出现一个对比？技术检查、可观察核对和人工判断分开记录。",
+    review: "每个数字能否指出出处、一次是否只出现一个对比，转场是否清层、图例是否不压点且不裁切，次要标签在 720p 压缩后是否仍可读？技术检查、可观察核对和人工判断分开记录。",
   }),
   social: Object.freeze({
     script: "第一秒给出可复述信息，无声也能看懂，结尾回扣开头。",
@@ -33,8 +33,8 @@ export const FILM_TYPE_STAGE_HINTS = Object.freeze({
     script: "只交代悬念所需的最少信息，关键揭示留到一瞥，不要把故事讲完。",
     visual: "画面只露一部分并保留统一母题，蓄势段留白，关键揭示只给一瞥。",
     direction: "镜头与声响在蓄势段错位或留白，只在揭示一瞥处合拍。",
-    review: "是否仍留有未揭完的悬念、关键揭示是否只有一瞥？技术检查、可观察核对和人工判断分开记录。",
-    delivery: "核对成片没有把悬念讲完，日期或去向仍在结尾；独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付。",
+    review: "是否仍留有未揭完的悬念、关键揭示是否只有一瞥，揭示前约 0.6–0.8 秒静音是否已在最终混流 MP4 音轨上核对而非只按源时间线假定？技术检查、可观察核对和人工判断分开记录。",
+    delivery: "核对成片没有把悬念讲完，日期或去向仍在结尾；揭示前约 0.6–0.8 秒静音须在最终混流 MP4 音轨上核对。独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付。",
   }),
   brand: Object.freeze({
     script: "围绕一个只有该品牌才有的画面想法写经历，不编造客户、数据和奖项。",
@@ -53,15 +53,15 @@ export const FILM_TYPE_STAGE_HINTS = Object.freeze({
     reverse: "只记录产品如何被认出、卖点如何被指向，不把原片材质或光效当作品类规则。",
   }),
   "feature-demo": Object.freeze({
-    visual: "一个镜头只讲一个操作，步骤停得住、看得清，结果用真实画面交代。",
-    production: "用真实界面重建操作，假数据不得冒充结果，代表镜头先验证可读性。",
-    review: "每步操作是否停得住、看得清，结果是否来自真实画面？技术检查、可观察核对和人工判断分开记录。",
+    visual: "一个镜头只讲一个操作，步骤停得住、看得清，结果用真实画面交代。次要清单与标签在 720p H.264 压缩后仍须可读。",
+    production: "用真实界面重建操作，假数据不得冒充结果，代表镜头先验证可读性。次要清单与标签须在 720p H.264 交付压缩后仍可读。",
+    review: "每步操作是否停得住、看得清，次要清单在 720p 压缩后是否仍可读，结果是否来自真实画面？技术检查、可观察核对和人工判断分开记录。",
   }),
   "engineering-process": Object.freeze({
-    visual: "先建立贯穿全片的定位基准，再按承托与安装顺序安排可见接触。",
-    production: "按冻结工序制作，接触与落位必须可见，示意不得冒充施工指导。",
+    visual: "先建立贯穿全片的定位基准，再按承托与安装顺序安排可见接触。次要清单与标签在 720p H.264 压缩后仍须可读。",
+    production: "按冻结工序制作，接触与落位必须可见，示意不得冒充施工指导。次要清单与标签须在 720p H.264 交付压缩后仍可读。",
     revision: "先区分技术缺陷和方向变更，只重做被指出的工序或接触，不改未点名的基准，并绑定新批次证据，不沿用过期检查。",
-    review: "能否按同一基准看清承托与安装顺序？技术检查、可观察核对和人工判断分开记录。",
+    review: "能否按同一基准看清承托与安装顺序，次要清单在 720p 压缩后是否仍可读？技术检查、可观察核对和人工判断分开记录。",
   }),
   "music-video": Object.freeze({
     direction: "剪辑跟着节拍但不要每拍都动，副歌前留出静止或减法段落。",
@@ -71,6 +71,9 @@ export const FILM_TYPE_STAGE_HINTS = Object.freeze({
 
 export function getFilmTypeStageHint(filmType, stage) {
   if (typeof filmType !== "string" || typeof stage !== "string") return null;
-  const hint = FILM_TYPE_STAGE_HINTS[filmType]?.[stage];
+  if (!Object.hasOwn(FILM_TYPE_STAGE_HINTS, filmType)) return null;
+  const stageMap = FILM_TYPE_STAGE_HINTS[filmType];
+  if (stageMap == null || typeof stageMap !== "object" || !Object.hasOwn(stageMap, stage)) return null;
+  const hint = stageMap[stage];
   return typeof hint === "string" && hint.trim() ? hint : null;
 }
