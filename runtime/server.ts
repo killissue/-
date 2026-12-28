@@ -5,6 +5,7 @@ import {matchResourceStages} from "../server/src/actions/lib/resource-stage-guid
 import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
 import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
 import { resourceSyncStatus } from "./resource-sync";
+import { packManagerFor } from "./pack-manager";
 import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
 import { installRequest, installReverseSkill } from "./reverse-skill-install";
@@ -57,7 +58,8 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
 const libraryDir = resolve(root, process.env["DIRECTOR_LIBRARY_DIR"] || "library");
-const dataDirectory = process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data");
+const dataDirectory = process.env["FORMA_DATA_DIR"] || process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data");
+const packManager = packManagerFor(libraryDir, dataDirectory);
 const app = await createApplication(root, dataDirectory, true, { libraryDir });
 const controlToken = createControlToken();
 const controlTokenFile = writeControlToken(dirname(app.databasePath), controlToken, port);
@@ -114,7 +116,14 @@ async function serveFile(base: string, path: string, request?: Request, urlPath?
   const full = permittedPath(base, path);
   if (!full) return json({ ok: false, error: "无效的文件路径" }, 400);
   const file = Bun.file(full);
-  if (!await file.exists()) return json({ ok: false, error: "文件不存在" }, 404);
+  if (!await file.exists()) {
+    if (urlPath?.startsWith("/guides/")) {
+      const resolved = await packManager.resolve(urlPath);
+      if (resolved.missing_pack) return json({ ok: false, error: "missing_pack", missing_pack: resolved.missing_pack }, 404);
+      if (resolved.path) return serveFile(packManager.root, relative(packManager.root, resolved.path), request, urlPath);
+    }
+    return json({ ok: false, error: "文件不存在" }, 404);
+  }
   const contentType = file.type || "application/octet-stream";
   const headers: Record<string, string> = { ...securityHeaders, "Content-Type": contentType, "Accept-Ranges": "bytes", "Cache-Control": path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache", ...isolatedContentHeaders(urlPath ?? "", contentType) };
   const range = byteRange(request?.headers.get("range") ?? null, file.size);
@@ -518,7 +527,7 @@ const server = Bun.serve({
       }
       if (url.pathname === "/api/resource-sync") {
         const ids = z.array(z.string().min(1).max(160)).min(1).max(20).parse(url.searchParams.getAll("id"));
-        return json(await resourceSyncStatus(libraryDir, ids));
+        return json(await resourceSyncStatus(libraryDir, ids, { dataDir: dataDirectory, packs: packManager }));
       }
       if (url.pathname === "/api/review-mailbox") {
         return json({ ok: true, data: readReviewMailbox(app.reader.db) });
@@ -571,6 +580,11 @@ const server = Bun.serve({
           return json({ok:false,error:"资源仅供本机 Forma 使用"},403);
         return serveFile(resolve(root,"shared/skeletal-motion"),
           url.pathname.endsWith("/limb-ik.mjs")?"limb-ik.mjs":"public-sign-carry.mjs",request);
+      }
+      if (url.pathname.startsWith("/packs/") && (request.method === "GET" || request.method === "HEAD")) {
+        const packed = packManager.servePath(url.pathname);
+        if (!packed) return json({ ok: false, error: "资源包文件不存在" }, 404);
+        return serveFile(packManager.root, packed.slice(packManager.root.length + 1), request, url.pathname);
       }
       const mounts: [string, string][] = [
         ["/design-systems/", resolve(libraryDir, "design-systems")],
@@ -630,7 +644,7 @@ async function shutdown() {
   if (existsSync(controlTokenFile)) {
     try { if (readFileSync(controlTokenFile, "utf8").trim() === controlToken) unlinkSync(controlTokenFile); } catch { /* stale token */ }
   }
-  const portTokenFile = portTokenPath(port);
+  const portTokenFile = portTokenPath(port, dirname(app.databasePath));
   if (existsSync(portTokenFile)) {
     try { if (readFileSync(portTokenFile, "utf8").trim() === controlToken) unlinkSync(portTokenFile); } catch { /* stale token */ }
   }

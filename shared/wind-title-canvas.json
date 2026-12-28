@@ -1,0 +1,191 @@
+{
+  "schema": "forma-canvas-style/v1",
+  "source": {
+    "project_id": 1,
+    "sketch_id": "wind-title",
+    "design_revision": 1
+  },
+  "sketch": {
+    "title": "风吹标题 · 原定版连续受力",
+    "anchor": null,
+    "aspect": "portrait",
+    "fps": 30,
+    "frames": 145,
+    "keyframes": [
+      {
+        "id": "frame-0",
+        "frame": 0,
+        "background": "#182839",
+        "lockBackground": false,
+        "note": "",
+        "shapes": [
+          {
+            "id": "g4-face-0",
+            "kind": "text",
+            "name": "字",
+            "x": 75.03579610538374,
+            "y": 30.911458333333336,
+            "w": 17.12962962962963,
+            "h": 17.34375,
+            "rotation": 0,
+            "fill": "#f4ead8",
+            "stroke": "#0a1014",
+            "border": false,
+            "shadow": false,
+            "opacity": 100,
+            "text": "字",
+            "note": "",
+            "font": "Noto Sans CJK SC",
+            "fontSize": 171.29629629629628,
+            "fontWeight": 700,
+            "textAlign": "center",
+            "locks": {
+              "position": false,
+              "color": false,
+              "order": false
+            }
+          },
+          {
+            "id": "g3-face-0",
+            "kind": "text",
+            "name": "体",
+            "x": 58.23549064528445,
+            "y": 30.911458333333336,
+            "w": 17.12962962962963,
+            "h": 17.34375,
+            "rotation": 0,
+            "fill": "#f4ead8",
+            "stroke": "#0a1014",
+            "border": false,
+            "shadow": false,
+            "opacity": 100,
+            "text": "体",
+            "note": "",
+            "font": "Noto Sans CJK SC",
+            "fontSize": 171.29629629629628,
+            "fontWeight": 700,
+            "textAlign": "center",
+            "locks": {
+              "position": false,
+              "color": false,
+              "order": false
+            }
+          },
+          {
+            "id": "g2-face-0",
+            "kind": "text",
+            "name": "立",
+            "x": 41.43518518518518,
+            "y": 30.911458333333336,
+            "w": 17.12962962962963,
+            "h": 17.34375,
+            "rotation": 0,
+            "fill": "#f4ead8",
+            "stroke": "#0a1014",
+            "border": false,
+            "shadow": false,
+            "opacity": 100,
+            "text": "立",
+            "note": "",
+            "font": "Noto Sans CJK SC",
+            "fontSize": 171.29629629629628,
+            "fontWeight": 700,
+            "textAlign": "center",
+            "locks": {
+              "position": false,
+              "color": false,
+              "order": false
+            }
+          },
+          {
+            "id": "g1-face-0",
+            "kind": "text",
+            "name": "吹",
+            "x": 24.634879725085902,
+            "y": 30.911458333333336,
+            "w": 17.12962962962963,
+            "h": 17.34375,
+            "rotation": 0,
+            "fill": "#f4ead8",
+            "stroke": "#0a1014",
+            "border": false,
+            "shadow": false,
+            "opacity": 100,
+            "text": "吹",
+            "note": "",
+            "font": "Noto Sans CJK SC",
+            "fontSize": 171.29629629629628,
+            "fontWeight": 700,
+            "textAlign": "center",
+            "locks": {
+              "position": false,
+              "color": false,
+              "order": false
+            }
+          },
+          {
+            "id": "g0-face-0",
+            "kind": "text",
+            "name": "风",
+            "x": 7.8345742649866335,
+            "y": 30.911458333333336,
+            "w": 17.12962962962963,
+            "h": 17.34375,
+            "rotation": 0,
+            "fill": "#f4ead8",
+            "stroke": "#0a1014",
+            "border": false,
+            "shadow": false,
+            "opacity": 100,
+            "text": "风",
+            "note": "",
+            "font": "Noto Sans CJK SC",
+            "fontSize": 171.29629629629628,
+            "fontWeight": 700,
+            "textAlign": "center",
+            "locks": {
+              "position": false,
+              "color": false,
+              "order": false
+            }
+          }
+        ]
+      }
+    ],
+    "motion_scripts": [
+      {
+        "id": "wind-title",
+        "anchor_id": "frame-0",
+        "targets": [
+          "g0-face-0",
+          "g1-face-0",
+          "g2-face-0",
+          "g3-face-0",
+          "g4-face-0"
+        ],
+        "effect": "wind",
+        "params": {
+          "curve": 0,
+          "start": 0,
+          "gap": 0,
+          "duration": 144,
+          "direction": "forward",
+          "on": true
+        },
+        "wind_options": {
+          "wind": 0.85,
+          "overlap": 0.65,
+          "shadowDepth": 0.85,
+          "fade": 0.8
+        }
+      }
+    ],
+    "light": {
+      "dx": 0,
+      "dy": 0,
+      "blur": 20,
+      "opacity": 0.7,
+      "color": "#0a1014"
+    }
+  }
+}

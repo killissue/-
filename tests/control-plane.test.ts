@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import {
   authorizeMutatingRequest, classifyHttpError, createConcurrencyGuard, createControlToken,
-  isolatedContentHeaders, sanitizeErrorMessage, tokensMatch, writeControlToken,
+  isolatedContentHeaders, portTokenPath, sanitizeErrorMessage, tokensMatch, writeControlToken,
 } from "../runtime/control-plane";
 import { CanvasWriteError } from "../shared/canvas-write-error";
 import { BusinessError } from "../server/src/actions/lib/audit";
@@ -67,6 +67,9 @@ test("isolated HTML uses sandbox allow-scripts without allow-same-origin", () =>
   expect(svg["Content-Security-Policy"]).toContain("sandbox");
   expect(svg["Content-Security-Policy"]).not.toContain("allow-scripts");
   expect(isolatedContentHeaders("/assets/app.js", "text/javascript")).toEqual({});
+  const deliverable = isolatedContentHeaders("/deliverables/preview.html", "text/html");
+  expect(deliverable["Content-Security-Policy"]).toContain("sandbox allow-scripts");
+  expect(deliverable["Content-Security-Policy"]).not.toContain("allow-same-origin");
 });
 
 test("error classification distinguishes 4xx from 5xx and strips filesystem paths", () => {
@@ -95,8 +98,11 @@ test("review edit concurrency guard rejects overlap", () => {
 test("token file is written with owner-only permissions where supported", async () => {
   const dir = testDir("control-token-mode");
   const token = createControlToken();
-  const path = writeControlToken(dir, token);
+  const path = writeControlToken(dir, token, 18735);
   expect((await readFile(path, "utf8")).trim()).toBe(token);
+  expect(portTokenPath(18735, dir).startsWith(dir)).toBe(true);
+  expect(portTokenPath(18735, dir)).not.toContain("/tmp/");
+  expect((await readFile(portTokenPath(18735, dir), "utf8")).trim()).toBe(token);
   if (process.platform !== "win32") {
     const { statSync } = await import("node:fs");
     expect(statSync(path).mode & 0o777).toBe(0o600);
@@ -111,7 +117,10 @@ test("mutating endpoints require the startup token and isolated content sends CS
   await writeFile(resolve(library, "guides", "demo", "preview.html"), "<!doctype html><title>preview</title><script>window.preview=1</script>");
   await writeFile(resolve(library, "guides", "demo", "mark.svg"), "<svg xmlns='http://www.w3.org/2000/svg'></svg>");
   const data = resolve(fixture, "data");
-  const { server, base, token } = await startServer(data, { DIRECTOR_LIBRARY_DIR: library });
+  const deliverables = resolve(fixture, "deliverables");
+  await mkdir(deliverables, { recursive: true });
+  await writeFile(resolve(deliverables, "preview.html"), "<!doctype html><title>delivery</title>");
+  const { server, base, token } = await startServer(data, { DIRECTOR_LIBRARY_DIR: library, DIRECTOR_DELIVERABLES_DIR: deliverables });
   try {
     const denied = await fetch(base + "/api/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     expect(denied.status).toBe(401);
@@ -134,6 +143,17 @@ test("mutating endpoints require the startup token and isolated content sends CS
     const svg = await fetch(base + "/guides/demo/mark.svg");
     expect(svg.headers.get("content-security-policy")).toContain("sandbox");
     expect(svg.headers.get("content-security-policy")).not.toContain("allow-same-origin");
+
+    const delivered = await fetch(base + "/deliverables/preview.html");
+    expect(delivered.status).toBe(200);
+    expect(delivered.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+
+    const deniedPack = await fetch(base + "/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "ensurePack", args: { pack_id: "tiny-sound" } }),
+    });
+    expect(deniedPack.status).toBe(401);
 
     const badHost = await fetch(base + "/api/health");
     expect(badHost.status).toBe(200);

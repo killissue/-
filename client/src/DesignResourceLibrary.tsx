@@ -9,6 +9,7 @@ import CollectionLibrary from "./CollectionLibrary";
 import { DesignResourceEditor, useRefreshDesignCatalog } from "./DesignResourceEditor";
 import { SoundSampleLibrary } from "./SoundSampleLibrary";
 import { useDesignResourceCatalog, useResourceSync } from "./design-resource-catalog";
+import { MissingPackCard, ResourcePackPanel } from "./ResourcePackPanel";
 import { favoriteFirst } from "../../shared/library-ranking.mjs";
 import { FavoriteButton, useLibraryFavorites } from "./library-favorites";
 import { designPurpose, ResourcePurpose } from "./ResourcePurpose";
@@ -41,8 +42,8 @@ function CopyResourcePrompt({ entries, batch = false }: { entries: MotionResourc
   </>;
 }
 
-function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
-  syncLabel: string; batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
+function ResourceCard({ entry, syncLabel, missingPack, initiallyOpen, usageCount, favorite, favoritesReady, batch, selected, onSelect, onPromote }: {
+  syncLabel: string; missingPack?: { pack_id: string; version: string; bytes: number; state: "available" | "downloading" | "installed" | "broken" }; batch: boolean; selected: boolean; onSelect: () => void; onPromote: () => void; entry: MotionResource; initiallyOpen: boolean; usageCount: number; favorite: boolean; favoritesReady: boolean }) {
   const [editing, setEditing] = useState(false);
   const [showModel,setShowModel]=useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -82,7 +83,8 @@ function ResourceCard({ entry, syncLabel, initiallyOpen, usageCount, favorite, f
         </span>
       </summary>
       <div className="motion-resource-content">
-        {syncLabel && <p role="status">{syncLabel === "未同步" ? "有本地文件缺失或为空。补齐后刷新页面即可复查。" : "暂时无法核对本地文件，请稍后刷新。"}</p>}
+        {missingPack ? <MissingPackCard title={entry.title} pack_id={missingPack.pack_id} version={missingPack.version} bytes={missingPack.bytes} state={missingPack.state} />
+          : syncLabel ? <p role="status">{syncLabel === "未同步" ? "有本地文件缺失或为空。补齐后刷新页面即可复查。" : syncLabel === "资源包未下载" ? "资源包尚未下载到本机。" : "暂时无法核对本地文件，请稍后刷新。"}</p> : null}
         {soundFiles.length ? <ul className="motion-sound-previews" aria-label="音效试听">{soundFiles.map(file=>
           <li key={file.ref}>
             <span>{file.label}</span>
@@ -243,6 +245,7 @@ export default function DesignResourceLibrary() {
         ))}
       </ul>}
     </div>
+    {directory && <ResourcePackPanel compact />}
     {directory && <div className="motion-resource-toolbar resource-directory-actions">
       {active !== "reverse" && <button type="button" className="app-button is-primary" aria-expanded={adding}
         disabled={batch} onClick={() => setAdding(value => !value)}>{adding ? "收起新增" : "新增本地资料"}</button>}
@@ -335,7 +338,7 @@ export default function DesignResourceLibrary() {
       </nav> : null}
     <ul className="motion-resource-results" data-layout={layout}
       style={layout === "tiles" ? { gridTemplateColumns: `repeat(auto-fill,minmax(min(100%,${tileSize}rem),1fr))` } : undefined}>
-      {catalog.data && visible.map(entry => <ResourceCard key={entry.id + String(batch)} syncLabel={syncLabel(entry.id)}
+      {catalog.data && visible.map(entry => <ResourceCard key={entry.id + String(batch)} syncLabel={syncLabel(entry.id)} missingPack={syncLabel.missingPack(entry.id)}
         batch={batch} selected={pickedIds.has(entry.id)} onSelect={() => {
           if (manage.isPending || confirm) return;
           if (pickedIds.has(entry.id)) setPicked(picked.filter(item => item.id !== entry.id));

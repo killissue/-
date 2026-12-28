@@ -31,10 +31,15 @@ export function useResourceSync(ids: string[]) {
       for (const id of ids) query.append("id", id);
       const response = await fetch("/api/resource-sync?" + query.toString(), { signal, cache: "no-store" });
       if (!response.ok) throw new Error("无法核对本地文件");
-      return await response.json() as { missing: string[]; unknown: string[] };
+      return await response.json() as {
+        missing: string[]; unknown: string[];
+        missing_packs?: Record<string, { pack_id: string; version: string; bytes: number; state: "available" | "downloading" | "installed" | "broken"; download: { action: "ensurePack"; pack_id: string; version: string } }>;
+      };
     },
   });
-  return (id: string) => status.isError ? "状态未知"
+  const label = (id: string) => status.isError ? "状态未知"
+    : status.data?.missing_packs?.[id] ? "资源包未下载"
     : status.data?.missing.includes(id) ? "未同步"
     : status.data?.unknown.includes(id) ? "状态未知" : "";
+  return Object.assign(label, { missingPack: (id: string) => status.data?.missing_packs?.[id] });
 }

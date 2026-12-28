@@ -12,7 +12,7 @@ const baseline=JSON.parse(readFileSync(resolve(root,"tests/fixtures/architecture
 test("shared modules do not import client, server or runtime implementations",()=>{
   const violations:string[]=[];
   const scanner=new Bun.Transpiler({loader:"ts"});
-  const files=[...new Bun.Glob("shared/**/*.{ts,mjs,js}").scanSync({cwd:root})];
+  const files=[...new Bun.Glob("shared/**/*.{ts,mjs,js}").scanSync({cwd:root})].filter(file=>!file.includes("/vendor/"));
   expect(files.length).toBeGreaterThan(0);
   for(const file of files){
     const source=resolve(root,file);
@@ -32,6 +32,12 @@ test("cross-layer imports stay within the Stage 1 ratchet baseline",()=>{
   const added=current.filter(edge=>!allowed.has(edge));
   expect(added).toEqual([]);
   expect(baseline.forbidden.length).toBeGreaterThan(0);
+});
+
+test("library imports stay within the Stage 2A ratchet baseline",()=>{
+  const current=forbiddenEdges(collectBoundaryEdges(root)).filter(edge=>edge.includes(" -> library/")||edge.includes(" -> library"));
+  const allowed=new Set(baseline.forbidden);
+  expect(current.filter(edge=>!allowed.has(edge))).toEqual([]);
 });
 
 test("circular dependencies stay within the Stage 1 ratchet baseline",()=>{

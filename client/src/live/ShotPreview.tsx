@@ -17,7 +17,7 @@ const sources=import.meta.glob<string>([
   "./scenes/*.live.ts","./scenes/shelter-art.js",
   "./sampler.ts","../../../shared/shot-scenes.ts","../../../shared/wind-title-controls.ts","../../../shared/live-preview.ts",
   "../../../shared/sketch-wind.ts","../../../shared/sketch-scripts.ts","../../../shared/wind-title-shot.ts",
-  "../../../library/guides/design-assets/wind-title/canvas.json"
+  "../../../shared/wind-title-canvas.json"
 ],{query:"?raw",import:"default"});
 
 const factories=import.meta.glob<{default:(title?:string)=>LiveScene<unknown>}>("./scenes/*.live.ts");

@@ -10,7 +10,7 @@ import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
 import { BlobReader, BlobWriter, TextReader, TextWriter, Uint8ArrayWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, copyFileSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = process.cwd();
@@ -25,6 +25,8 @@ cpSync(resolve(root, "library/guides"), resolve(libraryDir, "guides"), {
 mkdirSync(assets, { recursive: true });
 cpSync(resolve(root, "library/guides/design-assets/public-sign-figure"), resolve(assets, "public-sign-figure"), { recursive: true });
 copyFileSync(resolve(root, "library/guides/design-assets/catalog.json"), resolve(assets, "catalog.json"));
+mkdirSync(resolve(libraryDir, "packs"), { recursive: true });
+copyFileSync(resolve(root, "library/packs/catalog.json"), resolve(libraryDir, "packs/catalog.json"));
 const port = "18737";
 const base = `http://127.0.0.1:${port}`;
 let logs = "";
@@ -45,7 +47,8 @@ async function waitFor(check, label, timeout = 20000) {
   throw new Error(`等待超时：${label}\n${logs}`);
 }
 async function call(action, args = {}) {
-  const response = await fetch(`${base}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, args }) });
+  const token = readFileSync(resolve(fixture, "data", "control-token"), "utf8").trim();
+  const response = await fetch(`${base}/actions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action, args }) });
   const value = await response.json();
   if (!response.ok || !value.ok) throw new Error(`${action}：${JSON.stringify(value)}`);
   return value.data;

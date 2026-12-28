@@ -1,4 +1,4 @@
-import reference from "../library/guides/design-assets/wind-title/canvas.json";
+import reference from "./wind-title-canvas.json";
 import type {SketchDocument,SketchShape} from "./design-sketch";
 import {defaultShotTitle,shotTitleSchema} from "./wind-title-controls";
 import {applyScripts} from "./sketch-scripts";

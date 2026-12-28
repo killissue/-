@@ -11,7 +11,10 @@
     "adoptShotTrial",
     "restoreShotRevision",
     "listShotRevisions",
-    "findCapabilityPaths"
+    "findCapabilityPaths",
+    "listResourcePacks",
+    "ensurePack",
+    "cleanupResourcePacks"
   ],
   "changed": [
     "createRun",
