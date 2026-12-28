@@ -1,4 +1,4 @@
-import { isSameOrigin } from "../../runtime/security";
+import { isSameOrigin } from "../../shared/same-origin";
 
 export function OutputReference({ label, reference }: { label: string; reference: string }) {
   const local = reference.replace(/^(?:~|\/home\/hatch)?\/workspace\/creative-harness\//, "").replace(/^\.\//, "");

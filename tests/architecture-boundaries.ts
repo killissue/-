@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { relative, resolve, sep } from "node:path";
+
+export const BOUNDARY_ROOTS = ["client", "server", "runtime", "shared", "scripts", "examples"] as const;
+export type BoundaryRoot = typeof BOUNDARY_ROOTS[number];
+
+export type BoundaryEdge = {
+  from: string;
+  to: string;
+  fromRoot: BoundaryRoot;
+  toRoot: BoundaryRoot;
+};
+
+const SCAN = "{client,server,runtime,shared,scripts,examples}/**/*.{ts,tsx,js,mjs}";
+const IMPORT_SPEC = /(?:import|export)\s+(?:type\s+)?(?:[^'"\n]+from\s+)?["']([^"']+)["']/g;
+
+function rootOf(path: string): BoundaryRoot | undefined {
+  const root = path.split(/[\\/]/)[0];
+  return (BOUNDARY_ROOTS as readonly string[]).includes(root ?? "") ? root as BoundaryRoot : undefined;
+}
+
+function resolveImport(fromFile: string, specifier: string, repoRoot: string): string | undefined {
+  if (!specifier.startsWith(".")) return;
+  const resolved = resolve(repoRoot, fromFile, "..", specifier);
+  return relative(repoRoot, resolved).split(sep).join("/");
+}
+
+export function collectBoundaryEdges(repoRoot: string): BoundaryEdge[] {
+  const scanner = new Bun.Transpiler({ loader: "ts" });
+  const files = [...new Bun.Glob(SCAN).scanSync({ cwd: repoRoot })].filter(file => !file.includes("/dist/") && !file.includes("/node_modules/")).sort();
+  const edges: BoundaryEdge[] = [];
+  for (const file of files) {
+    if (file.endsWith(".d.ts")) continue;
+    const fromRoot = rootOf(file);
+    if (!fromRoot) continue;
+    const source = readFileSync(resolve(repoRoot, file), "utf8");
+    const specifiers = new Set<string>();
+    try {
+      for (const { path } of scanner.scanImports(source)) specifiers.add(path);
+    } catch { /* fall through to a source scan so type-only edges still count */ }
+    for (const match of source.matchAll(IMPORT_SPEC)) specifiers.add(match[1]!);
+    for (const path of specifiers) {
+      const target = resolveImport(file, path, repoRoot);
+      if (!target) continue;
+      const toRoot = rootOf(target);
+      if (!toRoot || toRoot === fromRoot) continue;
+      edges.push({ from: file, to: target, fromRoot, toRoot });
+    }
+  }
+  return edges;
+}
+
+export function forbiddenEdges(edges: BoundaryEdge[]): string[] {
+  const found = new Set<string>();
+  for (const edge of edges) {
+    const key = `${edge.from} -> ${edge.to}`;
+    if (edge.fromRoot === "server" && edge.toRoot === "client") found.add(key);
+    if (edge.fromRoot === "client" && (edge.toRoot === "runtime" || edge.toRoot === "examples" || edge.toRoot === "server")) found.add(key);
+    if ((edge.fromRoot === "server" || edge.fromRoot === "runtime") && edge.toRoot === "scripts") found.add(key);
+  }
+  return [...found].sort();
+}
+
+export function collectCycles(repoRoot: string): string[] {
+  const scanner = new Bun.Transpiler({ loader: "ts" });
+  const files = [...new Bun.Glob("{client,server,runtime,shared}/**/*.{ts,tsx,js,mjs}").scanSync({ cwd: repoRoot })]
+    .filter(file => !file.includes("/dist/") && !file.includes("/node_modules/"));
+  const graph = new Map<string, string[]>();
+  const known = new Set(files);
+  for (const file of files) {
+    if (file.endsWith(".d.ts")) continue;
+    const source = readFileSync(resolve(repoRoot, file), "utf8");
+    const specifiers = new Set<string>();
+    try {
+      for (const { path } of scanner.scanImports(source)) specifiers.add(path);
+    } catch { /* type-only and TSX files still participate through the source scan */ }
+    for (const match of source.matchAll(IMPORT_SPEC)) specifiers.add(match[1]!);
+    const next: string[] = [];
+    for (const path of specifiers) {
+      const target = resolveImport(file, path, repoRoot);
+      if (!target) continue;
+      const candidates = [target, `${target}.ts`, `${target}.tsx`, `${target}.mjs`, `${target}.js`, `${target}/index.ts`];
+      const hit = candidates.find(candidate => known.has(candidate));
+      if (hit) next.push(hit);
+    }
+    graph.set(file, next);
+  }
+  const cycles = new Set<string>();
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const stack: string[] = [];
+  const walk = (node: string) => {
+    if (visited.has(node)) return;
+    visiting.add(node);
+    stack.push(node);
+    for (const next of graph.get(node) ?? []) {
+      if (visiting.has(next)) {
+        const start = stack.indexOf(next);
+        const cycle = stack.slice(start).concat(next);
+        if (cycle.length > 2) cycles.add(cycle.join(" -> "));
+      } else walk(next);
+    }
+    stack.pop();
+    visiting.delete(node);
+    visited.add(node);
+  };
+  for (const file of [...graph.keys()].sort()) walk(file);
+  return [...cycles].sort();
+}

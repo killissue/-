@@ -18,7 +18,7 @@ const service=spawn(process.execPath,["runtime/server.ts"],{cwd:root,env:{...pro
 let log="",browser;for(const stream of [service.stdout,service.stderr])stream.on("data",d=>{log=(log+d.toString()).slice(-12000)});
 const stopped=new Promise(r=>service.once("close",r));
 const hash=b=>createHash("sha256").update(b).digest("hex");
-async function post(url,body){const res=await fetch(base+url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});const d=await res.json();if(!res.ok||!d.ok)throw Error(url+" "+JSON.stringify(d).slice(0,1800));return d.data}
+async function post(url,body){const {controlAuthHeaders}=await import("../../../scripts/lib/control-auth.mjs");const res=await fetch(base+url,{method:"POST",headers:await controlAuthHeaders(base,{"content-type":"application/json"}),body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});const d=await res.json();if(!res.ok||!d.ok)throw Error(url+" "+JSON.stringify(d).slice(0,1800));return d.data}
 const action=(action,args)=>post("/actions",{action,args});
 let evidence,saved;
 try{

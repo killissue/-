@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const base = process.env.DIRECTOR_URL || "http://127.0.0.1:18735";
 const dir = resolve(fileURLToPath(new URL(".", import.meta.url)), "capabilities");
 async function call(action, args) {
-  const response = await fetch(new URL("/actions", base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, args }) });
+  const response = await fetch(new URL("/actions", base), { method: "POST", headers: await (await import("./lib/control-auth.mjs")).controlAuthHeaders(base, { "Content-Type": "application/json" }), body: JSON.stringify({ action, args }) });
   const result = await response.json();
   if (!response.ok || !result.ok) throw new Error(`${action}：${result.error || response.statusText}`);
   return result.data;

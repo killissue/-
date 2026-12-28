@@ -90,7 +90,7 @@ export function localSketchBase(value){
   return url;
 }
 async function request(base,path,input){
-  const response=await fetch(new URL(path,base),{redirect:"error",method:"POST",headers:{"Content-Type":"application/json"},
+  const response=await fetch(new URL(path,base),{redirect:"error",method:"POST",headers:await (await import("./control-auth.mjs")).controlAuthHeaders(base,{"Content-Type":"application/json"}),
     body:json(input),signal:AbortSignal.timeout(25_000)});
   const result=await response.json();
   if(!response.ok||result?.ok!==true)throw Error(result?.error??"草图来源无法读取");

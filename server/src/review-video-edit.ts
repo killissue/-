@@ -9,7 +9,7 @@ import {
 } from "../../shared/review-video-edit";
 import { audioTimelineMatchesOutputs, reviewAudioSchema } from "../../shared/review-audio";
 import { finalOnlyReviewOutputs, finalReviewBatchId } from "../../shared/review-timeline";
-import { runFfmpeg } from "../../scripts/lib/video-output.mjs";
+import { probeStreams, runFfmpeg } from "../../scripts/lib/video-output.mjs";
 import { sha256 } from "../../scripts/review-revision.mjs";
 
 const audioFileRef = z.string().max(600)
@@ -181,10 +181,12 @@ async function prepareAudioEdit(request: ReviewEditReceipt["request"], ctx: Revi
   const signature = async (path: string) => (await runFfmpeg(["-nostdin", "-v", "error",
     ...fileInput, "-i", path, "-map", "0:v:0", "-c:v", "copy", "-f", "streamhash", "-hash", "sha256", "-"])).stdout.trim();
   const pcmInput = ["-protocol_whitelist", "file", "-format_whitelist", "wav", "-i", mix];
-  const { stdout } = await runFfmpeg(["-nostdin", "-v", "error", "-xerror", ...pcmInput, "-map", "0:a:0",
-    "-ar", "48000", "-ac", "2", "-progress", "pipe:1", "-f", "null", "-"]);
-  const end = Number([...stdout.matchAll(/^out_time_us=(\d+)/gm)].at(-1)?.[1] ?? 0);
-  if (Math.abs(Math.round(end * .048) - Math.round(base.frames * 48000 / request.fps)) > 1) {
+  const mixProbe = await probeStreams(mix);
+  const mixAudio = mixProbe.streams?.find((stream: { codec_type?: string }) => stream.codec_type === "audio") as
+    { duration?: string; duration_ts?: number; sample_rate?: string; nb_samples?: string } | undefined;
+  const sampleRate = Number(mixAudio?.sample_rate) || 48000;
+  const measured = Number(mixAudio?.nb_samples) || Number(mixAudio?.duration_ts) || Math.round(Number(mixAudio?.duration) * sampleRate);
+  if (!Number.isFinite(measured) || Math.abs(measured - Math.round(base.frames * sampleRate / request.fps)) > 1) {
     throw new Error("完整混音的采样长度与原片不一致");
   }
   await runFfmpeg(["-nostdin", "-v", "error", "-xerror", ...fileInput, "-i", source, ...pcmInput,

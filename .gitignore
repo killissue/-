@@ -1,4 +1,6 @@
 node_modules/
+.env
+
 client/dist/
 # 本机数据库、剪辑回执、上传文件与运行状态。
 /data/

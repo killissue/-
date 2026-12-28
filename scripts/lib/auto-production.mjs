@@ -19,7 +19,7 @@ export function outputRef(path){
 function client(base){
   if(base.protocol!=="http:"||!["127.0.0.1","localhost"].includes(base.hostname))throw Error("仅限本地工作台");
   return async(action,args)=>{
-    const r=await fetch(new URL("/actions",base),{method:"POST",headers:{"Content-Type":"application/json"},
+    const r=await fetch(new URL("/actions",base),{method:"POST",headers:await (await import("./control-auth.mjs")).controlAuthHeaders(base,{"Content-Type":"application/json"}),
       body:JSON.stringify({action,args}),signal:AbortSignal.timeout(30000)});
     const result=await r.json();
     if(!r.ok||!result.ok)throw Error(result.error||"执行单读取失败");

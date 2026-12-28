@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -26,10 +26,11 @@ test("推理板素材的本机 HTTP 上载、持久化和区间读取", async ()
   const app = Bun.spawn([process.execPath, "runtime/server.ts"], { cwd:root,
     env:{ ...process.env, DIRECTOR_PORT:String(port), DIRECTOR_DATA_DIR:data }, stdout:"ignore", stderr:"inherit" });
   const url = base+"/api/creative-path-assets";
+  let token = "";
   function upload(name:string, blob:Blob, headers:Record<string,string>={Origin:base}) {
     const form=new FormData();
     form.append("file",blob,name);
-    return fetch(url,{method:"POST",headers,body:form});
+    return fetch(url,{method:"POST",headers:{...(token?{Authorization:`Bearer ${token}`}:{}),...headers},body:form});
   }
   try {
     let ready=false;
@@ -40,8 +41,11 @@ test("推理板素材的本机 HTTP 上载、持久化和区间读取", async ()
       await Bun.sleep(60);
     }
     expect(ready).toBe(true);
+    token = (await readFile(resolve(data,"control-token"),"utf8")).trim();
+    expect(token.length).toBeGreaterThan(20);
 
     const photo = new Blob([new Uint8Array(png)],{type:"text/html"}); // Never trust the browser-supplied MIME.
+    expect(await fetch(url,{method:"POST",headers:{Origin:base},body:(()=>{const form=new FormData();form.append("file",photo,"图.png");return form;})()}).then(r=>r.status)).toBe(401);
     expect(await upload("图.png",photo,{Origin:"https://example.test"}).then(r=>r.status)).toBe(403);
     expect(await upload("图.png",photo,{}).then(r=>r.status)).toBe(403);
     const results=await Promise.all([upload("原图.png",photo),upload("另一个名字.png",photo)]);

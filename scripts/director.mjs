@@ -13,6 +13,7 @@ import { parseDirectorArgs, parseActionInput, actionCatalogPath } from "./direct
 import { resourceAtLevel, designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds, resourceInScope } from "../shared/design-resources.mjs";
 
 import { favoriteFirst } from "../shared/library-ranking.mjs";
+import { controlAuthHeaders } from "./lib/control-auth.mjs";
 
 const base = process.env.DIRECTOR_URL || "http://127.0.0.1:18735";
 async function get(path) {
@@ -21,7 +22,7 @@ async function get(path) {
   return response;
 }
 async function post(path, body, redirect = "follow") {
-  const response = await fetch(new URL(path, base), { method: "POST", redirect, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(new URL(path, base), { method: "POST", redirect, headers: await controlAuthHeaders(base, { "Content-Type": "application/json" }), body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
   const result = await response.json();
   if (!response.ok || !result.ok) {const error=new Error(result.error || response.statusText);if(result.error_detail)error.detail=result.error_detail;throw error;}
   return result;
@@ -98,7 +99,7 @@ async function main(){
       const data=new FormData();
       data.set("file",new Blob([bytes]),basename(options.file));
       const response=await fetch(new URL("/api/creative-path-assets",service),{
-        method:"POST",body:data,headers:{"X-Director-Client":"cli"},redirect:"error",signal:AbortSignal.timeout(60000),
+        method:"POST",body:data,headers:await controlAuthHeaders(service,{"X-Director-Client":"cli"}),redirect:"error",signal:AbortSignal.timeout(60000),
       });
       const payload=await response.json();
       if(!response.ok||!payload.ok)throw Error(payload.error||response.statusText);

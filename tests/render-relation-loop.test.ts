@@ -51,7 +51,8 @@ test.skipIf(process.env.DIRECTOR_RELATION_LOOP_E2E!=="1")("real paper render: wr
     service.kill();await service.exited;service=undefined;
   }
   async function call(name:string,args:unknown){
-    const res=await fetch(url+"/actions",{method:"POST",headers:{"content-type":"application/json"},
+    const token=existsSync(join(tmp,"data","control-token"))?readFileSync(join(tmp,"data","control-token"),"utf8").trim():"";
+    const res=await fetch(url+"/actions",{method:"POST",headers:{"content-type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},
       body:JSON.stringify({action:name,args}),signal:AbortSignal.timeout(10000)});
     const json=await res.json() as {ok:boolean;error?:string;data:any};
     if(!res.ok||!json.ok)throw Error(json.error??res.statusText);

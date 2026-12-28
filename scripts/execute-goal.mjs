@@ -11,6 +11,7 @@ import { lciTool } from "../shared/lci-event.mjs";
 import { artifactStat, isVideoOutput, verifyVideoOutput } from "./lib/video-output.mjs";
 import { traceLciTool } from "./lci-trace.mjs";
 import {beginDelivery,productionSpec} from "./lib/auto-production.mjs";
+import { controlAuthHeaders } from "./lib/control-auth.mjs";
 const spec = z.object({
   rendering:renderingDeclarationSchema.optional(),
   delivery:z.object({label:z.string().trim().min(1).max(100),scene:z.string().min(1).optional(),
@@ -43,7 +44,7 @@ let storyboard;
 let phase=renderPlan?`${spec.note}；选型：${renderPlan.engine}（${renderPlan.mode}）。`:spec.note;
 async function sendUpdate(status, note) {
   const response = await fetch(new URL("/actions", base), {
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", headers: await controlAuthHeaders(base, { "Content-Type": "application/json" }),
     body: JSON.stringify({ action: "updateRunStep", args: { run_id: spec.run_id, key: spec.key, tool: spec.tool, status, note, ...(claimedAt ? { expected_claimed_at: claimedAt } : {}), ...(status !== "failed" && spec.contact_input_key ? { contact_input_key: spec.contact_input_key } : {}), ...(status === "completed" ? completedUsage : {}), ...(status === "completed" ? { storyboard, evidence: spec.evidence || (completedUsage.executed_tool ? basename(evidencePath) : "") } : {}) } }),
     signal: AbortSignal.timeout(10000),
   });
@@ -82,7 +83,7 @@ try {
     const produced = artifactStat(evidencePath);
     if (!produced?.isFile() || produced.size === 0) throw new Error("操作结束，但没有生成非空的预期产物文件");
     if (/^(shots|storyboard|分镜|分镜表)\.md$/i.test(basename(evidencePath))) {
-      const response=await fetch(new URL("/actions",base),{method:"POST",headers:{"Content-Type":"application/json"},
+      const response=await fetch(new URL("/actions",base),{method:"POST",headers:await controlAuthHeaders(base,{"Content-Type":"application/json"}),
         body:JSON.stringify({action:"getRunBrief",args:{run_id:spec.run_id}}),signal:AbortSignal.timeout(10000)});
       const brief=await response.json();
       if(!response.ok || !brief.ok) throw Error(brief.error||"分镜同步检查失败");

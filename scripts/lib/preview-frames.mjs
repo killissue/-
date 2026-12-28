@@ -14,7 +14,7 @@ export async function saveFramePreview(input,outPath,previousPath) {
     request.sheet=before.sheet;
     request.loop_check=before.loop_check;
   }
-  const response=await fetch(new URL("/api/frame-preview",server),{method:"POST",headers:{"Content-Type":"application/json"},
+  const response=await fetch(new URL("/api/frame-preview",server),{method:"POST",headers:await (await import("./control-auth.mjs")).controlAuthHeaders(server,{"Content-Type":"application/json"}),
     body:JSON.stringify(request),signal:AbortSignal.timeout(25_000)});
   const result=await response.json();
   if(!response.ok||!result.ok) throw new Error(result.error??"取帧失败");

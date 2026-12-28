@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { setTimeout as pause } from "node:timers/promises";
+import { controlAuthHeaders } from "./lib/control-auth.mjs";
 
 export function localDirectorUrl(input=process.env.DIRECTOR_URL||"http://127.0.0.1:18735") {
  const url=new URL(input);
@@ -11,7 +12,7 @@ export function localDirectorUrl(input=process.env.DIRECTOR_URL||"http://127.0.0
 }
 export async function directorDrawCall(action,args={},input){
  const response=await fetch(new URL("/actions",localDirectorUrl(input)),{
-   method:"POST",headers:{"content-type":"application/json"},redirect:"error",
+   method:"POST",headers:await controlAuthHeaders(localDirectorUrl(input),{"content-type":"application/json"}),redirect:"error",
    body:JSON.stringify({action,args}),signal:AbortSignal.timeout(15000),
  });
  const result=await response.json();
