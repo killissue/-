@@ -76,6 +76,7 @@ node scripts/director.mjs resources --query "素材或工具"
 | 后续任务、代码评审处理状态与实施顺序 | [后续任务路线图](docs/后续任务路线图.md) |
 | 经验怎样检索、何时进入任务包 | [经验资源库检索](docs/经验资源库检索.md) |
 | 资源检索和复用 | [本地资料库](library/00-资料包说明.md) |
+| 按需资源包、GitHub Releases 与离线导入 | [资源包分发](docs/resource-packs.md) |
 | 区分角色动作和纸片舞台 | [动画包索引](docs/动画包.md) |
 | 三维剧情影棚、媒体工具和诊断 | [剧情影棚](docs/剧情影棚.md) · [本地媒体工具](docs/本地媒体工具.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
 | 历史研究、初次迁移和清理状态 | [架构参考库](handover/architecture/INDEX.md) · [原始交接](handover/00-交接说明.md) · [旧工程收敛记录](docs/项目收敛与清理.md) |

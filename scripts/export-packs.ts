@@ -13,13 +13,15 @@ const { values } = parseArgs({
     "base-url": { type: "string" },
     "min-bytes": { type: "string", default: "65536" },
     version: { type: "string", default: "1" },
+    exclude: { type: "string", multiple: true },
     help: { type: "boolean", default: false },
   },
 });
 
 if (values.help) {
-  console.log(`用法: bun scripts/export-packs.ts [--library library] [--out work/packs] [--base-url https://...] [--min-bytes 65536] [--version 1]
-导出与 PackManager 兼容的资源包 zip 和 catalog.json。不会删除 library/ 中的原件。`);
+  console.log(`用法: bun scripts/export-packs.ts [--library library] [--out work/packs] [--base-url https://...] [--min-bytes 65536] [--version 1] [--exclude local-*]
+导出与 PackManager 兼容的资源包 zip 和 catalog.json。目录清单只写相对归档路径，不写死下载域名。
+默认跳过 local-*、local-boris.* 与 nopia-anime-fx。不会删除 library/ 中的原件。`);
   process.exit(0);
 }
 
@@ -30,6 +32,7 @@ const result = await exportLibraryPacks({
   baseUrl: values["base-url"],
   minBytes: Number(values["min-bytes"] ?? 65536),
   version: values.version,
+  exclude: values.exclude,
 });
 console.log(JSON.stringify({
   packs: result.catalog.packs.length,

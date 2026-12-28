@@ -155,6 +155,16 @@ test("mutating endpoints require the startup token and isolated content sends CS
     });
     expect(deniedPack.status).toBe(401);
 
+    const deniedImport = await fetch(base + "/api/pack-import", { method: "POST", body: new FormData() });
+    expect(deniedImport.status).toBe(401);
+
+    const deniedImportAction = await fetch(base + "/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "importPack", args: { pack_id: "tiny-sound", archive_base64: "YQ==" } }),
+    });
+    expect(deniedImportAction.status).toBe(401);
+
     const badHost = await fetch(base + "/api/health");
     expect(badHost.status).toBe(200);
 

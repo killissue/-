@@ -1,0 +1,37 @@
+# 资源包分发
+
+大体量模型、图片和音频按资源包下载到本机数据目录。工程清单和历史项目只保存逻辑引用与相对归档路径，不写死下载域名。
+
+## 逻辑引用
+
+- 素材引用：`pack:<pack_id>@<version>/<asset>`
+- 目录清单：`library/packs/catalog.json`
+- 归档文件名：`<pack_id>@<sha256前12位>.zip`
+
+清单里的 `uri` 是相对归档名，例如 `tiny-sound@aaaaaaaaaaaa.zip`。下载时由 PackManager 拼到当前下载源。
+
+## 下载源
+
+优先级从高到低：
+
+1. 设置页或 `updatePackDistribution` 写入的本机覆盖
+2. 环境变量 `FORMA_PACK_BASE_URL`
+3. 默认 GitHub Releases：`https://github.com/killissue/-/releases/download/packs-v1/`
+
+仓库改名时，改 `runtime/pack-distribution.ts` 里的 `DEFAULT_PACK_REPOSITORY`，或设置 `FORMA_PACK_REPOSITORY` / `FORMA_PACK_BASE_URL`。镜像只需提供同样的相对文件名。
+
+默认 HTTPS 允许列表包含 `github.com`、`objects.githubusercontent.com` 和 `release-assets.githubusercontent.com`，以便跟随 GitHub Releases 的 302。每一跳都会检查 HTTPS、允许列表，并拒绝回环、私网、链路本地和云 metadata 地址。跨主机重定向不会转发 Authorization 等私有头。是否安装成功只取决于清单中的 SHA-256 和字节大小。
+
+## 导出与发布
+
+```sh
+npm run export-packs -- --base-url "https://github.com/killissue/-/releases/download/packs-v1"
+```
+
+导出结果写到 `work/packs/`：zip、`catalog.json` 和报告。默认跳过 `local-*`、`local-boris.*` 和 `nopia-anime-fx`，避免把仅限本机的资源发到公开 Release。可用 `--exclude` 追加排除规则。导出不会删除 `library/` 原件。
+
+`.github/workflows/publish-packs.yml` 可用 `workflow_dispatch`（输入 tag，默认 `packs-v1`）或推送 `packs-v*` 标签触发。若该 Release 已存在，工作流会立即失败，不会覆盖已发布资源包，以保持清单哈希不变。
+
+## 离线导入
+
+没有远程地址、当前离线或下载失败时，在设置或设计资料库的资源包面板导入本地 zip。导入走 `importPack` / `/api/pack-import`，需要本机控制令牌，并执行与下载相同的 Zip Slip、符号链接、扩展名、体积和 SHA-256 校验。

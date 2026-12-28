@@ -6,10 +6,14 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Uint8ArrayReader, ZipReader, type FileEntry } from "@zip.js/zip.js";
 import {
-  missingPackInfo, packCacheKey, packCatalogSchema, packManifestSchema,
+  isLocalOnlyPackUri, missingPackInfo, packCacheKey, packCatalogSchema, packManifestSchema,
   type MissingPack, type PackCatalog, type PackManifest, type PackState,
 } from "../shared/resource-pack";
 import { parsePackRef } from "../shared/design-resources.mjs";
+import { fetchPackArchive, defaultAllowedPackHosts, type PackLookup } from "./pack-download";
+import { resolvePackDistribution, resolvePackDownloadUrl } from "./pack-distribution";
+
+export { assertPackDownloadUrl } from "./pack-download";
 
 export const PACK_FILE_LIMIT = 256;
 export const PACK_TOTAL_BYTES_LIMIT = 64 * 1024 * 1024;
@@ -30,7 +34,9 @@ export type PackManagerOptions = {
   catalogPath: string;
   allowLocalHttp?: boolean;
   allowedHosts?: string[];
-  fetchImpl?: typeof fetch;
+  fetchImpl?: (input: string | URL, init?: RequestInit) => Promise<Response>;
+  lookupImpl?: PackLookup;
+  baseUrl?: string;
   fileLimit?: number;
   totalBytesLimit?: number;
 };
@@ -79,25 +85,6 @@ async function hashFile(path: string): Promise<{ bytes: number; sha256: string }
   return { bytes: data.byteLength, sha256: sha256(data) };
 }
 
-function hostAllowed(hostname: string, allowed: string[] | undefined): boolean {
-  if (!allowed?.length) return true;
-  return allowed.some(host => hostname === host || hostname.endsWith("." + host));
-}
-
-export function assertPackDownloadUrl(uri: string, options: { allowLocalHttp?: boolean; allowedHosts?: string[] } = {}): URL {
-  let url: URL;
-  try { url = new URL(uri); }
-  catch { throw new Error("资源包下载地址无效"); }
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1" || url.hostname === "[::1]";
-  if (local) {
-    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("资源包下载地址无效");
-    return url;
-  }
-  if (url.protocol !== "https:") throw new Error("资源包下载仅允许 HTTPS");
-  if (!hostAllowed(url.hostname, options.allowedHosts)) throw new Error("资源包下载主机不在允许列表中");
-  return url;
-}
-
 function extensionOf(path: string): string {
   return extname(path).toLowerCase();
 }
@@ -133,7 +120,10 @@ export class PackManager {
   readonly catalogPath: string;
   readonly root: string;
   private readonly allowedHosts: string[];
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: (input: string | URL, init?: RequestInit) => Promise<Response>;
+  private readonly lookupImpl?: PackLookup;
+  private readonly allowLocalHttp: boolean;
+  private readonly runtimeBaseUrl?: string;
   private readonly fileLimit: number;
   private readonly totalBytesLimit: number;
   private readonly inflight = new Map<string, Promise<PackStatus>>();
@@ -145,6 +135,9 @@ export class PackManager {
     this.root = packsRoot(this.dataDir);
     this.allowedHosts = options.allowedHosts ?? (process.env["FORMA_PACK_ALLOWED_HOSTS"] ?? "").split(",").map(item => item.trim()).filter(Boolean);
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.lookupImpl = options.lookupImpl;
+    this.allowLocalHttp = options.allowLocalHttp ?? (process.env["FORMA_PACK_ALLOW_LOCAL"] === "1" || process.env["FORMA_PACK_ALLOW_LOCAL"] === "true");
+    this.runtimeBaseUrl = options.baseUrl;
     this.fileLimit = options.fileLimit ?? PACK_FILE_LIMIT;
     this.totalBytesLimit = options.totalBytesLimit ?? PACK_TOTAL_BYTES_LIMIT;
   }
@@ -193,6 +186,23 @@ export class PackManager {
     const task = this.install(pack).finally(() => this.inflight.delete(key));
     this.inflight.set(key, task);
     return task;
+  }
+
+  async importArchive(pack_id: string, archive: Uint8Array | string, version?: string): Promise<PackStatus> {
+    const pack = await this.find(pack_id, version);
+    if (!pack) throw new Error("找不到资源包");
+    const bytes = typeof archive === "string" ? new Uint8Array(await readFile(archive)) : archive;
+    if (bytes.byteLength !== pack.bytes) throw new Error("资源包大小不符");
+    if (sha256(bytes) !== pack.sha256) throw new Error("资源包校验失败");
+    return this.installBytes(pack, bytes);
+  }
+
+  async distribution() {
+    return resolvePackDistribution({ dataDir: this.dataDir, runtimeBaseUrl: this.runtimeBaseUrl });
+  }
+
+  localOnly(pack: PackManifest): boolean {
+    return isLocalOnlyPackUri(pack.uri);
   }
 
   async cleanup(referenced: Iterable<string> = []): Promise<{ removed: string[]; kept: number }> {
@@ -289,25 +299,59 @@ export class PackManager {
     packManifestSchema.parse(pack);
     const current = await this.verifyInstalled(pack);
     if (current === "installed") return this.baseStatus(pack, "installed");
-    const hosts = [...this.allowedHosts, ...(pack.registry?.allowed_hosts ?? [])];
-    const url = assertPackDownloadUrl(pack.uri, { allowedHosts: hosts.length ? hosts : undefined });
+    if (isLocalOnlyPackUri(pack.uri)) throw new Error("该资源包没有远程地址，请导入本地 zip");
+    const distribution = await this.distribution();
+    const downloadUrl = resolvePackDownloadUrl(pack.uri, distribution.base_url);
+    const hosts = defaultAllowedPackHosts(distribution.base_url, [...this.allowedHosts, ...(pack.registry?.allowed_hosts ?? [])]);
     await mkdir(this.root, { recursive: true });
     const key = packCacheKey(pack);
     const part = resolve(this.root, key + ".part");
-    const extracting = resolve(this.root, key + ".extracting");
-    const dest = this.cacheDir(pack);
     await rm(part, { force: true });
-    await rm(extracting, { recursive: true, force: true });
     try {
-      const response = await this.fetchImpl(url, { redirect: "error" });
+      const response = await fetchPackArchive(downloadUrl, {
+        allowLocalHttp: this.allowLocalHttp,
+        allowedHosts: hosts,
+        baseUrl: distribution.base_url,
+        fetchImpl: this.fetchImpl,
+        lookupImpl: this.lookupImpl,
+      });
       if (!response.ok || !response.body) throw new Error("资源包下载失败");
       const length = Number(response.headers.get("content-length"));
       if (Number.isFinite(length) && length > 0 && length !== pack.bytes) throw new Error("资源包大小不符");
       await pipeline(Readable.fromWeb(response.body as never), createWriteStream(part));
       const downloaded = await hashFile(part);
       if (downloaded.bytes !== pack.bytes || downloaded.sha256 !== pack.sha256) throw new Error("资源包校验失败");
+      return await this.installFromPart(pack, part);
+    } catch (error) {
+      await rm(part, { force: true });
+      throw error;
+    }
+  }
+
+  private async installBytes(pack: PackManifest, bytes: Uint8Array): Promise<PackStatus> {
+    packManifestSchema.parse(pack);
+    const current = await this.verifyInstalled(pack);
+    if (current === "installed") return this.baseStatus(pack, "installed");
+    await mkdir(this.root, { recursive: true });
+    const part = resolve(this.root, packCacheKey(pack) + ".part");
+    await rm(part, { force: true });
+    try {
+      await writeFile(part, bytes);
+      return await this.installFromPart(pack, part);
+    } catch (error) {
+      await rm(part, { force: true });
+      throw error;
+    }
+  }
+
+  private async installFromPart(pack: PackManifest, part: string): Promise<PackStatus> {
+    const extracting = resolve(this.root, packCacheKey(pack) + ".extracting");
+    const dest = this.cacheDir(pack);
+    await rm(extracting, { recursive: true, force: true });
+    try {
       await mkdir(extracting, { recursive: true });
-      if (pack.archive || pack.uri.toLowerCase().endsWith(".zip") || pack.files.length > 1) {
+      const archive = Boolean(pack.archive) || pack.uri.toLowerCase().endsWith(".zip") || pack.files.length > 1;
+      if (archive) {
         await extractPackArchive(part, extracting, pack, this.fileLimit, this.totalBytesLimit);
       } else {
         const file = pack.files[0]!;
@@ -327,7 +371,6 @@ export class PackManager {
       await rm(part, { force: true });
       return this.baseStatus(pack, "installed");
     } catch (error) {
-      await rm(part, { force: true });
       await rm(extracting, { recursive: true, force: true });
       throw error;
     }

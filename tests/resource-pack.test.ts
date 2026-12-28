@@ -6,6 +6,8 @@ import { BlobWriter, Uint8ArrayReader, ZipWriter } from "@zip.js/zip.js";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { createApplication } from "../runtime/application";
 import { PackManager, assertPackDownloadUrl } from "../runtime/pack-manager";
+import { fetchPackArchive, isBlockedPackAddress } from "../runtime/pack-download";
+import { defaultPackBaseUrl, resolvePackDownloadUrl, resolvePackDistribution } from "../runtime/pack-distribution";
 import { resourceSyncStatus } from "../runtime/resource-sync";
 import { packCatalogSchema, packLogicalRef, parseLogicalPackRef } from "../shared/resource-pack";
 import { parsePackRef } from "../shared/design-resources.mjs";
@@ -49,17 +51,33 @@ test("pack manifest schema and logical refs stay compatible with local paths", (
     }],
   });
   expect(parsed.packs).toHaveLength(1);
+  expect(packCatalogSchema.parse({
+    format: "forma-pack-catalog@1",
+    packs: [{
+      pack_id: "tiny-sound", version: "1", kind: "sound", bytes: 4,
+      sha256: "a".repeat(64), uri: "tiny-sound@aaaaaaaaaaaa.zip",
+      files: [{ path: "click.wav", bytes: 4, sha256: "b".repeat(64) }],
+    }],
+  }).packs[0]?.uri).toBe("tiny-sound@aaaaaaaaaaaa.zip");
   expect(parsePackRef(packLogicalRef("tiny-sound", "1", "click.wav"))).toEqual({ pack_id: "tiny-sound", version: "1", asset: "click.wav" });
   expect(parseLogicalPackRef("pack:tiny-sound@1/../x")).toBeUndefined();
   expect(parsePackRef("/guides/design-assets/vcsl-wood/wood_click_mp.wav")).toBeUndefined();
   expect(() => packCatalogSchema.parse({ format: "forma-pack-catalog@1", packs: [{ pack_id: "x" }] })).toThrow();
 });
 
-test("remote pack URLs require HTTPS and optional allowed hosts", () => {
-  expect(assertPackDownloadUrl("https://cdn.example/pack.zip").hostname).toBe("cdn.example");
-  expect(assertPackDownloadUrl("http://127.0.0.1:9/pack.bin").hostname).toBe("127.0.0.1");
+test("remote pack URLs require HTTPS and the default GitHub allowlist", () => {
+  expect(assertPackDownloadUrl("https://github.com/killissue/-/releases/download/packs-v1/pack.zip").hostname).toBe("github.com");
+  expect(assertPackDownloadUrl("https://objects.githubusercontent.com/pack.zip").hostname).toBe("objects.githubusercontent.com");
+  expect(assertPackDownloadUrl("https://release-assets.githubusercontent.com/pack.zip").hostname).toBe("release-assets.githubusercontent.com");
+  expect(assertPackDownloadUrl("http://127.0.0.1:9/pack.bin", { allowLocalHttp: true }).hostname).toBe("127.0.0.1");
+  expect(() => assertPackDownloadUrl("http://127.0.0.1:9/pack.bin")).toThrow("回环");
   expect(() => assertPackDownloadUrl("http://cdn.example/pack.zip")).toThrow("HTTPS");
-  expect(() => assertPackDownloadUrl("https://evil.example/pack.zip", { allowedHosts: ["cdn.example"] })).toThrow("允许列表");
+  expect(() => assertPackDownloadUrl("https://evil.example/pack.zip")).toThrow("允许列表");
+  expect(() => assertPackDownloadUrl("https://169.254.169.254/latest")).toThrow();
+  expect(isBlockedPackAddress("10.0.0.8")).toBe(true);
+  expect(isBlockedPackAddress("192.168.1.1")).toBe(true);
+  expect(isBlockedPackAddress("127.0.0.1")).toBe(true);
+  expect(isBlockedPackAddress("8.8.8.8")).toBe(false);
 });
 
 test("on-demand install verifies SHA-256 and commits atomically", async () => {
@@ -75,7 +93,7 @@ test("on-demand install verifies SHA-256 and commits atomically", async () => {
       uri: url + "/tiny-sound.wav", resource_ids: ["tiny-sound"],
       files: [{ path: "click.wav", bytes: payload.byteLength, sha256: digest }],
     }]);
-    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json") });
+    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json"), allowLocalHttp: true });
     expect((await manager.status("tiny-sound")).state).toBe("available");
     const installed = await manager.ensure("tiny-sound", "1");
     expect(installed.state).toBe("installed");
@@ -103,7 +121,7 @@ test("concurrent ensurePack calls share one download", async () => {
       pack_id: "tiny-model", version: "1", kind: "model", bytes: payload.byteLength, sha256: digest,
       uri: url + "/model.glb", files: [{ path: "model.glb", bytes: payload.byteLength, sha256: digest }],
     }]);
-    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json") });
+    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json"), allowLocalHttp: true });
     const [a, b] = await Promise.all([manager.ensure("tiny-model"), manager.ensure("tiny-model")]);
     expect(a.state).toBe("installed");
     expect(b.state).toBe("installed");
@@ -124,7 +142,7 @@ test("hash mismatch is rejected and leaves no installed cache", async () => {
       pack_id: "tiny-image", version: "1", kind: "image", bytes: payload.byteLength, sha256: sha256(payload),
       uri: url + "/image.png", files: [{ path: "image.png", bytes: payload.byteLength, sha256: sha256(payload) }],
     }]);
-    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json") });
+    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json"), allowLocalHttp: true });
     await expect(manager.ensure("tiny-image")).rejects.toThrow("校验失败");
     expect((await manager.status("tiny-image")).state).toBe("available");
   } finally {
@@ -156,6 +174,7 @@ test("zip slip, symlink and oversize archives are rejected", async () => {
       }]);
       const manager = new PackManager({
         dataDir: data, catalogPath: resolve(library, "packs/catalog.json"),
+        allowLocalHttp: true,
         totalBytesLimit: item.id === "huge-pack" ? 8 : undefined,
       });
       await expect(manager.ensure(item.id)).rejects.toThrow();
@@ -202,6 +221,7 @@ test("cache cleanup removes unreferenced packs and the action registry can insta
       pack_id: "tiny-sound", version: "1", kind: "sound", bytes: payload.byteLength, sha256: digest,
       uri: url + "/tiny-sound.wav", files: [{ path: "click.wav", bytes: payload.byteLength, sha256: digest }],
     }]);
+    process.env["FORMA_PACK_ALLOW_LOCAL"] = "1";
     const app = await createApplication(root, data, false, { libraryDir: library });
     try {
       const listed = (await app.call("listResourcePacks", {})).data as { packs: { state: string }[] };
@@ -215,8 +235,126 @@ test("cache cleanup removes unreferenced packs and the action registry can insta
     } finally {
       app.reader.raw.close();
       app.raw.close();
+      delete process.env["FORMA_PACK_ALLOW_LOCAL"];
     }
   } finally {
     server.stop(true);
+  }
+});
+
+test("FORMA_PACK_BASE_URL resolves relative catalog archives without baking in a domain", async () => {
+  const fixture = testDir("pack-base-url");
+  const library = resolve(fixture, "library");
+  const data = resolve(fixture, "data");
+  const payload = new TextEncoder().encode("RIFF-base");
+  const digest = sha256(payload);
+  const { server, url } = await withServer(() => new Response(payload, { headers: { "content-length": String(payload.byteLength) } }));
+  const previous = process.env["FORMA_PACK_BASE_URL"];
+  process.env["FORMA_PACK_BASE_URL"] = url + "/";
+  try {
+    expect(defaultPackBaseUrl()).toBe("https://github.com/killissue/-/releases/download/packs-v1/");
+    expect(resolvePackDownloadUrl("tiny-sound.wav", url + "/")).toBe(url + "/tiny-sound.wav");
+    expect((await resolvePackDistribution({ dataDir: data })).source).toBe("env");
+    await writeCatalog(library, [{
+      pack_id: "tiny-sound", version: "1", kind: "sound", bytes: payload.byteLength, sha256: digest,
+      uri: "tiny-sound.wav", files: [{ path: "click.wav", bytes: payload.byteLength, sha256: digest }],
+    }]);
+    const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json"), allowLocalHttp: true });
+    const installed = await manager.ensure("tiny-sound", "1");
+    expect(installed.state).toBe("installed");
+    expect(await readFile(resolve(manager.cacheDir((await manager.find("tiny-sound"))!), "click.wav"), "utf8")).toBe("RIFF-base");
+  } finally {
+    if (previous === undefined) delete process.env["FORMA_PACK_BASE_URL"];
+    else process.env["FORMA_PACK_BASE_URL"] = previous;
+    server.stop(true);
+  }
+});
+
+test("GitHub Releases redirects stay on the allowlist and strip private headers across hosts", async () => {
+  const seen: { url: string; authorization: string | null }[] = [];
+  const lookupImpl = async (hostname: string) => {
+    if (hostname === "github.com" || hostname.endsWith("githubusercontent.com")) return ["8.8.8.8"];
+    if (hostname === "evil.example") return ["1.2.3.4"];
+    return ["8.8.8.8"];
+  };
+  const fetchImpl = async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    seen.push({ url, authorization: headers.get("authorization") });
+    if (url.startsWith("https://github.com/")) {
+      return new Response(null, { status: 302, headers: { location: "https://objects.githubusercontent.com/pack.zip" } });
+    }
+    if (url.startsWith("https://objects.githubusercontent.com/")) {
+      return new Response("ok", { status: 200 });
+    }
+    return new Response("nope", { status: 404 });
+  };
+  const response = await fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+    fetchImpl, lookupImpl, headers: { Authorization: "Bearer secret", Accept: "application/zip" },
+  });
+  expect(await response.text()).toBe("ok");
+  expect(seen[0]?.authorization).toBe("Bearer secret");
+  expect(seen[1]?.url).toContain("objects.githubusercontent.com");
+  expect(seen[1]?.authorization).toBeNull();
+
+  await expect(fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+    lookupImpl,
+    fetchImpl: async () => new Response(null, { status: 302, headers: { location: "https://evil.example/pack.zip" } }),
+  })).rejects.toThrow("允许列表");
+
+  await expect(fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+    lookupImpl,
+    fetchImpl: async () => new Response(null, { status: 302, headers: { location: "http://objects.githubusercontent.com/pack.zip" } }),
+  })).rejects.toThrow("HTTPS");
+
+  await expect(fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+    lookupImpl,
+    fetchImpl: async () => new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data" } }),
+  })).rejects.toThrow();
+});
+
+test("local zip import verifies SHA-256 and reuses archive guards", async () => {
+  const fixture = testDir("pack-local-import");
+  const library = resolve(fixture, "library");
+  const data = resolve(fixture, "data");
+  const files = { "click.wav": new TextEncoder().encode("RIFF-local") };
+  const archive = await zipBytes(files);
+  const digest = sha256(archive);
+  await mkdir(resolve(library, "guides/design-assets"), { recursive: true });
+  await writeFile(resolve(library, "guides/design-assets/catalog.json"), JSON.stringify({ resources: [] }));
+  await writeCatalog(library, [{
+    pack_id: "tiny-sound", version: "1", kind: "sound", bytes: archive.byteLength, sha256: digest,
+    uri: "local", archive: true,
+    files: [{ path: "click.wav", bytes: files["click.wav"].byteLength, sha256: sha256(files["click.wav"]) }],
+  }]);
+  const manager = new PackManager({ dataDir: data, catalogPath: resolve(library, "packs/catalog.json") });
+  await expect(manager.ensure("tiny-sound")).rejects.toThrow("本地 zip");
+  const installed = await manager.importArchive("tiny-sound", archive, "1");
+  expect(installed.state).toBe("installed");
+
+  const slip = await zipBytes({ "../escape.txt": "nope" });
+  await writeCatalog(library, [{
+    pack_id: "slip-pack", version: "1", kind: "guide", bytes: slip.byteLength, sha256: sha256(slip),
+    uri: "local", archive: true, files: [{ path: "escape.txt", bytes: 4, sha256: sha256("nope") }],
+  }]);
+  await expect(manager.importArchive("slip-pack", slip, "1")).rejects.toThrow();
+
+  const app = await createApplication(root, data, false, { libraryDir: library });
+  try {
+    await writeCatalog(library, [{
+      pack_id: "tiny-sound", version: "1", kind: "sound", bytes: archive.byteLength, sha256: digest,
+      uri: "local", archive: true,
+      files: [{ path: "click.wav", bytes: files["click.wav"].byteLength, sha256: sha256(files["click.wav"]) }],
+    }]);
+    const imported = (await app.call("importPack", {
+      pack_id: "tiny-sound", version: "1", archive_base64: Buffer.from(archive).toString("base64"),
+    })).data as { state: string };
+    expect(imported.state).toBe("installed");
+    const distribution = (await app.call("getPackDistribution", {})).data as { packs: { local_only: boolean; hint?: string }[] };
+    expect(distribution.packs[0]?.local_only).toBe(true);
+    expect(distribution.packs[0]?.hint).toContain("本地 zip");
+  } finally {
+    app.reader.raw.close();
+    app.raw.close();
   }
 });

@@ -21,6 +21,13 @@ export const packRegistrySchema = z.strictObject({
   allowed_hosts: z.array(z.string().min(1).max(253)).max(32).optional(),
 });
 
+export const packUriSchema = z.string().min(1).max(2000).refine(uri => {
+  if (uri === "local" || uri.startsWith("local:")) return true;
+  if (/^https?:\/\//i.test(uri)) return true;
+  return !uri.startsWith("/") && !uri.includes("\\") && !uri.includes("://")
+    && uri.split("/").every(part => part && part !== "." && part !== "..");
+}, "资源包地址无效");
+
 export const packManifestSchema = z.strictObject({
   pack_id: packIdSchema,
   version: packVersionSchema,
@@ -28,7 +35,7 @@ export const packManifestSchema = z.strictObject({
   bytes: z.number().int().positive(),
   sha256: sha256Schema,
   files: z.array(packFileSchema).min(1).max(256),
-  uri: z.string().min(1).max(2000),
+  uri: packUriSchema,
   registry: packRegistrySchema.optional(),
   resource_ids: z.array(packIdSchema).max(64).optional(),
   local_refs: z.array(z.string().min(1).max(500)).max(64).optional(),
@@ -82,4 +89,21 @@ export function missingPackInfo(pack: PackManifest, state: PackState = "availabl
     state,
     download: { action: "ensurePack", pack_id: pack.pack_id, version: pack.version },
   };
+}
+
+export function isLocalOnlyPackUri(uri: string): boolean {
+  return uri === "local" || uri.startsWith("local:");
+}
+
+export function isAbsolutePackUri(uri: string): boolean {
+  return /^https?:\/\//i.test(uri);
+}
+
+export function packArchiveName(pack: Pick<PackManifest, "uri" | "pack_id" | "sha256">): string {
+  if (isLocalOnlyPackUri(pack.uri) || isAbsolutePackUri(pack.uri)) {
+    const fromUri = pack.uri.split("/").pop();
+    if (fromUri && fromUri !== pack.uri && !isAbsolutePackUri(fromUri)) return fromUri;
+    return `${pack.pack_id}@${pack.sha256.slice(0, 12)}.zip`;
+  }
+  return pack.uri.split("/").pop() || pack.uri;
 }
