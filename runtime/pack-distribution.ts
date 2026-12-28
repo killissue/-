@@ -2,8 +2,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { isAbsolutePackUri, isLocalOnlyPackUri } from "../shared/resource-pack";
 
-/** Documented default repository. Rename the GitHub repo by changing this constant or setting FORMA_PACK_REPOSITORY / FORMA_PACK_BASE_URL. */
-export const DEFAULT_PACK_REPOSITORY = "killissue/-";
+/** Default GitHub repository for packs-v1 Releases. Override with FORMA_PACK_REPOSITORY or FORMA_PACK_BASE_URL. */
+export const DEFAULT_PACK_REPOSITORY = "killissue/forma";
 export const DEFAULT_PACK_RELEASE_TAG = "packs-v1";
 export const PACK_DISTRIBUTION_FILENAME = "pack-distribution.json";
 

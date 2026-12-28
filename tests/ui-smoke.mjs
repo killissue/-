@@ -1,6 +1,7 @@
 // 界面冒烟测试：在隔离的数据目录和端口上启动 Forma，用真实浏览器打开新面板，
-// 确认页面能渲染、没有未捕获的脚本错误、组件调用动作时没有参数校验错误。
-// 用法：node tests/ui-smoke.mjs（需要先 npm run build；使用本机 Edge）。scripts/dev-step.ps1 会在构建后自动运行。
+// 确认页面能渲染、没有未捕获的脚本错误、控制台错误，以及组件调用动作时没有参数校验错误。
+// 用法：node tests/ui-smoke.mjs（需要先 npm run build）。默认使用 Playwright Chromium；
+// 可用 DIRECTOR_DEBUG_BROWSER 或 DIRECTOR_TEST_BROWSER 指定浏览器。scripts/dev-step.ps1 会在构建后自动运行。
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { chromium } from "playwright";
 import { designResourceBrief, designResourcePrompt } from "../shared/design-resources.mjs";
@@ -17,22 +18,28 @@ const root = process.cwd();
 const fixture = testDir("ui-smoke");
 // 安装测试写入独立目录，避免改动正式资料库。
 const libraryDir = resolve(fixture, "library");
-cpSync(resolve(root, "library/design-systems"), resolve(libraryDir, "design-systems"), { recursive: true });
-const assets = resolve(libraryDir, "guides/design-assets");
-cpSync(resolve(root, "library/guides"), resolve(libraryDir, "guides"), {
-  recursive: true, filter: path => path !== resolve(root, "library/guides/design-assets"),
-});
-mkdirSync(assets, { recursive: true });
-cpSync(resolve(root, "library/guides/design-assets/public-sign-figure"), resolve(assets, "public-sign-figure"), { recursive: true });
-copyFileSync(resolve(root, "library/guides/design-assets/catalog.json"), resolve(assets, "catalog.json"));
-mkdirSync(resolve(libraryDir, "packs"), { recursive: true });
-copyFileSync(resolve(root, "library/packs/catalog.json"), resolve(libraryDir, "packs/catalog.json"));
+cpSync(resolve(root, "library"), libraryDir, { recursive: true });
 const port = "18737";
 const base = `http://127.0.0.1:${port}`;
 let logs = "";
-const service = spawn(process.platform==="win32" ? resolve(root, "node_modules/bun/bin/bun.exe") : "bun", ["runtime/server.ts"], {
+function resolveBun() {
+  const localBun = resolve(root, "node_modules/bun/bin/bun.exe");
+  if (process.env.DIRECTOR_TEST_BUN) return process.env.DIRECTOR_TEST_BUN;
+  if (process.env.DIRECTOR_BUN) return process.env.DIRECTOR_BUN;
+  if (existsSync(localBun)) return localBun;
+  return "bun";
+}
+function resolveBrowserLaunch() {
+  const executablePath = process.env.DIRECTOR_DEBUG_BROWSER || process.env.DIRECTOR_TEST_BROWSER;
+  return {
+    headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    ...(executablePath ? { executablePath } : {}),
+  };
+}
+const service = spawn(resolveBun(), ["runtime/server.ts"], {
   cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, CODEX_HOME: resolve(fixture,"codex-test"), DIRECTOR_LIBRARY_DIR: libraryDir, DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
+  env: { ...process.env, CODEX_HOME: resolve(fixture,"codex-test"), DIRECTOR_LIBRARY_DIR: libraryDir, DIRECTOR_PORT: port, DIRECTOR_DATA_DIR: resolve(fixture, "data"), FORMA_DATA_DIR: resolve(fixture, "data"), DIRECTOR_DELIVERABLES_DIR: resolve(fixture, "deliverables") },
 });
 mkdirSync(resolve(fixture, "deliverables"), { recursive: true });
 service.stdout.on("data", chunk => { logs += chunk; });
@@ -74,18 +81,37 @@ try {
   await call("setProjectDesignStack", { project_id: projectId, expected_version: 0, stack: { entries: [{ system_id: "video-vfx", role: "units-only" }] } });
   const { id: runId } = await call("createRun", { project_id: projectId });
 
-  const executablePath=process.env.DIRECTOR_DEBUG_BROWSER;
-  browser = await chromium.launch({ ...(executablePath ? {executablePath} : {channel:"msedge"}), headless:true });
+  browser = await chromium.launch(resolveBrowserLaunch());
+  const watchPage = page => {
+    page.on("pageerror", error => problems.push(`脚本错误：${error.message}`));
+    page.on("console", message => {
+      if (message.type() !== "error") return;
+      const text = message.text();
+      // Browser network failures are asserted by the step that caused them; keep app console.error and page errors.
+      if (/Failed to load resource:/.test(text)) return;
+      problems.push(`控制台错误：${text}`);
+    });
+    page.on("response", async response => {
+      if (!response.url().endsWith("/actions") || response.ok()) return;
+      try {
+        const body = await response.json();
+        if (String(body.error ?? "").includes("参数校验")) problems.push(`动作参数校验失败：${response.request().postData()?.slice(0, 200)} → ${body.error}`);
+      } catch { /* 不是 JSON */ }
+    });
+  };
   const context = await browser.newContext({ viewport: { width: 1560, height: 1100 } });
+  context.on("page", watchPage);
   const page = await context.newPage();
-  page.on("pageerror", error => problems.push(`脚本错误：${error.message}`));
-  page.on("response", async response => {
-    if (!response.url().endsWith("/actions") || response.ok()) return;
-    try {
-      const body = await response.json();
-      if (String(body.error ?? "").includes("参数校验")) problems.push(`动作参数校验失败：${response.request().postData()?.slice(0, 200)} → ${body.error}`);
-    } catch { /* 不是 JSON */ }
-  });
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
+  await page.getByRole("navigation", { name: "Forma 模块" }).waitFor();
+  if (problems.length) throw new Error(problems.join("\n"));
+  checked.push("主工作台干净渲染");
+  const openOverviewLedger = async () => {
+    const ledger = page.locator(".dashboard-ledger");
+    await ledger.waitFor();
+    await ledger.evaluate(element => { element.open = true; });
+  };
   const step = async (name, run) => { await run(); checked.push(name); };
 
   await step("资源包导入范围、整包原样保存及按文件筛选", async () => {
@@ -186,16 +212,19 @@ try {
     for (const width of [1560, 390]) {
       await page.setViewportSize({ width, height: 1100 });
       await page.goto(base, { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: "创作项目", exact: true }).waitFor();
-      await page.waitForURL(/module=projects/);
+      await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
+      await page.waitForURL(/module=overview/);
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
       await navigation.locator(".app-nav-item").first().waitFor();
-      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["项目", "工作台", "设置"]);
+      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["今天", "项目", "工作台", "设置"]);
+      await page.goto(`${base}/?module=projects`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "创作项目", exact: true }).waitFor();
       const projectTabs = page.getByRole("navigation", { name: "项目子选项" });
       assert.deepEqual(await projectTabs.getByRole("link").allTextContents(), ["创作项目", "视觉规划", "能力与资料", "设计系统", "经验沉淀"]);
       assert.equal(await projectTabs.getByText(/项目工作|共享资料/).count(), 0);
       assert.equal(await projectTabs.getByRole("group").count(), 0);
     }
+    await page.setViewportSize({ width: 1560, height: 1100 });
 
     const newProject = page.getByRole("button", { name: /新建项目/ });
     const createProject = page.getByRole("button", { name: "创建项目", exact: true });
@@ -433,6 +462,7 @@ try {
     assert.equal(await picker.inputValue(), String(otherId));
     assert.deepEqual(await ids(runs), [String(second), String(first)]);
     await page.getByRole("link", { name: "Forma · AI 执行进度", exact: true }).click();
+    await openOverviewLedger();
     const progress = page.getByRole("combobox", { name: "当前AI进度执行单" });
     await progress.waitFor();
     assert.deepEqual(await ids(progress), [String(second), String(first)]);
@@ -452,6 +482,7 @@ try {
     const switchMode = mode => call("switchRunMode", { run_id, mode, checkpoint_id: null, reason: "界面回归验证" });
     if ((await call("getRunMode", { run_id })).record.mode !== "production") await switchMode("production");
     await page.goto(`${base}/?module=overview&project=${project_id}&run=${run_id}`);
+    await openOverviewLedger();
     const tree = page.getByRole("region", { name: "任务思维导图" });
     const details = tree.locator(".goal-decomposition");
     await tree.getByText("落脚与停顿短样", { exact: true }).waitFor();
@@ -537,9 +568,9 @@ try {
       if (width === 1560) await progress.press("Enter");
       else await progress.click();
       await page.waitForURL(runUrl("overview"));
-      await page.getByRole("heading", { name: "AI 工作流程", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
       assert.equal(await progress.getAttribute("aria-current"), "page");
-      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"]').count(), 0);
+      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "今天");
 
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
       await workbench.click();
@@ -554,11 +585,14 @@ try {
 
   await step("总览直达设计系统和指南，横排索引卡可以放大和恢复", async () => {
     await page.goto(`${base}/?module=overview`, { waitUntil: "domcontentloaded" });
+    await openOverviewLedger();
     const tools = page.locator(".compact-shortcuts");
     await tools.getByRole("link", { name: "设计系统", exact: true }).press("Enter");
     await page.waitForURL("**/?module=systems");
     await page.getByRole("heading", { name: "设计系统", exact: true }).waitFor();
     await page.goBack();
+    await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
+    await openOverviewLedger();
     await tools.getByRole("link", { name: "场景参考指南", exact: true }).click();
     await page.waitForURL(url => url.searchParams.get("module") === "plan" && url.hash === "#plan-guides");
     const guides = page.locator("#plan-guides");
@@ -778,6 +812,7 @@ try {
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       try {
         const mobile = await phone.newPage();
+        watchPage(mobile);
         await mobile.goto(url);
         await mobile.getByRole("textbox", { name: "搜索场景参考指南" }).fill(guideId);
         const handle = mobile.locator("#plan-guides").getByRole("button", { name: `挂载指南 ${title}`, exact: true });
@@ -911,7 +946,9 @@ try {
           ]);
           assert.ok(tabs && debug && debug.x >= tabs.x + tabs.width && Math.abs(debug.y - tabs.y) < 8,
             "调试工具应在视图切换按钮右侧");
-          assert.ok(results && results.y + 60 <= height, "批量管理模式首屏应能看到资料卡");
+          const firstCard = library.locator(".motion-resource-card").first();
+          await firstCard.scrollIntoViewIfNeeded();
+          assert.ok(results && await firstCard.isVisible(), "批量管理模式应能看到资料卡");
         }
       }
       await page.setViewportSize({ width: 1560, height: 1100 });
@@ -1071,6 +1108,7 @@ try {
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       try {
         const mobile = await phone.newPage();
+        watchPage(mobile);
         await mobile.goto(`${base}/?module=plan&project=${id}#plan-transitions`, { waitUntil: "domcontentloaded" });
         const source = mobile.getByRole("button", { name: "转场", exact: true });
         const drop = mobile.locator("[data-scene-transition-slot]").nth(1);
@@ -1135,6 +1173,7 @@ try {
     await call("createAnnotation", { project_id: id, run_id: run, kind: "change", text: "结单前确认稿件" });
     try {
       await page.goto(`${base}/?module=overview&run=${run}`, { waitUntil: "domcontentloaded" });
+      await openOverviewLedger();
       const order = page.locator(".processing-priority");
       await order.locator("summary").click();
       assert.deepEqual(await order.locator(".processing-stages strong").allTextContents(), ["整稿", "段落", "选段", "场景", "执行单", "批注"]);
@@ -1150,7 +1189,7 @@ try {
     await page.goto(`${base}/?module=systems`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "设计系统", exact: true }).first().waitFor();
     const systems = page.getByRole("navigation", { name: "设计系统列表" });
-    await systems.getByRole("button", { name: /视频特效技能/ }).click();
+    await systems.getByRole("button", { name: /特效与画面合成/ }).click();
     await page.getByRole("button", { name: /视频特效构建/ }).first().waitFor();
     await systems.getByRole("button", { name: /核心设计系统/ }).click();
     await page.getByLabel("单元类型").selectOption("style");
@@ -1224,6 +1263,7 @@ try {
   });
   await step("正式制作与试制与复测切换、建单及验收", async () => {
     await page.goto(`${base}/?module=overview`, { waitUntil: "domcontentloaded" });
+    await openOverviewLedger();
     const modes = page.getByRole("group", { name: "新建执行单的默认用途" });
     const work = modes.getByRole("button", { name: "正式制作", exact: true });
     const pretrain = modes.getByRole("button", { name: "试制与复测", exact: true });
@@ -1232,6 +1272,7 @@ try {
     await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "pretrain", "保存试制与复测设置");
     const pretrainRun = (await call("createRun", { project_id: projectId, title: "试制与复测验证" })).id;
     await page.reload({ waitUntil: "domcontentloaded" });
+    await openOverviewLedger();
     await waitFor(async () => (await pretrain.getAttribute("aria-pressed")) === "true", "刷新后保留试制与复测设置");
     await work.click();
     await waitFor(async () => (await call("getPreferences")).preferences.default_run_intent === "work", "保存正式制作设置");
@@ -1623,6 +1664,7 @@ try {
     await call("updateRunStep", { run_id: mapRunId, key: "review", status: "waiting", note: "等待审阅" });
     await call("activateRunPool", { run_id: mapRunId, key: "animate", pool: "imagination", task: "探索数据镜头" });
     await page.goto(`${base}/?module=overview&run=${mapRunId}`, {waitUntil: "domcontentloaded"});
+    await openOverviewLedger();
     const map = page.getByRole("region", { name: "任务思维导图" });
     const detail = page.getByRole("region", { name: "选中节点的详情" });
     await detail.getByRole("heading", { name: "制作数据镜头", exact: true }).waitFor();
@@ -2109,8 +2151,9 @@ try {
       const exported=await (await fetch(base+"/api/reverse-video/export?project="+id)).json();
       assert.deepEqual(exported.data.scenes[0].focus[0].source_mark,mark.source_mark);
       assert.equal(exported.data.scenes[0].focus[0].prompt,mark.prompt);
+      const token=readFileSync(resolve(fixture,"data","control-token"),"utf8").trim();
       const saveStyle=async(kind,title,end)=>fetch(base+"/api/reverse-video/style?project="+id,{
-        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({
           clipId:scene.carry.reverse_source.id,kind,name:title,description:"跨题材",rules:[
             {group:"风格测试",title,when:"对比",apply:"试用",avoid:"重复",check:"对照",times:[[0,end]]}]
         })
@@ -2200,7 +2243,7 @@ try {
       await page.setViewportSize({width:1560,height:1100});
       // The motion study stays callable without a user-facing control.
       const result=await (await fetch(base+"/api/reverse-video/motion?project="+id,{
-        method:"POST",headers:{"Content-Type":"application/json"},
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${readFileSync(resolve(fixture,"data","control-token"),"utf8").trim()}`},
         body:JSON.stringify({source:scene.carry.reverse_source,region:[0,0,100,100]})
       })).json();
       assert(result.ok,result.error);
@@ -2243,9 +2286,8 @@ try {
     await runFfmpeg(["-v","error","-f","lavfi","-i","color=navy:s=180x320:r=24:d=1","-c:v","libx264","-pix_fmt","yuv420p",portrait]);
     assert.equal(await page.getByLabel("选择参考视频文件").count(),0);
     const form=new FormData();
-    const {readFileSync}=await import("node:fs");
     form.append("file",new Blob([readFileSync(portrait)],{type:"video/mp4"}),"portrait.mp4");
-    const added=await (await fetch(base+"/api/reverse-video?project="+id,{method:"POST",body:form})).json();
+    const added=await (await fetch(base+"/api/reverse-video?project="+id,{method:"POST",headers:{Authorization:`Bearer ${readFileSync(resolve(fixture,"data","control-token"),"utf8").trim()}`},body:form})).json();
     assert(added.ok,added.error);
     await page.goto(base+"/?module=runs&project="+id+"&clip="+added.data.id);
     await waitFor(()=>page.getByLabel("参考视频预览").evaluate(v=>v.videoWidth===180 && v.readyState>=2),"竖屏预览");

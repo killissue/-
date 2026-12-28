@@ -127,7 +127,7 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
     {source ? <p className="motion-resource-meta">当前下载源：{source.base_url}（{source.source === "default" ? "默认 GitHub Releases" : source.source === "env" ? "环境变量 FORMA_PACK_BASE_URL" : source.source === "settings" ? "本机设置" : "运行时覆盖"}）</p> : null}
     {!compact ? <form className="motion-resource-toolbar" onSubmit={event => { event.preventDefault(); saveMirror.mutate(mirror.trim() || null); }}>
       <label>镜像或自定义源
-        <input value={mirror} onChange={event => setMirror(event.target.value)} placeholder={source?.default_base_url ?? "https://github.com/killissue/-/releases/download/packs-v1/"} />
+        <input value={mirror} onChange={event => setMirror(event.target.value)} placeholder={source?.default_base_url ?? "https://github.com/killissue/forma/releases/download/packs-v1/"} />
       </label>
       <button type="submit" className="app-button" disabled={saveMirror.isPending}>{saveMirror.isPending ? "正在保存…" : "保存下载源"}</button>
       <button type="button" className="app-button" disabled={saveMirror.isPending} onClick={() => saveMirror.mutate(null)}>恢复默认源</button>
