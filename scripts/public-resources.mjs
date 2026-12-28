@@ -3,7 +3,19 @@ import {readFileSync,writeFileSync,existsSync,mkdirSync,renameSync} from "node:f
 import {execFileSync} from "node:child_process";
 
 const catalog="library/guides/design-assets/catalog.json";
+const packCatalog="library/packs/catalog.json";
 const local=e=>isProjectCache(e)||e.id==="nopia-anime-fx"||e.id.startsWith("local-boris.");
+const packedBinary=/\.(png|jpe?g|webp|gif|hdr|ktx2|wav|mp3|ogg|m4a|flac|opus)$/i;
+function packedBinaryFiles(){
+  if(!existsSync(packCatalog))return new Set();
+  const files=new Set();
+  for(const pack of JSON.parse(readFileSync(packCatalog,"utf8")).packs??[]){
+    for(const file of pack.files??[]){
+      if(packedBinary.test(file.path))files.add("library/guides/design-assets/"+pack.pack_id+"/"+file.path);
+    }
+  }
+  return files;
+}
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8",maxBuffer:32*1024*1024});
 const mode=process.argv[2];
 const backup="data/local-design-resources.json";
@@ -20,10 +32,12 @@ if(mode==="install"){
   const staged=JSON.parse(git("show",":"+catalog));
   if(staged.resources.some(local))throw Error("Local resources present in Git index");
   const tracked=new Set(git("ls-files","-z","--","library/guides/design-assets").split("\0"));
+  const packed=packedBinaryFiles();
   for(const e of staged.resources){
     for(const ref of [e.poster,e.archive,e.guide,...(e.files??[]).map(f=>f.ref)]){
       if(!ref?.startsWith("/guides/design-assets/"))continue;
       const file="library"+decodeURIComponent(ref);
+      if(packed.has(file))continue;
       if(/^[a-z0-9][a-z0-9._-]{0,79}$/.test(e.id)&&!file.includes("\\")&&!tracked.has(file)&&existsSync(file)&&file.startsWith("library/guides/design-assets/"+e.id+"/")&&!file.includes("/../")){
         git("--literal-pathspecs","add","-f","--",file);
       }

@@ -919,7 +919,7 @@ try {
       await page.goto(base + "/?module=capabilities&resource=design&storage=cache");
       const library = page.getByRole("region", { name: "设计资料库" });
       const press = name => library.getByRole("button", { name, exact: true }).click();
-      const first = library.locator(".motion-resource-card").first();
+      const first = library.locator("details.motion-resource-card").first();
       await first.locator("summary").click();
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
         value: { writeText: async () => { throw new Error("denied"); } } }));
@@ -932,7 +932,7 @@ try {
         el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
       }, prompt);
       await library.getByText("按引用跨分类查找，找到 1 / 1 条。").waitFor();
-      assert.equal(await library.locator(".motion-resource-card").count(), 1);
+      assert.equal(await library.locator("details.motion-resource-card").count(), 1);
       await press("转为长期资料");
       await library.getByText("已将 1 条工程缓存转为长期资料。").waitFor();
       await press("长期资料（1）");
@@ -957,7 +957,7 @@ try {
           ]);
           assert.ok(tabs && debug && debug.x >= tabs.x + tabs.width && Math.abs(debug.y - tabs.y) < 8,
             "调试工具应在视图切换按钮右侧");
-          const firstCard = library.locator(".motion-resource-card").first();
+          const firstCard = library.locator("details.motion-resource-card").first();
           await firstCard.scrollIntoViewIfNeeded();
           assert.ok(results && await firstCard.isVisible(), "批量管理模式应能看到资料卡");
         }
@@ -1017,7 +1017,7 @@ try {
       await add.click();
       await library.getByRole("button", { name: "取消", exact: true }).click();
       await add.waitFor();
-      const card = library.locator(".motion-resource-card").filter({
+      const card = library.locator("details.motion-resource-card").filter({
         has: page.locator(".motion-resource-title").filter({ hasText: referenceResource.title }),
       });
       await card.locator("summary").click();
@@ -1567,7 +1567,7 @@ try {
     const reference = thread.getByRole("link", { name: "公共标志小人", exact: true });
     const [resourceTab] = await Promise.all([page.waitForEvent("popup"), reference.click()]);
     const card = resourceTab.locator("details.motion-resource-card[open]");
-    await card.getByText("公共标志小人", { exact: true }).waitFor();
+    await card.locator("summary").getByText("公共标志小人", { exact: true }).waitFor();
     await resourceTab.close();
     await thread.getByRole("button", { name: "修改要求", exact: true }).click();
     const edit = thread.locator(".review-edit-requirement");
@@ -2345,13 +2345,13 @@ try {
       await libraryPage.goto(base+href);
       const reverseTab=libraryPage.getByRole("button",{name:/^逆向 Skill（/});
       await reverseTab.waitFor();
-      await libraryPage.locator(".motion-resource-card[open] .motion-resource-content > img").evaluate(img=>img.decode());
+      await libraryPage.locator("details.motion-resource-card[open] .motion-resource-content > img").evaluate(img=>img.decode());
       assert.equal(await reverseTab.getAttribute("aria-pressed"),"true");
       await libraryPage.getByRole("button",{name:/^长期资料（/}).click();
       await reverseTab.click();
       await libraryPage.getByLabel("关键词",{exact:true}).fill("yellow-block-movement");
       await libraryPage.locator(".motion-resource-results .resource-thumb").evaluate(img=>img.decode());
-      assert.equal(await libraryPage.locator(".motion-resource-card").count(),1);
+      assert.equal(await libraryPage.locator("details.motion-resource-card").count(),1);
       await libraryPage.getByLabel("关键词",{exact:true}).fill("director-script-"+id);
       await libraryPage.getByText(/语速停顿 · 剧本风格 Skill/).waitFor();
       await libraryPage.setViewportSize({width:390,height:844});

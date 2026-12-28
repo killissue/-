@@ -10,6 +10,8 @@
 
 清单里的 `uri` 是相对归档名，例如 `tiny-sound@aaaaaaaaaaaa.zip`。下载时由 PackManager 拼到当前下载源。运行时只读取 `library/packs/catalog.json`，安装结果写到本机数据目录的 `packs/` 缓存，不会改写仓库里的清单。
 
+`packs-v1` 已作为不可变 GitHub Release 发布。仓库内 `library/packs/catalog.json` 与该 Release 的 `catalog.json` 保持一致（SHA-256 `41c950e5981c7cc36097c95f9f99b2e95d8a2559625384403dc0aa6d9170fda1`，254 个包）。这 254 个包覆盖的图片和音频不再随 Git 分发；本地缺少原件时，服务按清单解析为 `missing_pack`，再按需下载或导入。JSON、Markdown 和小体积未打包附件仍留在仓库。不要把下载或解压后的包文件拷回 `library/` 再提交。
+
 ## 下载源
 
 优先级从高到低：
@@ -28,7 +30,7 @@
 npm run export-packs -- --base-url "https://github.com/killissue/forma/releases/download/packs-v1"
 ```
 
-导出结果写到 `work/packs/`：zip、`catalog.json` 和报告。默认跳过 `local-*`、`local-boris.*` 和 `nopia-anime-fx`，避免把仅限本机的资源发到公开 Release。可用 `--exclude` 追加排除规则。导出不会删除 `library/` 原件。
+导出结果写到 `work/packs/`：zip、`catalog.json` 和报告。默认跳过 `local-*`、`local-boris.*` 和 `nopia-anime-fx`，避免把仅限本机的资源发到公开 Release。可用 `--exclude` 追加排除规则。导出不会删除 `library/` 原件。`packs-v1` 发布后不要用已瘦身的工作树重新导出同名清单；后续包应使用新的 `packs-v*` 标签，并在导出前备齐源文件。
 
 `.github/workflows/publish-packs.yml` 可用 `workflow_dispatch`（输入 tag，默认 `packs-v1`）或推送 `packs-v*` 标签触发。若该 Release 已存在，工作流会立即失败，不会覆盖已发布资源包，以保持清单哈希不变。
 
