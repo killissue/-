@@ -71,6 +71,45 @@ test("unconfigured cells, missing film type and unknown film type leave the base
   expect(runAssist(briefFor("delivery", { film_type: "brand" })).instruction).toBe(BASE.delivery);
 });
 
+test("prototype keys never match or leak a film-type stage hint", () => {
+  const protoKeys = ["toString", "constructor", "__proto__", "valueOf", "hasOwnProperty"] as const;
+  for (const filmType of protoKeys) {
+    expect(Object.hasOwn(FILM_TYPE_STAGE_HINTS, filmType)).toBe(false);
+    for (const stage of [...FILM_TYPE_STAGES, ...protoKeys]) {
+      expect(getFilmTypeStageHint(filmType, stage)).toBeNull();
+    }
+    for (const stage of FILM_TYPE_STAGES) {
+      const assisted = runAssist(briefFor(stage, { film_type: filmType, filmType }));
+      expect(assisted.instruction).toBe(baseInstruction(stage));
+      expect(assisted).not.toHaveProperty("stageHint");
+    }
+  }
+  for (const [filmType, stageMap] of Object.entries(FILM_TYPE_STAGE_HINTS)) {
+    for (const stage of protoKeys) {
+      expect(Object.hasOwn(stageMap, stage)).toBe(false);
+      expect(getFilmTypeStageHint(filmType, stage)).toBeNull();
+    }
+  }
+});
+
+test("Stage 4C empirical findings stay in the sparse structural hints", () => {
+  for (const filmType of ["feature-demo", "engineering-process", "data-story"] as const) {
+    for (const stage of ["visual", "production", "review"] as const) {
+      expect(getFilmTypeStageHint(filmType, stage)).toMatch(/720p/);
+    }
+  }
+  expect(getFilmTypeStageHint("data-story", "visual")).toMatch(/清掉上一层数据/);
+  expect(getFilmTypeStageHint("data-story", "visual")).toMatch(/不压数据点/);
+  expect(getFilmTypeStageHint("data-story", "production")).toMatch(/清掉上一数据层/);
+  expect(getFilmTypeStageHint("data-story", "production")).toMatch(/不得裁切或压点/);
+  expect(getFilmTypeStageHint("data-story", "review")).toMatch(/转场是否清层/);
+  expect(getFilmTypeStageHint("data-story", "review")).toMatch(/不压点且不裁切/);
+  expect(getFilmTypeStageHint("teaser", "review")).toMatch(/0\.6–0\.8 秒静音/);
+  expect(getFilmTypeStageHint("teaser", "review")).toMatch(/最终混流 MP4 音轨/);
+  expect(getFilmTypeStageHint("teaser", "delivery")).toMatch(/0\.6–0\.8 秒静音/);
+  expect(getFilmTypeStageHint("teaser", "delivery")).toMatch(/最终混流 MP4 音轨/);
+});
+
 test("projectAssist injects only the matching film-type hint and keeps review isolation", async () => {
   const calls: string[] = [];
   const state = { film_type: "data-story", mode: "production" };
