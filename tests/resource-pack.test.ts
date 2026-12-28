@@ -66,7 +66,7 @@ test("pack manifest schema and logical refs stay compatible with local paths", (
 });
 
 test("remote pack URLs require HTTPS and the default GitHub allowlist", () => {
-  expect(assertPackDownloadUrl("https://github.com/killissue/-/releases/download/packs-v1/pack.zip").hostname).toBe("github.com");
+  expect(assertPackDownloadUrl("https://github.com/killissue/forma/releases/download/packs-v1/pack.zip").hostname).toBe("github.com");
   expect(assertPackDownloadUrl("https://objects.githubusercontent.com/pack.zip").hostname).toBe("objects.githubusercontent.com");
   expect(assertPackDownloadUrl("https://release-assets.githubusercontent.com/pack.zip").hostname).toBe("release-assets.githubusercontent.com");
   expect(assertPackDownloadUrl("http://127.0.0.1:9/pack.bin", { allowLocalHttp: true }).hostname).toBe("127.0.0.1");
@@ -252,7 +252,7 @@ test("FORMA_PACK_BASE_URL resolves relative catalog archives without baking in a
   const previous = process.env["FORMA_PACK_BASE_URL"];
   process.env["FORMA_PACK_BASE_URL"] = url + "/";
   try {
-    expect(defaultPackBaseUrl()).toBe("https://github.com/killissue/-/releases/download/packs-v1/");
+    expect(defaultPackBaseUrl()).toBe("https://github.com/killissue/forma/releases/download/packs-v1/");
     expect(resolvePackDownloadUrl("tiny-sound.wav", url + "/")).toBe(url + "/tiny-sound.wav");
     expect((await resolvePackDistribution({ dataDir: data })).source).toBe("env");
     await writeCatalog(library, [{
@@ -289,7 +289,7 @@ test("GitHub Releases redirects stay on the allowlist and strip private headers 
     }
     return new Response("nope", { status: 404 });
   };
-  const response = await fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+  const response = await fetchPackArchive("https://github.com/killissue/forma/releases/download/packs-v1/pack.zip", {
     fetchImpl, lookupImpl, headers: { Authorization: "Bearer secret", Accept: "application/zip" },
   });
   expect(await response.text()).toBe("ok");
@@ -297,17 +297,17 @@ test("GitHub Releases redirects stay on the allowlist and strip private headers 
   expect(seen[1]?.url).toContain("objects.githubusercontent.com");
   expect(seen[1]?.authorization).toBeNull();
 
-  await expect(fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+  await expect(fetchPackArchive("https://github.com/killissue/forma/releases/download/packs-v1/pack.zip", {
     lookupImpl,
     fetchImpl: async () => new Response(null, { status: 302, headers: { location: "https://evil.example/pack.zip" } }),
   })).rejects.toThrow("允许列表");
 
-  await expect(fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+  await expect(fetchPackArchive("https://github.com/killissue/forma/releases/download/packs-v1/pack.zip", {
     lookupImpl,
     fetchImpl: async () => new Response(null, { status: 302, headers: { location: "http://objects.githubusercontent.com/pack.zip" } }),
   })).rejects.toThrow("HTTPS");
 
-  await expect(fetchPackArchive("https://github.com/killissue/-/releases/download/packs-v1/pack.zip", {
+  await expect(fetchPackArchive("https://github.com/killissue/forma/releases/download/packs-v1/pack.zip", {
     lookupImpl,
     fetchImpl: async () => new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data" } }),
   })).rejects.toThrow();

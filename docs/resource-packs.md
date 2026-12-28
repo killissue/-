@@ -8,7 +8,7 @@
 - 目录清单：`library/packs/catalog.json`
 - 归档文件名：`<pack_id>@<sha256前12位>.zip`
 
-清单里的 `uri` 是相对归档名，例如 `tiny-sound@aaaaaaaaaaaa.zip`。下载时由 PackManager 拼到当前下载源。
+清单里的 `uri` 是相对归档名，例如 `tiny-sound@aaaaaaaaaaaa.zip`。下载时由 PackManager 拼到当前下载源。运行时只读取 `library/packs/catalog.json`，安装结果写到本机数据目录的 `packs/` 缓存，不会改写仓库里的清单。
 
 ## 下载源
 
@@ -16,16 +16,16 @@
 
 1. 设置页或 `updatePackDistribution` 写入的本机覆盖
 2. 环境变量 `FORMA_PACK_BASE_URL`
-3. 默认 GitHub Releases：`https://github.com/killissue/-/releases/download/packs-v1/`
+3. 默认 GitHub Releases：`https://github.com/killissue/forma/releases/download/packs-v1/`
 
-仓库改名时，改 `runtime/pack-distribution.ts` 里的 `DEFAULT_PACK_REPOSITORY`，或设置 `FORMA_PACK_REPOSITORY` / `FORMA_PACK_BASE_URL`。镜像只需提供同样的相对文件名。
+仓库改名后，默认仓库为 `killissue/forma`。如需指向其他仓库，改 `runtime/pack-distribution.ts` 里的 `DEFAULT_PACK_REPOSITORY`，或设置 `FORMA_PACK_REPOSITORY` / `FORMA_PACK_BASE_URL`。镜像只需提供同样的相对文件名。
 
 默认 HTTPS 允许列表包含 `github.com`、`objects.githubusercontent.com` 和 `release-assets.githubusercontent.com`，以便跟随 GitHub Releases 的 302。每一跳都会检查 HTTPS、允许列表，并拒绝回环、私网、链路本地和云 metadata 地址。跨主机重定向不会转发 Authorization 等私有头。是否安装成功只取决于清单中的 SHA-256 和字节大小。
 
 ## 导出与发布
 
 ```sh
-npm run export-packs -- --base-url "https://github.com/killissue/-/releases/download/packs-v1"
+npm run export-packs -- --base-url "https://github.com/killissue/forma/releases/download/packs-v1"
 ```
 
 导出结果写到 `work/packs/`：zip、`catalog.json` 和报告。默认跳过 `local-*`、`local-boris.*` 和 `nopia-anime-fx`，避免把仅限本机的资源发到公开 Release。可用 `--exclude` 追加排除规则。导出不会删除 `library/` 原件。
