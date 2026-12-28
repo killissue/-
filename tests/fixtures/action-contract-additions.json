@@ -16,33 +16,5 @@
     "ensurePack",
     "cleanupResourcePacks"
   ],
-  "changed": [
-    "createRun",
-    "getRunFocus",
-    "getDesignSpace",
-    "applyDesignSpace",
-    "getRunRevisionPlan",
-    "listCapabilities",
-    "upsertCapability",
-    "activateRunPool",
-    "listRuns",
-    "reviewRunShotJudgment",
-    "buildStoryStageEnvironment",
-    "getStoryStage",
-    "operateCreativeDraft",
-    "patchStoryStage",
-    "saveStoryStage",
-    "getReviewInbox",
-    "getRunBrief",
-    "getRunExecutionPlan",
-    "listAnnotations",
-    "listScenes",
-    "setSceneDirectorReference",
-    "matchCapabilityNeeds",
-    "collectSketchShapes",
-    "getCollection",
-    "getDesignPaperRevision",
-    "getSketchRenderRequest",
-    "listCollections"
-  ]
+  "changed": []
 }

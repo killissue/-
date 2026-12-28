@@ -1,6 +1,6 @@
 {
   "format": "director-action-contract@1",
-  "count": 222,
+  "count": 236,
   "names": [
     "acceptRunBatch",
     "activateRunPool",
@@ -9,17 +9,21 @@
     "addReceipt",
     "addRunBatch",
     "adjustIntentContract",
+    "adoptShotTrial",
     "analyzeCollectionMotion",
     "applyDesignSpace",
     "attachSceneGuide",
+    "auditReverseStyle",
     "buildStoryStageEnvironment",
     "buildTaskPack",
+    "cancelShotTrial",
     "changeCollaborationBoard",
     "changeSceneTransition",
     "changeScriptTransition",
     "checkProjectContinuity",
     "checkRunDesignStack",
     "claimRun",
+    "cleanupResourcePacks",
     "clearLogs",
     "collectReviewMedia",
     "collectSketchShapes",
@@ -48,10 +52,12 @@
     "deleteScene",
     "detachSceneGuide",
     "draftIntentContract",
+    "ensurePack",
     "exportAll",
     "exportLogs",
     "exportVerifiedSkill",
     "failRun",
+    "findCapabilityPaths",
     "forkDesignSystem",
     "getCapabilityUsage",
     "getChainReport",
@@ -96,6 +102,7 @@
     "getRunRevisionPlan",
     "getRunStepCapabilities",
     "getScriptRelationGraph",
+    "getShotTrial",
     "getSketchRenderRequest",
     "getStoryStage",
     "getUnitManifest",
@@ -129,12 +136,16 @@
     "listProjectAddresses",
     "listProjects",
     "listReceipts",
+    "listResourcePacks",
     "listReviewCases",
     "listReviews",
     "listRuns",
     "listSceneResourcePlans",
     "listSceneTransitions",
     "listScenes",
+    "listShotControls",
+    "listShotRevisions",
+    "listShotTrials",
     "listSketchRenders",
     "listSketches",
     "listUnitVersions",
@@ -145,6 +156,7 @@
     "patchStoryStage",
     "planChange",
     "planRunSteps",
+    "planShotChange",
     "prepareCreativeTrial",
     "previewDesignStack",
     "probeCollectionMotion",
@@ -178,12 +190,14 @@
     "resolveChangeRequest",
     "resolveMoment",
     "resolveReviewCase",
+    "restoreShotRevision",
     "restoreVersion",
     "revertChange",
     "reviewRenderRelationAttempt",
     "reviewRunShotJudgment",
     "rollbackUnit",
     "runSelfCheck",
+    "runShotTrials",
     "saveDesignResource",
     "saveProjectImagination",
     "saveSketchAsStyle",
@@ -232,9 +246,9 @@
       "response": "8b28b9832db90dc6"
     },
     "activateRunPool": {
-      "description": "06eac9479ac24341",
+      "description": "e30758f1623b0929",
       "request": "9d204b3229304e57",
-      "response": "7402bdde03c5eb5f"
+      "response": "75e834ebaa6b9e91"
     },
     "addAnnotationComment": {
       "description": "d17660908dfcc64d",
@@ -258,38 +272,53 @@
     },
     "adjustIntentContract": {
       "description": "7e4ce7351138323f",
-      "request": "aa7e6aa9f79aa96f",
-      "response": "99bc085cf6ead394"
+      "request": "607722baaf43b0d7",
+      "response": "022d50a90c7a5110"
+    },
+    "adoptShotTrial": {
+      "description": "f88879f52aa73002",
+      "request": "0867458d9a1ef191",
+      "response": "0be1e3b4cdbcd81b"
     },
     "analyzeCollectionMotion": {
       "description": "52f4b4bb87a49958",
-      "request": "4d554305e3e907c6",
-      "response": "572145af46288586"
+      "request": "c1dd5e0269a71e8f",
+      "response": "5f0126e5ea5f9e9b"
     },
     "applyDesignSpace": {
       "description": "0f772253ac8f262e",
-      "request": "3b4fd3eb81c65ab4",
-      "response": "f71ea9699f3e79af"
+      "request": "7f0d5716ede0a4f8",
+      "response": "76f2745f9bd25da2"
     },
     "attachSceneGuide": {
       "description": "26f6a5c9ccc94222",
       "request": "8b24e7a04cec9f6c",
       "response": "8b28b9832db90dc6"
     },
+    "auditReverseStyle": {
+      "description": "59e1d583d1a6544a",
+      "request": "06ae55fed9bfbc73",
+      "response": "08a00c5242d9e3cc"
+    },
     "buildStoryStageEnvironment": {
       "description": "3bff622d5670dfa8",
-      "request": "6dcc566c632c375b",
-      "response": "a12dc6b1756fee34"
+      "request": "4bb599aa0f9f29f6",
+      "response": "15071fd15924b693"
     },
     "buildTaskPack": {
       "description": "f177d0ef34f1f876",
       "request": "2f136986a4647305",
       "response": "fa00fd8fbcbe488a"
     },
+    "cancelShotTrial": {
+      "description": "bfc7fb3fe17cfff3",
+      "request": "6f96d16bd42aa2d3",
+      "response": "951a5cc0186af42d"
+    },
     "changeCollaborationBoard": {
       "description": "c1f8a0e86582687c",
       "request": "6f7781b4f8b5a488",
-      "response": "49f1b36aab7c3807"
+      "response": "7ebe03c3d604105e"
     },
     "changeSceneTransition": {
       "description": "8df0a2cbc16eb7d6",
@@ -304,17 +333,22 @@
     "checkProjectContinuity": {
       "description": "0e51cbba4eaef5f7",
       "request": "2f136986a4647305",
-      "response": "4d2b7222104bf261"
+      "response": "7e3bd6952d6e69ee"
     },
     "checkRunDesignStack": {
       "description": "e584b2d829ab16fb",
       "request": "16c297011dc0cefa",
-      "response": "51f73b841eb23a70"
+      "response": "d2b36d120f689f4b"
     },
     "claimRun": {
       "description": "c00ee5c879022d4c",
       "request": "0c16d5a88113382a",
       "response": "0f0c1a3246a120f0"
+    },
+    "cleanupResourcePacks": {
+      "description": "bbbd36d34f19f709",
+      "request": "25c7d85c859a6f78",
+      "response": "054fc841aa1e80f3"
     },
     "clearLogs": {
       "description": "0f20425c373558e7",
@@ -328,13 +362,13 @@
     },
     "collectSketchShapes": {
       "description": "df60de2a9e2fd693",
-      "request": "5f9cfc30a0b51e15",
+      "request": "f6a986d0f00e2d4f",
       "response": "604dbe3369dfb301"
     },
     "compareChange": {
       "description": "274f0d442d5502a8",
       "request": "ae6b0578397900d4",
-      "response": "386de15d2ad25b3d"
+      "response": "71bf4ba6e367ef18"
     },
     "completeRun": {
       "description": "816f0cb3981b18e2",
@@ -343,12 +377,12 @@
     },
     "confirmIntentContract": {
       "description": "200654839f87fe59",
-      "request": "868fe4e3f68affb9",
-      "response": "1cf655b737b2fea9"
+      "request": "91dc79e9ea82964f",
+      "response": "1170bfc7def69e70"
     },
     "createAnnotation": {
       "description": "66825231fe2485bb",
-      "request": "cb0676e1f3c40d68",
+      "request": "2043ede3268705a9",
       "response": "d8c2e2c0470e622a"
     },
     "createColorScheme": {
@@ -383,7 +417,7 @@
     },
     "createRun": {
       "description": "627542526f6e51c4",
-      "request": "eb854e36e7c9f43b",
+      "request": "af7041ee8134120a",
       "response": "fb87f0415382ef98"
     },
     "createTextReviewNote": {
@@ -456,6 +490,11 @@
       "request": "08202efe6c04c8fc",
       "response": "c24163d1569a3b1e"
     },
+    "ensurePack": {
+      "description": "ecfd699e938e8f6e",
+      "request": "925785f9f2741fb8",
+      "response": "9fbae8f388c5fc53"
+    },
     "exportAll": {
       "description": "8fee2d97dba9dd91",
       "request": "26ee05403615d0f4",
@@ -476,6 +515,11 @@
       "request": "edaf7589c7f9aea1",
       "response": "8b28b9832db90dc6"
     },
+    "findCapabilityPaths": {
+      "description": "fee195ff570cb59a",
+      "request": "a7fa9ed8c5f7034d",
+      "response": "a817630503df593e"
+    },
     "forkDesignSystem": {
       "description": "c4b98d79ad198f08",
       "request": "cf8430116a83f63b",
@@ -489,12 +533,12 @@
     "getChainReport": {
       "description": "d3e1f85f466e78b9",
       "request": "868da7cb93d60193",
-      "response": "cd0567e29af82838"
+      "response": "6e1bca12e26fcfdd"
     },
     "getCollaborationBoard": {
       "description": "ebfae2ecd9275a2b",
       "request": "fd321a84bbf1c5e8",
-      "response": "1131d698100e2ed8"
+      "response": "3cfe0e1db1fa94b8"
     },
     "getCollaborationContext": {
       "description": "100c433404eae263",
@@ -504,22 +548,22 @@
     "getCollection": {
       "description": "0e9b5185d471ef09",
       "request": "58e750e168096864",
-      "response": "d19eaaa0c68194b7"
+      "response": "e708d9c962e699ef"
     },
     "getCollectionMotion": {
       "description": "c006e800c866c90e",
       "request": "58e750e168096864",
-      "response": "1b67f304424a1df4"
+      "response": "733eb723948f40fc"
     },
     "getComparison": {
       "description": "28383a19726367cf",
       "request": "ae6b0578397900d4",
-      "response": "dec2650e0daca329"
+      "response": "88d463bee8857151"
     },
     "getCreativeBrief": {
       "description": "12a3b13a4fc85a9f",
       "request": "2f136986a4647305",
-      "response": "582c4958f0f0c690"
+      "response": "be5b593c2e1b61c9"
     },
     "getCreativePathBrief": {
       "description": "c4cbbdbd18b66e98",
@@ -539,7 +583,7 @@
     "getDeliveryBoard": {
       "description": "df547dd4e9697f42",
       "request": "91437e3bb7f7f139",
-      "response": "f609bc6fc9eda61c"
+      "response": "88da26f647c65b93"
     },
     "getDesignCandidateContext": {
       "description": "14469a4008c388b0",
@@ -554,7 +598,7 @@
     "getDesignPaperRevision": {
       "description": "61b00eceb41f2b4a",
       "request": "3655e11306b517b2",
-      "response": "b6b769f2d03be094"
+      "response": "d749ebc7c149bb73"
     },
     "getDesignResourceUsage": {
       "description": "5a21cd7d861a9eca",
@@ -564,12 +608,12 @@
     "getDesignScriptComparison": {
       "description": "a6e4783689631125",
       "request": "13c51712bbe666cb",
-      "response": "3248fe48273e9b23"
+      "response": "20d174eb265f7a9c"
     },
     "getDesignSpace": {
       "description": "71777165bfbbc812",
       "request": "2f136986a4647305",
-      "response": "f71ea9699f3e79af"
+      "response": "76f2745f9bd25da2"
     },
     "getDesignSystem": {
       "description": "3f89cd16a47148be",
@@ -579,12 +623,12 @@
     "getDesignUnit": {
       "description": "1fe7bf54e3a0148c",
       "request": "d816a4992dda4369",
-      "response": "a2094b99e337eaea"
+      "response": "fcb2f86374c7f539"
     },
     "getDesignUnitUsage": {
       "description": "7eecf89c7a60b3b8",
       "request": "5d9c57fc8a501b39",
-      "response": "109fb649e81bb42a"
+      "response": "46c7d9e182607e3b"
     },
     "getIndex": {
       "description": "6ad8635b4c698f74",
@@ -594,12 +638,12 @@
     "getIntentContract": {
       "description": "d68e659479bae991",
       "request": "ae6b0578397900d4",
-      "response": "d4a429da058ff58f"
+      "response": "a39a314233bfe1e4"
     },
     "getLciDiagnostics": {
       "description": "913a499232e2c901",
       "request": "a3daf783bf82b2bb",
-      "response": "6641a04cc45c66fa"
+      "response": "0fc5cd5048372e4d"
     },
     "getLesson": {
       "description": "4a72f5e1b63a69b5",
@@ -624,17 +668,17 @@
     "getProject": {
       "description": "f61798e5779c9717",
       "request": "33d2ec4704c88d6e",
-      "response": "775efc489f0de201"
+      "response": "78e0694cc0d77c5d"
     },
     "getProjectDesignStack": {
       "description": "0bfebd6f4273c66c",
       "request": "519734663231d047",
-      "response": "21ab031b25a52eac"
+      "response": "ff380684b9e27cb2"
     },
     "getProjectDiffusion": {
       "description": "485c2534ee05a129",
       "request": "0a52c9584c834ff0",
-      "response": "a1802c91c404cdc2"
+      "response": "dee12cefe86a7a9d"
     },
     "getProjectImagination": {
       "description": "e245b844805e445c",
@@ -644,47 +688,47 @@
     "getProjectTextReview": {
       "description": "b99266ced046d883",
       "request": "2f136986a4647305",
-      "response": "130c2acea002e758"
+      "response": "66380346392ac00d"
     },
     "getProjectVersion": {
       "description": "d86c2cb3f169a17e",
       "request": "3fd4e0c144dad3fa",
-      "response": "e8fa68b8cd7778d9"
+      "response": "0c276c041a79e4c1"
     },
     "getReviewCase": {
       "description": "c55fa35366edbdab",
       "request": "f02cdf44d7bf8f92",
-      "response": "e8dcf2720cb37694"
+      "response": "7d97c2db337e4950"
     },
     "getReviewInbox": {
       "description": "83ee8cd2c9329e39",
       "request": "4dd9d02404e83f49",
-      "response": "de43afea7ebf0571"
+      "response": "4106a7064adc0a9d"
     },
     "getRunBrief": {
       "description": "85144a5fb886194f",
       "request": "3347dd6bcbef9d56",
-      "response": "ab35cd43e442593a"
+      "response": "02d0d193cb46b0c0"
     },
     "getRunExecutionPlan": {
       "description": "e39431218b35d977",
       "request": "16c297011dc0cefa",
-      "response": "1c2707a395591ce9"
+      "response": "b8cc7a5e1bacee56"
     },
     "getRunFocus": {
       "description": "1d491bd9a2a91d74",
       "request": "fed3deeaa9c4c1f5",
-      "response": "4f9c2c1f99a920db"
+      "response": "aa5cde20343223db"
     },
     "getRunMode": {
       "description": "3a4eed5cd6ce3942",
       "request": "16c297011dc0cefa",
-      "response": "679e2af75bb34af7"
+      "response": "9019b988ce04ef6e"
     },
     "getRunRevisionPlan": {
       "description": "00442935fbe955e0",
-      "request": "812620b8b2293c07",
-      "response": "b6f0391fa2a688c0"
+      "request": "ec8738b48b4e2555",
+      "response": "ce44debf94d336d0"
     },
     "getRunStepCapabilities": {
       "description": "f307387738777114",
@@ -696,15 +740,20 @@
       "request": "53081f1ccfa9c360",
       "response": "2c5c1766b882ac6d"
     },
+    "getShotTrial": {
+      "description": "5fe6fe4ee3f2ca7a",
+      "request": "14b8a536e1365894",
+      "response": "951a5cc0186af42d"
+    },
     "getSketchRenderRequest": {
       "description": "5137b3bed63295d1",
       "request": "567b192d6f2e4233",
-      "response": "5eba5bff8496dfb3"
+      "response": "66b81b70570aabea"
     },
     "getStoryStage": {
       "description": "e950f4d158293573",
       "request": "dc383d7af64c4806",
-      "response": "900608d9a66f4231"
+      "response": "76a51eb004cb886a"
     },
     "getUnitManifest": {
       "description": "461383fba0f13928",
@@ -713,8 +762,8 @@
     },
     "handoffRun": {
       "description": "b516d19d00e037f4",
-      "request": "2009b785dc76c1fe",
-      "response": "a00bf2bce96bd59f"
+      "request": "116ed96a600d7d77",
+      "response": "f4f217b441e84090"
     },
     "importAll": {
       "description": "e881448261448987",
@@ -743,7 +792,7 @@
     },
     "intakeUnit": {
       "description": "5dd3608e97025695",
-      "request": "ac9bc71d7ec83614",
+      "request": "27820387c653d9ed",
       "response": "37cf91359612dabd"
     },
     "listAnnotationTags": {
@@ -754,12 +803,12 @@
     "listAnnotations": {
       "description": "b471a4598b94caa0",
       "request": "932013654c50ab57",
-      "response": "d1d1cd473a962066"
+      "response": "6cebd9d3f1417960"
     },
     "listCapabilities": {
       "description": "4dccf9ff31b17ed6",
       "request": "e245edc35e710616",
-      "response": "69f9a878dff31f2d"
+      "response": "03fcdb814c07fd43"
     },
     "listCapabilityProposals": {
       "description": "f8136b2b1e1d1502",
@@ -774,7 +823,7 @@
     "listCollections": {
       "description": "3feb75e42410728f",
       "request": "b9b570808fff629a",
-      "response": "1ee6dff9f3ccc8aa"
+      "response": "6c1261163784eec1"
     },
     "listColorSchemes": {
       "description": "abb71fdeabb3a214",
@@ -789,7 +838,7 @@
     "listCreativeTrials": {
       "description": "e3a2007eb8c2dcfe",
       "request": "dc383d7af64c4806",
-      "response": "d89b2381a4decad0"
+      "response": "f011612fc153ea52"
     },
     "listDesignRevisions": {
       "description": "797e0e2b352066b3",
@@ -799,7 +848,7 @@
     "listDesignSources": {
       "description": "eb4f607d6953f055",
       "request": "690a8e71f21e4c8d",
-      "response": "ab2cfade06441509"
+      "response": "ca71f21a22fd0b11"
     },
     "listDesignSystemCatalog": {
       "description": "930ecf992300f9fb",
@@ -819,7 +868,7 @@
     "listFilmTypes": {
       "description": "391771dfb389c5a0",
       "request": "bb7e8d8a2b350c90",
-      "response": "2944ccc8446e170b"
+      "response": "828fbb4c1e4adc76"
     },
     "listGuides": {
       "description": "aea77a3e55da560a",
@@ -844,7 +893,7 @@
     "listLogs": {
       "description": "acfabf7fd5b5a465",
       "request": "778b9d41117cf779",
-      "response": "b57e31a5a16d0963"
+      "response": "0cb4e99e970eca56"
     },
     "listProjectAddresses": {
       "description": "a4bd01ce0fc485fa",
@@ -854,12 +903,17 @@
     "listProjects": {
       "description": "4d2198218a67e941",
       "request": "9d230ad757c0b469",
-      "response": "4a46913070719da8"
+      "response": "baeedeb2c0fc2ecd"
     },
     "listReceipts": {
       "description": "e6406e5b5b37e2a8",
       "request": "42ac0d1fe94d4af3",
-      "response": "e2a119356e13e704"
+      "response": "e7642566db7fa92e"
+    },
+    "listResourcePacks": {
+      "description": "aa85041ff1b00c72",
+      "request": "0384fcefa0de0e05",
+      "response": "9ba96de8d662a079"
     },
     "listReviewCases": {
       "description": "5003e091ba76c172",
@@ -869,12 +923,12 @@
     "listReviews": {
       "description": "60972812faa53a65",
       "request": "42ac0d1fe94d4af3",
-      "response": "1321a52a17aaefd8"
+      "response": "73f7fce0a648b692"
     },
     "listRuns": {
       "description": "0bb0b20adb509382",
       "request": "5237ae371b63a67e",
-      "response": "0a104f56a7d5ca73"
+      "response": "debc1e4307c1fda5"
     },
     "listSceneResourcePlans": {
       "description": "c3fa9d13563f040c",
@@ -889,7 +943,22 @@
     "listScenes": {
       "description": "114ed8fc1debce6a",
       "request": "1e81f915efa71ba2",
-      "response": "263f7ee1fb4ac3e2"
+      "response": "c2075ff73091b351"
+    },
+    "listShotControls": {
+      "description": "dc0b0eed463f5806",
+      "request": "b3c01dfbaaf2acd8",
+      "response": "c5854bd33e3a60ae"
+    },
+    "listShotRevisions": {
+      "description": "1c00842a0434eed7",
+      "request": "236952a3614e0bf7",
+      "response": "e5d134cac1ba5fff"
+    },
+    "listShotTrials": {
+      "description": "3681beae69e5ab4a",
+      "request": "bca203b98049275d",
+      "response": "541181ea068827bc"
     },
     "listSketchRenders": {
       "description": "7e52d06d0ef0832f",
@@ -914,7 +983,7 @@
     "matchCapabilityNeeds": {
       "description": "4931d79fac412839",
       "request": "c7453a428c847fd2",
-      "response": "1aa45bf0d07ac236"
+      "response": "239c55ae49c9e134"
     },
     "openReviewCase": {
       "description": "179111c5ed61abe1",
@@ -923,23 +992,28 @@
     },
     "operateCreativeDraft": {
       "description": "59a1069d27929098",
-      "request": "fa07e0b7aa9ddaae",
-      "response": "3ce7b7784d1faaa8"
+      "request": "b9d0e7e54c10a4a1",
+      "response": "2eb7cbd7bcba39ce"
     },
     "patchStoryStage": {
-      "description": "998b3a88dd44db7e",
-      "request": "abca4b0ef3c81cb6",
-      "response": "900608d9a66f4231"
+      "description": "3bfe5709607236d5",
+      "request": "9dcfa5dc266e0be1",
+      "response": "76a51eb004cb886a"
     },
     "planChange": {
       "description": "727a497869324484",
       "request": "5a7514a7b0f058c5",
-      "response": "1166c3759ffe096f"
+      "response": "ac4fdbaca3ccc1c8"
     },
     "planRunSteps": {
       "description": "edf31555fb9fca37",
-      "request": "76174946a013034e",
+      "request": "96728b51b82ac777",
       "response": "8b28b9832db90dc6"
+    },
+    "planShotChange": {
+      "description": "4d4f495748c4ce2f",
+      "request": "856768fa644a5657",
+      "response": "572b6fbfc0e68e6e"
     },
     "prepareCreativeTrial": {
       "description": "5075e6ad12bedf24",
@@ -949,7 +1023,7 @@
     "previewDesignStack": {
       "description": "e07fbf95e76dea37",
       "request": "09447fc3f5bf089f",
-      "response": "9753aeff88a66d83"
+      "response": "5191fcb36c152701"
     },
     "probeCollectionMotion": {
       "description": "d0569262dab39fdd",
@@ -963,13 +1037,13 @@
     },
     "proposeCapability": {
       "description": "57980e22557113ec",
-      "request": "cb8d62d97b12e943",
+      "request": "0634300bccbf98d1",
       "response": "a0afa42602e3c25c"
     },
     "proposeUnitRevision": {
       "description": "18907120e58e872e",
-      "request": "65fa44687dc4f152",
-      "response": "47616b63f006de90"
+      "request": "511284e56290fe4c",
+      "response": "9ec781a42cab15ec"
     },
     "publishReviewVideoEdit": {
       "description": "01313aae1cbdc26b",
@@ -984,7 +1058,7 @@
     "recommendForProject": {
       "description": "cdb39a4c2344e138",
       "request": "3e2e2a499894a875",
-      "response": "9d3860aba08e75e6"
+      "response": "d82d9c581b941011"
     },
     "recommendGuides": {
       "description": "3071becb7c6e9121",
@@ -1003,8 +1077,8 @@
     },
     "recordChangeResult": {
       "description": "c89dcf187c6cb202",
-      "request": "43dda8c5dce59819",
-      "response": "2b9c24ba588d4438"
+      "request": "e384677e364ea114",
+      "response": "bba60398b2438cfb"
     },
     "recordCreativePathOutput": {
       "description": "69cf96ac8cbc7249",
@@ -1013,18 +1087,18 @@
     },
     "recordCreativeTrial": {
       "description": "df44bf0a33bbe48d",
-      "request": "4cd359a64b1e1c33",
-      "response": "7cca342f49d21de7"
+      "request": "b87fe054410369c3",
+      "response": "5fecaf26e3d1925f"
     },
     "recordLciEvents": {
       "description": "4675f5505b49d401",
-      "request": "bcf4fc4630abd147",
+      "request": "7b94d1468b2d4199",
       "response": "5c9786c670ca88d3"
     },
     "recordReviewFinding": {
       "description": "ee831c9a4e647652",
-      "request": "b5a72b22a3945aa3",
-      "response": "dc75d981d29df91c"
+      "request": "bcf759e70f957852",
+      "response": "5b33ac476bf42750"
     },
     "recordRunAttempt": {
       "description": "23850e6d0439a378",
@@ -1034,7 +1108,7 @@
     "recordRunCheckpoint": {
       "description": "b6fb75900ecf185d",
       "request": "127d73fc56e3223c",
-      "response": "8c1cfc3cb265ec82"
+      "response": "b3a9205086d73b00"
     },
     "recordRunDecision": {
       "description": "43fa8ba46d7feb37",
@@ -1054,12 +1128,12 @@
     "recordRunTechnicalProbe": {
       "description": "3e2a79c83363ec56",
       "request": "3fd74c17ad1090ff",
-      "response": "71af4b8010874edb"
+      "response": "6efa1d9be5d552ca"
     },
     "recordStandardOverride": {
       "description": "3815fad31e732ed2",
       "request": "b78ccc5b86dc4c6b",
-      "response": "d0ccc7be5de10d9c"
+      "response": "c00db2d0fa9ffa45"
     },
     "removeCollection": {
       "description": "925d8ccab6eba9b9",
@@ -1088,13 +1162,13 @@
     },
     "resolveCapabilityProposal": {
       "description": "d9b04c9c365c575e",
-      "request": "2bc83824cd04f906",
+      "request": "7509015468fce332",
       "response": "a2132377d529690a"
     },
     "resolveChangeRequest": {
       "description": "e321842392fed4ec",
-      "request": "378322d8035f6ae6",
-      "response": "f814185073e85ada"
+      "request": "3de95acd7ad44249",
+      "response": "a4e29d0242a832b6"
     },
     "resolveMoment": {
       "description": "2ca2be8e45b253ce",
@@ -1103,8 +1177,13 @@
     },
     "resolveReviewCase": {
       "description": "6f7d61a6e64d4ad8",
-      "request": "82e2f94bd05b80c3",
-      "response": "dc75d981d29df91c"
+      "request": "a4998ab90122e543",
+      "response": "5b33ac476bf42750"
+    },
+    "restoreShotRevision": {
+      "description": "78fa0093ee76de68",
+      "request": "3e2ea16f98e6de32",
+      "response": "0be1e3b4cdbcd81b"
     },
     "restoreVersion": {
       "description": "4fd911fbc4fa0e21",
@@ -1113,7 +1192,7 @@
     },
     "revertChange": {
       "description": "62ebaff86858539c",
-      "request": "f37ad1994226d5cd",
+      "request": "43db60f6574a49ad",
       "response": "54417e77a29a1df2"
     },
     "reviewRenderRelationAttempt": {
@@ -1124,7 +1203,7 @@
     "reviewRunShotJudgment": {
       "description": "da1a7511e72756a2",
       "request": "df00c3557f2fc06a",
-      "response": "07ebca38482ab6a6"
+      "response": "01752e3df3e7d3fd"
     },
     "rollbackUnit": {
       "description": "1f7adb84c8ee6a4d",
@@ -1135,6 +1214,11 @@
       "description": "b98b5d635c234f72",
       "request": "ed0a7e9ba4c5b63d",
       "response": "2754999693068564"
+    },
+    "runShotTrials": {
+      "description": "8ca437c651105dd6",
+      "request": "1ec9204c20f1fcca",
+      "response": "951a5cc0186af42d"
     },
     "saveDesignResource": {
       "description": "2698f7c73ef1ddfa",
@@ -1153,8 +1237,8 @@
     },
     "saveStoryStage": {
       "description": "cd19944ef06998a4",
-      "request": "948f740c69238fdb",
-      "response": "900608d9a66f4231"
+      "request": "8121c227b77d07a7",
+      "response": "76a51eb004cb886a"
     },
     "saveVersion": {
       "description": "72a64d2ce653d8b1",
@@ -1239,7 +1323,7 @@
     "setSceneDirectorReference": {
       "description": "3d33e6433d7ed53a",
       "request": "ffa83def8fce0c73",
-      "response": "bfdd2e0c089ba5f1"
+      "response": "655f63078c61ae8e"
     },
     "setScriptTransitionFavorite": {
       "description": "7ee0bd0c184fb4d2",
@@ -1264,7 +1348,7 @@
     "switchRunMode": {
       "description": "64e66300e41a00fc",
       "request": "2025823d73f37ff0",
-      "response": "5d620b4ba5659639"
+      "response": "39e3c95b4aa40d96"
     },
     "syncProjectStoryboard": {
       "description": "d6444f354866a06a",
@@ -1299,12 +1383,12 @@
     "updateProjectDiffusion": {
       "description": "058bd571f12ed8c6",
       "request": "f93c4fc03c881919",
-      "response": "a1802c91c404cdc2"
+      "response": "dee12cefe86a7a9d"
     },
     "updateRunStep": {
       "description": "0f7b98eefe82f627",
-      "request": "616c051ee5805013",
-      "response": "00542367e4da1894"
+      "request": "4708ef793180dd61",
+      "response": "e37ac05780e87c1a"
     },
     "updateSceneResourcePlan": {
       "description": "d22942a3aaec1367",
@@ -1318,13 +1402,13 @@
     },
     "updateUnit": {
       "description": "703744078ff14637",
-      "request": "54e999fbf7d168ac",
+      "request": "2e433afee7c85aae",
       "response": "37cf91359612dabd"
     },
     "upsertCapability": {
-      "description": "916ee3045adf540b",
-      "request": "9e4e6824c0826b80",
-      "response": "d8c2e2c0470e622a"
+      "description": "e4543054f8fd8c7f",
+      "request": "7e06652c570f9fd3",
+      "response": "1335582caf44443c"
     },
     "upsertLesson": {
       "description": "93f4ba11f4e3ab94",
@@ -1333,9 +1417,9 @@
     },
     "upsertScene": {
       "description": "68fa30f2973f9d0f",
-      "request": "a03678be18e725c0",
+      "request": "ebc1808484d718fa",
       "response": "fed7e34c70dfdbb4"
     }
   },
-  "recorded_at": "2026-12-24T20:07:55.145Z"
+  "recorded_at": "2026-12-28T05:35:33.940Z"
 }

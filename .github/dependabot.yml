@@ -1,0 +1,138 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      graphics-rendering:
+        patterns:
+          - three
+          - "@types/three"
+          - "@react-three/*"
+          - postprocessing
+          - three.quarks
+          - pixi.js
+          - roughjs
+          - tweakpane
+        update-types:
+          - minor
+          - patch
+      tooling:
+        patterns:
+          - vite
+          - tailwindcss
+          - "@tailwindcss/vite"
+          - "@tanstack/react-query"
+          - "@zip.js/zip.js"
+          - playwright
+          - "@types/*"
+        update-types:
+          - minor
+          - patch
+      core-runtime:
+        patterns:
+          - react
+          - react-dom
+          - zod
+          - drizzle-orm
+          - typescript
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: three
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@types/three"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@react-three/*"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: postprocessing
+        update-types:
+          - version-update:semver-major
+      - dependency-name: three.quarks
+        update-types:
+          - version-update:semver-major
+      - dependency-name: pixi.js
+        update-types:
+          - version-update:semver-major
+      - dependency-name: roughjs
+        update-types:
+          - version-update:semver-major
+      - dependency-name: tweakpane
+        update-types:
+          - version-update:semver-major
+      - dependency-name: vite
+        update-types:
+          - version-update:semver-major
+      - dependency-name: tailwindcss
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@tailwindcss/vite"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@tanstack/react-query"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@zip.js/zip.js"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: playwright
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@types/*"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react-dom
+        update-types:
+          - version-update:semver-major
+      - dependency-name: zod
+        update-types:
+          - version-update:semver-major
+      - dependency-name: drizzle-orm
+        update-types:
+          - version-update:semver-major
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /integrations/media
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: npm
+    directory: /integrations/remotion
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: npm
+    directory: /integrations/paper-shader
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: pip
+    directory: /integrations/librosa
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: pip
+    directory: /integrations/cinetic-studio
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
