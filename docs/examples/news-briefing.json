@@ -1,0 +1,15 @@
+{
+  "edition": "晨间播报",
+  "category": "科技",
+  "headline": "矢量设计单元接入工作台",
+  "summary": "同一份新闻数据可输出封面、竖屏卡片与视频画幅，结构层不锁定皮肤。",
+  "points": [
+    "语义槽位可被静帧与动画分别定位",
+    "色板与字体层级可热替换",
+    "导出前检查对比度与文字溢出"
+  ],
+  "visualMotif": "orbit",
+  "lowerThird": "Forma 设计系统 · 参考样张",
+  "source": "Forma Lab",
+  "timestamp": "2026-12-28 21:00"
+}
