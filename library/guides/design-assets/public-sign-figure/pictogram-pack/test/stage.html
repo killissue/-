@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>pictogram-figure-pack · contact sheet</title>
+<style>html,body{margin:0;padding:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = 1080, H = 1920, GY = 1180, FPS = 30;
+</script>
+<script src="../figure/geo.js"></script>
+<script src="../figure/draw.js"></script>
+<script src="../figure/anchors.js"></script>
+<script src="../figure/ik.js"></script>
+<script src="../figure/poses.js"></script>
+<script src="../figure/gait.js"></script>
+<script src="../props/suitcase.js"></script>
+<script>
+'use strict';
+/* Contact sheet: every pose-library entry on one ground line + one bound
+   suitcase child. Static except the front wave (driven by t). */
+function label(txt,x){
+  ctx.fillStyle='#5A5E66'; ctx.font='600 27px "Noto Sans CJK SC"'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(txt,x,GY+58);
+}
+function drawSheet(t){
+  ctx.fillStyle='#E9EAED'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#D6D8DC'; ctx.fillRect(0,980,W,940);
+  ctx.strokeStyle='#A9ACB4'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(0,GY); ctx.lineTo(W,GY); ctx.stroke();
+  ctx.fillStyle='#22242A'; ctx.font='700 40px "Noto Sans CJK SC"'; ctx.textAlign='left';
+  ctx.fillText('纸片小人资源工程包 · 接触表',44,70);
+  const u=46, y=GY-3.38*u, INKC='#141414';
+  drawFigureSide({x:80, y, u, face:1, color:INKC, pose:standPose(0)}); label('站立',80);
+  drawFigureSide({x:225, y, u, face:1, color:INKC, pose:gaitPose(1.1,0.9)}); label('步态',225);
+  drawFigureSide({x:380, y, u, face:1, color:INKC, pose:pointPose()}); label('指路',380);
+  drawFigureSide({x:560, y:y+bowDrop(24)*(u/66), u, face:1, color:INKC, pose:bowPose(24)}); label('鞠躬',560);
+  drawFigureSide({x:715, y, u, face:1, color:INKC, pose:thinkPose()});
+  drawSymbol('?', 715+42, y-3.62*u-24, u, 1); label('思考',715);
+  drawFigureFront({x:850, y:GY-3.38*38, u:38, color:INKC, ...waveFrontAt(t)}); label('招手',850);
+  // bound suitcase child (film shot2 pattern): case solved first, arm IK to grip
+  const base=childAt(985), caseX=985-58;
+  const grip=drawSuitcaseBound(caseX, GY);
+  const pose0=standPose(0);
+  const armR=solveArmIK({...base, pose:pose0}, grip);
+  drawFigureSide({...base, pose:{...pose0, armR}});
+  label('拉箱绑定',960);
+}
+window.__draw=function(t){ drawSheet(t); };
+window.renderFrame=function(f){ window.__draw(f/FPS); return cv.toDataURL('image/png'); };
+window.__packReady=true;
+</script>
+</body></html>

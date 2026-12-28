@@ -47,3 +47,7 @@ SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可�
 ### 统一动作库与资源去重
 
 Forma 的「骨骼与角色表演」设计系统 1.1 管理共用动作目录。工作台内通过 integrations/public-sign-action/player.mjs 的 createPublicSignActionPlayer 选择站立、走路、招手、伸手与收回，或原生搬运配方；不再为不同角色复制动作源码。公共小人的原始造型、色彩和完整搬运接触约束保留。在线 spatial/pose.mjs、spatial/limb-ik.mjs 是引用唯一共享源的轻量入口，独立下载 spatial-source.zip 仍完整、可离线使用。旧对白和侧跑资源保留作为独立兼容能力，不冒充已迁移的新动作。
+
+### 二维工程包 v1.1（pictogram-pack）
+
+本地骨骼包原件已同步入仓：[pictogram-pack/](../design-assets/public-sign-figure/pictogram-pack/README.md)（VERSION v1.1）。纯 JS 无构建，含锁定几何绘制、挂点、IK、姿势库、道具契约与审计/金帧测试。v1.1 新增 Ajian Motion（MIT 引擎数据，未用其非商用角色）18 动作候选姿势源 `figure/gait.js`：步态四档 slow/walk/run/sprint（`ajianGaitPose`，背景滚动用返回的 `speedU` 同步防滑脚）＋15 日常片段（`ajianClipPose`）；原 `gaitPose` 保留作原地慢走。侧向片段（wave/open/left/right/align）在 2D 侧面幅度衰减，建议正面或符号辅助。候选状态，未替代上方三维骨架默认路径。

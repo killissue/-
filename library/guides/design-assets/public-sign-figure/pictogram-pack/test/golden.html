@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>pictogram-figure-pack · golden poses</title>
+<style>html,body{margin:0;padding:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = 1080, H = 1920, GY = 1180, FPS = 30;
+</script>
+<script src="../figure/geo.js"></script>
+<script src="../figure/draw.js"></script>
+<script src="../figure/anchors.js"></script>
+<script src="../figure/ik.js"></script>
+<script src="../figure/poses.js"></script>
+<script src="../props/suitcase.js"></script>
+<script>
+'use strict';
+/* Canonical golden poses — same arguments the golden-check passes to the
+   film stage's own functions. Solid background, single figure. */
+window.drawGolden=function(kind){
+  ctx.fillStyle='#E9EAED'; ctx.fillRect(0,0,W,H);
+  if(kind==='stand') drawFigureSide({x:340,y:GY-3.38*66,u:66,face:1,color:'#141414',pose:standPose(0)});
+  else if(kind==='gait') drawFigureSide({x:340,y:GY-3.38*66,u:66,face:1,color:'#141414',pose:gaitPose(1.1,0.9)});
+  else if(kind==='front') drawFigureFront({x:340,y:GY-3.38*66,u:66,color:'#141414',armL:{sh:6,el:6},armR:{sh:6,el:6},mouth:{kind:'arc',h:0}});
+  return cv.toDataURL('image/png');
+};
+window.__packReady=true;
+</script>
+</body></html>
