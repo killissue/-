@@ -1,0 +1,20 @@
+{
+  "slug": "rewrite-video-draft",
+  "name": "文案初稿改写 · 情绪提取",
+  "kind": "skill",
+  "version": "1.1.0",
+  "description": "初稿阶段按需提取观众的情绪转折，引用原段落依据，区分角色感受与观众体验。只诊断时不改正文；明确改写时才补表达缺口。",
+  "repo_url": "",
+  "license": "",
+  "attribution": "Forma 项目原创",
+  "interfaces": [{ "face": "skill", "note": "项目内 .agents/skills/rewrite-video-draft/SKILL.md。文稿选段时通过「追加 Skill」选择；需要在线模型，离线本地规则不加载此 Skill。" }],
+  "inputs": "早期文案或选段、上下文、诊断或改写要求",
+  "outputs": "关键情绪转折、原文依据和可呈现线索；按需给出局部改写提案",
+  "checks": ["只提取不改稿", "区分角色与观众", "保留揭示顺序", "证据不足不猜测"],
+  "triggers": [],
+  "status": "registered-manual",
+  "notes": "随项目分发，启动时登记一次。只在文案阶段按需采用，不导入全局经验；不会自动修改稿件。 已连通文稿选段的 Skill 读取，在线模型实际提案需另行核对；离线不伪造技能执行证据。见 integrations/skill-workflows/README.md。",
+  "contracts":[
+    {"id":"draft-guidance","effect":"ext:draft-rewrite","dimension":"any","mode":"authored","accepts":["draft-selection"],"produces":["rewrite-proposal"],"gives":"现有初稿改写 Skill 指导在线模型按选段和上下文给出可核对的局部提案。","applies_when":"用户选择该 Skill，已有稿件和明确改写要求，在线模型可用。","boundary":"仅文案阶段人工选用；离线不加载该 Skill，不生成旁白或分镜，不直接改写原件。","check":"按原段落核对事实、结尾和揭示顺序；原文与提案分别保留。"}
+  ]
+}

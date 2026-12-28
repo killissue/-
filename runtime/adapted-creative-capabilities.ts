@@ -28,7 +28,9 @@ export async function installAdaptedCreativeCapabilities(root:string,data:string
  for(const slug of creativeAdapterSlugs){
   const marker=resolve(data,"capability-"+slug+"-adapted-v2.json");
   if(existsSync(marker))continue;
-  const def=creativeAdapterIndex[slug],path=resolve(root,"scripts/capabilities",slug+".json");
+  const def=creativeAdapterIndex[slug];
+  const sharedPath=resolve(root,"shared/capabilities",slug+".json");
+  const path=existsSync(sharedPath)?sharedPath:resolve(root,"scripts/capabilities",slug+".json");
   if(!existsSync(path)||!def.files.every(p=>existsSync(resolve(root,p))))continue;
   try{
    if(slug==="roughjs"){

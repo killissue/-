@@ -12,7 +12,7 @@ import * as schema from "../../schema";
 import { parseCarry, parseMarks } from "./scene";
 import { getRunRow, parseRunBatches } from "./run";
 import { localRenderFile, renderFileHash } from "./render-relations";
-import { buildStageStyleDraft } from "./stage-style";
+import { buildStageStyleDraft } from "./stage-style-draft";
 
 type Trial = z.output<typeof reverseStyleInputSchema>;
 const videoPath=/\.(mp4|mov|webm|mkv)$/i;

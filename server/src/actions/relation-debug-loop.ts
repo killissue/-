@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { defineAction, type ActionsModule, z } from "../../../runtime/actions";
-import { verifyVideoOutput } from "../../../scripts/lib/video-output.mjs";
+import { verifyVideoOutput } from "../../../runtime/lib/video-output.mjs";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { getRunRow } from "./lib/run";

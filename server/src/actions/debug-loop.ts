@@ -37,6 +37,7 @@ const fileSchema = z.object({
 
 export const debugLoopActions = {
   compareChange: defineAction({
+    readOnly: true,
     description: "调试闭环：把受控修改登记时保存的修改前快照与允许修改的文件现状逐个对照，给出每个文件的状态（未变 / 修改 / 新建 / 删除）、增删行数和差异。绑定了意图契约时，列出差异里出现的、本次不该改的可调参数（other_controls_touched），用来检查是否只改了指定属性；已回报结果时，列出实际改了却没回报的文件和回报了却没改的文件。只读。",
     request: z.object({ id: positive }),
     response: z.object({
@@ -102,6 +103,7 @@ export const debugLoopActions = {
   }),
 
   getRunExecutionPlan: defineAction({
+    readOnly: true,
     description: "按执行单当前的执行模式与策略给出执行计划：任务包冻结的设计系统栈里命中的单元哪些可用、哪些被拦下（工作模式默认只用已验证单元，优先生产就绪；已废弃的一律不用；预训练可用未验证单元并标注风险），其中正被审查池复核的单元；两种模式都不能省略的底线标准（来自冻结栈里各层的 baseline 判断标准）；任务包里的检查数；与当前规划相比改动过的场景（增量范围）；各小目标的连续失败次数、剩余自动重试次数和是否该升级。只读。",
     request: z.object({ run_id: positive }),
     response: z.object({

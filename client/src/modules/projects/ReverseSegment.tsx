@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {useMutation} from "@tanstack/react-query";
 import type {Focus} from "./ReferenceFocus";
-import type {ReverseClip} from "../../../../server/src/reverse-video";
+import type {ReverseClip} from "../../../../shared/reverse-clip";
 
 type Props={projectId:number;clip:ReverseClip;second:number;marks:Focus[];fps:number;
   close:()=>void;created:(id:number,start:number,message:string)=>void};

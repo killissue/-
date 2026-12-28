@@ -3,7 +3,7 @@ import {createReadStream} from "node:fs";
 import {mkdtemp,readFile,realpath,rm,stat,writeFile} from "node:fs/promises";
 import {basename,isAbsolute,relative,resolve,sep} from "node:path";
 import type {Ctx} from "../../../../runtime/actions";
-import {isVideoOutput,probeStreams} from "../../../../scripts/lib/video-output.mjs";
+import {isVideoOutput,probeStreams} from "../../../../runtime/lib/video-output.mjs";
 import {compareReferenceMeasurements,frozenReferences,measureReferenceSamples,referenceCheckPrefix,referenceEvidenceSchema,referenceMeasurementSchema,referenceObservationsSchema,referenceVideoRef,validateReferenceSamples,
   type ReferenceObservation} from "../../../../shared/reference-measurement";
 import {contiguousReviewSpan,parseTimeline} from "../../../../shared/review-timeline";

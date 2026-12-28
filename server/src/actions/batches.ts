@@ -12,7 +12,7 @@ import { frozenChecks, requireSelfCheck } from "./lib/self-check";
 import { assemblySidecarRef, assemblyVideoRef, sceneAssemblySchema } from "../../../shared/scene-assembly.mjs";
 import { assertIndependentSceneExport, sceneExportRanges } from "../../../shared/scene-export.mjs";
 import { checkBeatCoverage, narrationBeatsSchema } from "../../../shared/review-beats";
-import { isVideoOutput, probeStreams } from "../../../scripts/lib/video-output.mjs";
+import { isVideoOutput, probeStreams } from "../../../runtime/lib/video-output.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { contactAudioReceiptSchema } from "../../../shared/contact-audio";
@@ -549,6 +549,7 @@ export const batchActions = {
   }),
 
   getRunRevisionPlan: defineAction({
+    readOnly: true,
     description: "读取待返工批注的当前要求及全片帧范围。使用冻结场景顺序和批注画面锚点；无锚点时按时刻地址定位。end_frame 为开区间，不包含该帧。",
     request: z.object({ run_id: z.number().int().positive(), annotation_ids: z.array(z.number().int().positive()).min(1).max(100), candidate_ref:z.string().min(1).optional(),
       dependency_changes:z.strictObject({asset_ids:z.array(z.string().min(1).max(80)).max(48).default([]),contact_step_keys:z.array(z.string().min(1).max(64)).max(100).default([])}).optional() }),

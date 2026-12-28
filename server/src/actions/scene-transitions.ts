@@ -18,6 +18,7 @@ function orderedScenes(ctx: Ctx, projectId: number) {
 
 export const sceneTransitionActions = {
   listSceneTransitions: defineAction({
+    readOnly: true,
     description: "读取转场资源，以及当前项目中按顺序相邻的场景之间已放置的转场。",
     request: z.object({ project_id: id }),
     response: z.object({ resources: z.array(transitionPickerResourceSchema), placements: z.array(storedSceneTransitionSchema.extend({ from_scene_id: id })) }),

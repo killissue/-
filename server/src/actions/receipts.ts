@@ -8,6 +8,7 @@ import { receiptOut, receiptOutSchema, recipeTitleById } from "./lib/receipt";
 
 export const receiptActions = {
   listReceipts: defineAction({
+    readOnly: true,
     description:
       "列出时刻验证收据（可按项目筛选），按时间倒序；关联了三维配方的收据带 recipe_id 与配方标题，导入过执行证据的带 outputs / tool_chain / executor_text；drift 为漂移标记（导入证据时传入的配方哈希与配方当时哈希不一致时为 true）。",
     request: z.object({

@@ -9,6 +9,7 @@ import { buildResolveScenes, computeSceneEvents, ensureSceneSlugs, momentResolut
 
 export const projectAddressActions = {
   listProjectAddresses: defineAction({
+    readOnly: true,
     description:
       "汇总某项目全部场景的地址清单与时刻标记名（派生 <layer>In/Settled/Out + 自定义标记），供评价中心「时刻地址」选取。",
     request: z.object({ project_id: z.number().int().positive() }),
@@ -44,6 +45,7 @@ export const reviewActions = {
   // ----- 评价中心 -----
 
   listReviews: defineAction({
+    readOnly: true,
     description: "列出评价记录（可按项目筛选），按时间倒序。",
     request: z.object({
       project_id: z.number().int().positive().optional(),
@@ -284,6 +286,7 @@ export const reviewActions = {
   }),
 
   resolveMoment: defineAction({
+    readOnly: true,
     description:
       "解析一个时刻地址表达式（针对所选项目的规划数据）：支持 scene.event、scene.event±N 帧偏移、scene.mid/end/settled 保留名、f<帧> 全片帧、<秒>s 按项目 fps 换算、#<n> 按序号选场景；字面名优先于偏移读法，自定义标记与派生时刻同等可解析。返回命中场景、场景内帧、折算秒数、全片帧、最近的前一个命名事件与是否处于过渡中（某图层 In 与 Settled 之间）；失败抛中文错误并写清具体原因。",
     request: z.object({

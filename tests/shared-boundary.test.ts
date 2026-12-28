@@ -26,12 +26,12 @@ test("shared modules do not import client, server or runtime implementations",()
   expect(violations).toEqual([]);
 });
 
-test("cross-layer imports stay within the Stage 1 ratchet baseline",()=>{
+test("cross-layer imports stay within the Stage 2B baseline",()=>{
   const current=forbiddenEdges(collectBoundaryEdges(root));
   const allowed=new Set(baseline.forbidden);
   const added=current.filter(edge=>!allowed.has(edge));
   expect(added).toEqual([]);
-  expect(baseline.forbidden.length).toBeGreaterThan(0);
+  expect(current).toEqual([]);
 });
 
 test("library imports stay within the Stage 2A ratchet baseline",()=>{
@@ -40,9 +40,10 @@ test("library imports stay within the Stage 2A ratchet baseline",()=>{
   expect(current.filter(edge=>!allowed.has(edge))).toEqual([]);
 });
 
-test("circular dependencies stay within the Stage 1 ratchet baseline",()=>{
+test("circular dependencies stay within the Stage 2B baseline",()=>{
   const current=collectCycles(root);
   const allowed=new Set(baseline.cycles);
   const added=current.filter(cycle=>!allowed.has(cycle));
   expect(added).toEqual([]);
+  expect(current).toEqual([]);
 });

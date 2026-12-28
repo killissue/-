@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
-import { refPath } from "../../scripts/review-revision.mjs";
-import { probeStreams } from "../../scripts/lib/video-output.mjs";
+import { refPath } from "../../runtime/review-revision.mjs";
+import { probeStreams } from "../../runtime/lib/video-output.mjs";
 
 // Metadata only. Do not decode a legacy film just to switch timeline views.
 type AudioInfo={has_audio:boolean;duration_seconds:number|null};

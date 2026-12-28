@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 export async function installBundledCapability(slug: "forma-motion" | "forma-choreography" | "forma-svg" | "rewrite-video-draft" | "rule-adventure-draft" | "preprocess-relation-graph" | "preprocess-story-progression" | "finn-light-rhythm" | "finn-qhd" | "forma-route-storybook-3d" | "forma-route-paper-bake-2d" | "forma-vfx-rain", root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
   const marker = resolve(dataDirectory, `capability-${slug}-v1.json`);
   if (existsSync(marker)) return;
-  const manifest = resolve(root, `scripts/capabilities/${slug}.json`);
+  const sharedManifest = resolve(root, `shared/capabilities/${slug}.json`);
+  const manifest = existsSync(sharedManifest) ? sharedManifest : resolve(root, `scripts/capabilities/${slug}.json`);
   const isRoute = slug === "forma-route-storybook-3d" || slug === "forma-route-paper-bake-2d";
   const files = slug === "forma-route-storybook-3d"
     ? ["shared/story-stage.ts","shared/story-stage-art.ts","client/src/story-stage/story-viewport-engine.ts","examples/storybook-persona-baseline/render.mjs","examples/storybook-persona-baseline/reference-evidence.json"]

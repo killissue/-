@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { CreationTarget } from "../../runtime/creation-activity";
+import type { CreationTarget } from "../../shared/creation-target";
 import "./creation-label.css";
 
 const names = {

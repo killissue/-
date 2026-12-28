@@ -25,6 +25,7 @@ function olderVersion(ctx: Ctx, projectId: number, before: number) {
 
 export const textReviewActions = {
   getProjectTextReview: defineAction({
+    readOnly: true,
     description: "读取项目当前文案版本的文字批注、原始引用、确定性重定位结果，以及段落级的变更与应用状态标记（本地规则比对，不调用模型）。",
     request: projectArg, response: textReviewSchema,
     async handler(ctx, args) {

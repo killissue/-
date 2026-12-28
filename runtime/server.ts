@@ -40,8 +40,9 @@ import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
 import { draftNode, imagineProject, generateFirstDraft, generateScriptRelationGraph, generateSemanticPreprocess, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
-import { prepareVideoRevision, publishVerifiedVideo } from "../scripts/lib/production-tools";
+import { prepareVideoRevision, publishVerifiedVideo } from "./production-tools";
 import { parseRunBatches, parseRunOutputs } from "../server/src/actions/lib/run";
+import { sceneOutSchema } from "../server/src/actions/lib/scene";
 import { reviewVideoAudioInfo } from "../server/src/review-audio-probe";
 import { readReviewMailbox } from "../server/src/review-mailbox";
 import { readRevisionOrigin } from "../server/src/revision-origin";
@@ -155,7 +156,7 @@ maintenance.start();
 
 async function readReversePacket(project_id:number,folder:string) {
   const projectInfo=await editContext.call("getProject",{id:project_id,include_history_body:false}) as {project:{name:string},versions:{script?:string;version_no:number}[]};
-  const layout=await editContext.call("listScenes",{project_id}) as {fps:number;scenes:any[]};
+  const layout=await editContext.call("listScenes",{project_id}) as {fps:number;scenes:z.output<typeof sceneOutSchema>[]};
   const refs=await listReverseVideos(folder);
   const direction=await editContext.call("getScriptRelationGraph",{project_id});
   const textNotes=await editContext.call("getProjectTextReview",{project_id}) as {notes:unknown[];paragraph_marks:unknown[]};

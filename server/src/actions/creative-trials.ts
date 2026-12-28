@@ -106,7 +106,8 @@ export const creativeTrialActions={
       });
     },
   }),
-  prepareCreativeTrial:defineAction({
+  prepareCreativeTrial: defineAction({
+    readOnly: true,
     description:"读取同题对照的两份独立交接，默认选择可用节点和局部构思。不会生成稿件或登记投票。可用 getCollaborationBoard 的 compact 视图选节点。",
     request:project.extend({node_id:nodeId.optional(),factor:factor.optional()}),
     response:z.object({project_id:z.number(),token:versionKey,factor,base:handoff,variant:handoff,

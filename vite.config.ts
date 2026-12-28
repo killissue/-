@@ -21,6 +21,10 @@ export default defineConfig({
     rollupOptions: { input: {
       main: fileURLToPath(new URL("./client/index.html", import.meta.url)),
       storyStill: fileURLToPath(new URL("./client/story-still.html", import.meta.url)),
-    } },
+    }, output: { manualChunks(id) {
+      if (id.includes("node_modules/three") || id.includes("node_modules/@react-three") || id.includes("node_modules/three.quarks") || id.includes("node_modules/postprocessing")) return "three";
+      if (id.includes("node_modules/pixi.js") || id.includes("node_modules/@pixi")) return "pixi";
+      if (id.includes("node_modules/@zip.js")) return "zip";
+    } } },
   },
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { annotationDesignResourcesSchema } from "./annotation-resources";
 import { layerPair, retainedLayerRelations } from "./sketch-layer-relations";
 
-import {motionScriptSchema,validBindings} from "./sketch-scripts";
+import {motionScriptSchema,validBindings} from "./sketch-motion-script";
 
 const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const percent = z.number().min(0).max(100);

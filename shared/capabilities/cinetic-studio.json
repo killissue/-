@@ -1,0 +1,60 @@
+{
+  "slug": "cinetic-studio",
+  "name": "Cinetic Studio · 电影式编排",
+  "kind": "skill-pack",
+  "description": "上游 V3 导演 Skill：依据具体产品或解释主题，编排视觉论证、阅读窗、连续动作与镜头交接。按需调用，不固定渲染器和美术风格。",
+  "interfaces": [
+    {
+      "face": "skill",
+      "note": ".agents/skills/cinetic-forma/SKILL.md；按需阅读 integrations/cinetic-studio/upstream/SKILL.md"
+    },
+    {
+      "face": "file",
+      "note": "integrations/cinetic-studio/upstream/references/launch.md、directing.md、effects.md、type-and-vfx.md、tools.md"
+    },
+    {
+      "face": "cli",
+      "note": "python integrations/cinetic-studio/cli.py probe studio 校验固定上游 25 文件摘要及 Forma Skill 入口；这不是渲染器。"
+    }
+  ],
+  "inputs": "创作 brief、已有文案、目标画幅、可用素材和需要表达的变化；参考视频可选。",
+  "outputs": "带时间边界的创作方案、重点动作及交接计划；由选定渲染器实现。",
+  "checks": [
+    "前两秒有主体特有变化",
+    "关键动作及结果即使静音也可读",
+    "阅读窗和交接与画面对应",
+    "保持现有 Forma 任务和验收状态"
+  ],
+  "triggers": [
+    "Cinetic",
+    "cinematic",
+    "产品概念",
+    "发布短片",
+    "电影式转场",
+    "视觉论证"
+  ],
+  "notes": "固定上游完整性与 Forma Skill 入口已核验。供 AI/人实际阅读执行导演指导，未自动生成镜头或成片。工作台登记与本机部署仍需确认。",
+  "contracts": [
+    {
+      "id": "launch-direction",
+      "effect": "ext:launch-direction",
+      "dimension": "any",
+      "mode": "authored",
+      "accepts": [
+        "creative-brief"
+      ],
+      "produces": [
+        "timed-visual-plan"
+      ],
+      "gives": "提供产品/论述的取舍、重点、阅读窗和交接计划。",
+      "applies_when": "已有主题，内容需要以动作直接说明。",
+      "boundary": "仅指导；不自动生成素材、视频或实际功能，不强制固定节奏。",
+      "check": "在手机宽度静音检查主张和证据，验收关键交接。"
+    }
+  ],
+  "version": "v3@3f7836b",
+  "repo_url": "https://github.com/Leonxlnx/cinetic",
+  "license": "MIT；上游声音/第三方资源单独授权，本包无录音或样片素材",
+  "attribution": "Leonxlnx / Cinetic Studio；Forma 接入适配",
+  "status": "registered-manual"
+}

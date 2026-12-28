@@ -4,7 +4,7 @@ import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
-import { probeStreams, runFfmpeg, verifyVideoOutput } from "../../../../scripts/lib/video-output.mjs";
+import { probeStreams, runFfmpeg, verifyVideoOutput } from "../../../../runtime/lib/video-output.mjs";
 import profile from "../../../../shared/self-check-news-v1.json";
 import * as schema from "../../schema";
 

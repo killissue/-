@@ -87,6 +87,7 @@ async function recentHistory(ctx: Ctx, catalogue: { slug: string; version: strin
 
 export const workflowCapabilityActions = {
   matchCapabilityNeeds: defineAction({
+    readOnly: true,
     description: "只读按能力契约匹配：AI 从创作意图拆为逐对象的可验收结果（角色 effect、维度、模式、产物与当前输入）。二维字幕单列，不把整镜切成二维。未声明的特效可选，未知能力用 custom 报缺口。不会执行、选中工具或写使用记录。",
     request: capabilityMatchInput,
     response: capabilityMatchResult,
@@ -94,12 +95,14 @@ export const workflowCapabilityActions = {
   }),
 
   findCapabilityPaths: defineAction({
+    readOnly: true,
     description: "只读反向能力寻路：按同一对象的目标效果和已有输入查找最多三条类型契约连通方案，自动生成拓扑 inputs_from 与可选 choices。只查询当前登记能力，缺口、循环、预算和环境待核对显式返回；由 AI 选择，不会自动安装、执行或写记录。",
     request: capabilityPathInput, response: capabilityPathResult,
     handler:findRegisteredCapabilityPaths,
   }),
 
   getRunStepCapabilities: defineAction({
+    readOnly: true,
     description: "有结构化能力规划时按冻结契约显示候选，无规划的旧单才按触发词显示候选。返回候选、选用和实际使用；只读。可限制到单个冻结场景。",
     request: z.object({ ...target, scene_id: z.string().trim().min(1).optional() }),
     response: z.object({ scenes: z.array(scenesSchema), options: z.array(optionSchema) }),
@@ -192,6 +195,7 @@ export const workflowCapabilityActions = {
   }),
 
   getCapabilityUsage: defineAction({
+    readOnly: true,
     description: "按当前登记能力统计已结束的工具调用及记录实际使用的小目标数，两种计数各自去重。只读。",
     request: z.object({}),
     response: z.object({ rows: z.array(usageSchema) }),

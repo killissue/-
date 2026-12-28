@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { refPath, sha256 } from "../../scripts/review-revision.mjs";
+import { refPath, sha256 } from "../../runtime/review-revision.mjs";
 import { revisionOriginSchema, type RevisionOrigin, type revisionOriginRequest } from "../../shared/revision-origin";
 import { parseTimeline } from "../../shared/review-timeline";
 import type { z } from "zod";

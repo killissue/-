@@ -6,22 +6,8 @@ import { coverSpan, timecode, type Batch, type Timeline } from "./model";
 
 import { CutTrack } from "./CutTrack";
 
-type RulerClip = ReviewEditRange & { href: string; offset: number; label: string; base: boolean; batchId?: string };
-export type RulerEdit = {
-  fps: number;
-  total: number;
-  head: number;
-  selection: ReviewEditRange | null;
-  clips: RulerClip[];
-  locked: boolean;
-  busy: boolean;
-  seek: (frame: number) => void;
-  selectRange: (range: ReviewEditRange | null, frame: number) => void;
-  boundary: (kind:"start"|"end", value:number) => void;
-  dirty:boolean;
-  playing:boolean;
-  pause: () => void;
-};
+import type { RulerClip, RulerEdit } from "./ruler-edit";
+export type { RulerClip, RulerEdit } from "./ruler-edit";
 
 export function TimelineStrip({
   timeline, referenceDuration,

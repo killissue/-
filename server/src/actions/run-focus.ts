@@ -49,6 +49,7 @@ const id = z.number().int().positive();
 const shorten = (value: unknown, limit: number) => typeof value === "string" ? value.slice(0, limit) : "";
 export const runFocusActions = {
   getRunFocus: defineAction({
+    readOnly: true,
     description: "低上下文接手：只读一个冻结场景或一条指定批注。带简短的冻结项目方向及该镜头意图，以及其确切原件/缺失状态、画面定位、要求版本和最多一个明确选择的 Skill 引用；只在本镜或项目分类对题时附短资源阶段指引，不注入素材、全片任务包、历史或关键词经验。",
     request: z.object({ run_id: id, scene_id: z.string().min(1).max(160).optional(), annotation_id: id.optional(),
       style_stage: styleStageSchema.optional(), review_neighbors: z.literal(true).optional(),

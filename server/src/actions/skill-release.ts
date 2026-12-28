@@ -89,6 +89,7 @@ export async function validateSkillRetest(ctx: Ctx, unit: RegistryUnit, evidence
 
 export const skillReleaseActions = {
   exportVerifiedSkill: defineAction({
+    readOnly: true,
     description: "下载已用另一镜头复测并经用户验收的单文件 Skill（tar.gz）。不导出项目或证据，不安装或执行任何内容。",
     request: z.object({ system_id: systemIdSchema, id: unitIdSchema, expected_hash: z.string().min(1).max(80) }),
     response: z.object({ filename: z.string(), archive_base64: z.string(), sha256: z.string() }),

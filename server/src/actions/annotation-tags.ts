@@ -32,6 +32,7 @@ export const annotationTagActions = {
   }),
 
   listAnnotationTags: defineAction({
+    readOnly: true,
     description: "查询批注分类标签：可按执行单或标签筛选，返回每条批注的标签，并按标签汇总涉及的批注数和执行单数（同一指纹在多张执行单中重复出现，是立案或趋势审查的信号）。汇总只统计筛选后的批注。只读。",
     request: z.object({ run_id: positive.optional(), tag: annotationTagSchema.optional() }),
     response: z.object({

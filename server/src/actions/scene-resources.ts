@@ -21,6 +21,7 @@ async function getProjectScenes(ctx: Ctx, projectId: number) {
 
 export const sceneResourceActions = {
   listSceneResourcePlans: defineAction({
+    readOnly: true,
     description: "查看视觉规划中已选的 Skill、能力、素材组件、备选和撤掉的条目，并列出可以整套指定的工作流。只读。",
     request: z.object({ project_id: id }),
     response: z.object({ plans: z.array(view), workflow: sceneResourceSchema.nullable(), workflow_options: z.array(sceneResourceSchema) }),

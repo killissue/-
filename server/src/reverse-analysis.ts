@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {readFile,writeFile,rename,rm,stat} from "node:fs/promises";
 import {resolve} from "node:path";
 import {getReverseClip,referenceHash} from "./reverse-video";
-import {mediaTool} from "../../scripts/lib/video-output.mjs";
+import {mediaTool} from "../../runtime/lib/video-output.mjs";
 
 const exec=promisify(execFile);
 const fps=10,width=96,height=54,stride=width*height*3;

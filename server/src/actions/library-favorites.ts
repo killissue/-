@@ -35,6 +35,7 @@ export async function readLibraryFavorites(ctx: Ctx) {
 
 export const libraryFavoriteActions = {
   getLibraryFavorites: defineAction({
+    readOnly: true,
     description: "读取设计资料和能力收藏，以及参考指南、项目色板的收藏与已确认使用次数。与审片媒体收藏独立，只读。",
     request: z.object({}), response: favoritesSchema,
     handler: readLibraryFavorites,

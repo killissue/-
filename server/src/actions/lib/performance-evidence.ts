@@ -4,7 +4,7 @@ import type {Ctx} from "../../../../runtime/actions";
 import {performanceSceneSchema} from "../../../../shared/performance-assets";
 import {performanceReceipt,performanceEvidence,sameState,type PerformanceEvidence} from "../../../../shared/performance-evidence";
 import {localRenderFile,renderFileHash} from "./render-relations";
-import {inspectDeliveryVideo} from "../../../../scripts/lib/video-output.mjs";
+import {inspectDeliveryVideo} from "../../../../runtime/lib/video-output.mjs";
 import {capabilityEvidenceBatch} from "./capability-evidence";
 import type {RunBatch,RunRow} from "./run";
 import {parseRunBatches} from "./run";

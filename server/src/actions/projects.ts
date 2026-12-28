@@ -23,6 +23,7 @@ import { resolveTextReferences } from "./lib/text-notes";
 
 export const projectActions = {
   listProjects: defineAction({
+    readOnly: true,
     description: "传 comparison_for=当前项目 ID 时只返回至多 8 个有分镜的其他创作项目摘要，按场数和更新时间排序。默认列出全部创作项目（完整记录，兼容现有界面），按最近更新倒序。AI 可传 fields=summary，返回 project_summaries（projects 为空）及分页信息；默认最多 8 条，摘要按字节预算可能少返回，按 page.next_offset 翻页；详情按 id 调 getProject。fields=full 可显式分页完整记录。",
     request: z.object({comparison_for:z.number().int().positive().optional(),fields:z.enum(["full","summary"]).optional(),limit:z.number().int().min(1).max(50).optional(),offset:z.number().int().nonnegative().max(1000000).optional()}),
     response: z.object({
@@ -213,6 +214,7 @@ export const projectActions = {
   }),
 
   listGuides: defineAction({
+    readOnly: true,
     description:
       "列出指南库内置只读索引（Modern Web Guidance，209 篇：id 即相对路径 / 分类 / 标题 / 摘要），可按 id、分类、标题、摘要关键词搜索；筛选后按收藏、使用次数排序。同分保留目录顺序；total 为全库条数。",
     request: z.object({ query: z.string().default("") }),
@@ -248,6 +250,7 @@ export const projectActions = {
   }),
 
   recommendGuides: defineAction({
+    readOnly: true,
     description:
       "按关键词重叠为场景推荐参考指南：拿场景文本（意图 why / 风格 / 运镜 / 运动 / 材质 / 声音 / 约束 / 图层内容）与指南库的标题、分类、id、摘要做词重叠计分，默认仅推荐项目参考（scope=project），明确选择网页实现（scope=web）才匹配 Web 指南。排除已挂载及无匹配的指南，按收藏、使用次数、匹配分选前 8 篇。这是关键词匹配，不是语义理解。",
     request: z.object({
@@ -271,6 +274,7 @@ export const projectActions = {
   }),
 
   listDesignSystems: defineAction({
+    readOnly: true,
     description:
       "列出设计系统库内置只读索引（5 套：官方组 3 套置顶 — IBM Carbon / GitHub Primer / Ant Design 官方 token，底座组 2 套紧随 — Radix Colors / Open Props；id / 名称 / 类别 / 主色 / 主字体 / 标记 badge / 来源 source），可按名称、类别、id、字体、标记（官方 / 底座）关键词搜索。索引为外部库快照，不可编辑。",
     request: z.object({ query: z.string().default("") }),
@@ -419,6 +423,7 @@ export const projectActions = {
   }),
 
   getProject: defineAction({
+    readOnly: true,
     description:
       "读取一个项目的详情与全部历史版本（只增不改，倒序），并附该项目执行单的状态计数与最近一张执行单摘要，以及「下一步建议」suggestions：按项目当前状态实时计算（不存状态、无忽略功能），固定顺序——无场景→先建场景（跳视觉规划）；有场景无执行单→生成执行单（跳视觉规划任务包区）；有已完成执行单但无评价→写评价（跳评价中心）；存在无任何时刻验证收据的场景→补执行验证（跳执行收据）；有三维配方但无关联收据→跑端到端回填证据（跳视觉规划三维配方区）；其后追加协同批注两条：本项目有 open 批注→「有 N 条批注待 AI 处理」、有 addressed 未 resolved 批注→「有批注已重渲，待你确认」（均跳执行收据对应执行单，anchor 为 run-<id>）。每条含 key/text/reason/target_module/target_anchor，一条不触发时为空数组。",
     request: z.object({ id: z.number().int().positive(), include_history_body: z.boolean().default(true), include_direction:z.boolean().optional() }),
@@ -632,6 +637,7 @@ export const projectActions = {
   }),
 
   getProjectVersion: defineAction({
+    readOnly: true,
     description: "读取本项目指定文案版本的完整正文和版本信息。getProject 使用 include_history_body=false 时可按需加载历史正文。",
     request: z.object({project_id:z.number().int().positive(),version_id:z.number().int().positive()}),
     response: versionOutSchema,

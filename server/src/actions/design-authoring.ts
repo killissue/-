@@ -179,6 +179,7 @@ async function checkEvidence(ctx: Ctx, evidence: z.infer<typeof unitEvidenceSche
 
 export const designAuthoringActions = {
   getDesignSystem: defineAction({
+    readOnly: true,
     description: "读取一套设计系统的清单信息：来源（vendored / core / user / fork）、版本、继承、继承链（父系统在前）、排除的单元、派生来源、清单哈希（修改和删除时作 expected_hash）、自有单元 id，以及扫描发现的问题。只读。",
     request: z.object({ id: systemIdSchema, refresh: z.boolean().default(false) }),
     response: z.object({
@@ -515,6 +516,7 @@ export const designAuthoringActions = {
 // 单元历史版本与回退（双模式第四阶段）。单独成组，排在动作表末尾，不改变已有动作的顺序。
 export const unitVersionActions = {
   listUnitVersions: defineAction({
+    readOnly: true,
     description: "列出一个 unit.json 单元的当前版本和历史版本（修改或回退时存下的旧版本）：版本号、状态、是否生产就绪、内容哈希、归档时间和原因、状态记录条数。项目设计系统栈可用 pins.versions 指定引用某个历史版本；rollbackUnit 可把单元回退到历史版本。只读。",
     request: z.object({ system_id: systemIdSchema, id: unitIdSchema }),
     response: z.object({

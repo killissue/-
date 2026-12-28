@@ -13,7 +13,7 @@ import { ReviewTransport } from "../../review/ReviewTransport";
 import type { AnnotationTool } from "../../review/ReviewAnnotationTools";
 import { markInstructions, type AnnotationMode } from "../../review/AnnotationSurface";
 import { TimelineStrip } from "../../review/TimelineStrip";
-import type { ReverseClip } from "../../../../server/src/reverse-video";
+import type { ReverseClip } from "../../../../shared/reverse-clip";
 import { GhostButton, useInvalidate } from "../../app/shared";
 
 async function request<T>(url:string, init?:RequestInit):Promise<T> {

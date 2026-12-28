@@ -1035,6 +1035,7 @@ export const dataActions = {
   // ----- 操作日志 -----
 
   listLogs: defineAction({
+    readOnly: true,
     description:
       "列出操作日志（时间倒序）：可按模块键、结果（success/rejected/failed）、关键词（动作/对象/详情）筛选；返回总数与各结果计数、当前日志上限。将 next_before_id 传给 before_id 可继续读取更早记录。日志模块自身的查询/导出/清空不入日志。",
     request: z.object({

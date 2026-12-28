@@ -148,6 +148,7 @@ export async function readDesignContracts(ctx: Ctx, project: number) {
 
 export const scriptRelationGraphActions = {
   getScriptRelationGraph: defineAction({
+    readOnly: true,
     description:"读取文稿的编导关系图（工作指导，不是视觉规划目标）；可核对冻结执行单的文稿版本。",
     request:getProjectArgs.extend({expected_script_version:z.number().int().positive().optional(),expected_graph_revision:z.number().int().positive().optional()}),
     response:z.object({graph:scriptRelationGraphSchema.nullable(), status:z.enum(["absent","current","stale"]),
@@ -424,6 +425,7 @@ export const designActions = {
     async handler(ctx,args){return readMusicAnalysis(ctx.paths.data,args.key);},
   }),
   getDesignScriptComparison: defineAction({
+    readOnly: true,
     description: "按段落对照设计空间保留的文案与最新项目文案。定位不唯一时返回供用户选择的段落。",
     request: getProjectArgs.extend({segment_id:designId.optional(), selected:z.object({version:projectId,start:z.number().int().nonnegative()}).optional()}),
     response: z.object({old_version:z.number().nullable(),version:z.number(),design_text:z.string(),old_excerpt:z.string().nullable(),
@@ -476,6 +478,7 @@ export const designActions = {
   }),
 
   getDesignSpace: defineAction({
+    readOnly: true,
     description: "读取项目的设计空间、依赖指纹、状态灯、场景和候选。",
     request: getProjectArgs, response: designViewSchema,
     async handler(ctx, args) {
@@ -483,7 +486,8 @@ export const designActions = {
       return view(args.project_id, latest.revision, latest.state, sources);
     },
   }),
-  listSketches:defineAction({
+  listSketches: defineAction({
+    readOnly: true,
     description:"列出当前画布草图、标题和可渲染状态。将 render_args 原样传给 queueSketchRender 可冻结该版本。",
     request:getProjectArgs,
     response:z.object({items:z.array(z.object({
@@ -503,12 +507,14 @@ export const designActions = {
     },
   }),
   getDesignPaperRevision: defineAction({
+    readOnly: true,
     description:"只读打开项目内指定版本的设计稿，不会返回较新的版本。可按批注的 design_paper 引用读取。",
     request:getProjectArgs.extend(designPaperRevisionSchema.shape),
     response:designPaperRevisionSchema.extend({sketch:sketchDocumentSchema}),
     async handler(ctx,args) { return readDesignSketch(ctx,args.project_id,args.sketch_id,args.design_revision); },
   }),
   listDesignSources: defineAction({
+    readOnly: true,
     description: "列出项目已有执行批次中的候选预览与原审片批注，供设计空间引用。",
     request: getProjectArgs.extend({ run_id: projectId.optional() }),
     response: z.object({ assets: z.array(mediaRef.extend({ label: z.string() })),
@@ -531,6 +537,7 @@ export const designActions = {
     handler:(ctx,args)=>applyDesignSpaceEdit(ctx,args),
   }),
   listDesignRevisions: defineAction({
+    readOnly: true,
     description: "列出历史设计修订和段落迁移映射。",
     request: getProjectArgs.extend({ before: z.number().int().positive().optional() }),
     response: z.object({ revisions: z.array(revisionEvent.extend({ revision: z.number(), at: z.string() })) }),
@@ -541,6 +548,7 @@ export const designActions = {
     },
   }),
   getDesignCandidateContext: defineAction({
+    readOnly: true,
     description: "按指定段落构建 AI 候选输入，返回依赖未变的既有候选，便于在调用模型或渲染前复用。只读。",
     request: getProjectArgs.extend({ segment_id: designId, keys: z.array(propertyKey).max(6).optional(), neighbors: z.boolean().default(true) }),
     response: z.object({ fingerprint: z.string(), json: z.string(),
@@ -573,6 +581,7 @@ export const designActions = {
     },
   }),
   getDesignContracts: defineAction({
+    readOnly: true,
     description: "导出当前有效的用户设计契约。过期确认保留在修订历史中。",
     request: getProjectArgs, response: z.object({ json: z.string() }),
     async handler(ctx, args) { return { json: JSON.stringify({ schema_version: 1, project_id: args.project_id, contracts: await readDesignContracts(ctx, args.project_id) }, null, 2) }; },

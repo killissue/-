@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mediaTool } from "../../scripts/lib/media-tools.mjs";
+import { mediaTool } from "../../runtime/lib/media-tools.mjs";
 import { promisify } from "node:util";
 import { deflateSync } from "node:zlib";
 import { motionAnalysisSchema, motionFps, type MotionRange, type MotionAnalysis } from "../../shared/motion-reference";

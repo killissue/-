@@ -1,0 +1,76 @@
+{
+  "slug": "glslify-paper-shader",
+  "name": "glslify · 纸片特效积木",
+  "description": "按需复用纸边遮罩、纸纹和层间阴影。三种组合：撕开、揭起、擦除。glslify 仅在独立子目录构建。",
+  "version": "glslify 7.1.1 / 纸片模块 v1",
+  "repo_url": "https://github.com/glslify/glslify",
+  "license": "glslify: MIT；纸片模块为 Forma 制作",
+  "attribution": "glslify 贡献者；纸片 GLSL 与演示：Forma 制作",
+  "kind": "graphics-library",
+  "interfaces": [
+    {
+      "face": "file",
+      "note": "打开 integrations/paper-shader/demo.html 离线调参；在目标 WebGL2 镜头中按固定帧时把纸边、纸纹和阴影模块按需复用。"
+    },
+    {
+      "face": "cli",
+      "note": "仅在 integrations/paper-shader 中执行 npm ci --ignore-scripts 与 npm run build。"
+    },
+    {
+      "face": "cli",
+      "note": "node integrations/paper-shader/cli.mjs probe；node integrations/paper-shader/cli.mjs render --input plan.json --output work/paper-frame；可选 FORMA_PAPER_CHROMIUM 绝对路径。固定 demo.html 的三种模式，不接受任意页面或 GLSL。"
+    }
+  ],
+  "inputs": "时间秒数、毛边幅度、纸纹密度和阴影软硬；可用现成撕开、揭起、擦除。",
+  "outputs": "可重用 GLSL 源模块与离线 WebGL2 演示。",
+  "checks": [
+    "同一时间重取画面一致；两边同参数时画面一致",
+    "手机宽度确认纸边未吞字、层次清晰",
+    "不修改 Forma 主时间轴"
+  ],
+  "triggers": [
+    "glslify",
+    "撕纸",
+    "擦除转场",
+    "揭纸",
+    "纸纹",
+    "层间阴影"
+  ],
+  "status": "registered-manual",
+  "notes": "原有离线 demo/GLSL 源保留；新增可选固定 WebGL2 PNG 入口，需 Chromium/Playwright。若运行依赖不可用，probe 明确失败，不自动安装或伪造。",
+  "contracts": [
+    {
+      "id": "paper-transition",
+      "effect": "ext:paper-transition",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "paper-shader-parameters"
+      ],
+      "produces": [
+        "shader-module"
+      ],
+      "gives": "复用现成 WebGL2 纸边遮罩、纸纹、层间阴影及撕开、揭起、擦除模块。",
+      "applies_when": "已有目标镜头和时间/毛边/密度/阴影参数，能手动接入现成 GLSL 块。",
+      "boundary": "二维纸片着色而非破坏物理或真三维纸材；不直接生成视频。",
+      "check": "离线 demo 同时间重复取样一致；手机宽度检查纸边和遮挡。"
+    },
+    {
+      "id": "frame-render",
+      "effect": "ext:paper-transition",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "paper-shader-parameters"
+      ],
+      "produces": [
+        "png",
+        "shader-render-receipt"
+      ],
+      "gives": "通过固定 WebGL2 demo 的 captureFrame 实际采样 960×354 双栏效果帧。",
+      "applies_when": "用固定纸片效果样式看某个时间、毛边幅度的候选画面。",
+      "boundary": "不是通用用户图层转场；不能直接接任意 GLSL、输入素材或视频。需要已安装可用 Chromium。",
+      "check": "实测 WebGL2 上下文与同一时刻重取，再核对 PNG 尺寸。"
+    }
+  ]
+}

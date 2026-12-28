@@ -1,0 +1,154 @@
+{
+  "slug": "forma-route-paper-bake-2d",
+  "name": "组合路线 · 二维纸片烘焙动画",
+  "kind": "technical-route",
+  "version": "1.0.0-recovered",
+  "description": "恢复用户原 paper-stage-pack 的二维纸片生产路线：原画分层、单张 RGBA 纸卡印刷层烘焙、内容缓存、具名锚点、二维关系合成和主体节拍/成片验收。与三渲二路线独立，已烘焙原件不再烘，默认不加全屏纸纹。",
+  "repo_url": "",
+  "license": "Forma 用户项目原创；历史印刷层机制借鉴 xikhar/papercraft MIT，使用用户旧独立实现",
+  "attribution": "Forma · 用户自建 paper-stage-pack 1.4 印刷层与 1.6 已烘焙原件，兼容恢复",
+  "interfaces": [
+    {
+      "face": "file",
+      "note": "技术路线：docs/2d-paper-bake-route.md；调用、限制与私有资产要求见 integrations/paper-bake/README.md。"
+    },
+    {
+      "face": "cli",
+      "note": "在仓库根执行 node integrations/paper-bake/bake.mjs work/paper-bake-cards，按原始卡 SVG/明确规格适配；第二次命中内容缓存。"
+    },
+    {
+      "face": "cli",
+      "note": "运行 python integrations/paper-bake/render.py work/paper-bake-final --assets 授权的本地设计资料目录 --cards 已烘焙卡目录。先 --preview，核对原件和锚点。"
+    },
+    {
+      "face": "cli",
+      "note": "用 python integrations/paper-bake/test_bake.py work/paper-bake-cards 核对缓存、透明轮廓和独立效果通道。"
+    }
+  ],
+  "inputs": "透明原画与纸卡规格（尺寸、材质参数、锚点）；已烘焙纸卡目录、作者编排的纸片镜头与事件表、授权的历史舞台/角色资产。不得从参考视频反猜分层。",
+  "outputs": "带清单与内容哈希的 RGBA 烘焙纸卡；二维合成镜头预览或 24fps MP4 与关系/事件验收证据。",
+  "checks": [
+    "新纸卡 RGB 独立处理，alpha 不变，关闭印刷层与底稿相同",
+    "输入、算法、规格、光向与锚点变化才重烘；原有已烘焙资产不重复处理",
+    "实际纸片具名握点、前后层关系、绝对帧时间与主体事件可核验",
+    "成片尺寸、帧率、帧数、声画时长、完整解码与标准颜色编码"
+  ],
+  "triggers": [
+    "二维纸片动画",
+    "二维纸片烘焙",
+    "纸片舞台",
+    "2D纸偶",
+    "剪纸分层",
+    "纸卡缓存",
+    "印刷层烘焙",
+    "二维动画技术路线"
+  ],
+  "status": "registered-manual",
+  "notes": "组合配方 recipes/paper-bake-baseline（paper-stage 设计系统）。当前历史 printFx 原代码与强参数已恢复，缺失的原 fbm 为兼容确定性助手；完整原包尚待用户提供。旧包资产私有、不会由本登记自动下载或恢复到公开仓库。样片使用作者指定的二维姿势卡和关系，非通用蒙皮、物理衣料或真正三维空间。旧 yaw 6 秒规格保留但未宣称本次镜头已复现原 yaw。",
+  "contracts": [
+    {
+      "id": "character-animation-2d",
+      "effect": "ext:character-animation",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "baked-paper-cards",
+        "paper-shot-plan",
+        "paper-asset-set"
+      ],
+      "produces": [
+        "mp4"
+      ],
+      "gives": "组合型技术路线：以已烘焙 RGBA 纸卡、既有二维姿势卡与授权舞台素材，按绝对帧计划、具名锚点及图层关系合成二维纸片动画。",
+      "applies_when": "已有可用纸卡目录/清单、明确的逐帧关系和情节、授权素材。当前试片之后的新镜头须作者适配既有离线关系合成器。",
+      "boundary": "不自动创建缺失的旧素材或纸片姿势；不是真实三维空间求解或任意连续骨骼动作。需要原完整包的特性先核对原件。",
+      "check": "检查卡片指纹和锚点、合成关系及主体事件；实际 MP4 帧率、帧数和完整解码。",
+      "style_hints": {
+        "families": [
+          "纸艺",
+          "插画图形",
+          "剪影"
+        ],
+        "examples": [
+          {
+            "name": "层叠纸片绘本叙事",
+            "fit": "demonstrated",
+            "note": "遗落的书签和原纸片舞台样片实证；单卡边缘与暗带烘焙、独立投影、分层合成。",
+            "resource_ids": [
+              "code-animation-e2"
+            ],
+            "style_refs": []
+          },
+          {
+            "name": "剪纸分层",
+            "fit": "potential",
+            "note": "可选现有剪纸风格资料；依其要求采用纯平面层叠和短投影，而非默认透视底板或推进镜头。",
+            "resource_ids": [
+              "code-animation-k20"
+            ],
+            "style_refs": [
+              {
+                "system_id": "core",
+                "id": "styles/paper-layers"
+              }
+            ]
+          },
+          {
+            "name": "纸面拼贴",
+            "fit": "potential",
+            "note": "使用已分层纸面卡和阴影；另按风格要求设计明亮底纸、撕边与胶带，不能假称本路线自动生成撕纸。",
+            "resource_ids": [],
+            "style_refs": [
+              {
+                "system_id": "core",
+                "id": "styles/paper-collage"
+              }
+            ]
+          },
+          {
+            "name": "剪影与纸偶影戏",
+            "fit": "potential",
+            "note": "可用透明剪影卡与明确二维遮挡；影戏光照、形式和运动须另做样片。",
+            "resource_ids": [
+              "code-animation-m12"
+            ],
+            "style_refs": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "bake-paper-cards",
+      "effect": "ext:paper-card-bake",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "paper-card-source",
+        "paper-card-spec"
+      ],
+      "produces": [
+        "baked-paper-cards"
+      ],
+      "gives": "独立子功能：把明确的单张透明原画与规格接入恢复的 Canvas 2D printFx，生成可复用 RGBA 卡片和内容缓存清单。",
+      "applies_when": "原画未烘焙、已知尺寸和具名锚点，按现有 bake.mjs 的 cards/specs 接口适配；有 Chromium 及 Node 依赖。",
+      "boundary": "只改卡内 RGB，不扩张 alpha，不重烘已有卡，不加全屏遮罩。当前缺原完整噪声辅助源码，不能宣称与历史全包逐像素等同。",
+      "check": "alpha、关闭效果和重复求值逐像素核对；按 cache key 与文件 SHA 验证缓存，不逐帧烘焙。"
+    },
+    {
+      "id": "paper-card-bake-audit",
+      "effect": "ext:paper-card-bake-audit",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "baked-paper-cards"
+      ],
+      "produces": [
+        "paper-bake-audit-log"
+      ],
+      "gives": "独立子功能：用 test_bake.py 读取实际卡片 PNG 和缓存 manifest，输出透明轮廓、关闭/重复烘焙证据及哈希校验日志。",
+      "applies_when": "已有本路线格式的卡片目录和原底稿、manifest；当前自测脚本针对三个基准卡。",
+      "boundary": "不评价纸张风格、不自动修复失败资产，也不把烘焙检查等同视频验收。",
+      "check": "核实实际 PNG 和记录哈希，alpha 零差异，cache key 有效，通道开关语义一致。"
+    }
+  ]
+}

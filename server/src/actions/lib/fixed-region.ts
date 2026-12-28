@@ -1,4 +1,4 @@
-import { isVideoOutput } from "../../../../scripts/lib/video-output.mjs";
+import { isVideoOutput } from "../../../../runtime/lib/video-output.mjs";
 import { fixedRegionSchema, type FixedRegion } from "../../../../shared/style-observation";
 import { inspectFixedWindow } from "./style-observation";
 import { renderFileHash } from "./render-relations";

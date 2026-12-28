@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 export async function installBundledAura(root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
   const marker = resolve(dataDirectory, "capability-aura-clash-ui-v1.json");
   if (existsSync(marker)) return;
-  const manifest = resolve(root, "scripts/capabilities/aura-clash-ui.json");
+  const sharedManifest = resolve(root, "shared/capabilities/aura-clash-ui.json");
+  const manifest = existsSync(sharedManifest) ? sharedManifest : resolve(root, "scripts/capabilities/aura-clash-ui.json");
   if (![manifest, resolve(root, "scripts/aura-clash-preview.mjs"), resolve(root, "integrations/aura-clash-ui/upstream/src/all.js")].every(existsSync)) return;
   const capability: { slug: string; status?: string; wired_evidence?: unknown } = JSON.parse(readFileSync(manifest, "utf8"));
   if (capability.status === "wired" && !capability.wired_evidence) capability.wired_evidence = { kind: "probe", ref: "bundled files present: scripts/aura-clash-preview.mjs, integrations/aura-clash-ui/upstream/src/all.js" };
