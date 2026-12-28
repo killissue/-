@@ -6,6 +6,7 @@ import { around, checkSpan, checkedValues, defaults, type LiveScene, type Previe
 import { PairPlayer, RangeEditor } from "./Player";
 import { Canvas } from "./Canvas";
 import { Sampler } from "./sampler";
+import { apiFetch } from "../control-auth";
 
 type Factory=()=>LiveScene<unknown>;
 const scenes=import.meta.glob<{default:Factory}>("./scenes/*.live.ts");
@@ -14,7 +15,7 @@ export const sceneNames=Object.keys(scenes).map(s=>s.slice("./scenes/".length,-"
   .filter(name=>/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name));
 
 async function version(input:PreviewCommand):Promise<PreviewRevision> {
-  const r=await fetch("/api/live-preview",{method:"POST",headers:{"Content-Type":"application/json"},
+  const r=await apiFetch("/api/live-preview",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
   const result=await r.json();
   if(!r.ok||!result.ok) throw new Error(result.error??"读取试演版本失败");

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { guideScope } from "../../../../shared/guide-scope";
 import { purposeFromTopics, ResourcePurpose } from "../../ResourcePurpose";
+import { apiFetch } from "../../control-auth";
 
 type GuideReference = { id: string; title: string };
 type Example = { kind: "image"; src: string; label: string } | { kind: "text"; text: string };
@@ -49,7 +50,7 @@ function GuideIndexCard({ guide, group, actions, annotation }: {
     staleTime: 5 * 60_000,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(href, { signal });
+      const response = await apiFetch(href, { signal });
       if (!response.ok) throw new Error("示例读取失败");
       return guideExample(await response.text(), href);
     },

@@ -4,6 +4,7 @@ import {useMutation} from "@tanstack/react-query";
 import {api} from "../../api";
 import {creativePathBoardSchema,creativePathMaxCoordinate,creativePathRelationLabels,creativePathStampLabels,type CreativePathBoardData} from "../../../../shared/creative-path-brief";
 import "./creative-path-board.css";
+import { apiFetch } from "../../control-auth";
 
 type Board = CreativePathBoardData;
 export type CreativePathDraft = { name:string; goal:string; script:string };
@@ -314,7 +315,7 @@ export default function CreativePathBoard({ onClose,onTransfer,onShell,snapshot 
         try{
           if(file.size>15*1024*1024)throw new Error("每个文件最多 15 MiB。");
           const data=new FormData();data.set("file",file);
-          const response=await fetch("/api/creative-path-assets",{method:"POST",body:data});
+          const response=await apiFetch("/api/creative-path-assets",{method:"POST",body:data});
           const result=await response.json() as {ok:boolean;data?:Asset;error?:string};
           if(!response.ok||!result.ok||!result.data)throw new Error(result.error||"未能保存文件。");
           const asset=result.data;

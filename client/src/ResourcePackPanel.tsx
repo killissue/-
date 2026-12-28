@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { apiFetch } from "./control-auth";
 
 const sizeFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
@@ -17,11 +18,23 @@ const stateLabel = {
   broken: "校验失败",
 } as const;
 
+type PackJob = {
+  phase: "downloading" | "importing";
+  received: number;
+  total: number;
+  error?: string;
+};
+
+function packKey(pack_id: string, version: string) {
+  return pack_id + "@" + version;
+}
+
 export function useResourcePacks(enabled = true) {
   return useQuery({
     queryKey: ["resource-packs"],
     enabled,
     queryFn: () => api.listResourcePacks({}),
+    refetchInterval: query => query.state.data?.packs.some(pack => pack.state === "downloading") ? 400 : false,
   });
 }
 
@@ -33,18 +46,30 @@ export function usePackDistribution(enabled = true) {
   });
 }
 
-async function importLocalPack(pack_id: string, version: string, file: File) {
+async function importLocalPack(pack_id: string, version: string, file: File, signal?: AbortSignal) {
   const body = new FormData();
   body.set("pack_id", pack_id);
   body.set("version", version);
   body.set("file", file);
-  const response = await fetch("/api/pack-import", {
+  const response = await apiFetch("/api/pack-import", {
     method: "POST",
     headers: { "X-Director-Client": "local" },
     body,
+    signal,
   });
   const payload = await response.json() as { ok: boolean; error?: string };
   if (!response.ok || !payload.ok) throw new Error(payload.error || "资源包导入失败");
+}
+
+async function downloadPack(pack_id: string, version: string, signal: AbortSignal) {
+  const response = await apiFetch("/actions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Director-Client": "local" },
+    body: JSON.stringify({ action: "ensurePack", args: { pack_id, version } }),
+    signal,
+  });
+  const payload = await response.json() as { ok: boolean; error?: string };
+  if (!response.ok || !payload.ok) throw new Error(payload.error || "资源包下载失败");
 }
 
 export function MissingPackCard({
@@ -53,12 +78,25 @@ export function MissingPackCard({
   title: string; pack_id: string; version: string; bytes: number; state: keyof typeof stateLabel; onInstalled?: () => void;
 }) {
   const client = useQueryClient();
+  const abortRef = useRef<AbortController | null>(null);
+  const [job, setJob] = useState<PackJob | null>(null);
   const download = useMutation({
-    mutationFn: () => api.ensurePack({ pack_id, version }),
+    mutationFn: async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setJob({ phase: "downloading", received: 0, total: bytes });
+      await downloadPack(pack_id, version, controller.signal);
+    },
     onSuccess: async () => {
+      setJob(null);
       await client.invalidateQueries({ queryKey: ["resource-packs"] });
       await client.invalidateQueries({ queryKey: ["design-resource-catalog"] });
       onInstalled?.();
+    },
+    onError: error => {
+      if ((error as { name?: string }).name === "AbortError") setJob(null);
+      else setJob(current => current ? { ...current, error: error instanceof Error ? error.message : "下载失败" } : current);
     },
   });
   const localImport = useMutation({
@@ -76,12 +114,14 @@ export function MissingPackCard({
       onClick={() => download.mutate()}>
       {download.isPending || state === "downloading" ? "正在下载…" : "下载资源包（" + formatPackBytes(bytes) + "）"}
     </button>
+    {download.isPending ? <button type="button" className="app-button" onClick={() => abortRef.current?.abort()}>取消下载</button> : null}
+    {job?.phase === "downloading" ? <progress max={job.total} value={job.received || undefined} /> : null}
     <label className="app-button">导入本地 zip
       <input type="file" accept=".zip,application/zip" hidden disabled={localImport.isPending}
         onChange={event => { const file = event.target.files?.[0]; if (file) localImport.mutate(file); event.target.value = ""; }} />
     </label>
     <p className="motion-resource-meta">离线或下载失败时，请导入与清单 SHA-256 一致的本地 zip。导入仅保存在本机。</p>
-    {download.error ? <p role="alert">{download.error.message}</p> : null}
+    {download.error && (download.error as { name?: string }).name !== "AbortError" ? <p role="alert">{download.error.message}</p> : null}
     {localImport.error ? <p role="alert">{localImport.error.message}</p> : null}
   </div>;
 }
@@ -91,20 +131,8 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
   const distribution = usePackDistribution();
   const client = useQueryClient();
   const [mirror, setMirror] = useState("");
-  const download = useMutation({
-    mutationFn: (input: { pack_id: string; version: string }) => api.ensurePack(input),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["resource-packs"] });
-      await client.invalidateQueries({ queryKey: ["design-resource-catalog"] });
-    },
-  });
-  const localImport = useMutation({
-    mutationFn: (input: { pack_id: string; version: string; file: File }) => importLocalPack(input.pack_id, input.version, input.file),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["resource-packs"] });
-      await client.invalidateQueries({ queryKey: ["design-resource-catalog"] });
-    },
-  });
+  const [jobs, setJobs] = useState<Record<string, PackJob>>({});
+  const aborts = useRef(new Map<string, AbortController>());
   const cleanup = useMutation({
     mutationFn: () => api.cleanupResourcePacks({}),
     onSuccess: async () => { await client.invalidateQueries({ queryKey: ["resource-packs"] }); },
@@ -116,11 +144,87 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
       await client.invalidateQueries({ queryKey: ["pack-distribution"] });
     },
   });
+  useEffect(() => {
+    const items = packs.data?.packs ?? [];
+    setJobs(current => {
+      let changed = false;
+      const next = { ...current };
+      for (const pack of items) {
+        const key = packKey(pack.pack_id, pack.version);
+        if (next[key]?.phase === "downloading" && typeof pack.received_bytes === "number") {
+          next[key] = { ...next[key]!, received: pack.received_bytes, total: pack.bytes };
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [packs.data]);
   if (packs.isPending) return <p role="status">正在读取资源包…</p>;
   if (packs.isError) return <p role="alert">无法读取资源包目录。{packs.error.message}</p>;
   const items = packs.data?.packs ?? [];
   const source = distribution.data;
   const hints = new Map((source?.packs ?? []).map(pack => [pack.pack_id + "@" + pack.version, pack]));
+
+  async function startDownload(pack_id: string, version: string, total: number) {
+    const key = packKey(pack_id, version);
+    aborts.current.get(key)?.abort();
+    const controller = new AbortController();
+    aborts.current.set(key, controller);
+    setJobs(current => ({ ...current, [key]: { phase: "downloading", received: 0, total } }));
+    try {
+      await downloadPack(pack_id, version, controller.signal);
+      setJobs(current => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      await client.invalidateQueries({ queryKey: ["resource-packs"] });
+      await client.invalidateQueries({ queryKey: ["design-resource-catalog"] });
+    } catch (error) {
+      if ((error as { name?: string }).name === "AbortError") {
+        setJobs(current => {
+          const next = { ...current };
+          delete next[key];
+          return next;
+        });
+        return;
+      }
+      setJobs(current => ({ ...current, [key]: { phase: "downloading", received: current[key]?.received ?? 0, total, error: error instanceof Error ? error.message : "下载失败" } }));
+    } finally {
+      if (aborts.current.get(key) === controller) aborts.current.delete(key);
+    }
+  }
+
+  async function startImport(pack_id: string, version: string, file: File, total: number) {
+    const key = packKey(pack_id, version);
+    aborts.current.get(key)?.abort();
+    const controller = new AbortController();
+    aborts.current.set(key, controller);
+    setJobs(current => ({ ...current, [key]: { phase: "importing", received: 0, total } }));
+    try {
+      await importLocalPack(pack_id, version, file, controller.signal);
+      setJobs(current => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      await client.invalidateQueries({ queryKey: ["resource-packs"] });
+      await client.invalidateQueries({ queryKey: ["design-resource-catalog"] });
+    } catch (error) {
+      if ((error as { name?: string }).name === "AbortError") {
+        setJobs(current => {
+          const next = { ...current };
+          delete next[key];
+          return next;
+        });
+        return;
+      }
+      setJobs(current => ({ ...current, [key]: { phase: "importing", received: 0, total, error: error instanceof Error ? error.message : "导入失败" } }));
+    } finally {
+      if (aborts.current.get(key) === controller) aborts.current.delete(key);
+    }
+  }
+
   return <section className="resource-pack-panel" aria-label="资源包缓存">
     {!compact && <h3>可下载资源包</h3>}
     <p className="motion-resource-meta">三维模型、图片、音频等大体量素材按需下载到本机数据目录，不占用工程仓库。清单只保存相对路径，下载源可换成镜像。</p>
@@ -134,30 +238,40 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
     </form> : null}
     {items.length ? <ul className="resource-pack-list">
       {items.map(pack => {
-        const hint = hints.get(pack.pack_id + "@" + pack.version);
-        return <li key={pack.pack_id + "@" + pack.version} className="motion-resource-card">
+        const key = packKey(pack.pack_id, pack.version);
+        const hint = hints.get(key);
+        const job = jobs[key];
+        const busy = Boolean(job) || pack.state === "downloading";
+        const received = job?.received ?? pack.received_bytes ?? 0;
+        return <li key={key} className="motion-resource-card">
           <div className="motion-resource-toolbar">
             <strong>{pack.pack_id}</strong>
             <span className="motion-resource-meta">{pack.kind} · {pack.version} · {formatPackBytes(pack.bytes)}</span>
-            <span>{stateLabel[pack.state]}</span>
+            <span>{job ? (job.phase === "importing" ? "导入中" : "下载中") : stateLabel[pack.state]}</span>
           </div>
           {hint?.local_only ? <p className="motion-resource-meta">{hint.hint}</p> : null}
+          {busy ? <p className="motion-resource-meta">
+            <progress max={pack.bytes} value={received || undefined} />
+            {" "}{formatPackBytes(received)} / {formatPackBytes(pack.bytes)}
+          </p> : null}
           {pack.state !== "installed" ? <div className="motion-resource-links">
             {!hint?.local_only ? <button type="button" className="app-button is-primary"
-              disabled={download.isPending || pack.state === "downloading"}
-              onClick={() => download.mutate({ pack_id: pack.pack_id, version: pack.version })}>
+              disabled={busy}
+              onClick={() => void startDownload(pack.pack_id, pack.version, pack.bytes)}>
               {pack.state === "broken" ? "重新下载" : "下载"}（{formatPackBytes(pack.bytes)}）
             </button> : null}
+            {busy ? <button type="button" className="app-button" onClick={() => aborts.current.get(key)?.abort()}>取消</button> : null}
             <label className="app-button">导入本地 zip
-              <input type="file" accept=".zip,application/zip" hidden disabled={localImport.isPending}
+              <input type="file" accept=".zip,application/zip" hidden disabled={busy}
                 onChange={event => {
                   const file = event.target.files?.[0];
-                  if (file) localImport.mutate({ pack_id: pack.pack_id, version: pack.version, file });
+                  if (file) void startImport(pack.pack_id, pack.version, file, pack.bytes);
                   event.target.value = "";
                 }} />
             </label>
           </div> : null}
-          {pack.state !== "installed" && download.error ? <p className="motion-resource-meta">{hint?.hint ?? "下载失败时可导入本地 zip。"}</p> : null}
+          {job?.error ? <p role="alert">{job.error} 若当前离线，请导入本地 zip。</p> : null}
+          {pack.state !== "installed" && !job?.error ? <p className="motion-resource-meta">{hint?.hint ?? "下载失败时可导入本地 zip。"}</p> : null}
         </li>;
       })}
     </ul> : <p>当前没有需要按需下载的资源包。</p>}
@@ -167,8 +281,6 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
       </button>
     </div>
     {cleanup.data ? <p role="status">已清理 {cleanup.data.removed.length} 项，保留 {cleanup.data.kept} 个目录项。</p> : null}
-    {download.error ? <p role="alert">{download.error.message} 若当前离线，请导入本地 zip。</p> : null}
-    {localImport.error ? <p role="alert">{localImport.error.message}</p> : null}
     {cleanup.error ? <p role="alert">{cleanup.error.message}</p> : null}
     {saveMirror.error ? <p role="alert">{saveMirror.error.message}</p> : null}
   </section>;

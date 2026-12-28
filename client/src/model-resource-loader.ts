@@ -4,6 +4,7 @@ import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {inspectGlbBuffer} from "../../shared/glb-inspect.mjs";
 import {isLocalModelFile} from "../../shared/design-resources.mjs";
+import { apiFetch } from "./control-auth";
 
 const maxBytes=64*1024*1024;
 export function disposeModel(root:THREE.Object3D){
@@ -24,7 +25,7 @@ export function disposeModel(root:THREE.Object3D){
 
 export async function loadModelOriginal(ref:string,sha256:string,signal:AbortSignal,expectedBytes?:number){
   if(!isLocalModelFile(ref)||!(/^[a-f0-9]{64}$/.test(sha256)))throw Error("模型原件引用无效");
-  const response=await fetch(ref,{signal,redirect:"error"});
+  const response=await apiFetch(ref,{signal,redirect:"error"});
   if(!response.ok)throw Error("模型原件读取失败");
   const length=Number(response.headers.get("content-length"));
   if(length>maxBytes||(expectedBytes!==undefined&&length&&length!==expectedBytes))throw Error("模型文件大小不符");

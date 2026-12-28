@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../api";
 import "./ceramic-review.css";
+import { apiFetch } from "../control-auth";
 
 const mechanics = z.enum(["indexed", "glaze"]);
 const time = z.number().int().min(60).max(2000);
@@ -92,7 +93,7 @@ export default function CeramicReview({ refPath, label, runId, projectId, batchI
   const query = useQuery({
     queryKey:["ceramic-review",refPath],
     queryFn:async ({signal})=>{
-      const response=await fetch("/"+refPath,{signal});
+      const response=await apiFetch("/"+refPath,{signal});
       if(!response.ok) throw new Error("读取交互样件失败");
       return recipe.parse(await response.json());
     },

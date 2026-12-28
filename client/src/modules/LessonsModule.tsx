@@ -5,9 +5,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { lessonFeedbackLimit, type LessonDraftResult } from "../../../shared/creative-suggestions";
+import { apiFetch } from "../control-auth";
 
 async function makeLessonDraft(feedback: string): Promise<LessonDraftResult> {
-  const response = await fetch("/api/lesson-draft", {
+  const response = await apiFetch("/api/lesson-draft", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ feedback }),
     signal: AbortSignal.timeout(50_000),
   });

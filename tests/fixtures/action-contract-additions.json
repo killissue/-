@@ -19,5 +19,10 @@
     "importPack",
     "cleanupResourcePacks"
   ],
-  "changed": []
+  "changed": [
+    "updateRunStep",
+    "addRunBatch",
+    "listResourcePacks",
+    "ensurePack"
+  ]
 }

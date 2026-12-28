@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {useMutation} from "@tanstack/react-query";
 import type {Focus} from "./ReferenceFocus";
 import type {ReverseClip} from "../../../../shared/reverse-clip";
+import { apiFetch } from "../../control-auth";
 
 type Props={projectId:number;clip:ReverseClip;second:number;marks:Focus[];fps:number;
   close:()=>void;created:(id:number,start:number,message:string)=>void};
@@ -24,7 +25,7 @@ export function ReverseSegment({projectId,clip,second,marks,fps,close,created}:P
   useEffect(()=>{const d=dialog.current!;d.showModal();return ()=>d.close()},[]);
   const create=useMutation({
     mutationFn:async(form:FormData)=>{
-      const response=await fetch("/api/reverse-video/segment?project="+projectId,{
+      const response=await apiFetch("/api/reverse-video/segment?project="+projectId,{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({source:{id:clip.id,start:Number(start),end:Number(end)},
           title:form.get("title"),intent:form.get("intent"),motion:form.get("motion"),

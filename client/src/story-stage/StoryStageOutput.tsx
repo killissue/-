@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState} from "react";
 import {storyRasterResolutions,storyRasterSizes,storyExportMaxFrames} from "../../../shared/story-export-profile.mjs";
+import { apiFetch } from "../control-auth";
 
 type RenderMode="raster"|"pathtrace";
 type Resolution=typeof storyRasterResolutions[number];
 type ExportJob={id:string;render_mode?:RenderMode;warnings?:string[];state:"working"|"ready"|"failed"|"cancelled";progress:number;revision:number;width:number;height:number;fps:number;frames:number;duration_seconds:number;authored_duration_seconds:number;bytes?:number;error?:string};
 type JobRequest={op:"start";project_id:number;expected_revision:number;fps:12|24|30;render_mode:RenderMode;resolution?:Resolution}|{op:"status"|"cancel";id:string};
 async function request(body:JobRequest,signal?:AbortSignal):Promise<ExportJob>{
- const r=await fetch("/api/story-stage-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
+ const r=await apiFetch("/api/story-stage-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
  const j=await r.json() as {ok:boolean;data?:ExportJob;error?:string};
  if(!r.ok||!j.ok||!j.data)throw Error(j.error||"影棚导出请求失败");
  return j.data;

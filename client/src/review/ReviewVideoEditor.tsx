@@ -7,6 +7,7 @@ import {
 import { timecode } from "./model";
 import type { RulerEdit } from "./ruler-edit";
 import "./video-editor.css";
+import { apiFetch } from "../control-auth";
 
 export type EditorAsset = ReviewEditAsset & { key: string; label: string; href: string };
 type Source = { href: string; label: string; input: ReviewEditClip["source"]; file?: File };
@@ -41,7 +42,7 @@ function readDuration(href: string) {
 }
 
 async function checkedFetch<T>(url: string, init: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await apiFetch(url, init);
   const result = await response.json() as { ok: boolean; data: T; error?: string };
   if (!response.ok || !result.ok) throw new Error(result.error ?? "剪辑请求没有完成");
   return result.data;

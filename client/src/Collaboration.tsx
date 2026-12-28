@@ -10,6 +10,7 @@ import { api } from "./api";
 import { phase,phases,roles,roleTitle,nodeSettings,type change,type BoardView,type Role,type Task } from "../../shared/collaboration";
 import { effectiveStepStatus,type RunStep } from "../../shared/execution";
 import "./collaboration.css";
+import { apiFetch } from "./control-auth";
 
 type Edit=z.infer<typeof change>;
 type Settings=z.infer<typeof nodeSettings>;
@@ -133,7 +134,7 @@ function History({runId,steps=[],terminal,onStep}:Props){
 }
 
 async function generate(project_id:number,node_id:string,token:string,signal:AbortSignal,localIdea=false){
-  const response=await fetch("/api/collaboration-draft",{method:"POST",headers:{"Content-Type":"application/json"},
+  const response=await apiFetch("/api/collaboration-draft",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({project_id,node_id,token,...(localIdea&&{localIdea})}),signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
   const body=await response.json();
   if(!body.ok||!body.data?.text)throw Error(body.error||body.data?.notice||"无法生成，可手写或复制交接内容。");

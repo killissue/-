@@ -4,6 +4,7 @@ import { canCompareFramePreviews, type FramePreview, type FramePreviewInput } fr
 import { around, type Span } from "../../../shared/live-preview";
 import type { Asset, Timeline } from "../review/model";
 import { PairPlayer, RangeEditor } from "./Player";
+import { apiFetch } from "../control-auth";
 
 export type Sources={projectId:number;runId:number; frame:number; asset:Asset|null; videos:Asset[]; timeline:Timeline;
   sketch?:{projectId:number;id:string;fps:number;total:number}};
@@ -65,7 +66,7 @@ export function Recorded({projectId,runId,frame,asset,videos,timeline,sketch}:So
     const signal=(task.current=new AbortController()).signal;
     setError("");setBusy(true);setPair(null);
     const get=async(source:Source)=>{
-      const response=await fetch("/api/frame-preview",{method:"POST",headers:{"Content-Type":"application/json"},
+      const response=await apiFetch("/api/frame-preview",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({source,at:{frame:clip.start},length:clip.end-clip.start} satisfies FramePreviewInput),
         signal:AbortSignal.any([signal,AbortSignal.timeout(25_000)])});
       const result=await response.json() as {ok:boolean;error?:string;data:FramePreview};

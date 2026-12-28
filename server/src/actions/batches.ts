@@ -35,6 +35,7 @@ import { annotationBlocking, annotationOut, annotationOutSchema, annotationStale
 import { loadRecord, nextTimestamp, saveRecord } from "./run-mode";
 import { discussionSchema, readRevisionDiscussions } from "./lib/revision-discussion";
 import { reviewCaseActions } from "./review-cases";
+import { promoteClaimedRun, statusTransitionSchema } from "./runs/shared";
 
 export const revisionSourceSchema = z.object({
   annotation_id: z.number().int().positive(),
@@ -178,7 +179,7 @@ export const batchActions = {
       audio_timeline:reviewAudioSchema.optional(),
       expected_previous_batch_id: z.string().min(1).nullable().optional(),
     }),
-    response: z.object({ batch_id: z.string(), batch_count: z.number() }),
+    response: z.object({ batch_id: z.string(), batch_count: z.number(), status_transition: statusTransitionSchema }),
     async handler(ctx, args) {
       let runTitle = "";
       return audited(
@@ -206,8 +207,14 @@ export const batchActions = {
           }
           if(args.checks?.some(c=>c.check.startsWith(referenceCheckPrefix))) throw Error("参考实测结论由工作台计算，请提交取样数据");
           if (args.checks) verifyBatchCheckRefs(args.checks, outputs);
-          const row = await getRunRow(ctx, args.run_id);
+          let row = await getRunRow(ctx, args.run_id);
           runTitle = row.title;
+          let status_transition: "claimed -> running" | undefined;
+          if (row.status === "claimed") {
+            const promoted = await promoteClaimedRun(ctx, row);
+            row = promoted.row;
+            status_transition = promoted.status_transition;
+          }
           if (row.status !== "claimed" && row.status !== "running") {
             throw new Error(
               `执行单当前状态是「${row.status}」，只有已领取/执行中的执行单可以追加批次（待领取请先领取，终态执行单的批次只读为历史、新一轮请开新执行单）`,
@@ -424,13 +431,14 @@ export const batchActions = {
             addressedIds,
             outputCount: outputs.length,
             imported: board?.shots.length ?? 0,
+            ...(status_transition && { status_transition }),
           };
         },
         (r) => ({
           targetLabel: runTitle,
           detail: `批次 ${r.batch_id}（本单第 ${r.batch_count} 批）：产物 ${r.outputCount} 项${r.imported ? "；已同步场景 "+r.imported+" 个" : ""}${args.note.trim() ? `；说明：${truncVal(args.note.trim())}` : ""}${r.addressedIds.length > 0 ? `；回应批注 ${r.addressedIds.map((id) => `#${id}`).join("、")} 并置为已重渲（addressed）` : ""}`,
         }),
-      ).then(({ batch_id, batch_count }) => ({ batch_id, batch_count }));
+      ).then(({ batch_id, batch_count, status_transition }) => ({ batch_id, batch_count, ...(status_transition && { status_transition }) }));
     },
   }),
 
