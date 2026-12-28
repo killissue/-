@@ -21,7 +21,7 @@
 
 字体阶梯带可读下限：720p / 1280px 参考画幅上次要文字 `>= 18px`，硬下限 `12px`，更大画幅按短边比例放大。
 
-内置 WCAG 2.1 对比度检查：`ink`/`surface`、`inkMuted`/`surface`、`accentInk`/`accent`，返回逐项通过/失败诊断。
+内置 WCAG 2.1 对比度检查：`ink`/`surface`、`inkMuted`/`surface`、`ink`/`surfaceMuted`、`accentInk`/`accent`，返回逐项通过/失败诊断。自定义 token 对象保留调用方给出的字号，由校验报告低于下限的排版；内置预设名才会按画幅缩放并抬到可读下限。
 
 随附三套**可替换预设**，不是锁定主题：
 
@@ -66,7 +66,7 @@ import {
 
 ## 第一个参考基准：新闻播报（news-briefing）
 
-输入字段：`edition`、`category`、`headline`、`summary`、`points[]`、`visualMotif`（`bars` / `orbit` / `grid` / `pulse` / `split` 几何矢量）、`lowerThird`、`source`、`timestamp`。
+输入字段：`edition`、`category`、`headline`、`summary`、`points[]`、`visualMotif`（`bars` / `orbit` / `grid` / `pulse` / `split` 几何矢量）、`lowerThird`、`source`、`timestamp`。`visualMotif` 只绘制矢量图形，并可写在 `data-motif` 上，不会把内部标识印成观众可见文字。
 
 同一份数据可渲染四种画幅，槽位角色保持一致，便于封面静帧和视频镜头复用。
 

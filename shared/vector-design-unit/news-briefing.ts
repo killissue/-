@@ -43,7 +43,7 @@ function plansFor(aspect: AspectId, canvas: CanvasPreset, content: NewsBriefingC
       { role: "masthead", box: { x: safe.x, y: safe.y, w: safe.w, h: 52 }, typeRole: "secondary", fillRole: "accentInk", maxLines: 1, maxChars: 36, text: mastheadText },
       { role: "headline", box: { x: safe.x, y: 116, w: 700, h: 132 }, typeRole: "headline", fillRole: "ink", maxLines: 3, maxChars: 42, text: content.headline },
       { role: "summary", box: { x: safe.x, y: 252, w: 700, h: 96 }, typeRole: "body", fillRole: "inkMuted", maxLines: 3, maxChars: 90, text: content.summary },
-      { role: "visual-slot", box: { x: 772, y: 116, w: 460, h: 344 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: content.visualMotif },
+      { role: "visual-slot", box: { x: 772, y: 116, w: 460, h: 344 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: "" },
       { role: "points", box: { x: safe.x, y: 360, w: 700, h: 196 }, typeRole: "secondary", fillRole: "ink", maxLines: 6, maxChars: 120, text: pointsText },
       { role: "lower-third", box: { x: safe.x, y: 580, w: 820, h: 60 }, typeRole: "secondary", fillRole: "ink", maxLines: 1, maxChars: 40, text: content.lowerThird },
       { role: "source", box: { x: 888, y: 580, w: 344, h: 60 }, typeRole: "secondary", fillRole: "inkMuted", maxLines: 2, maxChars: 36, text: sourceText },
@@ -54,7 +54,7 @@ function plansFor(aspect: AspectId, canvas: CanvasPreset, content: NewsBriefingC
     return [
       { role: "masthead", box: { x: safe.x, y: safe.y, w: safe.w, h: 52 }, typeRole: "secondary", fillRole: "accentInk", maxLines: 1, maxChars: 28, text: mastheadText },
       { role: "headline", box: { x: safe.x, y: 126, w: safe.w, h: 168 }, typeRole: "headline", fillRole: "ink", maxLines: 3, maxChars: 36, text: content.headline },
-      { role: "visual-slot", box: { x: safe.x, y: 310, w: safe.w, h: 280 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: content.visualMotif },
+      { role: "visual-slot", box: { x: safe.x, y: 310, w: safe.w, h: 280 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: "" },
       { role: "summary", box: { x: safe.x, y: 610, w: safe.w, h: 120 }, typeRole: "body", fillRole: "inkMuted", maxLines: 4, maxChars: 96, text: content.summary },
       { role: "points", box: { x: safe.x, y: 746, w: safe.w, h: 250 }, typeRole: "secondary", fillRole: "ink", maxLines: 8, maxChars: 140, text: pointsText },
       { role: "lower-third", box: { x: safe.x, y: 1016, w: safe.w, h: 56 }, typeRole: "secondary", fillRole: "ink", maxLines: 2, maxChars: 36, text: content.lowerThird },
@@ -66,7 +66,7 @@ function plansFor(aspect: AspectId, canvas: CanvasPreset, content: NewsBriefingC
     return [
       { role: "masthead", box: { x: safe.x, y: safe.y, w: safe.w, h: 48 }, typeRole: "secondary", fillRole: "accentInk", maxLines: 1, maxChars: 24, text: mastheadText },
       { role: "headline", box: { x: safe.x, y: 116, w: safe.w, h: 176 }, typeRole: "headline", fillRole: "ink", maxLines: 4, maxChars: 32, text: content.headline },
-      { role: "visual-slot", box: { x: safe.x, y: 308, w: safe.w, h: 260 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: content.visualMotif },
+      { role: "visual-slot", box: { x: safe.x, y: 308, w: safe.w, h: 260 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: "" },
       { role: "summary", box: { x: safe.x, y: 584, w: safe.w, h: 128 }, typeRole: "body", fillRole: "inkMuted", maxLines: 4, maxChars: 80, text: content.summary },
       { role: "points", box: { x: safe.x, y: 728, w: safe.w, h: 268 }, typeRole: "secondary", fillRole: "ink", maxLines: 8, maxChars: 120, text: pointsText },
       { role: "lower-third", box: { x: safe.x, y: 1016, w: safe.w, h: 64 }, typeRole: "secondary", fillRole: "ink", maxLines: 2, maxChars: 28, text: content.lowerThird },
@@ -77,7 +77,7 @@ function plansFor(aspect: AspectId, canvas: CanvasPreset, content: NewsBriefingC
   return [
     { role: "masthead", box: { x: safe.x, y: safe.y, w: safe.w, h: 52 }, typeRole: "secondary", fillRole: "accentInk", maxLines: 1, maxChars: 32, text: mastheadText },
     { role: "headline", box: { x: safe.x, y: 126, w: safe.w, h: 150 }, typeRole: "headline", fillRole: "ink", maxLines: 3, maxChars: 36, text: content.headline },
-    { role: "visual-slot", box: { x: safe.x, y: 292, w: 460, h: 300 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: content.visualMotif },
+    { role: "visual-slot", box: { x: safe.x, y: 292, w: 460, h: 300 }, typeRole: "caption", fillRole: "inkMuted", maxLines: 1, maxChars: 16, text: "" },
     { role: "summary", box: { x: 534, y: 292, w: 492, h: 300 }, typeRole: "body", fillRole: "inkMuted", maxLines: 8, maxChars: 110, text: content.summary },
     { role: "points", box: { x: safe.x, y: 612, w: safe.w, h: 250 }, typeRole: "secondary", fillRole: "ink", maxLines: 8, maxChars: 140, text: pointsText },
     { role: "lower-third", box: { x: safe.x, y: 882, w: safe.w, h: 56 }, typeRole: "secondary", fillRole: "ink", maxLines: 2, maxChars: 40, text: content.lowerThird },
@@ -90,7 +90,7 @@ function layoutSlot(plan: SlotPlan, tokens: DesignTokens, canvas: CanvasPreset):
   const fontSize = Math.max(tokens.type[plan.typeRole], floors.secondary);
   const pad = 12;
   const maxWidth = Math.max(24, plan.box.w - pad * 2);
-  const chunks = plan.text.split("\n");
+  const chunks = plan.role === "visual-slot" ? [] : plan.text.split("\n");
   const warnings: OverflowWarning[] = [];
   const lines: LayoutSlot["lines"] = [];
   let lineBudget = plan.maxLines;

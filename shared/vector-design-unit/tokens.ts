@@ -90,19 +90,27 @@ export const TOKEN_PRESETS: Record<TokenPresetId, DesignTokens> = {
 
 export const tokenPresetIds = TOKEN_PRESET_IDS;
 
-export function resolveTokens(input: TokenPresetId | DesignTokens | undefined, canvas?: CanvasPreset): DesignTokens {
-  const raw = input === undefined
-    ? TOKEN_PRESETS["editorial-paper"]
-    : typeof input === "string"
-      ? TOKEN_PRESETS[input]
-      : designTokensSchema.parse(input);
-  if (!raw) throw new Error("未知的语义色板预设");
+export function resolveTokens(input: TokenPresetId | DesignTokens | string | undefined, canvas?: CanvasPreset): DesignTokens {
+  if (input === undefined || typeof input === "string") {
+    const presetId = input ?? "editorial-paper";
+    if (!Object.hasOwn(TOKEN_PRESETS, presetId)) throw new Error("未知的语义色板预设");
+    const raw = TOKEN_PRESETS[presetId as TokenPresetId];
+    const colors = colorTokensSchema.parse(raw.colors);
+    return {
+      ...raw,
+      preset: true,
+      colors,
+      type: scaleType(canvas, raw.type),
+      fontFamily: raw.fontFamily || FONT_STACK,
+    };
+  }
+  const raw = designTokensSchema.parse(input);
   const colors = colorTokensSchema.parse(raw.colors);
   return {
     ...raw,
     preset: true,
     colors,
-    type: scaleType(canvas, raw.type),
+    type: { ...raw.type },
     fontFamily: raw.fontFamily || FONT_STACK,
   };
 }
@@ -141,6 +149,7 @@ function hexColor(value: string): string {
 export const WCAG_PAIRS: { fg: ColorRole; bg: ColorRole; min: number; label: string }[] = [
   { fg: "ink", bg: "surface", min: 4.5, label: "ink/surface" },
   { fg: "inkMuted", bg: "surface", min: 4.5, label: "inkMuted/surface" },
+  { fg: "ink", bg: "surfaceMuted", min: 4.5, label: "ink/surfaceMuted" },
   { fg: "accentInk", bg: "accent", min: 4.5, label: "accentInk/accent" },
 ];
 

@@ -8,6 +8,7 @@ import {
   createDesignUnit,
   inspectSvg,
   renderDesignUnitSvg,
+  resolveTokens,
   sanitizeSvg,
   swapDesignTokens,
   validateDesignUnit,
@@ -77,6 +78,27 @@ test("WCAG contrast validator fails low-contrast tokens and passes shipped prese
   const failed = validateDesignUnit(createDesignUnit({ tokens: low, content: SAMPLE_NEWS_BRIEFING }));
   expect(failed.ok).toBe(false);
   expect(failed.diagnostics.some(item => item.code === "contrast-fail")).toBe(true);
+  expect(failed.diagnostics.some(item => item.message.includes("ink/surfaceMuted") || item.path === "tokens.colors.ink")).toBe(true);
+});
+
+test("custom token font sizes are preserved and undersized type fails validation", () => {
+  const tiny: DesignTokens = {
+    ...TOKEN_PRESETS["editorial-paper"],
+    id: "tiny-type",
+    label: "undersized custom type",
+    type: { display: 10, headline: 10, title: 9, body: 9, secondary: 8, caption: 7 },
+  };
+  const unit = createDesignUnit({ tokens: tiny, content: SAMPLE_NEWS_BRIEFING, aspect: "16:9" });
+  expect(unit.tokens.type).toEqual(tiny.type);
+  const result = validateDesignUnit(unit);
+  expect(result.ok).toBe(false);
+  expect(result.diagnostics.some(item => item.code === "type-hard-floor" || item.code === "type-secondary-floor")).toBe(true);
+});
+
+test("prototype keys are rejected as unknown token preset names", () => {
+  for (const key of ["toString", "constructor", "__proto__", "valueOf", "hasOwnProperty"]) {
+    expect(() => resolveTokens(key)).toThrow("未知的语义色板预设");
+  }
 });
 
 test("text budget and overflow detection catch overly long headlines and points", () => {
@@ -152,5 +174,9 @@ test("news-briefing renders 16:9, 3:4, 9:16 and 1:1 with viewBox, safe margins a
     }
     expect(validateDesignUnit(unit).ok).toBe(true);
     expect(unit.overflowWarnings).toEqual([]);
+    expect(svg).toContain(`data-motif="${SAMPLE_NEWS_BRIEFING.visualMotif}"`);
+    expect(svg).not.toMatch(/<text[^>]*>\s*(bars|orbit|grid|pulse|split)\s*<\/text>/);
+    const visual = svg.match(/<g data-role="visual-slot"[^>]*>[\s\S]*?<\/g>/)?.[0] ?? "";
+    expect(visual).not.toContain("<text");
   }
 });

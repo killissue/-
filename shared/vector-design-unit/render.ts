@@ -22,12 +22,13 @@ function renderPrimitive(item: VectorPrimitive, tokens: DesignTokens): string {
   return `<polygon points="${item.points}" fill="${paint(tokens, item.fillRole)}"${stroke}/>`;
 }
 
-function renderSlot(slot: LayoutSlot, tokens: DesignTokens, extras: string): string {
+function renderSlot(slot: LayoutSlot, tokens: DesignTokens, extras: string, motif?: string): string {
   const weight = slot.role === "headline" ? 700 : 500;
   const texts = slot.lines.map(line =>
     `<text x="${line.x}" y="${line.y}" fill="${tokens.colors[slot.fillRole]}" font-family="${escapeXml(tokens.fontFamily)}" font-size="${slot.fontSize}" font-weight="${weight}">${escapeXml(line.text)}</text>`,
   ).join("");
-  return `<g data-role="${slot.role}" id="${slot.id}">${extras}${texts}</g>`;
+  const motifAttr = slot.role === "visual-slot" && motif ? ` data-motif="${escapeXml(motif)}"` : "";
+  return `<g data-role="${slot.role}" id="${slot.id}"${motifAttr}>${extras}${texts}</g>`;
 }
 
 export function renderDesignUnitSvg(unit: DesignUnit): string {
@@ -53,7 +54,7 @@ export function renderDesignUnitSvg(unit: DesignUnit): string {
         `<circle cx="${slot.box.x + 8}" cy="${line.y - slot.fontSize * 0.35}" r="4" fill="${tokens.colors.accent}"/>`,
       ).join("");
     }
-    parts.push(renderSlot(slot, tokens, extras));
+    parts.push(renderSlot(slot, tokens, extras, unit.content.visualMotif));
   }
 
   parts.push("</svg>");

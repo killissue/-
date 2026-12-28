@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Render a design-unit@1 news-briefing to normalized SVG and validate it.
 // Usage:
 //   bun scripts/render-design-unit.mjs [--aspect 16:9] [--preset editorial-paper] [--input file.json] [--out work/news.svg]
