@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Package heavy library binaries into content-addressed archives that PackManager can install.
-// Tracked library/ files stay in place; this only writes archives and manifests to --out.
+// Published packs-v1 payloads are no longer git-tracked; export from a checkout that still has the source files.
+// This only writes archives and manifests to --out.
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { exportLibraryPacks } from "../runtime/pack-export";

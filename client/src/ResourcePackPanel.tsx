@@ -236,7 +236,10 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
       <button type="submit" className="app-button" disabled={saveMirror.isPending}>{saveMirror.isPending ? "正在保存…" : "保存下载源"}</button>
       <button type="button" className="app-button" disabled={saveMirror.isPending} onClick={() => saveMirror.mutate(null)}>恢复默认源</button>
     </form> : null}
-    {items.length ? <ul className="resource-pack-list">
+    {compact ? (items.length
+      ? <p className="motion-resource-meta">{items.length} 个资源包，{items.filter(pack => pack.state === "installed").length} 个已安装。打开具体资料卡可按需下载，完整列表在设置页。</p>
+      : <p>当前没有需要按需下载的资源包。</p>
+    ) : items.length ? <ul className="resource-pack-list">
       {items.map(pack => {
         const key = packKey(pack.pack_id, pack.version);
         const hint = hints.get(key);

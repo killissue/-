@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -357,4 +358,37 @@ test("local zip import verifies SHA-256 and reuses archive guards", async () => 
     app.reader.raw.close();
     app.raw.close();
   }
+});
+
+test("checked-in packs-v1 catalog matches the published release and packed binaries stay off git", async () => {
+  const bytes = await readFile(resolve(root, "library/packs/catalog.json"));
+  expect(bytes.byteLength).toBe(224977);
+  expect(sha256(bytes)).toBe("41c950e5981c7cc36097c95f9f99b2e95d8a2559625384403dc0aa6d9170fda1");
+  const catalog = packCatalogSchema.parse(JSON.parse(bytes.toString("utf8")));
+  expect(catalog.packs).toHaveLength(254);
+  expect(catalog.packs.filter(pack => pack.kind === "image")).toHaveLength(244);
+  expect(catalog.packs.filter(pack => pack.kind === "sound")).toHaveLength(10);
+  for (const pack of catalog.packs) {
+    expect(pack.uri).toMatch(/^[A-Za-z0-9._-]+@[a-f0-9]{12}\.zip$/);
+    expect(pack.uri).not.toMatch(/^https?:/);
+    expect(pack.uri.includes("killissue/-")).toBe(false);
+  }
+  const tracked = new Set(execFileSync("git", ["ls-files", "-z", "--", "library"], { cwd: root, encoding: "utf8" }).split("\0"));
+  const binary = /\.(png|jpe?g|webp|gif|hdr|ktx2|wav|mp3|ogg|m4a|flac|opus)$/i;
+  const leaked = catalog.packs.flatMap(pack => pack.files
+    .filter(file => binary.test(file.path))
+    .map(file => `library/guides/design-assets/${pack.pack_id}/${file.path}`)
+    .filter(path => tracked.has(path)));
+  expect(leaked).toEqual([]);
+  expect(defaultPackBaseUrl()).toBe("https://github.com/killissue/forma/releases/download/packs-v1/");
+});
+
+test("missing packed library binaries degrade to missing_pack metadata", async () => {
+  const data = testDir("pack-library-missing");
+  const status = await resourceSyncStatus(resolve(root, "library"), ["vcsl-wood"], { dataDir: data });
+  expect(status.missing).toContain("vcsl-wood");
+  expect(status.missing_packs?.["vcsl-wood"]).toMatchObject({
+    pack_id: "vcsl-wood", version: "1", state: "available",
+    download: { action: "ensurePack", pack_id: "vcsl-wood", version: "1" },
+  });
 });

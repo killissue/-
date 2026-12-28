@@ -27,3 +27,6 @@ docs/verification/split/*.log
 # New resource folders are private by default. Stage published attachments explicitly.
 /library/guides/design-assets/*/
 /library/guides/design-assets/catalog.json.*.tmp
+# packs-v1 archives and extracted payloads stay local; install them under data/packs/.
+/library/packs/*.zip
+/library/packs/*.zip.part
