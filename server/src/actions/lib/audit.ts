@@ -363,6 +363,13 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   getRunBrief: { module: "run", action: "读取执行单简报" },
   activateRunPool: { module: "run", action: "激活设计双池" },
   recordRunPoolResult: { module: "run", action: "记录设计双池结果" },
+  getExternalVideoSettings: { module: "settings", action: "读取外部视频模型设置" },
+  updateExternalVideoSettings: { module: "settings", action: "更新外部视频模型设置" },
+  probeExternalVideoProvider: { module: "settings", action: "探测外部视频模型连通性" },
+  submitExternalVideoJob: { module: "media-provider", action: "提交外部视频生成任务" },
+  getExternalVideoJob: { module: "media-provider", action: "读取外部视频生成任务" },
+  listExternalVideoJobs: { module: "media-provider", action: "列出外部视频生成任务" },
+  cancelExternalVideoJob: { module: "media-provider", action: "取消外部视频生成任务" },
   getRunRevisionPlan: { module: "run", action: "读取返工计划" },
 };
 

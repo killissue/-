@@ -53,7 +53,7 @@ import { runMediaJob } from "./media-jobs";
 import { writeConditioningPacket } from "./story-conditioning-export";
 import { validatePacketAssets } from "./media-assets";
 import { writeConditioningUpload } from "./conditioning-upload";
-import { saveVideoProviderSecrets, testVideoProvider, videoProviderStatus } from "./video-provider-status";
+import { probeVideoProvider, saveVideoProviderSecrets, testVideoProvider, videoProviderStatus, type VideoProviderSaveInput } from "./video-provider-status";
 import { conditioningPacketSchema } from "../shared/media-providers";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
@@ -428,7 +428,8 @@ const server = Bun.serve({
           return json({ok:true,data:await storyStageExports.handle(await request.json())});
         }
         if(url.pathname==="/api/video-provider"){
-          const body = await request.json() as { api_key?: string; base_url?: string; test?: boolean };
+          const body = await request.json() as VideoProviderSaveInput & { test?: boolean; probe?: boolean };
+          if (body.probe) return json({ ok: true, data: await probeVideoProvider(editContext.data) });
           if (body.test) return json({ ok: true, data: await testVideoProvider(editContext.data) });
           return json({ ok: true, data: saveVideoProviderSecrets(editContext.data, body) });
         }

@@ -120,12 +120,14 @@ export function adviseRoute(input: RouteAdvisorInput): RouteBrief {
     recommended_route = "3d-storybook";
     recommendation_reason = "需求包含 3D/三维空间或绘本舞台诉求，原生三渲二路线空间一致性最稳。";
   } else if (wantsCharacter && wantsHighMotion && !excludeExternal) {
-    if (byId.get("i2v-anchored")?.readiness.status === "ready") {
+    const i2vStatus = byId.get("i2v-anchored")?.readiness.status;
+    if (i2vStatus === "ready") {
       recommended_route = "i2v-anchored";
       recommendation_reason = "需求偏向高动态角色表演且外部视频模型已就绪，建议一致首帧锚定后交由视频模型生成表演镜。";
     } else {
       recommended_route = "cel-layered-2d";
-      recommendation_reason = "需求适合高动态角色表演，但外部视频模型尚未配置（unconfigured），建议先走静态分层 + 2.5D 合成路线。";
+      const statusLabel = i2vStatus === "disabled" ? "已禁用（disabled）" : i2vStatus === "degraded" ? "配置异常（degraded）" : "尚未配置（unconfigured）";
+      recommendation_reason = `需求适合高动态角色表演，但外部视频模型${statusLabel}，建议先走静态分层 + 2.5D 合成路线。`;
     }
   } else if (wantsCharacter && !wantsMg) {
     recommended_route = "cel-layered-2d";

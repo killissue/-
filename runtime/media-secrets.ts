@@ -45,3 +45,19 @@ export function readVideoSecrets(dataDir: string, env: NodeJS.ProcessEnv = proce
     base_url: fromEnv.base_url ?? stored.base_url,
   };
 }
+
+/**
+ * Stored (file-only) secrets from the remote Stage 3A file, with the same 0o600 read check.
+ * Environment overrides are applied by the unified resolver in media-provider-config.
+ */
+export function readStoredVideoSecrets(dataDir: string): VideoProviderSecrets {
+  const path = videoSecretsPath(dataDir);
+  if (!existsSync(path)) return {};
+  const mode = statSync(path).mode & 0o777;
+  if (mode & 0o077) throw new Error("视频提供方密钥文件权限必须是 0o600");
+  const stored = JSON.parse(readFileSync(path, "utf8")) as VideoProviderSecrets;
+  return {
+    ...(typeof stored.api_key === "string" && stored.api_key.trim() ? { api_key: stored.api_key.trim() } : {}),
+    ...(typeof stored.base_url === "string" && stored.base_url.trim() ? { base_url: stored.base_url.trim() } : {}),
+  };
+}

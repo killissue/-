@@ -10,7 +10,7 @@ export const ROUTE_IDS = [
 export const routeIdSchema = z.enum(ROUTE_IDS);
 export type RouteId = z.infer<typeof routeIdSchema>;
 
-export const readinessStatusSchema = z.enum(["ready", "degraded", "unconfigured", "missing"]);
+export const readinessStatusSchema = z.enum(["ready", "degraded", "unconfigured", "disabled", "missing"]);
 export type ReadinessStatus = z.infer<typeof readinessStatusSchema>;
 
 export const costLevelSchema = z.enum(["none", "low", "medium", "high"]);

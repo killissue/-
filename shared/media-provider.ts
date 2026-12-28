@@ -1,0 +1,268 @@
+import { z } from "zod";
+
+export const MEDIA_PROVIDER_PRESET_IDS = [
+  "disabled",
+  "openai-compatible",
+  "kling",
+  "runway",
+  "veo",
+  "seedance",
+  "custom-http",
+] as const;
+
+export const mediaProviderPresetIdSchema = z.enum(MEDIA_PROVIDER_PRESET_IDS);
+export type MediaProviderPresetId = z.infer<typeof mediaProviderPresetIdSchema>;
+
+export const MEDIA_GENERATION_MODES = ["i2v", "t2v", "first_last_frame"] as const;
+export const mediaGenerationModeSchema = z.enum(MEDIA_GENERATION_MODES);
+export type MediaGenerationMode = z.infer<typeof mediaGenerationModeSchema>;
+
+export const mediaProviderReadinessSchema = z.enum([
+  "ready",
+  "unconfigured",
+  "disabled",
+  "degraded",
+]);
+export type MediaProviderReadiness = z.infer<typeof mediaProviderReadinessSchema>;
+
+export interface MediaProviderPresetMeta {
+  id: MediaProviderPresetId;
+  name: string;
+  description: string;
+  default_base_url: string;
+  default_model: string;
+  env_keys: readonly string[];
+  supported_modes: readonly MediaGenerationMode[];
+  submit_path: string;
+  poll_path_template: string;
+  cancel_path_template?: string;
+  probe_path: string;
+}
+
+export const MEDIA_PROVIDER_PRESETS: Record<MediaProviderPresetId, MediaProviderPresetMeta> = {
+  disabled: {
+    id: "disabled",
+    name: "未启用（纯本地路线）",
+    description: "不调用外部视频模型，仅使用本机代码动效、分层 2.5D 或 3D 舞台路线。",
+    default_base_url: "",
+    default_model: "",
+    env_keys: ["FORMA_VIDEO_API_KEY"],
+    supported_modes: ["i2v"],
+    submit_path: "/videos/generations",
+    poll_path_template: "/videos/generations/{id}",
+    cancel_path_template: "/videos/generations/{id}/cancel",
+    probe_path: "/models",
+  },
+  "openai-compatible": {
+    id: "openai-compatible",
+    name: "OpenAI 兼容视频网关",
+    description: "支持标准 Bearer 鉴权与 /videos/generations 接口的聚合网关或自建代理。",
+    default_base_url: "https://api.openai.com/v1",
+    default_model: "sora-2",
+    env_keys: ["FORMA_VIDEO_API_KEY", "OPENAI_API_KEY"],
+    supported_modes: ["i2v", "t2v", "first_last_frame"],
+    submit_path: "/videos/generations",
+    poll_path_template: "/videos/generations/{id}",
+    cancel_path_template: "/videos/generations/{id}/cancel",
+    probe_path: "/models",
+  },
+  kling: {
+    id: "kling",
+    name: "可灵 Kling",
+    description: "适合角色表演与图生视频（I2V）关键镜头，支持首尾帧控制。",
+    default_base_url: "https://api.klingai.com/v1",
+    default_model: "kling-v2-master",
+    env_keys: ["KLING_API_KEY", "FORMA_VIDEO_API_KEY"],
+    supported_modes: ["i2v", "t2v", "first_last_frame"],
+    submit_path: "/videos/image2video",
+    poll_path_template: "/videos/image2video/{id}",
+    probe_path: "/videos/image2video",
+  },
+  runway: {
+    id: "runway",
+    name: "Runway Gen",
+    description: "电影感高动态镜头与首帧锚定表演。",
+    default_base_url: "https://api.dev.runwayml.com/v1",
+    default_model: "gen4_turbo",
+    env_keys: ["RUNWAYML_API_SECRET", "RUNWAY_API_KEY", "FORMA_VIDEO_API_KEY"],
+    supported_modes: ["i2v", "t2v"],
+    submit_path: "/image_to_video",
+    poll_path_template: "/tasks/{id}",
+    cancel_path_template: "/tasks/{id}",
+    probe_path: "/organization",
+  },
+  veo: {
+    id: "veo",
+    name: "Google Veo（兼容网关）",
+    description: "通过 HTTPS 兼容网关接入 Veo 图生视频 / 文生视频能力。",
+    default_base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+    default_model: "veo-3.0-generate-preview",
+    env_keys: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "FORMA_VIDEO_API_KEY"],
+    supported_modes: ["i2v", "t2v"],
+    submit_path: "/videos/generations",
+    poll_path_template: "/videos/generations/{id}",
+    probe_path: "/models",
+  },
+  seedance: {
+    id: "seedance",
+    name: "即梦 / Seedance（方舟兼容）",
+    description: "适合多主体动态与首尾帧过渡镜头。",
+    default_base_url: "https://ark.cn-beijing.volces.com/api/v3",
+    default_model: "doubao-seedance-1-0-pro",
+    env_keys: ["ARK_API_KEY", "SEEDANCE_API_KEY", "FORMA_VIDEO_API_KEY"],
+    supported_modes: ["i2v", "t2v", "first_last_frame"],
+    submit_path: "/contents/generations/tasks",
+    poll_path_template: "/contents/generations/tasks/{id}",
+    cancel_path_template: "/contents/generations/tasks/{id}",
+    probe_path: "/models",
+  },
+  "custom-http": {
+    id: "custom-http",
+    name: "自定义 OpenAI 兼容端点",
+    description: "手动填写 HTTPS 基础地址与模型名，按标准 Bearer JSON 协议调用。",
+    default_base_url: "",
+    default_model: "",
+    env_keys: ["FORMA_VIDEO_API_KEY"],
+    supported_modes: ["i2v", "t2v", "first_last_frame"],
+    submit_path: "/videos/generations",
+    poll_path_template: "/videos/generations/{id}",
+    cancel_path_template: "/videos/generations/{id}/cancel",
+    probe_path: "/models",
+  },
+};
+
+export const MEDIA_PROVIDER_PRESET_LIST: readonly MediaProviderPresetMeta[] =
+  MEDIA_PROVIDER_PRESET_IDS.map((id) => MEDIA_PROVIDER_PRESETS[id]);
+
+export const mediaProviderPresetMetaSchema = z.object({
+  id: mediaProviderPresetIdSchema,
+  name: z.string(),
+  description: z.string(),
+  default_base_url: z.string(),
+  default_model: z.string(),
+  env_keys: z.array(z.string()),
+  supported_modes: z.array(mediaGenerationModeSchema),
+});
+
+export const externalVideoSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  preset: mediaProviderPresetIdSchema.default("disabled"),
+  base_url: z.string().max(500).default(""),
+  model: z.string().max(200).default(""),
+  default_mode: mediaGenerationModeSchema.default("i2v"),
+  timeout_sec: z.number().int().min(5).max(600).default(120),
+  max_concurrency: z.number().int().min(1).max(5).default(2),
+  daily_budget_usd: z.number().min(0).max(10_000).default(10),
+  estimated_cost_per_clip_usd: z.number().min(0).max(500).default(0.5),
+  prefer_route_auto: z.boolean().default(true),
+});
+
+export type ExternalVideoSettings = z.infer<typeof externalVideoSettingsSchema>;
+
+export const DEFAULT_EXTERNAL_VIDEO_SETTINGS: ExternalVideoSettings =
+  externalVideoSettingsSchema.parse({});
+
+export const externalVideoSettingsPatchSchema = z.strictObject({
+  enabled: z.boolean().optional(),
+  preset: mediaProviderPresetIdSchema.optional(),
+  base_url: z.string().max(500).optional(),
+  model: z.string().max(200).optional(),
+  default_mode: mediaGenerationModeSchema.optional(),
+  timeout_sec: z.number().int().min(5).max(600).optional(),
+  max_concurrency: z.number().int().min(1).max(5).optional(),
+  daily_budget_usd: z.number().min(0).max(10_000).optional(),
+  estimated_cost_per_clip_usd: z.number().min(0).max(500).optional(),
+  prefer_route_auto: z.boolean().optional(),
+  api_key: z.string().max(512).optional(),
+  clear_api_key: z.boolean().optional(),
+});
+
+export type ExternalVideoSettingsPatch = z.infer<typeof externalVideoSettingsPatchSchema>;
+
+export const apiKeySourceSchema = z.enum(["env", "secrets-file", "none"]);
+export type ApiKeySource = z.infer<typeof apiKeySourceSchema>;
+
+export const externalVideoSettingsViewSchema = externalVideoSettingsSchema.extend({
+  has_api_key: z.boolean(),
+  api_key_source: apiKeySourceSchema,
+  api_key_masked: z.string().nullable(),
+  daily_spend_usd: z.number().min(0),
+  active_jobs: z.number().int().min(0),
+  readiness: mediaProviderReadinessSchema,
+  readiness_detail: z.string(),
+});
+
+export type ExternalVideoSettingsView = z.infer<typeof externalVideoSettingsViewSchema>;
+
+export const externalVideoProbeResultSchema = z.object({
+  ok: z.boolean(),
+  status: mediaProviderReadinessSchema,
+  latency_ms: z.number().int().nonnegative(),
+  http_status: z.number().int().optional(),
+  detail: z.string(),
+  endpoint: z.string().optional(),
+});
+
+export type ExternalVideoProbeResult = z.infer<typeof externalVideoProbeResultSchema>;
+
+export const MEDIA_JOB_STATUSES = [
+  "queued",
+  "submitting",
+  "submitted",
+  "polling",
+  "downloading",
+  "succeeded",
+  "failed",
+  "canceled",
+] as const;
+
+export const mediaJobStatusSchema = z.enum(MEDIA_JOB_STATUSES);
+export type MediaJobStatus = z.infer<typeof mediaJobStatusSchema>;
+
+export const mediaJobRecordSchema = z.object({
+  job_id: z.string().min(1),
+  idempotency_key: z.string().min(1),
+  provider_preset: mediaProviderPresetIdSchema,
+  model: z.string(),
+  mode: mediaGenerationModeSchema,
+  status: mediaJobStatusSchema,
+  remote_job_id: z.string().optional(),
+  remote_status: z.string().optional(),
+  download_url: z.string().optional(),
+  output_path: z.string().optional(),
+  estimated_cost_usd: z.number().min(0),
+  created_at: z.string(),
+  updated_at: z.string(),
+  error: z.string().optional(),
+  attempts: z.number().int().nonnegative(),
+});
+
+export type MediaJobRecord = z.infer<typeof mediaJobRecordSchema>;
+
+export const mediaJobSubmitRequestSchema = z.strictObject({
+  idempotency_key: z.string().trim().min(1).max(160),
+  prompt: z.string().trim().min(1).max(4000),
+  mode: mediaGenerationModeSchema.optional(),
+  image_url: z.string().trim().max(2000).optional(),
+  last_frame_url: z.string().trim().max(2000).optional(),
+  duration_sec: z.number().min(1).max(30).optional(),
+  aspect_ratio: z.string().trim().max(32).optional(),
+  model: z.string().trim().max(200).optional(),
+  output_dir: z.string().trim().max(400).optional(),
+  estimated_cost_usd: z.number().min(0).max(500).optional(),
+});
+
+export type MediaJobSubmitRequest = z.infer<typeof mediaJobSubmitRequestSchema>;
+
+/**
+ * Pure masking helper: never returns full key, safe for UI/API readback.
+ */
+export function maskApiKey(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  if (value.length <= 4) return "••••";
+  if (value.length <= 8) return `••••${value.slice(-4)}`;
+  const prefix = value.slice(0, 3);
+  const suffix = value.slice(-4);
+  return `${prefix}••••${suffix}`;
+}

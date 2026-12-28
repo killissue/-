@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import type { ReadinessStatus } from "../shared/route-decision";
-import { videoProviderStatus } from "./video-provider-status";
+import { readExternalVideoSettingsView } from "./media-provider-config";
 
 export interface DependencyProbeItem {
   id: string;
@@ -132,25 +132,11 @@ function probeFinnArchive(paths: ReadinessProbePaths): DependencyProbeItem {
 }
 
 function probeExternalVideoProvider(paths: ReadinessProbePaths): DependencyProbeItem {
-  // Reads the remote Stage 3A/3B video provider settings (env > data/video-provider.secrets).
-  // Stage B port will upgrade this to the multi-preset provider configuration.
+  // Unified view of remote Stage 3A/3B credentials and local Stage B preset settings.
   const dataDir = paths.data ? resolve(paths.data) : resolve(paths.root, "data");
   try {
-    const status = videoProviderStatus(dataDir);
-    if (status.configured) {
-      return {
-        id: "external_video_provider",
-        status: "ready",
-        detail: `外部视频模型已配置${status.base_url_host ? `（${status.base_url_host}）` : ""}`,
-      };
-    }
-    return {
-      id: "external_video_provider",
-      status: "unconfigured",
-      detail: status.api_key_set || status.base_url_set
-        ? "外部视频模型配置不完整（需要同时设置地址与密钥）"
-        : "尚未配置外部视频模型（可在设置页接入）",
-    };
+    const view = readExternalVideoSettingsView(dataDir);
+    return { id: "external_video_provider", status: view.readiness, detail: view.readiness_detail };
   } catch {
     return { id: "external_video_provider", status: "unconfigured", detail: "外部视频模型配置不可读" };
   }

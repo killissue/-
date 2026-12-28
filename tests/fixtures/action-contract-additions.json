@@ -17,7 +17,14 @@
     "updatePackDistribution",
     "ensurePack",
     "importPack",
-    "cleanupResourcePacks"
+    "cleanupResourcePacks",
+    "getExternalVideoSettings",
+    "updateExternalVideoSettings",
+    "probeExternalVideoProvider",
+    "submitExternalVideoJob",
+    "getExternalVideoJob",
+    "listExternalVideoJobs",
+    "cancelExternalVideoJob"
   ],
   "changed": [
     "updateRunStep",
