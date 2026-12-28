@@ -24,12 +24,12 @@ const gait = await pg.evaluate(() => {
   const gY = 3.38 * 66;
   let maxPen = -1e9, supL = 1e9, supR = 1e9, samples = 0;
   for (let i = 0; i < 720; i++) {
-    const ph = i / 720 * Math.PI * 2, pose = gaitPose(ph, 0.9);
-    const a = anchorsSide({ ...o, pose });
+    const g = ajianGaitPose('slow', i / 720 * AJIAN_GAIT.slow.period);
+    const a = anchorsSide({ ...o, y: g.yOff * 66, pose: g.pose });
     samples++;
     maxPen = Math.max(maxPen, a.footL[1] - gY, a.footR[1] - gY);
-    if (Math.abs(pose.legL.th) <= 0.6 && pose.legL.knee <= 0.6) supL = Math.min(supL, Math.abs(a.footL[1] - gY));
-    if (Math.abs(pose.legR.th) <= 0.6 && pose.legR.knee <= 0.6) supR = Math.min(supR, Math.abs(a.footR[1] - gY));
+    supL = Math.min(supL, Math.abs(a.footL[1] - gY));
+    supR = Math.min(supR, Math.abs(a.footR[1] - gY));
   }
   return { samples, supL, supR, maxPen };
 });
@@ -52,7 +52,7 @@ const bind = await pg.evaluate(() => {
     }
     return { maxGrip, maxWheel };
   }
-  return { stand: trial(() => standPose(0)), walk: trial(k => gaitPose(k / 24 * Math.PI * 2, 0.9)) };
+  return { stand: trial(() => standPose(0)), walk: trial(k => ajianGaitPose('slow', k / 24 * AJIAN_GAIT.slow.period).pose) };
 });
 chk('suitcase grip dev, standing (px)', bind.stand.maxGrip, 2);
 chk('suitcase grip dev, walking (px)', bind.walk.maxGrip, 2);
@@ -62,7 +62,7 @@ const poses = await pg.evaluate(() => {
   const INKC = '#141414', y = GY - 3.38 * 66;
   const entries = {
     standPose: () => drawFigureSide({ x: 200, y, u: 66, face: 1, color: INKC, pose: standPose(0) }),
-    gaitPose: () => drawFigureSide({ x: 200, y, u: 66, face: 1, color: INKC, pose: gaitPose(1.1, 0.9) }),
+    ajianSlow: () => { const g = ajianGaitPose('slow', 0.35); drawFigureSide({ x: 200, y: y + g.yOff * 66, u: 66, face: 1, color: INKC, pose: g.pose }); },
     pointPose: () => drawFigureSide({ x: 200, y, u: 66, face: 1, color: INKC, pose: pointPose() }),
     bowPose: () => drawFigureSide({ x: 200, y: y + bowDrop(24), u: 66, face: 1, color: INKC, pose: bowPose(24) }),
     guideBendPose: () => drawFigureSide({ x: 200, y: y + bowDrop(18), u: 66, face: 1, color: INKC, pose: guideBendPose(18) }),

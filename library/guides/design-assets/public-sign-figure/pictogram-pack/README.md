@@ -19,7 +19,7 @@
 | `figure/draw.js` | `sideSkeleton(P)` 侧面骨骼 FK；`drawFigureSide(o)` 侧面绘制（返回骨骼）；`frontTorsoPath()` 正面躯干轮廓；`drawFigureFront(o)` 正面绘制；`drawSymbol(kind,cx,cy,u,pop)` 外部符号片（? / ! / ♪ / ♥） |
 | `figure/anchors.js` | `palmSide(o)` 右手掌世界坐标；`anchorsSide(o)` 侧面挂点表；`frontArmPoints(a,s)` 正面臂点复算；`anchorsFront(o)` 正面挂点表 |
 | `figure/ik.js` | `ikSolve(S,T)` 两骨 IK 核心；`solveArmIK(o,target)` 侧面右臂解；`solveArmIKFront(o,side,target)` 正面臂解 |
-| `figure/gait.js` | Ajian 步态/片段候选姿势源（v1.1）：`ajianGaitPose(tier,t)` slow/walk/run/sprint 四档；`ajianClipPose(name,t)` 15 片段；数据表 `AJIAN_GAIT`/`AJIAN_CLIPS` |
+| `figure/gait.js` | **默认步态源**（v1.2，正式替换原慢走包）：`ajianGaitPose(tier,t)` slow（默认慢走）/walk/run/sprint 四档；`ajianClipPose(name,t)` 15 片段；数据表 `AJIAN_GAIT`/`AJIAN_CLIPS` |
 | `figure/poses.js` | `guideAt(x)` / `childAt(x)` 实例工厂（需全局 `GY`）；姿势库见下；`lerpPose(a,b,p)` 全字段姿势插值 |
 | `props/suitcase.js` | `drawSuitcase(x,y,s)` 箱体原画法；`drawSuitcaseBound(caseX,groundY)` 绑定定位（返回握点世界坐标） |
 
@@ -30,15 +30,14 @@
 | 姿势 | 签名 | 来源 |
 | --- | --- | --- |
 | 站立 | `standPose(sway)` | 影片逐字抽取 |
-| 步态 | `gaitPose(ph, amp)` | 影片逐字抽取（相位 ph 驱动全周期） |
 | 指路 | `pointPose()` | 影片 shot6 向导姿势（armR sh:82 系） |
 | 鞠躬致谢 | `bowPose(bend)` ＋ `bowDrop(bend)` | 影片 shot9 鞠躬参数化；调用方另加 y 偏移 `bowDrop(bend)` px（u=66 基准，按 u/66 线性缩放） |
 | 弯腰指路 | `guideBendPose(bend)` | 影片 shot4（bend ≤ ~22，同 bowDrop 偏移） |
 | 思考 | `thinkPose()` | 脊柱轻前倾＋右手抬至头侧（现有参数空间内组合），配 `drawSymbol('?', ...)` |
 | 招手迎宾（正面） | `waveFrontAt(t)` | 影片 shot9：返回 `{armL, armR, mouth}` 片段给 `drawFigureFront`，armR sh = 150＋sin(t·7)·16 |
 | 姿势过渡 | `lerpPose(a, b, p)` | 全字段线性插值 |
-| Ajian 步态（候选） | `ajianGaitPose('slow'\|'walk'\|'run'\|'sprint', t)` | Ajian 引擎（MIT）生成、FK 矢状面映射；48 点/周期；返回 `{pose,yOff,speedU,period}`，y=GY-3.38u+yOff·u，背景滚动须用 speedU 同步防滑脚；骨盆下沉 slow .058/walk .081/run·sprint .15u（封顶保腾空） |
-| Ajian 片段（候选） | `ajianClipPose(name, t, {loop})` | 15 片段 12fps 采样；返回 `{pose,bob,dx,dz}`，y=GY-3.38u-bob·u，前后位移 dz·u；侧向动作侧面衰减、道具按挂点契约另绑（见 gait.js 头注） |
+| Ajian 步态（默认，慢走=slow） | `ajianGaitPose('slow'\|'walk'\|'run'\|'sprint', t)` | Ajian 引擎（MIT）生成、FK 矢状面映射；48 点/周期；返回 `{pose,yOff,speedU,period}`，y=GY-3.38u+yOff·u，背景滚动须用 speedU 同步防滑脚；骨盆下沉 slow .058/walk .081/run·sprint .15u（封顶保腾空） |
+| Ajian 片段 | `ajianClipPose(name, t, {loop})` | 15 片段 12fps 采样；返回 `{pose,bob,dx,dz}`，y=GY-3.38u-bob·u，前后位移 dz·u；侧向动作侧面衰减、道具按挂点契约另绑（见 gait.js 头注） |
 
 ## 道具契约（props/）
 
@@ -51,8 +50,8 @@
 
 从包根目录运行（playwright 经本包或来源片 node_modules 解析）：
 
-- `node audit/audit-pack.mjs` — ① 步态全周期 720 采样：支撑相接地点偏差、最大入地量；② 拉箱绑定抽样（站立＋行走各 25 点）：握点偏差、轮底偏差；③ 姿势库每条目无异常渲染且非空。阈值一律 ≤ 2 px。
-- `node test/golden-check.mjs` — 金帧回归：侧面站立 / 侧面步态中段 / 正面站立三姿势，与影片 stage.html 自身函数同参数渲帧逐像素比对，必须 0 差异。
+- `node audit/audit-pack.mjs` — ① 默认慢走（Ajian slow）全周期 720 采样：支撑相接地点偏差、最大入地量；② 拉箱绑定抽样（站立＋行走各 25 点）：握点偏差、轮底偏差；③ 姿势库每条目无异常渲染且非空。阈值一律 ≤ 2 px。
+- `node test/golden-check.mjs` — 金帧回归：侧面站立 / 正面站立与影片 stage.html 自身函数同参数渲帧逐像素比对，必须 0 差异（几何闸门）；步态帧为 Ajian slow 包内渲染检查（原 gaitPose 已删，无影片对照）。
 - `node test/render.mjs <outdir> <帧>` — 接触表渲染（`test/stage.html`，`window.__draw/renderFrame` 模式）。
 
 **v1.0 实测（2026-12-01）**：金帧三姿势 PNG 逐字节一致、差异像素 0/2,073,600、最大通道差 0；审计支撑相 L/R 偏差 0.000 px、最大入地 0.000 px、握点偏差（站立/行走）0.000 px、轮底偏差 0.000 px，姿势库 8 条目全部非空通过。接触表见 `contact-sheet.png`。
@@ -67,3 +66,4 @@
 
 - **v1.0（2026-12-01）**：自《指路的光》`design-pack/stage.html` 逐字抽取建包（小人核心、挂点、IK、行李箱画法与绑定求解、standPose/gaitPose 函数体与来源文件逐字比对一致）；姿势库补入指路/鞠躬/弯腰指路/思考/招手五条招牌动作参数化与 lerpPose；含当日像素闸门（金帧）与绑定审计数字（见上）。
 - **v1.1（2026-12-28）**：Ajian Motion（MIT 引擎，未用其非商用角色）全部 18 动作入包为候选姿势源 `figure/gait.js`：步态 slow/walk/run/sprint 四档预生成（48 点/周期、骨盆下沉补偿、speedU 防滑脚）＋15 片段（wave/shoes/tray-stop/run-hello/raise-cup/offer-left/set-case/forward/back/left/right/open/align/sit/chop-wrist，12fps）。现有 gaitPose 保留原地慢走；锁定几何/图层序/标准色不变，金帧 0 差异、审计全过（含 5 条 Ajian 渲染条目）。
+- **v1.2（2026-12-28）**：Ajian 步态包正式替换原慢走包成为默认步态源（非 candidate 并存）：删除原正弦原地慢走 `gaitPose`，默认慢走改用 `ajianGaitPose('slow', t)`；审计步态/拉箱行走采样、接触表、金帧步态帧同步切换（金帧几何闸门保留站立/正面 0 差异）；锁定几何/图层序/标准色不变。

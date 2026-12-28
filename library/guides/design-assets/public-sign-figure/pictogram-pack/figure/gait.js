@@ -1,7 +1,7 @@
-/* pictogram-figure-pack · figure/gait.js — Ajian 步态候选姿势源 (v1.1, 2026-12-28)
+/* pictogram-figure-pack · figure/gait.js — Ajian 步态默认姿势源 (v1.2, 2026-12-28; v1.1 入包)
    数据来源: Ajian-Motion/ajian-motion 引擎 (MIT) 程序化生成走/跑动作,
    FK 提取矢状面角曲线后映射到小人现有姿势参数空间; 未使用其非商用角色。
-   小人锁定几何/图层序/标准色/闭合轮廓/符号表情不变; 现有 gaitPose 保留作原地慢走。
+   小人锁定几何/图层序/标准色/闭合轮廓/符号表情不变; v1.2 起本包正式替换原慢走包: 原正弦 gaitPose 已删除, 默认慢走=slow 档。
    三档预生成 (引擎 --speed 联动步频/步幅, 非事后缩放):
      slow 0.85 m/s 周期 1.183s 地面滚动 3.23 u/s 骨盆下沉 0.058u
      walk 1.18 m/s 周期 1.050s 地面滚动 4.50 u/s 骨盆下沉 0.081u

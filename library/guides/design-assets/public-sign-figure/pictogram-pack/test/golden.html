@@ -11,6 +11,7 @@ const W = 1080, H = 1920, GY = 1180, FPS = 30;
 <script src="../figure/anchors.js"></script>
 <script src="../figure/ik.js"></script>
 <script src="../figure/poses.js"></script>
+<script src="../figure/gait.js"></script>
 <script src="../props/suitcase.js"></script>
 <script>
 'use strict';
@@ -19,7 +20,7 @@ const W = 1080, H = 1920, GY = 1180, FPS = 30;
 window.drawGolden=function(kind){
   ctx.fillStyle='#E9EAED'; ctx.fillRect(0,0,W,H);
   if(kind==='stand') drawFigureSide({x:340,y:GY-3.38*66,u:66,face:1,color:'#141414',pose:standPose(0)});
-  else if(kind==='gait') drawFigureSide({x:340,y:GY-3.38*66,u:66,face:1,color:'#141414',pose:gaitPose(1.1,0.9)});
+  else if(kind==='gait'){ const g=ajianGaitPose('slow',0.35); drawFigureSide({x:340,y:GY-3.38*66+g.yOff*66,u:66,face:1,color:'#141414',pose:g.pose}); }
   else if(kind==='front') drawFigureFront({x:340,y:GY-3.38*66,u:66,color:'#141414',armL:{sh:6,el:6},armR:{sh:6,el:6},mouth:{kind:'arc',h:0}});
   return cv.toDataURL('image/png');
 };

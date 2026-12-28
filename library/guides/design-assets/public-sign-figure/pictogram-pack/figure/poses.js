@@ -1,5 +1,5 @@
 /* pictogram-figure-pack · figure/poses.js — pose library
-   standPose / gaitPose / guideAt / childAt are verbatim from 《指路的光》
+   standPose / guideAt / childAt are verbatim from 《指路的光》
    design-pack/stage.html (2026-12-01). Signature poses are parameterized
    from film-verified values (sources noted per pose). All poses live in the
    existing pose parameter space {spine[3], armL/armR{sh,el}, legL/legR{th,knee}};
@@ -9,12 +9,7 @@ const INK2='#141414';
 function guideAt(x){ return {x, y:GY-3.38*66, u:66, face:1, color:INK2}; }
 function childAt(x){ return {x, y:GY-3.38*66*.66, u:66*.66, face:1, color:INK2}; }
 function standPose(sway){ return {spine:[sway,0,0],armL:{sh:6,el:8},armR:{sh:-6,el:8},legL:{th:3,knee:2},legR:{th:-3,knee:2}}; }
-function gaitPose(ph,amp){
-  const s=Math.sin(ph), c=Math.sin(ph+Math.PI);
-  return {spine:[3,1,0],
-    legL:{th:26*s, knee:Math.max(0,-38*c)}, legR:{th:26*c, knee:Math.max(0,-38*s)},
-    armL:{sh:-16*c,el:10}, armR:{sh:-16*s,el:10}};
-}
+/* gait: 原正弦原地慢走 gaitPose 已于 v1.2 删除; 默认步态源为 figure/gait.js 的 Ajian 步态 (慢走=ajianGaitPose('slow',t))。 */
 
 /* ---- signature poses (film-verified) ---- */
 /* Pointing the way — film shot6 guide pose (armR sh:82 series). */

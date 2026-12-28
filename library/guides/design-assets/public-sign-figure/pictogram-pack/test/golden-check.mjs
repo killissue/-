@@ -1,5 +1,7 @@
-// Golden-frame regression: three canonical poses rendered by the pack vs by
-// the film stage's own functions (same arguments, solid background).
+// Golden-frame regression: stand/front canonical poses rendered by the pack vs
+// the film stage's own functions (same arguments, solid background) — geometry
+// gate. The gait frame (Ajian slow, v1.2 default) has no film counterpart since
+// gaitPose was deleted; it is rendered pack-side only as a non-blank check.
 // usage: node test/golden-check.mjs   (run from the pack root)
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { createRequire } from 'node:module';
@@ -28,12 +30,11 @@ await packPg.waitForFunction(() => window.__packReady, null, { timeout: 120000 }
 const FILM_DRAW = (kind) => {
   ctx.fillStyle = '#E9EAED'; ctx.fillRect(0, 0, W, H);
   if (kind === 'stand') drawFigureSide({ x: 340, y: GY - 3.38 * 66, u: 66, face: 1, color: '#141414', pose: standPose(0) });
-  else if (kind === 'gait') drawFigureSide({ x: 340, y: GY - 3.38 * 66, u: 66, face: 1, color: '#141414', pose: gaitPose(1.1, 0.9) });
   else if (kind === 'front') drawFigureFront({ x: 340, y: GY - 3.38 * 66, u: 66, color: '#141414', armL: { sh: 6, el: 6 }, armR: { sh: 6, el: 6 }, mouth: { kind: 'arc', h: 0 } });
   return cv.toDataURL('image/png');
 };
 let fail = 0;
-for (const kind of ['stand', 'gait', 'front']) {
+for (const kind of ['stand', 'front']) {
   const filmPng = await filmPg.evaluate(FILM_DRAW, kind);
   const packPng = await packPg.evaluate((k) => window.drawGolden(k), kind);
   const cmp = await packPg.evaluate(async ([a, b]) => {
@@ -54,6 +55,9 @@ for (const kind of ['stand', 'gait', 'front']) {
   console.log(`golden ${kind}: png-bytes-identical=${identical} diffPixels=${cmp.diffPx}/${cmp.totalPx} maxChannelDiff=${cmp.maxCh}`);
   if (cmp.diffPx !== 0) fail = 1;
 }
+const gaitPng = await packPg.evaluate(() => window.drawGolden('gait'));
+console.log(`golden gait (pack-only Ajian slow): rendered=${gaitPng.startsWith('data:image/png') && gaitPng.length > 1000}`);
+if (!(gaitPng.startsWith('data:image/png') && gaitPng.length > 1000)) fail = 1;
 await b.close(); filmSrv.close(); packSrv.close();
 console.log(fail ? 'GOLDEN CHECK: FAIL' : 'GOLDEN CHECK: PASS');
 process.exit(fail);

@@ -29,7 +29,7 @@ function drawSheet(t){
   ctx.fillText('纸片小人资源工程包 · 接触表',44,70);
   const u=46, y=GY-3.38*u, INKC='#141414';
   drawFigureSide({x:80, y, u, face:1, color:INKC, pose:standPose(0)}); label('站立',80);
-  drawFigureSide({x:225, y, u, face:1, color:INKC, pose:gaitPose(1.1,0.9)}); label('步态',225);
+  { const g=ajianGaitPose('slow',0.35); drawFigureSide({x:225, y:y+g.yOff*u, u, face:1, color:INKC, pose:g.pose}); } label('慢走',225);
   drawFigureSide({x:380, y, u, face:1, color:INKC, pose:pointPose()}); label('指路',380);
   drawFigureSide({x:560, y:y+bowDrop(24)*(u/66), u, face:1, color:INKC, pose:bowPose(24)}); label('鞠躬',560);
   drawFigureSide({x:715, y, u, face:1, color:INKC, pose:thinkPose()});
