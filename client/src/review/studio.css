@@ -1,4 +1,15 @@
 /* Preview-led studio shell; editing and review controls retain native semantics. */
+.stage-switch { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0 0 10px; }
+.stage-switch .app-button { min-block-size:32px; border:1px solid var(--border); box-shadow: 2px 4px 10px -8px rgba(20,30,40,.4); }
+.stage-switch .app-button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.engine-backstage, .engine-run-list, .engine-guide-list { display:grid; gap:10px; }
+.engine-run-list, .engine-guide-list { list-style:none; padding:0; }
+.engine-run-list li, .engine-guide-list li { display:flex; justify-content:space-between; gap:12px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow: 6px 10px 20px -16px rgba(20,30,40,.4); }
+.review-clay-compare { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 8px 14px 28px -18px rgba(20,30,40,.45); }
+.review-clay-compare header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+.review-clay-frames { display:grid; gap:10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.review-clay-frames img, .review-clay-frames video { width:100%; border-radius:10px; background:#1c242b; }
+.review-clay-note { color: var(--dim); font-size: .86rem; }
 .is-studio .execution-page { display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:20px; }
 .is-studio .execution-page > .page-heading { align-self:center; margin:0; }
 .is-studio .execution-page > .workspace-section-nav { margin:0; padding:0; border:0; }

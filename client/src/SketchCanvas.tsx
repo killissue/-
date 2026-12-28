@@ -3,7 +3,7 @@ import {Consistency} from "./Consistency";
 import { retainedLayerRelations } from "../../shared/sketch-layer-relations";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { defaultSketchLight,sketchFontSchema, defaultSketchPrimitive, defaultSketchSurface, maxSketchFrames, sketchExtensionSeconds, sketchDocumentSchema, sketchHeights, sketchKindSchema, type SketchTimelineOpen, type SketchDocument, type SketchLive,type SketchLight, type SketchKeyframe, type SketchPrimitive, type SketchShape, type SketchSurface, type SketchRough } from "../../shared/design-sketch";
-import { sketchBlankBackground, sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
+import { sketchEditSpace, sketchRenderFrames, sketchSectionAt } from "../../shared/sketch-playback";
 import {lockedSketchCastChanges} from "../../shared/sketch-light";
 import {pruneBindings} from "../../shared/sketch-scripts";
 import { sketchBaseFrameAt } from "./gsap-sketch";
@@ -12,152 +12,21 @@ import {linearMotion,motionIntervals} from "../../shared/sketch-motion";
 import type {SketchMotion} from "../../shared/design-sketch";
 import {FeelControls,MotionControls,MotionReplay} from "./SketchMotion";
 import { SketchPicture } from "./SketchPicture";
-import { PrimitiveIcon, PrimitivePalette, PrimitiveRail, SketchAppearance, draggedPrimitive, primitiveDragType, primitiveNames } from "./SketchSurfaceInspector";
-import { CollectionForm } from "./CollectionForm";
+import { PrimitiveRail, SketchAppearance, draggedPrimitive, primitiveDragType, primitiveNames } from "./SketchSurfaceInspector";
 import type { ShapeCollection } from "./CollectionLibrary";
 import { DesignResourcePicker } from "./DesignResourceReferences";
 import { SkillPicker } from "./SkillPicker";
-import { api } from "./api";
 import { actionPaces, applyMoveAction, authoredMove } from "../../shared/sketch-actions";
 import { copySketchKeyframe, serializeSketchPaper } from "../../shared/sketch-paper";
+import { CanvasTools, SketchToolIcon } from "./sketch/canvas-chrome";
+import { blank, clamp, colors, flatKinds, frameId, moveShape, names, projectAspects, round, secondsLabel } from "./sketch/canvas-helpers";
+import { InkLayer } from "./sketch/InkLayer";
 import "./sketch-canvas.css";
 
-const CollectionLibrary=lazy(()=>import("./CollectionLibrary"));
 const SketchScripts=lazy(()=>import("./SketchScripts"));
 const SketchPlayback=lazy(()=>import("./SketchPlayback"));
 
-function ShapeCollectionForm({frame,selection,projectId,sketchId,doc}: {frame:SketchKeyframe;selection:string[];projectId:number;sketchId:string;doc:SketchDocument}) {
-  const [picked,setPicked]=useState(selection);
-  const selected=frame.shapes.filter(shape=>picked.includes(shape.id));
-  return <CollectionForm initial={{title:(selection.length===1&&frame.shapes.find(shape=>shape.id===selection[0])?.name)||`图形组 · ${doc.title}`.slice(0,120),tags:[],note:""}}
-      disabled={!selected.length} save={fields=>api.collectSketchShapes({...fields,project_id:projectId,
-        design:{aspect:doc.aspect,sketch_id:sketchId,frame:frame.frame,shapes:selected,...(doc.light?{light:doc.light}:{})}})}>
-      <fieldset className="collection-select-shapes"><legend>要收录的元素</legend>
-        {frame.shapes.map(shape=><label key={shape.id}>
-          <input type="checkbox" checked={picked.includes(shape.id)} onChange={event=>{
-            const checked=event.target.checked;
-            setPicked(items=>checked?[...items,shape.id]:items.filter(id=>id!==shape.id));
-          }}/>{shape.name}
-        </label>)}
-      </fieldset>
-    </CollectionForm>;
-}
-
-const names = { rect:"矩形", ellipse:"圆形", line:"线条", arrow:"箭头", text:"文字", figure:"基础人物" } as const;
-const flatKinds = Object.keys(names) as (keyof typeof names)[];
-function SketchToolIcon({kind}: {kind:SketchShape["kind"]|"box"|"settings"|"undo"|"redo"|"focus"|"pointer"|"layers"|"frames"}) {
-  if (kind==="primitive3d") return <PrimitiveIcon/>;
-  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.65"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    {kind==="rect"? <rect x="4" y="6" width="16" height="12" rx="2"/> :
-      kind==="ellipse"? <circle cx="12" cy="12" r="7.5"/> :
-      kind==="line"? <path d="m5 19 14-14"/> :
-      kind==="arrow"? <path d="M4.5 12h14.8m-5.5-5.5 5.5 5.5-5.5 5.5"/> :
-      kind==="text"? <path d="M5 8V5h14v3M12 5v14m-3 0h6"/> :
-      kind==="figure"? <><circle cx="12" cy="5" r="2"/><path d="m6 11 6-2 6 2m-6-2v5m-4 6 4-6 4 6"/></> :
-      kind==="pointer"? <path d="M5 3 19 12l-7 1.5-3 6.5Z"/> :
-      kind==="layers"? <><path d="m3 10 9-5 9 5-9 5Z"/><path d="m3 14 9 5 9-5"/></> :
-      kind==="frames"? <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14m8-14v14M3 10h5m8 4h5"/></> :
-      kind==="box"? <rect x="4" y="4" width="16" height="16" rx="1.2" strokeDasharray="2.25 2.25"/> :
-      kind==="settings"? <path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h3m4 0h9M12 4v4m4 2v4m-7 2v4"/> :
-      kind==="undo"? <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3"/> :
-      kind==="redo"? <path d="m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12h3"/> :
-      <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>}
-  </svg>;
-}
 type ActionFeel={motion:SketchMotion;seconds:number};
-function CanvasTools({frame,selection,projectId,sketchId,doc,space,add,insert,drag,motion}:{
-  frame:SketchKeyframe;selection:string[];projectId:number;sketchId:string;doc:SketchDocument;space:number;
-  motion:{only:boolean;disabled:boolean;choose:(id:string)=>void;create:(kind:SketchShape["kind"])=>void};
-  add:(kind:SketchShape["kind"],primitive?:SketchPrimitive["kind"])=>void;insert:(item:ShapeCollection)=>void;drag:(item:ShapeCollection|null)=>void;
-}){
-  const [panel,show]=useState<"insert"|"favorites"|"motion"|null>(null);
-  const targetId=selection.length===1?selection[0]:frame.shapes.length===1?frame.shapes[0]?.id:undefined;
-  const [saving,setSaving]=useState(selection.length>0);
-  const [dragging,setDragging]=useState(false);
-  const tools=useRef<HTMLDivElement>(null);
-  const id=useId();
-  useEffect(()=>{
-    if(!panel)return;
-    const outside=(event:Event)=>{if(!tools.current?.contains(event.target as Node))show(null)};
-    const escape=(event:globalThis.KeyboardEvent)=>{
-      if(event.key!=="Escape")return;
-      event.preventDefault();event.stopPropagation();
-      tools.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus({preventScroll:true});
-      show(null);
-    };
-    document.addEventListener("pointerdown",outside,true);
-    document.addEventListener("focusin",outside,true);
-    document.addEventListener("keydown",escape,true);
-    return ()=>{
-      document.removeEventListener("pointerdown",outside,true);
-      document.removeEventListener("focusin",outside,true);
-      document.removeEventListener("keydown",escape,true);
-    };
-  },[panel]);
-  return <div className="sketch-tools sketch-quick" ref={tools} data-dragging={dragging||undefined}
-    onDragStart={()=>setDragging(true)} onDragEnd={()=>setDragging(false)}>
-    <button type="button" hidden={motion.only} className="app-button" aria-expanded={panel==="insert"} aria-controls={id+"-insert"}
-      onClick={()=>show(panel==="insert"?null:"insert")}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4"/><path d="M6 10h8m-4-4v8"/></svg>插入元素
-    </button>
-    <button type="button" className="app-button motion-entry" disabled={motion.disabled}
-      aria-expanded={targetId?undefined:panel==="motion"} aria-controls={targetId?undefined:id+"-motion"}
-      onClick={()=>{
-        if(targetId){show(null);motion.choose(targetId)}
-        else show(panel==="motion"?null:"motion");
-      }}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16M10 2v16"/></svg>添加运动
-    </button>
-    {panel==="motion"?<div className="sketch-flyout motion-chooser" role="group" aria-label="选择运动元素" id={id+"-motion"}>
-      <strong>{frame.shapes.length?"选择要运动的元素":"先放入一个元素"}</strong>
-      {frame.shapes.length?<div className="motion-targets">{frame.shapes.map((item,index)=>
-        <button type="button" className="app-button" key={item.id} onClick={()=>{show(null);motion.choose(item.id)}}>
-          <SketchToolIcon kind={item.kind}/><span>{item.name}</span><small>图层 {index+1}</small>
-        </button>)}</div>:<div className="sketch-palette">
-          {flatKinds.map(kind=><button key={kind} type="button" className="app-button"
-            disabled={!space} onClick={()=>{show(null);motion.create(kind)}}><SketchToolIcon kind={kind}/>{names[kind]}</button>)}
-      </div>}
-    </div>:null}
-    <button type="button" hidden={motion.only} className="app-button" aria-expanded={panel==="favorites"} aria-controls={id+"-favorites"}
-      onClick={()=>show(panel==="favorites"?null:"favorites")}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.5 2.6 5.4 5.9.9-4.2 4.1 1 5.9-5.3-2.8-5.3 2.8 1-5.9-4.2-4.1 5.9-.9Z"/></svg>收藏
-    </button>
-    <div className="sketch-flyout sketch-insert-palette" id={id+"-insert"} hidden={panel!=="insert"}>
-      <div className="sketch-palette" role="group" aria-label="添加元素">{flatKinds.map(kind=><button key={kind} type="button" className="app-button"
-        aria-label={names[kind]} title={names[kind]+" · 点击添加，也可拖入画布"}
-        disabled={!space} onClick={()=>add(kind)} draggable={!!space}
-        onDragStart={event=>{event.dataTransfer.effectAllowed="copy";event.dataTransfer.setData(sketchShapeDrag,kind);}}>
-        <SketchToolIcon kind={kind}/>{names[kind]}</button>)}</div>
-      <PrimitivePalette disabled={!space} add={kind=>{show(null);add("primitive3d",kind);}}/>
-    </div>
-    <div className="sketch-flyout sketch-favorites" id={id+"-favorites"} hidden={panel!=="favorites"} role="group" aria-label="画布收藏">
-      <div className="sketch-tools">
-        <button type="button" className="app-button" aria-pressed={!saving} onClick={()=>setSaving(false)}>从收藏插入</button>
-        <button type="button" className="app-button" aria-pressed={saving} disabled={!frame.shapes.length} onClick={()=>setSaving(true)}>收藏元素</button>
-      </div>
-      {saving&&frame.shapes.length>0?<ShapeCollectionForm frame={frame} selection={selection} projectId={projectId} sketchId={sketchId} doc={doc}/>:null}
-      {!saving&&panel==="favorites"?<Suspense fallback={<p role="status">正在打开收藏…</p>}>
-        <CollectionLibrary space={space} insert={insert} drag={drag}/>
-      </Suspense>:null}
-    </div>
-  </div>;
-}
-
-const colors = ["#F5EAD2","#EB5F48","#E8B553","#56BBA6","#37779C","#151C2D","#FFFFFF"];
-const projectAspects = { wide:"16:9 横屏", portrait:"9:16 竖屏", square:"1:1 方形" };
-const clamp = (value:number,min:number,max:number) => Math.max(min,Math.min(value,max));
-const round = (value:number) => Math.round(value*100)/100;
-const frameId = () => crypto.randomUUID();
-const secondsLabel = (frame:number,fps:number) => `${Number((frame/fps).toFixed(2))} 秒`;
-const moveShape = (shape:SketchShape,x:number,y:number) => ({
-  ...shape, x:round(clamp(x,0,100-shape.w)), y:round(clamp(y,0,100-shape.h)),
-});
-const defaultSketchBackground = sketchBlankBackground;
-function blank(): SketchDocument {
-  return {title:"未命名草图",anchor:null,aspect:"wide",fps:30,frames:150,
-    keyframes:[{id:frameId(),frame:0,background:defaultSketchBackground,lockBackground:false,note:"",shapes:[]}]};
-}
 type History = { doc:SketchDocument; undo:SketchDocument[]; redo:SketchDocument[] };
 type Drag = { pointer:number; shape:SketchShape; mode:"move"|"resize"|"rotate"; x:number; y:number; next:SketchShape };
 type Props = {
@@ -1290,55 +1159,4 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
     </footer>
     </fieldset>
   </section>;
-}
-
-function InkLayer({height,width,color,commit,smooth}:{smooth:boolean;height:number;width:number;color:string;commit:(shape:SketchShape)=>void}){
-  const preview=useRef<SVGPolylineElement>(null);
-  const stroke=useRef<{id:number;pts:SketchPoint[]}|null>(null);
-  function pathPoints(pts:SketchPoint[]){
-    if(!smooth||pts.length<3)return pts;
-    return pts.map((p,i)=>{
-      const a=pts[i-1],b=pts[i+1];
-      if(!a||!b||Math.hypot(a.x-b.x,a.y-b.y)>50)return p;
-      return {x:(a.x+2*p.x+b.x)/4,y:(a.y+2*p.y+b.y)/4};
-    });
-  }
-  function sample(e:PointerEvent<SVGRectElement>){
-    const m=e.currentTarget.getScreenCTM(),s=stroke.current;
-    if(!m||!s||s.id!==e.pointerId)return;
-    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
-    const x=clamp(p.x,0,1000),y=clamp(p.y,0,height),last=s.pts.at(-1);
-    if(last&&Math.hypot(x-last.x,y-last.y)<1)return;
-    if(s.pts.length>=2048)s.pts=s.pts.filter((_,i)=>i%2===0);
-    s.pts.push({x,y});
-    const coords=pathPoints(s.pts).map(q=>q.x+","+q.y).join(" ");
-    preview.current?.setAttribute("points",last?coords:coords+" "+coords);
-  }
-  function end(e:PointerEvent<SVGRectElement>,cancel=false){
-    const s=stroke.current;
-    if(!s||s.id!==e.pointerId)return;
-    if(!cancel)sample(e);
-    stroke.current=null;
-    preview.current?.removeAttribute("points");
-    if(cancel||!s.pts.length)return;
-    function bounds(values:number[],size:number){
-      const lo=Math.min(...values),hi=Math.max(...values);
-      const span=clamp((hi-lo+width)*100/size,2,100);
-      return [clamp((lo+hi)*50/size-span/2,0,100-span),span] as const;
-    }
-    const [x,w]=bounds(s.pts.map(p=>p.x),1000),[y,h]=bounds(s.pts.map(p=>p.y),height);
-    const unit=(v:number)=>Math.round(clamp(v,0,100)*1000)/1000;
-    commit({id:frameId(),kind:"line",name:"画笔",x,y,w,h,fill:color,stroke:color,rotation:0,
-      border:false,shadow:false,opacity:100,text:"",note:"",locks:{position:false,color:false,order:false},
-      ink:{width,points:pathPoints(s.pts).map(p=>[unit((p.x/10-x)*100/w),unit((p.y*100/height-y)*100/h)])}});
-  }
-  return <>
-    <polyline ref={preview} pointerEvents="none" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>
-    <rect width="1000" height={height} fill="transparent" style={{touchAction:"none",cursor:"crosshair"}}
-      onPointerDown={e=>{
-        if(e.button!==0||stroke.current)return;
-        e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);
-        stroke.current={id:e.pointerId,pts:[]};sample(e);
-      }} onPointerMove={sample} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}/>
-  </>;
 }

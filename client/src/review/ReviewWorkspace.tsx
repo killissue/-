@@ -6,7 +6,6 @@ import {paperPointer,type AnnotationPaper} from "../../../shared/annotation-pape
 import {DesignPaperPicker,LinkedDesignPaper} from "./DesignPaperPicker";
 import {MotionReferencePicker,LinkedMotion} from "./MotionReferencePicker";
 import {motionSummary} from "../../../shared/sketch-motion";
-import type {MotionReference} from "../../../shared/design-sketch";
 import { ReviewTransport } from "./ReviewTransport";
 import { markInstructions } from "./AnnotationSurface";
 import { contactAudioReview } from "../../../shared/contact-audio.mjs";
@@ -29,7 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ApiResponse } from "../api";
+import { api } from "../api";
 import { invalidateLocalQueries } from "../local-client";
 import { ANNOTATION_STATUS_LABEL } from "../app/shared";
 import { CAPABILITIES_LABEL } from "../SectionNavigation";
@@ -48,8 +47,6 @@ import { beatsForVideo } from "../../../shared/review-beats";
 import { DeliveryChecks } from "./DeliveryChecks";
 import { canCreateReviewAnnotation, canEditReviewAnnotation, runWorkflow } from "../../../shared/execution";
 import { finalReviewBatchId } from "../../../shared/review-timeline";
-import { mediaCollectionFormat } from "../../../shared/collection";
-import { CollectionForm } from "../CollectionForm";
 import { MotionCompare } from "./MotionCompare";
 import { audioCueTiming } from "../../../shared/audio-sync";
 import { findAudioClip, type ReviewAudioAnchor } from "../../../shared/review-audio";
@@ -77,6 +74,11 @@ import "./review.css";
 import "./studio.css";
 import "./audio-timeline.css";
 import { apiFetch } from "../control-auth";
+import { ReviewClayCompare } from "./ReviewClayCompare";
+import { useReviewRouteTrack } from "./useReviewRouteTrack";
+import { CollectReviewAsset } from "./CollectReviewAsset";
+import { dateText, KIND, shapeLabels, type Annotation, type Draft, type Run, type StudioTool } from "./review-workspace-shared";
+export type { StudioTool } from "./review-workspace-shared";
 
 const CeramicReview = lazy(() => import("./CeramicReview"));
 const ShotPreview = lazy(() => import("../live/ShotPreview"));
@@ -84,63 +86,12 @@ const RevisionComparison = lazy(() => import("../live/LivePreview"));
 const EffectTuning = lazy(() => import("./EffectTuning"));
 const ceramicRecipePath = /^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.interaction\.json$/i;
 
-function CollectReviewAsset({runId,asset,offset,pause}: {runId:number;asset:Asset;offset:number;pause:()=>void}) {
-  const [captured,setCaptured]=useState<number|null>(null);
-  if(!mediaCollectionFormat(asset.ref)||/^https?:/i.test(asset.ref)) return null;
-  const label = asset.type==="video" ? "收藏当前视频" : "收藏当前静帧";
-  return <details className="review-corner-collect" onToggle={event=>{
-    if(event.currentTarget.open){pause();setCaptured(offset);}else setCaptured(null);
-  }}>
-    <summary className="review-corner" aria-label={label} title={label}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" /></svg>
-    </summary>
-    {captured!==null ? <div className="review-corner-collect-panel">
-      <CollectionForm initial={{title:asset.label.slice(0,120),tags:[],note:""}}
-        save={fields=>api.collectReviewMedia({...fields,run_id:runId,batch_id:asset.batchId,ref:asset.ref,offset:captured})}>
-        <p className="collection-source">{asset.label}{asset.type==="video" ? ` · 参考 ${captured.toFixed(2)} 秒` : ""}</p>
-      </CollectionForm>
-      <a className="app-button" href="?module=capabilities&resource=design&collection=mine" target="_blank" rel="noreferrer">打开收藏 ↗</a>
-    </div>:null}
-  </details>;
-}
-
-type Run = ApiResponse<typeof api, "listRuns">["runs"][number];
-type Annotation = ApiResponse<
-  typeof api,
-  "listAnnotations"
->["annotations"][number];
-type Anchor = NonNullable<Annotation["anchor"]>;
-type Draft = {
-  assetKey: string | null;
-  batchId: string | null;
-  label: string;
-  address: string;
-  frame: number;
-  anchor: Anchor | null;
-  audioAnchor?: ReviewAudioAnchor;
-  motion?:MotionReference;
-  paper?:AnnotationPaper;
-  director?:DirectorReferencePointer|null;
-};
-const KIND = { problem: "问题", change: "修改", keep: "保留" };
-const shapeLabels = { stroke: "划线", rectangle: "选区" };
-const dateText = (value: string) =>
-  new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(value));
-
-export type StudioTool = "plan" | "design" | "sketch" | "evaluation" | "compare" | "capabilities" | "settings" | "receipts";
-
 export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExecutionControls, humanFocus }: {
   humanFocus?: HumanTaskFocus | null;
   run: Run; onTool?: (tool: StudioTool, initialFrame?: number, timelineOpen?: SketchTimelineOpen, reviewAt?: { scene_label: string; moment: string }) => void; visible?: boolean; actionHost?: HTMLElement | null; onExecutionControls?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const routeTrack = useReviewRouteTrack(run.project_id);
   const { preferences } = usePreferences();
   const preferenceChange = usePreferenceMutation();
   const planned = useMemo(
@@ -934,7 +885,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
           {audioFocused || pictureFocused ? sketchButton : null}
           {audioFocused && onTool ? <button type="button" aria-haspopup="dialog" onClick={() => void openViewerTool("settings")}>工作台设置</button> : null}
           {audioFocused && !compare ? compareButton : null}
-          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}><CreationLabel target={tool.key === "design" ? "designTool" : tool.key}>{tool.label}</CreationLabel> ↗</button>)}
+          {([{ key: "plan", label: "视觉规划" }, { key: "design", label: "设计空间" }, { key: "evaluation", label: "评价与复盘" }, { key: "compare", label: "方案对比" }, { key: "capabilities", label: CAPABILITIES_LABEL }] as const).filter(tool => routeTrack !== "lightweight" || (tool.key !== "evaluation" && tool.key !== "compare")).map(tool => <button type="button" key={tool.key} onClick={() => void openViewerTool(tool.key)}><CreationLabel target={tool.key === "design" ? "designTool" : tool.key}>{tool.label}</CreationLabel> ↗</button>)}
           <button type="button" aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>显示标记</button>
           {asset?.type === "video" ? <button type="button" aria-expanded={referencesOpen} aria-controls={`review-references-${run.id}`}
             onClick={() => setReferencesOpen(open => !open)}>参考对照</button> : null}
@@ -1013,6 +964,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
       ) : null}
       </div>
       </div>
+      <ReviewClayCompare projectId={run.project_id} outputSrc={exportHref} />
       <div className="review-body" data-library={libraryVisible ? "visible" : "hidden"} data-inspector={inspectorVisible ? "visible" : "hidden"}>
         {showLibrary || focusLibraryOpen ? <ReviewLibrary tools={libraryVisible?moreTools:null} assets={assets} batches={run.batches} selected={asset} onSelect={chooseAsset} runId={run.id} hidden={!libraryVisible} query={libraryQuery} onQuery={setLibraryQuery} /> : null}
         {reviewingChanges && <Suspense fallback={<span role="status">载入对照…</span>}>

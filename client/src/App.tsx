@@ -9,7 +9,8 @@ import { type StudioTool } from "./review/ReviewWorkspace";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { SettingsModule } from "./SettingsModule";
 import { cachedPreferences, useApplyPreferences } from "./preferences";
-import { annotationIdFromSearch, CAPABILITIES_LABEL, EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, PRIMARY_NAVIGATION, projectIdFromSearch, projectModuleUrl, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, workspaceLocation } from "./SectionNavigation";
+import { annotationIdFromSearch, CAPABILITIES_LABEL, EXECUTION_SECTIONS, type ExecutionSection, type ModuleKey, ModuleNavigation, navigationForStage, PRIMARY_NAVIGATION, projectIdFromSearch, projectModuleUrl, runIdFromSearch, SectionNavigation, sectionUrl, SETTINGS_SECTIONS, type SettingsSection, type WorkspaceStage, workspaceLocation } from "./SectionNavigation";
+import { EngineBackstage } from "./modules/EngineBackstage";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
@@ -37,7 +38,8 @@ const projectTabsByCategory = {
 };
 const projectTabs = Object.values(projectTabsByCategory).flat();
 const reverseTabs = [{key:"projects",label:"逆向项目"},{key:"plan",label:"片段与任务"}] as const;
-const isProjectModule = (module: ModuleKey) => projectModules.some(key => key === module);
+const isProjectModule = (module: ModuleKey) => projectModules.some(key => key === module) || module === "design" || module === "capabilities";
+const isEngineModule = (module: ModuleKey) => module === "engine-runs" || module === "engine-queues" || module === "engine-guides" || module === "engine-diagnostics" || module === "settings";
 const currentProjectKey = "director.current-project";
 
 function initialCurrentProject() {
@@ -101,6 +103,7 @@ export function App() {
     catch { /* Apply for this session even when storage is unavailable. */ }
   }
   const [module, setModule] = useState<ModuleKey>(() => workspaceLocation(window.location.search, cachedPreferences().start_page).module);
+  const [stage, setStage] = useState<WorkspaceStage>(() => workspaceLocation(window.location.search, cachedPreferences().start_page).stage);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(() => workspaceLocation(window.location.search).settings);
   const [executionSection, setExecutionSection] = useState<ExecutionSection>(() => workspaceLocation(window.location.search).execution);
   const preferences = useApplyPreferences();
@@ -116,7 +119,7 @@ export function App() {
   const [studioProjectId, setStudioProjectId] = useState<number | null>(null);
   const [studioRunId, setStudioRunId] = useState<number>();
   const [mobileMenu, setMobileMenu] = useState<"pointer" | "instant" | null>(null);
-  const initialPage = useRef(new URLSearchParams(window.location.search).has("module"));
+  const initialPage = useRef(["module", "view", "stage"].some(key => new URLSearchParams(window.location.search).has(key)));
   const [openProjectId, setOpenProjectId] = useState<number | null>(() => projectIdFromSearch(window.location.search));
   const [currentProjectId, setCurrentProjectId] = useState(initialCurrentProject);
   // 顶栏子选项（ModuleNavigation）右侧操作区的挂载容器：创作项目/能力与资料/经验沉淀
@@ -192,7 +195,9 @@ export function App() {
 
   useEffect(() => {
     const url = new URL(window.location.href); url.searchParams.set("module", module);
-    const section = module === "settings" ? settingsSection : module === "runs" ? executionSection : "";
+    if (stage === "engine") url.searchParams.set("stage", "engine"); else url.searchParams.delete("stage");
+    url.searchParams.delete("view");
+    const section = module === "settings" || module === "engine-diagnostics" ? settingsSection : module === "runs" ? executionSection : "";
     if (section && section !== "general" && section !== "review") url.searchParams.set("section", section); else url.searchParams.delete("section");
     if ((module === "runs" || module === "overview") && selectedRunId) url.searchParams.set("run", String(selectedRunId)); else url.searchParams.delete("run");
     if (isProjectModule(module)) {
@@ -207,7 +212,7 @@ export function App() {
     const title = module === "settings" && settingsSection !== "general" ? SETTINGS_SECTIONS.find((item) => item.key === settingsSection)?.label
       : module === "runs" && executionSection !== "review" ? EXECUTION_SECTIONS.find((item) => item.key === executionSection)?.label : MODULES.find((item) => item.key === module)?.label;
     document.title = `${title ?? "总览"} · ${productName}`;
-  }, [module, settingsSection, executionSection, selectedRunId, openProjectId, isRunView, executionProjectId]);
+  }, [module, stage, settingsSection, executionSection, selectedRunId, openProjectId, isRunView, executionProjectId]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -216,6 +221,7 @@ export function App() {
       const location = workspaceLocation(search, cachedPreferences().start_page);
       const runId = runIdFromSearch(search);
       setModule(location.module);
+      setStage(location.stage);
       setSettingsSection(location.settings);
       setExecutionSection(location.execution);
       setSelectedRunId(runId);
@@ -234,7 +240,7 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const openSettings = (section: SettingsSection) => { setHumanFocus(null); const next = sectionUrl("settings", section); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setSettingsSection(section); setModule("settings"); };
+  const openSettings = (section: SettingsSection) => { setHumanFocus(null); setStage("engine"); const next = sectionUrl("settings", section); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setSettingsSection(section); setModule("settings"); };
   const openExecution = (section: ExecutionSection, runId = selectedRunId) => { setHumanFocus(null); const next = sectionUrl("runs", section, runId); if (`${window.location.search}` !== next) window.history.pushState(null, "", next); setExecutionSection(section); setSelectedRunId(runId); setModule("runs"); };
   const selectExecutionProject = (id: number) => {
     if (id === executionProjectId) return;
@@ -361,17 +367,28 @@ export function App() {
       : (order(key) > order(module) ? "down" : "up");
     switchPanel(main.current, direction, () => selectModule(key));
   };
-  const selectModule = (key: ModuleKey) => {
+  const selectModule = (key: ModuleKey, keepMenu = false) => {
     setHumanFocus(null);
+    setStage(isEngineModule(key) ? "engine" : "studio");
     if (key === "runs") openExecution("review");
     else if (key === "settings") openSettings("general");
+    else if (key === "design") {
+      const next = projectModuleUrl("design", openProjectId);
+      if (`${window.location.search}` !== next) history.pushState(null, "", next);
+      setModule("design");
+    }
     else if (isProjectModule(key)) {
       setPlanFocus(null);
       openProjectModule(key, openProjectId);
     }
-    else { const next = key === "overview" ? progressHref : `?module=${key}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
-    setMobileMenu(null);
+    else { const next = key === "overview" ? progressHref : `?module=${key}${isEngineModule(key) ? "&stage=engine" : ""}`; if (location.search !== next) history.pushState(null, "", next); setModule(key); }
+    if (!keepMenu) setMobileMenu(null);
     requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
+  };
+  const switchStage = (next: WorkspaceStage) => {
+    setStage(next);
+    if (next === "engine") selectModule("engine-runs", true);
+    else selectModule("overview", true);
   };
 
   const openHumanTask = (task: HumanTask) => {
@@ -427,8 +444,12 @@ export function App() {
             }}>{mobileMenu ? "收起导航" : <CreationLabel target="all">导航</CreationLabel>}</button>
           </div>
           <div id="app-module-menu" className="app-nav-links" data-open={mobileMenu !== null} data-motion={mobileMenu ?? undefined}>
-            {PRIMARY_NAVIGATION.map((m) => {
-              const active = m.modules.some(key => key === module);
+            <div className="stage-switch" role="group" aria-label="创作前台与 AI 后台">
+              <button type="button" className="app-button" aria-pressed={stage === "studio"} onClick={() => switchStage("studio")}>创作前台</button>
+              <button type="button" className="app-button" aria-pressed={stage === "engine"} onClick={() => switchStage("engine")}>AI 后台</button>
+            </div>
+            {navigationForStage(stage).map((m) => {
+              const active = m.modules.some(key => key === module) || (m.key === "projects" && isProjectModule(module) && module !== "design" && module !== "capabilities");
               return (
                 <button
                   key={m.key}
@@ -439,7 +460,7 @@ export function App() {
                   className="app-nav-item"
                 >
                   <span className="app-nav-label">
-                    <CreationLabel target={m.key === "projects" ? "projectGroup" : m.key}>{m.label}</CreationLabel>
+                    <CreationLabel target={m.key === "projects" ? "projectGroup" : m.key === "runs" ? "runs" : m.key}>{m.label}</CreationLabel>
                   </span>
                   <span
                     className="app-nav-description"
@@ -493,6 +514,10 @@ export function App() {
           </Suspense>
           {module === "design" ? <Suspense fallback={<p role="status">正在打开设计空间…</p>}><DesignSpace onOpenSketch={id=>openStudioTool("sketch", id)} /></Suspense> : null}
           {module === "systems" ? <Suspense fallback={<p role="status">正在打开设计系统…</p>}><DesignSystemsModule /></Suspense> : null}
+          {module === "engine-runs" ? <EngineBackstage view="runs" projectId={currentProjectId} /> : null}
+          {module === "engine-queues" ? <EngineBackstage view="queues" projectId={currentProjectId} /> : null}
+          {module === "engine-guides" ? <EngineBackstage view="guides" projectId={currentProjectId} /> : null}
+          {module === "engine-diagnostics" ? <EngineBackstage view="diagnostics" projectId={currentProjectId} /> : null}
           {module === "settings" ? <div className="settings-page">
             <header className="page-heading"><h1>设置</h1></header>
             <SectionNavigation module="settings" label="设置子选项" items={SETTINGS_SECTIONS} active={settingsSection} onSelect={next => {

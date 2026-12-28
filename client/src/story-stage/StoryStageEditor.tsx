@@ -11,6 +11,7 @@ import {favoriteFirst} from "../../../shared/library-ranking.mjs";
 import {findDesignResources,resourceInScope,isLocalModelFile} from "../../../shared/design-resources.mjs";
 import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
 import StoryStageOutput from "./StoryStageOutput";
+import {ClayDrivePanel} from "./ClayDrivePanel";
 import StoryStageAudit from "./StoryStageAudit";
 import StoryRigPanel from "./StoryRigPanel";
 import StoryFacePanel from "./StoryFacePanel";
@@ -76,6 +77,11 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   finally{if(ticket.current===id)setPending(false);}
  }
  useEffect(()=>{void load(false);return ()=>{ticket.current++;};},[projectId]);
+ useEffect(()=>{
+  const params=new URLSearchParams(window.location.search);
+  const start=Number(params.get("start_sec"));
+  if(Number.isFinite(start)&&start>=0){setView("shot");seek(start);}
+ },[projectId]);
  useEffect(()=>{
   try{const key="forma.story-stage."+projectId;if(snapshot?.dirty)sessionStorage.setItem(key,JSON.stringify(snapshot));else if(snapshot)sessionStorage.removeItem(key);}catch{/* The current draft remains in memory. */}
  },[snapshot,projectId]);
@@ -261,6 +267,11 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
      </ul>
      <StoryStageAudit stage={stage} blocked={blocked} seek={seek}/>
     </details>
+    <ClayDrivePanel projectId={projectId} revision={snapshot.revision} dirty={snapshot.dirty} stage={stage} time={time} capture={async pass=>{
+      setView("shot");
+      await new Promise(resolve=>window.setTimeout(resolve,80));
+      return viewportRef.current?.captureShot(pass)??null;
+    }}/>
     <StoryStageOutput projectId={projectId} revision={snapshot.revision} dirty={snapshot.dirty} blocked={blocked} duration={stage.duration} onTrace={async denoise=>{
       if(!viewportRef.current)throw Error("影棚视口还未就绪。");
       setPending(true);

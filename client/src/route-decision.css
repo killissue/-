@@ -1,0 +1,46 @@
+.route-decision-card {
+  margin: 12px 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--ceramic-rim, var(--border));
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--relief-key, 0 1px 0 rgba(255,255,255,.4)), 8px 14px 28px -16px var(--relief-ambient, rgba(20,30,40,.35));
+}
+.route-decision-card legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.route-decision-card > p {
+  margin: 0 0 10px;
+  color: var(--dim);
+  font-size: .86rem;
+}
+.route-decision-options {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.route-decision-option {
+  display: grid;
+  gap: 4px;
+  padding: 12px 12px 12px 36px;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2, var(--surface));
+  box-shadow: inset 3px 0 0 transparent;
+  cursor: pointer;
+}
+.route-decision-option[data-active] {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent), 0 8px 18px -14px rgba(20, 40, 60, .45);
+}
+.route-decision-option input {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+}
+.route-decision-option small {
+  color: var(--dim);
+  line-height: 1.45;
+}

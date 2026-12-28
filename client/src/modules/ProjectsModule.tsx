@@ -12,6 +12,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./projects/project-kind.css";
+import { RouteDecisionCard } from "../RouteDecisionCard";
+import { readRouteTrack, writeRouteTrack, type RouteTrack } from "../route-track";
 
 export const ProjectTextEditor = lazy(() => import("../ProjectTextEditor"));
 const SCRIPT_STYLE_OPTIONS = [
@@ -61,6 +63,7 @@ export function ProjectDetail({
     queryFn: () => api.getProject({ id: projectId, include_history_body: false }),
   });
   const project = detail.data?.project ?? null;
+  const [routeTrack, setRouteTrack] = useState<RouteTrack>(() => readRouteTrack(projectId));
   const versions = detail.data?.versions ?? [];
   const brief=useQuery({
     queryKey:["creative-path-brief",projectId],
@@ -133,6 +136,7 @@ export function ProjectDetail({
 
   return (
     <div className="project-desk">
+      {!reverse ? <RouteDecisionCard value={routeTrack} onChange={track => { setRouteTrack(track); writeRouteTrack(projectId, track); }} /> : null}
       <div className="project-desk-heading project-kind-heading" data-project-kind={projectKind(project)}>
         <div className="project-kind-title"><h2>{project.name}</h2><ProjectKindMark project={project}/></div>
         <div className="flex flex-wrap items-center gap-2">
@@ -253,6 +257,7 @@ export function ProjectsModule({
   // 展开/收起状态仍然是本组件自己的，不用提升到 App.tsx；只有按钮本身的渲染位置
   // 通过 headerActions 容器挂到顶栏那一行。
   const [showNew, setShowNew] = useState(false);
+  const [routeTrack, setRouteTrack] = useState<RouteTrack>("lightweight");
   const [pathOpen,setPathOpen]=useState(false);
   const [viewGroup,setViewGroup]=useState<number|null>(null);
   const savedBoard=useQuery({
@@ -333,8 +338,13 @@ export function ProjectsModule({
       setDraftNotice(null);
       invalidate();
       if(projectMode==="reverse"){onReference(r.id);return;}
+      writeRouteTrack(r.id, routeTrack);
       setOpenId(r.id);
       if (openDesign) onOpenDesign(r.id);
+      else if (routeTrack === "full-studio") {
+        window.history.pushState(null, "", `?module=design&designView=story&project=${r.id}`);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
     },
   });
   const del = useMutation({
@@ -462,6 +472,7 @@ export function ProjectsModule({
             }
           }}
         >
+          {projectMode==="production" ? <RouteDecisionCard value={routeTrack} onChange={setRouteTrack} disabled={draftPending||create.isPending} /> : null}
           <fieldset className="mb-3 flex flex-wrap gap-3">
             <legend className="mb-1 text-sm font-semibold">项目入口</legend>
             <label className="flex items-center gap-2"><input name="project_mode" type="radio" checked={projectMode==="production"} onChange={()=>setProjectMode("production")} disabled={draftPending||create.isPending}/>常规制作</label>
