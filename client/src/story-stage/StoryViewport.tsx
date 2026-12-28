@@ -3,7 +3,7 @@ import type { StoryStage } from "../../../shared/story-stage";
 import type { StoryRigReport } from "./story-model-rig";
 import { createStoryViewport, type StoryViewportView, type StoryTransformCallback, type StoryTransformTool, type StoryInspectionCamera } from "./story-viewport-engine";
 
-export type StoryViewportHandle={getInspectionCamera:()=>StoryInspectionCamera|null;focusActorFace:(id:string)=>boolean;clearFaceFocus:()=>void;capturePathTrace:(denoise?:boolean)=>Promise<{png:string;report:{warnings:string[];samples:number;bounces:number;denoised:boolean}}>};
+export type StoryViewportHandle={getInspectionCamera:()=>StoryInspectionCamera|null;focusActorFace:(id:string)=>boolean;clearFaceFocus:()=>void;capturePathTrace:(denoise?:boolean)=>Promise<{png:string;report:{warnings:string[];samples:number;bounces:number;denoised:boolean}}>;captureShot:(pass?: "beauty"|"clay"|"wire")=>string|null};
 
 export type StoryViewportProps = {
   ref?: Ref<StoryViewportHandle>;
@@ -38,6 +38,7 @@ export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="tra
     focusActorFace:id=>surface.current?.focusActorFace(id)??false,
     clearFaceFocus:()=>surface.current?.clearFaceFocus(),
     capturePathTrace:async(denoise=true)=>{if(!surface.current)throw Error("三维视口未就绪。");return surface.current.capturePathTrace("still",denoise);},
+    captureShot:(pass="clay")=>surface.current?.captureShot(pass)??null,
   }),[]);
 
   useEffect(()=>{

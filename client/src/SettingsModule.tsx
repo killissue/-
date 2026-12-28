@@ -5,6 +5,7 @@ import { usePreferences, usePreferenceMutation } from "./preferences";
 import { DEFAULT_PREFERENCES, type Preferences } from "../../shared/preferences";
 import { ResourcePackPanel } from "./ResourcePackPanel";
 import { apiFetch } from "./control-auth";
+import { VideoProviderSettings } from "./VideoProviderSettings";
 
 type Health = {
   status: string;
@@ -138,6 +139,7 @@ export function SettingsModule({
           <label className="settings-row"><span><strong>显示所有批次轨道</strong><small>关闭时只显示当前选中批次。</small></span><input aria-label="显示所有批次轨道" type="checkbox" disabled={busy} checked={preferences.studio_all_batches} onChange={event => save({studio_all_batches:event.target.checked})}/></label>
           <button type="button" className="app-button" disabled={busy} onClick={() => save({studio_library:DEFAULT_PREFERENCES.studio_library,studio_inspector:DEFAULT_PREFERENCES.studio_inspector,studio_filmstrip:DEFAULT_PREFERENCES.studio_filmstrip,studio_all_batches:DEFAULT_PREFERENCES.studio_all_batches})}>恢复默认工作台布局</button>
         </section>
+        {!reviewOnly ? <VideoProviderSettings /> : null}
         {!reviewOnly ? <section className="settings-card">
           <h3>外观与布局</h3>
           <label className="settings-row">

@@ -1,0 +1,23 @@
+.clay-drive { display: grid; gap: 8px; margin-top: 8px; }
+.clay-drive-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--stage-line, var(--border));
+  border-radius: 14px;
+  background: var(--stage-panel, var(--surface));
+  box-shadow: 0 10px 24px -18px rgba(10, 20, 30, .55);
+}
+.clay-drive-thumb {
+  width: min(100%, 320px);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #2a3136;
+}
+.clay-drive-private {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #c67f54;
+  background: color-mix(in srgb, #c67f54 12%, var(--surface));
+}
+.clay-drive-choices { display: flex; flex-wrap: wrap; gap: 8px; }

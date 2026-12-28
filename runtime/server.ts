@@ -51,6 +51,9 @@ import { StoryStageExports } from "../server/src/story-stage-export";
 import { runMediaJob } from "./media-jobs";
 import { writeConditioningPacket } from "./story-conditioning-export";
 import { validatePacketAssets } from "./media-assets";
+import { writeConditioningUpload } from "./conditioning-upload";
+import { saveVideoProviderSecrets, testVideoProvider, videoProviderStatus } from "./video-provider-status";
+import { conditioningPacketSchema } from "../shared/media-providers";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEntry } from "./text-assist-skills";
@@ -238,6 +241,15 @@ const server = Bun.serve({
         return response;
       }
       if(request.method==="GET" && url.pathname==="/api/resource-maintenance")return json({ok:true,data:maintenance.status()});
+      if(request.method==="GET" && url.pathname==="/api/video-provider")return json({ok:true,data:videoProviderStatus(editContext.data)});
+      if(request.method==="GET" && url.pathname==="/api/story-stage-conditioning"){
+        const projectId = Number(url.searchParams.get("project"));
+        if (!Number.isSafeInteger(projectId) || projectId < 1) return json({ok:false,error:"项目无效"},400);
+        const packetPath = resolve(editContext.deliverables, "project-" + projectId, "conditioning", "packet.json");
+        if (!existsSync(packetPath)) return json({ok:true,data:{packet:null}});
+        const packet = conditioningPacketSchema.parse(JSON.parse(readFileSync(packetPath, "utf8")));
+        return json({ok:true,data:{packet, packet_path:"packet.json", preview_base:"/deliverables/project-" + projectId + "/conditioning/"}});
+      }
       const reversePath = url.pathname === "/api/reverse-video" || url.pathname === "/api/reverse-video/file" || url.pathname === "/api/reverse-video/export";
       const reverseFolder = () => {
         const projectId=Number(url.searchParams.get("project"));
@@ -413,6 +425,20 @@ const server = Bun.serve({
         }
         if(url.pathname==="/api/story-stage-export"){
           return json({ok:true,data:await storyStageExports.handle(await request.json())});
+        }
+        if(url.pathname==="/api/video-provider"){
+          const body = await request.json() as { api_key?: string; base_url?: string; test?: boolean };
+          if (body.test) return json({ ok: true, data: await testVideoProvider(editContext.data) });
+          return json({ ok: true, data: saveVideoProviderSecrets(editContext.data, body) });
+        }
+        if(url.pathname==="/api/story-stage-conditioning-assets"){
+          const body = await request.json() as { project_id: number; files: { name: string; data_url: string }[] };
+          if (!Number.isSafeInteger(body.project_id) || body.project_id < 1) throw new Error("项目无效");
+          if (!Array.isArray(body.files) || !body.files.length || body.files.length > 4) throw new Error("请提交 1 到 4 张条件静帧");
+          const artifact_root = resolve(editContext.deliverables, "project-" + body.project_id, "conditioning");
+          const assets = [];
+          for (const file of body.files) assets.push(await writeConditioningUpload(artifact_root, file.name, file.data_url));
+          return json({ ok: true, data: { assets } });
         }
         if(url.pathname==="/api/story-stage-conditioning"){
           const body = await request.json() as {

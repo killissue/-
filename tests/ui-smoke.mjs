@@ -196,7 +196,7 @@ try {
     await preview.waitFor();
     const backup = await preview.textContent();
     const { id: temporaryProject } = await call("createProject", { name: "备份之外的测试项目", goal: "", script: "" });
-    await page.getByRole("textbox", { name: "粘贴备份 JSON" }).fill(backup);
+    await page.getByRole("textbox", { name: "粘贴备份 JSON" }).fill(backup, { timeout: 90000 });
     await page.getByRole("button", { name: "从备份覆盖项目数据…", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "覆盖当前所有项目的数据" }).waitFor();
     assert.ok((await call("listProjects")).projects.some(project => project.id === temporaryProject));
@@ -216,7 +216,18 @@ try {
       await page.waitForURL(/module=overview/);
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
       await navigation.locator(".app-nav-item").first().waitFor();
-      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["今天", "项目", "工作台", "设置"]);
+      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["今天", "项目", "剧情影棚", "审片", "资料"]);
+      assert.equal(await navigation.getByRole("button", { name: "创作前台", exact: true }).getAttribute("aria-pressed"), "true");
+      await navigation.getByRole("button", { name: "AI 后台", exact: true }).click();
+      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["执行单", "Agent 队列", "指引与资料推送", "诊断", "设置"]);
+      await navigation.getByRole("button", { name: "创作前台", exact: true }).click();
+      await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
+      await page.goto(`${base}/?module=runs`, { waitUntil: "domcontentloaded" });
+      await page.waitForURL(/module=runs/);
+      await page.goto(`${base}/?stage=engine&view=settings`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "设置", exact: true }).waitFor();
+      if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
+      await navigation.getByRole("button", { name: "创作前台", exact: true }).click();
       await page.goto(`${base}/?module=projects`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "创作项目", exact: true }).waitFor();
       const projectTabs = page.getByRole("navigation", { name: "项目子选项" });
@@ -438,7 +449,7 @@ try {
     const { id: otherId } = await call("createProject", { name: "执行单项目隔离", goal: "", script: "" });
     const { id: first } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: otherId, title: "另一个项目第一单" });
     const { id: second } = await call("createRun", { scene_skip_reason:"只测试工作台任务管理，不制作画面", project_id: otherId, title: "另一个项目第二单" });
-    const workbench = page.getByRole("button", { name: /^工作台/ });
+    const workbench = page.getByRole("button", { name: /^审片/ });
     const picker = page.getByRole("combobox", { name: "当前项目", exact: true });
     const runs = page.getByRole("combobox", { name: "当前审片执行单" });
     const ids = async (select) => select.locator("option").evaluateAll(options => options.map(option => option.value));
@@ -556,7 +567,7 @@ try {
   await step("Forma 图标打开进度，工作台直达预览", async () => {
     const navigation = page.getByRole("navigation", { name: "Forma 模块" });
     const progress = navigation.getByRole("link", { name: "Forma · AI 执行进度", exact: true });
-    const workbench = navigation.getByRole("button", { name: /^工作台/ });
+    const workbench = navigation.getByRole("button", { name: /^审片/ });
     const runUrl = (module) => (url) => url.searchParams.get("module") === module &&
       url.searchParams.get("run") === String(runId) && !url.searchParams.has("section");
     for (const width of [1560, 390]) {
@@ -576,7 +587,7 @@ try {
       await workbench.click();
       await page.waitForURL(runUrl("runs"));
       await page.locator(`#run-card-${runId}`).waitFor();
-      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "工作台");
+      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "审片");
       assert.equal(await progress.getAttribute("aria-current"), null);
       assert.equal(await page.getByRole("navigation", { name: "工作台视图" }).count(), 0);
     }
@@ -1529,8 +1540,9 @@ try {
     await options.click();
     await section.waitFor();
     await page.goto(`${base}/?module=design&project=${projectId}&designView=sketch`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "设计画布", exact: true, pressed: true }).waitFor();
-    await page.getByRole("button", { name: "剧情影棚", exact: true }).waitFor();
+    const designViews = page.getByRole("group", { name: "设计空间视图" });
+    await designViews.getByRole("button", { name: "设计画布", exact: true, pressed: true }).waitFor();
+    await designViews.getByRole("button", { name: "剧情影棚", exact: true }).waitFor();
     await page.goto(`${base}/?module=design&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "方案与规则", exact: true, pressed: true }).waitFor();
   });

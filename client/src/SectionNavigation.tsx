@@ -14,8 +14,14 @@ export const PRIMARY_MODULES = [
   { key: "systems", label: "设计系统", sub: "系统 · 单元 · 版本 · 证据" },
   { key: "lessons", label: "经验沉淀", sub: "候选 / 已验证 / 失败" },
   { key: "settings", label: "设置", sub: "常规 · 数据 · 日志" },
+  { key: "engine-runs", label: "执行单", sub: "AI 执行进度" },
+  { key: "engine-queues", label: "Agent 队列", sub: "待领取与进行中" },
+  { key: "engine-guides", label: "指引与资料推送", sub: "指南与资源推送" },
+  { key: "engine-diagnostics", label: "诊断", sub: "日志与运行状态" },
 ] as const;
 export type ModuleKey = (typeof PRIMARY_MODULES)[number]["key"];
+export type WorkspaceStage = "studio" | "engine";
+
 export const PRIMARY_NAVIGATION = [
   { key: "overview", label: "今天", modules: ["overview"], sub: "写想法 · 审片批注 · 行/不行" },
   { key: "projects", label: "项目", modules: ["projects", "plan", "design", "capabilities", "systems", "lessons"], sub: "创作与资料" },
@@ -23,17 +29,41 @@ export const PRIMARY_NAVIGATION = [
   { key: "settings", label: "设置", modules: ["settings"], sub: "偏好与维护" },
 ] as const;
 
+export const STUDIO_NAVIGATION = [
+  { key: "overview", label: "今天", modules: ["overview"] as ModuleKey[], sub: "写想法 · 待办 · 入口" },
+  { key: "projects", label: "项目", modules: ["projects", "plan", "systems", "lessons"] as ModuleKey[], sub: "文案与规划" },
+  { key: "design", label: "剧情影棚", modules: ["design"] as ModuleKey[], sub: "三维摆场与机位" },
+  { key: "runs", label: "审片", modules: ["runs", "mailbox"] as ModuleKey[], sub: "预览与标注" },
+  { key: "capabilities", label: "资料", modules: ["capabilities"] as ModuleKey[], sub: "素材与收藏" },
+] as const;
+
+export const ENGINE_NAVIGATION = [
+  { key: "engine-runs", label: "执行单", modules: ["engine-runs"] as ModuleKey[], sub: "制作任务与进度" },
+  { key: "engine-queues", label: "Agent 队列", modules: ["engine-queues"] as ModuleKey[], sub: "待领取与进行中" },
+  { key: "engine-guides", label: "指引与资料推送", modules: ["engine-guides"] as ModuleKey[], sub: "指南匹配与推送" },
+  { key: "engine-diagnostics", label: "诊断", modules: ["engine-diagnostics"] as ModuleKey[], sub: "日志与健康状态" },
+  { key: "settings", label: "设置", modules: ["settings"] as ModuleKey[], sub: "偏好与维护" },
+] as const;
+
+const ENGINE_MODULES = new Set<ModuleKey>(["engine-runs", "engine-queues", "engine-guides", "engine-diagnostics", "settings"]);
+
+export function stageForModule(module: ModuleKey, search = ""): WorkspaceStage {
+  const stage = new URLSearchParams(search).get("stage");
+  if (stage === "engine" || stage === "studio") return stage;
+  return ENGINE_MODULES.has(module) ? "engine" : "studio";
+}
+
+export function navigationForStage(stage: WorkspaceStage) {
+  return stage === "engine" ? ENGINE_NAVIGATION : STUDIO_NAVIGATION;
+}
+
 export function projectModuleUrl(module: ModuleKey, projectId: number | null) {
   const params = new URLSearchParams({ module });
   if (projectId) params.set("project", String(projectId));
+  if (module === "design") params.set("designView", "story");
   return `?${params}`;
 }
 
-// actionsRef：顶栏右侧操作区的容器挂载点。不直接接收渲染好的按钮（ReactNode），而是
-// 把这个 DOM 容器的引用递给调用方；各个子模块（创作项目 / 能力与资料 / 经验沉淀……）
-// 自己把各自的“新建/登记”按钮通过 createPortal 挂进这个容器，这样每个子模块可以继续
-// 管理自己的表单状态，不需要把内部状态逐层提升到 App.tsx。容器本身始终渲染（即使当前
-// 子模块没有按钮要挂，也只是个空 div，不占视觉空间）。
 export function ModuleNavigation({ items, active, projectId, onSelect, label, actionsRef }: {
   items: readonly { key: ModuleKey; label: string }[];
   active: ModuleKey;
@@ -51,7 +81,6 @@ export function ModuleNavigation({ items, active, projectId, onSelect, label, ac
     if (!strip || from === active) return;
     const oldTab = strip.querySelector<HTMLElement>(`[data-tab="${from}"]`);
     const next = strip.querySelector<HTMLElement>('[aria-current="page"]');
-    // Move only the selected background. Never fly across rows or shift click targets.
     if (!oldTab || !next || !window.matchMedia("(prefers-reduced-motion: no-preference)").matches ||
         oldTab.offsetTop !== next.offsetTop || !next.offsetWidth) {
       strip.removeAttribute("data-glide");
@@ -86,6 +115,19 @@ export const EXECUTION_SECTIONS = [
 ] as const;
 export type ExecutionSection = (typeof EXECUTION_SECTIONS)[number]["key"];
 
+const VIEW_ALIASES: Record<string, ModuleKey> = {
+  today: "overview",
+  projects: "projects",
+  story: "design",
+  review: "runs",
+  assets: "capabilities",
+  runs: "engine-runs",
+  queues: "engine-queues",
+  guides: "engine-guides",
+  diagnostics: "engine-diagnostics",
+  settings: "settings",
+};
+
 export function workspaceLocation(
   search: string,
   fallback: ModuleKey = "overview",
@@ -93,6 +135,11 @@ export function workspaceLocation(
   const params = new URLSearchParams(search);
   const key = params.get("module");
   const section = params.get("section");
+  const view = params.get("view");
+  const stageParam = params.get("stage");
+  const aliased = view && VIEW_ALIASES[view]
+    ? (stageParam === "studio" && view === "runs" ? "runs" : VIEW_ALIASES[view])
+    : undefined;
   const module: ModuleKey =
     key === "data" || key === "logs"
       ? "settings"
@@ -100,10 +147,12 @@ export function workspaceLocation(
         ? "runs"
         : PRIMARY_MODULES.some((item) => item.key === key)
           ? (key as ModuleKey)
-          : fallback;
+          : aliased
+            ? aliased
+            : fallback;
   const settings: SettingsSection =
-    key === "data" || key === "logs"
-      ? key
+    key === "data" || key === "logs" || module === "engine-diagnostics"
+      ? (key === "data" ? "data" : "logs")
       : SETTINGS_SECTIONS.some((item) => item.key === section)
         ? (section as SettingsSection)
         : "general";
@@ -115,7 +164,8 @@ export function workspaceLocation(
         : EXECUTION_SECTIONS.some((item) => item.key === section)
           ? (section as ExecutionSection)
           : "review";
-  return { module, settings, execution };
+  const stage = stageForModule(module, search);
+  return { module, settings, execution, stage };
 }
 
 function objectIdFromSearch(search: string, key: string): number | null {
