@@ -13,7 +13,10 @@
     "listShotRevisions",
     "findCapabilityPaths",
     "listResourcePacks",
+    "getPackDistribution",
+    "updatePackDistribution",
     "ensurePack",
+    "importPack",
     "cleanupResourcePacks"
   ],
   "changed": [

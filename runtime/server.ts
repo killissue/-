@@ -203,7 +203,7 @@ async function readReversePacket(project_id:number,folder:string) {
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
-  maxRequestBodySize: 16 * 1024 * 1024,
+  maxRequestBodySize: 80 * 1024 * 1024,
   idleTimeout: 90,
   async fetch(request, server) {
     const url = new URL(request.url);
@@ -345,6 +345,25 @@ const server = Bun.serve({
         if (url.pathname === "/api/review-video-upload") {
           if (request.headers.get("content-type") !== "application/octet-stream") return json({ ok: false, error: "请选择视频素材" }, 415);
           return json({ ok: true, data: await uploadReviewVideo(request, url, editContext) });
+        }
+        if (url.pathname === "/api/pack-import") {
+          if (!request.headers.get("content-type")?.startsWith("multipart/form-data;"))
+            return json({ ok: false, error: "请选择本地 zip 资源包" }, 415);
+          const form = await request.formData();
+          const file = form.get("file");
+          const pack_id = String(form.get("pack_id") ?? "");
+          const version = form.get("version") ? String(form.get("version")) : undefined;
+          if (!(file instanceof File) || !/\.zip$/i.test(file.name) || !file.size)
+            return json({ ok: false, error: "请选择非空的 zip 资源包" }, 400);
+          const bytes = Buffer.from(await file.arrayBuffer());
+          try {
+            const result = await app.call("importPack", {
+              pack_id, version, archive_base64: bytes.toString("base64"),
+            });
+            return json({ ok: true, data: result.data });
+          } catch (error) {
+            return json({ ok: false, error: error instanceof Error ? error.message : "资源包导入失败" }, 400);
+          }
         }
         if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ ok: false, error: "请求必须使用 JSON" }, 415);
         if (url.pathname === "/api/reverse-video/preview") {

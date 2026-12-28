@@ -11,7 +11,10 @@ export type PackExportOptions = {
   baseUrl?: string;
   minBytes?: number;
   version?: string;
+  exclude?: string[];
 };
+
+export const DEFAULT_PACK_EXPORT_EXCLUDES = ["local-*", "local-boris.*", "nopia-anime-fx"];
 
 export type PackExportSkip = { path: string; reason: string };
 
@@ -32,6 +35,18 @@ function sha256(bytes: Uint8Array | string): string {
 function packIdOf(name: string): string | undefined {
   const id = name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
   return packIdSchema.safeParse(id).success ? id : undefined;
+}
+
+function globMatch(pattern: string, value: string): boolean {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  return new RegExp("^" + escaped + "$", "i").test(value);
+}
+
+export function isExcludedPackPath(path: string, exclude: string[] = DEFAULT_PACK_EXPORT_EXCLUDES): boolean {
+  const normalized = path.replace(/\\/g, "/");
+  const parts = normalized.split("/").filter(Boolean);
+  const names = [normalized, ...parts, parts[parts.length - 1] ?? ""];
+  return exclude.some(pattern => names.some(name => globMatch(pattern, name) || globMatch(pattern, name.replace(/\.[^.]+$/, ""))));
 }
 
 function kindOf(files: { path: string }[]): PackKind {
@@ -68,7 +83,7 @@ export async function exportLibraryPacks(options: PackExportOptions): Promise<Pa
   const outDir = resolve(options.outDir);
   const minBytes = options.minBytes ?? 64 * 1024;
   const version = options.version ?? "1";
-  const baseUrl = (options.baseUrl ?? "https://example.invalid/forma-packs").replace(/\/$/, "");
+  const exclude = [...DEFAULT_PACK_EXPORT_EXCLUDES, ...(options.exclude ?? [])];
   await mkdir(outDir, { recursive: true });
 
   const skipped: PackExportSkip[] = [];
@@ -87,11 +102,19 @@ export async function exportLibraryPacks(options: PackExportOptions): Promise<Pa
       skipped.push({ path: `guides/design-assets/${name}`, reason: "目录名不能作为 pack_id" });
       continue;
     }
+    if (isExcludedPackPath(name, exclude) || isExcludedPackPath(pack_id, exclude)) {
+      skipped.push({ path: `guides/design-assets/${name}`, reason: "本地或排除名单中的资源包不会导出到公开发布" });
+      continue;
+    }
     const dir = resolve(assetsDir, name);
     const packed: { path: string; bytes: Uint8Array; sha256: string }[] = [];
     for (const file of await walkFiles(dir)) {
       const rel = relative(dir, file).split(sep).join("/");
       const ext = extname(rel).toLowerCase();
+      if (isExcludedPackPath(rel, exclude) || isExcludedPackPath(`${name}/${rel}`, exclude)) {
+        skipped.push({ path: `guides/design-assets/${name}/${rel}`, reason: "本地或排除名单中的文件不会导出到公开发布" });
+        continue;
+      }
       if (!PACK_ALLOWED_EXTENSIONS.has(ext)) {
         skipped.push({ path: `guides/design-assets/${name}/${rel}`, reason: "扩展名不在资源包允许列表中" });
         continue;
@@ -120,7 +143,7 @@ export async function exportLibraryPacks(options: PackExportOptions): Promise<Pa
     const local_refs = packed.map(file => `/guides/design-assets/${name}/${file.path}`);
     const manifest: PackManifest = {
       pack_id, version, kind: kindOf(packed), bytes: zip.byteLength, sha256: digest,
-      uri: `${baseUrl}/${filename}`, archive: true,
+      uri: filename, archive: true,
       files: packed.map(file => ({ path: file.path, bytes: file.bytes.byteLength, sha256: file.sha256 })),
       resource_ids: [pack_id],
       local_refs: local_refs.slice(0, 64),
@@ -134,6 +157,8 @@ export async function exportLibraryPacks(options: PackExportOptions): Promise<Pa
   await writeFile(resolve(outDir, "export-report.json"), JSON.stringify({
     format: "forma-pack-export@1",
     library: relative(resolve(libraryDir, ".."), libraryDir) || "library",
+    base_url: options.baseUrl ?? null,
+    exclude,
     archives, skipped,
   }, null, 2) + "\n");
   return { catalog, archives, skipped };

@@ -1,0 +1,73 @@
+name: Publish packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Immutable pack release tag
+        required: true
+        default: packs-v1
+        type: string
+  push:
+    tags:
+      - "packs-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^packs-v[A-Za-z0-9._-]+$'; then
+            echo "Tag must match packs-v*"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Refuse to overwrite an existing pack release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Pack archives are immutable; publish a new packs-v* tag instead of replacing assets."
+            exit 1
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists. Refusing to retag or replace published pack hashes."
+            exit 1
+          fi
+      - name: Export resource packs
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: ./node_modules/.bin/bun scripts/export-packs.ts --base-url "https://github.com/${{ github.repository }}/releases/download/${TAG}"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          assets=(work/packs/*.zip work/packs/catalog.json)
+          if [ ! -f work/packs/catalog.json ]; then
+            echo "catalog.json was not generated"
+            exit 1
+          fi
+          gh release create "$TAG" "${assets[@]}" --title "$TAG" --notes "Forma resource packs for ${TAG}. Catalog stores relative archive names; clients resolve downloads from FORMA_PACK_BASE_URL or the default GitHub Releases URL."
