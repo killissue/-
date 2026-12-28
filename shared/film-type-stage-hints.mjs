@@ -1,0 +1,76 @@
+// Sparse (film_type, stage) structural hints. Empty cells stay omitted.
+// Never prescribe visual skins, themes, or palettes.
+
+export const FILM_TYPE_STAGES = Object.freeze([
+  "script", "visual", "direction", "production", "reverse", "revision", "review", "delivery",
+]);
+
+export const FILM_TYPE_STAGE_HINTS = Object.freeze({
+  explainer: Object.freeze({
+    script: "先写为什么值得关心，再拆步骤；文字与旁白不复述同一句。",
+    direction: "各元素按自身时间尺度运动，只在语义相关的关键事件处对齐，不为配合而人为等待。",
+    reverse: "只提炼因果顺序与信息层次，不把原片皮肤写进可复用规则。",
+    revision: "先区分技术缺陷和方向变更，只修被指出的因果缺口或图文重复，并绑定新批次证据，不沿用过期检查。",
+    review: "静音能否跟上因果、文字是否没有复述旁白？技术检查、可观察核对和人工判断分开记录。",
+  }),
+  "data-story": Object.freeze({
+    script: "每个数字先写出处，一次只论证一个对比或转折，不罗列指标。",
+    visual: "一次只让观众看一个对比，用比例、聚焦或形态变化揭示关系，动画必须服务于论证。",
+    production: "核对每个数字与出处一致，对比动画完成后仍能读出变化前后。",
+    reverse: "只提炼数据如何对照、聚焦和收束结论，不把原片图表皮肤写成片型规则。",
+    revision: "先区分技术缺陷和方向变更，只修被指出的出处、对比或结论跳跃，并绑定新批次证据，不沿用过期检查。",
+    review: "每个数字能否指出出处、一次是否只出现一个对比？技术检查、可观察核对和人工判断分开记录。",
+  }),
+  social: Object.freeze({
+    script: "第一秒给出可复述信息，无声也能看懂，结尾回扣开头。",
+    visual: "第一帧就有画面信息，文字放在手机安全区且单帧可扫读。",
+    production: "按目标画幅检查安全区与无声可读，第一秒不得被片头占用。",
+    reverse: "只提炼第一秒信息、安全区与无声可读，不把原片包装皮肤当成片型规则。",
+    revision: "先区分技术缺陷和方向变更，只修被指出的第一秒、安全区或无声可读问题，并绑定新批次证据，不沿用过期检查。",
+    delivery: "核对竖屏或方形画幅、安全区和无声可读；独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付。",
+  }),
+  teaser: Object.freeze({
+    script: "只交代悬念所需的最少信息，关键揭示留到一瞥，不要把故事讲完。",
+    visual: "画面只露一部分并保留统一母题，蓄势段留白，关键揭示只给一瞥。",
+    direction: "镜头与声响在蓄势段错位或留白，只在揭示一瞥处合拍。",
+    review: "是否仍留有未揭完的悬念、关键揭示是否只有一瞥？技术检查、可观察核对和人工判断分开记录。",
+    delivery: "核对成片没有把悬念讲完，日期或去向仍在结尾；独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付。",
+  }),
+  brand: Object.freeze({
+    script: "围绕一个只有该品牌才有的画面想法写经历，不编造客户、数据和奖项。",
+    visual: "先定一个可辨认的品牌意象，后续镜头围绕它展开，避免通用落版。",
+  }),
+  "creative-short": Object.freeze({
+    script: "先写一句观众能复述的点子，再落实成可见动作与后果，不用旁白代替表演。",
+    visual: "用具体物件建立预期，关键动作让设定成立，后果留在画面里让观众自己连因果。",
+    direction: "关键动作发生后再切，让观众看清触发与后果，不用快切藏掉因果。",
+    reverse: "只提炼设定、动作与后果的因果链，不把原片画风或装饰写进可复用规则。",
+    review: "不用解说能否看懂点子、后果是否留在画面中？技术检查、可观察核对和人工判断分开记录。",
+  }),
+  launch: Object.freeze({
+    visual: "开头先认出产品或真实界面，再指向一个卖点，不用示意图冒充真实画面。",
+    direction: "产品动作先发生，提示跟注释点走，在结果处停住。",
+    reverse: "只记录产品如何被认出、卖点如何被指向，不把原片材质或光效当作品类规则。",
+  }),
+  "feature-demo": Object.freeze({
+    visual: "一个镜头只讲一个操作，步骤停得住、看得清，结果用真实画面交代。",
+    production: "用真实界面重建操作，假数据不得冒充结果，代表镜头先验证可读性。",
+    review: "每步操作是否停得住、看得清，结果是否来自真实画面？技术检查、可观察核对和人工判断分开记录。",
+  }),
+  "engineering-process": Object.freeze({
+    visual: "先建立贯穿全片的定位基准，再按承托与安装顺序安排可见接触。",
+    production: "按冻结工序制作，接触与落位必须可见，示意不得冒充施工指导。",
+    revision: "先区分技术缺陷和方向变更，只重做被指出的工序或接触，不改未点名的基准，并绑定新批次证据，不沿用过期检查。",
+    review: "能否按同一基准看清承托与安装顺序？技术检查、可观察核对和人工判断分开记录。",
+  }),
+  "music-video": Object.freeze({
+    direction: "剪辑跟着节拍但不要每拍都动，副歌前留出静止或减法段落。",
+    delivery: "核对音轨完整、节拍接点可复查，副歌前仍有减法段落；独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付。",
+  }),
+});
+
+export function getFilmTypeStageHint(filmType, stage) {
+  if (typeof filmType !== "string" || typeof stage !== "string") return null;
+  const hint = FILM_TYPE_STAGE_HINTS[filmType]?.[stage];
+  return typeof hint === "string" && hint.trim() ? hint : null;
+}

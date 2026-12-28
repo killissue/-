@@ -2,6 +2,7 @@ import {fitsLessonFormat} from "../shared/lesson-format.mjs";
 import {compactCreativeReference} from "../shared/creative-reference-brief.mjs";
 import {creativeDiscretion} from "../shared/creative-discretion.mjs";
 import { auditResources } from "../shared/resource-audit.mjs";
+import {getFilmTypeStageHint} from "../shared/film-type-stage-hints.mjs";
 export { auditResources };
 // Read-only production handoff. All caches last one invocation and share in-flight requests.
 import {createHash} from "node:crypto";
@@ -61,6 +62,15 @@ const instructions={
   delivery:"检查本批视频、音轨、帧率、时长和播放器可读性。交付后保留证据，等待人工验收。",
 };
 const defaults={visual:"scene/visual-focus",direction:"scene/shot-continuity",production:"scene/action-timing"};
+function filmTypeOf(source) {
+  const value=source?.film_type??source?.filmType??source?.project?.film_type??source?.project?.filmType;
+  return typeof value==="string"?value:"";
+}
+function stageInstruction(stage,filmType) {
+  const base=instructions[stage];
+  const hint=getFilmTypeStageHint(filmType,stage);
+  return hint?{instruction:base+" "+hint,stageHint:hint}:{instruction:base};
+}
 export function runStage(brief) {
   if(brief.inferred_stage) return brief.inferred_stage;
   const next=brief.progress?.current??brief.progress?.next;
@@ -76,7 +86,8 @@ export function runStage(brief) {
 export function runAssist(brief) {
   const stage=runStage(brief);
   const plan=brief.planning;
-  return {stage,instruction:instructions[stage],discretion:creativeDiscretion(stage),
+  const hinted=stageInstruction(stage,filmTypeOf(brief));
+  return {stage,...hinted,discretion:creativeDiscretion(stage),
     ...(plan && (plan.changed || plan.current_scenes!==plan.frozen_scenes) && {planning_changed:true,
       inspect_current:["context","--project",String(brief.project_id)]}),
     ...(brief.progress?.current && {step_key:brief.progress.current.key}),
@@ -184,9 +195,12 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
     run&&["claimed","running","pending"].includes(latest.status)?runStage(run):!scenes.length&&!script?.trim()?"script":!scenes.length?"visual":
     run?.planning?.frozen_scenes===scenes.length && latest.status==="done"?"review":"production");
   const selected=new Set(),excluded=new Set(),attached=new Set(),attachedGuides=new Set();
+  const filmType=filmTypeOf(detail.project)||filmTypeOf(project);
   const snapshot={id,name:project.name,goal:short(project.goal,280),version:project.latest_version_no,fps,
-    mode:project.project_mode??"production",scenes:scenes.length,frames:scenes.reduce((a,s)=>a+s.dur_frames,0)};
-  const output={project:snapshot,stage,instruction:instructions[stage],...(detail.route_brief&&{route_brief:detail.route_brief}),issues:load.issues};
+    mode:project.project_mode??"production",scenes:scenes.length,frames:scenes.reduce((a,s)=>a+s.dur_frames,0),
+    ...(filmType&&{film_type:filmType})};
+  const hinted=stageInstruction(stage,filmType);
+  const output={project:snapshot,stage,...hinted,...(detail.route_brief&&{route_brief:detail.route_brief}),issues:load.issues};
   if(state?.phase==="adopted") {
     const {revision,intent,constraints,references}=state;
     output.creative_intent=compactCreativeReference({revision,intent,constraints,references},"context --project "+id+" --stage imagination --reference notes");
