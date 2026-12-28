@@ -1,5 +1,5 @@
-numpy
-scipy
-skia-python
-uharfbuzz
-opencv-python-headless
+numpy==2.3.5
+scipy==1.16.3
+skia-python==144.1
+uharfbuzz==0.56.4
+opencv-python-headless==4.14.0.94
