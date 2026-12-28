@@ -1,4 +1,6 @@
 export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
+export const localPackCatalogPath = "packs/catalog.json";
+export const packRefPattern = /^pack:([a-z0-9][a-z0-9._-]{0,79})@([A-Za-z0-9][A-Za-z0-9._-]{0,39})\/([A-Za-z0-9][A-Za-z0-9._\/-]{0,200})$/;
 
 /**
  * @typedef {"local" | "editable" | "reference" | "recipe" | "design" | "character" | "sound" | "model"} ResourceKind
@@ -10,7 +12,8 @@ export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
  *   complete_workflow?: boolean,
  *   reverse_skill?: { kind: "visual" | "script", signature: string },
  *   storage?: "project_cache" | "long_term", project_id?: number,
- *   files?: { label: string, ref: string, model?: { sha256: string, bytes: number, meshes: number, nodes: number } }[]
+ *   files?: { label: string, ref: string, model?: { sha256: string, bytes: number, meshes: number, nodes: number } }[],
+ *   pack?: string
  * }} MotionResource
  * @typedef {{ resources: MotionResource[] }} MotionCatalog
  */
@@ -37,6 +40,29 @@ export function resourceInScope(entry, projectId = undefined) {
 /** @param {string} ref */
 export function isLocalModelFile(ref) {
   return /^\/guides\/design-assets\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\.glb$/i.test(ref);
+}
+
+/** Logical pack asset reference: pack:<pack_id>@<version>/<asset>
+ * @param {string} ref
+ */
+export function parsePackRef(ref) {
+  const match = packRefPattern.exec(ref);
+  if (!match) return undefined;
+  const asset = match[3];
+  if (!asset || asset.split("/").some(part => !part || part === "." || part === "..")) return undefined;
+  return { pack_id: match[1], version: match[2], asset };
+}
+
+/** @param {string} ref */
+export function isPackRef(ref) {
+  return Boolean(parsePackRef(ref));
+}
+
+/** Existing local catalogue paths remain valid alongside pack refs.
+ * @param {string} ref
+ */
+export function isLocalAssetRef(ref) {
+  return typeof ref === "string" && (ref.startsWith("/guides/") || ref.startsWith("/deliverables/") || ref.startsWith("/packs/"));
 }
 
 export const resourceKinds = /** @type {const} */ ({

@@ -1,3 +1,15 @@
+.missing-pack-card,
+.resource-pack-panel {
+  display: grid;
+  gap: .5rem;
+  padding: .75rem .9rem;
+  border: 1px solid var(--border, #c5c0b6);
+  border-left: 4px solid #8a5a2b;
+  box-shadow: 0 8px 18px rgba(28, 24, 18, .08);
+  background: var(--surface, #f7f1e6);
+}
+.resource-pack-list { display: grid; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+
 .motion-resource-library {
   display: grid;
   gap: .625rem;

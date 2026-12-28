@@ -1,4 +1,4 @@
-import * as bundled from "../library/design-systems/gsap/units/skills/gsap-timeline-ease/assets/gsap.min.js";
+import * as bundled from "./vendor/gsap.min.js";
 
 // The supplied distribution supports CommonJS bundlers and direct browser loading.
 const gsap = Reflect.get(bundled, "gsap") ?? Reflect.get(bundled, "default")?.gsap ?? Reflect.get(globalThis, "gsap");

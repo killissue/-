@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 
 export const BOUNDARY_ROOTS = ["client", "server", "runtime", "shared", "scripts", "examples"] as const;
+export const BOUNDARY_DEST_ROOTS = [...BOUNDARY_ROOTS, "library"] as const;
 export type BoundaryRoot = typeof BOUNDARY_ROOTS[number];
+export type BoundaryDestRoot = typeof BOUNDARY_DEST_ROOTS[number];
 
 export type BoundaryEdge = {
   from: string;
   to: string;
   fromRoot: BoundaryRoot;
-  toRoot: BoundaryRoot;
+  toRoot: BoundaryDestRoot;
 };
 
 const SCAN = "{client,server,runtime,shared,scripts,examples}/**/*.{ts,tsx,js,mjs}";
@@ -19,6 +21,11 @@ function rootOf(path: string): BoundaryRoot | undefined {
   return (BOUNDARY_ROOTS as readonly string[]).includes(root ?? "") ? root as BoundaryRoot : undefined;
 }
 
+function destRootOf(path: string): BoundaryDestRoot | undefined {
+  const root = path.split(/[\\/]/)[0];
+  return (BOUNDARY_DEST_ROOTS as readonly string[]).includes(root ?? "") ? root as BoundaryDestRoot : undefined;
+}
+
 function resolveImport(fromFile: string, specifier: string, repoRoot: string): string | undefined {
   if (!specifier.startsWith(".")) return;
   const resolved = resolve(repoRoot, fromFile, "..", specifier);
@@ -27,7 +34,7 @@ function resolveImport(fromFile: string, specifier: string, repoRoot: string): s
 
 export function collectBoundaryEdges(repoRoot: string): BoundaryEdge[] {
   const scanner = new Bun.Transpiler({ loader: "ts" });
-  const files = [...new Bun.Glob(SCAN).scanSync({ cwd: repoRoot })].filter(file => !file.includes("/dist/") && !file.includes("/node_modules/")).sort();
+  const files = [...new Bun.Glob(SCAN).scanSync({ cwd: repoRoot })].filter(file => !file.includes("/dist/") && !file.includes("/node_modules/") && !file.includes("/vendor/")).sort();
   const edges: BoundaryEdge[] = [];
   for (const file of files) {
     if (file.endsWith(".d.ts")) continue;
@@ -42,7 +49,7 @@ export function collectBoundaryEdges(repoRoot: string): BoundaryEdge[] {
     for (const path of specifiers) {
       const target = resolveImport(file, path, repoRoot);
       if (!target) continue;
-      const toRoot = rootOf(target);
+      const toRoot = destRootOf(target);
       if (!toRoot || toRoot === fromRoot) continue;
       edges.push({ from: file, to: target, fromRoot, toRoot });
     }
@@ -57,6 +64,7 @@ export function forbiddenEdges(edges: BoundaryEdge[]): string[] {
     if (edge.fromRoot === "server" && edge.toRoot === "client") found.add(key);
     if (edge.fromRoot === "client" && (edge.toRoot === "runtime" || edge.toRoot === "examples" || edge.toRoot === "server")) found.add(key);
     if ((edge.fromRoot === "server" || edge.fromRoot === "runtime") && edge.toRoot === "scripts") found.add(key);
+    if (edge.toRoot === "library") found.add(key);
   }
   return [...found].sort();
 }
@@ -64,7 +72,7 @@ export function forbiddenEdges(edges: BoundaryEdge[]): string[] {
 export function collectCycles(repoRoot: string): string[] {
   const scanner = new Bun.Transpiler({ loader: "ts" });
   const files = [...new Bun.Glob("{client,server,runtime,shared}/**/*.{ts,tsx,js,mjs}").scanSync({ cwd: repoRoot })]
-    .filter(file => !file.includes("/dist/") && !file.includes("/node_modules/"));
+    .filter(file => !file.includes("/dist/") && !file.includes("/node_modules/") && !file.includes("/vendor/"));
   const graph = new Map<string, string[]>();
   const known = new Set(files);
   for (const file of files) {

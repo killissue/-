@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { usePreferences, usePreferenceMutation } from "./preferences";
 import { DEFAULT_PREFERENCES, type Preferences } from "../../shared/preferences";
+import { ResourcePackPanel } from "./ResourcePackPanel";
 
 type Health = {
   status: string;
@@ -320,6 +321,7 @@ export function SettingsModule({
           <p className="settings-note">
             导出、恢复和运行记录可在设置下的数据管理与日志子页操作。
           </p>
+          <ResourcePackPanel />
         </section> : null}
         <section className="settings-card">
           <h3>审片快捷键</h3>

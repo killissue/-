@@ -1,0 +1,18 @@
+{
+  "id": "news-v1",
+  "version": 1,
+  "scope": "整屏照片、单一播报人声音轨、按冻结分镜硬切的新闻短片",
+  "maxRounds": 4,
+  "minPhoto": 0.4,
+  "loudness": [-14.9, -14],
+  "wavTruePeakMax": -2.5,
+  "aacTruePeakMax": -1,
+  "silenceThresholdDb": -36,
+  "silenceMinSeconds": 0.26,
+  "rules": [
+    {"id":"C01/C09","label":"照片露出与字幕避让","method":"renderer-observation","repair":"只改受遮挡的镜头版式或景别，再从渲染器导出新遮罩与字幕范围。"},
+    {"id":"T02","label":"旁白切镜","method":"media","repair":"对照分镜气口移动剪点；若需要改冻结时长，按现有流程新建执行单。"},
+    {"id":"K05","label":"冻结帧数与完整解码","method":"media","repair":"先逐镜对账，只补缺帧或损坏的镜头，不接受98%交付。"},
+    {"id":"S07–S09","label":"母带与 AAC 真峰值","method":"media","repair":"只改声音母带，不重渲画面；用编码后成片重新实测。"}
+  ]
+}

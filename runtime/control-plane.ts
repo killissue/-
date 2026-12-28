@@ -1,6 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { BusinessError } from "../server/src/actions/lib/audit";
 import { CanvasWriteError } from "../shared/canvas-write-error";
@@ -17,6 +16,8 @@ export const ISOLATED_CONTENT_PREFIXES = [
   "/handover/",
   "/architecture/",
   "/research/",
+  "/deliverables/",
+  "/packs/",
 ] as const;
 
 /** Opaque-origin sandbox: scripts may run, same-origin API calls cannot. */
@@ -55,8 +56,12 @@ export function controlTokenPath(dataDirectory: string): string {
   return resolve(dataDirectory, CONTROL_TOKEN_FILENAME);
 }
 
-export function portTokenPath(port: number): string {
-  return resolve(tmpdir(), `forma-director-${port}.token`);
+export function portTokenDir(dataDirectory: string): string {
+  return resolve(dataDirectory, "tokens");
+}
+
+export function portTokenPath(port: number, dataDirectory: string): string {
+  return resolve(portTokenDir(dataDirectory), `forma-director-${port}.token`);
 }
 
 function writeSecretFile(path: string, token: string) {
@@ -68,7 +73,12 @@ export function writeControlToken(dataDirectory: string, token: string, port?: n
   mkdirSync(dataDirectory, { recursive: true });
   const path = controlTokenPath(dataDirectory);
   writeSecretFile(path, token);
-  if (port) writeSecretFile(portTokenPath(port), token);
+  if (port) {
+    const tokenDir = portTokenDir(dataDirectory);
+    mkdirSync(tokenDir, { recursive: true, mode: 0o700 });
+    try { chmodSync(tokenDir, 0o700); } catch { /* Windows and some mounts ignore mode bits. */ }
+    writeSecretFile(portTokenPath(port, dataDirectory), token);
+  }
   return path;
 }
 

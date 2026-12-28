@@ -1,0 +1,560 @@
+{
+  "schema": "forma-story-event-track/v1",
+  "fps": 24,
+  "width": 1280,
+  "height": 720,
+  "shots": [
+    {
+      "id": "goal",
+      "label": "目标",
+      "start": 0,
+      "frames": 96
+    },
+    {
+      "id": "fail",
+      "label": "失败",
+      "start": 96,
+      "frames": 84
+    },
+    {
+      "id": "discover",
+      "label": "发现规则",
+      "start": 180,
+      "frames": 108
+    },
+    {
+      "id": "apply",
+      "label": "运用规则",
+      "start": 288,
+      "frames": 144
+    },
+    {
+      "id": "reward",
+      "label": "兑现",
+      "start": 432,
+      "frames": 192
+    }
+  ],
+  "objects": [
+    {
+      "id": "robot",
+      "label": "机器人",
+      "role": "actor"
+    },
+    {
+      "id": "beam",
+      "label": "横梁与固定支点",
+      "role": "prop"
+    },
+    {
+      "id": "weight",
+      "label": "可滑动配重",
+      "role": "prop"
+    },
+    {
+      "id": "gate",
+      "label": "温室闸门",
+      "role": "prop"
+    },
+    {
+      "id": "battery",
+      "label": "电池",
+      "role": "prop"
+    },
+    {
+      "id": "plant",
+      "label": "幼苗",
+      "role": "prop"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "robot-x",
+      "object": "robot",
+      "property": "position",
+      "label": "机器人横向位置",
+      "type": "number",
+      "initial": 0.1171875
+    },
+    {
+      "id": "action",
+      "object": "robot",
+      "property": "action",
+      "label": "行动",
+      "type": "enum",
+      "values": [
+        "walk",
+        "look",
+        "push",
+        "recoil",
+        "crank",
+        "idle",
+        "insert",
+        "sit"
+      ],
+      "initial": "walk"
+    },
+    {
+      "id": "weight-pos",
+      "object": "weight",
+      "property": "distance",
+      "label": "配重距离",
+      "type": "number",
+      "initial": 0.30303030303030304
+    },
+    {
+      "id": "gate-open",
+      "object": "gate",
+      "property": "opening",
+      "label": "闸门开启",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "latched",
+      "object": "beam",
+      "property": "lock",
+      "label": "限位",
+      "type": "enum",
+      "values": [
+        "no",
+        "yes"
+      ],
+      "initial": "no"
+    },
+    {
+      "id": "battery-state",
+      "object": "battery",
+      "property": "location",
+      "label": "电池位置",
+      "type": "enum",
+      "values": [
+        "carried",
+        "inserted"
+      ],
+      "initial": "carried"
+    },
+    {
+      "id": "plant-light",
+      "object": "plant",
+      "property": "light",
+      "label": "植物补光",
+      "type": "number",
+      "initial": 0
+    },
+    {
+      "id": "plant-growth",
+      "object": "plant",
+      "property": "growth",
+      "label": "叶片舒展",
+      "type": "number",
+      "initial": 0
+    }
+  ],
+  "events": [
+    {
+      "id": "approach",
+      "frame": 8,
+      "kind": "authored",
+      "label": "看见幼苗并走向闸门",
+      "actor": "robot",
+      "after": [],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "ramp",
+          "lane": "robot-x",
+          "value": 0.584375,
+          "frames": 80,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "look",
+      "frame": 88,
+      "kind": "authored",
+      "label": "查看阻碍",
+      "actor": "robot",
+      "after": [
+        "approach"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "look"
+        }
+      ]
+    },
+    {
+      "id": "push",
+      "frame": 101,
+      "kind": "contact-start",
+      "label": "试图推动门",
+      "actor": "robot",
+      "after": [],
+      "requires": [
+        {
+          "lane": "gate-open",
+          "equals": 0
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "push"
+        },
+        {
+          "kind": "ramp",
+          "lane": "robot-x",
+          "value": 0.6015625,
+          "frames": 28,
+          "ease": "smooth"
+        }
+      ],
+      "target": "gate"
+    },
+    {
+      "id": "recoil",
+      "frame": 136,
+      "kind": "contact-release",
+      "label": "推不开，退后",
+      "actor": "robot",
+      "after": [
+        "push"
+      ],
+      "requires": [
+        {
+          "lane": "gate-open",
+          "equals": 0
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "recoil"
+        },
+        {
+          "kind": "ramp",
+          "lane": "robot-x",
+          "value": 0.5625,
+          "frames": 20,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "inspect",
+      "frame": 160,
+      "kind": "authored",
+      "label": "抬头看固定支点",
+      "actor": "robot",
+      "after": [
+        "recoil"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "look"
+        }
+      ],
+      "target": "beam"
+    },
+    {
+      "id": "walk-to-crank",
+      "frame": 182,
+      "kind": "authored",
+      "label": "移到手摇器",
+      "actor": "robot",
+      "after": [
+        "inspect"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "walk"
+        },
+        {
+          "kind": "ramp",
+          "lane": "robot-x",
+          "value": 0.3046875,
+          "frames": 38,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "first-crank",
+      "frame": 220,
+      "kind": "contact-start",
+      "label": "第一次移动配重",
+      "actor": "robot",
+      "after": [
+        "walk-to-crank"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "crank"
+        },
+        {
+          "kind": "ramp",
+          "lane": "weight-pos",
+          "value": 0.6242424242424243,
+          "frames": 44,
+          "ease": "smooth"
+        }
+      ],
+      "target": "weight"
+    },
+    {
+      "id": "first-fail",
+      "frame": 269,
+      "kind": "authored",
+      "label": "配重仍不够远，门不动",
+      "actor": "robot",
+      "after": [
+        "first-crank"
+      ],
+      "requires": [
+        {
+          "lane": "gate-open",
+          "equals": 0
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "look"
+        }
+      ],
+      "target": "gate"
+    },
+    {
+      "id": "second-crank",
+      "frame": 292,
+      "kind": "authored",
+      "label": "继续扩大力臂",
+      "actor": "robot",
+      "after": [
+        "first-fail"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "crank"
+        },
+        {
+          "kind": "ramp",
+          "lane": "weight-pos",
+          "value": 0.9,
+          "frames": 62,
+          "ease": "smooth"
+        }
+      ],
+      "target": "weight"
+    },
+    {
+      "id": "lift",
+      "frame": 354,
+      "kind": "authored",
+      "label": "配重越过平衡点，门抬升",
+      "actor": "robot",
+      "after": [
+        "second-crank"
+      ],
+      "requires": [
+        {
+          "lane": "weight-pos",
+          "equals": 0.9
+        },
+        {
+          "lane": "gate-open",
+          "equals": 0
+        }
+      ],
+      "effects": [
+        {
+          "kind": "ramp",
+          "lane": "weight-pos",
+          "value": 1,
+          "frames": 32,
+          "ease": "smooth"
+        },
+        {
+          "kind": "ramp",
+          "lane": "gate-open",
+          "value": 1,
+          "frames": 52,
+          "ease": "smooth"
+        }
+      ],
+      "target": "gate"
+    },
+    {
+      "id": "latch",
+      "frame": 410,
+      "kind": "physical-impact",
+      "label": "横梁到限位，锁扣锁止",
+      "actor": "robot",
+      "after": [
+        "lift"
+      ],
+      "requires": [
+        {
+          "lane": "gate-open",
+          "equals": 1
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "latched",
+          "value": "yes"
+        },
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "look"
+        }
+      ],
+      "target": "beam"
+    },
+    {
+      "id": "cross",
+      "frame": 432,
+      "kind": "authored",
+      "label": "确认安全后通过门",
+      "actor": "robot",
+      "after": [
+        "latch"
+      ],
+      "requires": [
+        {
+          "lane": "latched",
+          "equals": "yes"
+        },
+        {
+          "lane": "gate-open",
+          "equals": 1
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "walk"
+        },
+        {
+          "kind": "ramp",
+          "lane": "robot-x",
+          "value": 0.834375,
+          "frames": 83,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "insert",
+      "frame": 515,
+      "kind": "authored",
+      "label": "到达幼苗并取下电池",
+      "actor": "robot",
+      "after": [
+        "cross"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "insert"
+        }
+      ],
+      "target": "battery"
+    },
+    {
+      "id": "power",
+      "frame": 543,
+      "kind": "handoff",
+      "label": "电池插入底座，补光",
+      "actor": "robot",
+      "after": [
+        "insert"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "battery-state",
+          "value": "inserted"
+        },
+        {
+          "kind": "ramp",
+          "lane": "plant-light",
+          "value": 1,
+          "frames": 16,
+          "ease": "smooth"
+        }
+      ],
+      "target": "plant"
+    },
+    {
+      "id": "unfurl",
+      "frame": 560,
+      "kind": "authored",
+      "label": "叶片舒展",
+      "actor": "robot",
+      "after": [
+        "power"
+      ],
+      "requires": [
+        {
+          "lane": "battery-state",
+          "equals": "inserted"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "ramp",
+          "lane": "plant-growth",
+          "value": 1,
+          "frames": 43,
+          "ease": "smooth"
+        }
+      ],
+      "target": "plant"
+    },
+    {
+      "id": "sit",
+      "frame": 574,
+      "kind": "authored",
+      "label": "机器人坐下，心满意足",
+      "actor": "robot",
+      "after": [
+        "power"
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "lane": "action",
+          "value": "sit"
+        }
+      ]
+    }
+  ]
+}

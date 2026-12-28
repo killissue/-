@@ -117,7 +117,8 @@ export function SoundSampleLibrary({ catalog }: { catalog: ReturnType<typeof use
     <ul className="sound-sample-list">
       {visible.map(entry=><li key={entry.id} className="motion-resource-card">
         <div className="motion-resource-toolbar"><strong>{entry.title}</strong><span className="motion-resource-meta">{categoryOf(entry)}</span></div>
-        {syncLabel(entry.id) && <p role="status"><strong>{syncLabel(entry.id)}</strong> · 请核对本地附件后刷新</p>}
+        {syncLabel.missingPack(entry.id) ? <p role="status"><strong>资源包未下载</strong> · 请在设计资料库下载对应资源包后再试听</p>
+          : syncLabel(entry.id) ? <p role="status"><strong>{syncLabel(entry.id)}</strong> · 请核对本地附件后刷新</p> : null}
         <ul className="motion-sound-previews" aria-label={entry.title+"的采样"}>{audioFiles(entry).map(audio=><li key={audio.ref}>
           {audio.label!==entry.title && <span>{audio.label}</span>}
           <audio controls preload="none" aria-label={"试听 "+audio.label} src={audio.ref} onPlay={event=>{

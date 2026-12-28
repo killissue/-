@@ -5,7 +5,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import { probeStreams, runFfmpeg, verifyVideoOutput } from "../../../../scripts/lib/video-output.mjs";
-import profile from "../../../../library/self-check/news-v1.json";
+import profile from "../../../../shared/self-check-news-v1.json";
 import * as schema from "../../schema";
 
 export const selfCheckProfile = z.literal("news-v1");
