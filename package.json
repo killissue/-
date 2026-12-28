@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test ./tests",
     "architecture:check": "bun test tests/action-extension.test.ts tests/action-contract.test.ts tests/action-catalog-query.test.ts tests/shared-boundary.test.ts tests/architecture.test.ts tests/task-index.test.ts",
+    "audit:capabilities": "node scripts/audit-capabilities.mjs",
     "architecture": "bun scripts/architecture.ts",
     "export-packs": "bun scripts/export-packs.ts",
     "clean:tests": "node scripts/clean-tests.mjs"
