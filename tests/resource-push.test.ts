@@ -21,11 +21,13 @@ test("offer, handoff, use, empty stage and accepted-only learning",async()=>{
     const claim=await call("claimRun",{id:run_id,claimed_by:"test"});
     const update=(key:string,status:string,extra={})=>call("updateRunStep",{run_id,key,status,note:"test",...extra});
     const start=await update("sound","running");
-    expect(start.resource_push).toEqual(claim.resource_push);
-    expect(start.resource_push[0]?.ref).toBe(ref);
-    expect((await call("getRunBrief",{run_id,auto_guidance:true})).resource_push).toEqual(start.resource_push);
+    expect(start.resource_push ?? []).toEqual([]);
+    expect(claim.resource_push[0]?.ref).toBe(ref);
+    expect((await call("getRunBrief",{run_id,auto_guidance:true})).resource_push[0]?.ref).toBe(ref);
     const done=await update("sound","completed",{usage:[{slug:"bell-test",kind:"skill"}]});
-    expect(done.resource_push[0]?.state).toBe("used");
+    expect(done.resource_push).toBeUndefined();
+    const listed=await call("listRuns",{run_id});
+    expect(listed.runs[0]!.steps.find(step=>step.key==="sound")?.resource_push?.[0]?.state).toBe("used");
     expect((await update("qc","running")).resource_push).toEqual([]);
     await update("qc","completed");
     const stepsJson=JSON.stringify((await call("listRuns",{run_id})).runs[0]!.steps);

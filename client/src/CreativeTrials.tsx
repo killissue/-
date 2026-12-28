@@ -4,6 +4,7 @@ import {api} from "./api";
 import {factor,factorLabel,preferenceLabel,criterionLabel,type Factor,type Preference,type TrialRow} from "../../shared/creative-trial";
 import type {Task} from "../../shared/collaboration";
 import "./creative-trials.css";
+import { apiFetch } from "./control-auth";
 
 type Source=Parameters<typeof api.recordCreativeTrial>[0]["source"];
 type Criterion=TrialRow["criterion"];
@@ -16,7 +17,7 @@ async function prepare(project_id:number,node_id:string,kind:Factor){
 }
 export async function generateTrial(project_id:number,node_id:string,kind:Factor,plan:Plan,side:"base"|"variant",signal:AbortSignal):Promise<Document>{
   const start=performance.now();
-  const r=await fetch("/api/collaboration-draft",{method:"POST",headers:{"Content-Type":"application/json"},
+  const r=await apiFetch("/api/collaboration-draft",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({project_id,node_id,token:plan.token,trial_key:plan.key,trial:{factor:kind,side}}),
     signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
   const result=await r.json();

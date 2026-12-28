@@ -15,9 +15,10 @@ import { markInstructions, type AnnotationMode } from "../../review/AnnotationSu
 import { TimelineStrip } from "../../review/TimelineStrip";
 import type { ReverseClip } from "../../../../shared/reverse-clip";
 import { GhostButton, useInvalidate } from "../../app/shared";
+import { apiFetch } from "../../control-auth";
 
 async function request<T>(url:string, init?:RequestInit):Promise<T> {
-  const response=await fetch(url,init);
+  const response=await apiFetch(url,init);
   const body=await response.json().catch(()=>null);
   if (!response.ok || !body?.ok) throw new Error(body?.error ?? "参考视频请求失败");
   return body.data as T;

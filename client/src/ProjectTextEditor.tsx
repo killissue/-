@@ -22,6 +22,7 @@ import "./manuscript-layout.css";
 import "./paper-desk.css";
 import { ScriptProgram } from "./ScriptProgram";
 import { programSchema, resolveProgram, rebaseProgram, overlap, type Instruction, type Row } from "./script-program";
+import { apiFetch } from "./control-auth";
 
 type Version = ApiResponse<typeof api, "getProject">["versions"][number];
 type Draft = { base: number | null; script: string; reason: string };
@@ -233,7 +234,7 @@ export default function ProjectTextEditor({ projectName, title, projectId, proje
   const generateGraph=useMutation({
     mutationFn:async()=>{
       if(!versionId||changed)throw Error("请先保存正文。");
-      const res=await fetch("/api/script-relation-graph",{method:"POST",headers:{"content-type":"application/json"},
+      const res=await apiFetch("/api/script-relation-graph",{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({project_id:projectId,version_id:versionId}),signal:AbortSignal.timeout(50000)});
       const payload=await res.json() as {ok:boolean;data?:ApiResponse<typeof api,"getScriptRelationGraph">;error?:string};
       if(!res.ok||!payload.ok||!payload.data)throw Error(payload.error??"未生成图谱，原图谱没有改动。");

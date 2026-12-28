@@ -4,6 +4,7 @@ import {preprocessCandidateSchema,type PreprocessCandidate,type PreprocessReques
 import type {PreprocessStage} from "../../shared/skill-kind";
 import type {DesignView} from "../../shared/design-space";
 import "./semantic-preprocess.css";
+import { apiFetch } from "./control-auth";
 
 const label={graph:"关系图谱预处理",progression:"剧情推进预处理"};
 const targetLabel={node:"节点",edge:"关系",object:"对象",event:"事件"};
@@ -14,7 +15,7 @@ function download(value:unknown,name:string){
  link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function request(data:PreprocessRequest,signal:AbortSignal){
- const r=await fetch("/api/semantic-preprocess",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data),signal});
+ const r=await apiFetch("/api/semantic-preprocess",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data),signal});
  const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error??"预处理未完成，原项目没有改动");
  return j.data as {context?:unknown;candidate?:PreprocessCandidate;view?:DesignView};
 }

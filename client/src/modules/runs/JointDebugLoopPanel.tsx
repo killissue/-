@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { jointStopLabels, type JointLoopReport } from "../../../../shared/joint-debug-loop";
+import { apiFetch } from "../../control-auth";
 
 async function request<T>(url:string,body?:unknown):Promise<T> {
-  const response=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:undefined);
+  const response=await apiFetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:undefined);
   const result=await response.json() as {ok:boolean;error?:string;data:T};
   if(!response.ok||!result.ok)throw new Error(result.error??"调试回执暂不可用");
   return result.data;

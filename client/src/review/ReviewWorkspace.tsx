@@ -76,6 +76,7 @@ import { isLateReview } from "../../../shared/run-closeout";
 import "./review.css";
 import "./studio.css";
 import "./audio-timeline.css";
+import { apiFetch } from "../control-auth";
 
 const CeramicReview = lazy(() => import("./CeramicReview"));
 const ShotPreview = lazy(() => import("../live/ShotPreview"));
@@ -218,7 +219,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     queryFn: async ({ signal }) => {
       if (!asset) return null;
       const params = new URLSearchParams({ run_id: String(run.id), batch_id: asset.batchId, ref: asset.ref });
-      const response = await fetch("/api/review-origin?" + params, { signal });
+      const response = await apiFetch("/api/review-origin?" + params, { signal });
       const body = await response.json() as { ok: true; data: RevisionOrigin | null } | { ok: false; error: string };
       if (!body.ok) throw new Error(body.error);
       if (!response.ok) throw new Error("无法读取原片记录");
@@ -356,7 +357,7 @@ export function ReviewWorkspace({ run, onTool, visible = true, actionHost, onExe
     queryFn:async ({signal})=>{
       if (!asset) return false;
       const query=new URLSearchParams({run:String(run.id),batch:asset.batchId,ref:asset.ref});
-      const response=await fetch("/api/review-audio?"+query,{signal});
+      const response=await apiFetch("/api/review-audio?"+query,{signal});
       const payload=await response.json();
       if (!response.ok || payload.ok!==true || typeof payload.data?.has_audio!=="boolean") throw new Error("无法读取音轨");
       return payload.data.has_audio as boolean;

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { localDesignCatalogPath, type MotionCatalog } from "../../shared/design-resources.mjs";
+import { apiFetch } from "./control-auth";
 
 export function useDesignResourceCatalog(enabled: boolean) {
   return useQuery({
@@ -7,7 +8,7 @@ export function useDesignResourceCatalog(enabled: boolean) {
     enabled,
     queryFn: async ({ signal }) => {
       const load = async (path: string) => {
-        const response = await fetch(path, { signal, cache: "no-cache" });
+        const response = await apiFetch(path, { signal, cache: "no-cache" });
         if (!response.ok) throw new Error("无法读取设计资料目录。");
         const catalog: MotionCatalog = await response.json();
         if (!Array.isArray(catalog.resources)) throw new Error("设计资料目录格式无效。");
@@ -29,7 +30,7 @@ export function useResourceSync(ids: string[]) {
     queryFn: async ({ signal }) => {
       const query = new URLSearchParams();
       for (const id of ids) query.append("id", id);
-      const response = await fetch("/api/resource-sync?" + query.toString(), { signal, cache: "no-store" });
+      const response = await apiFetch("/api/resource-sync?" + query.toString(), { signal, cache: "no-store" });
       if (!response.ok) throw new Error("无法核对本地文件");
       return await response.json() as {
         missing: string[]; unknown: string[];

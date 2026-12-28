@@ -51,6 +51,7 @@ export type PackStatus = {
   cache_key: string;
   files: { path: string; bytes: number; sha256: string }[];
   missing_pack?: MissingPack;
+  received_bytes?: number;
 };
 
 export type ResolvedAsset = {
@@ -127,6 +128,7 @@ export class PackManager {
   private readonly fileLimit: number;
   private readonly totalBytesLimit: number;
   private readonly inflight = new Map<string, Promise<PackStatus>>();
+  private readonly received = new Map<string, number>();
   private catalogCache: PackCatalog | undefined;
 
   constructor(options: PackManagerOptions) {
@@ -263,7 +265,7 @@ export class PackManager {
   private async statusOf(pack: PackManifest): Promise<PackStatus> {
     const key = pack.pack_id + "@" + pack.version;
     if (this.inflight.has(key)) {
-      return { ...this.baseStatus(pack, "downloading"), missing_pack: missingPackInfo(pack, "downloading") };
+      return { ...this.baseStatus(pack, "downloading"), missing_pack: missingPackInfo(pack, "downloading"), received_bytes: this.received.get(key) ?? 0 };
     }
     const verified = await this.verifyInstalled(pack);
     if (verified === "installed") return this.baseStatus(pack, "installed");
@@ -318,7 +320,18 @@ export class PackManager {
       if (!response.ok || !response.body) throw new Error("资源包下载失败");
       const length = Number(response.headers.get("content-length"));
       if (Number.isFinite(length) && length > 0 && length !== pack.bytes) throw new Error("资源包大小不符");
-      await pipeline(Readable.fromWeb(response.body as never), createWriteStream(part));
+      const progressKey = pack.pack_id + "@" + pack.version;
+      this.received.set(progressKey, 0);
+      const writer = createWriteStream(part);
+      const reader = Readable.fromWeb(response.body as never);
+      reader.on("data", (chunk: Buffer | string) => {
+        this.received.set(progressKey, (this.received.get(progressKey) ?? 0) + (typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length));
+      });
+      try {
+        await pipeline(reader, writer);
+      } finally {
+        this.received.delete(progressKey);
+      }
       const downloaded = await hashFile(part);
       if (downloaded.bytes !== pack.bytes || downloaded.sha256 !== pack.sha256) throw new Error("资源包校验失败");
       return await this.installFromPart(pack, part);

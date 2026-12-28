@@ -20,6 +20,7 @@ const packStatusSchema = z.strictObject({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
   })),
   missing_pack: missingPackSchema.optional(),
+  received_bytes: z.number().int().nonnegative().optional(),
 });
 
 const packDistributionSchema = z.strictObject({

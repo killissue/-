@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {compareSketch,defaults,repair,type Baseline,type Rules} from "../../shared/consistency";
 import type {SketchDocument} from "../../shared/design-sketch";
 import "./context-panel.css";
+import { apiFetch } from "./control-auth";
 export function Consistency({project,sketch,revision,doc,base,dirty,commit,locate}:{project:number;sketch:string;revision?:number;doc:SketchDocument;base?:SketchDocument;dirty:boolean;locate:(at:number,id?:string)=>void;commit:(doc:SketchDocument)=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const [pin,set]=useState<Baseline|null>(null),[rules,change]=useState<Rules>(defaults);
@@ -12,7 +13,7 @@ export function Consistency({project,sketch,revision,doc,base,dirty,commit,locat
  async function load(action:string,signal?:AbortSignal){
    wait(true);say("");
    try{
-     const r=await fetch("/api/context-hub",{method:"POST",signal,headers:{"Content-Type":"application/json","X-Director-Client":"local"},
+     const r=await apiFetch("/api/context-hub",{method:"POST",signal,headers:{"Content-Type":"application/json","X-Director-Client":"local"},
        body:JSON.stringify({action,project,sketch,revision,version:pin?.version??0,rules})});
      const result=await r.json();
      if(!result.ok)throw Error(result.error);

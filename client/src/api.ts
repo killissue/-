@@ -9,11 +9,12 @@
 import type { Actions } from "../../server/src/actions";
 import type { FirstDraftBrief, FirstDraftResult, TextAssistRequest, TextAssistResult } from "../../shared/text-assist";
 import { createActionClient } from "./local-client";
+import { apiFetch } from "./control-auth";
 
 export const api = createActionClient<typeof Actions>();
 
 export async function runProductionTool<T>(path: "prepare-video-revision" | "publish-verified-video", input: unknown): Promise<T> {
-  const response = await fetch("/api/" + path, {
+  const response = await apiFetch("/api/" + path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
   });
   const result = await response.json() as { ok: boolean; data?: T; error?: string };
@@ -22,7 +23,7 @@ export async function runProductionTool<T>(path: "prepare-video-revision" | "pub
 }
 
 export async function requestTextAssist(input: TextAssistRequest, signal: AbortSignal): Promise<TextAssistResult> {
-  const response = await fetch("/api/text-assist", {
+  const response = await apiFetch("/api/text-assist", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -34,7 +35,7 @@ export async function requestTextAssist(input: TextAssistRequest, signal: AbortS
 }
 
 export async function requestImagination(input:{title:string;goal:string;constraints?:string;references?:string},signal:AbortSignal) {
-  const response=await fetch("/api/first-draft",{
+  const response=await apiFetch("/api/first-draft",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"imagine",...input}),
     signal:AbortSignal.any([signal,AbortSignal.timeout(50_000)]),
   });
@@ -45,7 +46,7 @@ export async function requestImagination(input:{title:string;goal:string;constra
 }
 
 export async function requestFirstDraft(input: FirstDraftBrief & { use_default: boolean }, signal: AbortSignal): Promise<FirstDraftResult> {
-  const response = await fetch("/api/first-draft", {
+  const response = await apiFetch("/api/first-draft", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ operation: "generate", ...input }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),

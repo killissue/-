@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { videoExportSize, videoQualities } from "../../../shared/export-timing.mjs";
 import "./video-export.css";
+import { apiFetch } from "../control-auth";
 
 type Quality = keyof typeof videoQualities;
 type Media = { width:number; height:number; fps:number; bytes:number; audio:boolean };
@@ -9,7 +10,7 @@ type Job = { id:string; state:"working"|"ready"|"failed"|"cancelled"; quality:Qu
 type Props = { runId:number; batchId:string; videoRef:string; label:string; href:string; onOpen:()=>void };
 
 async function post<T>(body:object):Promise<T> {
-  const response = await fetch("/api/video-export", {
+  const response = await apiFetch("/api/video-export", {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body),
   });
   const result = await response.json();

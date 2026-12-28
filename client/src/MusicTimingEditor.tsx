@@ -5,6 +5,7 @@ import { useRhythmPreview } from "./RhythmPreview";
 import { musicFrame, musicKindLabel, musicMaxSeconds, musicMaxUpload, musicPointId,
   type MusicAnalysis, type MusicMark, type MusicPoint, type MusicReference, type MusicReferenceInput } from "../../shared/music-timing";
 import "./music-timing.css";
+import { apiFetch } from "./control-auth";
 
 type Upload = {analysis:MusicAnalysis;title:string;source_start_ms:number};
 const time=(ms:number)=>(ms/1000).toFixed(3);
@@ -28,7 +29,7 @@ function MusicTimingBody({reference,fps,pending,onSave}: {
   const sourceStart=uploaded?.source_start_ms??reference?.source_start_ms??0;
   const selection=new Map(marks.map(mark=>[musicPointId(mark),mark]));
   const upload=useMutation({mutationFn:async(form:FormData)=>{
-    const response=await fetch("/api/music-analysis",{method:"POST",body:form,signal:AbortSignal.timeout(85_000)});
+    const response=await apiFetch("/api/music-analysis",{method:"POST",body:form,signal:AbortSignal.timeout(85_000)});
     const result=await response.json();
     if(!response.ok||!result.ok) throw new Error(result.error??"音乐分析服务未响应");
     return result.data as Upload;

@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { ActionDefinition } from "../../shared/action-definition";
 import type { z } from "zod";
 import { derivedQueryScopeSet } from "../../shared/local-query-scopes";
+import { apiFetch } from "./control-auth";
 
 export const spaceQueryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15_000 } },
@@ -46,7 +47,7 @@ export function createActionClient<T>(): ActionClient<T> {
     get(_target, action) {
       if (typeof action !== "string" || action === "then") return undefined;
       return async (args: unknown) => {
-        const response = await fetch("/actions", {
+        const response = await apiFetch("/actions", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Director-Client": "local" },
           body: JSON.stringify({ action, args }),

@@ -5,9 +5,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { archiveReverseSkill, skillCover, buildReverseSkill, defaultSkillName, reverseSkillDigest, reverseSkillMap, methodTime, packageSummary, validSkillName,
   type Method, type ReferenceScene, type ReversePacket } from "../../../../shared/reverse-package";
 import "./reverse-package.css";
+import { apiFetch } from "../../control-auth";
 
 async function loadPacket(projectId:number,signal:AbortSignal):Promise<ReversePacket> {
-  const response=await fetch("/api/reverse-video/export?project="+projectId,{signal,cache:"no-store"});
+  const response=await apiFetch("/api/reverse-video/export?project="+projectId,{signal,cache:"no-store"});
   const body=await response.json();
   if(!response.ok || !body.ok || body.data?.schema!=="director-reverse-distillation/v1")
     throw Error(body.error ?? "读取逆向资料失败。");
@@ -51,7 +52,7 @@ export function SkillExport({projectId,disabled,beforeOpen,initialKind="visual"}
     enabled:open && !!cover && !omitCover && !packet.isFetching,
     staleTime:Infinity, retry:false,
     queryFn:async({signal}):Promise<string>=>{
-      const res=await fetch("/api/reverse-video/skill-poster?project="+projectId,{
+      const res=await apiFetch("/api/reverse-video/skill-poster?project="+projectId,{
         method:"POST",headers:{"Content-Type":"application/json"},signal,
         body:JSON.stringify({id:cover!.id,second:cover!.second}),
       });
@@ -67,7 +68,7 @@ export function SkillExport({projectId,disabled,beforeOpen,initialKind="visual"}
       await downloadArchive(kit,kit.cover ? poster.data : undefined);
       return {kind:"download" as const};
     }
-    const response=await fetch("/api/reverse-video/install-skill?project="+projectId,{
+    const response=await apiFetch("/api/reverse-video/install-skill?project="+projectId,{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({slug:name,kind,omitCover,digest:await reverseSkillDigest(kit)}),
     });

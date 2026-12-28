@@ -5,6 +5,7 @@ import { api } from "../api";
 import { effectRecipeSchema, effectValuesSchema, type EffectRecipe, type EffectValues } from "../../../shared/effect-tuning";
 import { AmberEffectsScene } from "./AmberEffectsScene";
 import "./effect-tuning.css";
+import { apiFetch } from "../control-auth";
 
 class SceneBoundary extends Component<{children:ReactNode},{failed:boolean}> {
   override state={failed:false};
@@ -108,7 +109,7 @@ function Preview({recipe,refPath,projectId,runId,batchId,initialFrame,revision,i
 
 export default function EffectTuning(props:Omit<OpenedRecipe,"recipe"|"revision"|"initialValues"|"writable">) {
   const recipe=useQuery({queryKey:["effect-recipe",props.refPath],queryFn:async({signal})=>{
-    const response=await fetch("/"+props.refPath,{signal});
+    const response=await apiFetch("/"+props.refPath,{signal});
     if(!response.ok) throw new Error("本机特效配方无法读取");
     return effectRecipeSchema.parse(await response.json());
   }});

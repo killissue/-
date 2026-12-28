@@ -4,6 +4,7 @@ import { api } from "./api";
 import { usePreferences, usePreferenceMutation } from "./preferences";
 import { DEFAULT_PREFERENCES, type Preferences } from "../../shared/preferences";
 import { ResourcePackPanel } from "./ResourcePackPanel";
+import { apiFetch } from "./control-auth";
 
 type Health = {
   status: string;
@@ -57,14 +58,14 @@ export function SettingsModule({
     queryKey: ["local-health"],
     enabled: !reviewOnly,
     queryFn: async (): Promise<Health> => {
-      const response = await fetch("/api/health");
+      const response = await apiFetch("/api/health");
       if (!response.ok) throw new Error("本地服务状态读取失败");
       return response.json() as Promise<Health>;
     },
   });
   const backup = useMutation({
     mutationFn: async (): Promise<{ filename: string; path: string }> => {
-      const response = await fetch("/api/backup", {
+      const response = await apiFetch("/api/backup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",

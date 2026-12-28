@@ -2,13 +2,16 @@ import { storyStageSchema, type StoryStage } from "../../../shared/story-stage";
 import { createStoryViewport,type StoryDiagnosticPass } from "./story-viewport-engine";
 import {storyRasterSizes} from "../../../shared/story-export-profile.mjs";
 
+type StoryFrameMode = "raster" | "pathtrace";
+type StoryFramePass = StoryDiagnosticPass;
+
 declare global {
   interface Window {
     formaCaptureStoryShot: (stage: StoryStage, seconds: number,pass?:StoryDiagnosticPass) => Promise<string | null>;
     formaStoryCaptureError?:string;
     formaStoryCaptureWarnings?:string[];
     formaOpenStoryCapture: (stage: StoryStage, size?:{width:number;height:number}) => Promise<boolean>;
-    formaCaptureStoryFrame: (seconds: number, mode?:"raster"|"pathtrace") => Promise<string|null>;
+    formaCaptureStoryFrame: (seconds: number, mode?:StoryFrameMode, pass?:StoryFramePass) => Promise<string|null>;
     formaCloseStoryCapture: () => void;
   }
 }
@@ -61,20 +64,21 @@ window.formaOpenStoryCapture=async (input,size={width:960,height:540})=>{
     viewport?.dispose();window.formaStoryCaptureError=error instanceof Error?error.message:"影棚无法初始化";return false;
   }
 };
-window.formaCaptureStoryFrame=async (seconds,mode="raster")=>{
+window.formaCaptureStoryFrame=async (seconds,mode="raster",pass="beauty")=>{
   window.formaStoryCaptureError=undefined;window.formaStoryCaptureWarnings=undefined;
   const active=film;
-  if(!active||!["raster","pathtrace"].includes(mode)||!Number.isFinite(seconds)||seconds<0||seconds>=active.stage.duration){window.formaStoryCaptureError="帧超出已冻结场景时长";return null;}
+  if(!active||!["raster","pathtrace"].includes(mode)||!["beauty","clay","wire"].includes(pass)||!Number.isFinite(seconds)||seconds<0||seconds>=active.stage.duration){window.formaStoryCaptureError="帧超出已冻结场景时长";return null;}
   try{
     active.viewport.update(active.stage,seconds,"shot",null,"translate",false);
     await active.viewport.waitForModels();
     if(active!==film)throw Error("影棚已关闭");
     if(mode==="pathtrace"){
+      if(pass!=="beauty")throw Error("路径追踪仅支持 beauty 通道");
       const traced=await active.viewport.capturePathTrace("film",true);
       window.formaStoryCaptureWarnings=traced.report.warnings;
       return traced.png;
     }
-    const png=active.viewport.captureShot("beauty");
+    const png=active.viewport.captureShot(pass);
     if(!png)throw Error("无法捕捉场景帧");
     return png;
   }catch(error){window.formaStoryCaptureError=error instanceof Error?error.message:"捕捉失败";return null;}

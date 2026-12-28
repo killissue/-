@@ -48,6 +48,9 @@ import { readReviewMailbox } from "../server/src/review-mailbox";
 import { readRevisionOrigin } from "../server/src/revision-origin";
 import { VideoExports } from "../server/src/video-export";
 import { StoryStageExports } from "../server/src/story-stage-export";
+import { runMediaJob } from "./media-jobs";
+import { writeConditioningPacket } from "./story-conditioning-export";
+import { validatePacketAssets } from "./media-assets";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
 import { resolveTextAssistSkills, type TextAssistSkill, type TextAssistCatalogEntry } from "./text-assist-skills";
@@ -410,6 +413,55 @@ const server = Bun.serve({
         }
         if(url.pathname==="/api/story-stage-export"){
           return json({ok:true,data:await storyStageExports.handle(await request.json())});
+        }
+        if(url.pathname==="/api/story-stage-conditioning"){
+          const body = await request.json() as {
+            project_id: number; stage_revision: number; start_sec: number; end_sec: number;
+            contains_local_only?: boolean; shot_id?: string; pass?: "clay"|"beauty";
+            start_frame?: Parameters<typeof writeConditioningPacket>[0]["start_frame"];
+            end_frame?: Parameters<typeof writeConditioningPacket>[0]["end_frame"];
+            guide_video?: Parameters<typeof writeConditioningPacket>[0]["guide_video"];
+            camera_summary?: Parameters<typeof writeConditioningPacket>[0]["camera_summary"];
+          };
+          const artifact_root = resolve(editContext.deliverables, "project-" + body.project_id, "conditioning");
+          const written = await writeConditioningPacket({
+            artifact_root,
+            stage_revision: body.stage_revision,
+            start_sec: body.start_sec,
+            end_sec: body.end_sec,
+            contains_local_only: body.contains_local_only === true,
+            ...(body.shot_id ? { shot_id: body.shot_id } : {}),
+            ...(body.pass ? { pass: body.pass } : {}),
+            ...(body.start_frame ? { start_frame: body.start_frame } : {}),
+            ...(body.end_frame ? { end_frame: body.end_frame } : {}),
+            ...(body.guide_video ? { guide_video: body.guide_video } : {}),
+            ...(body.camera_summary ? { camera_summary: body.camera_summary } : {}),
+          });
+          await validatePacketAssets(artifact_root, written.packet.assets);
+          return json({ ok: true, data: { packet: written.packet, packet_path: "packet.json" } });
+        }
+        if(url.pathname==="/api/media-jobs"){
+          const body = await request.json() as {
+            project_id: number; packet_path?: string; allow_local_only_upload?: boolean; force_reroll?: boolean; seed?: number;
+          };
+          const artifact_root = resolve(editContext.deliverables, "project-" + body.project_id, "conditioning");
+          const data = await runMediaJob(editContext.data, {
+            project_id: body.project_id,
+            packet_path: body.packet_path ?? "packet.json",
+            artifact_root,
+            allow_local_only_upload: body.allow_local_only_upload,
+            force_reroll: body.force_reroll,
+            seed: body.seed,
+          }, async ({ url: providerUrl, apiKey, packet, seed }) => {
+            const response = await fetch(providerUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+              body: JSON.stringify({ packet, seed, idempotency_key: packet.packet_sha256 }),
+            });
+            if (!response.ok) throw new Error("外部视频提供方拒绝了请求");
+            return await response.json() as { job_id: string; status: "queued" | "ready"; output_rel_path?: string };
+          });
+          return json({ ok: true, data });
         }
         if (url.pathname === "/api/video-export") {
           return json({ok:true,data:await videoExports.handle(await request.json())});

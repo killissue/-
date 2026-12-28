@@ -2,9 +2,10 @@ import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { localCreativeOptions, type CreativeContext, type CreativeOption, type CreativeResult } from "../../shared/creative-suggestions";
 import "./creative-suggestions.css";
+import { apiFetch } from "./control-auth";
 
 async function askForSuggestions(input: CreativeContext, signal: AbortSignal) {
-  const response = await fetch("/api/creative-suggestions", {
+  const response = await apiFetch("/api/creative-suggestions", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal,
   });
   const payload = await response.json() as { ok: boolean; data?: CreativeResult; error?: string };

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ReviewMailbox } from "../../../shared/review-mailbox";
 import "./review-mailbox.css";
+import { apiFetch } from "../control-auth";
 
 export function ReviewMailboxModule() {
   const [projectId,setProjectId] = useState("");
@@ -13,7 +14,7 @@ export function ReviewMailboxModule() {
   const mailbox = useQuery({
     queryKey: ["review-mailbox"],
     queryFn: async ({ signal }) => {
-      const response = await fetch("/api/review-mailbox", { signal });
+      const response = await apiFetch("/api/review-mailbox", { signal });
       const body = await response.json() as { ok: true; data: ReviewMailbox } | { ok: false; error: string };
       if (!body.ok) throw new Error(body.error);
       if (!response.ok) throw new Error("批注信箱读取失败");

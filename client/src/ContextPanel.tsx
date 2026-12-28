@@ -1,5 +1,6 @@
 import {useRef,useState} from "react";
 import "./context-panel.css";
+import { apiFetch } from "./control-auth";
 
 type Settings={intent:string;memory:string;preference:string;links:Record<string,string>};
 type Hub={revision:number;settings:Settings;pendingCount:number;
@@ -13,7 +14,7 @@ export function ContextPanel({project,run,initial}:{project:number;run?:number;i
  async function request(save=false){
   wait(true);say("");
   try{
-   const response=await fetch("/api/context-hub",{method:"POST",headers:{"Content-Type":"application/json","X-Director-Client":"local"},
+   const response=await apiFetch("/api/context-hub",{method:"POST",headers:{"Content-Type":"application/json","X-Director-Client":"local"},
      body:JSON.stringify({project,run,stage:initial,action:save?"save":"read",revision:data?.revision,draft:save?draft:undefined})});
    const res=await response.json();
    if(!res.ok)throw Error(res.error||"无法读取上下文");
