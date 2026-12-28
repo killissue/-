@@ -49,13 +49,34 @@ function fail(diagnostics: Diagnostic[], code: string, message: string, path?: s
   diagnostics.push({ code, severity: "error", message, path });
 }
 
+function decodeCodePoint(raw: string, radix: number): string | undefined {
+  const code = Number.parseInt(raw, radix);
+  if (!Number.isInteger(code) || code < 0 || code > 0x10FFFF) return undefined;
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return undefined;
+  }
+}
+
 function decodeAttr(value: string): string {
   return value
+    .replace(/&#x([0-9a-fA-F]+);/g, (match, hex: string) => decodeCodePoint(hex, 16) ?? match)
+    .replace(/&#([0-9]+);/g, (match, dec: string) => decodeCodePoint(dec, 10) ?? match)
     .replace(/&quot;/g, "\"")
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
+}
+
+const LOCAL_URL_REF = /^url\(\s*#[-A-Za-z0-9_.:]+\s*\)$/i;
+
+function checkUrlFunction(value: string, diagnostics: Diagnostic[], attr: string): void {
+  if (!/url\(/i.test(value)) return;
+  if (!LOCAL_URL_REF.test(value.trim())) {
+    fail(diagnostics, "svg-external-url", `url() 只允许文档内 #id 引用：${attr}`, attr);
+  }
 }
 
 type ParsedAttr = { name: string; value: string };
@@ -106,9 +127,7 @@ export function inspectSvg(svg: string): SanitizeResult {
   if (/<script\b/i.test(svg) || /<\/script>/i.test(svg)) fail(diagnostics, "svg-script", "禁止 <script>");
   if (/<foreignObject\b/i.test(svg)) fail(diagnostics, "svg-foreignobject", "禁止 <foreignObject>");
   if (/<(?:iframe|object|embed|link|meta|base)\b/i.test(svg)) fail(diagnostics, "svg-embed", "禁止嵌入或宿主标签");
-  if (/\son[a-z]+\s*=/i.test(svg)) fail(diagnostics, "svg-event-attr", "禁止 on* 事件属性");
   if (FORBIDDEN_URI.test(svg)) fail(diagnostics, "svg-forbidden-uri", "禁止 javascript: / data:text/html / file: URI");
-  if (HOST_LEAK.test(svg)) fail(diagnostics, "svg-host-leak", "禁止宿主路径或本机地址泄漏");
 
   const tagRe = /<\/?([A-Za-z][\w:.-]*)\b([^>]*)\/?>/g;
   let match: RegExpExecArray | null;
@@ -153,6 +172,7 @@ export function inspectSvg(svg: string): SanitizeResult {
       } else {
         checkUri(attr.value, diagnostics, attrName);
       }
+      checkUrlFunction(attr.value, diagnostics, attrName);
       if (HOST_LEAK.test(attr.value)) fail(diagnostics, "svg-host-leak", `属性 ${attr.name} 含宿主路径`);
     }
     if (name === "svg" && !sawSvg) {

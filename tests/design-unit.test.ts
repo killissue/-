@@ -37,6 +37,39 @@ test("SVG sanitizer rejects script, events, foreignObject, XXE, external images 
   expect(sanitizeSvg(SAFE_SVG)).toContain("viewBox=\"0 0 1280 720\"");
 });
 
+test("SVG sanitizer rejects external url() paints and numeric-entity dangerous URIs", () => {
+  const attacks = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="url(https://evil.example/x.svg#a)"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" clip-path="url(https://evil.example/clip.svg#c)"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><use href="&#106;avascript:alert(1)"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><use href="&#x6a;avascript:alert(1)"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="url(&#104;ttps://evil.example/x.svg#a)"/></svg>`,
+  ];
+  for (const svg of attacks) {
+    expect(inspectSvg(svg).ok).toBe(false);
+    expect(() => sanitizeSvg(svg)).toThrow();
+  }
+  const localPaint = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#grad)"/></svg>`;
+  expect(inspectSvg(localPaint).ok).toBe(true);
+});
+
+test("legitimate news copy with localhost, loopback and equals signs still sanitizes", () => {
+  const unit = createDesignUnit({
+    content: {
+      ...SAMPLE_NEWS_BRIEFING,
+      headline: "服务仍监听 localhost",
+      summary: "探测地址 127.0.0.1 且 one = 1 仍应通过消毒",
+      source: "Lab localhost",
+    },
+  });
+  const svg = renderDesignUnitSvg(unit);
+  expect(svg).toContain("localhost");
+  expect(svg).toContain("127.0.0.1");
+  expect(svg).toContain("one = 1");
+  expect(inspectSvg(svg).ok).toBe(true);
+  expect(validateDesignUnit(svg).ok).toBe(true);
+});
+
 test("dynamic news text is XML-escaped in SVG output", () => {
   const unit = createDesignUnit({
     content: {
