@@ -27,6 +27,8 @@ jobs:
         run: npm run architecture:check
       - name: Unit and integration tests
         run: npm test
+      - name: Capability audit
+        run: npm run audit:capabilities
       - name: Frontend build
         run: npm run build
 

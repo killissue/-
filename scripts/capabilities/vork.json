@@ -21,8 +21,9 @@
     "按本机驱动实际试渲选配置。当前已通过 std/previs 的 GPU 渲染和 libx264 编码。"
   ],
   "triggers": ["Vork", "三维镜头渲染", "三维特效", "运镜", "瀑布", "GLB 入镜", "帧序列"],
-  "status": "wired",
-  "notes": "由官方 npm 包 @voyager-so/vork@0.7.0 安装在 Forma 项目内。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。",
+  "status": "registered-manual",
+  "requires": { "npm": ["@voyager-so/vork"] },
+  "notes": "官方 npm 包 @voyager-so/vork@0.7.0 需另行安装，根 package.json 未声明该依赖。RTX 3050 Laptop 驱动 512.89 已实测 std/previs 的 PNG 和 MP4。测试记录 work/vork-waterfall/vork-previs.log。该驱动的预热和默认 std/draft 曾崩溃，硬件视频编码由 libx264 回退。未安装前只登记，不标记 wired。",
   "contracts": [
     {
       "id": "scene-video",

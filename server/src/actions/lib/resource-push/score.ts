@@ -15,6 +15,9 @@ import { stages, terms } from "./terms";
 import { hitsExcluded, isReviewLesson, mediumExclusions, suppressReviewLessons } from "./filters";
 import { stripNegated } from "../negation";
 import { capabilityDependencyStatus } from "../../../../../runtime/readiness-probe";
+import { readinessLookup } from "../../../../../runtime/resource-retriever";
+import { passesRetrievalGate } from "../../../../../shared/resource-retrieval";
+import type { ResourceStage } from "../../../../../shared/resource-stage-guidance";
 
 type Item = NonNullable<RunStep["resource_push"]>[number];
 const MIN_SCORE = 1;
@@ -66,6 +69,18 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
       ...mediumExclusions([goal, task, pack.project?.name, pack.project?.goal, shot?.style, shot?.material].join(" ")),
     ]);
     const hideReview = suppressReviewLessons(pack);
+    const retrievalStage: ResourceStage | undefined = !stage ? undefined
+      : stage === stages[2] ? "script"
+      : stage === stages[3] ? "visual"
+      : stage === stages[4] ? "review"
+      : "production";
+    const retrievalQuery = {
+      query: [goal, task].join(" "),
+      stage: retrievalStage,
+      film_type: typeof pack.project?.film_type === "string" ? pack.project.film_type : undefined,
+      require_batch_review: pack.require_batch_review === true,
+    };
+    const readiness = readinessLookup(ctx.paths);
     const ranked: { item: Item; score: number }[] = [];
     function compactSummary(rawText: string | undefined, fallback: string): string {
       const cleaned = (rawText || fallback || "").replace(/\s+/g, " ").trim();
@@ -134,6 +149,7 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
           if (hitsExcluded(haystack, excluded)) continue;
           if (classMatch && excluded.size && visualTerms(haystack).some(axis => axis.values.some(term => excluded.has(term)))) continue;
           if (asset["kind"] === "model" && (!wantsModel || stage && stage !== stages[3])) continue;
+          if (!passesRetrievalGate(asset, retrievalQuery, readiness)) continue;
           const keywords = asset["kind"] === "model" && Array.isArray(asset["keywords"]) ? asset["keywords"].filter((x): x is string => typeof x === "string") : [];
           const rawSummary = typeof asset["summary"] === "string" && asset["summary"].trim() ? asset["summary"] : (typeof asset["note"] === "string" ? asset["note"] : "");
           add("resource:" + asset.id, asset["title"], keywords, classMatch ? 3 : 0, classMatch ? styleReason : "", "", rawSummary);

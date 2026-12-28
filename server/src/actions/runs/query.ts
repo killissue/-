@@ -161,7 +161,7 @@ export const queryRunActions = {
     description: "只返回接手执行单所需的当前目标、谁来推进、最新批次、决定摘要与批注要求版本。指定 scene_id 时按需读取该场的冻结规划。不会推进批注游标。",
     request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional() }),
     response: z.object({
-      run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), workflow: workflowSchema,
+      run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), film_type: z.string().optional(), workflow: workflowSchema,
       resource_push:resourcePushSchema.optional(), inferred_stage:z.string().optional(),
       stage_style:z.object({stage:styleStageSchema,rules:z.array(stageStyleRuleSchema)}).optional(),
       planning: z.object({
@@ -245,7 +245,7 @@ export const queryRunActions = {
       // Only flag observed differences. A partial match is not proof of complete equivalence.
       const requirements=creativeRequirements.safeParse(pack?.creative_requirements).data;
       const frozenIntent=creativeIntent.safeParse(pack?.creative_intent).data;
-      const currentProject=db.select({raw:schema.projects.imaginationJson,goal:schema.projects.goal,name:schema.projects.name,fps:schema.projects.fps,formats:schema.projects.formatsJson}).from(schema.projects)
+      const currentProject=db.select({raw:schema.projects.imaginationJson,goal:schema.projects.goal,name:schema.projects.name,fps:schema.projects.fps,formats:schema.projects.formatsJson,filmType:schema.projects.filmType}).from(schema.projects)
         .where(eq(schema.projects.id,run.projectId)).get();
       const intentChanged=!!currentProject && (frozenIntent?.revision!==adoptedIntent(currentProject.raw)?.revision ||
         requirements?.revision!==explicitRequirements(currentProject.raw)?.revision);
@@ -282,6 +282,9 @@ export const queryRunActions = {
           "旧执行单没有场景或跳过理由。已有分镜文件时用 importRunStoryboard 补录。",
       };
       const goal = asRecord(pack?.project)?.goal;
+      const frozenFilmType = asRecord(pack?.project)?.film_type;
+      const filmType = typeof frozenFilmType === "string" && frozenFilmType ? frozenFilmType
+        : typeof currentProject?.filmType === "string" && currentProject.filmType ? currentProject.filmType : "";
       const selectedStyle = selectedStyleSchema.safeParse(pack?.selected_style).data
         ?? resolveSelectedStyle(ctx,(asRecord(asRecord(pack?.diffusion)?.fields)?.style as {ref?:string}|undefined)?.ref);
       const resourceWorkflow = frozenResourceWorkflowSummary.safeParse(pack?.resource_workflow).data;
@@ -304,6 +307,7 @@ export const queryRunActions = {
       }).sort((a,b)=>Number(a.status==="passed")-Number(b.status==="passed"));
       return { ...(trials.length&&{risk_trials:{pending:trials.filter(t=>t.status!=="passed").length,items:trials.slice(0,8)}}), ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
+        ...(filmType && { film_type: filmType }),
         ...(pack?.require_batch_review === true && { require_batch_review: true as const }),
         ...(selectedStyle && { selected_style: selectedStyle }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }

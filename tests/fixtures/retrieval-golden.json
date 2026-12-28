@@ -1,0 +1,65 @@
+{
+  "cases": [
+    {
+      "id": "data-story-visual-relationship",
+      "query": "数据故事 比例对照 局部聚焦 连线归因 形态演化",
+      "stage": "visual",
+      "film_type": "data-story",
+      "require_batch_review": false,
+      "must_include_any": [
+        "code-animation-l40",
+        "code-animation-f1",
+        "code-animation-f3",
+        "code-animation-v6",
+        "code-animation-b4",
+        "code-animation-l13"
+      ],
+      "must_include_groups": {
+        "relationship": [
+          "code-animation-l40",
+          "code-animation-f1",
+          "code-animation-f3",
+          "code-animation-v6",
+          "code-animation-b4",
+          "code-animation-l13"
+        ]
+      },
+      "must_not_include": [
+        "code-animation-e2",
+        "code-animation-k20",
+        "public-sign-figure",
+        "code-animation-m5"
+      ]
+    },
+    {
+      "id": "exempt-review-hides-review-guides",
+      "query": "审片 验收 批次验收",
+      "stage": "review",
+      "require_batch_review": false,
+      "must_not_include": [
+        "public-sign-figure",
+        "code-animation-m5",
+        "code-animation-k26",
+        "wind-title"
+      ]
+    },
+    {
+      "id": "shadow-puppet-excludes-paper-background",
+      "query": "皮影戏 民间故事",
+      "stage": "visual",
+      "require_batch_review": false,
+      "must_include_any": [
+        "code-animation-z7",
+        "code-animation-l24",
+        "code-animation-m12"
+      ],
+      "must_not_include": [
+        "code-animation-e2",
+        "code-animation-k20",
+        "code-animation-k21",
+        "code-animation-z5",
+        "code-animation-l26"
+      ]
+    }
+  ]
+}

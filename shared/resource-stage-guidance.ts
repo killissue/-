@@ -19,3 +19,12 @@ export const stageMetadataSchema=z.object({
     skill_slug:id.optional(),
   })),
 });
+const retrievalTerm=z.string().trim().min(2).max(60);
+export const resourceRetrievalSchema=z.object({
+  stages:z.array(z.enum(resourceStages)).min(1).max(5).optional(),
+  intent:z.array(retrievalTerm).max(16).optional(),
+  exclude_when:z.array(retrievalTerm).max(16).optional(),
+  film_types:z.array(z.string().trim().min(2).max(40)).max(11).optional(),
+  requires_capability:z.array(z.string().trim().min(2).max(80)).max(8).optional(),
+});
+export type ResourceRetrieval=z.infer<typeof resourceRetrievalSchema>;

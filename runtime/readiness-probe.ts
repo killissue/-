@@ -21,6 +21,11 @@ export interface LocalReadinessSnapshot {
     effectcraft_cli: DependencyProbeItem;
     finn_archive: DependencyProbeItem;
     external_video_provider: DependencyProbeItem;
+    python?: DependencyProbeItem;
+    numpy?: DependencyProbeItem;
+    pillow?: DependencyProbeItem;
+    manim?: DependencyProbeItem;
+    vork?: DependencyProbeItem;
   };
 }
 
@@ -92,18 +97,49 @@ function probeChromium(): DependencyProbeItem {
   return { id: "chromium", status: "missing", detail: "未检测到 Chrome/Chromium，浏览器渲染路线受限" };
 }
 
-function probeCv2(): DependencyProbeItem {
-  const py = process.platform === "win32" ? "python" : "python3";
+function pythonBin(): string {
+  return process.platform === "win32" ? "python" : "python3";
+}
+
+function probePythonRuntime(): DependencyProbeItem {
+  const names = process.platform === "win32" ? ["python.exe", "python", "python3.exe", "python3"] : ["python3", "python"];
+  const found = findExecutableOnPath(names, "FORMA_PYTHON_BIN");
+  if (found) return { id: "python", status: "ready", detail: "本机 Python 运行时已就绪", path: found };
   try {
-    execFileSync(py, ["-c", "import cv2"], {
+    execFileSync(pythonBin(), ["-c", "import sys; print(sys.version)"], {
       timeout: 2000,
       stdio: "ignore",
       windowsHide: true,
     });
-    return { id: "cv2", status: "ready", detail: "Python OpenCV (cv2) 已就绪" };
+    return { id: "python", status: "ready", detail: "本机 Python 运行时已就绪" };
   } catch {
-    return { id: "cv2", status: "missing", detail: "本机缺少 Python cv2（opencv-python）" };
+    return { id: "python", status: "missing", detail: "未检测到可用的 Python 运行时" };
   }
+}
+
+function probePythonModule(id: string, moduleName: string, readyDetail: string, missingDetail: string): DependencyProbeItem {
+  try {
+    execFileSync(pythonBin(), ["-c", `import ${moduleName}`], {
+      timeout: 2000,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    return { id, status: "ready", detail: readyDetail };
+  } catch {
+    return { id, status: "missing", detail: missingDetail };
+  }
+}
+
+function probeCv2(): DependencyProbeItem {
+  return probePythonModule("cv2", "cv2", "Python OpenCV (cv2) 已就绪", "本机缺少 Python cv2（opencv-python）");
+}
+
+function probeVork(paths: ReadinessProbePaths): DependencyProbeItem {
+  const pkg = resolve(paths.root, "node_modules/@voyager-so/vork/package.json");
+  if (existsSync(pkg)) return { id: "vork", status: "ready", detail: "本机已安装 @voyager-so/vork", path: pkg };
+  const localBin = resolve(paths.root, "work/tools/vork/0.7.0/node_modules/.bin", process.platform === "win32" ? "vork.cmd" : "vork");
+  if (existsSync(localBin)) return { id: "vork", status: "ready", detail: "本机 Vork CLI 已就绪", path: localBin };
+  return { id: "vork", status: "missing", detail: "根 package.json 未声明且本机未安装 @voyager-so/vork" };
 }
 
 function probeEffectcraftCli(): DependencyProbeItem {
@@ -167,6 +203,11 @@ export function probeLocalReadiness(
       effectcraft_cli: probeEffectcraftCli(),
       finn_archive: probeFinnArchive(paths),
       external_video_provider: probeExternalVideoProvider(paths),
+      python: probePythonRuntime(),
+      numpy: probePythonModule("numpy", "numpy", "Python NumPy 已就绪", "本机缺少 Python numpy"),
+      pillow: probePythonModule("pillow", "PIL", "Python Pillow 已就绪", "本机缺少 Python Pillow"),
+      manim: probePythonModule("manim", "manim", "Python Manim 已就绪", "本机缺少 Python manim"),
+      vork: probeVork(paths),
     },
   };
   cache.set(key, { expiresAt: now + ttlMs, snapshot });
@@ -185,9 +226,37 @@ export function capabilityDependencyStatus(
   const snap = probeLocalReadiness(paths, options);
   const deps = snap.dependencies;
   if (slug === "cinetic-fx") {
-    return deps.cv2.status === "ready"
+    const missing: string[] = [];
+    if (deps.python?.status !== "ready") missing.push("python");
+    if (deps.numpy?.status !== "ready") missing.push("numpy");
+    if (deps.cv2.status !== "ready") missing.push("cv2");
+    return missing.length === 0
       ? { status: "ready", detail: deps.cv2.detail }
-      : { status: "missing", missing: ["cv2"], detail: deps.cv2.detail };
+      : { status: "missing", missing, detail: `缺少 ${missing.join("、")}` };
+  }
+  if (slug === "vork") {
+    return deps.vork?.status === "ready"
+      ? { status: "ready", detail: deps.vork.detail }
+      : { status: "missing", missing: ["@voyager-so/vork"], detail: deps.vork?.detail ?? "未检测到 @voyager-so/vork" };
+  }
+  if (slug === "manim") {
+    const missing: string[] = [];
+    if (deps.python?.status !== "ready") missing.push("python");
+    if (deps.manim?.status !== "ready") missing.push("manim");
+    if (deps.ffmpeg.status !== "ready") missing.push("ffmpeg");
+    return missing.length === 0
+      ? { status: "ready", detail: "Manim 与 FFmpeg 已就绪" }
+      : { status: "missing", missing, detail: `缺少 ${missing.join("、")}` };
+  }
+  if (slug === "flat-science-animation") {
+    const missing: string[] = [];
+    if (deps.python?.status !== "ready") missing.push("python");
+    if (deps.numpy?.status !== "ready") missing.push("numpy");
+    if (deps.pillow?.status !== "ready") missing.push("pillow");
+    if (deps.ffmpeg.status !== "ready") missing.push("ffmpeg");
+    return missing.length === 0
+      ? { status: "ready", detail: "扁平科普动画所需 Python 与 FFmpeg 已就绪" }
+      : { status: "missing", missing, detail: `缺少 ${missing.join("、")}` };
   }
   if (slug === "effectcraft") {
     return deps.effectcraft_cli.status === "ready"
