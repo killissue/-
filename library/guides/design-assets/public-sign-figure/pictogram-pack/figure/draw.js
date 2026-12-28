@@ -52,20 +52,30 @@ function drawFigureSide(o){
   return sk;
 }
 
-/* Front view: symmetric, from FRONT parameters of the locked definition. */
+/* Front view: symmetric, from FRONT parameters of the locked definition.
+   Torso outline (v1.3 fix): shallow top arc (virtual circle Rv) tangent to the
+   two shoulder circles (Rd), external tangent down to the lower circle (Rb),
+   bottom arc, mirrored back up. The pre-v1.3 code mirrored arc endpoints
+   through the centre (atan2(-dy,-dx) = antipode) instead of across the
+   vertical axis, so the top/bottom arcs swept the long way round and the
+   torso rendered as a lopsided round belly. Locked circle parameters
+   (centres/radii/shoulder & hip points) are unchanged; only the outline
+   construction now follows them. */
 function frontTorsoPath(){
   const Cv=[0,-1.08],Rv=1.3,Cd=[.40,-1.886],Rd=.40,Cb=[0,-.75],Rb=.62;
   const tanV=[Cv[0]+Rv*(Cd[0]-Cv[0])/.9, Cv[1]+Rv*(Cd[1]-Cv[1])/.9]; // (0.578,-2.245)
   const D=[Cb[0]-Cd[0],Cb[1]-Cd[1]],d=Math.hypot(...D),phi=Math.atan2(D[1],D[0]),beta=Math.acos(clamp((Rd-Rb)/d,-1,1));
-  const n=phi-beta; // outer normal (right side)
+  const n=phi-beta; // outer tangent normal (right side)
   const tD=[Cd[0]+Rd*Math.cos(n),Cd[1]+Rd*Math.sin(n)], tB=[Cb[0]+Rb*Math.cos(n),Cb[1]+Rb*Math.sin(n)];
+  const CdL=[-Cd[0],Cd[1]], tDL=[-tD[0],tD[1]], tBL=[-tB[0],tB[1]], tanVL=[-tanV[0],tanV[1]];
   let pts=[];
-  const aTanR=Math.atan2(tanV[1]-Cv[1],tanV[0]-Cv[0]), aTanL=Math.atan2(-(tanV[1]-Cv[1]),-(tanV[0]-Cv[0]));
+  const aTanR=Math.atan2(tanV[1]-Cv[1],tanV[0]-Cv[0]), aTanL=Math.atan2(tanV[1]-Cv[1],-tanV[0]);
   pts.push(...arcSample(Cv[0],Cv[1],Rv,aTanL,aTanR,[0,-2.38])); // over the top, left->right
-  pts.push(...arcSample(Cd[0],Cd[1],Rd,Math.atan2(tanV[1]-Cd[1],tanV[0]-Cd[0]),Math.atan2(tD[1]-Cd[1],tD[0]-Cd[0]),[Cd[0]+Rd,Cd[1]]).slice(1));
-  pts.push(...arcSample(Cb[0],Cb[1],Rb,Math.atan2(tD[1]-Cb[1],tD[0]-Cb[0]),Math.atan2(-(tD[1]-Cb[1]),-(tD[0]-Cb[0])),[0,Cb[1]+Rb]).slice(1));
-  const CdL=[-Cd[0],Cd[1]], tDL=[-tD[0],tD[1]], tanVL=[-tanV[0],tanV[1]];
-  pts.push(...arcSample(CdL[0],CdL[1],Rd,Math.atan2(tDL[1]-CdL[1],tDL[0]-CdL[0]),Math.atan2(tanVL[1]-CdL[1],tanVL[0]-CdL[0]),[CdL[0]-Rd,CdL[1]]).slice(1));
+  pts.push(...arcSample(Cd[0],Cd[1],Rd,Math.atan2(tanV[1]-Cd[1],tanV[0]-Cd[0]),n,[Cd[0]+Rd,Cd[1]]).slice(1)); // right shoulder
+  pts.push(tB); // external tangent shoulder -> lower circle
+  pts.push(...arcSample(Cb[0],Cb[1],Rb,n,Math.PI-n,[0,Cb[1]+Rb]).slice(1)); // under the bottom, right->left
+  pts.push(tDL); // external tangent lower circle -> left shoulder
+  pts.push(...arcSample(CdL[0],CdL[1],Rd,Math.atan2(tDL[1]-CdL[1],tDL[0]-CdL[0]),Math.atan2(tanVL[1]-CdL[1],tanVL[0]-CdL[0]),[CdL[0]-Rd,CdL[1]]).slice(1)); // left shoulder
   polyPath(pts);
 }
 function drawFigureFront(o){

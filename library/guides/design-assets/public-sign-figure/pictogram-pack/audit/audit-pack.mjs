@@ -2,6 +2,8 @@
 //  1) gait cycle: support-instant foot contact + no ground penetration (<= 2 px)
 //  2) suitcase binding samples (stand + walk): grip deviation <= 2 px, wheel <= 2 px
 //  3) every pose-library entry renders without error and non-blank
+//  4) front figure mirror symmetry (v1.3: guards the frontTorsoPath arc bug
+//     that rendered a lopsided round belly; symmetric pose must mirror-match)
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { createRequire } from 'node:module';
 const req = createRequire(import.meta.url);
@@ -90,6 +92,20 @@ for (const [k, v] of Object.entries(poses)) {
   const ok = v > 500; if (!ok) fail = 1;
   console.log(`${ok ? 'PASS' : 'FAIL'} pose renders non-blank: ${k} (dark px ${v})`);
 }
+const frontSym = await pg.evaluate(() => {
+  ctx.fillStyle = '#E9EAED'; ctx.fillRect(0, 0, 1080, 1920);
+  drawFigureFront({ x: 540, y: GY - 3.38 * 92, u: 92, color: '#141414', armL: { sh: 6, el: 6 }, armR: { sh: 6, el: 6 }, mouth: null });
+  const d = ctx.getImageData(0, 0, 1080, 1920).data;
+  let diff = 0, dark = 0;
+  for (let y = 0; y < 1920; y++) for (let x = 0; x < 540; x++) {
+    const a = d[(y * 1080 + x) * 4] < 200, b = d[(y * 1080 + (1079 - x)) * 4] < 200;
+    if (a) dark++;
+    if (a !== b) diff++;
+  }
+  return { diff, dark };
+});
+chk('front mirror-symmetry diff px', frontSym.diff, Math.max(200, frontSym.dark * 0.01));
+
 await b.close(); srv.close();
 console.log(fail ? 'AUDIT: FAIL' : 'AUDIT: PASS');
 process.exit(fail);

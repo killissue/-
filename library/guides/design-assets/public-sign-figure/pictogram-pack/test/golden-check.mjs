@@ -1,7 +1,10 @@
-// Golden-frame regression: stand/front canonical poses rendered by the pack vs
-// the film stage's own functions (same arguments, solid background) — geometry
+// Golden-frame regression: stand canonical pose rendered by the pack vs the
+// film stage's own functions (same arguments, solid background) — geometry
 // gate. The gait frame (Ajian slow, v1.2 default) has no film counterpart since
 // gaitPose was deleted; it is rendered pack-side only as a non-blank check.
+// The front frame is pack-side only since v1.3: the film stage carries the
+// pre-v1.3 frontTorsoPath arc bug (lopsided belly), so it is no longer a
+// valid front reference; front symmetry is gated by audit-pack.mjs instead.
 // usage: node test/golden-check.mjs   (run from the pack root)
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { createRequire } from 'node:module';
@@ -34,7 +37,7 @@ const FILM_DRAW = (kind) => {
   return cv.toDataURL('image/png');
 };
 let fail = 0;
-for (const kind of ['stand', 'front']) {
+for (const kind of ['stand']) {
   const filmPng = await filmPg.evaluate(FILM_DRAW, kind);
   const packPng = await packPg.evaluate((k) => window.drawGolden(k), kind);
   const cmp = await packPg.evaluate(async ([a, b]) => {
@@ -55,6 +58,9 @@ for (const kind of ['stand', 'front']) {
   console.log(`golden ${kind}: png-bytes-identical=${identical} diffPixels=${cmp.diffPx}/${cmp.totalPx} maxChannelDiff=${cmp.maxCh}`);
   if (cmp.diffPx !== 0) fail = 1;
 }
+const frontPng = await packPg.evaluate(() => window.drawGolden('front'));
+console.log(`golden front (pack-only, v1.3 torso fix): rendered=${frontPng.startsWith('data:image/png') && frontPng.length > 1000}`);
+if (!(frontPng.startsWith('data:image/png') && frontPng.length > 1000)) fail = 1;
 const gaitPng = await packPg.evaluate(() => window.drawGolden('gait'));
 console.log(`golden gait (pack-only Ajian slow): rendered=${gaitPng.startsWith('data:image/png') && gaitPng.length > 1000}`);
 if (!(gaitPng.startsWith('data:image/png') && gaitPng.length > 1000)) fail = 1;
