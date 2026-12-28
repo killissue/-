@@ -1,7 +1,6 @@
 import {createSemanticPreprocess} from "../server/src/semantic-preprocess";
 import {draftReverseSegment} from "../server/src/reverse-segment";
 import {receiveReference} from "../server/src/reverse-upload";
-import {CanvasWriteError} from "../shared/canvas-write-error";
 import {matchResourceStages} from "../server/src/actions/lib/resource-stage-guidance";
 import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
 import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
@@ -21,6 +20,11 @@ import { previewFrames, type FramePreviewRunRow } from "../server/src/frame-prev
 import { designStateSchema } from "../shared/design-space";
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { resolve, relative, isAbsolute, dirname } from "node:path";
+import {
+  authorizeMutatingRequest, classifyHttpError, controlCookie, createConcurrencyGuard, createControlToken,
+  isolatedContentHeaders, isMutatingMethod, portTokenPath, REVIEW_VIDEO_EDIT_CONCURRENCY, REVIEW_VIDEO_EDIT_TIMEOUT_SEC,
+  writeControlToken,
+} from "./control-plane";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { z } from "zod";
@@ -53,7 +57,11 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientDist = resolve(root, process.env["DIRECTOR_CLIENT_DIST_DIR"] || "client/dist");
 const port = Number(process.env["DIRECTOR_PORT"] || 18735);
 const libraryDir = resolve(root, process.env["DIRECTOR_LIBRARY_DIR"] || "library");
-const app = await createApplication(root, process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data"), true, { libraryDir });
+const dataDirectory = process.env["DIRECTOR_DATA_DIR"] || resolve(root, "data");
+const app = await createApplication(root, dataDirectory, true, { libraryDir });
+const controlToken = createControlToken();
+const controlTokenFile = writeControlToken(dirname(app.databasePath), controlToken, port);
+const reviewEditGuard = createConcurrencyGuard(REVIEW_VIDEO_EDIT_CONCURRENCY);
 const semanticPreprocess=createSemanticPreprocess((name,args)=>app.call(name,args),async slug=>{
   const catalog=(await app.call("listCapabilities",{})).data as {capabilities:TextAssistCatalogEntry[]};
   return (await resolveTextAssistSkills([slug],catalog.capabilities,resolve(process.env["CODEX_HOME"]||resolve(homedir(),".codex"),"skills"),root,"preprocess"))?.[0];
@@ -102,12 +110,13 @@ function permittedPath(base: string, path: string): string | undefined {
   return !isAbsolute(rel) && rel !== ".." && !rel.startsWith("..\\") && !rel.startsWith("../") ? full : undefined;
 }
 
-async function serveFile(base: string, path: string, request?: Request) {
+async function serveFile(base: string, path: string, request?: Request, urlPath?: string) {
   const full = permittedPath(base, path);
   if (!full) return json({ ok: false, error: "无效的文件路径" }, 400);
   const file = Bun.file(full);
   if (!await file.exists()) return json({ ok: false, error: "文件不存在" }, 404);
-  const headers: Record<string, string> = { ...securityHeaders, "Content-Type": file.type || "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache" };
+  const contentType = file.type || "application/octet-stream";
+  const headers: Record<string, string> = { ...securityHeaders, "Content-Type": contentType, "Accept-Ranges": "bytes", "Cache-Control": path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache", ...isolatedContentHeaders(urlPath ?? "", contentType) };
   const range = byteRange(request?.headers.get("range") ?? null, file.size);
   if (range === "invalid") return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${file.size}` } });
   if (range) return new Response(request?.method === "HEAD" ? null : file.slice(range.start, range.end + 1), { status: 206, headers: { ...headers, "Content-Range": `bytes ${range.start}-${range.end}/${file.size}`, "Content-Length": String(range.end - range.start + 1) } });
@@ -190,6 +199,8 @@ const server = Bun.serve({
     const url = new URL(request.url);
     try {
       if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(url.host)) return json({ ok: false, error: "请求主机不匹配" }, 403);
+      if (isMutatingMethod(request.method) && !authorizeMutatingRequest(request, controlToken))
+        return json({ ok: false, error: "缺少或无效的本地控制令牌" }, 401);
       if (url.pathname.startsWith("/api/creative-path-assets/") && (request.method === "GET" || request.method === "HEAD")) {
         if (request.headers.get("sec-fetch-site") === "cross-site")
           return json({ok:false,error:"素材仅供本机 Forma 使用"},403);
@@ -375,8 +386,13 @@ const server = Bun.serve({
           return json({ok:true,data:await videoExports.handle(await request.json())});
         }
         if (url.pathname === "/api/review-video-edit") {
-          server.timeout(request, 0);
-          return json({ ok: true, data: await renderReviewEdit(await request.json(), editContext) });
+          if (!reviewEditGuard.tryAcquire()) return json({ ok: false, error: "审片修改正在进行，请稍后再试" }, 429);
+          server.timeout(request, REVIEW_VIDEO_EDIT_TIMEOUT_SEC);
+          try {
+            return json({ ok: true, data: await renderReviewEdit(await request.json(), editContext) });
+          } finally {
+            reviewEditGuard.release();
+          }
         }
         if (url.pathname === "/api/prepare-video-revision" || url.pathname === "/api/publish-verified-video") {
           server.timeout(request, 300);
@@ -566,7 +582,7 @@ const server = Bun.serve({
         ["/deliverables/", process.env["DIRECTOR_DELIVERABLES_DIR"] || "deliverables"],
       ];
       for (const [prefix, folder] of mounts) {
-        if (url.pathname.startsWith(prefix)) return serveFile(resolve(root, folder), decodeURIComponent(url.pathname.slice(prefix.length)), request);
+        if (url.pathname.startsWith(prefix)) return serveFile(resolve(root, folder), decodeURIComponent(url.pathname.slice(prefix.length)), request, url.pathname);
       }
       if (url.pathname === "/icon.webp") return serveFile(root, "icon.webp", request);
       if (url.pathname.startsWith("/assets/")) return serveFile(clientDist, decodeURIComponent(url.pathname.slice(1)), request);
@@ -574,13 +590,23 @@ const server = Bun.serve({
         return serveFile(clientDist, "story-still.html", request);
       if (url.pathname === "/" || url.pathname === "/index.html") {
         const ui = await clientReadiness(clientDist);
-        return ui.status === "ready" ? serveFile(clientDist, "index.html", request) : clientUnavailable(ui, request, securityHeaders);
+        if (ui.status !== "ready") return clientUnavailable(ui, request, securityHeaders);
+        const html = readFileSync(resolve(clientDist, "index.html"), "utf8");
+        return new Response(request.method === "HEAD" ? null : html, {
+          headers: {
+            ...securityHeaders,
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Set-Cookie": controlCookie(controlToken),
+          },
+        });
       }
       return json({ ok: false, error: "页面不存在" }, 404);
     } catch (error) {
+      const classified = classifyHttpError(error);
       const message = error instanceof Error ? error.message : String(error);
       console.error(`${new Date().toISOString()} ${request.method} ${url.pathname}: ${message}`);
-      return json({ ok: false, error: message, ...(error instanceof CanvasWriteError?{error_detail:error.detail}:{}) }, 400);
+      return json(classified.body, classified.status);
     }
   },
 });
@@ -600,6 +626,13 @@ async function shutdown() {
   app.raw.close();
   if (existsSync(statePath)) {
     try { if (JSON.parse(readFileSync(statePath, "utf8")).pid === process.pid) unlinkSync(statePath); } catch { /* stale state */ }
+  }
+  if (existsSync(controlTokenFile)) {
+    try { if (readFileSync(controlTokenFile, "utf8").trim() === controlToken) unlinkSync(controlTokenFile); } catch { /* stale token */ }
+  }
+  const portTokenFile = portTokenPath(port);
+  if (existsSync(portTokenFile)) {
+    try { if (readFileSync(portTokenFile, "utf8").trim() === controlToken) unlinkSync(portTokenFile); } catch { /* stale token */ }
   }
   process.exit(0);
 }

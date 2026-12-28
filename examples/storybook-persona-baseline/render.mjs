@@ -14,7 +14,7 @@ const port=Number(process.env.FORMA_PERSONA_PORT??18971),base="http://127.0.0.1:
 const service=spawn(process.env.DIRECTOR_TEST_BUN??"bun",["runtime/server.ts"],{cwd:root,env:{...process.env,DIRECTOR_PORT:String(port),DIRECTOR_DATA_DIR:join(out,"data"),DIRECTOR_LIBRARY_DIR:lib,DIRECTOR_DELIVERABLES_DIR:del},stdio:["ignore","pipe","pipe"]});
 let log="",browser;for(const stream of [service.stdout,service.stderr])stream.on("data",d=>{log=(log+d.toString()).slice(-8000)});
 const stopped=new Promise(r=>service.once("close",r));
-async function post(url,body){let res=await fetch(base+url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});let d=await res.json();if(!res.ok||!d.ok)throw Error(url+" "+JSON.stringify(d).slice(0,1400));return d.data;}
+async function post(url,body){const {controlAuthHeaders}=await import("../../scripts/lib/control-auth.mjs");let res=await fetch(base+url,{method:"POST",headers:await controlAuthHeaders(base,{"content-type":"application/json"}),body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});let d=await res.json();if(!res.ok||!d.ok)throw Error(url+" "+JSON.stringify(d).slice(0,1400));return d.data;}
 const action=(action,args)=>post("/actions",{action,args});
 try{
  for(let i=0;i<200;i++){let h=await fetch(base+"/api/health").then(r=>r.json()).catch(()=>null);if(h?.pid===service.pid)break;if(i===199||service.exitCode!==null)throw Error(log);await delay(100)}

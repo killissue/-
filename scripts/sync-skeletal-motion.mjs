@@ -44,7 +44,7 @@ const entry=Object.fromEntries(["kind","title","summary","author","source","guid
 const args={catalog:"design-assets",id:expected.id,expected,entry,
   files:[{role:"archive",name:"spatial-source.zip",data_base64:bytes.toString("base64")}]};
 const response=await fetch("http://127.0.0.1:18735/actions",{method:"POST",redirect:"error",
-  headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"saveDesignResource",args})});
+  headers:await (await import("./lib/control-auth.mjs")).controlAuthHeaders("http://127.0.0.1:18735",{"Content-Type":"application/json"}),body:JSON.stringify({action:"saveDesignResource",args})});
 const result=await response.json();
 if(!result.ok)throw Error(result.error);
 

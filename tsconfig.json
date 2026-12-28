@@ -6,5 +6,5 @@
     "types": ["bun", "react", "react-dom"],
     "incremental": false
   },
-  "include": ["client/src/**/*", "server/src/**/*", "runtime/**/*", "tests/**/*", "vite.config.ts"]
+  "include": ["client/src/**/*", "server/src/**/*", "runtime/**/*", "shared/**/*", "tests/**/*", "vite.config.ts"]
 }

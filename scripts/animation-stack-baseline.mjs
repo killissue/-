@@ -10,6 +10,7 @@ import {chromium} from "playwright";
 import {referenceStack,FPS,WIDTH,HEIGHT,INTRO,STAGE} from "../shared/animation-stack/reference.ts";
 import {verifyVideoOutput,probeStreams,generatedSrgbToRec709Filter,mediaTool} from "./lib/video-output.mjs";
 import {renderBrowser} from "./lib/media-tools.mjs";
+import {controlAuthHeaders} from "./lib/control-auth.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url)),exec=promisify(execFile);
 const folder=process.argv[2];if(!folder||process.argv.length!==3)throw Error("用法：node scripts/animation-stack-baseline.mjs 新目录");
 const out=resolve(folder);await mkdir(out);
@@ -25,7 +26,7 @@ let logs="",browser;for(const stream of [service.stdout,service.stderr])stream.o
 const stopped=new Promise(resolve=>service.once("close",resolve));
 const check=(condition,message)=>{if(!condition)throw Error(message)};
 const run=(cmd,args,extra={})=>exec(cmd,args,{cwd:root,env,timeout:240000,maxBuffer:6_000_000,...extra});
-async function post(path,args){const response=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(args)});const d=await response.json();check(response.ok&&d.ok,path+": "+JSON.stringify(d).slice(0,900));return d.data;}
+async function post(path,args){const response=await fetch(base+path,{method:"POST",headers:await controlAuthHeaders(base,{"content-type":"application/json"}),body:JSON.stringify(args)});const d=await response.json();check(response.ok&&d.ok,path+": "+JSON.stringify(d).slice(0,900));return d.data;}
 const action=(action,args)=>post("/actions",{action,args});
 function foley(){
  const rate=48000,frames=clock.totalFrames*rate/FPS,pcm=new Float64Array(frames);let seed=120;

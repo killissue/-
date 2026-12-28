@@ -30,7 +30,7 @@ function localBase(base) {
   return url;
 }
 async function post(url,path,payload) {
-  const response=await fetch(new URL(path,url),{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
+  const response=await fetch(new URL(path,url),{method:"POST",redirect:"error",headers:await (await import("./control-auth.mjs")).controlAuthHeaders(url,{"Content-Type":"application/json"}),
     signal:AbortSignal.timeout(25_000),body:JSON.stringify(payload)});
   const result=await response.json();
   if(!response.ok || result?.ok!==true) {

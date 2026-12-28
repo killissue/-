@@ -63,7 +63,7 @@ async function localRequest(path,body) {
   const server=new URL(process.env.DIRECTOR_URL??"http://127.0.0.1:18735");
   if(server.protocol!=="http:"||!["127.0.0.1","localhost"].includes(server.hostname)||server.username||server.password)
     throw new Error("只能调用本机 Forma");
-  const r=await fetch(new URL(path,server),{method:"POST",headers:{"Content-Type":"application/json"},
+  const r=await fetch(new URL(path,server),{method:"POST",headers:await (await import("./lib/control-auth.mjs")).controlAuthHeaders(server,{"Content-Type":"application/json"}),
     body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(15000)});
   const reply=await r.json();
   if(!r.ok||!reply.ok) throw new Error(reply.error||"试演版本请求失败");

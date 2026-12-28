@@ -22,7 +22,7 @@ assert(Number.isSafeInteger(run_id)&&run_id>0&&/^sketch-[\w-]+$/.test(key??""),"
 const base=new URL(process.env.DIRECTOR_URL||"http://127.0.0.1:18735");
 async function call(action,args) {
   const result=await fetch(new URL("/actions",base),{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(60_000),
+    method:"POST",headers:await (await import("./lib/control-auth.mjs")).controlAuthHeaders(base,{"Content-Type":"application/json"}),body:JSON.stringify({action,args}),signal:AbortSignal.timeout(60_000),
   });
   const payload=await result.json();
   if(!result.ok||!payload.ok) throw new Error(payload.error||action);

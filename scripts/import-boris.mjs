@@ -16,7 +16,7 @@ for(const {id,keywords} of models){
     note:[m.credit,m.licence,m.source_url].filter(Boolean).join(" · ")};
   const args={catalog:"design-assets",id:key,expected:null,entry,files:[{role:"file",name:"model.glb",label:"GLB",data_base64:readFileSync(m.file).toString("base64")}]};
   for(let attempt=0;;attempt++){
-    const res=await fetch("http://127.0.0.1:18735/actions",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"saveDesignResource",args})});
+    const res=await fetch("http://127.0.0.1:18735/actions",{method:"POST",redirect:"error",headers:await (await import("./lib/control-auth.mjs")).controlAuthHeaders("http://127.0.0.1:18735",{"Content-Type":"application/json"}),body:JSON.stringify({action:"saveDesignResource",args})});
     const reply=await res.json();
     if(reply.ok)break;
     if(attempt>=6||!/EPERM.*rename/.test(reply.error))throw Error(key+" "+JSON.stringify(reply).slice(0,300));

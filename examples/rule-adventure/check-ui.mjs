@@ -7,16 +7,17 @@ import {setTimeout as delay} from "node:timers/promises";
 import {writeFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
+import {controlAuthHeaders} from "../../scripts/lib/control-auth.mjs";
 const out=resolve(process.argv[2]??"work/rule-adventure"),port=18749,base="http://127.0.0.1:"+port;
 const service=spawn(process.env.DIRECTOR_TEST_BUN||resolve("node_modules/.bin/bun"),["runtime/server.ts"],{env:{...process.env,DIRECTOR_PORT:String(port),DIRECTOR_DATA_DIR:resolve(out,"native-project"),DIRECTOR_DELIVERABLES_DIR:resolve(out,"native-deliverables")},stdio:["ignore","pipe","pipe"]});
 let logs="";service.stderr.on("data",x=>logs+=x);service.stdout.on("data",x=>logs+=x);
 let browser;
 try{
  for(let i=0;i<80;i++){const health=await fetch(base+"/api/health").then(r=>r.json()).catch(()=>null);if(health?.pid===service.pid)break;if(i===79)throw Error("service unavailable\n"+logs);await delay(150)}
- const call=async(action,args={})=>{const r=await fetch(base+"/actions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,args})});const j=await r.json();assert.ok(j.ok,j.error);return j.data};
+ const call=async(action,args={})=>{const r=await fetch(base+"/actions",{method:"POST",headers:await controlAuthHeaders(base,{"content-type":"application/json"}),body:JSON.stringify({action,args})});const j=await r.json();assert.ok(j.ok,j.error);return j.data};
  const pref=await call("getPreferences");
  await call("updatePreferences",{patch:{default_rewrite_skill:"rule-adventure-draft"}});
- const context=await fetch(base+"/api/first-draft",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({operation:"context"})}).then(r=>r.json());
+ const context=await fetch(base+"/api/first-draft",{method:"POST",headers:await controlAuthHeaders(base,{"content-type":"application/json"}),body:JSON.stringify({operation:"context"})}).then(r=>r.json());
  assert.equal(context.data.skill.slug,"rule-adventure-draft");assert.equal(context.data.skill.source,"installed");
  await call("updatePreferences",{patch:{default_rewrite_skill:pref.preferences.default_rewrite_skill}});
  browser=await chromium.launch({headless:true,executablePath:process.env.DIRECTOR_DEBUG_BROWSER,args:["--no-sandbox"]});

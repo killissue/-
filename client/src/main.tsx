@@ -1,3 +1,4 @@
+import { installControlAuth } from "./control-auth";
 import { spaceQueryClient } from "./local-client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
@@ -8,6 +9,8 @@ import "./app-layout.css";
 import "./execution.css";
 import "./workbench-motion.css";
 import "./paper-depth.css";
+
+installControlAuth();
 
 const rootEl = document.querySelector<HTMLElement>("[data-director-root]");
 if (!rootEl) {

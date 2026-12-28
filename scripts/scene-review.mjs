@@ -15,7 +15,7 @@ const {values:v}=parseArgs({options:{...options,handoffs:{type:"boolean"},prefli
 const host=new URL(process.env.DIRECTOR_URL||"http://127.0.0.1:18735");
 if(!["localhost","127.0.0.1"].includes(host.hostname)||host.protocol!=="http:")throw Error("仅限本机 Forma");
 async function call(action,args){
-  const r=await fetch(new URL("/actions",host),{method:"POST",headers:{"Content-Type":"application/json"},
+  const r=await fetch(new URL("/actions",host),{method:"POST",headers:await (await import("./lib/control-auth.mjs")).controlAuthHeaders(host,{"Content-Type":"application/json"}),
     body:JSON.stringify({action,args}),redirect:"error",signal:AbortSignal.timeout(60000)});
   const data=await r.json();
   if(!r.ok||!data.ok)throw Error(data.error||"动作执行失败");
