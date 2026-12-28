@@ -1,6 +1,6 @@
 import { latest, writesEnabled, shotTarget } from "./lib/shot-journal";
 import { checkSpan, checkedValues } from "../../../shared/live-preview";
-import { digest, shotRuntime } from "../../../scripts/lib/shot-source.mjs";
+import { digest, shotRuntime } from "../../../runtime/lib/shot-source.mjs";
 import { defineAction, type Ctx, z } from "../../../runtime/actions";
 import { parseTimeline } from "../../../shared/review-timeline";
 import { shotAdapters,shotAdapterSchema,shotTitleSchema,shotFiniteIntervals } from "../../../shared/shot-adapters";
@@ -30,7 +30,8 @@ export async function lookup(ctx:Ctx,args:{run_id:number;scene_id:string}) {
 }
 
 export const shotControlActions={
-  listShotControls:defineAction({
+  listShotControls: defineAction({
+    readOnly: true,
     description:"按冻结镜头和可选对象读取可信 Canvas 参数、保留对象与镜内/全片帧区间。只读，未绑定或过期时不返回参数。",
     request:z.strictObject({...target,object_id:objectId.optional()}),
     response:summarySchema.extend({...target,sequence:z.number().optional(),can_adopt:z.boolean().optional(),adapter:shotAdapterSchema.optional(),title:shotTitleSchema.optional(),source_hash:hash.optional(),
@@ -52,7 +53,8 @@ export const shotControlActions={
         global_span:[start,start+frames] as [number,number],scene_span:[0,frames] as [number,number],next:"planShotChange"};
     }
   }),
-  planShotChange:defineAction({
+  planShotChange: defineAction({
+    readOnly: true,
     description:"只读试改计划。按镜内半开区间检查冻结版本、候选、保留项及本机依赖。通过后把 execution 交给 scripts/live-preview.mjs，禁止直接写回。",
     request:change,
     response:z.object({

@@ -4,9 +4,9 @@ import {lstat,mkdir,readdir,realpath,rmdir,unlink} from "node:fs/promises";
 import {dirname,resolve} from "node:path";
 import {z} from "zod";
 import {storyStageSchema,type StoryStage} from "../../shared/story-stage";
-import {captureStoryStageFrames} from "../../scripts/lib/creative-preview.mjs";
-import {captureStoryStageFramesViaNode} from "../../scripts/lib/story-stage-node-capture.mjs";
-import {mediaTool,probeStreams,verifyVideoOutput} from "../../scripts/lib/video-output.mjs";
+import {captureStoryStageFrames} from "../../runtime/lib/creative-preview.mjs";
+import {captureStoryStageFramesViaNode} from "../../runtime/lib/story-stage-node-capture.mjs";
+import {mediaTool,probeStreams,verifyVideoOutput} from "../../runtime/lib/video-output.mjs";
 import {storyRasterResolutions,storyExportSize,storyExportMaxFrames,storyExportPngLimit} from "../../shared/story-export-profile.mjs";
 
 const fpsSchema=z.union([z.literal(12),z.literal(24),z.literal(30)]);

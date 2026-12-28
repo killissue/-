@@ -1,0 +1,80 @@
+{
+  "slug": "manim",
+  "name": "Manim 数学与讲解动画引擎",
+  "description": "Manim 社区版数学与几何讲解动画；Forma V1 声明式 JSON 适配器以真实 Manim Cairo CLI 渲染受限二维多项式、折线、线段、圆、多边形、点与普通文字逐项显现，输出 MP4、最后帧 PNG 与验收回执。",
+  "version": "0.22.1",
+  "repo_url": "https://github.com/ManimCommunity/manim",
+  "license": "MIT（双许可：3blue1brown LLC 与 Manim Community Developers）",
+  "attribution": "3blue1brown LLC 与 Manim Community Developers",
+  "kind": "motion-engine",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "node integrations/manim/cli.mjs probe：核对真实 Manim Community 0.22.1 与 FFmpeg/FFprobe；可设 FORMA_MANIM_BIN 为实际可执行文件绝对路径，默认已安装 PATH。"
+    },
+    {
+      "face": "cli",
+      "note": "node integrations/manim/cli.mjs render --input plan.json --output <全新目录>；真实 Manim Cairo -ql/-qm 与 -s 生成成片和最终帧，采用只读受限 JSON，不执行传入 Python。"
+    },
+    {
+      "face": "file",
+      "note": "输入示例 integrations/manim/example-plan.json；输出目录 scene.mp4、final.png、evidence.json、plan.json 以及真实渲染日志。"
+    }
+  ],
+  "inputs": "forma-manim-scene/v1 JSON 场景计划（manim-scene-plan）：坐标框、颜色、逐项显现帧数、二维几何及受限多项式/折线与文本。",
+  "outputs": "实际 Manim 渲染 H.264 MP4（854×480 / 15fps 或 1280×720 / 30fps）与独立 PNG 最后一帧、输出 SHA-256 及完整解码回执。",
+  "checks": [
+    "probe 核对实际 Manim Community 0.22.1 版本、本机 FFmpeg/FFprobe，不自动安装",
+    "未知字段、范围、格式、帧预算严格拒绝；不执行用户代码",
+    "真实 MP4 和最后帧 PNG 由 FFprobe/FFmpeg 核对尺寸、帧率、帧数、时长及完整解码，记录输入输出哈希",
+    "数学数值、坐标与标签须由作者真实编排，不能由引擎自动证明"
+  ],
+  "triggers": [
+    "Manim",
+    "manim",
+    "数学动画",
+    "公式",
+    "坐标系",
+    "函数图像",
+    "几何",
+    "图表动画",
+    "讲解动画",
+    "数据可视化",
+    "3Blue1Brown"
+  ],
+  "status": "registered-manual",
+  "notes": "隔离 Linux 测试通过 Manim Community 0.22.1（Cairo + Pango），已添加受限 JSON 调用与实渲染样例。安装仍可选，项目不捆绑依赖；用户本机是否可执行由 probe 判断。字体 Noto Sans CJK SC 与 Cairo/Pango 需本机具备。当前不接受任意 Python/TeX、图片路径或任意函数；不是原生编辑器，也不代表已接通用户项目运行记录。",
+  "contracts": [
+    {
+      "id": "render-math-scene",
+      "effect": "ext:math-animation",
+      "dimension": "2d",
+      "mode": "authored",
+      "accepts": [
+        "manim-scene-plan"
+      ],
+      "produces": [
+        "mp4",
+        "png"
+      ],
+      "gives": "用真实 Manim Cairo 将有限几何、至多四次多项式和标签按作者帧数顺序显现，生成实际 H.264 MP4 和独立最终帧。",
+      "applies_when": "已具备合法的 V1 场景 JSON，需要二维数学讲解或几何可视化；本机可选 Manim 0.22.1 与媒体工具可用。",
+      "boundary": "不执行用户 Python，不接受 TeX、任意函数或素材路径；非物理求解、非编辑器自动制作和第三方引擎替代。",
+      "check": "严格校验并实际运行 CLI；核对输出尺寸、帧率、准确帧数、时间和完整解码及 SHA-256。",
+      "style_hints": {
+        "families": [
+          "插画图形"
+        ],
+        "examples": [
+          {
+            "name": "精确坐标系与数学讲解",
+            "fit": "demonstrated",
+            "note": "示例为原创二维二次曲线、标注点、数学切线与圆环逐项显现。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    }
+  ]
+}

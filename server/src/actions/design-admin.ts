@@ -16,6 +16,7 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 export const designAdminActions = {
   listDesignSystemCatalog: defineAction({
+    readOnly: true,
     description: "列出全部设计系统（上游、core、自建、派生）供管理界面使用：id、名称、来源、版本、标记、类别、主色、继承、自有单元数、能否编辑、扫描问题数，以及哪些项目在用（单选设计系统或设计系统栈里引用，含钉选）。只读。",
     request: z.object({ refresh: z.boolean().default(false) }),
     response: z.object({
@@ -52,6 +53,7 @@ export const designAdminActions = {
   }),
 
   getUnitManifest: defineAction({
+    readOnly: true,
     description: "读取设计系统里一个 unit.json 单元的原始清单（编辑表单用）和内容哈希（作 updateUnit、setUnitStatus、rollbackUnit、removeUnit 的 expected_hash），以及能否编辑。资料目录投影和能力表单元没有 unit.json，会拒绝。只读。",
     request: z.object({ system_id: systemIdSchema, id: unitIdSchema }),
     response: z.object({ manifest: z.record(z.string(), z.unknown()), content_hash: z.string(), editable: z.boolean() }),
@@ -67,6 +69,7 @@ export const designAdminActions = {
   }),
 
   getDesignUnitUsage: defineAction({
+    readOnly: true,
     description: "单元的证据与采用统计：哪些执行单的任务包冻结了这个单元（版本、内容哈希、是否与当前版本相同、执行单状态、交付批次数和已验收批次数，可作为 setUnitStatus 升为 verified 的证据），采用次数、有已验收批次的执行单数和验收率；引用它且未结案的审查池案件；由哪条能力沉淀建议入库。只读。",
     request: z.object({ system_id: systemIdSchema, id: z.string().trim().min(1).max(200) }),
     response: z.object({

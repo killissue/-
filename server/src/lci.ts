@@ -161,6 +161,7 @@ export const lciActions = {
     },
   }),
   getLciDiagnostics: defineAction({
+    readOnly: true,
     description: "读取按任务和环境统计的工具观察值、采用与协作证据。可按执行单展开事件。",
     request: z.strictObject({ run_id: z.number().int().positive().optional(), task_type: z.string().max(120).optional() }),
     response: z.object({ enabled: z.boolean(), stats_version: z.string(), truncated: z.boolean(), task_types: z.array(z.string()), rows: z.array(summarySchema),

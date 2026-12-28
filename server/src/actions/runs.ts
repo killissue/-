@@ -36,7 +36,7 @@ import { masterReview, masterPolicy, hasMasterReview } from "../../../shared/mas
 import { isCoreReviewSlug } from "./lib/capability";
 import { masterReviewSchema } from "../../../shared/master-review-schema";
 import { loadRecord } from "./run-mode";
-import { runStage } from "../../../scripts/local-assist.mjs";
+import { runStage } from "../../../runtime/local-assist.mjs";
 import { stageSummary } from "../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleDraftSchema, stageStyleSnapshotSchema, styleStageSchema, stageStyleRuleSchema } from "../../../shared/stage-style";
 import { buildStageStyleDraft } from "./lib/stage-style";
@@ -335,6 +335,7 @@ export const runActions = {
   }),
 
   listRuns: defineAction({
+    readOnly: true,
     description:
       "列出执行单（可按执行单编号、项目、状态筛选），含任务包快照摘要（场景数/设计系统/checks）、漂移状态 drift（快照指纹与项目当前规划指纹比对：same 一致 / drifted 规划已变更 / unknown 不可判定，纯派生展示）与全量快照 JSON，按时间倒序。view=recent 在筛选后只查询最近五张；view=dashboard 仅当前项目最近五张、各项目最新制作单及全局未办结项，且不下发快照全文。不开启 view 时保持原查询行为。",
     request: z.object({
@@ -487,6 +488,7 @@ export const runActions = {
   }),
 
   getSketchRenderRequest: defineAction({
+    readOnly: true,
     description: "按执行单与小目标读取提交时冻结的关键帧草图。坐标为画面百分比，锁定项需在渲染中保留。",
     request: z.object({run_id:z.number().int().positive(),key:stepPlanSchema.shape.key}),
     response: sketchSubmissionSchema.extend({sketch:sketchDocumentSchema}),
@@ -499,6 +501,7 @@ export const runActions = {
   }),
 
   listSketchRenders: defineAction({
+    readOnly: true,
     description: "列出同项目某张草图的最近输出及对应冻结版本。",
     request: z.object({project_id:z.number().int().positive(),sketch_id:designId}),
     response: z.object({renders:z.array(z.object({run_id:z.number(),revision:z.number(),status:stepStatusSchema,
@@ -517,6 +520,7 @@ export const runActions = {
   }),
 
   getRunBrief: defineAction({
+    readOnly: true,
     description: "只返回接手执行单所需的当前目标、谁来推进、最新批次、决定摘要与批注要求版本。指定 scene_id 时按需读取该场的冻结规划。不会推进批注游标。",
     request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional() }),
     response: z.object({

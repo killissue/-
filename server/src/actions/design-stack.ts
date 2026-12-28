@@ -30,6 +30,7 @@ async function projectContext(ctx: Ctx, projectId: number) {
 
 export const designStackActions = {
   getProjectDesignStack: defineAction({
+    readOnly: true,
     description: "读取项目的设计系统栈与解析结果：栈（从低到高：core → entries，靠后的优先；每项的用法 full / foundation-only / units-only）、钉选、展开后的各层、合并后的单元计数、冲突报告（同 id 覆盖、排除、钉选、互斥停用）、Token 覆盖、警告、指纹，以及按项目目标和场景文本命中的单元和其中待复核的单元。没有保存过栈的项目按旧的单选设计系统推出等价的栈（stored 为 false，version 为 0）。available_systems 列出可加入栈的全部设计系统。只读。",
     request: z.object({ project_id: positive, style_preview:z.object({stage:styleStageSchema,query:z.string().trim().max(240).optional()}).optional() }),
     response: resolvedSchema.extend({
@@ -56,6 +57,7 @@ export const designStackActions = {
   }),
 
   previewDesignStack: defineAction({
+    readOnly: true,
     description: "不保存，按给定的设计系统栈解析并返回合并结果、冲突报告和按项目文本命中的单元，供界面实时预览。栈引用不存在的设计系统或继承有问题时拒绝。只读。",
     request: z.object({ project_id: positive, stack: designStackInputSchema }),
     response: resolvedSchema,
@@ -122,6 +124,7 @@ export const designStackActions = {
   }),
 
   checkRunDesignStack: defineAction({
+    readOnly: true,
     description: "核对执行单任务包里冻结的设计系统栈与现在是否一致：冻结的单元有没有改过内容、废弃、找不到或正被审查池复核（under_review），各层设计系统清单有没有变化，项目当前保存的栈是否已经换了，以及按冻结的栈重新解析的指纹是否相同。没有冻结栈（项目当时没设栈）的执行单 frozen 为 false。只读。",
     request: z.object({ run_id: positive }),
     response: z.object({

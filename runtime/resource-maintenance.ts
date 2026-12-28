@@ -3,10 +3,10 @@ import {isAbsolute,relative,resolve,extname} from "node:path";
 import {promisify} from "node:util";
 import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {refPath,sha256} from "../scripts/review-revision.mjs";
-import {mediaTool} from "../scripts/lib/video-output.mjs";
+import {refPath,sha256} from "./review-revision.mjs";
+import {mediaTool} from "./lib/video-output.mjs";
 import { resourceInScope } from "../shared/design-resources.mjs";
-import {auditResources} from "../scripts/local-assist.mjs";
+import {auditResources} from "./local-assist.mjs";
 
 type Call=(name:string,args:unknown)=>Promise<unknown>;
 type Output={ref:string;label:string};

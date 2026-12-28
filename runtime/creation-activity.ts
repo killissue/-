@@ -19,7 +19,8 @@ const actions = {
     "createAnnotation", "addAnnotationComment", "setAnnotationStatus", "createReview", "recordReviewFinding"],
 } satisfies Record<string, (keyof typeof Actions)[]>;
 
-export type CreationTarget = keyof typeof actions | "sketch";
+export type { CreationTarget } from "../shared/creation-target";
+import type { CreationTarget } from "../shared/creation-target";
 const targets = new Map<string, CreationTarget>();
 for (const target of Object.keys(actions) as (keyof typeof actions)[]) {
   for (const name of actions[target]) targets.set(name, target);

@@ -1,7 +1,7 @@
 // The first ruler describes a reproducible SDR display-code proxy, not artistic quality.
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {ffmpegVersion, mediaTool, probeStreams} from "../../../../scripts/lib/video-output.mjs";
+import {ffmpegVersion, mediaTool, probeStreams} from "../../../../runtime/lib/video-output.mjs";
 import {displayLumaCode} from "../../../../shared/display-luma";
 import type {VisualCalibration} from "../../../../shared/reference-measurement";
 import {measurePalette,verifyPalette,type Rgb} from "../../../../shared/color-measurement";

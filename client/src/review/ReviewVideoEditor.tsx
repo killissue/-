@@ -5,7 +5,7 @@ import {
   sliceReviewClips, spliceReviewClips, type ReviewEditClip, type ReviewEditAsset, type ReviewEditRange,
 } from "../../../shared/review-video-edit";
 import { timecode } from "./model";
-import type { RulerEdit } from "./TimelineStrip";
+import type { RulerEdit } from "./ruler-edit";
 import "./video-editor.css";
 
 export type EditorAsset = ReviewEditAsset & { key: string; label: string; href: string };

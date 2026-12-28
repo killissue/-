@@ -84,7 +84,8 @@ const status=z.enum(["pending","pass","manual","fail"]);
 const evidence=z.object({check:z.string(),status,ref:z.string().optional(),note:z.string().optional()});
 const id=z.number().int().positive();
 export const deliveryActions={
-  getDeliveryBoard:defineAction({
+  getDeliveryBoard: defineAction({
+    readOnly: true,
     description:"仅传 project_id 预览建单交接。加 run_id 只读该执行单冻结的成果、分类、验收和本批证据。items 的 check 可用于 recordBatchChecks，参考项不要求落实。旧单不回填。",
     request:z.strictObject({project_id:id,run_id:id.optional()}),
     response:z.object({plan:productionHandoff.optional(),run:z.object({

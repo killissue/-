@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { mediaTool } from "../../scripts/lib/video-output.mjs";
+import { mediaTool } from "../../runtime/lib/video-output.mjs";
 import { motionFps, motionRegion } from "../../shared/motion-reference";
 import { reverseSourceSchema } from "../../shared/reverse-engineering";
 import { position } from "../../shared/trajectory.mjs";

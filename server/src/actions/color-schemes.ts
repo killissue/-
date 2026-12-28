@@ -10,6 +10,7 @@ import { okResponse } from "./lib/parse";
 
 export const colorSchemeActions = {
   listColorSchemes: defineAction({
+    readOnly: true,
     description:
       "列出本项目色板及选中状态，收藏优先、同组按使用次数降序，同分按 id 正序。新版色板含 palette，旧色板继续返回原有明暗角色表。",
     request: z.object({ project_id: z.number().int().positive() }),

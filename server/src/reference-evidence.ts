@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { probeStreams } from "../../scripts/lib/video-output.mjs";
+import { probeStreams } from "../../runtime/lib/video-output.mjs";
 import { referenceVideoRef, validateReferenceSamples, type ReferenceMeasurement } from "../../shared/reference-measurement";
 
 export async function verifyReferenceSource(deliverables: string, measurement: ReferenceMeasurement) {

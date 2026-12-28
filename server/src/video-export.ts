@@ -4,7 +4,7 @@ import { mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { mediaTool } from "../../scripts/lib/video-output.mjs";
+import { mediaTool } from "../../runtime/lib/video-output.mjs";
 import { reviewEditAsset, reviewEditRunId } from "../../shared/review-video-edit";
 import { videoExportSize, videoQualities } from "../../shared/export-timing.mjs";
 import { reviewExportSource, type ReviewVideoContext } from "./review-video-edit";

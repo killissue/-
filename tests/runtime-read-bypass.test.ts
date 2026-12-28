@@ -11,6 +11,7 @@ const settle = <T,>(promise: Promise<T>, ms = 1500) =>
 
 test("every read-only action name is a real action", () => {
   expect([...READ_ONLY_ACTIONS].filter(name => !Object.hasOwn(Actions, name))).toEqual([]);
+  expect([...READ_ONLY_ACTIONS].sort()).toEqual(Object.entries(Actions).filter(([, action]) => action.readOnly).map(([name]) => name).sort());
 });
 
 test("read-only actions are answered while a write is still waiting in the queue", async () => {

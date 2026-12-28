@@ -9,6 +9,7 @@ import { findDesignUnit, loadDesignUnits, unitDetailSchema, unitSummarySchema } 
 
 export const designUnitActions = {
   listDesignUnits: defineAction({
+    readOnly: true,
     description: "检索设计系统里的单元（技能、工具、模板、算法、数据、指南、配方、经验、判断标准）。可按设计系统、单元类型、资源库原类型、状态、关键词和是否待复核筛选；resource_kind 为 null 时只查非设计资料单元，关键词须全部出现在 id、名称、描述、标签或触发词中。来源包括 unit.json、由指南和本地设计资料目录投影的单元，以及能力表（作为 core 的工具单元）。open_case_ids 列出引用该单元且未结案的审查池案件（待复核）。附带扫描发现的问题。只读。",
     request: z.object({
       system_id: z.string().trim().min(1).max(80).optional(),
@@ -52,6 +53,7 @@ export const designUnitActions = {
   }),
 
   getDesignUnit: defineAction({
+    readOnly: true,
     description: "按 id 读取一个设计单元的完整描述：来源与许可、检查项、关系、内容哈希、主文件位置、类型相关信息（判断标准的类别、适用条件、证据、例外政策、召回池），以及待复核警告（引用它且未结案的审查池案件）。同一 id 出现在多个设计系统时需指定 system_id。只读。",
     request: z.object({ id: z.string().trim().min(1).max(200), system_id: z.string().trim().min(1).max(80).optional() }),
     response: z.object({ unit: unitDetailSchema }),

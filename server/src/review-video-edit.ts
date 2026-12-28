@@ -9,8 +9,8 @@ import {
 } from "../../shared/review-video-edit";
 import { audioTimelineMatchesOutputs, reviewAudioSchema } from "../../shared/review-audio";
 import { finalOnlyReviewOutputs, finalReviewBatchId } from "../../shared/review-timeline";
-import { probeStreams, runFfmpeg } from "../../scripts/lib/video-output.mjs";
-import { sha256 } from "../../scripts/review-revision.mjs";
+import { probeStreams, runFfmpeg } from "../../runtime/lib/video-output.mjs";
+import { sha256 } from "../../runtime/review-revision.mjs";
 
 const audioFileRef = z.string().max(600)
   .regex(/^deliverables\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.(wav|tsv|json)$/iu);

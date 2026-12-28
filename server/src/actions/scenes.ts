@@ -16,6 +16,7 @@ import { readDiffusion } from "../../../shared/creative-chain";
 
 export const sceneActions = {
   listScenes: defineAction({
+    readOnly: true,
     description:
       "列出某项目的全部视觉规划场景卡（含图层/标记/声音 cue 与派生地址、时刻清单），按排序返回；旧场景自动补齐稳定地址 id。同时返回项目 fps。",
     request: z.object({ project_id: z.number().int().positive(), read_only:z.boolean().optional() }),

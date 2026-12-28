@@ -8,6 +8,7 @@ import { audited } from "./lib/audit";
 
 export const preferenceActions = {
   getPreferences: defineAction({
+    readOnly: true,
     description: "读取本机工作台设置：主题、密度、默认入口、审片静音/速度、标记与已解决批注的默认显示。",
     request: z.object({}), response: z.object({ preferences: preferencesSchema }),
     async handler(ctx) { const db = ctx.db<typeof schema>(); const [row] = await db.select().from(schema.settings).where(eq(schema.settings.key, "app_preferences")); return { preferences: parsePreferences(row?.value) }; },

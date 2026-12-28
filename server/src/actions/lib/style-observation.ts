@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {promisify} from "node:util";
-import {mediaTool} from "../../../../scripts/lib/video-output.mjs";
+import {mediaTool} from "../../../../runtime/lib/video-output.mjs";
 import type {FixedRegion,StyleObservation} from "../../../../shared/style-observation";
 
 const exec=promisify(execFile);

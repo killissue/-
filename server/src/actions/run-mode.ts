@@ -124,6 +124,7 @@ const stateSchema = z.object({
 
 export const runModeActions = {
   getRunMode: defineAction({
+    readOnly: true,
     description: "读取执行单当前的执行模式（production 工作模式 / debug 预训练）与执行策略、检查点、切换记录、当前状态快照、与最新检查点的差异，以及能否切换。初始模式由创建执行单时的用途决定；未保存用途的旧执行单沿用 debug 策略。只读。",
     request: z.object({ run_id: positive }),
     response: stateSchema,

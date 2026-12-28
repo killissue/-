@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { z } from "../../../../runtime/actions";
-import { digest } from "../../../../scripts/lib/shot-source.mjs";
+import { digest } from "../../../../runtime/lib/shot-source.mjs";
 import { BusinessError } from "./audit";
 import { requestKey, writesEnabled } from "./shot-journal";
 import { change } from "../shot-controls";

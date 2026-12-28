@@ -9,7 +9,7 @@ import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { Ctx } from "../../../../runtime/actions";
-import { assertFrozenVideoCoverage, inspectDeliveryVideo, isVideoOutput } from "../../../../scripts/lib/video-output.mjs";
+import { assertFrozenVideoCoverage, inspectDeliveryVideo, isVideoOutput } from "../../../../runtime/lib/video-output.mjs";
 import { matchesBatchCloseout } from "../../../../shared/run-closeout";
 import { parseRunCheckResults, parseRunOutputs, snapshotInfo, type RunBatch, type RunRow } from "./run";
 

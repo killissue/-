@@ -48,13 +48,12 @@ test("AI action discovery exposes strict request and response contracts and supp
   expect(describeActions(Actions, true, "createRun")[0]!["request"]).toMatchObject({ required: ["project_id"], properties: { title: { default: "" } } });
 });
 
-test("legacy cross-layer edges remain explicitly ratcheted for Stage 2", () => {
+test("cross-layer runtime edges and circular dependencies stay cleared after Stage 2B", () => {
   const baseline = JSON.parse(readFileSync(resolve(root, "tests/fixtures/architecture-baseline.json"), "utf8")) as { forbidden: string[]; cycles: string[] };
-  expect(baseline.forbidden).toContain("runtime/server.ts -> scripts/lib/production-tools");
-  expect(baseline.forbidden).toContain("server/src/frame-preview.tsx -> client/src/gsap-sketch");
-  expect(baseline.forbidden.some(edge => edge.startsWith("client/") && edge.includes("runtime/"))).toBe(true);
-  expect(forbiddenEdges(collectBoundaryEdges(root)).every(edge => baseline.forbidden.includes(edge))).toBe(true);
-  expect(collectCycles(root).every(cycle => baseline.cycles.includes(cycle))).toBe(true);
+  expect(baseline.forbidden).toEqual([]);
+  expect(baseline.cycles).toEqual([]);
+  expect(forbiddenEdges(collectBoundaryEdges(root))).toEqual([]);
+  expect(collectCycles(root)).toEqual([]);
 });
 
 test("malformed scalar and array arguments are rejected once and leave an audit trail", async () => {

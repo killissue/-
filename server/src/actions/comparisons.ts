@@ -7,6 +7,7 @@ import { okResponse, parseShots, shotSchema } from "./lib/parse";
 
 export const comparisonActions = {
   listComparisons: defineAction({
+    readOnly: true,
     description:
       "列出全部对比（名称、评价标准 criterion、场景数、创建时间），按创建时间倒序。",
     request: z.object({}),
@@ -45,6 +46,7 @@ export const comparisonActions = {
   }),
 
   getComparison: defineAction({
+    readOnly: true,
     description:
       "读取一个对比的详情：其下场景按顺序逐个带出场景卡信息与最新评价摘要（场景标题、所属项目、时长秒数；最新评价的平均分、时间与其第一条锚定图 first_shot（无锚定图为 null），无评价为 null）。",
     request: z.object({ id: z.number().int().positive() }),

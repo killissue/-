@@ -441,6 +441,7 @@ export const designLibraryActions = {
   }),
 
   getDesignResourceUsage: defineAction({
+    readOnly: true,
     description: "统计设计资料库里每条资源被审片批注（含批注的历史要求和留言）引用的次数，只读。用真实引用计数，不编造热度；没有被引用过的资源不出现在结果里。",
     request: z.object({}),
     response: z.object({ counts: z.record(z.string(), z.number().int()) }),

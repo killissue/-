@@ -22,6 +22,7 @@ import { annotationOut, annotationOutSchema, commentOut, getRunRow, parsedAnnota
 
 export const annotationActions = {
   listAnnotations: defineAction({
+    readOnly: true,
     description:
       "列出协同批注（可按执行单或项目筛选），按时间正序（回路时间线口径）；含状态与 addressed/resolved 时间戳。",
     request: z.object({

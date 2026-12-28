@@ -55,6 +55,7 @@ function recommendationView(full:Recommendation,projectId:number,view:"full"|"co
 }
 export const filmTypeActions = {
   listFilmTypes: defineAction({
+    readOnly: true,
     description: "只看名称传 view=names，按 id 可取单项。默认列出可选的项目类型（含创意短片等）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
     request: z.object({view:z.enum(["names","full"]).optional(),id:filmTypeSchema.optional()}),
     response:z.object({types:z.array(filmDetails).or(z.array(filmDetails.pick({id:true,label:true})))}),
@@ -81,6 +82,7 @@ export const filmTypeActions = {
   }),
 
   recommendForProject: defineAction({
+    readOnly: true,
     description: "按项目类型推荐：类型说明、制作要点和特效分寸；建议优先核对的判断标准（只列资料库里存在的）；先核对片型适用范围，再按项目和分镜的正向风格线索排序，排除冲突材质；显式已选风格附手法和可选量尺建议，并关联真实可用的参考单元；风格和其他单元各最多 20 个，以及声明不适合该类型的单元；项目各场总时长与该类型常见时长的对照。未选类型时按目标和分镜正向线索少量推荐，不写入片型。AI 可传 view=compact，只读最相关风格、参考单元和完整入口。只读。",
     request: z.object({ project_id: positive, view:z.enum(["full","compact"]).default("full") }),
     response:z.union([recommendationSchema,compactRecommendationSchema]),
@@ -219,6 +221,7 @@ export const filmTypeActions = {
   }),
 
   getCreativeBrief: defineAction({
+    readOnly: true,
     description: "读取项目的创作简报：项目类型和说明、特效分寸、常见时长与现有总时长对照、制作要点、推荐的段落结构（每段建议秒数）与现有场景、影片风格（优先取设计系统栈，按项目意图推荐）、多维风格线索和可选对照试样、片型常见问题和明确排除项、交付前清单（底线标准、类型建议核对的标准、连贯与节奏提示、规划里的 AI 痕迹、收尾检查）。没设项目类型时 brief 为 null。设了类型的项目，任务包里也带同样的 brief。只读。",
     request: z.object({ project_id: positive }),
     response: z.object({ brief: briefSchema.nullable(), creative_intent:creativeIntent.optional() }),

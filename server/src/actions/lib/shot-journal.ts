@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
-import { digest } from "../../../../scripts/lib/shot-source.mjs";
+import { digest } from "../../../../runtime/lib/shot-source.mjs";
 import { checkedValues } from "../../../../shared/live-preview";
 import { shotAdapters,shotAdapterSchema,shotTitleSchema } from "../../../../shared/shot-adapters";
 import { shotFiles } from "../../../../shared/shot-files.mjs";

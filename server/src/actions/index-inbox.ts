@@ -11,6 +11,7 @@ import { compareProcessingPriority } from "../../../shared/processing-priority";
 
 export const humanTaskActions = {
   listHumanTasks: defineAction({
+    readOnly: true,
     description: "全局人工待办只读摘要：等待人工的小目标、新交付审片、待确认批注回应，以及执行单的意图、受控修改和入库审批；不读取任务包全文。",
     request: z.object({}),
     response: z.object({ tasks: z.array(humanTaskSchema) }),
@@ -85,6 +86,7 @@ export const humanTaskActions = {
 
 export const inboxActions = {
   getReviewInbox: defineAction({
+    readOnly: true,
     description: "快速读取新增或变化的批注，不加载全局地图、能力全文或任务包。cursor 按执行单隔离；检测要求改版、讨论追加和状态变化。只确认本次实际返回的条目，分页不会漏读。默认略过从未读过的已解决历史；每条只带最近 3 条讨论，其余数量明确提示。",
     request: z.object({
       run_id: z.number().int().positive().optional(),

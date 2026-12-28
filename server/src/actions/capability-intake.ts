@@ -93,6 +93,7 @@ export const capabilityIntakeActions = {
   }),
 
   listCapabilityProposals: defineAction({
+    readOnly: true,
     description: "列出能力沉淀建议，可按执行单、项目、状态（proposed 待确认 / accepted 已入库 / rejected 已驳回）筛选，按最近更新排序；不含附带文件内容。只读。",
     request: z.object({ run_id: positive.optional(), project_id: positive.optional(), status: z.enum(["proposed", "accepted", "rejected"]).optional() }),
     response: z.object({ proposals: z.array(summarySchema) }),

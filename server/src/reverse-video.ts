@@ -5,14 +5,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { mediaTool } from "../../scripts/lib/video-output.mjs";
+import { mediaTool } from "../../runtime/lib/video-output.mjs";
 
 const exec = promisify(execFile);
 
 const maxFiles = 12;
 const idPattern = /^[a-f0-9]{64}$/;
 const uploading = new Set<string>();
-export type ReverseClip = { id:string; title:string; format:"mp4"|"webm"; bytes:number; duration:number; width:number;height:number; at:string };
+export type { ReverseClip } from "../../shared/reverse-clip";
+import type { ReverseClip } from "../../shared/reverse-clip";
 export function reverseVideoDir(data:string,project:number,created=0) {
   if (!Number.isSafeInteger(project) || project < 1) throw new Error("逆向工程项目无效");
   if (!Number.isSafeInteger(created) || created<0) throw new Error("逆向工程创作时间无效");

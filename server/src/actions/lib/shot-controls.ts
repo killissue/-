@@ -2,7 +2,7 @@ import { z } from "../../../../runtime/actions";
 import { checkedValues, defaults } from "../../../../shared/live-preview";
 import { defaultShotTitle,shotAdapters,shotAdapterSchema,shotAdapterDescription,shotTitleSchema } from "../../../../shared/shot-adapters";
 import { parseTimeline } from "../../../../shared/review-timeline";
-import { digest, shotSource } from "../../../../scripts/lib/shot-source.mjs";
+import { digest, shotSource } from "../../../../runtime/lib/shot-source.mjs";
 import { BusinessError } from "./audit";
 
 export const enabled=()=>process.env.DIRECTOR_SHOT_CONTROLS==="1";

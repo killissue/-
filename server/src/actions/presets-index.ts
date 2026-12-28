@@ -153,6 +153,7 @@ export const presetsIndexActions = {
   // ----- 项目与版本 -----
 
   getIndex: defineAction({
+    readOnly: true,
     description:
       "全系统「地图」轻量索引（只读）：按「根索引 → 原语分组 → 实体指针」三层返回——项目（id/名/版本数/场景数）、能力（slug/名/状态/一句话）、设计系统（总数与官方/底座/其余分组计数，附 listDesignSystems 指针）、指南（总数与分类计数，附 listGuides 指针）、经验（按状态计数）、执行单（按状态计数）、三维配方（总数与按项目计数）。只给名称、一句话、状态、计数与指针，不带任何全文，载荷远小于 exportAll；细节按指针去对应模块/动作取。",
     request: z.object({}),

@@ -1,6 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { type Ctx, type LocalDatabase, defineAction, z } from "../../../runtime/actions";
-import { probeStreams } from "../../../scripts/lib/video-output.mjs";
+import { probeStreams } from "../../../runtime/lib/video-output.mjs";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
 import { localRenderFile } from "./lib/render-relations";

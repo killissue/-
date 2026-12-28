@@ -1,7 +1,7 @@
 import type {z} from "../../../../runtime/actions";
 import {type ChainReport, type ChainRecord, type DiffusionState, chainReportSchema, diffusionState, diffusionStatus, readChain, rings, ringLabels, diffusionLabels} from "../../../../shared/creative-chain";
 import {parseRunSteps} from "../../../../shared/execution";
-import {isVideoOutput} from "../../../../scripts/lib/video-output.mjs";
+import {isVideoOutput} from "../../../../runtime/lib/video-output.mjs";
 import {parseRunBatches,parseRunOutputs,type RunBatch,type RunRow} from "./run";
 
 const compact=(value:string,max=130)=>Array.from(value).slice(0,max).join("");

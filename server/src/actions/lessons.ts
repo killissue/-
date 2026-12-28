@@ -42,6 +42,7 @@ export function lessonOut(row: typeof schema.lessons.$inferSelect) {
 
 export const lessonActions = {
   searchLessons: defineAction({
+    readOnly: true,
     description: "把全部候选、已验证与失败经验作为可检索资源。中文分词和英文大小写无关的透明关键词相关性排序（不是语义向量）；覆盖规则、原因、检查、触发词、失败原因与来源。空查询列目录，返回紧凑摘要与getLesson补读入口；只读、不升级或自动执行任何经验。",
     request: z.object({ query: z.string().trim().max(500).default(""), status: z.enum(["candidate", "verified", "failed"]).optional(), limit: z.number().int().min(1).max(50).default(8), offset: z.number().int().nonnegative().default(0) }),
     response: z.object({
@@ -58,6 +59,7 @@ export const lessonActions = {
   }),
 
   getLesson: defineAction({
+    readOnly: true,
     description: "按id读取一条经验的完整规则、原因、检查、触发词、状态、失败原因、来源与时间；检索摘要的补读入口。只读，候选或失败经验不会被升级或自动执行。",
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({ lesson: lessonOutSchema }),
@@ -70,6 +72,7 @@ export const lessonActions = {
   }),
 
   listLessons: defineAction({
+    readOnly: true,
     description: "列出经验条目（含 triggers 触发词数组），可按状态（候选/已验证/失败）筛选。",
     request: z.object({
       status: z.enum(["candidate", "verified", "failed"]).optional(),

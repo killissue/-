@@ -12,6 +12,7 @@ import { activeCapabilityRows, capabilityContractDiagnostic, currentCapabilityCo
 
 export const capabilityActions = {
   listCapabilities: defineAction({
+    readOnly: true,
     description: "列出能力注册表全部记录，可按关键词过滤（名称/触发词/简介）。",
     request: z.object({ query: z.string().default("") }),
     response: z.object({ capabilities: z.array(capabilityOut.extend({contract_diagnostic:z.string().optional()})) }),

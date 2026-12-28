@@ -1,0 +1,121 @@
+{
+  "slug": "humanoid-rig-local",
+  "name": "本地人形骨骼｜VRM 蒙皮与接触",
+  "kind": "graphics-library",
+  "version": "0.3.0",
+  "description": "默认使用原创积木矿工「矿芽」，本机读取 VRM 1.0 蒙皮，按躯干局部方向约束肘部，固定脚踝锚点，检查手腕与道具接触并导出姿态序列。",
+  "repo_url": "https://github.com/pixiv/three-vrm",
+  "license": "three-vrm: MIT；内置角色: VRM Public License 1.0",
+  "attribution": "方块人、动作与验收：Forma；VRM 加载器 © pixiv Inc.",
+  "interfaces": [
+    {
+      "face": "cli",
+      "note": "运行 node scripts/humanoid-rig.mjs --help；preview 本机预览，inspect 骨架清单，verify 接触检查，bake 输出骨骼帧。"
+    },
+    {
+      "face": "file",
+      "note": "动作配方及来源见 integrations/humanoid-rig/README.md。"
+    },
+    {
+      "face": "cli",
+      "note": "3D 方块人动画：node integrations/humanoid-rig/snow-animation/run.mjs preview、verify 或 render --out 新文件.mp4；成片流程见同目录 README。"
+    },
+    {
+      "face": "file",
+      "note": "放松走路请用 integrations/humanoid-rig/walk-arms.mjs 的 solveWalkArm，分别检查左右肘弯向跳变；使用说明见同目录 走路摆臂.md。抬手或抓握不套用。"
+    },
+    {
+      "face": "cli",
+      "note": "连续动作：node integrations/humanoid-rig/snow-animation/run.mjs verify --action carry；preview 可拖时间轴，render 可出片。"
+    },
+    {
+      "face": "cli",
+      "note": "复验：node tests/humanoid-rig-smoke.mjs；node integrations/humanoid-rig/snow-animation/run.mjs verify --action carry；DIRECTOR_RIG_BROWSER 指向实际浏览器。"
+    }
+  ],
+  "inputs": "本地 VRM 1.0 模型（单文件内嵌资源）；左手站姿取放配方。",
+  "outputs": "本机 A/B 预览、接触检查 JSON、24 fps 本地姿态 JSON。",
+  "checks": [
+    "肘部朝下、不过度外展、不跳变",
+    "检查实际蒙皮骨架的脚踝、手腕位置",
+    "失败不烘焙；不联网；不覆盖已有文件",
+    "连续动作检查支撑脚、握点、道具交接、肘部弯向，报告时间及帧号"
+  ],
+  "triggers": [
+    "角色骨骼",
+    "3D人物",
+    "VRM",
+    "肘部外翻",
+    "脚锁",
+    "取放动作",
+    "3D 方块人动画",
+    "手肘内翻",
+    "走路摆臂",
+    "走近拿杯",
+    "道具交接"
+  ],
+  "status": "registered-manual",
+  "notes": "接雪/取放原行为不变。新增走近、停稳、拿杯、转身动作和自检；不是通用走跑、网格碰撞或物理抓握系统。 实际矿芽蒙皮和浏览器自检通过 501 取放样本及 175 连续动作帧；见 integrations/humanoid-rig/reference-evidence.json。尚未接管任意影棚模型或通用运动系统。",
+  "contracts": [
+    {
+      "id": "vrm-contact-bake",
+      "effect": "contact-motion",
+      "dimension": "3d",
+      "mode": "authored",
+      "accepts": [
+        "vrm-model",
+        "rig-contact-recipe"
+      ],
+      "produces": [
+        "pose-track"
+      ],
+      "gives": "本地 humanoid-rig CLI 对适配 VRM 骨骼的既有取放配方求值并输出 24fps 姿态序列。",
+      "applies_when": "已有合法单文件 VRM 1.0 和支持的站姿取放配方，骨骼可通过原检查。",
+      "boundary": "仅适配明确配方的骨骼和锚点；不是任意角色动作生成、通用网格碰撞或物理抓握。",
+      "check": "运行 inspect/verify，腕点、脚锚和肘方向通过后才 bake；帧序列可读。",
+      "style_hints": {
+        "families": [
+          "三维场景"
+        ],
+        "examples": [
+          {
+            "name": "积木角色取放与接触",
+            "fit": "demonstrated",
+            "note": "矿芽真实 VRM 蒙皮，固定脚点及肘方向验证。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "vrm-carry-sequence",
+      "effect": "contact-motion",
+      "dimension": "3d",
+      "mode": "authored",
+      "accepts": [],
+      "produces": [
+        "interactive-preview",
+        "mp4"
+      ],
+      "gives": "原有矿芽内置连续动作：走近、停稳、拿杯并转身；本地预览、接触自检或静音视频导出。",
+      "applies_when": "选择内置矿芽 carry 动作与既有时间轴，不需要外部动作配方；实际浏览器必须可用；出片需 FFmpeg/渲染依赖。",
+      "boundary": "不是任意角色模型或即时动作生成；不代表与所有影棚角色自动联通。",
+      "check": "verify --action carry；175 帧验证脚锚、握点、交接、肘方向及随机时间求值；出片另行解码。",
+      "style_hints": {
+        "families": [
+          "三维场景"
+        ],
+        "examples": [
+          {
+            "name": "积木人物连续表演",
+            "fit": "demonstrated",
+            "note": "真实矿芽动作 175 帧，接触及三种负对照验证通过。",
+            "resource_ids": [],
+            "style_refs": []
+          }
+        ]
+      }
+    }
+  ]
+}

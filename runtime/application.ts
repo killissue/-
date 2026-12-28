@@ -17,20 +17,10 @@ import type { DerivedQueryScope } from "../shared/local-query-scopes";
 
 // 只读动作：不写库、不写文件、不调用外部进程。参数合法时绕开写入队列，用只读连接直接执行；
 // 执行中若尝试写库（只读连接报错）则自动改走写入队列。参数不合法时也走队列，以保留参数拒绝日志。
-// 新增只读动作时加入此表；tests/runtime-read-bypass.test.ts 检查表内名字都是真实动作。
-export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
-  "getDeliveryBoard", "listSketches", "prepareCreativeTrial", "getDesignScriptComparison", "getDesignSpace", "getDesignPaperRevision", "getScriptRelationGraph", "listDesignSources", "listDesignRevisions", "getDesignCandidateContext", "getDesignContracts",
-  "getLciDiagnostics", "getProjectTextReview", "getReviewInbox", "listHumanTasks", "getPreferences", "getLibraryFavorites", "getDesignResourceUsage", "getIndex", "getRunStepCapabilities", "matchCapabilityNeeds", "findCapabilityPaths", "getCapabilityUsage",
-  "listProjects", "listGuides", "recommendGuides", "listDesignSystems", "getProject", "getProjectVersion",
-  "listScenes", "listColorSchemes", "listRuns", "getSketchRenderRequest", "listSketchRenders", "getRunBrief",
-  "listSceneTransitions",
-  "listSceneResourcePlans", "getStoryStage",
-  "getShotTrial", "listShotTrials", "listShotRevisions", "planShotChange", "listShotControls", "getRunFocus", "exportVerifiedSkill", "getRunRevisionPlan", "listAnnotations", "listReceipts", "listProjectAddresses", "listCapabilities",
-  "listReviews", "resolveMoment", "listComparisons", "getComparison", "searchLessons", "getLesson", "listLessons",
-  "listLogs", "listReviewCases", "getReviewCase", "listDesignUnits", "getDesignUnit",
-  "listIntentContracts", "getIntentContract", "listChangeRequests", "listAnnotationTags", "getRunMode", "checkProjectContinuity", "listFilmTypes", "recommendForProject", "getCreativeBrief", "getDesignSystem", "getProjectDesignStack", "previewDesignStack", "checkRunDesignStack", "compareChange", "getRunExecutionPlan", "listUnitVersions", "listCapabilityProposals", "listDesignSystemCatalog", "getUnitManifest", "getDesignUnitUsage",
-  "listResourcePacks",
-]);
+// 名单由各动作定义上的 readOnly 派生；tests/runtime-read-bypass.test.ts 核对这些名字都是真实动作。
+export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set(
+  Object.entries(Actions).filter(([, action]) => action.readOnly).map(([name]) => name),
+);
 
 export interface ApplicationOptions {
   // 测试用：写入队列中每个动作执行前先等待它，用来模拟耗时写入。
@@ -138,9 +128,9 @@ export async function createApplication(root: string, dataDirectory = resolve(ro
   }
 
   function call(name: string, args: unknown = {}) {
-    if (READ_ONLY_ACTIONS.has(name) && Object.hasOwn(Actions, name)) {
+    if (Object.hasOwn(Actions, name)) {
       const action = Actions[name as keyof typeof Actions] as ActionDefinition;
-      if ((action.publicRequest ?? action.request).safeParse(args).success) {
+      if (action.readOnly && (action.publicRequest ?? action.request).safeParse(args).success) {
         return execute(name, args, true).catch(error => {
           if (isReadOnlyViolation(error)) return enqueue(name, args);
           throw error;

@@ -1,0 +1,20 @@
+{
+  "slug": "forma-vfx-rain", "name": "Forma · 共享降雨特效", "kind": "graphics-library",
+  "version": "0.1.0", "description": "特效设计系统的共享降雨功能。有限发射、固定种子、绝对帧取样及水平面解析接触；纸艺二维投影与真实 Three.js 线段共用同一语义事件。",
+  "repo_url": "", "license": "Forma 项目原创代码", "attribution": "Forma 复用 shared/motion-score.ts",
+  "interfaces": [
+    {"face":"module","note":"shared/vfx/rain.ts：compileRain / projectRainToPaper；client/src/story-stage/vfx-rain-adapter.ts：createRainLineLayer。"},
+    {"face":"cli","note":"bun examples/vfx-rain-baseline/sample.mjs examples/vfx-rain-baseline/rain.json work/rain-samples.json；按真实场景提供自己的合法 plan。"}
+  ],
+  "inputs":"合法 rain-plan（帧率、全片帧、有限区间、种子、源坐标、发射区、速度、漂移、水平接触面）和明确纸面投影/三维场景配置。",
+  "outputs":"rain-samples JSON（逐帧空间头尾和唯一落点事件）；二维像素坐标或 Three.js 线段几何。不是完整任意场景的 MP4 或流体模拟。",
+  "checks":["任意次序取样一致，发射区间和全片边界有效","每个粒子唯一落点，接触事件不随播放重触发","二维和三维的 ID、数量及来源坐标一致"],
+  "triggers":["降雨","雨滴","降雨粒子","纸艺雨","三维雨","特效事件","共享粒子"],
+  "status":"registered-manual",
+  "notes":"已实现模块及双适配基准；需由作者编排和调用。尚未自动接入剧情影棚编辑时间轨；无任意网格碰撞、反射折射、流体或自动声画生成。风格由设计资料决定，不能因命中关键词宣称制作完成。",
+  "contracts":[
+    {"id":"sample-rain","effect":"ext:rain-event-sampling","dimension":"any","mode":"authored","accepts":["rain-plan"],"produces":["rain-samples","plane-contact-events"],"gives":"从同一已编排降雨计划生成空间粒子采样与平面落点。","applies_when":"具备帧钟、有限发射区域、速度、水平接触面及种子。","boundary":"不求解网格碰撞、空气或流体，不绘制最终画面。","check":"严格校验、固定种子任意帧一致、落点唯一并位于接触面。"},
+    {"id":"paper-rain","effect":"ext:rain-render-layer","dimension":"2d","mode":"authored","accepts":["rain-samples","paper-projection"],"produces":["paper-rain-segments"],"gives":"以明确纸面投影参数将雨轨转为可画的二维头尾坐标。","applies_when":"已有共享降雨帧与纸面投影参数。","boundary":"仅投影坐标，图层遮挡和纸片形状由作者渲染；不是三维深度。","check":"粒子 ID 和数量一致，投影参数有限。","style_hints":{"families":["纸艺","插画图形"],"examples":[{"name":"纸面拼贴","fit":"demonstrated","note":"双适配基准中用剪纸形雨滴绘制同一雨轨。","resource_ids":[],"style_refs":[{"system_id":"core","id":"styles/paper-collage"}]}]}},
+    {"id":"three-rain","effect":"ext:rain-render-layer","dimension":"3d","mode":"authored","accepts":["rain-samples","three-scene"],"produces":["three-rain-geometry"],"gives":"实际创建 Three.js 线段几何，复用共享空间头尾坐标并支持深度测试。","applies_when":"有合法的三维场景、相机及共享降雨帧。","boundary":"不是原生影棚自动特效轨；无网格碰撞和透明材质物理。","check":"几何顶点、z 深度和计数匹配，空帧清空 drawRange。","style_hints":{"families":["三维场景"],"examples":[{"name":"三维线段降雨","fit":"demonstrated","note":"实际 WebGL 深度测试对照样片。","resource_ids":[],"style_refs":[]}]}}
+  ]
+}

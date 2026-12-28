@@ -93,6 +93,7 @@ async function proposalState(ctx: Ctx, record: ReviewCaseRecord): Promise<z.infe
 
 export const reviewCaseActions = {
   listReviewCases: defineAction({
+    readOnly: true,
     description: "检索审查池案件（缺陷、趋势、优势），可按类型、状态、执行单筛选，按最近更新排序并分页。只读。",
     request: z.object({
       kind: reviewCaseKindSchema.optional(), status: reviewCaseStatusSchema.optional(), run_id: positive.optional(), project_id:positive.optional(),
@@ -109,6 +110,7 @@ export const reviewCaseActions = {
   }),
 
   getReviewCase: defineAction({
+    readOnly: true,
     description: "读取一个审查池案件的完整证据链：关联执行单、批次、批注、双池结论、观察、候选归因、对照实验、优势描述、修订提案、结案记录。修订提案附带 proposal_state：单元自提案后版本或内容已变化时 stale 为 true，提案失效，需重新提出。只读。",
     request: z.object({ id: positive, verify_reverse_evidence:z.boolean().optional() }),
     response: z.object({ case: reviewCaseRecordSchema, proposal_state: proposalStateSchema.nullable(),

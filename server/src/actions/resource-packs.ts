@@ -25,6 +25,7 @@ function manager(ctx: Ctx) {
 
 export const resourcePackActions = {
   listResourcePacks: defineAction({
+    readOnly: true,
     description: "列出轻量资源包目录及本机缓存状态：available、downloading、installed 或 broken。缺失时附带 missing_pack 下载信息。",
     request: z.strictObject({
       pack_id: packIdSchema.optional(),

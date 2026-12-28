@@ -1,6 +1,6 @@
 import { setCreationTargets } from "./CreationLabel";
 import { QueryClient } from "@tanstack/react-query";
-import type { ActionDefinition } from "../../runtime/actions";
+import type { ActionDefinition } from "../../shared/action-definition";
 import type { z } from "zod";
 import { derivedQueryScopeSet } from "../../shared/local-query-scopes";
 

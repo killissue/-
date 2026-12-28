@@ -1,10 +1,10 @@
 import {z} from "zod";
-import {sketchAspectSchema, sketchLayerRelationsSchema, type SketchDocument} from "./design-sketch";
+import {sketchAspectSchema, sketchLayerRelationsSchema, sketchDraftSchema, type SketchDocument} from "./design-sketch";
 import {sketchBaseFrameAt, sketchSectionAt} from "./sketch-playback";
 import {layerPair, orderSketchLayers} from "./sketch-layer-relations";
 import {sketchWriteShapeSchema,sketchWriteDocumentSchema} from "./sketch-write-validation";
 import {bindScripts,motionScriptInputSchema,normalizeMotionScript} from "./sketch-scripts";
-import type {DesignState} from "./design-space";
+type DrawingState={sketches?:z.infer<typeof sketchDraftSchema>[]};
 
 const key=z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const label=z.string().trim().min(1).max(80);
@@ -22,7 +22,7 @@ export const sketchDrawingStepSchema=z.discriminatedUnion("phase",[
 ]);
 export const sketchDrawingOperation=z.strictObject({kind:z.literal("sketch_draw"),sketch_id:key,session_id:key,step:sketchDrawingStepSchema});
 type Operation=z.infer<typeof sketchDrawingOperation>;
-export function updateDrawing(state:DesignState,op:Operation,actor:"ai"|"user",revision:number,stepDigest?:string){
+export function updateDrawing(state:DrawingState,op:Operation,actor:"ai"|"user",revision:number,stepDigest?:string){
  const drafts=state.sketches??[];
  const current=drafts.find(x=>x.id===op.sketch_id);
  const step=op.step;

@@ -1,0 +1,16 @@
+{
+ "slug":"finn-light-rhythm","name":"Finn V6 · 局部光色与节奏","kind":"graphics-library","version":"local-1","description":"kutzergast Finn 光晕、受光轮廓、按 BPM 脉冲及镜头进度缩放的独立 Canvas/数值模块。按需调用，不依赖原包全局 S()，不自动套风格。",
+ "repo_url":"","license":"用户提供的 Finn 资料（原包未附独立许可）；Forma 本地适配","attribution":"Finn V6 光色节奏工具；Forma 模块化适配",
+ "interfaces":[{"face":"module","note":"import { FinnLight, FinnRhythm } from integrations/finn/finn.mjs；参数见 integrations/finn/README.md。Canvas 传入真实 context，数值模块不需要浏览器。"}],
+ "inputs":"Canvas 2D context、受光轮廓的中心/半径/角度/颜色；镜头局部秒数、BPM、进度。",
+ "outputs":"局部圆弧高光及径向光晕；节拍缓动时间、脉冲强度、镜头缩放倍率。",
+ "checks":["断开原包仍可导入，镜头进度无需 S()","受光侧局部高光，不遮挡文字","同一时刻随机取样一致","BPM 不是实测音频节拍"],
+ "triggers":["Finn","kutzergast","FinnLight","FinnRhythm","局部高光","径向光晕","节拍呼吸","节奏缩放"],
+ "status":"wired","notes":"独立源码已接入，可以直接导入；风格、镜头和字幕仍由 AI 选择。不是 QHD 导出器。",
+ "contracts":[
+  {"id":"rim","effect":"ext:local-rim-light","dimension":"2d","mode":"authored","accepts":["canvas-context","arc-geometry"],"produces":["canvas-draw"],"gives":"按指定弧度绘制受光侧轮廓高光。","applies_when":"已有二维画布、轮廓与光向决定。","boundary":"不推导光源与遮挡；不求解真实材质。","check":"暗面无多余高光、文字清晰。"},
+  {"id":"glow","effect":"ext:radial-glow","dimension":"2d","mode":"authored","accepts":["canvas-context","light-parameters"],"produces":["canvas-draw"],"gives":"以局部半径和 HEX 颜色绘制透明衰减光晕。","applies_when":"已知发光点位置。","boundary":"不自动对整画面加泛光或过曝。","check":"检查中心色、边界透明及画布状态恢复。"},
+  {"id":"beat","effect":"ext:beat-eased-motion","dimension":"any","mode":"authored","accepts":["local-time","bpm"],"produces":["motion-parameters"],"gives":"按 BPM 产生规则脉冲与缓动行进时间。","applies_when":"已知音乐节拍或设计 BPM。","boundary":"不从音频检测实际重拍，不替代接触帧和口型同步。","check":"对照拍点前后 pulse、相同时间重复取样。"},
+  {"id":"zoom","effect":"ext:shot-scale","dimension":"any","mode":"authored","accepts":["shot-progress"],"produces":["motion-parameters"],"gives":"根据镜头进度返回平滑、多段镜头缩放倍率。","applies_when":"AI 需要局部镜头节奏，按需应用。","boundary":"只提供倍率，不操作相机、不默认缩放字幕。","check":"检查起、中、尾的倍率和读字范围。"}
+ ]
+}

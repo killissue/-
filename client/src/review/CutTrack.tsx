@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent } from "react";
-import type { RulerEdit } from "./TimelineStrip";
+import type { RulerEdit } from "./ruler-edit";
 import { timecode } from "./model";
 import { reviewEditSampleTime } from "../../../shared/review-video-edit";
 

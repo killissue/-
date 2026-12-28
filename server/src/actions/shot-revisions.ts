@@ -2,7 +2,7 @@ import { and, eq, desc } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { defineAction, type Ctx, z } from "../../../runtime/actions";
-import { digest } from "../../../scripts/lib/shot-source.mjs";
+import { digest } from "../../../runtime/lib/shot-source.mjs";
 import { shotFiles } from "../../../shared/shot-files.mjs";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
@@ -111,7 +111,8 @@ export const shotRevisionActions={
         identity:identity(run)},args.resume===true);
     }
   }),
-  getShotTrial:defineAction({
+  getShotTrial: defineAction({
+    readOnly: true,
     description:"查询后台试演进度。传 trial 读取该候选已验证的同帧 MP4，序号从 1 开始。",
     request:z.strictObject({job_id,trial:trial.optional()}),response:jobStatus,
     async handler(ctx,args){
@@ -120,7 +121,8 @@ export const shotRevisionActions={
       return viewJob(job,ctx.paths.data,args.trial);
     }
   }),
-  listShotTrials:defineAction({
+  listShotTrials: defineAction({
+    readOnly: true,
     description:"按执行单或镜头找回本机试演任务、进度和续跑参数，不返回视频。服务重启后中断任务可用原 request_key 与 execution 续跑。",
     request:z.strictObject({run_id:shotTarget.run_id,scene_id:shotTarget.scene_id.optional()}),
     response:z.object({jobs:z.array(jobSummary).max(8)}),
@@ -146,7 +148,8 @@ export const shotRevisionActions={
     description:"按历史序号恢复镜头参数并追加修订，0 为冻结原版。必须显式指定当前版本。",
     request:restore,response:entry,handler:save,
   }),
-  listShotRevisions:defineAction({
+  listShotRevisions: defineAction({
+    readOnly: true,
     description:"读取镜头最近 50 条修订。指定采用记录的 evidence_sequence 可取回备份中的对照 MP4，不加载或执行归档脚本。",
     request:z.strictObject({...shotTarget,evidence_sequence:z.number().int().positive().optional()}),
     response:z.object({items:z.array(entry),video:z.string().optional(),media_hash:hash.optional()}),

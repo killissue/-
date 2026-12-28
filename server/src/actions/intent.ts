@@ -126,6 +126,7 @@ const changeSummarySchema = z.object({
 
 export const intentActions = {
   listIntentContracts: defineAction({
+    readOnly: true,
     description: "列出意图契约（目的、不变量、可调项与语义索引），可按项目、目标元素、状态筛选，按最近更新排序。只读。",
     request: z.object({ project_id: positive.optional(), target: z.string().trim().max(120).optional(), status: intentStatusSchema.optional() }),
     response: z.object({ contracts: z.array(intentSummarySchema) }),
@@ -142,6 +143,7 @@ export const intentActions = {
   }),
 
   getIntentContract: defineAction({
+    readOnly: true,
     description: "读取一份意图契约的全部内容和变更记录，并核对语义索引：列出登记后内容已变化（stale）或已不存在（missing）的文件。索引过期时应先核对源码再修改。只读。",
     request: z.object({ id: positive }),
     response: z.object({ contract: intentRecordSchema, index_state: z.object({ stale: z.array(z.string()), missing: z.array(z.string()) }) }),
@@ -271,6 +273,7 @@ export const intentActions = {
   }),
 
   listChangeRequests: defineAction({
+    readOnly: true,
     description: "列出受控修改记录，可按项目、执行单、意图契约、状态筛选。只读。",
     request: z.object({ project_id: positive.optional(), run_id: positive.optional(), intent_id: positive.optional(), status: changeStatusSchema.optional() }),
     response: z.object({ changes: z.array(changeSummarySchema) }),

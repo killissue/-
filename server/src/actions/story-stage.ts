@@ -34,7 +34,8 @@ async function save(ctx:Ctx,projectId:number,previous:Awaited<ReturnType<typeof 
  return {revision,stage};
 }
 export const storyStageActions={
- getStoryStage:defineAction({description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。",request:address,response,handler:(ctx,args)=>readStoryStage(ctx,args.project_id)}),
+ getStoryStage: defineAction({
+   readOnly: true,description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。",request:address,response,handler:(ctx,args)=>readStoryStage(ctx,args.project_id)}),
  saveStoryStage:defineAction({
   description:"用当前修订号保存完整剧情影棚。AI 局部改动优先用 patchStoryStage。",
   request:write.extend({stage:storyStageSchema}),response,

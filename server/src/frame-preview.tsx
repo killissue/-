@@ -9,12 +9,12 @@ import { framePreviewRequest, requestedFrames, type FramePreview } from "../../s
 import { addressFrame, coverSpan, finalOnlyReviewOutputs, parseTimeline } from "../../shared/review-timeline";
 import { sketchPoseFiles, sketchDraftSchema } from "../../shared/design-sketch";
 import { sketchRenderFrames } from "../../shared/sketch-playback";
-import { sketchFrameAt } from "../../client/src/gsap-sketch";
-import { SketchPicture } from "../../client/src/SketchPicture";
-import { refPath } from "../../scripts/review-revision.mjs";
-import {inspectLoopVideo} from "../../scripts/lib/loop-diagnostics.mjs";
+import { sketchFrameAt } from "../../shared/gsap-sketch";
+import { SketchPicture } from "../../shared/sketch-render/SketchPicture";
+import { refPath } from "../../runtime/review-revision.mjs";
+import {inspectLoopVideo} from "../../runtime/lib/loop-diagnostics.mjs";
 import {loopDiagnosticsSchema} from "../../shared/shot-technical-plan";
-import { mediaTool, probeStreams } from "../../scripts/lib/video-output.mjs";
+import { mediaTool, probeStreams } from "../../runtime/lib/video-output.mjs";
 import { parseRunBatches, parseRunOutputs } from "./actions/lib/run";
 
 const exec = promisify(execFile);

@@ -7,7 +7,7 @@ import { type MotionResource, resourceInScope } from "../../../../shared/design-
 import { FILM_TYPES } from "../../../../shared/film-types";
 import { searchLessonResources } from "../../../../shared/lesson-search";
 import { normalizeKeywordText as normalize, retrievalTerms, keywordPosition } from "../../../../shared/retrieval-keywords.mjs";
-import { capabilitySearchFields, searchCapabilities, searchResources, searchDesignUnits, searchFilmTypes } from "../../../../scripts/ai-search.mjs";
+import { capabilitySearchFields, searchCapabilities, searchResources, searchDesignUnits, searchFilmTypes } from "../../../../runtime/ai-search.mjs";
 import { loadDesignRegistry } from "../../design-registry";
 import * as schema from "../../schema";
 import { lessonOut } from "../lessons";
