@@ -61,7 +61,7 @@ export const FILM_TYPES: FilmTypeDef[] = [
     avoid: ["把信息全部讲完", "没有统一的视觉母题"] },
   { id: "feature-demo", label: "功能演示", description: "演示一项功能怎么用", duration: [20, 90], effects: "restrained",
     keywords: ["功能演示", "操作演示", "产品演示", "demo", "界面", "教程"], standards: ["standards/review.legibility", "standards/review.continuity", "standards/review.no-invented-facts"],
-    guidance: ["每一步操作都要看得清、停得住", "用真实界面重建，不用示意图冒充", "一个镜头只讲一个操作"],
+    guidance: ["每一步操作都要看得清、停得住", "用真实界面重建，不用示意图冒充", "一个镜头只讲一个操作", "操作须有可感知反馈，下游结果按因果顺序跟上"],
     structure: [{ key: "context", title: "场景", share: 0.15, intent: "在什么情况下会用到这个功能" }, { key: "steps", title: "操作", share: 0.6, intent: "一步一个镜头，每步停得住" }, { key: "result", title: "结果", share: 0.15, intent: "操作完成后看到的真实结果" }, { key: "next", title: "下一步", share: 0.1, intent: "去哪里试用或了解更多" }],
     avoid: ["操作太快看不清", "一个镜头塞好几个操作", "用假数据冒充真实结果"] },
   { id: "explainer", label: "讲解片", description: "把一个概念或流程讲清楚", duration: [45, 180], effects: "restrained",

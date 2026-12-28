@@ -110,6 +110,27 @@ test("Stage 4C empirical findings stay in the sparse structural hints", () => {
   expect(getFilmTypeStageHint("teaser", "delivery")).toMatch(/最终混流 MP4 音轨/);
 });
 
+test("feature-demo interaction findings stay in the sparse structural hints", () => {
+  expect(getFilmTypeStageHint("feature-demo", "visual")).toMatch(/720p/);
+  expect(getFilmTypeStageHint("feature-demo", "visual")).toMatch(/可感知反馈/);
+  expect(getFilmTypeStageHint("feature-demo", "visual")).toMatch(/局部聚焦/);
+  expect(getFilmTypeStageHint("feature-demo", "direction")).toMatch(/可感知反馈/);
+  expect(getFilmTypeStageHint("feature-demo", "direction")).toMatch(/因果顺序/);
+  expect(getFilmTypeStageHint("feature-demo", "direction")).toMatch(/整屏同时硬切/);
+  expect(getFilmTypeStageHint("feature-demo", "production")).toMatch(/720p/);
+  expect(getFilmTypeStageHint("feature-demo", "production")).toMatch(/因果顺序/);
+  expect(getFilmTypeStageHint("feature-demo", "review")).toMatch(/720p/);
+  expect(getFilmTypeStageHint("feature-demo", "review")).toMatch(/可感知反馈/);
+  expect(getFilmTypeStageHint("feature-demo", "review")).toMatch(/局部聚焦/);
+  expect(getFilmTypeStageHint("feature-demo", "review")).toMatch(/因果/);
+  expect(getFilmTypeStageHint("feature-demo", "script")).toBeNull();
+  expect(getFilmTypeStageHint("feature-demo", "revision")).toBeNull();
+  expect(getFilmTypeStageHint("feature-demo", "delivery")).toBeNull();
+  expect(runAssist(briefFor("direction", { film_type: "feature-demo" })).instruction)
+    .toBe(`${BASE.direction} ${getFilmTypeStageHint("feature-demo", "direction")}`);
+  expect(runAssist(briefFor("direction", { film_type: "engineering-process" })).instruction).toBe(BASE.direction);
+});
+
 test("projectAssist injects only the matching film-type hint and keeps review isolation", async () => {
   const calls: string[] = [];
   const state = { film_type: "data-story", mode: "production" };
