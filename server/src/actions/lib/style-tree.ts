@@ -19,7 +19,7 @@ export function loadStyleNodes(ctx: Ctx, registry?: DesignRegistry): StyleNode[]
   const favorites = new Set(readFavoriteIds(ctx).resource_ids);
   // A deleted or project-only resource cannot promote a global style.
   let available = new Set<string>();
-  if (favorites.size) try { available = new Set(availableDesignResources(ctx.paths.library, {}).keys()); } catch { /* advisory only */ }
+  if (favorites.size) try { available = new Set(availableDesignResources(ctx.paths.library, {}, ctx.paths.data).keys()); } catch { /* advisory only */ }
   for (const unit of reg.units) {
     const m = unit.manifest;
     if (unit.origin !== "manifest" || m.kind !== "style" || m.status === "deprecated") continue;

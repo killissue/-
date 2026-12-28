@@ -25,6 +25,8 @@ import { textNoteBackupSchema } from "../../../../shared/text-review";
 import { designBackupSchema } from "../../design-space";
 import { loadVendoredIndex } from "../../design-registry";
 import { findGuide } from "../../guides";
+import { parseAssetRef } from "../../../../shared/route-decision";
+import { designResourceRecords } from "../design-library";
 import { lciStoredEvent } from "../../lci";
 import * as schema from "../../schema";
 import { BACKUP_RECORD_KEYS, BACKUP_RECORD_TABLES } from "../lib/backup-tables";
@@ -222,11 +224,19 @@ export const importDataActions = {
             layersJson: jsonArr("layers"),
             marksJson,
             cuesJson: jsonArr("cues"),
-            // 指南 id 导入时按索引过滤（不在库中的 id 丢弃，旧导出无此字段时为空）
+            // 指南与设计资料 id 导入时按索引过滤（保留有效指南与 resource:<id>，旧导出无此字段时为空）
             guidesJson: JSON.stringify(
-              (Array.isArray(s["guide_ids"]) ? s["guide_ids"] : []).filter(
-                (x): x is string => typeof x === "string" && !!findGuide(x),
-              ),
+              (Array.isArray(s["guide_ids"]) ? s["guide_ids"] : []).flatMap((x) => {
+                if (typeof x !== "string") return [];
+                if (findGuide(x)) return [x];
+                const parsed = parseAssetRef(x);
+                if (parsed.kind === "resource" || parsed.kind === "bare") {
+                  const exists = designResourceRecords(ctx.paths.library, undefined, ctx.paths.data).some((r) => r.id === parsed.id);
+                  if (!exists) return [];
+                  return [parsed.kind === "resource" ? parsed.canonical : `resource:${parsed.id}`];
+                }
+                return [];
+              }),
             ),
             // 衔接：旧导出没有此字段时为空
             carryJson: carryWithSceneTransitions(carrySchema.safeParse(s["carry"] ?? {}).data ?? EMPTY_CARRY,

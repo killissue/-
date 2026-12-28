@@ -69,7 +69,7 @@ export const libraryFavoriteActions = {
         if (args.kind === "resource") {
           const ids = new Set(current.resource_ids);
           if (args.favorite) {
-            resolveAnnotationResources(ctx.paths.library, [args.id]);
+            resolveAnnotationResources(ctx.paths.library, [args.id], [], ctx.paths.data);
             ids.add(args.id);
           } else ids.delete(args.id);
           current.resource_ids = [...ids];

@@ -1,4 +1,7 @@
 import {matchResourceStages,resourceStageGuidanceSchema} from "./lib/resource-stage-guidance";
+import { routeBriefSchema, routeBriefSummarySchema } from "../../../shared/route-decision";
+import { probeLocalReadiness } from "../../../runtime/readiness-probe";
+import { adviseRoute } from "../route-advisor";
 import {diffusionKeys} from "../../../shared/creative-chain";
 import { keywordHints, keywordHintReceipt, keywordHintRequest } from "./lib/keyword-bridge";
 import { loadStyleNodes } from "./lib/style-tree";
@@ -110,9 +113,10 @@ export const projectActions = {
       keyword_hints:keywordHintRequest,
       view:z.enum(["full","compact"]).optional().describe("compact 默认使用短词表并为扩散提示附初始修订号；未指定保持原回执"),
       diffusion_hints:z.boolean().optional().describe("显式需要需求扩散架子时返回六格入口，不写入未知决定"),
+      include_route_brief:z.boolean().optional().describe("为 true 时在建项响应内附带完整 4 路线决策卡；默认返回精简推荐以控响应体积"),
     }),
     response: z.object({ id: z.number(), ...keywordHintReceipt,diffusion_hint:z.object({action:z.literal("getProjectDiffusion"),args:z.object({project_id:z.number(),view:z.literal("compact").optional()}),revision:z.literal(0).optional(),fields:z.array(z.enum(diffusionKeys))}).optional(),
-      resource_stage_guidance:z.array(resourceStageGuidanceSchema).max(2).optional(),style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string(),favorite:z.literal(true).optional(),favorite_resource_id:z.string().optional()})).max(3).optional() }),
+      resource_stage_guidance:z.array(resourceStageGuidanceSchema).max(2).optional(),style_candidates:z.array(z.object({ref:z.string(),name:z.string(),family:z.enum(STYLE_FAMILIES),grade:z.enum(STYLE_GRADES),via:z.string(),favorite:z.literal(true).optional(),favorite_resource_id:z.string().optional()})).max(3).optional(),route_brief:routeBriefSummarySchema.optional() }),
     async handler(ctx, args) {
       const goal=args.goal??"";
       const name=args.name?.trim()||Array.from(goal.trim().split(/[。！？\n]/)[0]||goal.trim()).slice(0,32).join("");
@@ -161,9 +165,16 @@ export const projectActions = {
         const hintOptions=args.keyword_hints===false||args.project_mode==="reverse"&&args.keyword_hints===undefined?false:
           args.view==="compact"?{...(typeof args.keyword_hints==="object"?args.keyword_hints:{}),compact:typeof args.keyword_hints==="object"?args.keyword_hints.compact??true:true}:args.keyword_hints;
         const guides=args.project_mode!=="reverse"&&hintOptions!==false?matchResourceStages(ctx.paths.library,goal||name,"script",project.id):[];
+        const fullRouteBrief = args.project_mode !== "reverse"
+          ? adviseRoute({ goal: goal || name, creative_intent: args.creative_intent, readiness: probeLocalReadiness(ctx.paths) })
+          : undefined;
+        const route_brief = fullRouteBrief
+          ? (args.include_route_brief ? fullRouteBrief : { recommended_route: fullRouteBrief.recommended_route })
+          : undefined;
         return {...project,...(guides.length?{resource_stage_guidance:guides}:{}),...await keywordHints(ctx,project.id,goal||name,hintOptions),
           ...(args.diffusion_hints&&args.project_mode!=="reverse"&&{diffusion_hint:{action:"getProjectDiffusion" as const,args:{project_id:project.id,...((args.view==="compact"||typeof hintOptions==="object"&&hintOptions.compact)&&{view:"compact" as const})},...(args.view==="compact"&&{revision:0 as const}),fields:[...diffusionKeys]}}),
-          ...(styleCandidates&&{style_candidates:styleCandidates})};
+          ...(styleCandidates&&{style_candidates:styleCandidates}),
+          ...(route_brief?{route_brief}:{})};
       });
     },
   }),
@@ -441,6 +452,7 @@ export const projectActions = {
           target_anchor: z.string(),
         }),
       ),
+      route_brief: routeBriefSchema.optional(),
       runs: z.object({
         counts: z.object({
           total: z.number(),
@@ -602,8 +614,16 @@ export const projectActions = {
           target_anchor: firstRunId ? `run-${firstRunId}` : "runs",
         });
       }
+      const route_brief = p.projectMode !== "reverse"
+        ? adviseRoute({
+            goal: p.goal || p.name,
+            creative_intent: p.imaginationJson ? readImagination(p.imaginationJson).intent : undefined,
+            readiness: probeLocalReadiness(ctx.paths),
+          })
+        : undefined;
       return {
         project: projectOut(p, s.count, s.latest),
+        ...(route_brief ? { route_brief } : {}),
         ...(args.include_direction&&p.imaginationJson&&p.projectMode!=="reverse"?{direction:(()=>{
           const {phase,revision,constraints,references,intent}=readImagination(p.imaginationJson);
           return {phase,revision,constraints,has_notes:!!references,...(phase==="adopted"?{intent,references}:{})};

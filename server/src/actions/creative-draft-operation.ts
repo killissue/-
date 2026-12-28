@@ -55,7 +55,7 @@ export const creativeDraftActions={
        result.locator.scene_id=rows[0]!.id;
        result.locator.scene_revision=sceneDraftRevision(rows[0]!);
       }
-      result.state={scenes:rows.map(row=>({...sceneOut(row,project.fps,parseFormats(project.formats)),scene_revision:sceneDraftRevision(row)}))};
+      result.state={scenes:rows.map(row=>({...sceneOut(row,project.fps,parseFormats(project.formats),ctx.paths.library,ctx.paths.data),scene_revision:sceneDraftRevision(row)}))};
       return resultOfVersion(currentManuscript());
      }
      case "canvas": {

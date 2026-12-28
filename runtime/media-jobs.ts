@@ -6,7 +6,8 @@ import {
   packetDigestInput, type ConditioningPacket, type MediaProviderCapability,
 } from "../shared/media-providers";
 import { validatePacketAssets } from "./media-assets";
-import { readVideoSecrets, redactSecrets } from "./media-secrets";
+import { redactSecrets } from "./media-secrets";
+import { resolveProviderCredentials } from "./media-provider-config";
 import { assertExternalVideoResolved } from "./media-ssrf";
 
 export type MediaTransport = (input: {
@@ -81,7 +82,9 @@ export async function runMediaJob(
   await validatePacketAssets(request.artifact_root, packet.assets);
   const provider = request.provider ?? DEFAULT_VIDEO_PROVIDER;
   const degraded = degradeConditioningPacket(packet, provider.supported_conditioning);
-  const secrets = readVideoSecrets(dataDir);
+  // Unified credentials: remote Stage 3A env/file plus Stage B preset env keys and secrets.json.
+  const credentials = resolveProviderCredentials(dataDir);
+  const secrets = { api_key: credentials.api_key ?? undefined, base_url: credentials.base_url || undefined };
   if (!secrets.api_key || !secrets.base_url) throw new Error("未配置外部视频提供方密钥或地址");
   const url = await assertExternalVideoResolved(secrets.base_url, lookup);
   const cache = readCache(dataDir);
@@ -114,3 +117,18 @@ export async function runMediaJob(
   inflight.set(cacheKey, task);
   return task;
 }
+
+// Local Stage B persistent async job state machine (idempotent submit, poll, download, cancel).
+export {
+  MEDIA_JOBS_FILE,
+  MEDIA_JOBS_FORMAT,
+  mediaJobsFilePath,
+  getMediaRuntimeStats,
+  listMediaJobs,
+  getMediaJob,
+  probeExternalVideoProvider,
+  submitMediaJob,
+  pollMediaJob,
+  cancelMediaJob,
+  type MediaJobOptions,
+} from "./media-async-jobs";

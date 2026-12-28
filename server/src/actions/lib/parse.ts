@@ -58,7 +58,7 @@ export function parseGuideIds(raw: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const v of parseJsonArray(raw)) {
-    if (typeof v === "string" && findGuide(v) && !seen.has(v)) {
+    if (typeof v === "string" && (findGuide(v) || (v.startsWith("resource:") && v.length > "resource:".length)) && !seen.has(v)) {
       seen.add(v);
       out.push(v);
     }

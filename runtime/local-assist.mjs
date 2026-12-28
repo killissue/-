@@ -186,7 +186,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   const selected=new Set(),excluded=new Set(),attached=new Set(),attachedGuides=new Set();
   const snapshot={id,name:project.name,goal:short(project.goal,280),version:project.latest_version_no,fps,
     mode:project.project_mode??"production",scenes:scenes.length,frames:scenes.reduce((a,s)=>a+s.dur_frames,0)};
-  const output={project:snapshot,stage,instruction:instructions[stage],issues:load.issues};
+  const output={project:snapshot,stage,instruction:instructions[stage],...(detail.route_brief&&{route_brief:detail.route_brief}),issues:load.issues};
   if(state?.phase==="adopted") {
     const {revision,intent,constraints,references}=state;
     output.creative_intent=compactCreativeReference({revision,intent,constraints,references},"context --project "+id+" --stage imagination --reference notes");

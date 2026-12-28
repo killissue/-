@@ -2,6 +2,7 @@ import {expect,test} from "bun:test";
 import {mkdirSync,readFileSync,writeFileSync,existsSync,unlinkSync} from "node:fs";
 import {resolve} from "node:path";
 import {createApplication} from "../runtime/application";
+import {readMergedDesignCatalog} from "../runtime/catalog-state";
 import {testDir} from "../scripts/lib/test-work.mjs";
 import {sampleGlb} from "./helpers/model-glb";
 import {searchDirector,searchResources} from "../scripts/ai-search.mjs";
@@ -14,10 +15,11 @@ test("one model library: real GLB import, verified metadata, references/favorite
  const library=testDir("native-model-library");mkdirSync(resolve(library,"guides/design-assets"),{recursive:true});
  const file=resolve(library,"guides/design-assets/catalog.json");writeFileSync(file,'{"resources":[]}');
  const deliverables=testDir("native-model-deliverables");
- const app=await createApplication(root,testDir("native-model-db"),false,{libraryDir:library,deliverablesDir:deliverables});
+ const dataDir=testDir("native-model-db");
+ const app=await createApplication(root,dataDir,false,{libraryDir:library,deliverablesDir:deliverables});
  const c=async(n:string,a:object={})=>(await app.call(n,a)).data as any;
  try{
-  const catalog=()=>JSON.parse(readFileSync(file,"utf8")).resources;
+  const catalog=()=>readMergedDesignCatalog(library,dataDir).data.resources;
   const entry={kind:"model",title:"三角形产品试样",summary:"内嵌三维网格",keywords:["三角形","产品"]};
   const save=(id:string,bytes:Buffer,expected:null|object=null)=>c("saveDesignResource",{catalog:"design-assets",id,expected,entry,files:[{role:"file",name:"model.glb",data_base64:bytes.toString("base64")}]});
   await expect(save("invalid",Buffer.from("glTF1"))).rejects.toThrow("GLB");
@@ -96,7 +98,7 @@ test("delivery maintenance archives native GLB by reference, keeps scope-specifi
  const c=async(n:string,a:object={})=>(await app.call(n,a)).data as any;
  try{
    const {resourceMaintenance}=await import("../runtime/resource-maintenance");
-   const catalog=()=>JSON.parse(readFileSync(catalogPath,"utf8")).resources;
+   const catalog=()=>readMergedDesignCatalog<any>(library,data).data.resources;
    const a=await c("createProject",{goal:"3D 试样 A",keyword_hints:false}),b=await c("createProject",{goal:"3D 试样 B",keyword_hints:false});
    const m=resourceMaintenance(data,library,async(name,args:any)=>name==="listRuns"?{runs:[{project_id:args.run_id,title:"样机",batches:[{id:"one",outputs:[{ref:"deliverables/output.glb",label:"原件"}]}],outputs:[]}]}:c(name,args));
    for(const project of [a,b,a]){m.after("addRunBatch",{run_id:project.id},{batch_id:"one"});await m.idle();}

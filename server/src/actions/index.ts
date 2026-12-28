@@ -47,6 +47,7 @@ import { intentActions } from "./intent";
 import { annotationTagActions } from "./annotation-tags";
 import { designLibraryActions, designResourceManagementActions } from "./design-library";
 import { resourcePackActions } from "./resource-packs";
+import { mediaProviderActions } from "./media-provider";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
@@ -102,6 +103,7 @@ const registry = {
   designLibrary: {layer:"resources", actions:designLibraryActions},
   designResourceManagement: {layer:"resources", actions:designResourceManagementActions},
   resourcePacks: {layer:"resources", actions:resourcePackActions},
+  mediaProvider: {layer:"infrastructure", actions:mediaProviderActions},
   runMode: {layer:"production", actions:runModeActions},
   designAuthoring: {layer:"design", actions:designAuthoringActions},
   designStack: {layer:"design", actions:designStackActions},

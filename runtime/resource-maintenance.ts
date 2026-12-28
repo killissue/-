@@ -7,6 +7,7 @@ import {refPath,sha256} from "./review-revision.mjs";
 import {mediaTool} from "./lib/video-output.mjs";
 import { resourceInScope } from "../shared/design-resources.mjs";
 import {auditResources} from "./local-assist.mjs";
+import {readMergedDesignCatalog} from "./catalog-state";
 
 type Call=(name:string,args:unknown)=>Promise<unknown>;
 type Output={ref:string;label:string};
@@ -30,7 +31,7 @@ export function cacheKind(ref:string){
 
 export function resourceMaintenance(data:string,library:string,call:Call) {
   const folder=resolve(data,"maintenance");
-  const catalog=async():Promise<Entry[]>=>JSON.parse(await readFile(resolve(library,"guides/design-assets/catalog.json"),"utf8")).resources;
+  const catalog=async():Promise<Entry[]>=>readMergedDesignCatalog<Entry>(library,data).data.resources;
   async function store(name:string,value:unknown){
     await mkdir(folder,{recursive:true});
     const temp=resolve(folder,randomUUID()+".tmp");

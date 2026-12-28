@@ -6,6 +6,7 @@ import {issueDraftProof} from "../server/src/actions/lib/trial-proof";
 import { workerPointer,scopedContext,versionKey } from "../shared/collaboration";
 import { resourceSyncStatus } from "./resource-sync";
 import { packManagerFor } from "./pack-manager";
+import { readMergedDesignCatalog } from "./catalog-state";
 import { creationActivity } from "./creation-activity";
 import { readStyleProfiles, saveStyleProfile } from "./reverse-style";
 import { installRequest, installReverseSkill } from "./reverse-skill-install";
@@ -52,7 +53,7 @@ import { runMediaJob } from "./media-jobs";
 import { writeConditioningPacket } from "./story-conditioning-export";
 import { validatePacketAssets } from "./media-assets";
 import { writeConditioningUpload } from "./conditioning-upload";
-import { saveVideoProviderSecrets, testVideoProvider, videoProviderStatus } from "./video-provider-status";
+import { probeVideoProvider, saveVideoProviderSecrets, testVideoProvider, videoProviderStatus, type VideoProviderSaveInput } from "./video-provider-status";
 import { conditioningPacketSchema } from "../shared/media-providers";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
@@ -427,7 +428,8 @@ const server = Bun.serve({
           return json({ok:true,data:await storyStageExports.handle(await request.json())});
         }
         if(url.pathname==="/api/video-provider"){
-          const body = await request.json() as { api_key?: string; base_url?: string; test?: boolean };
+          const body = await request.json() as VideoProviderSaveInput & { test?: boolean; probe?: boolean };
+          if (body.probe) return json({ ok: true, data: await probeVideoProvider(editContext.data) });
           if (body.test) return json({ ok: true, data: await testVideoProvider(editContext.data) });
           return json({ ok: true, data: saveVideoProviderSecrets(editContext.data, body) });
         }
@@ -683,6 +685,13 @@ const server = Bun.serve({
         const packed = packManager.servePath(url.pathname);
         if (!packed) return json({ ok: false, error: "资源包文件不存在" }, 404);
         return serveFile(packManager.root, packed.slice(packManager.root.length + 1), request, url.pathname);
+      }
+      if (url.pathname === "/guides/design-assets/catalog.json" && (request.method === "GET" || request.method === "HEAD")) {
+        const merged = readMergedDesignCatalog(libraryDir, dirname(app.databasePath));
+        const body = JSON.stringify(merged.data);
+        return new Response(request.method === "HEAD" ? null : body, {
+          headers: { ...securityHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+        });
       }
       const mounts: [string, string][] = [
         ["/design-systems/", resolve(libraryDir, "design-systems")],

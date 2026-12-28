@@ -13,6 +13,8 @@ import { parseStringArray } from "../parse";
 import { isWiredUnverified, isCoreReviewSlug } from "../capability";
 import { stages, terms } from "./terms";
 import { hitsExcluded, isReviewLesson, mediumExclusions, suppressReviewLessons } from "./filters";
+import { stripNegated } from "../negation";
+import { capabilityDependencyStatus } from "../../../../../runtime/readiness-probe";
 
 type Item = NonNullable<RunStep["resource_push"]>[number];
 const MIN_SCORE = 1;
@@ -36,7 +38,19 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
     const pack = JSON.parse(raw);
     const task = [step?.title, step?.tool].join(" ").toLowerCase();
     const shot = step && (pack.scenes ?? []).find((s: { id: string }) => s.id === (step.capability_plan?.scene_id ?? step.key));
-    const goal = [pack.project?.name, pack.project?.goal, pack.title, shot?.why, shot?.motion].join(" ").replace(/(?:不需要|不使用|禁止|不要|无)(?:字幕|文字|旁白|音乐|音效|配音)/g, "").toLowerCase().slice(0, 1500);
+    const avoidText = Array.isArray(shot?.constraints?.avoid)
+      ? shot.constraints.avoid.filter((x: unknown): x is string => typeof x === "string" && x.trim().length > 0).map((x: string) => "避免" + x).join("，")
+      : "";
+    const rawGoal = [
+      pack.project?.name,
+      pack.project?.goal,
+      pack.title,
+      typeof pack.creative_intent?.intent === "string" ? pack.creative_intent.intent : "",
+      shot?.why,
+      shot?.motion,
+      avoidText,
+    ].filter(Boolean).join("。");
+    const goal = stripNegated(rawGoal).toLowerCase().slice(0, 1500);
     const local = terms(task), general = terms(goal);
     const stage = stages.find(pattern => pattern.test(task));
     const db = ctx.db<typeof schema>();
@@ -53,7 +67,14 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
     ]);
     const hideReview = suppressReviewLessons(pack);
     const ranked: { item: Item; score: number }[] = [];
-    function add(ref: string, title: string, keywords: string[], base = 0, styleMatch = "", note = "") {
+    function compactSummary(rawText: string | undefined, fallback: string): string {
+      const cleaned = (rawText || fallback || "").replace(/\s+/g, " ").trim();
+      if (!cleaned) return "";
+      const firstClause = cleaned.split(/[。！？!?;；\n]/)[0]?.trim() || cleaned;
+      const chars = Array.from(firstClause);
+      return chars.length <= 24 ? firstClause : chars.slice(0, 23).join("") + "…";
+    }
+    function add(ref: string, title: string, keywords: string[], base = 0, styleMatch = "", note = "", rawSummary = "", scoreDelta = 0) {
       if (!title || ref.length > 220) return;
       const text = [title, ref.split(":")[1], ...keywords].join(" ").toLowerCase();
       if (hitsExcluded(text, excluded)) return;
@@ -68,9 +89,11 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
       const score = base + direct.length * 5 + hits.length + (related ? 3 : 0);
       if (score < MIN_SCORE) return;
       const bonus = weights.get(ref) ?? 0;
+      const summary = compactSummary(rawSummary, title);
       ranked.push({
-        score: score + bonus, item: {
-          ref, title: title.slice(0, 120), state: "pending",
+        // Missing local dependencies only lower the rank; the item stays visible with its reason.
+        score: score + bonus + scoreDelta, item: {
+          ref, title: title.slice(0, 120), ...(summary ? { summary } : {}), state: "pending",
           reason: [styleMatch || hits.slice(0, 4).join("、") || (base ? "冻结经验" : "阶段相关"), note, bonus ? "已验收版本用过" : ""].filter(Boolean).join(" · "),
         },
       });
@@ -79,7 +102,11 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
     const c = schema.capabilities;
     for (const row of db.select({ slug: c.slug, name: c.name, triggers: c.triggersJson, kind: c.kind, status: c.status, notes: c.notes }).from(c).all()) {
       if (!ids.has(row.slug) || isCoreReviewSlug(row.slug)) continue;
-      add((row.kind === "skill" ? "skill:" : "capability:") + row.slug, row.name, [row.triggers], 0, "", isWiredUnverified(row) ? "自报接通、未核验" : "");
+      const dep = capabilityDependencyStatus(ctx.paths, row.slug);
+      const depNote = dep.status === "missing" && dep.missing?.length ? `本机缺依赖：${dep.missing.join("、")}` : "";
+      const depPenalty = dep.status === "missing" ? -20 : 0;
+      const note = [isWiredUnverified(row) ? "自报接通、未核验" : "", depNote].filter(Boolean).join(" · ");
+      add((row.kind === "skill" ? "skill:" : "capability:") + row.slug, row.name, [row.triggers], 0, "", note, row.notes || row.name, depPenalty);
     }
     const saved = new Set(readFavoriteIds(ctx).resource_ids);
     if (!pack.resource_workflow) {
@@ -91,7 +118,7 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
         const current = liveLessons.get(lesson.id);
         const declared = current && current.rule === lesson.rule ? parseStringArray(current.triggers) : tags;
         if (!fitsLessonFormat(lesson.rule, declared, pack.formats ?? [])) continue;
-        add("lesson:" + lesson.id, lesson.rule, tags, 0);
+        add("lesson:" + lesson.id, lesson.rule, tags, 0, "", "", lesson.rule);
       }
       try {
         const styleRef = shot?.style_ref || pack.selected_style?.ref || pack.diffusion?.fields?.style?.ref;
@@ -100,7 +127,7 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
         const linked = new Set(style?.semantic.resource_ids ?? []);
         const styleReason = style ? "当前已选风格：" + style.name + "（" + style.ref + "）关联参考" : "";
         const wantsModel = /三维|3d|glb|建模|立体场景/i.test(spatial);
-        for (const asset of designResourceRecords(ctx.paths.library, { projectId })) {
+        for (const asset of designResourceRecords(ctx.paths.library, { projectId }, ctx.paths.data)) {
           const classMatch = linked.has(asset.id);
           if (typeof asset["title"] !== "string") continue;
           const haystack = [asset["title"], asset["summary"], ...(Array.isArray(asset["keywords"]) ? asset["keywords"] : [])].join(" ");
@@ -108,7 +135,8 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
           if (classMatch && excluded.size && visualTerms(haystack).some(axis => axis.values.some(term => excluded.has(term)))) continue;
           if (asset["kind"] === "model" && (!wantsModel || stage && stage !== stages[3])) continue;
           const keywords = asset["kind"] === "model" && Array.isArray(asset["keywords"]) ? asset["keywords"].filter((x): x is string => typeof x === "string") : [];
-          add("resource:" + asset.id, asset["title"], keywords, classMatch ? 3 : 0, classMatch ? styleReason : "");
+          const rawSummary = typeof asset["summary"] === "string" && asset["summary"].trim() ? asset["summary"] : (typeof asset["note"] === "string" ? asset["note"] : "");
+          add("resource:" + asset.id, asset["title"], keywords, classMatch ? 3 : 0, classMatch ? styleReason : "", "", rawSummary);
         }
       } catch { /* The optional catalog can be absent or under repair. */ }
     }

@@ -9,6 +9,7 @@ import { UNIT_SCHEMA, unitManifestSchema, type CatalogSource, type UnitManifest 
 import { GUIDES, guideScope } from "./guides";
 import { isLocalModelFile } from "../../shared/design-resources.mjs";
 import { designAssetComponent } from "../../shared/scene-resources";
+import { readMergedDesignCatalog } from "../../runtime/catalog-state";
 
 export interface CatalogUnit {
   manifest: UnitManifest;
@@ -72,11 +73,7 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
     }
     units.push({ manifest: parsed.data, content_hash: contentHash, ref });
   };
-  const readCatalog = (rel: string): { commit?: string; resources: CatalogEntry[] } | undefined => {
-    const file = resolve(libraryRoot, rel);
-    if (!existsSync(file)) { issues.push(`${source}：缺少 library/${rel}`); return undefined; }
-    return JSON.parse(readFileSync(file, "utf8")) as { commit?: string; resources: CatalogEntry[] };
-  };
+
 
   if (source === "guides") {
     for (const guide of GUIDES) {
@@ -100,7 +97,7 @@ export function catalogUnits(source: CatalogSource, libraryRoot: string): { unit
   }
 
   if (source === "design-assets") {
-    const catalog = readCatalog("guides/design-assets/catalog.json");
+    const catalog = existsSync(resolve(libraryRoot, "guides/design-assets/catalog.json")) ? { resources: readMergedDesignCatalog<CatalogEntry>(libraryRoot).data.resources } : (issues.push(`${source}：缺少 library/guides/design-assets/catalog.json`), undefined);
     for (const { storage, project_id, ...entry } of catalog?.resources ?? []) {
       const modelFiles=entry.kind==="model"?(entry.files??[]).filter(file=>isLocalModelFile(file.ref)):[];
       add({

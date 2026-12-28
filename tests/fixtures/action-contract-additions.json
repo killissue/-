@@ -17,12 +17,27 @@
     "updatePackDistribution",
     "ensurePack",
     "importPack",
-    "cleanupResourcePacks"
+    "cleanupResourcePacks",
+    "getExternalVideoSettings",
+    "updateExternalVideoSettings",
+    "probeExternalVideoProvider",
+    "submitExternalVideoJob",
+    "getExternalVideoJob",
+    "listExternalVideoJobs",
+    "cancelExternalVideoJob"
   ],
   "changed": [
     "updateRunStep",
     "addRunBatch",
     "listResourcePacks",
-    "ensurePack"
+    "ensurePack",
+    "claimRun",
+    "createProject",
+    "createRun",
+    "getProject",
+    "getRunBrief",
+    "inspectResourceKeywords",
+    "listRuns",
+    "listScenes"
   ]
 }

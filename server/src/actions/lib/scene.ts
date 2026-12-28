@@ -8,6 +8,8 @@ import { reverseSourceSchema, sourceMarkSchema } from "../../../../shared/revers
 import { asc, eq } from "drizzle-orm";
 import { type Ctx, z } from "../../../../runtime/actions";
 import { findGuide } from "../../guides";
+import { parseAssetRef } from "../../../../shared/route-decision";
+import { availableDesignResources } from "../design-library";
 import * as schema from "../../schema";
 import { asRecord, parseGuideIds, parseJsonArray } from "./parse";
 
@@ -734,13 +736,29 @@ export function normAnim(a: LayerData["in"]): z.infer<typeof layerAnimOutSchema>
   };
 }
 
-export function sceneOut(row: SceneRow, fps: number, formats: string[]) {
+export function sceneOut(row: SceneRow, fps: number, formats: string[], library?: string, dataDir?: string) {
   const layers = parseLayers(row.layersJson);
   const marks = parseMarks(row.marksJson);
   const cues = parseCues(row.cuesJson);
+  let designResources: Map<string, { id: string; title: string }> | undefined;
   const guides = parseGuideIds(row.guidesJson).flatMap((id) => {
     const g = findGuide(id);
-    return g ? [{ id: g.id, title: g.title, category: g.category }] : [];
+    if (g) return [{ id: g.id, title: g.title, category: g.category }];
+    const parsed = parseAssetRef(id);
+    if (parsed.kind === "resource" || parsed.kind === "bare") {
+      if (library && !designResources) designResources = availableDesignResources(library, undefined, dataDir);
+      const entry = designResources?.get(parsed.id);
+      if (entry || parsed.kind === "resource") {
+        return [{
+          id: `resource:${parsed.id}`,
+          title: entry?.title ?? parsed.id,
+          category: "design-resource",
+          kind: "resource" as const,
+          path: `guides/design-assets/${parsed.id}/prompt.md`,
+        }];
+      }
+    }
+    return [];
   });
   const ev = computeSceneEvents(layers, row.durFrames, fps, formats);
   return {
@@ -812,7 +830,13 @@ export const sceneOutSchema = z.object({
   marks: z.array(markSchema),
   cues: z.array(cueSchema),
   guides: z.array(
-    z.object({ id: z.string(), title: z.string(), category: z.string() }),
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      category: z.string(),
+      kind: z.enum(["guide", "resource"]).optional(),
+      path: z.string().optional(),
+    }),
   ),
   carry: z.object({ in: z.string(), out: z.string(), hold_frames: z.number(), performance_handoff: z.boolean().optional(), reverse_source:reverseSourceSchema.optional() }),
   addresses: z.array(z.string()),
