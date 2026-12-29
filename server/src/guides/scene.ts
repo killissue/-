@@ -33,6 +33,12 @@ export const SCENE_GUIDES: GuideEntry[] = [
     summary: "给主体、背景和次要元素分配明暗。适合色彩、色板、灯光、对比和层次规划。",
   },
   {
+    id: "scene/graphic-composition",
+    category: "构图",
+    title: "给低视觉镜头补平面构成",
+    summary: "纯文字、概念卡和章节转场先留文字安全区，再用分割、网格或重复补结构。适合空镜、摘要卡和低视觉转场。",
+  },
+  {
     id: "characters/public-sign-figure",
     category: "基础人物",
     title: "公共标志小人",

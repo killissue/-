@@ -29,7 +29,7 @@ test("fresh registration supplies real typed paths and rather reports missing/in
    expect(capabilities.filter(c=>c.contracts?.length).map(c=>c.slug).sort()).toEqual([
      "aura-clash-ui","cinetic-fx","cinetic-review","cinetic-studio","director-revision-check","director-video-typography",
      "effectcraft","ffmpeg-editing","finn-light-rhythm","finn-qhd","forma-choreography","forma-motion","forma-route-paper-bake-2d",
-     "forma-render-direction","forma-route-storybook-3d","forma-spatial-stage","forma-svg","forma-vfx-rain","glslify-paper-shader","hardlight-news","humanoid-rig-local","manim",
+     "forma-graphic-composition","forma-render-direction","forma-route-storybook-3d","forma-spatial-stage","forma-svg","forma-vfx-rain","glslify-paper-shader","hardlight-news","humanoid-rig-local","manim",
      "matter-js","modern-web-guidance","muse-file-distribution","preprocess-relation-graph","preprocess-story-progression","procedural-audio-synthesis","procedural-raster","rewrite-video-draft",
      "rhythm-metronome","roughjs","rule-adventure-draft","tone-js",
    ].sort());

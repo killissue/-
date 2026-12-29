@@ -13,6 +13,7 @@ const GUIDE_ORDER = [
   "scene/action-timing",
   "scene/press-play",
   "scene/light-and-color",
+  "scene/graphic-composition",
   "characters/public-sign-figure",
   "accessibility/accessibility",
   "accessibility/accessible-error-announcement",

@@ -44,6 +44,40 @@ export { SAMPLE_NEWS_BRIEFING } from "./news-briefing.ts";
 export { inspectSvg, SVG_LIMITS } from "./sanitize.ts";
 export { TOKEN_PRESETS, contrastRatio, resolveTokens, validateContrast } from "./tokens.ts";
 export { escapeXml, wrapText } from "./text.ts";
+export {
+  COMPOSITION_LIMITS,
+  createCompositionRng,
+  gradationSeries,
+  gridStagger,
+  mirrorSymmetry,
+  modularGridSubdivide,
+  mondrianSplit,
+  polarArray,
+  renderCompositionSvg,
+  truchetTile,
+} from "./composition.ts";
+export type {
+  CompositionCell,
+  CompositionCellRole,
+  CompositionRect,
+  CompositionSvgInput,
+  GradationSeriesOptions,
+  GradationStep,
+  MirrorAxis,
+  MirrorCopy,
+  MirrorItem,
+  MirrorSymmetryOptions,
+  ModularGridResult,
+  ModularGridSubdivideOptions,
+  MondrianSplitOptions,
+  MondrianSplitResult,
+  PolarArrayItem,
+  PolarArrayOptions,
+  TruchetArc,
+  TruchetTile,
+  TruchetTileOptions,
+  TruchetTileResult,
+} from "./composition.ts";
 
 export function createDesignUnit(input: CreateDesignUnitInput): DesignUnit {
   const parsed = createDesignUnitInputSchema.parse(input);
