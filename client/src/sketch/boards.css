@@ -1,0 +1,24 @@
+dialog.board-room[open]{position:fixed;inset:0;margin:auto;width:96vw;height:94dvh;max-width:none;max-height:none;display:grid;grid-template-columns:1fr clamp(198px,23vw,300px);grid-template-rows:auto minmax(0,1fr);padding:0;border:1px solid #475563;border-radius:16px;background:#20272f;color:#eef4fa;font:14px/1.45 system-ui;overflow:hidden}
+.board-room::backdrop{background:#0b1017c9}
+.board-room header,.board-room aside div{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.board-room header{grid-column:1/-1;padding:10px 14px}
+.board-room strong{margin-right:auto}
+.board-room button{border-radius:8px;background:#303b47;color:#f3f6fb;border:1px solid #526070;padding:7px 10px;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.board-room button:is(:hover,[aria-pressed=true]),.board-room header button:last-child{background:#9ce6da;color:#102729}
+.board-room button:disabled{opacity:.45;cursor:default}
+.board-room aside{display:flex;flex-direction:column;padding:12px;gap:7px;overflow:auto;overscroll-behavior:contain}
+.board-room aside>*{flex-shrink:0}
+.board-room aside b{margin-top:6px;color:#a3e9de}
+.board-room aside label{display:flex;align-items:center;gap:6px;min-height:32px;overflow-wrap:anywhere;cursor:pointer}
+.board-room aside input[type=checkbox]{width:16px;height:16px;accent-color:#91dfce}
+.board-plane{position:relative;overflow:hidden;background:radial-gradient(#35414d 1px,transparent 1px) #12181f;background-size:22px 22px;touch-action:none;overscroll-behavior:contain;cursor:grab;user-select:none}
+.board-plane:active{cursor:grabbing}
+.board-card{position:absolute;outline:1px solid #778490;box-shadow:0 12px 30px #0005}
+.board-card[aria-current=true]{outline:2px solid #9ce6da;z-index:1;color:#9ce6da}
+.board-card span{position:absolute;bottom:calc(100% + 5px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
+.board-room .board-card svg{display:block;width:100%;height:100%;pointer-events:none}
+.board-room small{color:#c3d0db;font-size:13px}
+.board-plane small{position:absolute;bottom:8px;left:8px;z-index:2;background:#20272fed;padding:6px 10px;border-radius:8px;pointer-events:none}
+
+dialog.board-room[open] aside button[aria-pressed="true"]{background:#9ce6da!important;color:#102729!important;border-color:#9ce6da;box-shadow:none}
+.board-plane small{bottom:4px;padding:4px 8px}

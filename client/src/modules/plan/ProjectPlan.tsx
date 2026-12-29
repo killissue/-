@@ -1521,7 +1521,15 @@ export function ProjectPlan({ activeId, focus, reverse }: { activeId: number; fo
         </>
       )}
       {!reverse && <>
-      <ContinuityPanel projectId={activeId} />
+      <ContinuityPanel projectId={activeId} onScene={slug=>{
+        const scene=sceneList.find(s=>s.slug===slug);
+        if(!scene)return;
+        setShowCards(true);
+        requestAnimationFrame(()=>{
+          const card=document.querySelector<HTMLDetailsElement>('.plan-scene-card[data-guide-scene="'+scene.id+'"]');
+          if(card){card.open=true;card.querySelector("summary")?.focus();card.scrollIntoView({block:"start"});}
+        });
+      }} />
       {scenes.isError && <SceneGuideDirectory mount={{ drop: guideDrop, hasScenes: false, busy: false,
         message: "", unavailable: "场景读取失败，请刷新后重试。" }} />}
       {scenes.isSuccess && <ProjectSpecs projectId={activeId} fps={fps} fpsText={fpsText}

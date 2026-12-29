@@ -1,3 +1,4 @@
+import {boards,propagate} from "../../shared/sketch-boards";
 import {CanvasWriteError} from "../../shared/canvas-write-error";
 import {resolveSketchCast} from "../../shared/sketch-light";
 import {readableParameterIssues} from "./actions/lib/audit";
@@ -15,7 +16,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { z, defineAction, type Ctx } from "../../runtime/actions";
-import { blankDesign, designOperationSchema, designStateSchema, designViewSchema, designId, featureMap, propertyKey, mediaRef, type DesignState } from "../../shared/design-space";
+import { paperBranchSchema, blankDesign, designOperationSchema, designStateSchema, designViewSchema, designId, featureMap, propertyKey, mediaRef, type DesignState } from "../../shared/design-space";
 import { activeRules, applyDesignOperation, designBasis, designHash, designIndex, designProjection, newSegment, optionFor } from "./design-rules";
 import * as schema from "./schema";
 import { scriptParagraphs, scriptParagraphSource, type ScriptParagraph } from "../../shared/script-paragraphs";
@@ -28,7 +29,7 @@ import { musicAnalysisSchema, musicFrame, musicKey, type MusicReference } from "
 import { readMusicAnalysis } from "./music-analysis";
 import { effectRecipeSchema } from "../../shared/effect-tuning";
 
-const revisionEvent = z.object({ kind: z.string(), actor: z.enum(["user", "ai"]), affected: z.array(z.string()), mapping: z.record(z.string(), z.array(z.string())) });
+const revisionEvent = z.object({ branch:paperBranchSchema.optional(), kind: z.string(), actor: z.enum(["user", "ai"]), affected: z.array(z.string()), mapping: z.record(z.string(), z.array(z.string())) });
 export const designBackupSchema = z.object({ project_id: z.number().int().positive(), revision: z.number().int().positive(), at: z.iso.datetime(), event: revisionEvent, state: designStateSchema });
 const projectId = z.number().int().positive();
 const getProjectArgs = z.object({ project_id: projectId });
@@ -349,11 +350,23 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
         result.touched=[op.sketch_id];
       } else if (op.kind === "sketch") {
         if (actor !== "user" && aiSketchRevision === undefined) throw new Error("草图由用户保存");
+        if(op.branch){
+          if(op.branch.at>=op.sketch.frames)throw Error("版本定位帧超出稿纸范围");
+          if(op.branch.parent!==null)await readDesignSketch(ctx,args.project_id,op.sketch_id,op.branch.parent);
+        }
         const anchor = op.sketch.anchor;
         const stored = state.sketches?.find(item => item.id === op.sketch_id);
         if (aiSketchRevision !== undefined) {
           if ((stored?.revision ?? null)!==aiSketchRevision) throw new Error("草图目标已有变化，请重新读取");
-          if (stored) assertSketchLocksUnchanged(stored.sketch,op.sketch);
+          if (stored) {
+            op.sketch=propagate(op.sketch,stored.sketch);
+            const after=boards(op.sketch);
+            for(const old of boards(stored.sketch)){
+              const target=after.find(b=>b.id===old.id);
+              if(!target)throw Error("AI 整稿更新必须保留已有画板，请先读取完整稿纸");
+              assertSketchLocksUnchanged(old.paper,target.paper);
+            }
+          }
         }
         if(stored?.live?.status==="drawing"&&!(actor==="ai"&&replaceLive&&aiSketchRevision===stored.revision))throw new Error("AI 正在这份草图作画；先停止作画，或在当前修订用 put_sketch 的 replace_live:true 原子替换整稿");
         if (anchor?.kind === "segment" && !state.segments.some(item => item.id === anchor.segment_id) &&
@@ -398,7 +411,7 @@ export async function applyDesignSpaceEdit(ctx:Ctx,args:z.output<typeof designSp
         result = applyDesignOperation(state, op, actor, at, sources.external);
       }
       const revision = loaded.revision + 1;
-      const event = { kind: op.kind, actor, affected: [...new Set(result.touched)], mapping: result.mapping };
+      const event = { ...(op.kind==="sketch"&&op.branch?{branch:op.branch}:{}), kind: op.kind, actor, affected: [...new Set(result.touched)], mapping: result.mapping };
       const stateJson = JSON.stringify(designStateSchema.parse(state));
       if (stateJson.length > 4_000_000) throw new Error("设计空间已达单项目容量，请归并超长参考内容");
       await database.batch([

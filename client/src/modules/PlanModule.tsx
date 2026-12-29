@@ -1,3 +1,4 @@
+import { ColorSchemesSection } from "./ColorSchemes";
 import { EmptyNote, Field, Select } from "../app/shared";
 import { SceneGuideDirectory } from "./plan/GuideAttach";
 import { ProjectPlan } from "./plan/ProjectPlan";
@@ -18,7 +19,8 @@ export function PlanModule({ projectId, setProjectId, focus }: {
 
   return <div>
     <h2 className="sr-only">视觉规划</h2>
-    {projectList.length ? <div className="mb-5 w-full max-w-sm">
+    {projectList.length ? <div className="mb-5 flex flex-wrap items-end gap-3">
+      <div className="min-w-0 max-w-sm flex-[1_1_12rem]">
       <Field label="所属项目">
         <Select aria-label="规划所属项目" value={project?.id ?? ""}
           onChange={event => setProjectId(Number(event.target.value))}>
@@ -26,6 +28,8 @@ export function PlanModule({ projectId, setProjectId, focus }: {
           {projectList.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
       </Field>
+      </div>
+      {project && project.project_mode!=="reverse" && <ColorSchemesSection key={project.id} projectId={project.id} compact />}
     </div> : null}
     {project ? <ProjectPlan key={project.id} reverse={project.project_mode==="reverse"} activeId={project.id} focus={focus} /> : <>
       {!projects.isPending && <SceneGuideDirectory />}

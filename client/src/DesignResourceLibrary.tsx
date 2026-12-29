@@ -59,6 +59,7 @@ function ResourceCard({ entry, syncLabel, missingPack, initiallyOpen, usageCount
   const layer = getResourceLayer(entry.kind);
   const soundFiles = entry.kind === "sound" ? (entry.files ?? []).filter(file => isLocalSoundFile(file.ref)) : [];
   const modelFile=entry.kind==="model"?entry.files?.find(file=>isLocalModelFile(file.ref)):undefined;
+  const unavailable=!!missingPack||syncLabel==="未同步"||syncLabel==="资源包未下载";
   const localPreview = entry.preview?.startsWith("/guides/design-assets/") ? entry.preview : undefined;
   return <li className="motion-resource-result" data-picked={selected}>
     {batch && <label className="resource-pick">
@@ -67,7 +68,7 @@ function ResourceCard({ entry, syncLabel, missingPack, initiallyOpen, usageCount
     <details className="motion-resource-card" data-resource-layer={layer} open={initiallyOpen || undefined} onToggle={event=>{if(!event.currentTarget.open)setShowModel(false)}}>
       <summary>
         <span className="motion-resource-summary">
-          {entry.poster && <img className="resource-thumb" loading="lazy" alt="" src={entry.poster} />}
+          {unavailable ? <span className="motion-resource-meta">{missingPack?"待安装":"待补齐"}</span> : entry.poster && <img className="resource-thumb" loading="lazy" alt="" src={entry.poster} />}
           <span className="resource-purpose-heading">
             <ResourcePurpose kind={entry.reverse_skill ? "skill" : designPurpose(entry)} />
             <span className="motion-resource-title">{entry.title}</span>
@@ -85,7 +86,7 @@ function ResourceCard({ entry, syncLabel, missingPack, initiallyOpen, usageCount
       <div className="motion-resource-content">
         {missingPack ? <MissingPackCard title={entry.title} pack_id={missingPack.pack_id} version={missingPack.version} bytes={missingPack.bytes} state={missingPack.state} />
           : syncLabel ? <p role="status">{syncLabel === "未同步" ? "有本地文件缺失或为空。补齐后刷新页面即可复查。" : syncLabel === "资源包未下载" ? "资源包尚未下载到本机。" : "暂时无法核对本地文件，请稍后刷新。"}</p> : null}
-        {soundFiles.length ? <ul className="motion-sound-previews" aria-label="音效试听">{soundFiles.map(file=>
+        {!unavailable && soundFiles.length ? <ul className="motion-sound-previews" aria-label="音效试听">{soundFiles.map(file=>
           <li key={file.ref}>
             <span>{file.label}</span>
             <audio src={file.ref} controls preload="none" aria-label={`试听 ${file.label}`}
@@ -96,10 +97,10 @@ function ResourceCard({ entry, syncLabel, missingPack, initiallyOpen, usageCount
               }}/>
             <a href={file.ref} download className="app-button" aria-label={`下载 ${file.label}`}>下载</a>
           </li>)}</ul> : null}
-        {localPreview ? <video src={localPreview} poster={entry.poster} controls playsInline preload="none" width="640" height="360"
+        {unavailable ? null : localPreview ? <video src={localPreview} poster={entry.poster} controls playsInline preload="none" width="640" height="360"
           aria-label={entry.title + "无声预览"} />
           : entry.poster ? <img src={entry.poster} alt={entry.title + "预览"} width="640" height="360" loading="lazy" /> : null}
-        {modelFile?.model && <div>
+        {!unavailable && modelFile?.model && <div>
           <p className="motion-resource-meta">GLB · {Math.round(modelFile.model.bytes/1024)} KB · {modelFile.model.meshes} 网格 · {modelFile.model.nodes} 节点</p>
           <button type="button" className="app-button" aria-expanded={showModel} onClick={()=>setShowModel(value=>!value)}>{showModel?"关闭三维预览":"旋转查看模型"}</button>
           {showModel&&<Suspense fallback={<p role="status">载入三维预览…</p>}><ModelPreview key={modelFile.ref} refPath={modelFile.ref} sha256={modelFile.model.sha256} /></Suspense>}

@@ -64,6 +64,8 @@ test("canvas action sub-schemas keep the common request compact and disclose com
  assert.ok(result.actions[0].field_schemas.some((v:string)=>v.endsWith("sketch_draw.shape")));
  const whole=readActionCatalog(Actions,actionGroups,new URLSearchParams("schema=1&name=operateCreativeDraft&part=put_sketch")) as any;
  assert.ok(Buffer.byteLength(JSON.stringify(whole))<8000);
+ const workspace=readActionCatalog(Actions,actionGroups,new URLSearchParams("schema=1&name=operateCreativeDraft&part=put_sketch.workspace")) as any;
+ assert.ok(workspace.actions[0].request.properties.others.items.properties.paper);
  assert.ok(whole.actions[0].field_schemas.some((v:string)=>v.endsWith("put_sketch.group_layouts")));
  for(const part of ["sketch_draw.stroke","sketch_draw.shape","sketch_draw.changes","sketch_draw.script"]){
   const r=readActionCatalog(Actions,actionGroups,new URLSearchParams("schema=1&name=applyDesignSpace&part="+part)) as any;

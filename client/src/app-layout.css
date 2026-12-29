@@ -310,22 +310,6 @@ body {
   background: var(--ceramic-panel);
   padding: 24px 14px;
 }
-/* 左侧导航右边的点状虚线随主题换色，不随内容滚动。
-   用重复径向渐变画圆点而不是 border-style:dotted，这样可以单独控制点的大小和间距，
-   不会像边框虚线那样又密又小。 */
-.app-navigation::after {
-  content: "";
-  position: absolute;
-  inset-block: 10px;
-  /* 往右移动，贴近导航栏右边缘，避开按钮区域，不再被按钮遮挡 */
-  inset-inline-end: 2px;
-  inline-size: 4px;
-  /* 继续降低密度：点更小、间距更大，比上一版更稀疏 */
-  background-image: radial-gradient(circle, var(--nav-divider) 50%, transparent 52%);
-  background-size: 4px 28px;
-  background-repeat: repeat-y;
-  pointer-events: none;
-}
 .app-brand {
   padding: 0 12px 22px;
   display: grid;
@@ -1117,7 +1101,24 @@ body {
   padding:16px 18px; background:var(--surface); border:1px solid var(--border); border-radius:14px;
   box-shadow:var(--card-shadow); overflow-wrap:anywhere;
 }
-.project-desk-heading > :first-child { flex:1 1 300px; min-width:0; }
+.project-desk-heading > .project-kind-title { flex:1 1 290px;min-width:0; }
+.project-heading-actions { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-inline-start:auto; }
+.project-heading-actions > button { white-space:nowrap; }
+.project-heading-actions .project-route-select {
+  appearance: auto;
+  padding-inline: .55rem;
+  width: auto;
+  min-width: 8em;
+  max-width: 100%;
+  cursor: pointer;
+}
+.project-heading-actions .project-route-select option { background: var(--surface); color: var(--ink); }
+.project-desk-heading + fieldset { margin-block-start:16px; }
+@media(max-width:560px) {
+  .project-desk .project-desk-heading {padding:12px;gap:12px}
+  .project-heading-actions {width:100%;border-top:1px solid var(--border);padding-top:10px}
+  .project-heading-actions > :is(button,select) {flex:1 0 auto}
+}
 .project-desk-heading h2 { font-size:21px; font-weight:650; }
 .project-desk-heading + div { margin-top:16px; }
 .project-popup {

@@ -70,7 +70,7 @@ try {
   const retainedFrame=await frameInput.inputValue();
   const retainedAsset=await review.getByRole("combobox",{name:"执行单2预览产物"}).inputValue();
   const navigation=page.getByRole("navigation",{name:"Forma 模块"});
-  await navigation.getByRole("link",{name:"Forma · AI 执行进度",exact:true}).click();
+  await navigation.getByRole("link",{name:"Forma · 项目总览",exact:true}).click();
   assert.equal(new URL(page.url()).searchParams.get("run"),"2");
   // 当前项目只有一个执行单时界面省略切换器；仍须显示正确的执行单。
   await page.locator(".execution-project").getByText(/执行单 #2/).waitFor();

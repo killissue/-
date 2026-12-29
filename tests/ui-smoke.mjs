@@ -216,22 +216,25 @@ try {
       await page.waitForURL(/module=overview/);
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
       await navigation.locator(".app-nav-item").first().waitFor();
-      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["今天", "项目", "剧情影棚", "审片", "资料"]);
-      assert.equal(await navigation.getByRole("button", { name: "创作前台", exact: true }).getAttribute("aria-pressed"), "true");
-      await navigation.getByRole("button", { name: "AI 后台", exact: true }).click();
-      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["执行单", "Agent 队列", "指引与资料推送", "诊断", "设置"]);
-      await navigation.getByRole("button", { name: "创作前台", exact: true }).click();
-      await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
+      assert.deepEqual(await navigation.locator(".app-nav-label").allTextContents(), ["创作项目","剧情影棚","审片批注","资源资料"]);
+      if(width===390)await navigation.locator(".app-menu-toggle").click();
+      const hub=page.locator(".overview-nav");
+      assert.deepEqual(await hub.locator("button").allTextContents(),["今天","执行单","Agent 队列","指引与资料推送","诊断","设置"]);
+      for(const label of ["执行单","Agent 队列","指引与资料推送","诊断","设置","今天"]){
+        await hub.getByRole("button",{name:label,exact:true}).click();
+        await page.getByRole("heading",{name:label,exact:true}).first().waitFor();
+        assert.ok(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      }
       await page.goto(`${base}/?module=runs`, { waitUntil: "domcontentloaded" });
       await page.waitForURL(/module=runs/);
       await page.goto(`${base}/?stage=engine&view=settings`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "设置", exact: true }).waitFor();
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
-      await navigation.getByRole("button", { name: "创作前台", exact: true }).click();
+      await navigation.locator('.app-brand-link').click();
       await page.goto(`${base}/?module=projects`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: "创作项目", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "项目管理", exact: true }).waitFor();
       const projectTabs = page.getByRole("navigation", { name: "项目子选项" });
-      assert.deepEqual(await projectTabs.getByRole("link").allTextContents(), ["创作项目", "视觉规划", "能力与资料", "设计系统", "经验沉淀"]);
+      assert.deepEqual(await projectTabs.getByRole("link").allTextContents(), ["项目管理", "文案编写", "视觉规划"]);
       assert.equal(await projectTabs.getByText(/项目工作|共享资料/).count(), 0);
       assert.equal(await projectTabs.getByRole("group").count(), 0);
     }
@@ -248,7 +251,7 @@ try {
     const quick=await call("getProject",{id:Number(new URL(page.url()).searchParams.get("project"))});
     assert.equal(quick.project.name,quickGoal);
     assert.equal(quick.versions[0].script,"");
-    await page.getByRole("button",{name:/全部项目/}).click();
+    await page.getByRole("link", {name:"项目管理",exact:true}).click();
     await newProject.click();
     await page.getByRole("textbox", { name: "新项目名称" }).fill("文稿风格验证");
     const original = "为什么会下雨？\n原文先按自己的构思写。";
@@ -279,7 +282,8 @@ try {
     const pack = JSON.parse((await call("buildTaskPack", { project_id: styledId })).json);
     assert.equal(pack.creative_intent.intent,creativeIntent);
     const imagination=page.getByRole("region",{name:"项目想象池"});
-    await imagination.getByRole("button",{name:/想象池/}).click();
+    await page.getByRole("combobox", {name:"制作路线"}).waitFor();
+    await page.getByRole("button",{name:"想象池",exact:true}).click();
     await imagination.getByLabel("项目创作意图").waitFor();
     assert.equal(await imagination.getByLabel("项目创作意图").inputValue(),creativeIntent);
     await imagination.getByRole("button",{name:"重新构思"}).click();
@@ -287,10 +291,11 @@ try {
     assert.equal(await imagination.getByLabel("项目创作意图").inputValue(),creativeIntent);
     await imagination.getByRole("button",{name:"采用构思"}).click();
     await imagination.getByText(/已采用，后续新单/).waitFor();
+    await page.keyboard.press("Escape");
     assert.equal(pack.project.script_style.label, "问题驱动科普");
     assert.ok(pack.project.script_style.description);
 
-    await page.getByRole("button", { name: /全部项目/ }).click();
+    await page.getByRole("link", {name:"项目管理",exact:true}).click();
     await newProject.click();
     await options.click();
     assert.equal(await noStyle.isChecked(), true);
@@ -384,7 +389,9 @@ try {
     await popup.getByText("项目信息已保存").waitFor();
     assert.equal((await call("getProject", { id: plainId })).project.goal, "测试临时目标");
     await popup.getByRole("button", { name: "关闭项目信息" }).click();
-    await heading.getByRole("button", { name: "色板", exact: true }).click();
+    assert.equal(await heading.getByText(/^(色板|协作甘特图)$/).count(),0);
+    await page.locator('[data-tab="plan"]').first().click();
+    await page.getByRole("button", { name: "色板", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "选取色板" });
     await picker.waitFor();
     await page.keyboard.press("Escape");
@@ -436,10 +443,15 @@ try {
     assert.equal(await projectPicker.inputValue(), String(projectId));
     await page.goForward();
     await page.waitForURL(url => url.searchParams.get("project") === String(other.id));
-    await nav.getByRole("link", { name: "能力与资料", exact: true }).click();
+    await page.locator('[data-nav="capabilities"]').click();
+    const resources = page.getByRole("navigation", { name: "资源子选项" });
+    await resources.waitFor();
+    assert.deepEqual(await resources.getByRole("link").allTextContents(), ["能力与资料", "设计系统", "经验沉淀"]);
+    assert.equal(await nav.count(), 0);
+    await page.locator('[data-nav="projects"]').click();
     await planner.click();
     assert.equal(await projectPicker.inputValue(), String(other.id));
-    await nav.getByRole("link", { name: "创作项目", exact: true }).click();
+    await nav.getByRole("link", { name: "文案编写", exact: true }).click();
     await page.getByRole("button", { name: "项目信息", exact: true }).click();
     await page.getByRole("textbox", { name: "项目名称", exact: true }).waitFor();
     await waitFor(async () => await page.getByRole("textbox", { name: "项目名称", exact: true }).inputValue() === other.name, "返回正确的项目详情");
@@ -472,7 +484,7 @@ try {
     await page.locator(`#run-card-${first}`).waitFor();
     assert.equal(await picker.inputValue(), String(otherId));
     assert.deepEqual(await ids(runs), [String(second), String(first)]);
-    await page.getByRole("link", { name: "Forma · AI 执行进度", exact: true }).click();
+    await page.getByRole("link", { name: "Forma · 项目总览", exact: true }).click();
     await openOverviewLedger();
     const progress = page.getByRole("combobox", { name: "当前AI进度执行单" });
     await progress.waitFor();
@@ -566,7 +578,7 @@ try {
 
   await step("Forma 图标打开进度，工作台直达预览", async () => {
     const navigation = page.getByRole("navigation", { name: "Forma 模块" });
-    const progress = navigation.getByRole("link", { name: "Forma · AI 执行进度", exact: true });
+    const progress = navigation.getByRole("link", { name: "Forma · 项目总览", exact: true });
     const workbench = navigation.getByRole("button", { name: /^审片/ });
     const runUrl = (module) => (url) => url.searchParams.get("module") === module &&
       url.searchParams.get("run") === String(runId) && !url.searchParams.has("section");
@@ -581,13 +593,13 @@ try {
       await page.waitForURL(runUrl("overview"));
       await page.getByRole("heading", { name: "今天", exact: true }).waitFor();
       assert.equal(await progress.getAttribute("aria-current"), "page");
-      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "今天");
+      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"]').count(),0);
 
       if (width === 390) await navigation.getByRole("button", { name: "导航", exact: true }).click();
       await workbench.click();
       await page.waitForURL(runUrl("runs"));
       await page.locator(`#run-card-${runId}`).waitFor();
-      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "审片");
+      assert.equal(await navigation.locator('.app-nav-item[aria-current="page"] .app-nav-label').textContent(), "审片批注");
       assert.equal(await progress.getAttribute("aria-current"), null);
       assert.equal(await page.getByRole("navigation", { name: "工作台视图" }).count(), 0);
     }
@@ -1218,7 +1230,9 @@ try {
     await page.getByText(/保留指定风格和绑定，用同一段内容作基准/).first().waitFor();
     await trials.click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "设计系统", exact: true }).click();
+    await page.locator('[data-nav="capabilities"]').click();
+    await page.locator('[data-tab="systems"]').click();
+    await page.getByRole("button", { name: "项目设计系统", exact: true }).click();
     await page.getByText(/设计系统（可叠加）/).first().waitFor();
     await page.getByRole("combobox", { name: "加入设计系统" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "清空设计系统选择" }).count(), 0);
@@ -1234,7 +1248,7 @@ try {
     await page.getByRole("button",{name:"保存分阶段选择",exact:true}).click();
     await page.getByText("分阶段风格已保存").waitFor();
     await page.reload();
-    await page.getByRole("button", { name: "设计系统", exact: true }).click();
+    await page.getByRole("button", { name: "项目设计系统", exact: true }).click();
     await page.getByText("分阶段风格 · 预览与选用",{exact:true}).click();
     assert.equal(await vote.inputValue(),"more");
     await page.getByRole("button",{name:"移出",exact:true}).last().click();
@@ -2112,7 +2126,7 @@ try {
     await editor.getByLabel("修改原因").fill("记录参考片");
     assert.equal(await editor.locator(".script-direction-graph,.skill-picker,.sp,.text-editor-assist").count(),0);
     assert.equal(await page.locator(".project-desk [data-project-section=设计系统]").count(),0);
-    assert.equal(await page.getByRole("navigation",{name:"项目子选项"}).count(),0);
+    assert.equal(await page.getByRole("navigation",{name:"项目子选项"}).count(),1);
     await editor.getByRole("button",{name:"保存为新版本"}).click();
     await editor.getByText(/v1 ·/).first().waitFor();
     await page.getByRole("button",{name:"在工作台逆向"}).click();
@@ -2328,6 +2342,7 @@ try {
     assert(Math.abs(saved[0].source_mark.roi[0]-.4)<.01);
 
     await page.locator('[data-nav="projects"]').click();
+    await page.locator(".project-kind-card").filter({hasText:"位移测试"}).getByRole("button",{name:"项目信息"}).click();
     const results=page.getByRole("region",{name:"逆向资料包思维导图"});
     const diagram=page.frameLocator('iframe[title="Skill 思维导图"]');
     await diagram.getByText("调用示例").click();

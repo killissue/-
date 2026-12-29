@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 // Isolated browser check for the collaboration plan. Run after npm run build.
 import {spawn} from "node:child_process";
 import {resolve} from "node:path";
@@ -20,8 +21,9 @@ try{
     await new Promise(ok=>setTimeout(ok,125));
   }
   assert.equal(health?.pid,server.pid);
+  const token=readFileSync(resolve(work,"control-token"),"utf8").trim();
   const call=async(action,args)=>{
-    const r=await (await fetch(base+"/actions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args})})).json();
+    const r=await (await fetch(base+"/actions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action,args})})).json();
     assert(r.ok,r.error);return r.data;
   };
   const {id}=await call("createProject",{name:"界面回归 · 热铁",goal:"铁料受力",script:""});
@@ -32,7 +34,7 @@ try{
   const issues=[];
   page.on("pageerror",e=>issues.push(e.message));
   await page.goto(base+"/?module=projects&project="+id);
-  await page.getByRole("link",{name:"协作甘特图"}).click();
+  await page.getByRole("link",{name:"Forma · 项目总览"}).click();
   const board=page.getByRole("region",{name:"项目协作甘特图"});
   const click=name=>board.getByRole("button",{name,exact:true}).click();
   const node=k=>board.locator('[data-id="'+k+'"]');

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFile,spawn} from "node:child_process";
-import {mkdir,copyFile} from "node:fs/promises";
+import {mkdir,copyFile,readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {promisify} from "node:util";
@@ -20,11 +20,12 @@ service.on("error",e=>{logs+=e.message;});
 for(const stream of [service.stdout,service.stderr])stream.setEncoding("utf8").on("data",line=>{logs=(logs+line).slice(-5000);});
 
 async function call(action,args){
-  const res=await fetch(base+"/actions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(5000)});
+  const token=(await readFile(resolve(fixture,"data","control-token"),"utf8")).trim();
+  const res=await fetch(base+"/actions",{method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(5000)});
   const data=await res.json();assert.ok(res.ok&&data.ok,action+": "+data.error);return data.data;
 }
 async function cli(action,args){
-  const out=await exec(process.execPath,["scripts/director.mjs","call",action,"--json",JSON.stringify(args)],{env:{...process.env,DIRECTOR_URL:base},timeout:8000});
+  const out=await exec(process.execPath,["scripts/director.mjs","call",action,"--json",JSON.stringify(args)],{env:{...process.env,DIRECTOR_URL:base,DIRECTOR_DATA_DIR:resolve(fixture,"data")},timeout:8000});
   return JSON.parse(out.stdout);
 }
 async function until(task,message){
@@ -56,6 +57,15 @@ try {
   const editor=page.getByRole("region",{name:"剧情影棚编辑器",exact:true});
   await editor.getByText("场景工具",{exact:true}).click();
   await button(editor,"载入示例").click();
+  await button(editor,"镜头预览").click();
+  await button(editor,"构图辅助线").click();
+  await button(editor,"沉浸").click();
+  const frame = await editor.getByTestId("story-viewport").boundingBox();
+  assert.ok(frame && Math.abs(frame.width / frame.height - 16 / 9) < .01);
+  await page.keyboard.press("Escape");
+  await button(editor,"沉浸").waitFor();
+  await button(editor,"构图辅助线").click();
+  await button(editor,"排练视角").click();
   const stageReference=button(editor,"引用导演数据");
   assert.equal(await stageReference.isDisabled(),true,"unsaved demos cannot be cited");
   await editor.getByRole("list",{name:"场景对象"}).getByRole("button",{name:/^行人/}).click();

@@ -30,11 +30,10 @@ export const PRIMARY_NAVIGATION = [
 ] as const;
 
 export const STUDIO_NAVIGATION = [
-  { key: "overview", label: "今天", modules: ["overview"] as ModuleKey[], sub: "写想法 · 待办 · 入口" },
-  { key: "projects", label: "项目", modules: ["projects", "plan", "systems", "lessons"] as ModuleKey[], sub: "文案与规划" },
+  { key: "projects", label: "创作项目", modules: ["projects", "plan"] as ModuleKey[], sub: "文案与规划" },
   { key: "design", label: "剧情影棚", modules: ["design"] as ModuleKey[], sub: "三维摆场与机位" },
-  { key: "runs", label: "审片", modules: ["runs", "mailbox"] as ModuleKey[], sub: "预览与标注" },
-  { key: "capabilities", label: "资料", modules: ["capabilities"] as ModuleKey[], sub: "素材与收藏" },
+  { key: "runs", label: "审片批注", modules: ["runs", "mailbox"] as ModuleKey[], sub: "预览与标注" },
+  { key: "capabilities", label: "资源资料", modules: ["capabilities", "systems", "lessons"] as ModuleKey[], sub: "素材与收藏" },
 ] as const;
 
 export const ENGINE_NAVIGATION = [
@@ -64,11 +63,13 @@ export function projectModuleUrl(module: ModuleKey, projectId: number | null) {
   return `?${params}`;
 }
 
-export function ModuleNavigation({ items, active, projectId, onSelect, label, actionsRef }: {
-  items: readonly { key: ModuleKey; label: string }[];
-  active: ModuleKey;
+type ProjectTab = ModuleKey | "writing";
+export function ModuleNavigation({ items, active, projectId, writingId, onSelect, label, actionsRef }: {
+  items: readonly { key: ProjectTab; label: string }[];
+  active: ProjectTab;
   projectId: number | null;
-  onSelect: (key: ModuleKey) => void;
+  writingId: number | null;
+  onSelect: (key: ProjectTab) => void;
   label: string;
   actionsRef?: (el: HTMLDivElement | null) => void;
 }) {
@@ -92,11 +93,13 @@ export function ModuleNavigation({ items, active, projectId, onSelect, label, ac
   }, [active]);
   return <div className="module-view-navigation-row">
     <nav ref={tabs} className="module-view-navigation" aria-label={label}>
-      {items.map(item => <a key={item.key} data-tab={item.key} href={projectModuleUrl(item.key, projectId)}
+      {items.map(item => <a key={item.key} data-tab={item.key} href={item.key==="writing" ? projectModuleUrl("projects",writingId) : projectModuleUrl(item.key,item.key==="projects"?null:projectId)}
+        aria-disabled={item.key==="writing"&&!writingId || undefined}
+        title={item.key==="writing"&&!writingId?"请先在项目管理中新建项目":undefined}
         aria-current={item.key === active ? "page" : undefined} onClick={event => {
           if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          onSelect(item.key);
+          if(item.key!=="writing"||writingId)onSelect(item.key);
         }}><CreationLabel target={item.key}>{item.label}</CreationLabel></a>)}
     </nav>
     <div className="module-view-navigation-actions" ref={actionsRef} />

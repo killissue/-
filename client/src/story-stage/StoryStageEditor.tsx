@@ -18,6 +18,14 @@ import StoryFacePanel from "./StoryFacePanel";
 import type {StoryRigReport} from "./story-model-rig";
 import "./story-stage.css";
 
+const propIcons:Record<StoryStageKind,string>={
+ box:"M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10",
+ sphere:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M3 10q9 7 18 0M12 2q-9 10 0 20",
+ cylinder:"M4 6a8 3.5 0 1 1 16 0 8 3.5 0 1 1-16 0v12a8 3.5 0 0 0 16 0V6",
+ cone:"M12 2 3 18a9 3 0 0 0 18 0zM3 18q9-6 18 0",
+ actor:"M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M4 9l8 2 8-2m-8 2v4l-5 7m5-7 5 7",
+ model:"M12 2 2 8l10 6 10-6zM2 12l10 6 10-6M2 16l10 6 10-6",
+};
 const labels:Record<StoryStageKind,string>={box:"方块",sphere:"球体",cylinder:"圆柱",cone:"圆锥",actor:"演员",model:"三维模型"};
 const gestures:Record<StoryStageGesture,string>=stageActionLabels;
 const swatches=["#63939e","#c67f54","#8d9b70","#9299bf","#ba8eaa"];
@@ -54,6 +62,36 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[conflict,setConflict]=useState(false);
  const [history,setHistory]=useState<StoryStage[]>([]);
  const ticket=useRef(0), timing=useRef(0), importInput=useRef<HTMLInputElement>(null),viewportRef=useRef<StoryViewportHandle>(null);
+ const [guides,setGuides]=useState(false);
+ const [focusMode,setFocusMode]=useState(false);
+ const scenePanel=useRef<HTMLElement>(null);
+ const inspectorPanel=useRef<HTMLElement>(null);
+ function jumpTo(panel:HTMLElement|null) {
+  panel?.focus({preventScroll:true});
+  panel?.scrollIntoView({block:"start"});
+ }
+ const monitor=useRef<HTMLDivElement>(null);
+ const focusButton=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  const node=monitor.current;
+  if(!focusMode || !node)return;
+  node.setAttribute("popover","manual");
+  node.showPopover();
+  focusButton.current?.focus({preventScroll:true});
+  function escape(event:KeyboardEvent){
+   if(event.key==="Escape"&&!document.querySelector("dialog:modal")){
+    event.preventDefault();
+    setFocusMode(false);
+   }
+  }
+  document.addEventListener("keydown",escape);
+  return ()=>{
+   document.removeEventListener("keydown",escape);
+   if(node.matches(":popover-open"))node.hidePopover();
+   node.removeAttribute("popover");
+   focusButton.current?.focus({preventScroll:true});
+  };
+ },[focusMode]);
  const sceneTools=useRef<HTMLDetailsElement>(null);
  const [modelPicker,setModelPicker]=useState(false),[modelQuery,setModelQuery]=useState(""),[modelLimit,setModelLimit]=useState(8);
  const modelCatalog=useDesignResourceCatalog(modelPicker),favorites=useLibraryFavorites(modelPicker);
@@ -79,7 +117,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  useEffect(()=>{void load(false);return ()=>{ticket.current++;};},[projectId]);
  useEffect(()=>{
   const params=new URLSearchParams(window.location.search);
-  const start=Number(params.get("start_sec"));
+  const start=params.has("start_sec") ? Number(params.get("start_sec")) : NaN;
   if(Number.isFinite(start)&&start>=0){setView("shot");seek(start);}
  },[projectId]);
  useEffect(()=>{
@@ -214,7 +252,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   {error&&<p role="alert" className="story-error">{error}{conflict?"。你的草稿还在。先导出 JSON，再读取其他人的新版本。":""}</p>}
   {conflict&&<button type="button" className="app-button story-recovery" disabled={pending} onClick={()=>{saveFile({format:"forma-story-stage/v1",stage});void load(true);}}>导出当前草稿并读取新版本</button>}
   <div className="story-main">
-   <div className="story-center">
+   <div className="story-center" tabIndex={-1} ref={monitor}>
     <div className="story-views">
      <div className="story-segmented" role="group" aria-label="视口模式">
       <button type="button" className="app-button" aria-pressed={view==="editor"} onClick={()=>{viewportRef.current?.clearFaceFocus();setView("editor");}}>排练视角</button>
@@ -232,9 +270,18 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        if(edit([{kind:"set_camera_key",key:{time:at,position:camera.position,target:camera.target}}])){
         setView("shot");setNotice("已把 "+display(at)+" 的排练视角存为镜头。");
        }
-      }}>把当前视角存为机位</button></>}
+      }} aria-label="把当前视角存为机位" title="把当前视角存为机位">存为机位</button></>}
+     <div className="story-monitor-actions">
+      <button type="button" className="app-button" aria-label="构图辅助线" title="三分构图线" aria-pressed={guides} onClick={()=>setGuides(!guides)}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg>
+      </button>
+      <button type="button" className="app-button" ref={focusButton} aria-pressed={focusMode} title={focusMode?"退出沉浸（Esc）":"沉浸模式"} onClick={()=>setFocusMode(!focusMode)}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={focusMode?"M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6":"M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"}/></svg>
+       {focusMode?"退出沉浸":"沉浸"}
+      </button>
+     </div>
     </div>
-    <div className="story-shot" data-story-view={view}>
+    <div className="story-shot" data-story-view={view} data-guides={guides || undefined}>
      <StoryViewport ref={viewportRef} stage={stage} time={time} view={view} selectedId={selected} onSelect={setSelected} tool={effectiveTool}
       onTransform={blocked||poseLocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}} onRigReports={setRigReports}/>
     </div>
@@ -257,6 +304,10 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
      </div>}
     </div>
     <p className="story-hint story-view-hint">{view==="editor"?"拖彩色轴摆位，拖空白处转视角；滚轮或双指缩放。":"正在看已编排的机位，不会跟随排练视角变化。"}</p>
+    {!focusMode && <div className="story-jumps">
+     <button type="button" className="app-button" onClick={()=>jumpTo(scenePanel.current)}>布景与道具 ↓</button>
+     <button type="button" className="app-button" onClick={()=>jumpTo(inspectorPanel.current)}>场景属性 ↓</button>
+    </div>}
     <details className="story-physics-report">
      <summary><span className="story-physics-badge" data-warning={sample.diagnostics.penetrations.length>0}>空间检查 · {sample.diagnostics.penetrations.length} 项穿模 · {sample.diagnostics.contacts.length} 项接触</span></summary>
      <p className="story-hint">当前采样时刻 {display(at)}。只报告支持的碰撞形状；真实网格与骨骼内部不作精确保证。</p>
@@ -283,7 +334,8 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     }}/>
 
    </div>
-   <aside className="story-scene" aria-label="布景">
+   <aside className="story-scene" aria-label="布景" tabIndex={-1} ref={scenePanel}>
+    <button type="button" className="app-button story-return" onClick={()=>jumpTo(monitor.current)}>↑ 返回取景区</button>
     <div className="story-title-bar"><strong>布景</strong><button type="button" className="app-button story-quiet" aria-pressed={!active&&view==="shot"} onClick={()=>{setSelected(null);setView("shot");}}>编辑机位</button></div>
     <ul className="story-object-list" aria-label="场景对象">
      {stage.objects.map(o=><li key={o.id}><button type="button" className="app-button" aria-pressed={selected===o.id}
@@ -292,7 +344,9 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     {!stage.objects.length&&<p className="story-hint story-empty">添加道具或演员开始摆场。</p>}
     <fieldset className="story-add" aria-label="放入场景" disabled={blocked||stage.objects.length>=48}>
      <legend>添加到场景</legend>
-     {(Object.keys(labels) as StoryStageKind[]).map(k=><button key={k} type="button" className="app-button" aria-expanded={k==="model"?modelPicker:undefined} aria-label={k==="model"?"三维模型":undefined} title={k==="model"?"从三维模型库添加":undefined} onClick={()=>add(k)}>{k==="model"?"模型":labels[k]}</button>)}
+     {(Object.keys(labels) as StoryStageKind[]).map(k=><button key={k} type="button" className="app-button" aria-expanded={k==="model"?modelPicker:undefined} aria-label={k==="model"?"三维模型":undefined} title={k==="model"?"从三维模型库添加":undefined} onClick={()=>add(k)}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={propIcons[k]}/></svg>
+       {k==="model"?"模型":labels[k]}</button>)}
     </fieldset>
     {modelPicker&&<section className="story-model-picker" aria-label="从三维模型库添加">
      <label className="story-plain">搜索模型<input type="search" value={modelQuery} onChange={e=>{setModelQuery(e.target.value);setModelLimit(8)}} disabled={blocked}/></label>
@@ -310,7 +364,8 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
      <button type="button" className="app-button story-quiet" onClick={()=>setModelPicker(false)}>收起模型库</button>
     </section>}
    </aside>
-   <aside className="story-inspector" aria-label="场景属性">
+   <aside className="story-inspector" aria-label="场景属性" tabIndex={-1} ref={inspectorPanel}>
+    <button type="button" className="app-button story-return" onClick={()=>jumpTo(monitor.current)}>↑ 返回取景区</button>
     <div className="story-title-bar"><strong>属性</strong><time className="story-inspector-at">{display(at)}</time></div>
     <fieldset disabled={blocked} className="story-inspector-fields">
      {active&&pose?<div key={active.id}>

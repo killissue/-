@@ -5,8 +5,7 @@ import { ReverseMindMap } from "./projects/ReversePackage";
 import { api, requestImagination, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
 import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, TextArea, TextInput, useInvalidate } from "../app/shared";
-import { ColorSchemesSection } from "./ColorSchemes";
-import { DesignStackPanel } from "./projects/DesignStackPanel";
+import { ProjectPopup } from "./ProjectPopup";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
@@ -32,29 +31,11 @@ function ProjectKindMark({project}:{project:Pick<Project,"project_mode"|"creativ
   </span>;
 }
 
-function ProjectPopup({ title, children }: { title: string; children: React.ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  return <>
-    <button type="button" className="app-button" aria-haspopup="dialog"
-      onClick={() => dialog.current?.showModal()}>{title}</button>
-    <dialog ref={dialog} aria-labelledby={titleId} className="project-popup" closedby="any">
-      <header>
-        <h1 id={titleId}>{title}</h1>
-        <form method="dialog"><button className="app-button" aria-label={`关闭${title}`}>关闭</button></form>
-      </header>
-      <div className="project-popup-body">{children}</div>
-    </dialog>
-  </>;
-}
-
 export function ProjectDetail({
   projectId,
-  onBack,
   onReference,
 }: {
   projectId: number;
-  onBack: () => void;
   onReference: (id: number) => void;
 }) {
   const invalidate = useInvalidate();
@@ -136,13 +117,22 @@ export function ProjectDetail({
 
   return (
     <div className="project-desk">
-      {!reverse ? <RouteDecisionCard value={routeTrack} onChange={track => { setRouteTrack(track); writeRouteTrack(projectId, track); }} /> : null}
       <div className="project-desk-heading project-kind-heading" data-project-kind={projectKind(project)}>
         <div className="project-kind-title"><h2>{project.name}</h2><ProjectKindMark project={project}/></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="app-button" aria-label="返回全部项目" title="返回全部项目" onClick={onBack}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M2 8 13 1v14Z"/></svg></button>
+        <div className="project-heading-actions">
           {reverse ? <PrimaryButton onClick={() => onReference(projectId)}>在工作台逆向</PrimaryButton> : <>
-            {project.creative_path_status!=="waiting" && <a className="app-button" href={`?module=overview&project=${projectId}`}>协作甘特图</a>}
+            <select className="app-button project-route-select" aria-label="制作路线" value={routeTrack}
+              onChange={event => {
+                const track = event.target.value === "lightweight" ? "lightweight" : "full-studio";
+                setRouteTrack(track);
+                writeRouteTrack(projectId, track);
+              }}>
+              <option value="lightweight">路线 · 轻量快速</option>
+              <option value="full-studio">路线 · 完整影棚</option>
+            </select>
+            {project.creative_path_status !== "waiting" && <ProjectPopup key={projectId} title="想象池" lazy>
+              <ImaginationPanel id={projectId} disabled={metaDirty}/>
+            </ProjectPopup>}
             <ProjectPopup title="项目信息">
               {metadata}
               <div className="project-info-section">
@@ -195,10 +185,6 @@ export function ProjectDetail({
                 </div>)}
               </div>:<p role="status">正在读取创作指引…</p>}
             </ProjectPopup>}
-            <ProjectPopup title="设计系统">
-              <DesignStackPanel projectId={projectId} />
-            </ProjectPopup>
-            <ColorSchemesSection projectId={projectId} compact />
           </>}
         </div>
       </div>
@@ -208,7 +194,6 @@ export function ProjectDetail({
       </nav>}
 
       <div hidden={reverse && panel!=="原片文稿"}>
-      {!reverse && project.creative_path_status!=="waiting" && <ImaginationPanel key={projectId} id={projectId} disabled={metaDirty}/>}
       {!reverse && scriptStyle ? (
         <p className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
           <span className="font-semibold">文稿风格 · {scriptStyle.label}</span>
@@ -361,7 +346,6 @@ export function ProjectsModule({
       <ProjectDetail
         key={openId}
         projectId={openId}
-        onBack={() => setOpenId(null)}
         onReference={onReference}
       />
     );
@@ -420,13 +404,7 @@ export function ProjectsModule({
   );
   return (
     <div>
-      {/* 视觉上不再重复显示“创作项目”（顶栏子选项本身已经是这个文字），但页面语义
-         标题（heading 角色）必须保留——屏幕阅读器和既有测试都依赖它判断当前在哪个
-         页面，所以用 sr-only 只隐藏视觉呈现，不去掉语义结构。
-         “新建项目”按钮通过 createPortal 挂到顶栏右侧的操作区容器（headerActions，
-         来自 App.tsx 里 ModuleNavigation 的 actionsRef），和下面分栏文字横向对齐，
-         展开/收起状态仍留在本组件自己管理。 */}
-      <h2 className="sr-only">创作项目</h2>
+      <h2 className="sr-only">项目管理</h2>
       {headerActions ? createPortal(
         <span className="new-project-action project-entry-split" role="group" aria-label="新建项目入口">
           <button type="button" className="project-entry-create app-primary-solid rounded-md px-4 py-2 text-sm" aria-expanded={showNew}

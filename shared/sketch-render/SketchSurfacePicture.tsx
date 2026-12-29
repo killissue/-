@@ -124,6 +124,29 @@ function RoughPaint({shape,w,h}:PaintProps){
 
 export function SketchSurfacePicture(props: PaintProps) {
   const {shape,w,h,id}=props, surface=shape.surface??defaultSketchSurface;
+  if(shape.image){
+    const img=shape.image;
+    const width=Math.max(w,h*img.ratio)*img.zoom,height=width/img.ratio;
+    const clip=id+"-mask";
+    return <g>
+      <defs><clipPath id={clip}>{img.mask==="ellipse"
+        ? <ellipse cx={w/2} cy={h/2} rx={w/2} ry={h/2}/>
+        : <rect width={w} height={h} rx={img.mask==="round"?Math.min(w,h)*.16:0}/>}</clipPath></defs>
+      <image href={img.src} clipPath={"url(#"+clip+")"} preserveAspectRatio="none"
+        x={(w-width)*img.x/100} y={(h-height)*img.y/100} width={width} height={height}/>
+    </g>;
+  }
+  if(shape.vector){
+    const {points,smooth,closed,width}=shape.vector;
+    const path=points.map(([x,y])=>[x*w/100,y*h/100] as const);
+    let d="M"+path[0]!.join(",");
+    for(let i=1;i<path.length;i++){
+      const p=path[i]!,next=path[i+1];
+      d+=smooth&&next?" Q"+p.join(",")+" "+(p[0]+next[0])/2+","+(p[1]+next[1])/2:" L"+p.join(",");
+    }
+    return <path d={d+(closed?" Z":"")} fill={closed?shape.fill:"none"} stroke={shape.stroke}
+      strokeWidth={width} strokeLinejoin="round" strokeLinecap="round"/>;
+  }
   if(shape.ink){
     const {points,width}=shape.ink;
     const [x,y]=points[0]!;

@@ -1,5 +1,5 @@
 import {acceptanceBlocker,deliveryOutputs} from "./review/delivery-state";
-import {CreativeChainPanel,TodayWorkspace} from "./CreativeChainPanel";
+import {CreativeChainPanel} from "./CreativeChainPanel";
 import { Collaboration } from "./Collaboration";
 import type { HumanTaskFocus } from "../../shared/human-tasks";
 import { mediaFormat } from "../../shared/media";
@@ -422,9 +422,8 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <div><h1>今天</h1></div>
       <span className="dashboard-connection"><span className="service-dot" />本地工作台</span>
     </header>
-    <TodayWorkspace runs={allRuns} onProject={onProject} onRun={onRun}/>
-    <details className="dashboard-ledger">
-      <summary>制作账本 · AI 进度、双池与记录（展开查看，不删功能）</summary>
+    <details className="dashboard-ledger" open>
+      <summary>制作账本 · AI 进度与执行记录</summary>
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
 

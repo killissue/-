@@ -1,3 +1,5 @@
+import { ProjectPopup } from "./ProjectPopup";
+import { DesignStackPanel } from "./projects/DesignStackPanel";
 // 设计系统管理界面（综合体第 5 期）：左边系统列表，中间系统信息与分层单元，右边单元详情、证据、版本。
 // 上游设计系统只读，可派生；core、自建、派生系统可编辑、吸纳单元；自建和派生可删除。
 import { resourceKinds } from "../../../shared/design-resources.mjs";
@@ -164,7 +166,7 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
   );
 }
 
-export default function DesignSystemsModule() {
+export default function DesignSystemsModule({ project }: { project?: { id: number; name: string } }) {
   const catalog = useQuery({ queryKey: ["design-system-catalog"], queryFn: () => api.listDesignSystemCatalog({}) });
   const [selected, setSelected] = useState("core");
   const [unit, setUnit] = useState("");
@@ -180,6 +182,13 @@ export default function DesignSystemsModule() {
       {/* 视觉上不再重复显示“设计系统”（顶栏子选项本身已经是这个文字），但页面语义
          标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
       <h2 className="sr-only">设计系统</h2>
+      {project && <div className="motion-resource-toolbar">
+        <ProjectPopup key={project.id} title="项目设计系统">
+          <p>{project.name}</p>
+          <DesignStackPanel projectId={project.id} />
+        </ProjectPopup>
+        <span>{project.name}</span>
+      </div>}
       <div className="design-admin-layout">
         <nav className="design-admin-list" aria-label="设计系统列表">
           <TextInput aria-label="搜索设计系统" placeholder="搜索设计系统" value={search} onChange={event => setSearch(event.target.value)} />

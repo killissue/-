@@ -588,6 +588,12 @@ export default function ProjectTextEditor({ projectName, title, projectId, proje
     error={generateGraph.error?.message??(relationGraph.isError?"暂时无法读取已有图谱。":undefined)}
     onGenerate={()=>generateGraph.mutate()}/>;
   const fullEdit = mode==="edit" && !localEdit;
+  const assistHint = selectionSize > textAssistLimits.selection ?
+        `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : tooManySkills ?
+        `整稿和局部各支持 ${textAssistLimits.skills} 个 Skill，请减少关联项。` : panel.isError ?
+        "暂时无法读取已挂接的 Skill，请刷新后重试。" : assistSkills.manuscript.length ?
+        "已选整稿 Skill，在线处理会将全文发送给 Codex。" : fullEdit ?
+        "运行指令会发送该条要求与引用材料。" : "";
   const editBody=localEdit ? <label>本段正文{inputBody}</label> : reference ? <>{inputBody}{saveControls}</> :
     <ScriptProgram graph={directionGraph} graphReady={!!relationGraph.data?.graph} paragraphs={paragraphs}
       footer={saveControls} editor={editor} text={text} range={{start:selectionStart,end:selectionEnd}} rows={programRows}
@@ -661,7 +667,7 @@ export default function ProjectTextEditor({ projectName, title, projectId, proje
     </header>
     {!reference && mode !== "compare" ? <div className="text-editor-assist">
       <div className="ms-tools">
-        <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={group+"-assist-hint"}>
+        <div className="text-editor-row" role="group" aria-label="选段处理" aria-describedby={assistHint ? group+"-assist-hint" : undefined}>
           <button type="button" ref={assistTrigger} className="app-button" disabled={!canAssist} onClick={() => void assistSelection("diagnose")} aria-label="诊断选段"><Icon name="scan"/><span className="ms-wide">诊断选段</span><span className="ms-brief">诊断</span></button>
           <button type="button" className="app-button text-focus-action" disabled={!canRewrite} onClick={() => void assistSelection("rewrite")} aria-label="生成改写草稿"><Icon name="edit"/><span className="ms-wide">生成改写草稿</span><span className="ms-brief">改写</span></button>
           {noteButton}
@@ -699,12 +705,7 @@ export default function ProjectTextEditor({ projectName, title, projectId, proje
           onAdd={slug => updateSkills([...skillSlugs, slug])} onRemove={slug => updateSkills(skillSlugs.filter(item => item !== slug))} />
       </div>
       {protectedRange&&selectionSize>0?<p role="status">选区含 @保留 范围，已禁止 AI 改写。可在全文改稿中调整。</p>:null}
-      <p className="text-editor-muted" id={group+"-assist-hint"}>{selectionSize > textAssistLimits.selection ?
-        `选段过长，请缩小到 ${textAssistLimits.selection} 字符以内。` : tooManySkills ?
-        `整稿和局部各支持 ${textAssistLimits.skills} 个 Skill，请减少关联项。` : panel.isError ?
-        "暂时无法读取已挂接的 Skill，请刷新后重试。" : assistSkills.manuscript.length ?
-        "已选整稿 Skill，在线处理会将全文发送给 Codex。" : "在线处理会将选段及相邻文字发送给 Codex。"}
-        {fullEdit && " 运行指令还会发送该条要求与引用材料。"}</p>
+      {assistHint && <p className="text-editor-muted" id={group+"-assist-hint"}>{assistHint}</p>}
       {rewriteUnavailable ? <p className="text-editor-muted" role="status">所选改写 Skill 已不可用，本次会跳过它。</p> : null}
       {rewriteOverLimit && !tooManySkills ? <p className="text-editor-muted" role="status">选段 Skill 已满，请选择「本次不追加」或减少关联项。</p> : null}
       {assistSkills.excerpt.length ? <p className="text-editor-muted">当前选段关联 {assistSkills.excerpt.length} 个局部 Skill。</p> : null}

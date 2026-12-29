@@ -92,7 +92,18 @@ export const sketchShapeSchema = z.object({
   letterSpacing: sketchLetterSpacingSchema.optional().describe("字距，1000宽 SVG 视图单位；省略保留原间距"),
   textAlign: sketchTextAlignSchema.optional().describe("文字在自身框内左对齐/居中/右对齐"),
   cast: sketchCastSchema.optional().describe("可选的单元素投影覆盖；不写保留旧 shadow 语义"),
+  vector:z.strictObject({
+    points:z.array(z.tuple([percent,percent])).min(2).max(256),
+    closed:z.boolean(), smooth:z.boolean(), width:z.number().min(0).max(50)
+  }).optional(),
+  image:z.strictObject({
+    src:z.string().max(700000).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    ratio:z.number().positive().max(10000), zoom:z.number().min(1).max(8),
+    x:percent,y:percent,mask:z.enum(["rect","round","ellipse"])
+  }).optional(),
   inkGroup:id.optional(),
+  groups:z.array(id).min(1).max(8).optional(),
+  instance:z.strictObject({board:id,frame:id,layer:id}).optional(),
   ink: z.object({paint:color.optional(),width:z.number().min(1).max(32),points:z.array(z.tuple([percent,percent])).min(1).max(2048)}).optional(),
   pose: sketchPoseSchema.optional(),
   // Absence preserves the appearance and serialized data of existing elements.
@@ -108,6 +119,8 @@ export const sketchShapeSchema = z.object({
   locks: z.object({ position: z.boolean(), color: z.boolean(), order: z.boolean() }),
 }).refine(shape => (!shape.ink || shape.kind==="line") && shape.x + shape.w <= 100.00001 && shape.y + shape.h <= 100.00001 &&
   (shape.kind !== "figure" || !!shape.pose), "元素位置或人物姿势无效")
+  .refine(shape=>!(shape.image||shape.vector)||(shape.kind==="rect"&&!shape.rough&&!(shape.image&&shape.vector)),
+    {message:"矢量与图片需要独立的矩形图层"})
   .refine(shape => shape.kind==="text" || [shape.font,shape.fontSize,shape.fontWeight,shape.letterSpacing,shape.textAlign].every(v=>v===undefined),
     {message:"字体、字号、字重、字距和文字对齐仅适用于 text 元素",path:["font"]})
   .refine(shape=>!shape.rough||(!shape.ink&&["rect","ellipse","line","arrow"].includes(shape.kind)),{message:"手绘外观仅支持平面基础形状（不含自由笔划）",path:["rough"]})
@@ -127,7 +140,7 @@ export const sketchAnchorSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("segment"), segment_id: id }),
   z.object({ kind: z.literal("frame"), frame: z.number().int().min(0).max(10_000_000) }),
 ]);
-export const sketchDocumentSchema = z.object({
+export const sketchPageSchema = z.object({
   title: z.string().trim().min(1).max(80),
   anchor: sketchAnchorSchema.nullable(),
   aspect: sketchAspectSchema,
@@ -155,6 +168,12 @@ export const sketchDocumentSchema = z.object({
           frame.frame === 0 && !frame.section_id && !frame.shapes.length;
       });
   }, "草图片段不能重叠，关键帧须在所属片段内");
+
+const placement={id,x:z.number(),y:z.number()};
+export const siblingSchema=z.strictObject({...placement,paper:sketchPageSchema});
+export const workspaceSchema=z.strictObject({...placement,others:z.array(siblingSchema).max(15)})
+ .refine(w=>new Set([w.id,...w.others.map(b=>b.id)]).size===1+w.others.length,"画板 ID 重复");
+export const sketchDocumentSchema=sketchPageSchema.safeExtend({workspace:workspaceSchema.optional()});
 
 export const sketchSubmissionSchema = z.object({
   sketch_id: id,

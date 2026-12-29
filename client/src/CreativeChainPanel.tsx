@@ -1,13 +1,8 @@
-import {useBatchAcceptance} from "./review/useBatchAcceptance";
 import {useState} from "react";
-import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
-import {api,type ApiResponse} from "./api";
+import {useQuery} from "@tanstack/react-query";
+import {api} from "./api";
 import {diffusionKeys,diffusionLabels} from "../../shared/creative-chain";
-import {mediaFormat} from "../../shared/media";
-import {acceptanceBlocker} from "./review/delivery-state";
-import {mediaHref} from "./review/model";
 
-type Run=ApiResponse<typeof api,"listRuns">["runs"][number];
 const stateLabels={pending:"未记录",active:"进行中",done:"有完成证据",skipped:"明确跳过",broken:"有待处理问题"} as const;
 
 export function CreativeChainPanel({projectId,runId}:{projectId:number;runId?:number}){
@@ -44,72 +39,4 @@ export function CreativeChainPanel({projectId,runId}:{projectId:number;runId?:nu
       </section>}
     </>}
   </details>;
-}
-
-function eligible(run:Run){
-  const b=run.batches.at(-1);
-  const videos=b?.outputs.filter(o=>mediaFormat(o.ref)?.kind==="video"&&mediaFormat(o.ref)?.preview)??[];
-  if(!b||videos.length!==1||acceptanceBlocker(run,b))return null;
-  return {run,b,video:videos[0]!};
-}
-export function TodayWorkspace({runs,onProject,onRun}:{runs:Run[];onProject:(id:number)=>void;onRun:(id:number,batchId?:string)=>void}){
-  const [mode,setMode]=useState<"all"|"write"|"review"|"confirm"|null>(null);
-  const open=mode!==null&&mode!=="write";
-  const [goal,setGoal]=useState(""),[error,setError]=useState("");
-  const qc=useQueryClient();
-  const create=useMutation({mutationFn:()=>api.createProject({goal,keyword_hints:false}),onSuccess:r=>{setGoal("");setError("");void qc.invalidateQueries();onProject(r.id);},
-    onError:e=>setError(e.message)});
-  const accept=useBatchAcceptance(()=>setError(""),e=>setError(e.message));
-  const ordinary=runs.filter(r=>r.purpose==="production"&&r.run_intent!=="pretrain");
-  const details=useQuery({queryKey:["runs","today-review-queue",ordinary.map(r=>r.id).join(",")],enabled:open,refetchInterval:open?15000:false,
-    queryFn:async()=>{
-      const allowed=new Set(ordinary.map(r=>r.id));
-      const tasks=(await api.listHumanTasks({})).tasks.filter(t=>t.kind==="batch"&&allowed.has(t.run_id)).slice(-4).reverse();
-      const result=await Promise.allSettled(tasks.map(t=>api.listRuns({run_id:t.run_id})));
-      return {runs:result.flatMap(x=>x.status==="fulfilled"?x.value.runs:[]),partial:result.some(x=>x.status==="rejected")};
-    }});
-  const reviewRuns=[...new Map([...ordinary.filter(r=>r.batches.length),...(details.data?.runs??[])].map(r=>[r.id,r])).values()];
-  const active=ordinary.filter(r=>["pending","claimed","running"].includes(r.status)).slice(0,5);
-  const review=reviewRuns.flatMap(r=>{const x=eligible(r);return x?[x]:[]}).slice(0,3);
-  const drafts=reviewRuns.filter(r=>!eligible(r)&&r.batches.length&&!r.batches.at(-1)?.reviewed_at).slice(0,3);
-  return <section className="dashboard-card chain-today" aria-label="今天">
-    <button type="button" className="today-heading" aria-expanded={mode==="all"} onClick={()=>setMode(mode==="all"?null:"all")}>
-      <strong>今天 · 创作与审片</strong><span>{mode==="all"?"收起":"展开全部"}</span>
-    </button>
-    <div className="today-actions">
-      {([["write","写想法"],["review","审片批注"],["confirm","行 / 不行"]] as const).map(([key,label])=>
-        <button type="button" className="app-button" key={key} aria-expanded={mode===key||mode==="all"}
-          onClick={()=>setMode(mode===key?null:key)}>{label}</button>)}
-    </div>
-    {(mode==="write"||mode==="all")&&<form onSubmit={e=>{e.preventDefault();if(goal.trim()&&!create.isPending)create.mutate();}}>
-      <label>写一个想法<textarea value={goal} onChange={e=>setGoal(e.target.value)} placeholder="一句话就可以开始" rows={3}/></label>
-      <button className="app-button" disabled={!goal.trim()||create.isPending}>创建项目</button>
-    </form>}
-    {error&&<p role="alert" className="settings-error">{error}</p>}
-    {open&&<>
-      <h3>{mode==="confirm"?"待确认的交付 · 说行或不行":"待审片"}</h3>
-      {details.isPending&&<p role="status">正在核对交付批次…</p>}
-      {(details.isError||details.data?.partial)&&<p role="alert">部分交付读取失败。<button className="app-button" onClick={()=>void details.refetch()}>重试</button></p>}
-      {review.map(({run,b,video})=><article key={run.id+":"+b.id} className="today-review">
-        <h4>{run.project_name} · {run.title}</h4>
-        <p>执行单 #{run.id} · 批次 {b.id} · {video.label}</p>
-        <video controls playsInline preload="none" src={mediaHref(video.ref,window.location.origin)??undefined}/>
-        {mode!=="review"&&<details>
-          <summary>确认这一批</summary>
-          <p>验收「{run.project_name}」执行单 #{run.id} 的批次 {b.id}，请先核对视频和交付内容。</p>
-          <button className="app-button" disabled={accept.pending||!details.isSuccess||!details.data.runs.some(r=>r.id===run.id&&r.batches.at(-1)?.id===b.id)}
-            onClick={()=>accept.submit(run.id,b.id)}>行 · 验收本批</button>
-        </details>}
-        <button className="app-button" onClick={()=>onRun(run.id,b.id)}>定位批注</button>
-      </article>)}
-      {drafts.map(r=><p key={r.id}><button className="app-button" onClick={()=>onRun(r.id,r.batches.at(-1)?.id)}>
-        {r.project_name} · {r.title} · #{r.id} · {r.batches.at(-1)?.id}</button> {acceptanceBlocker(r,r.batches.at(-1)!)??"请在审片页核对交付内容"}。</p>)}
-      {!review.length&&!drafts.length&&details.isSuccess&&!details.data.partial&&<p>{mode==="confirm"?"暂无待确认的交付。":"暂无待审片。"}</p>}
-      {mode!=="confirm"&&<>
-        <h3>进行中的制作</h3>
-        {active.length?active.map(r=><p key={r.id}><button className="app-button" type="button" onClick={()=>onRun(r.id)}>
-          {r.project_name} · {r.title} · #{r.id}</button> · {r.workflow?.label??r.status}</p>):<p>暂无记录</p>}
-      </>}
-    </>}
-  </section>;
 }

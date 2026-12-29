@@ -5,7 +5,7 @@ export const maxSketchPaperBytes = 4 * 1024 * 1024;
 
 // Keep standalone visual layers and timing without bindings to the original project.
 function portableSketch(source:SketchDocument):SketchDocument {
-  return {...source,anchor:null,keyframes:source.keyframes.map(frame=>({
+  return {...source,...(source.workspace?{workspace:{...source.workspace,others:source.workspace.others.map(b=>({...b,paper:portableSketch(b.paper)}))}}:{}),anchor:null,keyframes:source.keyframes.map(frame=>({
     ...frame,
     ...(frame.layer_relations ? {layer_relations:frame.layer_relations.map(({source: _source,...relation})=>relation)} : {}),
   }))};

@@ -300,3 +300,7 @@ html.sketch-screen-open { overflow:hidden; }
     padding-inline:6px;
   }
 }
+
+@media (min-width:720px) and (max-height:700px) {
+  .sketch-workspace-return { inset-inline-start:60px; inline-size:min(128px, calc(19vw - 48px)); block-size:64px; inset-block-end:8px; }
+}

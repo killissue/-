@@ -38,6 +38,19 @@
     "getRunBrief",
     "inspectResourceKeywords",
     "listRuns",
-    "listScenes"
+    "listScenes",
+    "applyDesignSpace",
+    "collectSketchShapes",
+    "getCollection",
+    "getDesignPaperRevision",
+    "getDesignSpace",
+    "getReviewInbox",
+    "getRunFocus",
+    "getRunRevisionPlan",
+    "getSketchRenderRequest",
+    "listAnnotations",
+    "listCollections",
+    "listDesignRevisions",
+    "operateCreativeDraft"
   ]
 }

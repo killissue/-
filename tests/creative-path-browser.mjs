@@ -165,7 +165,7 @@ try{
   const saved=await call("getProject",{id:made.id});
   assert.match(saved.project.goal,/不靠旁白/);
   assert.match(saved.versions[0].script,/停半拍再切黑/);
-  await page.getByRole("button",{name:"返回全部项目",exact:true}).click();
+  await page.getByRole("link",{name:"项目管理",exact:true}).click();
   await regular.hover();await brain.click();
   await dialog.getByRole("button",{name:"建空壳并关联指引 →",exact:true}).click();
   await dialog.waitFor({state:"hidden"});

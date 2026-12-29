@@ -439,12 +439,16 @@ function ProjectSketches({ view, save, initialFrame, timelineOpen, fullscreen }:
       stopDrawing={current?.live?.status==="drawing"?async()=>{
         await save({kind:"sketch_draw",sketch_id:sketchId,session_id:current.live!.session,step:{phase:"stop",label:"已停止，保留当前改动"}});
       }:undefined} segments={view.state.segments} initialFrame={independent?undefined:initialFrame} timelineOpen={independent?undefined:timelineOpen}
-      save={async (doc,base)=>{
+      save={async (doc,base,branch)=>{
         if (JSON.stringify(base)!==JSON.stringify(current?.sketch)) throw new Error("草图有新版本，请核对已保存的版本");
         const parsed=sketchDocumentSchema.parse(doc);
-        if(current&&JSON.stringify(parsed)===JSON.stringify(current.sketch)) return {revision:current.revision,doc:parsed};
-        const response=await save({kind:"sketch",sketch_id:sketchId,sketch:parsed});
-        const stored=response.state.sketches?.find(draft=>draft.id===sketchId);
+        if(!branch&&current&&JSON.stringify(parsed)===JSON.stringify(current.sketch)) return {revision:current.revision,doc:parsed};
+        const response=await save({kind:"sketch",sketch_id:sketchId,sketch:parsed,branch});
+        const checked=await api.getDesignSpace({project_id:projectId});
+        const stored=checked.state.sketches?.find(draft=>draft.id===sketchId);
+        if(stored&&(stored.revision!==response.state.sketches?.find(d=>d.id===sketchId)?.revision||
+          JSON.stringify(sketchDocumentSchema.parse(stored.sketch))!==JSON.stringify(parsed)))
+          throw Error("保存后回读不一致，请核对新版本");
         if(!stored)throw new Error("未读取到保存后的草图");
         return {revision:stored.revision,doc:stored.sketch};
       }}

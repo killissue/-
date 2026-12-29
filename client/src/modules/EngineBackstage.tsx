@@ -12,6 +12,7 @@ export function EngineBackstage({ view, projectId }: { view: EngineView; project
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.listProjects({}) });
   const runs = useQuery({
     queryKey: ["runs", "engine", projectId],
+    enabled: view==="runs" || view==="queues",
     queryFn: () => api.listRuns(projectId ? { project_id: projectId, view: "recent" } : { view: "recent" }),
   });
   const guides = useQuery({
@@ -46,28 +47,31 @@ export function EngineBackstage({ view, projectId }: { view: EngineView; project
     return (
       <div className="engine-backstage">
         <header className="page-heading"><h1>指引与资料推送</h1></header>
-        <p>这里查看后台指南目录。资源推送仍按执行单上下文增量送达，不会改写已冻结任务包。</p>
+        <p>资源按执行单上下文推送，已冻结的任务包保持不变。</p>
+        {guides.isError && <p role="alert">指南加载失败 <button onClick={()=>void guides.refetch()}>重试</button></p>}
         {guides.isPending ? <p role="status">正在读取指南…</p> : null}
-        {items.length ? <ul className="engine-guide-list">{items.slice(0, 40).map(guide => (
+        {items.length ? <ul className="engine-guide-list">{items.map(guide => (
           <li key={guide.id}><strong>{guide.title}</strong><span>{guide.summary}</span></li>
-        ))}</ul> : !guides.isPending ? <EmptyNote>还没有可展示的指南。</EmptyNote> : null}
+        ))}</ul> : guides.isSuccess ? <EmptyNote>还没有可展示的指南。</EmptyNote> : null}
       </div>
     );
   }
 
+  const project=projects.data?.projects.find(item=>item.id===projectId);
   const rows = view === "queues" ? queued : runList;
   return (
     <div className="engine-backstage">
       <header className="page-heading"><h1>{view === "queues" ? "Agent 队列" : "执行单"}</h1></header>
-      <p>{view === "queues" ? "待领取、进行中和等待确认的任务。" : "按项目查看 AI 执行进度。审片请回到创作前台。"}</p>
-      {projects.data ? <p>项目数 {projects.data.projects.length}</p> : null}
+      <p>{view === "queues" ? "待领取、进行中和等待确认的任务。" : "选择执行单，打开审片与批注。"}</p>
+      {projects.data ? <div className="engine-context"><strong>{project?.name ?? "全部项目"}</strong><span>{rows.length} 条任务 · 共 {projects.data.projects.length} 个项目</span></div> : null}
+      {runs.isError && <p role="alert">执行单加载失败 <button onClick={()=>void runs.refetch()}>重试</button></p>}
       {runs.isPending ? <p role="status">正在读取执行单…</p> : null}
       {rows.length ? <ul className="engine-run-list">{rows.map(run => (
         <li key={run.id}>
           <a href={`?module=runs&run=${run.id}&project=${run.project_id}`}>#{run.id} {run.title}</a>
           <span>{RUN_STATUS_LABEL[run.status as RunStatus] ?? run.status}</span>
         </li>
-      ))}</ul> : !runs.isPending ? <EmptyNote>{view === "queues" ? "当前没有排队中的任务。" : "还没有执行单。"}</EmptyNote> : null}
+      ))}</ul> : runs.isSuccess ? <EmptyNote>{view === "queues" ? "当前没有排队中的任务。" : "还没有执行单。"}</EmptyNote> : null}
     </div>
   );
 }

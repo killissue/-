@@ -79,12 +79,18 @@ export type PropertyKey = z.infer<typeof propertyKey>;
 export type DesignRule = z.infer<typeof rule>;
 
 const id = { segment_id: designId };
+export const paperBranchSchema=z.strictObject({
+  parent:z.number().int().positive().nullable(),name:z.string().trim().min(1).max(80),
+  brief:z.string().max(500),idea:z.string().max(500),feedback:z.string().max(500),
+  at:z.number().int().nonnegative()
+});
+export type PaperBranch=z.infer<typeof paperBranchSchema>;
 export const designOperationSchema = z.discriminatedUnion("kind", [
   sketchDrawingOperation,
   z.object({kind:z.literal("performance_plan"),plan:performancePlanInput.nullable()}),
   z.strictObject({kind:z.literal("story_event_track"),track:storyEventTrackInputSchema.nullable()}),
   z.object({kind:z.literal("script_relation_graph"),graph:scriptRelationGraphInput}),
-  z.strictObject({ kind: z.literal("sketch"), sketch_id: designId, sketch: sketchWriteDocumentSchema }),
+  z.strictObject({ kind: z.literal("sketch"), sketch_id: designId, sketch: sketchWriteDocumentSchema, branch:paperBranchSchema.optional() }),
   z.object({ kind: z.literal("music_reference"), ...id, reference:musicReferenceInput.nullable() }),
   z.object({ kind: z.literal("effect_tuning"), ...id, tuning:effectTuningSchema }),
   z.object({ kind: z.literal("motion_reference"), ...id, reference: z.object({

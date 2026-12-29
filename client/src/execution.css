@@ -244,31 +244,17 @@ button.dashboard-pool:hover, button.dashboard-pool:focus-visible { border-color:
 }
 
 /* Optional observation sheets, collapsed by default; no new navigation or mandatory controls. */
-.chain-observation,.chain-today { margin-block:12px; }
+.chain-observation { margin-block:12px; }
 .chain-observation > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:650; }
 .chain-six-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }
-.chain-six-grid article,.chain-nine li,.today-review { border:1px solid var(--border,rgba(130,130,130,.35));border-radius:8px;padding:10px;overflow-wrap:anywhere; }
+.chain-six-grid article,.chain-nine li { border:1px solid var(--border,rgba(130,130,130,.35));border-radius:8px;padding:10px;overflow-wrap:anywhere; }
 .chain-six-grid article >span,.chain-nine li >span { display:block;font-size:14px;opacity:.8; }
 .chain-nine { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;list-style:none; }
 .chain-nine li[data-state="broken"] { border-style:dashed; }
 .chain-nine small { display:block; }
 .chain-nine details summary { cursor:pointer;min-height:44px; }
-.chain-today textarea { display:block;width:100%;box-sizing:border-box;min-height:64px; }
-.chain-today button { min-height:44px;margin:4px 4px 4px 0; }
-.today-review video { width:min(100%,480px);display:block;max-height:320px;margin:8px 0; }
 @media(max-width:650px){.chain-six-grid,.chain-nine{grid-template-columns:1fr;}}
 
-.chain-today { font-size:14px; overflow-wrap:anywhere; }
-.chain-today .today-heading { display:flex; align-items:center; justify-content:space-between; width:100%; padding:0; color:inherit; background:none; border:0; }
-.today-heading span { color:var(--accent); font-size:14px; }
-.today-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
-.chain-today .app-button { font-size:14px; white-space:normal; max-width:100%; height:auto; }
-.today-actions .app-button { padding:6px 2px; margin:0; justify-content:center; }
-.today-actions [aria-expanded=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,transparent); }
-.chain-today form,.today-review { margin-top:12px; }
-.chain-today textarea { font-size:16px; margin-top:6px; }
-.chain-today p,.today-review summary { font-size:14px; }
-.today-review summary { min-height:44px; line-height:44px; cursor:pointer; font-weight:600; }
 
 .execution-current > div:first-child .execution-owner {
   justify-self:start; font-size:14px; font-weight:650; color:var(--accent);

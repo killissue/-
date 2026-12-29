@@ -1,3 +1,4 @@
+import {propagate} from "./sketch-boards";
 import {z} from "zod";
 import {sketchAspectSchema, sketchLayerRelationsSchema, sketchDraftSchema, type SketchDocument} from "./design-sketch";
 import {sketchBaseFrameAt, sketchSectionAt} from "./sketch-playback";
@@ -80,7 +81,7 @@ export function updateDrawing(state:DrawingState,op:Operation,actor:"ai"|"user",
      lockBackground:picture.lockBackground,note:keyframe?.note??"",shapes,...(layerRelations.length?{layer_relations:layerRelations}:{})};
    const candidate={...draft,keyframes:[...draft.keyframes.filter(x=>x.frame!==step.frame),frame].sort((a,b)=>a.frame-b.frame)};
    const bound=step.motion_scripts?.length?bindScripts(candidate,step.motion_scripts.map(script=>normalizeMotionScript(script,candidate.fps))):candidate;
-   current.sketch=sketchWriteDocumentSchema.parse(bound);
+   current.sketch=sketchWriteDocumentSchema.parse(propagate(bound,draft));
    current.live={status:"drawing",session:op.session_id,count:prior.count+1,frame:step.frame,label:step.label,changed,steps:[...prior.steps,{id:step.step_id,label:step.label,frame:step.frame,...(stepDigest?{digest:stepDigest}:{})}]};
  }
  current.revision=revision;

@@ -147,11 +147,12 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
     : !catalog.isSuccess ? "正在读取场景转场…"
     : !hasEmptyGap ? "点场景之间的转场可调整样式。"
     : armed ? "选择两张场景卡之间的空位，按 Esc 可取消。"
-    : "把「转场」拖到两张场景卡之间。";
+    : "";
+  const statusText = notice || (catalog.isError ? "未能读取场景转场。" : hint);
   const control = <>
     <button type="button" id="plan-transitions" ref={handle} className="scene-transition-handle"
-      aria-pressed={armed} aria-describedby={`${pickerId}-hint`} data-dragging={dragging}
-      title={hint} disabled={!hasEmptyGap || !catalog.isSuccess || change.isPending}
+      aria-pressed={armed} aria-describedby={statusText ? `${pickerId}-hint` : undefined} data-dragging={dragging}
+      title={hint || "添加转场"} disabled={!hasEmptyGap || !catalog.isSuccess || change.isPending}
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0 || held.current) return;
         skipClick.current = false;
@@ -200,9 +201,9 @@ export function useSceneTransitions(projectId: number, scenes: Scene[]) {
     <span ref={ghost} className="scene-transition-ghost" aria-hidden="true" hidden={!dragging}>转场</span>
   </>;
   const feedback = <>
-    <p className="scene-card-hint" id={`${pickerId}-hint`} role="status">{notice || (catalog.isError ? "未能读取场景转场。" : hint)}
+    {statusText && <p className="scene-card-hint" id={`${pickerId}-hint`} role="status">{statusText}
       {catalog.isError && <button type="button" className="app-button" onClick={() => void catalog.refetch()}>重试</button>}
-    </p>
+    </p>}
     {error && !selected && <p role="alert">{error.message}</p>}
   </>;
 

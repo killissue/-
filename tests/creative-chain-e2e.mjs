@@ -16,7 +16,8 @@ const server=spawn(process.env.DIRECTOR_TEST_BUN||"bun",["runtime/server.ts"],{c
   DIRECTOR_PORT:String(port),DIRECTOR_DATA_DIR:join(fixture,"data"),DIRECTOR_DELIVERABLES_DIR:dir},stdio:"inherit"});
 const exited=once(server,"exit");
 const post=async(path,args,ok=true)=>{
-  const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(args)});
+  const token=(await readFile(join(fixture,"data","control-token"),"utf8")).trim();
+  const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(args)});
   const data=await r.json();assert.equal(data.ok,ok,data.error);return ok?data.data:data.error;
 };
 const call=(action,args,ok)=>post("/actions",{action,args},ok);
@@ -87,19 +88,12 @@ try{
     if(process.env.DIRECTOR_CHAIN_SCREENSHOT)await page.locator(".chain-observation").screenshot({path:process.env.DIRECTOR_CHAIN_SCREENSHOT});
     await page.setViewportSize({width:375,height:812});
     assert.equal(await page.locator(".chain-six-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1);
-    const today=page.locator(".chain-today");
-    await today.getByText("写想法",{exact:true}).click();
-    await today.locator("textarea").fill("保留未提交的想法");
-    await today.getByText("审片批注",{exact:true}).click();
-    await today.getByText("定位批注",{exact:true}).first().waitFor();
-    assert.equal(await today.locator(".today-review details").count(),0);
-    await today.getByText("写想法",{exact:true}).click();
-    assert.equal(await today.locator("textarea").inputValue(),"保留未提交的想法");
-    await today.getByText("行 / 不行",{exact:true}).click();
-    assert(await today.locator(".today-actions button").evaluateAll(nodes=>nodes.length===3&&nodes.every(n=>n.offsetHeight>=44&&n.getBoundingClientRect().right<=innerWidth)));
-    assert((await today.locator(".today-review").first().innerText()).includes(batch.batch_id));
-    await today.getByText("确认这一批",{exact:true}).first().click();
-    await page.getByRole("button",{name:"行 · 验收本批",exact:true}).waitFor();
+    assert.equal(await page.locator(".chain-today").count(),0);
+    assert.equal(await page.locator(".dashboard-ledger[open]").count(),1);
+    await page.goto(base+"/?module=runs&project="+project_id+"&run="+run_id);
+    const confirm=page.getByRole("button",{name:"验收此版",exact:true});
+    await confirm.waitFor();
+    await page.locator(".review-accept:enabled").waitFor();
     // Only the isolated fixture server receives this acceptance.
     assert.equal(new URL(page.url()).origin,base);
     let acceptanceCount=0;
@@ -108,7 +102,6 @@ try{
     });
     const accepted=page.waitForResponse(response=>response.url()===base+"/actions"&&
       response.request().method()==="POST"&&response.request().postDataJSON()?.action==="acceptRunBatch");
-    const confirm=today.getByRole("button",{name:"行 · 验收本批",exact:true});
     await confirm.evaluate(button=>{button.click();button.click();});
     const response=await accepted;
     assert.deepEqual(response.request().postDataJSON().args,{run_id,batch_id:batch.batch_id});

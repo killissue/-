@@ -2,7 +2,7 @@
 // read schemas. Reuse all value constraints and document invariants rather than
 // copy a second format. Current shape fields remain driven by design-sketch.
 import {z} from "zod";
-import {sketchShapeSchema,sketchKeyframeSchema,sketchDocumentSchema,sketchMotionSchema} from "./design-sketch";
+import {sketchShapeSchema,sketchKeyframeSchema,sketchDocumentSchema,sketchPageSchema,workspaceSchema,siblingSchema,sketchMotionSchema} from "./design-sketch";
 import {annotationDesignResourcesSchema} from "./annotation-resources";
 import {sketchBindingIssues} from "./sketch-scripts";
 const shapeFields=sketchShapeSchema.shape;
@@ -21,7 +21,7 @@ export const sketchWriteShapeSchema=sketchShapeSchema.strict().safeExtend({
 const writeKeyframe=sketchKeyframeSchema.strict().safeExtend({
  shapes:z.array(sketchWriteShapeSchema).max(256).describe("数组顺序为从后到前的绘制/叠放顺序")
 });
-export const sketchWriteDocumentSchema=sketchDocumentSchema.strict().safeExtend({
+const writePage=sketchPageSchema.strict().safeExtend({
  fps:sketchDocumentSchema.shape.fps.describe("每秒帧数"),
  frames:sketchDocumentSchema.shape.frames.describe("总帧数；秒数乘 fps 得到帧数"),
  keyframes:z.array(writeKeyframe).min(1).max(24),
@@ -32,4 +32,7 @@ export const sketchWriteDocumentSchema=sketchDocumentSchema.strict().safeExtend(
  sections:z.array(z.strictObject({id:z.string().regex(/^[a-z0-9_-]{1,80}$/i),start:z.number().int().nonnegative(),end:z.number().int().positive()})).max(24).optional()
 }).superRefine((doc,ctx)=>{
  for(const issue of sketchBindingIssues(doc))ctx.addIssue({code:"custom",path:["motion_scripts",issue.index,issue.field],message:issue.message});
+});
+export const sketchWriteDocumentSchema=writePage.safeExtend({
+ workspace:workspaceSchema.safeExtend({others:z.array(siblingSchema.safeExtend({paper:writePage})).max(15)}).optional()
 });

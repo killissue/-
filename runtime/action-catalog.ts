@@ -94,6 +94,9 @@ function subSchema(actions:ActionsModule,name:string,part:string){
   const fieldExample=phase==="shape"?shape:phase==="changes"?{x:15,fill:"#77aaee"}:{id:"fade1",anchor_id:"frame-0",targets:["box"],effect:"fade",params:{curve:0,start:0,gap:2,duration:18,direction:"forward",on:true}};
   return {actions:[{name,part,description:"作画字段子 schema；坐标百分比，时间以帧表示，锚点为关键帧 ID。",request:z.toJSONSchema(fieldSchema,{io:"input",unrepresentable:"any"}),example:fieldExample}]};
  }
+ if(kind==="put_sketch"&&phase==="workspace"){
+  return {actions:[{name,part,description:"画板位置与其他可编辑稿纸",request:z.toJSONSchema(selected.shape.sketch.shape.workspace.unwrap(),{io:"input",unrepresentable:"any"})}]};
+ }
  if(kind==="put_sketch"&&["text_layouts","chart_layouts","group_layouts"].includes(phase??"")){
   const detail=selected.shape[phase!];if(!detail)throw Error("当前版本未登记此排版字段");
   const fieldExample=phase==="group_layouts"?[{frame_id:"frame-0",group_id:"objects",targets:["box","title"],at:{x:50,y:50}}]:phase==="text_layouts"?[{frame_id:"frame-0",layout:{text:"示例",region:{x:10,y:10,w:80,h:15},idPrefix:"title",mode:"glyphs",align:"center",fill:"#ffffff"}}]:
@@ -120,12 +123,13 @@ function subSchema(actions:ActionsModule,name:string,part:string){
   if(p?.shapes?.items)p.shapes.items=ref("shape");
   if(p?.motion_scripts?.items)p.motion_scripts.items=ref("script");
   if(p?.updates?.items?.properties?.changes)p.updates.items.properties.changes=ref("changes");
+  if(p?.workspace&&kind==="put_sketch")p.workspace={$ref:"/api/actions?schema=1&name=operateCreativeDraft&part=put_sketch.workspace#/actions/0/request"};
   for(const name of ["text_layouts","chart_layouts","group_layouts"])if(p?.[name])p[name]={$ref:`/api/actions?schema=1&name=operateCreativeDraft&part=put_sketch.${name}#/actions/0/request`};
   for(const val of Object.values(obj))splitFields(val);
  }
  if(kind==="sketch_draw"||kind==="put_sketch")splitFields(requestSchema);
  const next=kind==="sketch_draw"&&!phase?["begin","stroke","finish","stop"].map(p=>`actions --name applyDesignSpace --schema sketch_draw.${p}`):undefined;
- return {actions:[{name,description:action.description,part,request:requestSchema,...(example?{example}:{}),...(!next?{}:{next}),response_note:"响应契约不变；需要完整响应 schema 时省略子动作名。AI 大批量整稿用 operateCreativeDraft --schema put_sketch，按需读取图像和量尺。",...((kind==="sketch_draw"||kind==="put_sketch")?{field_schemas:[...["shape","changes","script"].map(p=>`actions --name applyDesignSpace --schema sketch_draw.${p}`),...(kind==="put_sketch"?["text_layouts","chart_layouts","group_layouts"].map(p=>`actions --name operateCreativeDraft --schema put_sketch.${p}`):[])]}:{})}]};
+ return {actions:[{name,description:action.description,part,request:requestSchema,...(example?{example}:{}),...(!next?{}:{next}),response_note:"响应契约不变；需要完整响应 schema 时省略子动作名。AI 大批量整稿用 operateCreativeDraft --schema put_sketch，按需读取图像和量尺。",...((kind==="sketch_draw"||kind==="put_sketch")?{field_schemas:[...["shape","changes","script"].map(p=>`actions --name applyDesignSpace --schema sketch_draw.${p}`),...(kind==="put_sketch"?["workspace","text_layouts","chart_layouts","group_layouts"].map(p=>`actions --name operateCreativeDraft --schema put_sketch.${p}`):[])]}:{})}]};
 }
 
 function pageNumber(params: URLSearchParams, key: "limit" | "offset") {

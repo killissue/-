@@ -75,7 +75,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
   await page.getByRole("button",{name:"导航",exact:true}).click();
   await nav.getByRole("button", { name: /^工作台/ }).click();
-  await nav.getByRole("link",{name:"Forma · AI 执行进度",exact:true}).click();
+  await nav.getByRole("link",{name:"Forma · 项目总览",exact:true}).click();
   await page.waitForTimeout(250);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `手机总览横向溢出 ${overflow}px`);

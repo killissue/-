@@ -67,7 +67,7 @@ export function StoryViewport({ref,stage,time,view,selectedId,onSelect,tool="tra
 
   return <div ref={host} role="region" aria-label="剧情影棚三维视口" className="story-viewport"
     data-testid="story-viewport" data-story-viewport="" data-story-webgl={status} data-story-view={view} data-story-time={time.toFixed(4)}
-    style={{position:"relative",width:"100%",aspectRatio:"16 / 9",background:"#263139",overflow:"hidden"}}>
+    style={{position:"relative",aspectRatio:"16 / 9",background:"#263139",overflow:"hidden"}}>
     {modelMessage&&status==="ready"&&<p role="status" data-story-model-status="" style={{position:"absolute",bottom:0,left:0,right:0,zIndex:1,margin:0,padding:8,background:"rgba(28,32,38,.9)",color:"#fff"}}>{modelMessage}</p>}
     {status!=="ready" && <p role="status" style={{position:"absolute",inset:0,zIndex:1,display:"grid",placeItems:"center",textAlign:"center",margin:0,padding:"1rem",color:"#f1e8db"}}>
       {status==="initializing" ? "正在打开三维视口…" : "当前浏览器无法绘制 WebGL。场景仍可编辑和保存。"}

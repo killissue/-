@@ -66,14 +66,15 @@ test("双池召回合并：推送推的明度经验，想象池问明度召回�
   } finally { app.raw.close(); }
 });
 
-test("今天页三步为默认面，账本下沉一层不删功能", () => {
+test("今天页直接展开制作账本，移除创作与审片快捷卡", () => {
   expect(DEFAULT_PREFERENCES.start_page).toBe("overview");
   const nav = readFileSync(resolve(root, "client/src/SectionNavigation.tsx"), "utf8");
   expect(nav.indexOf('label: "今天"')).toBeLessThan(nav.indexOf('label: "项目"'));
   const overview = readFileSync(resolve(root, "client/src/OverviewDashboard.tsx"), "utf8");
   expect(overview).toContain("<h1>今天</h1>");
-  expect(overview.indexOf("<TodayWorkspace")).toBeLessThan(overview.indexOf("dashboard-ledger"));
+  expect(overview).not.toContain("TodayWorkspace");
+  expect(overview).toContain('<details className="dashboard-ledger" open>');
   expect(overview).toContain("制作账本");
   const panel = readFileSync(resolve(root, "client/src/CreativeChainPanel.tsx"), "utf8");
-  for (const label of ["写想法", "审片批注", "行 / 不行"]) expect(panel).toContain(label);
+  expect(panel).not.toContain("chain-today");
 });

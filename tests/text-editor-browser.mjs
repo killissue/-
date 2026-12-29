@@ -182,7 +182,7 @@ try {
   await page.locator('.text-editor[data-text-focus="true"]').waitFor({state:"detached"});
   assert.equal(await editor.inputValue(),draft);
   await page.getByRole("link",{name:"视觉规划",exact:true}).click();
-  await page.getByRole("link",{name:"创作项目",exact:true}).click();
+  await page.getByRole("link",{name:"文案编写",exact:true}).click();
   assert.equal(await editor.inputValue(),draft);
   await page.reload();
   assert.equal(await reason.inputValue(),"新增序章");
