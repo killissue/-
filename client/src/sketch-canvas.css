@@ -15,6 +15,20 @@
 .sketch-icon-button[aria-expanded=true] {
   color:var(--text); border-color:var(--button-selected-edge); background:var(--button-selected-fill);
 }
+.sketch-shortcut-help { position:relative; flex:none; }
+.sketch-shortcut-help > summary {
+  list-style:none; cursor:pointer; display:grid; place-items:center;
+  inline-size:28px; block-size:28px; border:1px solid var(--border); border-radius:7px;
+  color:var(--dim); font-size:.85rem; background:var(--surface);
+}
+.sketch-shortcut-help > summary::-webkit-details-marker { display:none; }
+.sketch-shortcut-help[open] > summary { color:var(--text); border-color:var(--button-selected-edge); background:var(--button-selected-fill); }
+.sketch-shortcut-help ul {
+  position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 4px); z-index:8;
+  margin:0; padding:8px 12px; min-inline-size:16.5rem; list-style:none;
+  border:1px solid var(--border); border-radius:8px; background:var(--surface);
+  box-shadow:0 8px 24px #0003; color:var(--text); font-size:.75rem; line-height:1.55;
+}
 .sketch-preview-action { display:inline-flex; align-items:center; gap:6px; }
 .sketch-advanced { min-inline-size:0; font-size:.83rem; }
 .sketch-advanced > summary { cursor:pointer; padding-block:6px; color:var(--dim); }

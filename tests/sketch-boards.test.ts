@@ -30,6 +30,34 @@ test("instance changes respect locks, independent geometry and source removal",(
  expect(detached.keyframes[0]!.shapes[0]!.instance).toBeUndefined();
  expect(detached.keyframes[0]!.shapes[0]!.fill).toBe("#118877");
 });
+test("activate ignores unknown board ids and keeps the current document",()=>{
+ const current=addBoard(page,"b","copy");
+ expect(activate(current,"missing")).toBe(current);
+ expect(activate(current,"b").workspace!.id).toBe("b");
+});
+test("linked instance keys stay distinct when board, frame or layer ids contain colons",()=>{
+ const master=structuredClone(page);
+ master.workspace={id:"a:b",x:0,y:0,others:[]};
+ master.keyframes[0]!.id="c";
+ master.keyframes[0]!.shapes[0]!.id="d";
+ const other=structuredClone(page);
+ other.keyframes[0]!.id="b:c";
+ other.keyframes[0]!.shapes[0]!.id="d";
+ other.keyframes[0]!.shapes[0]!.fill="#56BBA6";
+ const linked=structuredClone(other);
+ linked.keyframes[0]!.shapes[0]!.instance={board:"a:b",frame:"c",layer:"d"};
+ const doc={...master,workspace:{id:"a:b",x:0,y:0,others:[{id:"a",x:1120,y:0,paper:{...linked,anchor:null}}]}};
+ const next=structuredClone(doc);
+ next.keyframes[0]!.shapes[0]!.fill="#118877";
+ const updated=propagate(next,doc);
+ expect(updated.workspace!.others[0]!.paper.keyframes[0]!.shapes[0]!.fill).toBe("#118877");
+ const collide=structuredClone(doc);
+ collide.keyframes[0]!.shapes[0]!.fill="#118877";
+ collide.workspace!.others[0]!.paper.keyframes[0]!.shapes[0]!.instance={board:"a",frame:"b:c",layer:"d"};
+ const untouched=propagate(collide,doc);
+ expect(untouched.workspace!.others[0]!.paper.keyframes[0]!.shapes[0]!.fill).toBe("#56BBA6");
+ expect(untouched.workspace!.others[0]!.paper.keyframes[0]!.shapes[0]!.instance).toBeUndefined();
+});
 test("wrap and unwrap whole nested groups without reordering layers",()=>{
  const one=groupSelection(frame.shapes,["s0","s1"],"inner");
  const two=groupSelection(one,["s1","s2"],"outer");

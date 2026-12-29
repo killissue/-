@@ -13,6 +13,7 @@
 .design-loop input:not([type]) {width:100%;flex:1 1 180px}
 .design-loop summary {cursor:pointer;font-weight:600}
 .design-loop p {margin:6px 0;color:var(--dim)}
+.design-loop .loop-local-only {display:inline-block;margin-inline-start:6px;padding:1px 7px;border:1px solid var(--accent);border-radius:999px;background:var(--accent-soft);color:var(--text);font-size:11px;font-weight:700;letter-spacing:.04em;vertical-align:middle}
 @media(max-width:560px){.design-loop .loop-grid {grid-template-columns:minmax(0,1fr)}}
 @media(min-width:720px){
 .sketch-workspace .sketch[data-layout] .sketch-body :is(.sketch-inspector,.sketch-layers) {position:absolute;grid-area:auto;right:0;top:0;z-index:4;box-shadow:-5px 8px 24px #0003}

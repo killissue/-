@@ -990,7 +990,16 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
           title={canvasFocus?"显示面板":"专注画布"} aria-pressed={canvasFocus} onClick={() => {closeAction();setCanvasFocus(!canvasFocus)}}>
           <SketchToolIcon kind="focus"/></button>
         <button type="button" className="app-button sketch-icon-button" aria-label="画布设置" aria-controls={settingsId} aria-expanded={settingsOpen}
-          onClick={()=>{closeAction();setSettingsOpen(open=>!open)}} title="画布设置"><SketchToolIcon kind="settings"/></button></>:null}
+          onClick={()=>{closeAction();setSettingsOpen(open=>!open)}} title="画布设置"><SketchToolIcon kind="settings"/></button>
+        <details className="sketch-shortcut-help">
+          <summary title="快捷键" aria-label="快捷键">?</summary>
+          <ul>
+            <li>F2 属性</li>
+            <li>F4 专注模式</li>
+            <li>Alt 临时关闭吸附</li>
+            <li>方向键 1% · Shift 5% · Alt 0.1%</li>
+          </ul>
+        </details></>:null}
         {fullscreen ? <select className="sketch-zoom-menu" aria-label="画布缩放" value={zoom}
           onChange={event=>setZoom(Number(event.target.value))}>
           {[50,75,100,125,150,200].map(value=><option key={value} value={value}>{value}%</option>)}

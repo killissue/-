@@ -9,7 +9,19 @@ import {parseSketchPaper,serializeSketchPaper} from "../../../shared/sketch-pape
 import "./loop.css";
 type Version={name:string;brief:string;idea:string;feedback:string;doc:Doc;at:number};
 type Style={name:string;fields:ReturnType<typeof styleFields>};
+const localSnapshotLimit=12;
 function read<T>(key:string):T[]{try{return JSON.parse(localStorage.getItem(key)??"[]")}catch{return []}}
+function isQuotaExceeded(error:unknown){
+ return !!error&&typeof error==="object"&&(("name" in error&&(error as {name?:string}).name==="QuotaExceededError")||("code" in error&&(error as {code?:number}).code===22));
+}
+function writeLocal<T>(key:string,items:T[]){
+ try{localStorage.setItem(key,JSON.stringify(items));return items}
+ catch(error){
+  if(isQuotaExceeded(error))throw Error("本机存储空间不足。请优先使用服务端「项目版本」，或删除旧的本机快照后再试。");
+  throw error;
+ }
+}
+function keepLocalSnapshots(items:Version[]){return items.length>localSnapshotLimit?items.slice(-localSnapshotLimit):items}
 export function DesignLoop({tree,doc,frame,cache,ids,select,apply,restore,undo,canUndo,snap,toggle,disabled,download}:{
  tree:TreeProps;doc:Doc;frame:Frame;cache:string;ids:string[];select:(ids:string[])=>void;apply:(f:Frame)=>boolean;
  restore:(v:Doc,at:number)=>void;undo:()=>void;canUndo:boolean;snap:boolean;toggle:()=>void;disabled:boolean;download:()=>void;
@@ -26,7 +38,7 @@ export function DesignLoop({tree,doc,frame,cache,ids,select,apply,restore,undo,c
   }
  });
  const key=cache+".variants",stylesKey="forma.sketch.styles.v1";
- const [versions,store]=useState(()=>read<Version>(key)),[styles,library]=useState(()=>read<Style>(stylesKey));
+ const [versions,store]=useState(()=>keepLocalSnapshots(read<Version>(key))),[styles,library]=useState(()=>read<Style>(stylesKey));
  const [name,title]=useState(""),[idea,explain]=useState(""),[feedback,comment]=useState("");
  const [brief,describe]=useState(versions.at(-1)?.brief??""),[styleName,label]=useState("");
  const [raw,write]=useState(""),[msg,tell]=useState("");
@@ -46,8 +58,9 @@ export function DesignLoop({tree,doc,frame,cache,ids,select,apply,restore,undo,c
  function saveVersion(){
   const v={doc,at:frame.frame,name:name.trim()||"方案 "+(versions.length+1),idea,feedback,brief};
   if(versions.some(item=>item.name===v.name))throw Error("版本名称已存在");
-  const next=[...versions,v];
-  localStorage.setItem(key,JSON.stringify(next));store(next);title("");explain("");comment("");tell("已保留完整稿纸 · "+v.name);
+  const next=keepLocalSnapshots([...versions,v]);
+  writeLocal(key,next);store(next);title("");explain("");comment("");
+  tell(versions.length>=localSnapshotLimit?"已保留完整稿纸 · "+v.name+" · 本机最多保留 "+localSnapshotLimit+" 条，已淘汰最旧快照":"已保留完整稿纸 · "+v.name);
  }
  async function image(file:File){
   try{
@@ -89,7 +102,7 @@ export function DesignLoop({tree,doc,frame,cache,ids,select,apply,restore,undo,c
     <input placeholder="样式名称" value={styleName} onChange={e=>label(e.target.value)}/>
     {btn("保存样式",()=>{
      const next=[...styles.filter(s=>s.name!==styleName),{name:styleName,fields:styleFields(picked[0]!)}];
-     localStorage.setItem(stylesKey,JSON.stringify(next));library(next);tell("样式已保存到本机")
+     writeLocal(stylesKey,next);library(next);tell("样式已保存到本机")
     },ids.length!==1||!styleName.trim())}
     {styles.map(s=>btn("套用 "+s.name,()=>stage(picked.map(f=>{
      const set={...s.fields};if(f.kind!=="text"){delete set.font;delete set.fontSize;delete set.fontWeight;delete set.letterSpacing;delete set.textAlign}
@@ -119,9 +132,9 @@ export function DesignLoop({tree,doc,frame,cache,ids,select,apply,restore,undo,c
       .then(id=>{tell("项目版本 r"+id+" 已保存并回读");title("");explain("");comment("")}).catch(err=>tell(String(err)))},disabled||!support.data)}
     {btn("保存本机版本",saveVersion)}</div>
    {support.data&&<PaperTree tree={tree} ids={ids} current={frame} restore={apply} disabled={disabled}/>}
-   <p>本机快照 · 仅保存在此浏览器，回退替换整张稿纸，可撤销。</p>
+   <p>本机快照 · 仅保存在此浏览器，最多 {localSnapshotLimit} 条，回退替换整张稿纸，可撤销。重要稿纸请用「保存项目版本」。</p>
    <div className="loop-grid">{versions.map(v=><section key={v.name}>
-    <strong>{v.name}</strong>{canvas(v.doc,v.doc.keyframes.find(f=>f.frame===v.at)??v.doc.keyframes[0]!)}
+    <strong>{v.name} <span className="loop-local-only">仅本机</span></strong>{canvas(v.doc,v.doc.keyframes.find(f=>f.frame===v.at)??v.doc.keyframes[0]!)}
     <p>{v.brief}</p><p>{v.idea}</p><p>{v.feedback}</p>
     {btn("回退到 "+v.name,()=>{restore(sketchDocumentSchema.parse(v.doc),v.at);tell("已回退到 "+v.name);show(undefined)},disabled)}
    </section>)}<section><strong>当前稿</strong>{canvas(doc,frame)}</section></div>

@@ -296,6 +296,8 @@ export function ResourcePackPanel({ compact = false }: { compact?: boolean }) {
           <button type="button" className="app-button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>下一页</button>
         </>}
       </div>
+      {!query && !category ? <p role="status">请选择上方分类，或搜索全部资源包。</p> : null}
+      {query && matches.length === 0 ? <p role="status">没有匹配的资源包。</p> : null}
       {matches.length > 0 && <ul className="resource-pack-list">
       {matches.slice(current * pageSize, (current + 1) * pageSize).map(pack => {
         const key = packKey(pack.pack_id, pack.version);
