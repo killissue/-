@@ -124,3 +124,14 @@ test("HD export resolution is explicit and shares a bounded pixel-frame budget",
  expect(()=>planStoryStageExport(1,12,"pathtrace","1080p")).toThrow("固定");
  expect(()=>planStoryStageExport(1,12,"raster","4k" as never)).toThrow("不支持");
 });
+test("V7 opt-in environment sound is real AAC in the final native export",async()=>{
+ const data=testDir("stage-export-environment-sound"),root=resolve(import.meta.dir,".."),library=resolve(root,"library");
+ const image=resolve(data,"test.png");await exec(mediaTool("ffmpeg"),["-v","error","-n","-f","lavfi","-i","color=c=orange:s=960x540:r=1","-frames:v","1","-threads","1",image]);
+ const png=await readFile(image),ref="/guides/design-assets/real-foley-evening/village-evening.mp3",bytes=await readFile(resolve(library,ref.slice(1)));
+ const {createHash}=await import("node:crypto");
+ const stage={...createEmptyStoryStage(),duration:.51,environment_audio:[{id:"village",asset:{ref,sha256:createHash("sha256").update(bytes).digest("hex"),bytes:bytes.length},gain:.4,link:"constant" as const,invert:false,offset:1}]};
+ const capture:typeof captureStoryStageFrames=async(input,consume)=>{for(let i=0;i<input.frames;i++)await consume(png,i)};
+ const service=new StoryStageExports({data,library,base:"http://127.0.0.1:18735",readStage:async()=>({revision:4,stage})},capture);
+ try{const job=await service.handle({op:"start",project_id:1,expected_revision:4,fps:12});const result=await wait(service,job.id);expect(result.state).toBe("ready");expect((await probeStreams(service.file(result.id)!)).streams.map((s:{codec_name:string})=>s.codec_name)).toEqual(["h264","aac"]);}
+ finally{await service.close()}
+},20000);

@@ -313,7 +313,7 @@
     "buildStoryStageEnvironment": {
       "description": "3bff622d5670dfa8",
       "request": "4bb599aa0f9f29f6",
-      "response": "15071fd15924b693"
+      "response": "c33aca1c08b1e3c5"
     },
     "buildTaskPack": {
       "description": "f177d0ef34f1f876",
@@ -781,9 +781,9 @@
       "response": "7888a384f0d1d753"
     },
     "getStoryStage": {
-      "description": "e950f4d158293573",
-      "request": "dc383d7af64c4806",
-      "response": "76a51eb004cb886a"
+      "description": "f58302636ab0cd4a",
+      "request": "ce6b84f194f75b3f",
+      "response": "b0ef11bf6fe6e462"
     },
     "getUnitManifest": {
       "description": "461383fba0f13928",
@@ -1036,9 +1036,9 @@
       "response": "2eb7cbd7bcba39ce"
     },
     "patchStoryStage": {
-      "description": "3bfe5709607236d5",
-      "request": "9dcfa5dc266e0be1",
-      "response": "76a51eb004cb886a"
+      "description": "172904512b4d3a26",
+      "request": "4f0e5268254e1c62",
+      "response": "db2e369c836a9f44"
     },
     "planChange": {
       "description": "727a497869324484",
@@ -1282,8 +1282,8 @@
     },
     "saveStoryStage": {
       "description": "cd19944ef06998a4",
-      "request": "8121c227b77d07a7",
-      "response": "76a51eb004cb886a"
+      "request": "9d312bf5e5059d26",
+      "response": "db2e369c836a9f44"
     },
     "saveVersion": {
       "description": "72a64d2ce653d8b1",
