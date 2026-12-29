@@ -4,6 +4,9 @@
 //  3) every pose-library entry renders without error and non-blank
 //  4) front figure mirror symmetry (v1.3: guards the frontTorsoPath arc bug
 //     that rendered a lopsided round belly; symmetric pose must mirror-match)
+//  5) fluidity gate (v1.4 motion tools): a fight-like actionKeys+idle+hitDip
+//     sequence must have ~no frozen frames and bounded velocity jumps
+//     (《出口之争》v1: 33.1% near-static; v2 tool chain: 0%, velJump 0.308)
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { createRequire } from 'node:module';
 const req = createRequire(import.meta.url);
@@ -105,6 +108,35 @@ const frontSym = await pg.evaluate(() => {
   return { diff, dark };
 });
 chk('front mirror-symmetry diff px', frontSym.diff, Math.max(200, frontSym.dark * 0.01));
+
+const fluid = await pg.evaluate(() => {
+  const guard = { spine: [10, 4, 0], armL: { sh: 52, el: 96 }, armR: { sh: 64, el: 104 }, legL: { th: 16, knee: 22 }, legR: { th: -16, knee: 18 } };
+  const windup = { spine: [-9, -4, 0], armL: { sh: 44, el: 118 }, armR: { sh: 26, el: 132 }, legL: { th: 10, knee: 34 }, legR: { th: -20, knee: 30 } };
+  const punch = { spine: [24, 8, 0], armL: { sh: 40, el: 110 }, armR: { sh: 88, el: 2 }, legL: { th: 22, knee: 14 }, legR: { th: -24, knee: 26 } };
+  const follow = { spine: [30, 10, 0], armL: { sh: 34, el: 118 }, armR: { sh: 93, el: -5 }, legL: { th: 26, knee: 10 }, legR: { th: -28, knee: 32 } };
+  const crouch = { spine: [16, 6, 0], armL: { sh: -24, el: 44 }, armR: { sh: 18, el: 60 }, legL: { th: 24, knee: 52 }, legR: { th: -14, knee: 48 } };
+  // two fight rounds (attacker) + held sign pose with idle amp .4, hit-dip remapped
+  const keys = [...actionKeys({ t0: 0, guard, windup, strike: punch, follow, next: crouch }),
+                ...actionKeys({ t0: 2.4, guard: crouch, windup, strike: punch, follow, settle: guard })];
+  const poseAt = t0 => {
+    const t = hitDip(t0, [0.68, 3.08]);
+    const base = t < 4.8 ? poseTrackCR(keys, t) : pointPose();
+    return idlePose(base, t, { amp: t < 4.8 ? 1 : 0.4, phase: 3.6 });
+  };
+  const m = fluidityMetrics(poseAt, 0, 7.2, 30);
+  // hitDip sanity: monotonic, min speed in (0.5, 0.85) — dip, never freeze/reverse
+  let minSpeed = 1e9, mono = true, pw = hitDip(0, [0.68]);
+  for (let t = 0.01; t < 1.6; t += 0.01) { const w = hitDip(t, [0.68]); if (w < pw) mono = false; minSpeed = Math.min(minSpeed, (w - pw) / 0.01); pw = w; }
+  // symbol growth monotonic scale-in (backOut overshoot allowed, alpha capped)
+  const g1 = symbolGrow(1.1, 1.0), g2 = symbolGrow(1.3, 1.0);
+  return { ...m, minSpeed, mono, growOk: g1.alpha > 0 && g2.p === 1 && g2.scale > 0.99 && g2.scale < 1.01 };
+});
+chk('fluidity near-static ratio', fluid.nearStaticRatio, 0.02);
+chk('fluidity velocity jump', fluid.velJump, 0.45);
+console.log(`fluidity mean joint delta: ${fluid.meanJointDelta.toFixed(3)} deg/frame`);
+{ const ok = fluid.mono && fluid.minSpeed > 0.5 && fluid.minSpeed < 0.85; if (!ok) fail = 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'} hitDip monotonic, min speed ${fluid.minSpeed.toFixed(3)}x (want 0.5-0.85, no freeze)`); }
+{ const ok = fluid.growOk; if (!ok) fail = 1; console.log(`${ok ? 'PASS' : 'FAIL'} symbolGrow settles at scale 1`); }
 
 await b.close(); srv.close();
 console.log(fail ? 'AUDIT: FAIL' : 'AUDIT: PASS');

@@ -48,6 +48,6 @@ SVG 保留物理质感、分组和透明背景。站姿和行走关键姿态可�
 
 Forma 的「骨骼与角色表演」设计系统 1.1 管理共用动作目录。工作台内通过 integrations/public-sign-action/player.mjs 的 createPublicSignActionPlayer 选择站立、走路、招手、伸手与收回，或原生搬运配方；不再为不同角色复制动作源码。公共小人的原始造型、色彩和完整搬运接触约束保留。在线 spatial/pose.mjs、spatial/limb-ik.mjs 是引用唯一共享源的轻量入口，独立下载 spatial-source.zip 仍完整、可离线使用。旧对白和侧跑资源保留作为独立兼容能力，不冒充已迁移的新动作。
 
-### 二维工程包 v1.3（pictogram-pack）
+### 二维工程包 v1.4（pictogram-pack）
 
-本地骨骼包原件已同步入仓：[pictogram-pack/](../design-assets/public-sign-figure/pictogram-pack/README.md)（VERSION v1.3）。纯 JS 无构建，含锁定几何绘制、挂点、IK、姿势库、道具契约与审计/金帧测试。**Ajian 步态包已正式替换原慢走包，成为骨骼系统默认步态源**（非 candidate 并存）：Ajian Motion（MIT 引擎数据，未用其非商用角色）18 动作在 `figure/gait.js`，步态四档 slow（默认慢走）/walk/run/sprint（`ajianGaitPose`，背景滚动用返回的 `speedU` 同步防滑脚）＋15 日常片段（`ajianClipPose`）；原正弦原地慢走 `gaitPose` 已删除。侧向片段（wave/open/left/right/align）在 2D 侧面幅度衰减，建议正面或符号辅助。v1.3 修正面躯干弧线 bug（旧轮廓不对称圆肚），正面轮廓按锁定 FRONT 圆参数左右镜像，审计含正面镜像闸门。
+本地骨骼包原件已同步入仓：[pictogram-pack/](../design-assets/public-sign-figure/pictogram-pack/README.md)（VERSION v1.4）。纯 JS 无构建，含锁定几何绘制、挂点、IK、姿势库、道具契约与审计/金帧测试。**Ajian 步态包已正式替换原慢走包，成为骨骼系统默认步态源**（非 candidate 并存）：Ajian Motion（MIT 引擎数据，未用其非商用角色）18 动作在 `figure/gait.js`，步态四档 slow（默认慢走）/walk/run/sprint（`ajianGaitPose`，背景滚动用返回的 `speedU` 同步防滑脚）＋15 日常片段（`ajianClipPose`）；原正弦原地慢走 `gaitPose` 已删除。侧向片段（wave/open/left/right/align）在 2D 侧面幅度衰减，建议正面或符号辅助。v1.3 修正面躯干弧线 bug（旧轮廓不对称圆肚），正面轮廓按锁定 FRONT 圆参数左右镜像，审计含正面镜像闸门。 v1.4 新增动作工具 `figure/motion.js`：姿势连续轨道（Catmull-Rom＋预备/过冲/回弹）、idle 生命层、打击速度凹陷、符号连续生长，审计含流畅度闸门（近静止帧/速度突变）；新片动作默认走工具，不手工线性插值、不冻结定格。

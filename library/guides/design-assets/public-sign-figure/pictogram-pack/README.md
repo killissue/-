@@ -22,6 +22,7 @@
 | `figure/ik.js` | `ikSolve(S,T)` 两骨 IK 核心；`solveArmIK(o,target)` 侧面右臂解；`solveArmIKFront(o,side,target)` 正面臂解 |
 | `figure/gait.js` | **默认步态源**（v1.2，正式替换原慢走包）：`ajianGaitPose(tier,t)` slow（默认慢走）/walk/run/sprint 四档；`ajianClipPose(name,t)` 15 片段；数据表 `AJIAN_GAIT`/`AJIAN_CLIPS` |
 | `figure/poses.js` | `guideAt(x)` / `childAt(x)` 实例工厂（需全局 `GY`）；姿势库见下；`lerpPose(a,b,p)` 全字段姿势插值 |
+| `figure/motion.js` | **动作工具**（v1.4，流畅度方法）：连续轨道 `poseTrackCR/actionKeys/trackCR`、idle 生命层 `idlePose/idleBob`、打击凹陷 `hitDip`、符号生长 `symbolGrow/drawStar/drawBurst/drawSpeedLines/drawCheck`、平滑采样 `smoothPoseSample`、过渡 `blendPose`、指标 `fluidityMetrics`（详见下节） |
 | `props/suitcase.js` | `drawSuitcase(x,y,s)` 箱体原画法；`drawSuitcaseBound(caseX,groundY)` 绑定定位（返回握点世界坐标） |
 
 挂点表字段：侧面 handR/handL、elbowR/elbowL、shoulderR/shoulderL（＋shoulder＝右肩）、headC、headTop、chest、waist、pelvis、footL/footR；正面 handR/handL、elbowR/elbowL、shoulderR/shoulderL、headC、headTop、footL/footR。
@@ -40,6 +41,38 @@
 | Ajian 步态（默认，慢走=slow） | `ajianGaitPose('slow'\|'walk'\|'run'\|'sprint', t)` | Ajian 引擎（MIT）生成、FK 矢状面映射；48 点/周期；返回 `{pose,yOff,speedU,period}`，y=GY-3.38u+yOff·u，背景滚动须用 speedU 同步防滑脚；骨盆下沉 slow .058/walk .081/run·sprint .15u（封顶保腾空） |
 | Ajian 片段 | `ajianClipPose(name, t, {loop})` | 15 片段 12fps 采样；返回 `{pose,bob,dx,dz}`，y=GY-3.38u-bob·u，前后位移 dz·u；侧向动作侧面衰减、道具按挂点契约另绑（见 gait.js 头注） |
 
+## 动作工具（figure/motion.js，v1.4）
+
+骨骼包管「长什么样、能摆什么姿势」，动作工具管「姿势之间怎么动才像活的」。方法抽自《出口之争》v2 流畅度修复（近静止帧 33.1%→0%、速度突变 −37%）。**新片动作默认走工具，不再手工调插值**：静态长停、打击冻结、关键帧走走停停是三大卡顿源，工具逐一对应。
+
+```js
+// ① 连续轨道: 一次出招按 预备→出招→过冲→收势 排键, Catmull-Rom 过键速度连续
+const keys = actionKeys({ t0: 5, guard, windup, strike: punch, follow, next: crouch });
+pose = poseTrackCR(keys, t);                    // 任意关键姿势列也可直接 poseTrackCR([[t,pose],...], t)
+x = trackCR([[0,0],[.35,-.28],[.68,1.1],[.92,1],[2.4,0]], rt);  // 标量轨道 (位移/下沉)
+pose = blendPose(a, b, segEase(t, 0, .5));      // 两姿势过渡, 替代硬切
+pose = smoothPoseSample(tt => ajianClipPose('chop-wrist', tt).pose, t);  // 12fps 片段去速度台阶
+
+// ② idle 生命层: 定格不冻死 (呼吸+重心+手臂滞后+膝弹); 日常 amp=1, 标志定格 amp=.4
+drawFigureSide({ x, y: GY - 3.38*u + idleBob(t, { amp, phase: x*.01 }), u, face, color,
+                 pose: idlePose(pose, t, { amp, phase: x*.01 }) });
+
+// ③ 打击速度凹陷: 命中平滑减速 (缺省最低 ≈0.69 倍速), 不冻结; 全部采样改用重映射时间
+const t = hitDip(t0, [7.2, 9.6, 12.0, 14.4]);   // 更狠: { depth: .06 } → 最低 ≈0.46 倍速
+
+// ④ 符号连续生长: 与动作时刻同步, 过冲弹出+上漂, 不突然出现
+const sg = symbolGrow(rt, .68);                  // {p, scale, alpha, dy}
+drawStar(x, y + sg.dy, 34 * sg.scale, '#FFC400', rt * 3);
+drawBurst(x, y, clamp01((rt - .68) / .6), INK); // 放射爆线 p∈[0,1]
+drawSpeedLines(x, y, dir, Math.sin(clamp01((rt - .3) / .55) * Math.PI));
+drawCheck(540, 570, (lt - 5.45) / .55, GREEN, .9);  // 对勾描画生长
+
+// 自检: 整段采样算近静止帧占比与速度突变 (审计同口径)
+fluidityMetrics(poseAt, 0, 7.2, 30);  // {nearStaticRatio, velJump, meanJointDelta}
+```
+
+缓动族：`smootherstep`（C2，加速度连续）/`segEase(t,a,b)`/`backOut(p,k)`（过冲回弹）。加载序：`motion.js` 在 `poses.js` 之后（依赖 `lerpPose`）。
+
 ## 道具契约（props/）
 
 - 道具只能挂骨骼挂点，禁止与姿势无关的绝对坐标。
@@ -51,7 +84,7 @@
 
 从包根目录运行（playwright 经本包或来源片 node_modules 解析）：
 
-- `node audit/audit-pack.mjs` — ① 默认慢走（Ajian slow）全周期 720 采样：支撑相接地点偏差、最大入地量；② 拉箱绑定抽样（站立＋行走各 25 点）：握点偏差、轮底偏差；③ 姿势库每条目无异常渲染且非空；④ 正面站立镜像对称（v1.3 起，防正面躯干弧线回归）。阈值一律 ≤ 2 px（镜像为像素差上限）。
+- `node audit/audit-pack.mjs` — ① 默认慢走（Ajian slow）全周期 720 采样：支撑相接地点偏差、最大入地量；② 拉箱绑定抽样（站立＋行走各 25 点）：握点偏差、轮底偏差；③ 姿势库每条目无异常渲染且非空；④ 正面站立镜像对称（v1.3 起，防正面躯干弧线回归）；⑤ 流畅度闸门（v1.4 起）：打斗式 actionKeys+idle+hitDip 序列近静止帧 ≤2%、速度突变 ≤0.45、hitDip 单调且最低速度 0.5–0.85 倍（凹陷不冻结）、symbolGrow 收稳。阈值一律 ≤ 2 px（镜像为像素差上限）。
 - `node test/golden-check.mjs` — 金帧回归：侧面站立与影片 stage.html 自身函数同参数渲帧逐像素比对，必须 0 差异（几何闸门）；正面帧自 v1.3 起包内渲染检查（来源片 stage.html 带旧正面弧线 bug，不再作正面参照，正面对称由审计镜像闸门守）；步态帧为 Ajian slow 包内渲染检查（原 gaitPose 已删，无影片对照）。
 - `node test/render.mjs <outdir> <帧>` — 接触表渲染（`test/stage.html`，`window.__draw/renderFrame` 模式）。
 
@@ -59,8 +92,8 @@
 
 ## 新片接入（三步）
 
-1. 舞台页按序加载：先设全局 `ctx`（及需要时的 `GY`），再 `<script>` 引入 `figure/geo.js`、`figure/draw.js`、`figure/anchors.js`、`figure/ik.js`、`figure/poses.js`、`figure/gait.js`、`props/*.js`。
-2. 人物一律用 `drawFigureSide/drawFigureFront` ＋姿势库（或 `lerpPose` 过渡）；道具一律走挂点＋绑定求解。
+1. 舞台页按序加载：先设全局 `ctx`（及需要时的 `GY`），再 `<script>` 引入 `figure/geo.js`、`figure/draw.js`、`figure/anchors.js`、`figure/ik.js`、`figure/poses.js`、`figure/gait.js`、`figure/motion.js`、`props/*.js`。
+2. 人物一律用 `drawFigureSide/drawFigureFront` ＋姿势库；动作过渡/出招/idle/打击/符号一律走动作工具（`poseTrackCR/actionKeys/idlePose/hitDip/symbolGrow`），不手工线性插值、不冻结定格；道具一律走挂点＋绑定求解。
 3. 渲染前跑 `audit/audit-pack.mjs` 与（如改动过包内代码）`test/golden-check.mjs`，不过闸不许出片。
 
 ## 版本与变更记录
@@ -69,3 +102,4 @@
 - **v1.1（2026-12-28）**：Ajian Motion（MIT 引擎，未用其非商用角色）全部 18 动作入包为候选姿势源 `figure/gait.js`：步态 slow/walk/run/sprint 四档预生成（48 点/周期、骨盆下沉补偿、speedU 防滑脚）＋15 片段（wave/shoes/tray-stop/run-hello/raise-cup/offer-left/set-case/forward/back/left/right/open/align/sit/chop-wrist，12fps）。现有 gaitPose 保留原地慢走；锁定几何/图层序/标准色不变，金帧 0 差异、审计全过（含 5 条 Ajian 渲染条目）。
 - **v1.2（2026-12-28）**：Ajian 步态包正式替换原慢走包成为默认步态源（非 candidate 并存）：删除原正弦原地慢走 `gaitPose`，默认慢走改用 `ajianGaitPose('slow', t)`；审计步态/拉箱行走采样、接触表、金帧步态帧同步切换（金帧几何闸门保留站立/正面 0 差异）；锁定几何/图层序/标准色不变。
 - **v1.3（2026-12-29）**：修正面躯干 bug（用户批注《公共小人的一天》黄昏正面挥手「正面身体很奇怪」）：`frontTorsoPath` 旧代码把弧端点镜像写成中心对径（`atan2(-dy,-dx)`），顶弧/底弧绕大圈、底弧起点取错点，躯干画成不对称圆肚、左肩凸包。按锁定 FRONT 圆参数重构闭合轮廓（浅弧顶＋肩圆＋外公切线＋下圆底弧，左右镜像），锁定圆心/半径/肩髋点/层序/标准色不变；审计新增正面镜像对称闸门（实测差 5px），金帧正面改包内检查，侧面金帧仍 0 差异。
+- **v1.4（2026-12-29）**：新增动作工具 `figure/motion.js`（用户批准「把流畅度方法抽成骨骼包动作工具并优化」）：①姿势连续轨道 `poseTrackCR/trackCR/actionKeys`（Catmull-Rom＋预备/过冲/回弹键排布）②idle 生命层 `idlePose/idleBob`（呼吸/重心/手臂滞后/膝弹，幅度可调）③打击速度凹陷 `hitDip`（平滑减速不冻结）④符号连续生长 `symbolGrow/drawStar/drawBurst/drawSpeedLines/drawCheck`；另 `blendPose/smoothPoseSample/fluidityMetrics`。审计新增流畅度闸门（近静止帧/速度突变/hitDip 单调/symbolGrow 收稳）；用工具重渲《出口之争》打斗段与 v2 等效（近静止帧同为 0%、速度突变 0.255 vs 0.254）。锁定几何/图层序/标准色不变。
