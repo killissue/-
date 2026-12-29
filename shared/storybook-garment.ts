@@ -32,7 +32,7 @@ export function createStorybookGarment(material:T.Material,shell:T.Material,widt
     fa.setXYZ(i*SIDES+j,v.x,v.y,v.z);ia.setXYZ(i*SIDES+j,w.x,w.y,w.z);
    }
   }
-  fa.needsUpdate=ia.needsUpdate=true;fillGeo.computeBoundingSphere();inkGeo.computeBoundingSphere();
+  fa.needsUpdate=ia.needsUpdate=true;if(material instanceof T.MeshToonMaterial)fillGeo.computeVertexNormals();fillGeo.computeBoundingSphere();inkGeo.computeBoundingSphere();
  }
  return {group,update,dispose(){fillGeo.dispose();inkGeo.dispose();}};
 }

@@ -59,7 +59,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const shellMaterial=look?new THREE.MeshBasicMaterial({color:look.ink,side:THREE.BackSide,toneMapped:look.surface!=="storybook"}):null;
     const layered=look?.surface==="cel",cat=look?.character==="cat",storybook=look?.surface==="storybook";
     const persona=look?.persona?storybookPersonas[look.persona]:undefined;
-    const storyMaterial=(c:string,role:"plain"|"fur"|"fabric"="plain")=>cel.storybookMaterial(c,role);
+    const storyMaterial=(c:string,role:"plain"|"fur"|"fabric"="plain")=>persona?cel.storybookCelMaterial(c,role):cel.storybookMaterial(c,role);
     const pants=storybook?storyMaterial(persona?.pants??"#67564b","fabric"):null;
     const shoes=storybook?storyMaterial(persona?.shoe??"#493b32"):null;
     const paper=look?(storybook?storyMaterial(persona?.skin??"#f5e4bd"):layered?cel.material("#fff1d5"):new THREE.MeshBasicMaterial({color:"#fff2d9"})):null;
@@ -106,7 +106,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const cue = mesh(sphere, mark, head);
     cue.position.set(-.043, .027, .142);
     cue.scale.set(.043, .013, .012);
-    const lineFace=look&&lineInk?createLineFace(lineInk,sphere,look.stroke*(persona?.83:1)):null;
+    const lineFace=look&&lineInk?createLineFace(lineInk,sphere,look.stroke*(persona?.83:1),persona?{mouthY:persona.face.mouthY,mouthWidth:persona.face.mouthWidth,eyeWhite:true,mouthInterior:true}:undefined):null;
     if(lineFace){lineFace.apply(neutralFace());head.add(lineFace.group);face.visible=false;cue.visible=false;}
     if(cat&&fur&&pink&&lineInk){
       // Ears, nose, whiskers and a tail are original small meshes on the
@@ -170,7 +170,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
        const blush=mesh(sphere,cheek,head);blush.position.fromArray(skullPoint(side*.077,-.027,.002));blush.scale.set(.034,.019,.005);blush.rotation.y=side*.57;
       }
       const nosePaint=storyMaterial("#"+new THREE.Color(persona.skin).lerp(new THREE.Color(persona.cheek),.24).getHexString());personaMaterials.push(nosePaint);
-      const nose=solid(sphere,nosePaint,head);nose.position.set(.002,-.011,.128);nose.scale.set(persona.hairStyle==="elder"?.059:.043,.033,.031);nose.rotation.z=-.12;
+      const nose=solid(sphere,nosePaint,head);nose.position.set(.002,persona.face.noseY,.128);nose.scale.set(persona.hairStyle==="elder"?.051:.041,persona.hairStyle==="elder"?.041:.035,.034);nose.rotation.z=-.12;
       if(persona.hairStyle==="part"){
        for(const [x,y,z,rx,ry,rz] of [[-.061,.103,.042,.111,.078,.082],[.039,.125,.022,.123,.067,.077]] as const){
         const tuft=mesh(sphere,hair,head);tuft.position.set(x,y,z);tuft.scale.set(rx,ry,rz);tuft.rotation.z=-.38;
@@ -196,8 +196,66 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       // Archetype-specific clothing. Fill and line are physically on the coat.
       const z=persona.torso[2]*.5+.007;
       if(persona.accessory==="scarf"){
-       const collar=solid(sphere,accent,upper);collar.position.set(0,1.405,.060);collar.scale.set(.193,.079,.121);
-       const flap=solid(sphere,accent,upper);flap.position.set(.042,1.322,z*.98);flap.scale.set(.069,.175,.030);flap.rotation.z=-.16;
+       // Folded collar goes all the way around the neck. The two overlapping
+       // cloth bands have an elliptical section, not a decoration on the chest.
+       const scarf=new THREE.Group();scarf.name="forma-moss-short-scarf";upper.add(scarf);
+       const weave=storyMaterial("#bb904e","fabric");personaMaterials.push(weave);
+       // Conform to the actual shoulder profile rather than letting an
+       // independent torus cut through the coat at side and rear views.
+       const profile=new Map<number,number>(),positions=coatGeo!.getAttribute("position");
+       for(let i=0;i<positions.count;i++){
+        const y=positions.getY(i)+1.175,r=Math.hypot(positions.getX(i),positions.getZ(i));
+        profile.set(y,Math.max(profile.get(y)??0,r));
+       }
+       const samples=[...profile].sort((a,b)=>a[0]-b[0]);
+       const coatRadius=(y:number)=>{
+        if(y>=1.475)return .062;
+        for(let i=1;i<samples.length;i++){const [b,rb]=samples[i]!,[a,ra]=samples[i-1]!;if(y<=b&&b>a)return THREE.MathUtils.lerp(ra,rb,Math.max(0,(y-a)/(b-a)));}
+        return .062;
+       };
+       for(const [low,high,mat] of [[1.427,1.453,weave],[1.448,1.478,accent]] as const){
+        const points=Array.from({length:17},(_,i)=>{
+         const t=i/16,y=low+(high-low)*t,r=coatRadius(y)+.010+.011*Math.sin(Math.PI*t);
+         return new THREE.Vector2(r,y);
+        });
+        const g=new THREE.LatheGeometry(points,64),attr=g.getAttribute("position");
+        for(let i=0;i<attr.count;i++){
+         const x=attr.getX(i),y=attr.getY(i),z=attr.getZ(i),a=Math.atan2(x,z),r=Math.hypot(x,z);
+         const dy=.0035*Math.sin(a+(mat===accent?.9:-.7))+.0012*Math.sin(2*a+.3);
+         const q=(r+coatRadius(y+dy)-coatRadius(y)+.0015*Math.cos(3*a))/r;
+         attr.setXYZ(i,x*q,y+dy,z*q);
+        }
+        g.computeVertexNormals();catGeometries.push(g);
+        const band=mesh(g,mat,scarf);band.name="scarf-wrap";band.scale.z=persona.torso[2]/persona.torso[0]+.035;
+       }
+       // Two curved, finite-thickness woven ends emerge underneath the front
+       // overlap. Their cross sections are almost rectangular, with soft folds
+       // and flat hems (not an ellipsoid or a dangling leaf).
+       function ribbon(name:string,rows:readonly (readonly [number,number,number,number])[],mat:THREE.Material){
+        const curve=new THREE.CatmullRomCurve3(rows.map(([x,y,z])=>new THREE.Vector3(x,y,z)));
+        const rings=25,sides=16,positions:number[]=[],uv:number[]=[],idx:number[]=[];
+        for(let i=0;i<rings;i++){
+         const t=i/(rings-1),c=curve.getPoint(t),r=t*(rows.length-1),k=Math.min(rows.length-2,Math.floor(r)),f=r-k,w=THREE.MathUtils.lerp(rows[k]![3],rows[k+1]![3],f);
+         for(let j=0;j<sides;j++){
+          const a=j/sides*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a),u=Math.sign(ca)*Math.abs(ca)**.42,v=Math.sign(sa)*Math.abs(sa)**.42;
+          positions.push(c.x+w*.5*u,c.y+.006*u*t,c.z+.006*v+.0035*Math.cos(u*3.8+t*1.6));uv.push((u+1)*.5,t);
+         }
+        }
+        for(let i=0;i<rings-1;i++)for(let j=0;j<sides;j++){const a=i*sides+j,b=i*sides+(j+1)%sides,c=a+sides,d=b+sides;idx.push(a,b,c,b,d,c);}
+        for(let j=1;j<sides-1;j++){idx.push(0,j+1,j);const o=(rings-1)*sides;idx.push(o,o+j,o+j+1);}
+        const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();catGeometries.push(g);
+        const part=mesh(g,mat,scarf);part.name=name;
+        // Hem edges and two lengthwise creases, matched to the cloth surface.
+        const last=rows.at(-1)!;
+        stroke(scarf,Array.from({length:9},(_,i)=>{const u=i/8*2-1;return [last[0]+last[3]*.5*u,last[1]+.006*u+.006,last[2]+.007+.0035*Math.cos(u*3.8+1.6)];}),.0013,weave);
+        for(const u of [-.72,.46]){
+         const points=rows.map(([x,y,z,w],i)=>[x+w*.5*u,y+.006*u*i/(rows.length-1),z+.007+.0035*Math.cos(u*3.8+i/(rows.length-1)*1.6)]);
+         stroke(scarf,points,.0012,weave);
+        }
+       }
+       ribbon("scarf-short-end",[[.006,1.435,.130,.071],[-.032,1.381,.141,.075],[-.055,1.328,.137,.078]],weave);
+       ribbon("scarf-long-end",[[.037,1.436,.139,.071],[.065,1.377,.151,.079],[.069,1.315,.142,.082],[.058,1.265,.133,.077]],accent);
+       ribbon("scarf-fold-knot",[[.024,1.449,.137,.069],[.026,1.435,.155,.057],[.032,1.414,.151,.068]],accent);
       }else if(persona.accessory==="pocket"){
        const pocket=solid(shapes.box,accent,upper);pocket.position.set(.107,1.21,z*.96);pocket.scale.set(.10,.095,.013);pocket.rotation.y=.36;
        for(const x of [-.102,.102])stroke(upper,[[x,1.08,z*.64],[x*1.37,1.14,z*.66]],.002);
@@ -206,8 +264,38 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       }else{
        for(const side of [-1,1])stroke(upper,[[side*.13,1.405,z*.55],[side*.112,1.28,z*.91],[side*.102,1.09,z*.83]],.016,accent);
       }
-      for(const y of [1.28,1.17,1.06]){
-        const b=mesh(sphere,accent,upper);b.position.set(0,y,z*(y===1.06?.86:1));b.scale.set(.023,.023,.013);
+      // Individual model details. Keep the same skeleton, coat volume and pose;
+      // new parts sit on the actual head and garment, and rotate with them.
+      const detailColor=storyMaterial(persona.shoe,"fabric"),detailTrim=storyMaterial(persona.accent,"fabric");
+      personaMaterials.push(detailColor,detailTrim);
+      if(persona.id==="moss"){
+       // Bookshop youth: scarf folds and two small patch pockets.
+       for(const side of [-1,1]){const pocket=solid(shapes.box,detailColor,upper);pocket.position.set(side*.092,1.125,z*.80);pocket.scale.set(.080,.079,.012);pocket.rotation.y=side*.31;
+        stroke(upper,[[side*.049,1.158,z*.86],[side*.132,1.157,z*.78]],.0018,detailTrim);}
+       stroke(upper,[[0,1.265,.111],[0,1.19,.105],[0,1.095,.115]],.0022);
+      }else if(persona.id==="amber"){
+       // Gardener: rolled cloth cap, defined pockets and utility belt, without turning every character into the fable's farmer.
+       const brim=solid(sphere,detailColor,head);brim.position.set(0,.104,.063);brim.scale.set(.246,.027,.177);
+       for(const side of [-1,1]){const welt=solid(shapes.box,detailColor,upper);welt.position.set(side*.12,1.146,z*.94);welt.scale.set(.105,.070,.016);welt.rotation.y=side*.26;
+        const cuff=mesh(shapes.box,detailTrim,upper);cuff.position.set(side*.12,1.177,z*.98);cuff.scale.set(.114,.023,.013);cuff.rotation.y=side*.26;
+        stroke(head,[[side*.04,-.047,.129],[side*.058,-.050,.119]],.0018,hair);}
+       const belt=solid(shapes.cylinder,detailColor,upper);belt.position.set(0,1.015,0);belt.scale.set(.427,.060,.285);const buckle=solid(shapes.box,detailTrim,upper);buckle.position.set(0,1.015,z*.84);buckle.scale.set(.056,.043,.020);
+      }else if(persona.id==="slate"){
+       // Clockmaker: modest moustache above the lower mouth, waistcoat seams and a pocket watch.
+       for(const side of [-1,1]){stroke(head,[[side*.010,-.039,.125],[side*.029,-.045,.121],[side*.049,-.040,.115]],.0033,hair);
+        stroke(upper,[[side*.11,1.405,z*.55],[side*.145,1.30,z*.84],[side*.045,1.24,z]],.0055,detailTrim);}
+       const pocket=solid(shapes.box,detailColor,upper);pocket.position.set(.095,1.168,z*.91);pocket.scale.set(.082,.065,.012);pocket.rotation.y=.2;
+       const watch=solid(sphere,detailTrim,upper);watch.position.set(.093,1.183,z+.007);watch.scale.set(.035,.038,.016);
+       stroke(upper,[[.012,1.24,z],[.037,1.18,z+.009],[.093,1.185,z+.008]],.0024,detailTrim);
+      }else if(persona.id==="coral"){
+       // Traveler: actual small side pouch and strap anchors; original bob and red coat remain.
+       const bag=solid(shapes.box,detailColor,upper);bag.position.set(.20,1.110,.024);bag.scale.set(.14,.153,.105);bag.rotation.z=.06;
+       const flap=solid(shapes.box,detailTrim,upper);flap.position.set(.20,1.164,.080);flap.scale.set(.148,.045,.025);flap.rotation.z=.06;
+       for(const side of [-1,1]){const clip=solid(shapes.box,detailTrim,upper);clip.position.set(side*.111,1.112,z+.003);clip.scale.set(.031,.042,.013);}
+       stroke(upper,[[.15,1.388,-.026],[.18,1.275,.03],[.20,1.16,.056]],.009,detailColor);
+      }
+      for(const y of (persona.id==="moss"?[1.17,1.06]:[1.28,1.17,1.06])){
+        const b=mesh(sphere,accent,upper);b.position.set(0,y,persona.id==="moss"?(y===1.17?.111:.117):z*(y===1.06?.86:1));b.scale.set(.023,.023,.013);
       }
     }
     // Optional expressive visor, on the exact same head/rig. Legacy actors are
@@ -268,6 +356,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
       let garment:ReturnType<typeof createStorybookGarment>|undefined;
       if(persona&&shellMaterial){ball.visible=bicep.visible=forearm.visible=false;
        hand.scale.set(.101,.122,.088);
+       const cuff=solid(shapes.cylinder,storyMaterial(persona.accent,"fabric"),elbow);cuff.position.y=-.172;cuff.scale.set(.128,.035,.128);
        const thumb=mesh(sphere,paper!,elbow);thumb.position.set(-side*.033,-.204,.023);thumb.scale.set(.036,.066,.039);
        if(lineInk)for(let f=0;f<2;f++){const x=(f-.5)*.024;
         const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x,-.273,.025),new THREE.Vector3(x,-.261,.039),new THREE.Vector3(x,-.244,.043)]),7,.0017,5,false);catGeometries.push(g);mesh(g,lineInk,elbow);}
@@ -337,7 +426,7 @@ export function createStoryStageArt(scene: THREE.Scene, floorColor:string) {
     const object = new THREE.Group();
     object.userData.storyId = sample.id;
     if(sample.kind==="model")return {object,kind:"model"};
-    const material=sample.surfaceProfile?.kind==="storybook"?cel.storybookMaterial(sample.color,sample.surfaceProfile.role):sample.surfaceProfile?cel.material(sample.color,sample.surfaceProfile.role):sample.actorLook?.surface==="storybook"?cel.storybookMaterial(sample.color,"fabric"):sample.actorLook?.surface==="cel"?cel.material(sample.color,"fabric"):sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
+    const material=sample.surfaceProfile?.kind==="storybook"?cel.storybookMaterial(sample.color,sample.surfaceProfile.role):sample.surfaceProfile?cel.material(sample.color,sample.surfaceProfile.role):sample.actorLook?.surface==="storybook"?(sample.actorLook.persona?cel.storybookCelMaterial(sample.color,"fabric"):cel.storybookMaterial(sample.color,"fabric")):sample.actorLook?.surface==="cel"?cel.material(sample.color,"fabric"):sample.actorLook?new THREE.MeshBasicMaterial({color:sample.color}):new THREE.MeshStandardMaterial({color:sample.color,roughness:sample.kind==="actor"?.74:.67});
     const actor=sample.kind==="actor"?buildActor(object,material,sample.actorLook):undefined;
     if(sample.kind!=="actor")mesh(shapes[sample.kind],material,object).position.y=.5;
     return {object,kind:sample.kind,material,pose:actor?.pose,dispose:actor?.dispose};
