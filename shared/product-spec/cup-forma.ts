@@ -7,6 +7,11 @@ function n(value: number): string {
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
+/** Keep user text inside a single `#` comment line even if the contract is bypassed. */
+export function sanitizeFormaComment(text: string): string {
+  return text.replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
+}
+
 function hexToRgb01(hex: string): [number, number, number] {
   const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
   const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
@@ -38,7 +43,7 @@ export function generateCupForma(spec: ProductSpec, verification: VerifyResult):
   const innerBotR = botR - spec.wall_thickness_mm;
   const lines: string[] = [
     `units("mm")`,
-    `# product-spec@1 ${spec.name}`,
+    `# product-spec@1 ${sanitizeFormaComment(spec.name)}`,
     `# 几何实算容积 computed_volume_ml=${formatMl(geo.computed_volume_ml)} ml`,
     `# 标称容积 target_volume_ml=${formatMl(geo.target_volume_ml)} ml`,
     `# 总高 height_mm=${formatMm(geo.height_mm)} mm`,
@@ -47,7 +52,7 @@ export function generateCupForma(spec: ProductSpec, verification: VerifyResult):
     `# 壁厚 wall_thickness_mm=${formatMm(geo.wall_thickness_mm)} mm`,
     `# 底厚 bottom_thickness_mm=${formatMm(geo.bottom_thickness_mm)} mm`,
     `# 液面安全余量 fill_headspace_mm=${formatMm(geo.fill_headspace_mm)} mm`,
-    `# ${verification.annotations.render_preview.note}`,
+    `# ${sanitizeFormaComment(verification.annotations.render_preview.note)}`,
     ``,
     `# 杯身：回转截面同时给出外壁、内壁与加厚杯底，单位 mm`,
     `cup_body = revolve([`,

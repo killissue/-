@@ -35,7 +35,7 @@
 bun scripts/eval-product-spec.mjs --input docs/examples/cup-product-spec.json --out-dir work/product-spec-cup --skip-3d
 ```
 
-去掉 `--skip-3d` 后，脚本会在独立子进程中调用 `forma-3d@0.4.5`：
+去掉 `--skip-3d` 后，脚本会在独立子进程中调用 `forma-3d@0.4.5`。本地 `work/tools/forma/npm-cache` 已有该版本时，会自动加上 `--offline` 复用缓存：
 
 ```sh
 npm exec --yes --ignore-scripts --package=forma-3d@0.4.5 -- forma eval --strict --scene --out model.glb --render preview.png --draw blueprint.svg product.forma
@@ -47,8 +47,9 @@ npm exec --yes --ignore-scripts --package=forma-3d@0.4.5 -- forma eval --strict 
 
 ## 合规边界
 
-- `out-dir` 与输入路径必须落在当前工作目录内，拒绝路径穿越。
+- `out-dir` 与输入路径必须落在当前工作目录内，拒绝路径穿越；已存在路径或最近父目录会再做 `realpath` 校验，阻断符号链接写穿。
+- 文本字段禁止控制字符与换行，避免 `.forma` 注释被注入成新语句。
 - **禁止**在 Forma 进程内 `import` `forma-3d`。该包装许可证为 GPL-3.0-or-later，只允许 CLI 子进程隔离调用，并加上 `--ignore-scripts`、60 秒超时和输出体积上限。
-- 规格卡 SVG 走 `sanitizeSvg` / `inspectSvg`：文本转义、无脚本、满足对比度与字号下限。
+- 规格卡 SVG 走 `sanitizeSvg` / `inspectSvg`：文本转义、无脚本、满足对比度与字号下限。`blueprint.svg` 同样核查无 `<script>`、`on*` 事件或外部 URL 注入。
 - 本管线输出的是概念工程规格与可视化方案，不是计量检定、食品接触检测或量产放行文件。
 - 不新增 npm 依赖，不改动作契约快照。

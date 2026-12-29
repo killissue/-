@@ -7,7 +7,9 @@ export const PRODUCT_SPEC_SCHEMA = "product-spec@1" as const;
 export const CUP_MATERIALS = ["ceramic", "porcelain", "glass", "stainless-steel"] as const;
 export type CupMaterial = (typeof CUP_MATERIALS)[number];
 
-const boundedText = (max: number) => z.string().trim().min(1).max(max);
+const CONTROL_OR_LINEBREAK = /[\u0000-\u001f\u007f]/;
+const boundedText = (max: number) => z.string().trim().min(1).max(max)
+  .refine(value => !CONTROL_OR_LINEBREAK.test(value), "禁止控制字符与换行");
 const mm = z.number().finite().positive().max(400);
 const ml = z.number().finite().positive().max(2000);
 

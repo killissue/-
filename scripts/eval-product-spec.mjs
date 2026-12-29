@@ -3,15 +3,16 @@
 // Usage:
 //   bun scripts/eval-product-spec.mjs --input docs/examples/cup-product-spec.json --out-dir work/product-spec-cup [--skip-3d]
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import {
   buildProductArtifacts,
   evaluateProductSpec,
 } from "../shared/product-spec/index.ts";
-import { inspectSvg } from "../shared/vector-design-unit/index.ts";
+import { inspectSvg, sanitizeSvg } from "../shared/vector-design-unit/index.ts";
 
 const FORMA_3D_PACKAGE = "forma-3d@0.4.5";
+const FORMA_3D_VERSION = "0.4.5";
 const EVAL_TIMEOUT_MS = 60_000;
 const OUTPUT_LIMITS = {
   "product.forma": 64_000,
@@ -22,6 +23,18 @@ const OUTPUT_LIMITS = {
   "blueprint.svg": 512_000,
   "preview.png": 2_000_000,
 };
+const BLUEPRINT_SECURITY_CODES = new Set([
+  "svg-script",
+  "svg-event-attr",
+  "svg-external-ref",
+  "svg-external-url",
+  "svg-forbidden-uri",
+  "svg-foreignobject",
+  "svg-xxe",
+  "svg-embed",
+  "svg-pi",
+  "svg-unescaped-text",
+]);
 
 function arg(name, fallback = "") {
   const index = process.argv.indexOf(name);
@@ -37,14 +50,47 @@ function fail(message, extra) {
   process.exit(1);
 }
 
+function cwdRealpath() {
+  return realpathSync(process.cwd());
+}
+
+function isInsideCwd(target) {
+  const rel = relative(cwdRealpath(), target);
+  return Boolean(rel) ? !rel.startsWith("..") && !isAbsolute(rel) : true;
+}
+
+function nearestExisting(path) {
+  let current = path;
+  while (true) {
+    try {
+      lstatSync(current);
+      return current;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return current;
+      current = parent;
+    }
+  }
+}
+
 function resolveInsideCwd(requested, label) {
   if (!requested) fail(`缺少 ${label}`);
-  const cwd = process.cwd();
+  const cwd = cwdRealpath();
   const resolved = resolve(cwd, requested);
-  const rel = relative(cwd, resolved);
-  if (rel.startsWith("..") || isAbsolute(rel)) {
+  if (!isInsideCwd(resolved) && resolved !== cwd) {
     fail(`${label} 必须位于当前工作目录内`);
   }
+  const existing = nearestExisting(resolved);
+  let realExisting;
+  try {
+    realExisting = realpathSync(existing);
+  } catch {
+    fail(`${label} 无法解析真实路径`);
+  }
+  if (!isInsideCwd(realExisting) && realExisting !== cwd) {
+    fail(`${label} 必须位于当前工作目录内`);
+  }
+  const rel = relative(cwd, resolved);
   return { resolved, rel: rel || "." };
 }
 
@@ -71,12 +117,52 @@ function npmCommand() {
   return process.platform === "win32" ? "npm.cmd" : "npm";
 }
 
+function forma3dCacheHit(cacheDir) {
+  const npxRoot = resolve(cacheDir, "_npx");
+  if (!existsSync(npxRoot)) return false;
+  for (const entry of readdirSync(npxRoot)) {
+    const pkgPath = resolve(npxRoot, entry, "node_modules/forma-3d/package.json");
+    if (!existsSync(pkgPath)) continue;
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+      if (pkg?.version === FORMA_3D_VERSION) return true;
+    } catch {
+      // Ignore unreadable cache entries and keep scanning.
+    }
+  }
+  return false;
+}
+
+function assertBlueprintSafe(svg) {
+  if (typeof svg !== "string" || !svg.trim()) fail("blueprint.svg 为空");
+  if (/<script\b/i.test(svg) || /<\/script>/i.test(svg)) fail("blueprint.svg 禁止 <script>");
+  if (/\son[a-z]+\s*=/i.test(svg)) fail("blueprint.svg 禁止事件属性");
+  if (/(?:javascript:|data:text\/html|file:)/i.test(svg)) fail("blueprint.svg 禁止危险 URI");
+  if (/(?:href|src|xlink:href)\s*=\s*["']?\s*(?:https?:|\/\/)/i.test(svg)) fail("blueprint.svg 禁止外部 URL");
+
+  const inspected = inspectSvg(svg);
+  const security = inspected.diagnostics.filter(item => BLUEPRINT_SECURITY_CODES.has(item.code));
+  if (security.length) fail("blueprint.svg 未通过安全校验", security);
+
+  if (inspected.ok) {
+    sanitizeSvg(svg);
+    return { ok: true, mode: "sanitizeSvg", diagnostics: [] };
+  }
+  return {
+    ok: true,
+    mode: "inspectSvg-security",
+    diagnostics: inspected.diagnostics.filter(item => item.severity === "error").map(item => item.code),
+  };
+}
+
 function runForma3d(outDir, formaRel) {
   const cacheDir = resolve(process.cwd(), "work/tools/forma/npm-cache");
   mkdirSync(cacheDir, { recursive: true });
+  const offline = forma3dCacheHit(cacheDir);
   const args = [
     "--cache", cacheDir,
     "exec", "--yes", "--ignore-scripts",
+    ...(offline ? ["--offline"] : []),
     `--package=${FORMA_3D_PACKAGE}`,
     "--",
     "forma", "eval", "--strict", "--scene",
@@ -97,10 +183,10 @@ function runForma3d(outDir, formaRel) {
   const stderr = child.stderr ?? "";
   const combined = `${stdout}\n${stderr}`;
   if (child.error && child.error.code === "ETIMEDOUT") {
-    return { ok: false, status: "timeout", stdout, stderr, wt_ok: false, nm_zero: false };
+    return { ok: false, status: "timeout", stdout, stderr, wt_ok: false, nm_zero: false, offline };
   }
   if (child.error) {
-    return { ok: false, status: "spawn-error", stdout, stderr: String(child.error), wt_ok: false, nm_zero: false };
+    return { ok: false, status: "spawn-error", stdout, stderr: String(child.error), wt_ok: false, nm_zero: false, offline };
   }
   const wtOk = /WT=ok/.test(combined) && !/WT=OPEN/.test(combined);
   const nmZero = /NM=0/.test(combined) && !/NM=[1-9]/.test(combined);
@@ -113,6 +199,7 @@ function runForma3d(outDir, formaRel) {
     stderr,
     wt_ok: wtOk,
     nm_zero: nmZero,
+    offline,
   };
 }
 
@@ -125,6 +212,7 @@ const raw = JSON.parse(readFileSync(input.resolved, "utf8"));
 const evaluated = evaluateProductSpec(raw);
 if (!evaluated.verification.passed) {
   mkdirSync(outDir.resolved, { recursive: true });
+  resolveInsideCwd(outDir.resolved, "--out-dir");
   const receipt = {
     schema: "product-spec-receipt@1",
     ok: false,
@@ -140,19 +228,23 @@ if (!evaluated.verification.passed) {
 const artifacts = buildProductArtifacts(raw);
 const svgCheck = inspectSvg(artifacts.specSheetSvg);
 if (!svgCheck.ok) fail("规格卡 SVG 未通过安全校验", svgCheck.diagnostics);
+sanitizeSvg(artifacts.specSheetSvg);
 
 mkdirSync(outDir.resolved, { recursive: true });
+resolveInsideCwd(outDir.resolved, "--out-dir");
 writeLimited(outDir.resolved, "product.forma", artifacts.forma);
 writeLimited(outDir.resolved, "spec-sheet.svg", artifacts.specSheetSvg);
 writeLimited(outDir.resolved, "video-plan.json", JSON.stringify(artifacts.videoPlan, null, 2) + "\n");
 
-let forma3d = { invoked: false, status: skip3d ? "skipped" : "pending", wt_ok: null, nm_zero: null };
+let forma3d = { invoked: false, status: skip3d ? "skipped" : "pending", wt_ok: null, nm_zero: null, offline: false };
+let blueprintSecurity = null;
 if (!skip3d) {
   forma3d = { invoked: true, ...runForma3d(outDir.resolved, "product.forma") };
   if (forma3d.ok) {
     assertFileLimit(outDir.resolved, "model.glb");
     assertFileLimit(outDir.resolved, "blueprint.svg");
     assertFileLimit(outDir.resolved, "preview.png");
+    blueprintSecurity = assertBlueprintSafe(readFileSync(resolve(outDir.resolved, "blueprint.svg"), "utf8"));
   }
 }
 
@@ -180,11 +272,13 @@ const receipt = {
     blueprint_svg: skip3d ? null : "blueprint.svg",
     preview_png: skip3d ? null : "preview.png",
   },
+  blueprint_svg_security: blueprintSecurity,
   forma_3d: {
     invoked: forma3d.invoked,
     package: FORMA_3D_PACKAGE,
     isolation: "child-process-cli",
     ignore_scripts: true,
+    offline: Boolean(forma3d.offline),
     timeout_ms: EVAL_TIMEOUT_MS,
     status: forma3d.status,
     wt_ok: forma3d.wt_ok,
@@ -204,4 +298,5 @@ console.log(JSON.stringify({
   computed_volume_ml: receipt.homologous.computed_volume_ml,
   skip_3d: skip3d,
   forma_3d: receipt.forma_3d.status,
+  offline: receipt.forma_3d.offline,
 }, null, 2));

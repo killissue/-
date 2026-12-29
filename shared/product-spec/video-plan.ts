@@ -3,6 +3,12 @@ import { assertVerified, formatMl, formatMm, type VerifyResult } from "./verify.
 
 export const PRODUCT_VIDEO_PLAN_SCHEMA = "product-video-plan@1" as const;
 
+export type VideoShotOverlay = {
+  kind: "callout" | "overlay";
+  field: string;
+  text: string;
+};
+
 export type VideoShotPlan = {
   id: string;
   title: string;
@@ -10,6 +16,7 @@ export type VideoShotPlan = {
   camera: string;
   subtitle: string;
   homologous_fields: string[];
+  overlays?: VideoShotOverlay[];
 };
 
 export type ProductVideoPlan = {
@@ -62,8 +69,14 @@ export function buildVideoPlan(spec: ProductSpec, verification: VerifyResult): P
         title: "剖面讲容量与防烫握感",
         duration_s: 6,
         camera: "正视剖面，标出液面、壁厚与把手净空",
-        subtitle: `实算容积 ${volume}，壁厚 ${formatMm(geo.wall_thickness_mm)} mm，底厚 ${formatMm(geo.bottom_thickness_mm)} mm，${heat}，${handle}，${lid}。`,
+        subtitle: `实算容积 ${volume}，${heat}。`,
         homologous_fields: ["computed_volume_ml", "wall_thickness_mm", "bottom_thickness_mm", "handle", "lid"],
+        overlays: [
+          { kind: "callout", field: "wall_thickness_mm", text: `壁厚 ${formatMm(geo.wall_thickness_mm)} mm` },
+          { kind: "callout", field: "bottom_thickness_mm", text: `底厚 ${formatMm(geo.bottom_thickness_mm)} mm` },
+          { kind: "overlay", field: "handle", text: handle },
+          { kind: "overlay", field: "lid", text: lid },
+        ],
       },
       {
         id: "close-points",

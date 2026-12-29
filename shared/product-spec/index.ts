@@ -43,7 +43,7 @@ export type {
   VerifyResult,
   HomologousAnnotations,
 } from "./verify.ts";
-export { generateCupForma } from "./cup-forma.ts";
+export { generateCupForma, sanitizeFormaComment } from "./cup-forma.ts";
 export { renderSpecSheetSvg } from "./spec-sheet.ts";
 export { PRODUCT_VIDEO_PLAN_SCHEMA, buildVideoPlan } from "./video-plan.ts";
 export type { ProductVideoPlan, VideoShotPlan } from "./video-plan.ts";

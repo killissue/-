@@ -50,7 +50,11 @@ export function renderSpecSheetSvg(spec: ProductSpec, verification: VerifyResult
   const handleColor = tokens.colors[spec.appearance.handle_role];
   const lidColor = tokens.colors[spec.appearance.lid_role];
 
-  const scale = 2.05;
+  const handleOut = spec.handle ? spec.handle.clearance_width_mm + spec.handle.thickness_mm : 0;
+  const lidH = spec.lid ? spec.lid.height_mm + 6 : 0;
+  const drawW = Math.max(spec.top_diameter_mm, spec.bottom_diameter_mm) + handleOut + 18;
+  const drawH = spec.height_mm + lidH + 28;
+  const scale = Math.min(250 / drawW, 420 / drawH);
   const frontOx = 176;
   const frontOy = 668;
   const topW = spec.top_diameter_mm * scale;
@@ -171,13 +175,13 @@ export function renderSpecSheetSvg(spec: ProductSpec, verification: VerifyResult
   parts.push(`<rect x="${tableX}" y="688" width="456" height="164" fill="${surface}" stroke="${border}" stroke-width="2" rx="12"/>`);
   parts.push(text(tableX + 20, 716, "物料清单", ink, BODY_SIZE, 700));
   wrappedBom.lines.forEach((line, index) => {
-    parts.push(text(tableX + 20, 744 + index * 20, line, ink, CAPTION_SIZE, 500));
+    parts.push(text(tableX + 20, 746 + index * 22, line, ink, CAPTION_SIZE, 500));
   });
   const noteLines = wrapText(verification.annotations.render_preview.note, 416, CAPTION_SIZE, 2, 80).lines;
   noteLines.forEach((line, index) => {
-    parts.push(text(tableX + 20, 788 + index * 18, line, muted, CAPTION_SIZE, 500));
+    parts.push(text(tableX + 20, 792 + index * 22, line, muted, CAPTION_SIZE, 500));
   });
-  parts.push(text(tableX + 20, 828, "合规边界：概念工程规格，非正式检测或量产放行依据。", muted, CAPTION_SIZE, 500));
+  parts.push(text(tableX + 20, 836, "合规边界：概念工程规格，非正式检测或量产放行依据。", muted, CAPTION_SIZE, 500));
   parts.push(`</g>`);
 
   parts.push(`</svg>`);

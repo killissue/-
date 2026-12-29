@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import {
@@ -7,7 +8,9 @@ import {
   evaluateProductSpec,
   formatMl,
   formatMm,
+  generateCupForma,
   parseProductSpec,
+  verifyProductSpec,
 } from "../shared/product-spec/index.ts";
 import { inspectSvg, sanitizeSvg } from "../shared/vector-design-unit/index.ts";
 
@@ -56,8 +59,31 @@ test("valid office mug passes physics checks and builds homologous artifacts", (
     "hero-open", "orbit-dims", "section-capacity", "close-points",
   ]);
   expect(artifacts.videoPlan.shots[2]!.subtitle).toContain(`${volume} ml`);
+  expect(artifacts.videoPlan.shots[2]!.subtitle).toContain("防烫");
+  expect(artifacts.videoPlan.shots[2]!.subtitle).not.toContain("壁厚");
+  expect(artifacts.videoPlan.shots[2]!.overlays?.map(item => item.field)).toEqual([
+    "wall_thickness_mm", "bottom_thickness_mm", "handle", "lid",
+  ]);
   expect(artifacts.videoPlan.geometric.computed_volume_ml).toBe(verification.annotations.geometric.computed_volume_ml);
   expect(artifacts.videoPlan.render_preview.kind).toBe("render-preview-note");
+});
+
+test("contract rejects newline injection and forma comments cannot escape", () => {
+  const injected = cloneSample();
+  injected.name = "办公杯\ncup_pwn = box(9, 9, 9)";
+  expect(() => parseProductSpec(injected)).toThrow("禁止控制字符与换行");
+
+  const crlf = cloneSample();
+  crlf.positioning = "日常办公\r\n# injected";
+  expect(() => parseProductSpec(crlf)).toThrow("禁止控制字符与换行");
+
+  const spec = parseProductSpec(sample);
+  const verification = verifyProductSpec(spec);
+  const bypassed = { ...spec, name: "办公杯\ncup_pwn = box(9, 9, 9)\r#" };
+  const forma = generateCupForma(bypassed, verification);
+  expect(forma.split("\n").some(line => line.startsWith("cup_pwn"))).toBe(false);
+  expect(forma).toContain("# product-spec@1 办公杯 cup_pwn = box(9, 9, 9) #");
+  expect(forma).not.toContain("\ncup_pwn");
 });
 
 test("noncompliant cup parameters are rejected by deterministic physics checks", () => {
@@ -126,6 +152,21 @@ test("CLI skip-3d writes a delivery pack and rejects path traversal", async () =
   ]);
   expect(escaped.exitCode).not.toBe(0);
   expect(escaped.stderr).toContain("当前工作目录内");
+
+  const linkDir = testDir("product-spec-link");
+  mkdirSync(linkDir, { recursive: true });
+  const outside = resolve(tmpdir(), `forma-product-spec-outside-${Date.now()}`);
+  mkdirSync(outside, { recursive: true });
+  const linkPath = resolve(linkDir, "escape-out");
+  symlinkSync(outside, linkPath);
+  const linked = await runCli([
+    "--input", "docs/examples/cup-product-spec.json",
+    "--out-dir", linkPath,
+    "--skip-3d",
+  ]);
+  expect(linked.exitCode).not.toBe(0);
+  expect(linked.stderr).toContain("当前工作目录内");
+  expect(existsSync(resolve(outside, "product.forma"))).toBe(false);
 
   const badDir = testDir("product-spec-bad");
   mkdirSync(badDir, { recursive: true });
