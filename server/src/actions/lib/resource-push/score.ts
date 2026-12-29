@@ -12,6 +12,7 @@ import { parseRunBatches } from "../run";
 import { parseStringArray } from "../parse";
 import { isWiredUnverified, isCoreReviewSlug } from "../capability";
 import { stages, terms } from "./terms";
+import { addGraphObjectTerms } from "./graph-terms";
 import { hitsExcluded, isReviewLesson, mediumExclusions, suppressReviewLessons } from "./filters";
 import { stripNegated } from "../negation";
 import { capabilityDependencyStatus } from "../../../../../runtime/readiness-probe";
@@ -55,6 +56,7 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
     ].filter(Boolean).join("。");
     const goal = stripNegated(rawGoal).toLowerCase().slice(0, 1500);
     const local = terms(task), general = terms(goal);
+    addGraphObjectTerms(general, ctx, projectId);
     const stage = stages.find(pattern => pattern.test(task));
     const db = ctx.db<typeof schema>();
     const runs = schema.runs;
