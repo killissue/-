@@ -1,0 +1,78 @@
+import type { ProductSpec } from "./contract.ts";
+import { assertVerified, formatMl, formatMm, type VerifyResult } from "./verify.ts";
+
+export const PRODUCT_VIDEO_PLAN_SCHEMA = "product-video-plan@1" as const;
+
+export type VideoShotPlan = {
+  id: string;
+  title: string;
+  duration_s: number;
+  camera: string;
+  subtitle: string;
+  homologous_fields: string[];
+};
+
+export type ProductVideoPlan = {
+  schema: typeof PRODUCT_VIDEO_PLAN_SCHEMA;
+  source: "product-spec@1";
+  product_name: string;
+  geometric: VerifyResult["annotations"]["geometric"];
+  render_preview: VerifyResult["annotations"]["render_preview"];
+  shots: VideoShotPlan[];
+};
+
+export function buildVideoPlan(spec: ProductSpec, verification: VerifyResult): ProductVideoPlan {
+  assertVerified(verification);
+  const geo = verification.annotations.geometric;
+  const volume = `${formatMl(geo.computed_volume_ml)} ml`;
+  const size = `高 ${formatMm(geo.height_mm)} mm，口径 ${formatMm(geo.top_diameter_mm)} mm，底径 ${formatMm(geo.bottom_diameter_mm)} mm`;
+  const handle = geo.handle
+    ? `把手净空 ${formatMm(geo.handle.clearance_height_mm)} × ${formatMm(geo.handle.clearance_width_mm)} mm`
+    : "无把手";
+  const lid = geo.lid
+    ? `杯盖配合间隙 ${formatMm(geo.lid.fit_clearance_mm)} mm`
+    : "无杯盖";
+  const heat = spec.material.heat_resistant ? "防烫杯壁" : "常规杯壁";
+
+  return {
+    schema: PRODUCT_VIDEO_PLAN_SCHEMA,
+    source: "product-spec@1",
+    product_name: spec.name,
+    geometric: geo,
+    render_preview: verification.annotations.render_preview,
+    shots: [
+      {
+        id: "hero-open",
+        title: "开场外观英雄角",
+        duration_s: 4,
+        camera: "三分之四侧前方英雄机位，完整露出杯身轮廓",
+        subtitle: `${spec.name} · ${spec.positioning} · 标称 ${formatMl(geo.target_volume_ml)} ml`,
+        homologous_fields: ["target_volume_ml", "name", "positioning"],
+      },
+      {
+        id: "orbit-dims",
+        title: "360° 结构与尺寸标注",
+        duration_s: 6,
+        camera: "绕杯身一周，叠加与规格卡同源的毫米尺寸",
+        subtitle: `${size}。以上尺寸来自同一份几何实算。`,
+        homologous_fields: ["height_mm", "top_diameter_mm", "bottom_diameter_mm"],
+      },
+      {
+        id: "section-capacity",
+        title: "剖面讲容量与防烫握感",
+        duration_s: 6,
+        camera: "正视剖面，标出液面、壁厚与把手净空",
+        subtitle: `实算容积 ${volume}，壁厚 ${formatMm(geo.wall_thickness_mm)} mm，底厚 ${formatMm(geo.bottom_thickness_mm)} mm，${heat}，${handle}，${lid}。`,
+        homologous_fields: ["computed_volume_ml", "wall_thickness_mm", "bottom_thickness_mm", "handle", "lid"],
+      },
+      {
+        id: "close-points",
+        title: "收尾卖点卡",
+        duration_s: 4,
+        camera: "回到英雄角，叠加卖点卡",
+        subtitle: spec.selling_points.join(" · "),
+        homologous_fields: ["selling_points", "computed_volume_ml"],
+      },
+    ],
+  };
+}

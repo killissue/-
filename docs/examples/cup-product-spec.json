@@ -1,0 +1,45 @@
+{
+  "schema": "product-spec@1",
+  "kind": "cup",
+  "name": "澄白办公防烫带盖马克杯",
+  "positioning": "日常办公防烫马克杯",
+  "use_scene": "工位热饮、会议续杯、短时加盖保温",
+  "target_volume_ml": 380,
+  "top_diameter_mm": 90,
+  "bottom_diameter_mm": 72,
+  "height_mm": 102,
+  "wall_thickness_mm": 3.2,
+  "bottom_thickness_mm": 5.5,
+  "handle": {
+    "clearance_height_mm": 42,
+    "clearance_width_mm": 28,
+    "thickness_mm": 12
+  },
+  "lid": {
+    "height_mm": 12,
+    "fit_clearance_mm": 0.4
+  },
+  "material": {
+    "body": "ceramic",
+    "handle": "ceramic",
+    "lid": "ceramic",
+    "heat_resistant": true
+  },
+  "appearance": {
+    "token_preset": "editorial-paper",
+    "body_role": "inkMuted",
+    "handle_role": "accent",
+    "lid_role": "ink",
+    "accent_role": "accent"
+  },
+  "selling_points": [
+    "加厚陶瓷壁降低烫手感",
+    "宽把手净空方便握持",
+    "带盖减少工位落尘"
+  ],
+  "bom": [
+    { "item": "杯身", "material": "陶瓷", "qty": 1, "note": "含加厚杯底" },
+    { "item": "把手", "material": "陶瓷", "qty": 1 },
+    { "item": "杯盖", "material": "陶瓷", "qty": 1, "note": "径向配合间隙 0.4 mm" }
+  ]
+}
