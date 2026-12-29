@@ -8,6 +8,17 @@ import {motionScriptSchema,validBindings} from "./sketch-motion-script";
 const id = z.string().regex(/^[a-z0-9_-]{1,80}$/i);
 const percent = z.number().min(0).max(100);
 const color = z.string().regex(/^#[a-f0-9]{6}$/i);
+export const sketchImageByteLimit=510000;
+export const sketchImageSrcMax=700000;
+const sketchImageSrcPattern=/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+function sketchImageDecodedBytes(src:string){
+ const payload=src.slice(src.indexOf(",")+1);
+ const pad=payload.endsWith("==")?2:payload.endsWith("=")?1:0;
+ return Math.floor(payload.length*3/4)-pad;
+}
+export const sketchImageSrcSchema=z.string().max(sketchImageSrcMax)
+ .regex(sketchImageSrcPattern,"图片仅支持 PNG、JPEG 或 WebP 的内嵌 data URL")
+ .refine(src=>sketchImageDecodedBytes(src)<=sketchImageByteLimit,"单张图片上限 510000 字节");
 export const sketchKindSchema = z.enum(["rect", "ellipse", "line", "arrow", "text", "figure", "primitive3d"]);
 export const sketchAspectSchema = z.enum(["wide", "portrait", "square"]);
 export const sketchPoseSchema = z.enum(["front", "standing", "walking"]);
@@ -97,7 +108,7 @@ export const sketchShapeSchema = z.object({
     closed:z.boolean(), smooth:z.boolean(), width:z.number().min(0).max(50)
   }).optional(),
   image:z.strictObject({
-    src:z.string().max(700000).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    src:sketchImageSrcSchema,
     ratio:z.number().positive().max(10000), zoom:z.number().min(1).max(8),
     x:percent,y:percent,mask:z.enum(["rect","round","ellipse"])
   }).optional(),

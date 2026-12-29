@@ -231,5 +231,18 @@
   "adoptShotTrial",
   "restoreShotRevision",
   "listShotRevisions",
-  "findCapabilityPaths"
+  "findCapabilityPaths",
+  "listResourcePacks",
+  "getPackDistribution",
+  "updatePackDistribution",
+  "ensurePack",
+  "importPack",
+  "cleanupResourcePacks",
+  "getExternalVideoSettings",
+  "updateExternalVideoSettings",
+  "probeExternalVideoProvider",
+  "submitExternalVideoJob",
+  "getExternalVideoJob",
+  "listExternalVideoJobs",
+  "cancelExternalVideoJob"
 ]
