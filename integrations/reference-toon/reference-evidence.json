@@ -1,0 +1,93 @@
+{
+  "scope": "Actual explicit Forma creative-tool CLI render in isolated work directory on 2026-12-29; upstream MIT example poses, original test dialogue WAV; no new image generation.",
+  "engine": {
+    "upstream": "https://github.com/sanskarprajapati/claude-2D-animation",
+    "commit": "7a4483b8a42da8a548b5bb510c349a2e7f255b46",
+    "opencv": "5.1.0",
+    "numpy": "2.6.0",
+    "pillow": "13.0.0",
+    "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers"
+  },
+  "planSha256": "f5a42638836ac4c34c8a9a11dde8ace161937dfe72db08d0c1d077619da8776d",
+  "assetHashes": [
+    {
+      "id": "pose-0",
+      "kind": "pose",
+      "sha256": "8a401a79a7d5423b38db4c045bff13f720d0fbcd53a41e57f73cba288e7e1d6b"
+    },
+    {
+      "id": "pose-1",
+      "kind": "pose",
+      "sha256": "121b6aae0f15f2e77552e21d1c0752f910876316b8c49cd9e796e2061a3425f9"
+    },
+    {
+      "id": "pose-2",
+      "kind": "pose",
+      "sha256": "6d5c58863728fec0d0a286ba2337183b24def8e0c00b51b840f2db6de3c0b1c2"
+    },
+    {
+      "id": "pose-3",
+      "kind": "pose",
+      "sha256": "a87a788db656494bceb7919ac091cb1b1ce373cc5be4e159151a7127adfd3e77"
+    },
+    {
+      "id": "sheet",
+      "kind": "character-sheet",
+      "sha256": "0ec6df89763d59991701739b240d5ffec8f14eb7eaafa60838c0a687e68fcc81"
+    },
+    {
+      "id": "voice",
+      "kind": "voice",
+      "sha256": "9ba9b3d5f4323b27eb3b7a0f8fa101e4a8ab96e83676c37877f5dff890af9f7a"
+    }
+  ],
+  "streams": [
+    {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1920,
+      "height": 1080,
+      "r_frame_rate": "24/1",
+      "duration": "3.000000",
+      "nb_read_frames": "72"
+    },
+    {
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "r_frame_rate": "0/0",
+      "duration": "3.000000",
+      "nb_read_frames": "141"
+    }
+  ],
+  "decodedFramesVerified": 72,
+  "lipSync": "english-estimated",
+  "unappliedMouthFrames": [
+    17,
+    18,
+    19,
+    20,
+    21
+  ],
+  "sampleFrames": [
+    0,
+    17,
+    20,
+    23,
+    71
+  ],
+  "artifacts": {
+    "scene.mp4": {
+      "path": "scene.mp4",
+      "sha256": "3a693cfdeb8f5e2ac93c8e41bce25359fde953d4b5d4caa98c19efce1e03c15f"
+    },
+    "contact.jpg": {
+      "path": "contact.jpg",
+      "sha256": "c95c8770b7b520d3fc9d3e57767572a76b6ea115f46567dc0a08f1389ec8d118"
+    },
+    "mouths.json": {
+      "path": "mouths.json",
+      "sha256": "a514cfa379eb26e3bec80e36a6d869bccf7744787e1e30944d7c3f19641f4763"
+    }
+  },
+  "review": "Technical decode verified; sampled rendered poses inspected. Five active mouth frames intentionally fell on two transition drawings without mouth anchors, explicitly recorded by adapter; aesthetic acceptance and new-image identity consistency are not asserted. Media and source inputs kept local, not committed."
+}

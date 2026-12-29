@@ -1,0 +1,47 @@
+{
+  "slug": "forma-route-reference-toon-2d",
+  "name": "组合路线 · 参考图驱动二维动画",
+  "kind": "technical-route",
+  "version": "1.0.0",
+  "description": "角色设定图、同机位关键姿势及中间画稿驱动的有限帧二维动画。通过固定原始 claude-2D-animation 引擎，按绝对帧时间切换姿势、合成透明图层、局部眨眼/嘴形和落点回弹；可沿用现有配音、真实音效和混音。可按镜头自由选用，与纸片烘焙、三渲二、纯代码动效并行。",
+  "repo_url": "https://github.com/sanskarprajapati/claude-2D-animation",
+  "license": "上游 MIT；使用的角色、参考图、声音分别按授权；Forma 自编数据适配器",
+  "attribution": "sanskarprajapati/claude-2D-animation，commit 7a4483b8a42da8a548b5bb510c349a2e7f255b46；Forma 参考图路线适配",
+  "interfaces": [
+    {"face":"file","note":"integrations/reference-toon/README.md：格式、创作依据、角色图/姿势/声音资产及独立镜头使用方式。"},
+    {"face":"cli","note":"node scripts/creative-tool.mjs forma-route-reference-toon-2d probe；本机可选上游固定提交与 Python、FFmpeg、FFprobe。"},
+    {"face":"cli","note":"node scripts/creative-tool.mjs forma-route-reference-toon-2d render --input plan.json --output NEW_DIR；输出真实 MP4、画帧联系表、源计划及证据。"}
+  ],
+  "inputs": "已有授权的参考角色与同机位姿势图（PNG/JPEG，动作稿16:9）、绝对帧镜头与姿势表；可选口型/眨眼/局部回弹参数及本地 WAV。无新图时复用已授权画稿，不假称自动生成。",
+  "outputs": "1080p/24fps MP4、实际解码的关键帧联系表、源稿和计划快照、源哈希及技术证据；可独立复用角色和姿势资产。",
+  "checks": [
+    "新姿势保留角色比例、脸/发/衣/道具、镜头和接触锚点；动作过渡缺画稿时补画而非拉扯整图",
+    "动作、配音关键词、口型和音效以真实时间尺度协调，避免互等或机械拖长",
+    "按镜头抽检眨眼、口型位置、落点回弹、关键姿势和跨镜角色一致性；读全片并试听",
+    "实际 MP4 帧数、尺寸、帧率、声画时长及完整解码；技术回执不等于美术通过"
+  ],
+  "triggers": ["参考图驱动动画","逐帧姿势","关键姿势动画","有限帧动画","手绘角色动画","同机位姿势图","reference-drawn animation"],
+  "status": "registered-manual",
+  "notes": "可选组合路线，不改变片型、推荐优先级或必做阶段；不自动安装上游、调用出图或视频服务。角色设定/表情/动作序列作为独立资料回收，由既有资料库管理。实测原引擎短片采用上游许可的四张姿势图，V1 仅验证本地数据适配与执行，尚无全新生成角色跨姿势一致性证据。自动估算口型仅英语，可指定任意语言的手工口型轨。",
+  "contracts": [
+    {
+      "id":"character-animation-reference-2d",
+      "effect":"ext:character-animation",
+      "dimension":"2d",
+      "mode":"authored",
+      "accepts":["reference-drawing-set","pose-shot-plan"],
+      "produces":["mp4"],
+      "gives":"以固定参考图、同机位姿势稿与绝对帧计划合成有限帧二维表演；支持独立镜头、口型与局部表情/回弹。",
+      "applies_when":"已有合法姿势原画与帧级计划，希望保留绘图质感和精确控制；明确选定手绘/卡通镜头，并通过本机探针。",
+      "boundary":"不自动生成图片或骨骼，不做任意大幅连续动作，不等同三维空间或视频模型；缺中间稿先补图。输出为媒体与可重渲染的源数据而非原生可编辑矢量。",
+      "check":"核对源哈希、帧/声画时长及完整解码；逐镜目视审查人物、道具、口型、接触与现实节奏。",
+      "style_hints":{
+        "families":["插画图形"],
+        "examples":[
+          {"name":"平涂手绘卡通叙事","fit":"demonstrated","note":"四张上游许可原画驱动的独立原创短片《最后一块饼干》；新生成角色一致性尚待验证。","resource_ids":[],"style_refs":[]},
+          {"name":"故事性二维绘本或视觉讲解","fit":"potential","note":"在需要人物表演时选取同机位画稿；画风保持由作者决定，不自动采用固定人物、颜色或节拍。","resource_ids":[],"style_refs":[]}
+        ]
+      }
+    }
+  ]
+}
