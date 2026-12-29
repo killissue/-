@@ -73,7 +73,7 @@ export function adviseRoute(input: RouteAdvisorInput): RouteBrief {
       id: "cel-layered-2d",
       name: "静态分层素材 + 2.5D 代码合成",
       suitability: "卡通角色叙事、情景喜剧、多镜复用同一角色的 2D 动画（综合性价比最高）",
-      known_ceiling: "整图精灵位移易带剪纸感，需拆头/口型/眼皮子件并补接触阴影与前景遮挡",
+      known_ceiling: "整图精灵位移易带剪纸感，需拆头/口型/眼皮子件并补接触阴影与前景遮挡；已有同机位关键姿势原画时可在能力中心另选参考图驱动二维动画路线，先核对本机探针",
       cost_profile: {
         llm_token: "low",
         external_media: "low",

@@ -7,12 +7,12 @@ import {capabilityCategoryOf} from "../shared/skill-kind";
 import {TECHNICAL_ROUTE_CAPABILITIES} from "../server/src/actions/lib/presets";
 import {capabilityContractSchema} from "../shared/capability-match";
 const root=resolve(import.meta.dir,"..");
-const three="forma-route-storybook-3d",paper="forma-route-paper-bake-2d";
+const three="forma-route-storybook-3d",paper="forma-route-paper-bake-2d", reference="forma-route-reference-toon-2d";
 const close=(app:Awaited<ReturnType<typeof createApplication>>)=>{app.reader.raw.close();app.raw.close()};
 test("route catalogue distinct from skills/functions, style references and families are valid",()=>{
  expect(capabilityCategoryOf("technical-route")).toBe("route");
  expect(capabilityCategoryOf("skill-pack")).toBe("skill");expect(capabilityCategoryOf("cli")).toBe("other");
- expect(TECHNICAL_ROUTE_CAPABILITIES.map(c=>c.slug)).toEqual([three,paper]);
+ expect(TECHNICAL_ROUTE_CAPABILITIES.map(c=>c.slug)).toEqual([three,paper,reference]);
  const resources=new Set(JSON.parse(readFileSync(resolve(root,"library/guides/design-assets/catalog.json"),"utf8")).resources.map((r:{id:string})=>r.id));
  for(const item of TECHNICAL_ROUTE_CAPABILITIES){
   expect(item.kind).toBe("technical-route");expect(item.status).toBe("registered-manual");
@@ -40,10 +40,14 @@ test("actual app registers routes on clean and existing DB; planner connects 2D 
  try{
   const caps=(await all()).capabilities;
   const routeRows=caps.filter((c:any)=>c.kind==="technical-route");
-  expect(routeRows.map((c:any)=>c.slug).sort()).toEqual([paper,three].sort());
+  expect(routeRows.map((c:any)=>c.slug).sort()).toEqual([paper,three,reference].sort());
   expect(caps.find((c:any)=>c.slug==="my-function").description).toBe("保留原件");
   const s=await call("listCapabilities",{query:"纸面拼贴"});
   expect(s.capabilities.map((c:any)=>c.slug)).toContain(paper);
+  const reference2d=await call("findCapabilityPaths",{goal:goal("2d",["reference-drawing-set","pose-shot-plan"])});
+  expect(idsOf(reference2d)).toEqual([reference+"/character-animation-reference-2d"]);
+  expect((await call("findCapabilityPaths",{goal:goal("2d",["pose-shot-plan"])})).routes).toEqual([]);
+  expect((await call("findCapabilityPaths",{goal:goal("3d",["reference-drawing-set","pose-shot-plan"])})).routes).toEqual([]);
   const actual3d=await call("findCapabilityPaths",{goal:goal("3d",["story-stage-scene"])});
   expect(idsOf(actual3d)).toEqual([three+"/character-animation-3d"]);
   expect(actual3d.routes[0].checks[0].local_probe.state).toBe("files-found");
@@ -68,6 +72,7 @@ test("actual app registers routes on clean and existing DB; planner connects 2D 
   const paperRow=routeRows.find((c:any)=>c.slug===paper);
   await call("upsertCapability",{...paperRow,description:"用户本地自定义路线说明",status:"registered-manual"});
   await call("deleteCapability",{id:routeRows.find((c:any)=>c.slug===three).id});
+  await call("deleteCapability",{id:routeRows.find((c:any)=>c.slug===reference).id});
  }finally{close(app)}
  app=await createApplication(root,dir,true);
  try{
@@ -75,5 +80,6 @@ test("actual app registers routes on clean and existing DB; planner connects 2D 
   expect(caps.filter((c:any)=>c.slug===paper)).toHaveLength(1);
   expect(caps.find((c:any)=>c.slug===paper).description).toBe("用户本地自定义路线说明");
   expect(caps.some((c:any)=>c.slug===three)).toBe(false);
+  expect(caps.some((c:any)=>c.slug===reference)).toBe(false);
  }finally{close(app)}
 },30000);

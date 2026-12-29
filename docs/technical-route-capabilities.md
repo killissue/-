@@ -19,10 +19,14 @@
 
 ## 实际登记和状态
 
-新旧正常工作台启动通过既有 bundled-capability 安装器补入两条记录；已经存在的同 slug 记录不会被静默覆盖，主动删除后不会自动恢复。需要主动登记时可在本机工作台启动后执行：
+新旧正常工作台启动通过既有 bundled-capability 安装器补入对应记录；已经存在的同 slug 记录不会被静默覆盖，主动删除后不会自动恢复。需要主动登记时可在本机工作台启动后执行：
 
     node scripts/register-capabilities.mjs forma-route-storybook-3d forma-route-paper-bake-2d
 
-两条路线均为 registered-manual：已实测本体，但 AI 仍需按入口实际调用本地环境。探针只核对已知源码文件存在；不自动下载素材，不判定全部环境已安装，不写虚构证据。
+这些路线均为 registered-manual：已实测本体，但 AI 仍需按入口实际调用本地环境。探针只核对已知源码文件存在；不自动下载素材，不判定全部环境已安装，不写虚构证据。
 
 前端在原能力分类中增加「技术路线」，「功能能力」排除 Skill/组合路线；路线卡显示功能契约及可能风格类型。旧能力记录和故障、历史执行单、用户自定义记录保留。
+
+### 参考图驱动二维动画（可选）
+- forma-route-reference-toon-2d：参考设定/同机位姿势序列驱动有限帧表演，局部口型、眨眼、回弹与帧级声音。独立输入端口 reference-drawing-set + pose-shot-plan，与纸卡、三维真实空间分流。按镜头选择，不替代或锁定已有路线。
+- [实际适配入口与创作依据](../integrations/reference-toon/README.md)。经现有能力中心一次性登记、不自动安装；显式 probe 核验 MIT 上游固定提交，render 形成真实 MP4、源数据和解码证据。角色设定、表情与姿势沿用原设计资料机制，不另设资产库。

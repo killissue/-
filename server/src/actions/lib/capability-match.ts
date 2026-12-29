@@ -176,6 +176,17 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
       }
       return {state:"files-found" as const,detail:"共享降雨与适配源码存在；仍需合法场景和真实渲染环境。"};
     }
+    if(slug==="forma-route-reference-toon-2d"){
+      const adapter=await stat(resolve(root,"integrations/reference-toon/cli.py")).catch(()=>null);
+      if(!adapter?.isFile()||!adapter.size)return {state:"missing" as const,detail:"参考图动画适配器缺失。"};
+      const dir=process.env.FORMA_TOON_ROOT;
+      if(!dir||!isAbsolute(dir))return {state:"missing" as const,detail:"可选引擎未配置；需明确设置 FORMA_TOON_ROOT，不自动下载。"};
+      for(const file of ["scripts/toon.py","scripts/lips.py","scripts/sfx.py","assets/mouths_plain.png","assets/mouths_happy.jpg"]){
+        const st=await stat(resolve(dir,"skills/2d-animation",file)).catch(()=>null);
+        if(!st?.isFile()||!st.size)return {state:"missing" as const,detail:"上游可选文件缺失："+file};
+      }
+      return {state:"files-found" as const,detail:"找到适配器和上游文件；显式运行 node scripts/creative-tool.mjs forma-route-reference-toon-2d probe 核验固定版本和本地依赖。"};
+    }
     if(slug==="forma-route-storybook-3d"||slug==="forma-route-paper-bake-2d"){
       const entries=slug==="forma-route-storybook-3d"
         ? ["shared/story-stage.ts","shared/story-stage-art.ts","client/src/story-stage/story-viewport-engine.ts","examples/storybook-persona-baseline/render.mjs","examples/storybook-persona-baseline/reference-evidence.json"]

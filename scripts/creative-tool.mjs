@@ -10,6 +10,7 @@ const entries={
  roughjs:["node","integrations/roughjs/cli.mjs"],manim:["node","integrations/manim/cli.mjs"],
  effectcraft:["node","integrations/effectcraft/cli.mjs"],"matter-js":["node","integrations/matter-js/cli.mjs"],
  "tone-js":["node","integrations/tone-js/cli.mjs"],"procedural-raster":["python","integrations/procedural-raster/cli.py"],
+ "forma-route-reference-toon-2d":["python","integrations/reference-toon/cli.py"],
  "rhythm-metronome":["node","integrations/rhythm-metronome/adapter.mjs"],"glslify-paper-shader":["node","integrations/paper-shader/cli.mjs"],
 };
 const valid=Object.hasOwn(entries,slug)&&((action==="probe"&&args.length===0)||(action==="render"&&args[0]==="--input"&&typeof args[1]==="string"&&args[2]==="--output"&&typeof args[3]==="string"&&(args.length===4||(slug==="effectcraft"&&args.length===5&&args[4]==="--lottie"))));

@@ -1,16 +1,17 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export async function installBundledCapability(slug: "forma-motion" | "forma-choreography" | "forma-svg" | "rewrite-video-draft" | "rule-adventure-draft" | "preprocess-relation-graph" | "preprocess-story-progression" | "finn-light-rhythm" | "finn-qhd" | "forma-route-storybook-3d" | "forma-route-paper-bake-2d" | "forma-vfx-rain", root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
+export async function installBundledCapability(slug: "forma-motion" | "forma-choreography" | "forma-svg" | "rewrite-video-draft" | "rule-adventure-draft" | "preprocess-relation-graph" | "preprocess-story-progression" | "finn-light-rhythm" | "finn-qhd" | "forma-route-storybook-3d" | "forma-route-paper-bake-2d" | "forma-route-reference-toon-2d" | "forma-vfx-rain", root: string, dataDirectory: string, call: (name: string, args: unknown) => Promise<{ data: unknown }>) {
   const marker = resolve(dataDirectory, `capability-${slug}-v1.json`);
   if (existsSync(marker)) return;
   const sharedManifest = resolve(root, `shared/capabilities/${slug}.json`);
   const manifest = existsSync(sharedManifest) ? sharedManifest : resolve(root, `scripts/capabilities/${slug}.json`);
-  const isRoute = slug === "forma-route-storybook-3d" || slug === "forma-route-paper-bake-2d";
+  const isRoute = slug === "forma-route-storybook-3d" || slug === "forma-route-paper-bake-2d" || slug === "forma-route-reference-toon-2d";
   const files = slug === "forma-route-storybook-3d"
     ? ["shared/story-stage.ts","shared/story-stage-art.ts","client/src/story-stage/story-viewport-engine.ts","examples/storybook-persona-baseline/render.mjs","examples/storybook-persona-baseline/reference-evidence.json"]
     : slug === "forma-route-paper-bake-2d"
     ? ["integrations/paper-bake/bake.mjs","integrations/paper-bake/legacy/print-fx.js","integrations/paper-bake/render.py","integrations/paper-bake/reference-evidence.json"]
+    : slug === "forma-route-reference-toon-2d" ? ["integrations/reference-toon/cli.py","integrations/reference-toon/README.md","integrations/reference-toon/reference-evidence.json"]
     : slug === "forma-vfx-rain" ? ["shared/vfx/rain.ts","client/src/story-stage/vfx-rain-adapter.ts","examples/vfx-rain-baseline/sample.mjs","examples/vfx-rain-baseline/rain.json"]
     : slug === "forma-motion" ? ["shared/motion-score.ts", "client/src/live/scenes/pulse.live.ts"]
     : slug === "forma-choreography" ? ["shared/press-play.json","shared/press-motion.ts","shared/motion-optics.ts",
