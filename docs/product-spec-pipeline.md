@@ -11,7 +11,7 @@
 3. 同源标注显式分成两类：
    - `geometric-computed`：几何实算值，供图纸、规格卡和字幕使用。
    - `render-preview-note`：三维预览与工程蓝图只是渲染示意。
-4. `generateCupForma`、`renderSpecSheetSvg`、`buildVideoPlan` 都只消费通过校验的规格和同一份 `verify` 结果。
+4. `generateCupForma`、`renderSpecSheetSvg`、`buildVideoPlan` 都只消费通过校验的规格和同一份 `verify` 结果。新生成的 `video-plan.json` 默认写入 `bpm: 120`，镜头时长按 4/4 小节对齐；读取未写 `bpm` 的旧计划时保持原样。
 
 配色只引用 `shared/vector-design-unit/` 的语义 token 与可替换预设，不锁定装饰风格。
 

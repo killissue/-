@@ -66,6 +66,7 @@ test("valid office mug passes physics checks and builds homologous artifacts", (
   ]);
   expect(artifacts.videoPlan.geometric.computed_volume_ml).toBe(verification.annotations.geometric.computed_volume_ml);
   expect(artifacts.videoPlan.render_preview.kind).toBe("render-preview-note");
+  expect(artifacts.videoPlan.bpm).toBe(120);
 });
 
 test("contract rejects newline injection and forma comments cannot escape", () => {

@@ -128,7 +128,10 @@ test("feature-demo interaction findings stay in the sparse structural hints", ()
   expect(getFilmTypeStageHint("feature-demo", "delivery")).toBeNull();
   expect(runAssist(briefFor("direction", { film_type: "feature-demo" })).instruction)
     .toBe(`${BASE.direction} ${getFilmTypeStageHint("feature-demo", "direction")}`);
-  expect(runAssist(briefFor("direction", { film_type: "engineering-process" })).instruction).toBe(BASE.direction);
+  expect(getFilmTypeStageHint("engineering-process", "direction")).toMatch(/120 BPM/);
+  expect(getFilmTypeStageHint("launch", "direction")).toMatch(/120 BPM/);
+  expect(runAssist(briefFor("direction", { film_type: "engineering-process" })).instruction)
+    .toBe(`${BASE.direction} ${getFilmTypeStageHint("engineering-process", "direction")}`);
 });
 
 test("projectAssist injects only the matching film-type hint and keeps review isolation", async () => {
