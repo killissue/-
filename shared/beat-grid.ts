@@ -3,21 +3,23 @@ import { beatClock } from "./motion-optics.ts";
 
 /** Recommended default beat grid for new motion-graphics plans. */
 export const DEFAULT_MOTION_BPM = 120;
-export const MIN_BPM = 40;
-export const MAX_BPM = 240;
+export const MIN_MOTION_BPM = 40;
+export const MAX_MOTION_BPM = 240;
+export const MIN_BPM = MIN_MOTION_BPM;
+export const MAX_BPM = MAX_MOTION_BPM;
 export const DEFAULT_BEATS_PER_BAR = 4;
 
-export const motionBpmSchema = z.number().finite().min(MIN_BPM).max(MAX_BPM);
+export const motionBpmSchema = z.number().finite().min(MIN_MOTION_BPM).max(MAX_MOTION_BPM);
 
 export function isMotionBpm(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= MIN_BPM && value <= MAX_BPM;
+  return typeof value === "number" && Number.isFinite(value) && value >= MIN_MOTION_BPM && value <= MAX_MOTION_BPM;
 }
 
 export function assertMotionBpm(bpm: unknown): number {
   if (typeof bpm !== "number" || !Number.isFinite(bpm) || bpm <= 0)
     throw Error("BPM 必须是有限正数");
-  if (bpm < MIN_BPM || bpm > MAX_BPM)
-    throw Error(`BPM 必须在 ${MIN_BPM} 到 ${MAX_BPM} 之间`);
+  if (bpm < MIN_MOTION_BPM || bpm > MAX_MOTION_BPM)
+    throw Error(`BPM 必须在 ${MIN_MOTION_BPM} 到 ${MAX_MOTION_BPM} 之间`);
   return bpm;
 }
 

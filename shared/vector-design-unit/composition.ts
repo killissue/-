@@ -1,12 +1,23 @@
+import {
+  DEFAULT_MOTION_BPM,
+  MAX_MOTION_BPM,
+  MIN_MOTION_BPM,
+  beatDurationSec,
+  beatToSeconds,
+  resolveMotionBpm,
+} from "../beat-grid.ts";
+import { HARD_TEXT_FLOOR_PX } from "./contract.ts";
 import { sanitizeSvg } from "./sanitize.ts";
+import { escapeXml } from "./text.ts";
 
-/** Hard caps shared by every composition operator. */
+/** Hard caps shared by every composition operator. BPM limits come from shared/beat-grid.ts. */
 export const COMPOSITION_LIMITS = {
   maxCells: 144,
   maxNodes: 400,
   maxDepth: 6,
-  minBpm: 1,
-  maxBpm: 400,
+  minBpm: MIN_MOTION_BPM,
+  maxBpm: MAX_MOTION_BPM,
+  maxTextSlots: 6,
 } as const;
 
 export type CompositionRect = { x: number; y: number; w: number; h: number };
@@ -25,7 +36,8 @@ export type MondrianSplitOptions = {
   width: number;
   height: number;
   seed: number;
-  textSafeZone?: CompositionRect;
+  /** Single-slot shorthand. Omit to keep the legacy default inset; pass `null` for whole-canvas split. */
+  textSafeZone?: CompositionRect | null;
   accentBudget?: number;
   maxDepth?: number;
   maxCells?: number;
@@ -36,8 +48,55 @@ export type MondrianSplitResult = {
   seed: number;
   width: number;
   height: number;
-  textSafeZone: CompositionRect;
+  textSafeZone: CompositionRect | null;
   cells: CompositionCell[];
+  accentCount: number;
+};
+
+export type TextSlotRole = "headline" | "metric" | "body" | "caption" | "meta";
+
+export type TextSlotSpec = {
+  id: string;
+  role: TextSlotRole;
+  minWidth: number;
+  minHeight: number;
+  minFontPx?: number;
+  priority?: number;
+  preferredZone?: CompositionRect;
+};
+
+export type AssignTextSlotsOptions = {
+  flow?: "z" | "column";
+  bpm?: number;
+  beatStep?: number;
+  accentBudget?: number;
+};
+
+export type SharedAxisKind = "left" | "top" | "baseline" | "none";
+
+export type SharedAxis = {
+  kind: SharedAxisKind;
+  value?: number;
+};
+
+export type AssignedTextSlot = CompositionRect & {
+  id: string;
+  role: TextSlotRole;
+  order: number;
+  cellIds: string[];
+  minFontPx: number;
+  sharedAxis: SharedAxis;
+  revealBeat: number;
+  revealSec: number;
+};
+
+export type AssignTextSlotsResult = {
+  flow: "z" | "column";
+  bpm: number;
+  beatStep: number;
+  slots: AssignedTextSlot[];
+  cells: CompositionCell[];
+  sharedAxis: SharedAxis;
   accentCount: number;
 };
 
@@ -143,7 +202,8 @@ export type CompositionSvgInput = {
   cells?: CompositionCell[];
   tiles?: TruchetTile[];
   polar?: PolarArrayItem[];
-  fills?: Partial<Record<CompositionCellRole | "tile" | "polar", string>>;
+  textSlots?: AssignedTextSlot[];
+  fills?: Partial<Record<CompositionCellRole | "tile" | "polar" | "text-slot", string>>;
 };
 
 const DEFAULT_ACCENT_BUDGET = 3;
@@ -191,6 +251,11 @@ function containsRect(outer: CompositionRect, inner: CompositionRect): boolean {
 
 function overlaps(a: CompositionRect, b: CompositionRect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Shared edges are allowed; only interior area counts as a collision. */
+function overlapsInterior(a: CompositionRect, b: CompositionRect, eps = 1e-3): boolean {
+  return a.x < b.x + b.w - eps && a.x + a.w > b.x + eps && a.y < b.y + b.h - eps && a.y + a.h > b.y + eps;
 }
 
 function defaultTextSafeZone(width: number, height: number): CompositionRect {
@@ -314,7 +379,9 @@ function clipMeta(id: string, cell: CompositionRect): NonNullable<CompositionCel
 
 /**
  * Deterministic asymmetric orthogonal canvas split.
- * The text-safe zone is reserved first and never receives an accent fill.
+ * Passing `textSafeZone` keeps the legacy single-slot shorthand: that box is
+ * reserved first and never receives an accent fill. Pass `null` to split the
+ * whole canvas so `assignTextSlots` can place ordered multi-cell copy.
  */
 export function mondrianSplit(options: MondrianSplitOptions): MondrianSplitResult {
   assertCanvas(options.width, options.height);
@@ -326,11 +393,12 @@ export function mondrianSplit(options: MondrianSplitOptions): MondrianSplitResul
   if (accentBudget > COMPOSITION_LIMITS.maxCells) fail(`强调色块数量超过上限 ${COMPOSITION_LIMITS.maxCells}`);
   const minCell = options.minCell ?? DEFAULT_MIN_CELL;
   assertPositive("minCell", minCell);
-  const textSafeZone = resolveSafeZone(options.width, options.height, options.textSafeZone);
+  const wholeCanvas = options.textSafeZone === null;
+  const textSafeZone = wholeCanvas ? null : resolveSafeZone(options.width, options.height, options.textSafeZone ?? undefined);
   const rng = createCompositionRng(options.seed);
-  const fieldBudget = Math.max(1, maxCells - 1);
+  const fieldBudget = wholeCanvas ? maxCells : Math.max(1, maxCells - 1);
   const leaves = bspSplit(
-    remainingBands(options.width, options.height, textSafeZone),
+    wholeCanvas ? [rect(0, 0, options.width, options.height)] : remainingBands(options.width, options.height, textSafeZone!),
     rng,
     maxDepth,
     fieldBudget,
@@ -341,14 +409,14 @@ export function mondrianSplit(options: MondrianSplitOptions): MondrianSplitResul
     .sort((a, b) => b.score - a.score || a.index - b.index);
   const accentIds = new Set(ranked.slice(0, Math.min(accentBudget, ranked.length)).map(item => item.index));
   const cells: CompositionCell[] = [
-    {
+    ...(textSafeZone ? [{
       id: "text-safe",
       ...textSafeZone,
-      role: "text-safe",
-      contrast: "low",
+      role: "text-safe" as const,
+      contrast: "low" as const,
       depth: 0,
       clipPath: clipMeta("clip-text-safe", textSafeZone),
-    },
+    }] : []),
     ...leaves.map((cell, index) => {
       const accent = accentIds.has(index);
       return {
@@ -366,9 +434,11 @@ export function mondrianSplit(options: MondrianSplitOptions): MondrianSplitResul
   ];
   if (cells.length > maxCells) fail(`单元格数量超过本次上限 ${maxCells}`);
   assertNodeBudget(cells.length);
-  for (const cell of cells) {
-    if (cell.role !== "text-safe" && overlaps(cell, textSafeZone)) {
-      fail("分割结果侵入文字安全区");
+  if (textSafeZone) {
+    for (const cell of cells) {
+      if (cell.role !== "text-safe" && overlaps(cell, textSafeZone)) {
+        fail("分割结果侵入文字安全区");
+      }
     }
   }
   return {
@@ -382,12 +452,14 @@ export function mondrianSplit(options: MondrianSplitOptions): MondrianSplitResul
 }
 
 function unitCells(width: number, height: number, grid: 1 | 2 | 3): CompositionCell[] {
-  const cellW = width / grid;
-  const cellH = height / grid;
   const cells: CompositionCell[] = [];
   for (let row = 0; row < grid; row += 1) {
     for (let col = 0; col < grid; col += 1) {
-      const box = rect(col * cellW, row * cellH, cellW, cellH);
+      const x = round((col * width) / grid);
+      const y = round((row * height) / grid);
+      const nextX = col === grid - 1 ? width : round(((col + 1) * width) / grid);
+      const nextY = row === grid - 1 ? height : round(((row + 1) * height) / grid);
+      const box = rect(x, y, nextX - x, nextY - y);
       cells.push({
         id: `g${grid}-${row}-${col}`,
         ...box,
@@ -402,10 +474,10 @@ function unitCells(width: number, height: number, grid: 1 | 2 | 3): CompositionC
 }
 
 function canMerge(a: CompositionCell, b: CompositionCell): boolean {
-  const sameRow = Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.h - b.h) < 1e-6;
-  const sameCol = Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.w - b.w) < 1e-6;
-  const adjacentH = sameRow && (Math.abs(a.x + a.w - b.x) < 1e-4 || Math.abs(b.x + b.w - a.x) < 1e-4);
-  const adjacentV = sameCol && (Math.abs(a.y + a.h - b.y) < 1e-4 || Math.abs(b.y + b.h - a.y) < 1e-4);
+  const sameRow = Math.abs(a.y - b.y) < 1e-3 && Math.abs(a.h - b.h) < 1e-3;
+  const sameCol = Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.w - b.w) < 1e-3;
+  const adjacentH = sameRow && (Math.abs(a.x + a.w - b.x) < 1e-3 || Math.abs(b.x + b.w - a.x) < 1e-3);
+  const adjacentV = sameCol && (Math.abs(a.y + a.h - b.y) < 1e-3 || Math.abs(b.y + b.h - a.y) < 1e-3);
   return adjacentH || adjacentV;
 }
 
@@ -455,6 +527,321 @@ export function modularGridSubdivide(options: ModularGridSubdivideOptions): Modu
   assertNodeBudget(cells.length);
   cells.sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
   return { seed: options.seed, width: options.width, height: options.height, grid, cells };
+}
+
+const TEXT_SLOT_ROLES = new Set<TextSlotRole>(["headline", "metric", "body", "caption", "meta"]);
+const DEFAULT_ROLE_PRIORITY: Record<TextSlotRole, number> = {
+  headline: 50,
+  metric: 40,
+  body: 30,
+  caption: 20,
+  meta: 10,
+};
+
+type WorkingCell = CompositionCell & { sourceIds: string[] };
+
+function nearlyEqual(a: number, b: number): boolean {
+  return Math.abs(a - b) < 1e-4;
+}
+
+function effectiveMinHeight(spec: TextSlotSpec): number {
+  return Math.max(spec.minHeight, spec.minFontPx ?? 0);
+}
+
+function cellFitsSpec(cell: CompositionRect, spec: TextSlotSpec): boolean {
+  return cell.w + 1e-6 >= spec.minWidth && cell.h + 1e-6 >= effectiveMinHeight(spec);
+}
+
+function overlapArea(a: CompositionRect, b: CompositionRect): number {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const r = Math.min(a.x + a.w, b.x + b.w);
+  const btm = Math.min(a.y + a.h, b.y + b.h);
+  return Math.max(0, r - x) * Math.max(0, btm - y);
+}
+
+function flowCompare(flow: "z" | "column", a: CompositionRect & { id?: string }, b: CompositionRect & { id?: string }): number {
+  if (flow === "column") return a.x - b.x || a.y - b.y || (a.id ?? "").localeCompare(b.id ?? "");
+  return a.y - b.y || a.x - b.x || (a.id ?? "").localeCompare(b.id ?? "");
+}
+
+function isReadingBefore(flow: "z" | "column", a: CompositionRect, b: CompositionRect): boolean {
+  if (flow === "column") {
+    if (a.x < b.x - 1e-4) return true;
+    if (b.x < a.x - 1e-4) return false;
+    return a.y < b.y - 1e-4;
+  }
+  if (a.y < b.y - 1e-4) return true;
+  if (b.y < a.y - 1e-4) return false;
+  return a.x < b.x - 1e-4;
+}
+
+function resolveSharedAxis(slots: CompositionRect[]): SharedAxis {
+  if (!slots.length) return { kind: "none" };
+  const left = slots[0]!.x;
+  if (slots.every(slot => nearlyEqual(slot.x, left))) return { kind: "left", value: left };
+  const top = slots[0]!.y;
+  if (slots.every(slot => nearlyEqual(slot.y, top))) return { kind: "top", value: top };
+  const baseline = slots[0]!.y + slots[0]!.h;
+  if (slots.every(slot => nearlyEqual(slot.y + slot.h, baseline))) return { kind: "baseline", value: round(baseline) };
+  return { kind: "none" };
+}
+
+function assertSlotSpec(spec: TextSlotSpec, index: number): void {
+  if (!spec || typeof spec !== "object") fail(`文字槽 ${index} 无效`);
+  if (typeof spec.id !== "string" || !spec.id.trim()) fail("文字槽 id 不能为空");
+  if (!TEXT_SLOT_ROLES.has(spec.role)) fail(`文字槽 ${spec.id} 的 role 无效`);
+  assertPositive(`${spec.id}.minWidth`, spec.minWidth);
+  assertPositive(`${spec.id}.minHeight`, spec.minHeight);
+  if (spec.minFontPx !== undefined) {
+    assertPositive(`${spec.id}.minFontPx`, spec.minFontPx);
+    if (spec.minFontPx < HARD_TEXT_FLOOR_PX) {
+      fail(`文字槽 ${spec.id} 的 minFontPx 不能低于 ${HARD_TEXT_FLOOR_PX}px 字号下限`);
+    }
+  }
+  if (spec.priority !== undefined && !Number.isFinite(spec.priority)) fail(`文字槽 ${spec.id} 的 priority 必须是有限数字`);
+  if (spec.preferredZone) {
+    assertFinite(`${spec.id}.preferredZone.x`, spec.preferredZone.x);
+    assertFinite(`${spec.id}.preferredZone.y`, spec.preferredZone.y);
+    assertPositive(`${spec.id}.preferredZone.w`, spec.preferredZone.w);
+    assertPositive(`${spec.id}.preferredZone.h`, spec.preferredZone.h);
+  }
+}
+
+function workingFrom(cell: CompositionCell): WorkingCell {
+  return { ...cell, sourceIds: [cell.id] };
+}
+
+function mergeWorking(a: WorkingCell, b: WorkingCell, id: string): WorkingCell {
+  const merged = mergeCells(a, b, id);
+  return { ...merged, sourceIds: [...a.sourceIds, ...b.sourceIds] };
+}
+
+function pickFittingCell(pool: WorkingCell[], spec: TextSlotSpec, flow: "z" | "column"): WorkingCell | undefined {
+  const fitting = pool.filter(cell => cellFitsSpec(cell, spec));
+  if (!fitting.length) return undefined;
+  fitting.sort((a, b) => {
+    const zone = spec.preferredZone;
+    if (zone) {
+      const overlapDelta = overlapArea(b, zone) - overlapArea(a, zone);
+      if (Math.abs(overlapDelta) > 1e-6) return overlapDelta;
+    }
+    const areaDelta = a.w * a.h - b.w * b.h;
+    if (Math.abs(areaDelta) > 1e-6) return areaDelta;
+    return flowCompare(flow, a, b);
+  });
+  return fitting[0];
+}
+
+function growCellToFit(seed: WorkingCell, pool: WorkingCell[], spec: TextSlotSpec): WorkingCell | undefined {
+  let current = seed;
+  const consumed = new Set(seed.sourceIds);
+  let guard = 0;
+  while (!cellFitsSpec(current, spec) && guard < COMPOSITION_LIMITS.maxCells) {
+    guard += 1;
+    const neighbors = pool.filter(cell =>
+      cell.sourceIds.every(id => !consumed.has(id)) && canMerge(current, cell),
+    );
+    if (!neighbors.length) return undefined;
+    const needW = current.w + 1e-6 < spec.minWidth;
+    const needH = current.h + 1e-6 < effectiveMinHeight(spec);
+    neighbors.sort((a, b) => {
+      const score = (cell: WorkingCell) => {
+        let value = 0;
+        const horizontal = nearlyEqual(cell.y, current.y) && nearlyEqual(cell.h, current.h);
+        const vertical = nearlyEqual(cell.x, current.x) && nearlyEqual(cell.w, current.w);
+        if (needW && horizontal) value += 10;
+        if (needH && vertical) value += 10;
+        if (spec.preferredZone && overlaps(cell, spec.preferredZone)) value += 3;
+        return value;
+      };
+      return score(b) - score(a) || a.y - b.y || a.x - b.x || a.id.localeCompare(b.id);
+    });
+    const next = neighbors[0]!;
+    current = mergeWorking(current, next, `slot-merge-${spec.id}-${guard}`);
+    for (const id of next.sourceIds) consumed.add(id);
+  }
+  return cellFitsSpec(current, spec) ? current : undefined;
+}
+
+function assignOneSlot(pool: WorkingCell[], spec: TextSlotSpec, flow: "z" | "column"): WorkingCell {
+  const direct = pickFittingCell(pool, spec, flow);
+  if (direct) return direct;
+  const seeds = [...pool].sort((a, b) => {
+    const zone = spec.preferredZone;
+    if (zone) {
+      const overlapDelta = overlapArea(b, zone) - overlapArea(a, zone);
+      if (Math.abs(overlapDelta) > 1e-6) return overlapDelta;
+    }
+    return flowCompare(flow, a, b);
+  });
+  const grown: WorkingCell[] = [];
+  for (const seed of seeds) {
+    const merged = growCellToFit(seed, pool, spec);
+    if (merged) grown.push(merged);
+  }
+  if (!grown.length) {
+    fail(`文字槽 ${spec.id} 无法在不缩小字号的前提下放入单元格（需要 ${spec.minWidth}×${effectiveMinHeight(spec)}）`);
+  }
+  grown.sort((a, b) => {
+    const zone = spec.preferredZone;
+    if (zone) {
+      const overlapDelta = overlapArea(b, zone) - overlapArea(a, zone);
+      if (Math.abs(overlapDelta) > 1e-6) return overlapDelta;
+    }
+    const areaDelta = a.w * a.h - b.w * b.h;
+    if (Math.abs(areaDelta) > 1e-6) return areaDelta;
+    return flowCompare(flow, a, b);
+  });
+  return grown[0]!;
+}
+
+function assertNoOverlap(rects: Array<CompositionRect & { id: string }>, label: string): void {
+  for (let i = 0; i < rects.length; i += 1) {
+    for (let j = i + 1; j < rects.length; j += 1) {
+      if (overlapsInterior(rects[i]!, rects[j]!)) fail(`${label}发生重叠：${rects[i]!.id} 与 ${rects[j]!.id}`);
+    }
+  }
+}
+
+/**
+ * Assign 1–6 semantic text slots onto a whole-canvas split.
+ * Cells merge when a slot cannot fit; text is never shrunk to squeeze into a box.
+ */
+export function assignTextSlots(
+  cells: CompositionCell[],
+  specs: TextSlotSpec[],
+  options: AssignTextSlotsOptions = {},
+): AssignTextSlotsResult {
+  if (!Array.isArray(cells) || cells.length < 1) fail("assignTextSlots 需要至少一个单元格");
+  if (cells.length > COMPOSITION_LIMITS.maxCells) fail(`单元格数量超过上限 ${COMPOSITION_LIMITS.maxCells}`);
+  if (!Array.isArray(specs) || specs.length < 1 || specs.length > COMPOSITION_LIMITS.maxTextSlots) {
+    fail(`文字槽数量必须在 1 到 ${COMPOSITION_LIMITS.maxTextSlots} 之间`);
+  }
+  const flow = options.flow ?? "z";
+  if (flow !== "z" && flow !== "column") fail("flow 只接受 z 或 column");
+  const bpm = resolveMotionBpm(options.bpm);
+  const beatStep = options.beatStep ?? 1;
+  if (!Number.isFinite(beatStep) || beatStep <= 0 || beatStep > 8) fail("beatStep 必须在 0 到 8 之间");
+  const accentBudget = options.accentBudget ?? DEFAULT_ACCENT_BUDGET;
+  if (!Number.isInteger(accentBudget) || accentBudget < 0) fail("accentBudget 必须是非负整数");
+  if (accentBudget > COMPOSITION_LIMITS.maxCells) fail(`强调色块数量超过上限 ${COMPOSITION_LIMITS.maxCells}`);
+
+  const seen = new Set<string>();
+  specs.forEach((spec, index) => {
+    assertSlotSpec(spec, index);
+    if (seen.has(spec.id)) fail(`文字槽 id 重复：${spec.id}`);
+    seen.add(spec.id);
+  });
+
+  let pool = cells.map(workingFrom);
+  for (const cell of pool) {
+    assertFinite(`${cell.id}.x`, cell.x);
+    assertFinite(`${cell.id}.y`, cell.y);
+    assertPositive(`${cell.id}.w`, cell.w);
+    assertPositive(`${cell.id}.h`, cell.h);
+  }
+
+  const ranked = specs
+    .map((spec, index) => ({ spec, index, priority: spec.priority ?? DEFAULT_ROLE_PRIORITY[spec.role] }))
+    .sort((a, b) => b.priority - a.priority || a.index - b.index);
+
+  const placed: Array<{ spec: TextSlotSpec; cell: WorkingCell }> = [];
+  for (const item of ranked) {
+    const chosen = assignOneSlot(pool, item.spec, flow);
+    const consumed = new Set(chosen.sourceIds);
+    pool = pool.filter(cell => cell.sourceIds.every(id => !consumed.has(id)));
+    placed.push({ spec: item.spec, cell: chosen });
+  }
+
+  const ordered = [...placed].sort((a, b) => flowCompare(flow, a.cell, b.cell));
+  for (let index = 1; index < ordered.length; index += 1) {
+    if (!isReadingBefore(flow, ordered[index - 1]!.cell, ordered[index]!.cell)
+      && !nearlyEqual(ordered[index - 1]!.cell.x, ordered[index]!.cell.x)
+      && !nearlyEqual(ordered[index - 1]!.cell.y, ordered[index]!.cell.y)) {
+      fail("文字槽阅读顺序未能保持单调");
+    }
+    if (!isReadingBefore(flow, ordered[index - 1]!.cell, ordered[index]!.cell)
+      && flowCompare(flow, ordered[index - 1]!.cell, ordered[index]!.cell) > 0) {
+      fail("文字槽阅读顺序未能保持单调");
+    }
+  }
+
+  const sharedAxis = resolveSharedAxis(ordered.map(item => item.cell));
+  const slots: AssignedTextSlot[] = ordered.map((item, index) => {
+    const order = index + 1;
+    const revealBeat = round((order - 1) * beatStep);
+    return {
+      id: item.spec.id,
+      role: item.spec.role,
+      order,
+      cellIds: item.cell.sourceIds,
+      minFontPx: item.spec.minFontPx ?? HARD_TEXT_FLOOR_PX,
+      sharedAxis,
+      revealBeat,
+      revealSec: round(beatToSeconds(revealBeat, bpm)),
+      x: item.cell.x,
+      y: item.cell.y,
+      w: item.cell.w,
+      h: item.cell.h,
+    };
+  });
+
+  for (let index = 1; index < slots.length; index += 1) {
+    if (slots[index]!.order !== slots[index - 1]!.order + 1) fail("文字槽 order 必须从 1 连续递增");
+    if (slots[index]!.revealBeat + 1e-9 < slots[index - 1]!.revealBeat) fail("文字槽揭示拍点必须随阅读顺序递增");
+    if (!isReadingBefore(flow, slots[index - 1]!, slots[index]!)
+      && flowCompare(flow, slots[index - 1]!, slots[index]!) > 0) {
+      fail("文字槽阅读顺序未能保持单调");
+    }
+  }
+  assertNoOverlap(slots, "文字槽");
+
+  const remaining = [...pool].sort((a, b) => b.w * b.h - a.w * a.h || flowCompare(flow, a, b));
+  const accentIds = new Set(remaining.slice(0, Math.min(accentBudget, remaining.length)).map(cell => cell.id));
+  const leftover: CompositionCell[] = remaining.map(cell => {
+    const accent = accentIds.has(cell.id);
+    return {
+      id: cell.id,
+      x: cell.x,
+      y: cell.y,
+      w: cell.w,
+      h: cell.h,
+      role: accent ? "accent" as const : "field" as const,
+      contrast: accent ? "high" as const : "low" as const,
+      depth: cell.depth,
+      clipPath: cell.clipPath ?? clipMeta(`clip-${cell.id}`, cell),
+    };
+  });
+  const slotCells: CompositionCell[] = slots.map(slot => ({
+    id: `slot-${slot.id}`,
+    x: slot.x,
+    y: slot.y,
+    w: slot.w,
+    h: slot.h,
+    role: "text-safe",
+    contrast: "low",
+    depth: 0,
+    clipPath: clipMeta(`clip-slot-${slot.id}`, slot),
+  }));
+  for (const accent of leftover.filter(cell => cell.role === "accent")) {
+    for (const slot of slots) {
+      if (overlapsInterior(accent, slot)) fail(`强调色块 ${accent.id} 侵入文字槽 ${slot.id}`);
+    }
+  }
+  assertNoOverlap([...slotCells, ...leftover], "构成单元格");
+  const resultCells = [...slotCells, ...leftover].sort((a, b) => flowCompare("z", a, b));
+  if (resultCells.length > COMPOSITION_LIMITS.maxCells) fail(`单元格数量超过上限 ${COMPOSITION_LIMITS.maxCells}`);
+  assertNodeBudget(resultCells.length + slots.length);
+  return {
+    flow,
+    bpm,
+    beatStep,
+    slots,
+    cells: resultCells,
+    sharedAxis,
+    accentCount: leftover.filter(cell => cell.role === "accent").length,
+  };
 }
 
 /** Repeat a motif around a center. Angles are degrees, matching SVG rotate(). */
@@ -599,21 +986,15 @@ export function truchetTile(options: TruchetTileOptions): TruchetTileResult {
 }
 
 /**
- * Diagonal wave stagger. Independent of any other BPM helper so concurrent
- * rhythm work can land beside this optional timing function.
+ * Diagonal wave stagger. BPM comes from shared/beat-grid.ts so composition
+ * timing shares the same 40–240 source of truth as the rest of the repo.
  */
-export function gridStagger(row: number, col: number, bpm = 120, stepBeats = 0.25): number {
+export function gridStagger(row: number, col: number, bpm = DEFAULT_MOTION_BPM, stepBeats = 0.25): number {
   if (!Number.isInteger(row) || row < 0) fail("row 必须是非负整数");
   if (!Number.isInteger(col) || col < 0) fail("col 必须是非负整数");
-  if (!Number.isFinite(bpm) || bpm < COMPOSITION_LIMITS.minBpm || bpm > COMPOSITION_LIMITS.maxBpm) {
-    fail(`bpm 必须在 ${COMPOSITION_LIMITS.minBpm}..${COMPOSITION_LIMITS.maxBpm} 之间`);
-  }
+  const resolved = resolveMotionBpm(bpm);
   if (!Number.isFinite(stepBeats) || stepBeats <= 0 || stepBeats > 8) fail("stepBeats 必须在 0 到 8 之间");
-  return round((row + col) * stepBeats * (60 / bpm));
-}
-
-function escapeAttr(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return round((row + col) * stepBeats * beatDurationSec(resolved));
 }
 
 function arcPath(arc: TruchetArc): string {
@@ -642,20 +1023,18 @@ export function renderCompositionSvg(input: CompositionSvgInput): string {
   if (input.cells?.length) {
     for (const cell of input.cells) {
       const clip = cell.clipPath ?? clipMeta(`clip-${cell.id}`, cell);
-      defs.push(`<clipPath id="${escapeAttr(clip.id)}"><rect x="${clip.x}" y="${clip.y}" width="${clip.w}" height="${clip.h}"/></clipPath>`);
+      defs.push(`<clipPath id="${escapeXml(clip.id)}"><rect x="${clip.x}" y="${clip.y}" width="${clip.w}" height="${clip.h}"/></clipPath>`);
       const fill = fills[cell.role] ?? (cell.role === "text-safe" ? "none" : "currentColor");
       const opacity = cell.role === "text-safe" ? "0" : cell.contrast === "high" ? "0.88" : "0.18";
-      body.push(`<rect data-role="${cell.role}" data-kind="${cell.contrast}" x="${cell.x}" y="${cell.y}" width="${cell.w}" height="${cell.h}" fill="${escapeAttr(fill)}" fill-opacity="${opacity}" clip-path="url(#${escapeAttr(clip.id)})"/>`);
+      body.push(`<rect data-role="${cell.role}" data-kind="${cell.contrast}" x="${cell.x}" y="${cell.y}" width="${cell.w}" height="${cell.h}" fill="${escapeXml(fill)}" fill-opacity="${opacity}" clip-path="url(#${escapeXml(clip.id)})"/>`);
       nodes += 3;
     }
   }
 
   if (input.tiles?.length) {
-    defs.push(`<path id="truchet-arc-a" d="M0 0A1 1 0 0 1 1 1"/>`);
-    nodes += 1;
     for (const tile of input.tiles) {
       for (const arc of tile.arcs) {
-        body.push(`<path data-role="tile" d="${arcPath(arc)}" fill="none" stroke="${escapeAttr(fills.tile ?? "currentColor")}" stroke-width="2"/>`);
+        body.push(`<path data-role="tile" d="${arcPath(arc)}" fill="none" stroke="${escapeXml(fills.tile ?? "currentColor")}" stroke-width="2"/>`);
         nodes += 1;
       }
     }
@@ -665,8 +1044,22 @@ export function renderCompositionSvg(input: CompositionSvgInput): string {
     defs.push(`<circle id="polar-dot" cx="0" cy="0" r="6"/>`);
     nodes += 1;
     for (const item of input.polar) {
-      body.push(`<use href="#polar-dot" transform="${escapeAttr(item.transform)}" fill="${escapeAttr(fills.polar ?? "currentColor")}"/>`);
+      body.push(`<use href="#polar-dot" transform="${escapeXml(item.transform)}" fill="${escapeXml(fills.polar ?? "currentColor")}"/>`);
       nodes += 1;
+    }
+  }
+
+  if (input.textSlots?.length) {
+    if (input.textSlots.length > COMPOSITION_LIMITS.maxTextSlots) {
+      fail(`文字槽数量超过上限 ${COMPOSITION_LIMITS.maxTextSlots}`);
+    }
+    for (const slot of input.textSlots) {
+      const stroke = fills["text-slot"] ?? fills["text-safe"] ?? "currentColor";
+      body.push(`<rect data-role="text-slot" data-kind="${escapeXml(slot.role)}" data-order="${slot.order}" x="${slot.x}" y="${slot.y}" width="${slot.w}" height="${slot.h}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="2"/>`);
+      const fontSize = Math.max(HARD_TEXT_FLOOR_PX, slot.minFontPx);
+      const labelY = round(slot.y + Math.min(slot.h - 4, fontSize + 4));
+      body.push(`<text data-role="text-slot-label" data-kind="${escapeXml(slot.role)}" x="${round(slot.x + 8)}" y="${labelY}" fill="${escapeXml(stroke)}" font-size="${fontSize}" font-family="sans-serif">${escapeXml(slot.id)}</text>`);
+      nodes += 2;
     }
   }
 
