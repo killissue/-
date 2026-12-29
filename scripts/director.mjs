@@ -180,8 +180,9 @@ async function main(){
     }
     if (!options.sceneId && !options.annotationId) {
       if(result.frozen_plan?.scenes?.length){
-        const {directorMap}=await import("../shared/director-map.ts");
+        const {directorMap,directorMapCoverage}=await import("../shared/director-map.ts");
         result.director_map=directorMap(result.frozen_plan.scenes,result.frozen_plan.fps);
+        result.director_map_coverage=directorMapCoverage(result.frozen_plan.scenes);
       }
       result.creative_review = {
         workbench: "node scripts/scene-review.mjs --help",

@@ -28,6 +28,24 @@ export function directorMap(scenes:Input[],fps:number){
       neighbors:[scenes[i-1],scenes[i+1]].filter(Boolean).map(x=>x!.slug??String(x!.id))};
   });
 }
+// Coverage of the fields directorMap reads, so an empty track reads as
+// "not filled in" rather than "the film has none". Counts only, no score.
+export function directorMapCoverage(scenes:Input[]){
+  const total=Array.isArray(scenes)?scenes.length:0;
+  const filled=(pick:(s:Input)=>unknown)=>Array.isArray(scenes)?scenes.filter(s=>pick(s)).length:0;
+  const text=(value?:string)=>Boolean(value?.trim());
+  const fields={
+    intent:{label:"意图",filled:filled(s=>text(s.intent)||text(s.why)),total},
+    sound:{label:"声音",filled:filled(s=>text(s.sound)),total},
+    camera:{label:"机位",filled:filled(s=>text(s.camera)),total},
+    motion:{label:"动作",filled:filled(s=>text(s.motion)),total},
+    material:{label:"素材",filled:filled(s=>text(s.material)),total},
+    duration:{label:"时长",filled:filled(s=>Number(s.dur_frames??s.dur)>0),total},
+  };
+  return {scenes:total,fields,
+    empty_fields:Object.values(fields).filter(f=>total&&!f.filled).map(f=>f.label),
+    note:"空字段表示分镜未填写，不表示成片没有；echoes/changes/question 只基于已填字段。"};
+}
 export function expressionIdea(method:string){
     const question=reviewQuestion(method);
     const experiment=/对比|差别/.test(question)?"保留共同参照，只让关键差异出现。":

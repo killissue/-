@@ -1,5 +1,5 @@
 import {test,expect} from "bun:test";
-import {directorMap,preflight,compareIdeas,handoffs} from "../shared/director-map";
+import {directorMap,directorMapCoverage,preflight,compareIdeas,handoffs} from "../shared/director-map";
 test("分镜与冻结场景共用时间，复用不阻断",()=>{
  const items=directorMap([
  {id:1,slug:"a",title:"起",camera:"推",material:"树",dur_frames:25},
@@ -66,4 +66,21 @@ test("衔接预检覆盖前后场景与句内指代，保留原句与来源",()=
  expect(()=>handoffs(rows,"a",3)).toThrow();
  expect(()=>handoffs(rows,"missing")).toThrow();
  expect(handoffs([rows[0]!,{id:"empty",title:"空镜"},rows[2]!],"empty").cuts).toEqual([]);
+});
+
+test("覆盖标注区分未填写与没有，只计数不打分",()=>{
+ const rows=Array.from({length:6},(_,i)=>({id:i+1,title:"场"+(i+1),why:"意图",dur:90}));
+ const coverage=directorMapCoverage(rows);
+ expect(coverage.scenes).toBe(6);
+ expect(coverage.fields.intent).toEqual({label:"意图",filled:6,total:6});
+ expect(coverage.fields.sound.filled).toBe(0);
+ expect(coverage.fields.duration.filled).toBe(6);
+ expect(coverage.empty_fields).toEqual(["声音","机位","动作","素材"]);
+ expect(coverage.note).toContain("不表示成片没有");
+ expect(coverage).not.toHaveProperty("score");
+ const mixed=directorMapCoverage([{id:1,title:"a",sound:"词",camera:" 推 "},{id:2,title:"b",sound:"  ",dur_frames:0}]);
+ expect(mixed.fields.sound.filled).toBe(1);
+ expect(mixed.fields.camera.filled).toBe(1);
+ expect(mixed.fields.duration.filled).toBe(0);
+ expect(directorMapCoverage([]).empty_fields).toEqual([]);
 });
