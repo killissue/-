@@ -37,7 +37,7 @@
     "动作声同步"
   ],
   "status": "registered-manual",
-  "notes": "离线浏览器工具＋CLI；不直接分析 MP3，不自动改工程，不接管审片。",
+  "notes": "离线浏览器工具＋CLI；不直接分析 MP3，不自动改工程，不接管审片。运动图形计划默认可核对 120 BPM 拍格，见 shared/beat-grid.ts；卡点台仍按输入的分段 BPM 计算，不改写已有工程。",
   "contracts": [
     {
       "id": "beat-plan",

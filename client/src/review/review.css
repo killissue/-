@@ -570,6 +570,20 @@
 .review-ruler > span.is-last {
   transform: translateX(-100%);
 }
+.review-bpm { display:flex; align-items:center; gap:6px; }
+.review-bpm label { display:flex; align-items:center; gap:4px; font-size:11px; color:var(--review-muted); }
+.review-bpm input { inline-size:3.6rem; min-block-size:26px; }
+.review-beat-tick {
+  position:absolute;
+  inset-block-end:0;
+  inline-size:1px;
+  block-size:10px;
+  background:var(--review-accent);
+  opacity:.45;
+  transform:translateX(-50%);
+  pointer-events:none;
+}
+.review-beat-tick[data-bar] { block-size:16px; opacity:.9; }
 .review-scrubber {
   position: absolute;
   inset-block-start: 19px;

@@ -42,7 +42,7 @@ export interface FilmTypeDef {
 export const FILM_TYPES: FilmTypeDef[] = [
   { id: "launch", label: "发布片", description: "新品或新功能上线的短片", duration: [15, 60], effects: "moderate",
     keywords: ["发布", "上线", "新品", "launch", "产品发布"], standards: ["standards/review.tell-end-card", "standards/review.tell-fade-all", "standards/review.no-invented-facts"],
-    guidance: ["开头三秒内让观众知道是什么产品", "真实界面或产品画面优先于抽象装饰", "结尾落在观众要做的事上，而不是只放标志"],
+    guidance: ["开头三秒内让观众知道是什么产品", "真实界面或产品画面优先于抽象装饰", "结尾落在观众要做的事上，而不是只放标志", "动效发布片可用 120 BPM 作为默认可核对拍格，把切镜、标注揭示和声音重音等关键语义事件对齐拍或小节；旁白和微动作仍按自身时间尺度，不要为了卡点而加速、减速或等待"],
     structure: [{ key: "hook", title: "钩子", share: 0.15, intent: "三秒内抛出问题或画面悬念，让人知道这是什么" }, { key: "problem", title: "问题", share: 0.15, intent: "用户现在遇到的麻烦，具体到一个场景" }, { key: "reveal", title: "揭示", share: 0.2, intent: "产品登场，从问题里长出来" }, { key: "features", title: "功能", share: 0.35, intent: "两到三个关键功能，每个配真实画面" }, { key: "cta", title: "行动", share: 0.15, intent: "观众接下来要做什么" }],
     avoid: ["只列功能不讲解决了什么问题", "用示意图冒充真实界面", "结尾只有标志没有行动"],
     styleCard: {
@@ -71,7 +71,7 @@ export const FILM_TYPES: FilmTypeDef[] = [
     avoid: ["文字和旁白重复同一句话", "为好看而加的装饰图形", "跳过为什么直接讲步骤"] },
   { id: "engineering-process", label: "工程流程片", description: "让观众看懂设计、安装或建造如何一步步完成", duration: [20, 90], effects: "restrained",
     keywords: ["工程流程", "CAD", "施工", "装配", "翻建", "工序"], standards: ["standards/review.legibility", "standards/review.continuity", "standards/review.no-invented-facts"],
-    guidance: ["先确认工序顺序和承托关系，再决定镜头", "区分真实工程记录、简化示意和设计假设"],
+    guidance: ["先确认工序顺序和承托关系，再决定镜头", "区分真实工程记录、简化示意和设计假设", "工程可视化可用 120 BPM 作为默认可核对拍格，把零件落位、爆炸锁定和切镜等关键语义事件对齐拍或小节；旁白和微动作仍按自身时间尺度，不要为了卡点而加速、减速或等待"],
     structure: [
       { key:"plan",title:"图纸与基准",share:.2,intent:"建立能贯穿全片的定位基准" },
       { key:"support",title:"基础或底座",share:.2,intent:"先给观众看承托从哪里来" },

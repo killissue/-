@@ -8,6 +8,7 @@ import {api} from "../api";
 import {copyText} from "../app/shared";
 import {springDefault,type Spring,applyStoryStageOperations,createDemoStoryStage,createEmptyStoryStage,evaluateStoryStage,storyStageSchema,DEFAULT_STORY_STAGE_ENVIRONMENT,
  type StoryStage,type StoryStageEnvironment,type StoryStageObject,type StoryStageVector,type StoryStageOperation,type StoryStageKind,type StoryStageGesture,type StoryStageModel,storyStageModelSchema} from "../../../shared/story-stage";
+import {DEFAULT_MOTION_BPM,MAX_BPM,MIN_BPM,beatGridTicks} from "../../../shared/beat-grid";
 import {useDesignResourceCatalog} from "../design-resource-catalog";
 import {useLibraryFavorites} from "../library-favorites";
 import {favoriteFirst} from "../../../shared/library-ranking.mjs";
@@ -334,7 +335,13 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       {onDirectorReference&&<button type="button" className="app-button story-reference" disabled={!referenceReady}
        title={referenceReady?"引用当前对象或机位和时间":blocked?"暂停播放后引用":"先保存场景再引用"}
        onClick={()=>onDirectorReference({revision:snapshot.revision,time:at,...(active?{objectId:active.id}:{})})}>引用导演数据</button>}
+      <div className="story-bpm" aria-label="动效拍格">
+       {stage.bpm==null?<button type="button" className="app-button" disabled={blocked} onClick={()=>edit([{kind:"update_scene",changes:{bpm:DEFAULT_MOTION_BPM}}])}>启用 {DEFAULT_MOTION_BPM} BPM</button>
+        :<><Numeric label="BPM" value={stage.bpm} min={MIN_BPM} max={MAX_BPM} step={1} change={bpm=>edit([{kind:"update_scene",changes:{bpm}}])}/>
+         <button type="button" className="app-button story-quiet" disabled={blocked} onClick={()=>edit([{kind:"update_scene",changes:{bpm:null}}])}>关闭拍格</button></>}
+      </div>
      </div>
+     {stage.bpm!=null&&<div className="story-beat-rail" aria-hidden="true">{beatGridTicks(stage.duration,stage.bpm).map(tick=><i key={tick.beat} data-bar={tick.bar||undefined} style={{left:(tick.time/stage.duration*100)+"%"}}/>)}</div>}
      <fieldset className="spring-controls" disabled={blocked}>
       <strong>空间渲染</strong>
       {(["关","圆形","方形","横扫"] as const).map(mode=><button key={mode} type="button" className="app-button" aria-pressed={fx.mode===mode} onClick={()=>setFx({mode})}>{mode}</button>)}

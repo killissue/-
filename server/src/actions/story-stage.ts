@@ -50,7 +50,8 @@ export const storyStageDirectorGuide=[
  "x,z 为 -5..5 米，width 0.4..4 米，noise 0..1，wind 0..2，reverse 布尔。start 0..0.8、end 0.2..1 为全片比例，间隔至少 0.05。",
  "progress 是可选进度轨，最多48点，at 为区间内时间比例，value 为进度比例，均为 0..1。at 严格递增。ease 控制至下一点的 linear/smooth/hold。空数组恢复匀速。reverse 最后执行。",
  "update_object.changes.field_response=不参与/生长/聚合/旋入，field_delay 0..0.35 米。读取对象基础位置，区域外不受影响。AI 可同批改机位、走位与道具。",
- "getStoryStage 传 preview:{expected_revision,operations} 只返回 proposed_stage，stage 保持原样。sample_seconds 最多16个秒数，samples 为候选数据采样，非画面。确认后原批次提交 patchStoryStage。"
+ "getStoryStage 传 preview:{expected_revision,operations} 只返回 proposed_stage，stage 保持原样。sample_seconds 最多16个秒数，samples 为候选数据采样，非画面。确认后原批次提交 patchStoryStage。",
+ "可选 bpm 为 40 到 240 的动效拍格，未写时保持旧场景原样。启用后可用 update_scene.changes.bpm 写入，null 清除。默认建议 120。只把切镜、标注揭示、零件锁定和声音重音等关键语义事件对齐拍或小节，不要强迫旁白或微动作加速、减速或等待。"
 ];
 const inspection=address.extend({director:z.boolean().optional(),preview:z.strictObject({expected_revision:version,operations:storyStageOperationsSchema}).optional(),sample_seconds:z.array(z.number().min(0).max(120)).max(16).optional()});
 const inspectionResult=response.extend({
@@ -59,7 +60,7 @@ const inspectionResult=response.extend({
 });
 export const storyStageActions={
  getStoryStage: defineAction({
-   readOnly: true,description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。可选空间影响场、粒子转化、渲染方向与环境声默认关闭。传 director:true 查看这些操作说明，preview 可只读预演批量修改，sample_seconds 按秒采样。",request:inspection,response:inspectionResult,
+   readOnly: true,description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。可选空间影响场、粒子转化、渲染方向、环境声与 bpm 拍格默认关闭。传 director:true 查看这些操作说明，preview 可只读预演批量修改，sample_seconds 按秒采样。",request:inspection,response:inspectionResult,
    handler:async(ctx,args)=>{
     const current=await readStoryStage(ctx,args.project_id);
     if(args.preview&&args.preview.expected_revision!==current.revision)throw conflict();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {motionBpmSchema} from "./beat-grid.ts";
 import {renderDirectionSchema,DEFAULT_RENDER_DIRECTION,environmentSoundSchema,environmentSoundDefault} from "./render-direction-schema.ts";
 import {Vector3,Quaternion,Euler} from "three";
 import {sampleStoryCamera} from "./story-camera.mjs";
@@ -100,7 +101,7 @@ const transferConfig=z.strictObject({
 });
 export type Transfer=z.infer<typeof transferConfig>;
 export const transferDefaults={count:2400,seed:73,arc:1,bend:0,spread:.55,turns:1,tint:"#ffb04d",stagger:.28};
-export const storyStageSchema=z.strictObject({render_direction:renderDirectionSchema.optional(),environment_audio:z.array(environmentSoundSchema).max(4).optional(),transfers:z.array(transferConfig).max(8).optional(),field_tracks:z.array(fieldTrack).max(12).optional(),spring:springSchema.optional(),title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
+export const storyStageSchema=z.strictObject({render_direction:renderDirectionSchema.optional(),environment_audio:z.array(environmentSoundSchema).max(4).optional(),transfers:z.array(transferConfig).max(8).optional(),field_tracks:z.array(fieldTrack).max(12).optional(),spring:springSchema.optional(),title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48),bpm:motionBpmSchema.optional()})
  .refine(s=>{const audio=s.environment_audio??[];return new Set(audio.map(a=>a.id)).size===audio.length&&audio.every(a=>a.link!=="track"||!!a.track_id&&s.field_tracks?.some(t=>t.id===a.track_id))&&audio.reduce((sum,a)=>sum+a.asset.bytes,0)<=48*1024*1024;},"环境声音 ID 唯一，分轨引用必须存在，原件合计最多48MiB")
  .refine(s=>s.objects.every(o=>!o.graphic||o.kind==="box"),"图文仅用于方块载体")
  .refine(s=>{
@@ -199,7 +200,7 @@ export function createDemoStoryStage():StoryStage{
  ]};
 }
 
-const stageChanges=z.strictObject({spring:springSchema.optional(),title:name.optional(),duration:z.number().min(.5).max(120).optional()});
+const stageChanges=z.strictObject({spring:springSchema.optional(),title:name.optional(),duration:z.number().min(.5).max(120).optional(),bpm:motionBpmSchema.nullable().optional()});
 const cameraChanges=cameraSchema.omit({keys:true}).partial();
 const objectChanges=storyStageObjectSchema.omit({id:true,kind:true,keys:true}).partial();
 export const storyStageOperationSchema=z.discriminatedUnion("kind",[
@@ -239,7 +240,13 @@ function removeTimeKey<T extends {time:number}>(keys:T[],at:number):T[]{
 export function applyStoryStageOperations(stage:StoryStage,operations:StoryStageOperation[]):StoryStage{
  const next=structuredClone(stage);
  for(const op of operations){
-  if(op.kind==="update_scene"){Object.assign(next,op.changes);continue;}
+  if(op.kind==="update_scene"){
+   const {bpm,...changes}=op.changes;
+   Object.assign(next,changes);
+   if(bpm===null)delete next.bpm;
+   else if(bpm!==undefined)next.bpm=bpm;
+   continue;
+  }
   if(op.kind==="set_render_direction"){next.render_direction=renderDirectionSchema.parse({...DEFAULT_RENDER_DIRECTION,...next.render_direction,...op.changes});continue;}
   if(op.kind==="clear_render_direction"){delete next.render_direction;continue;}
   if(op.kind==="set_environment_sound"){

@@ -1,3 +1,4 @@
+import { DEFAULT_MOTION_BPM, MAX_BPM, MIN_BPM, beatGridTicks, isMotionBpm } from "../../../shared/beat-grid";
 import { reviewRulerTicks } from "../../../shared/review-ruler";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { projectReviewEditRange, type ReviewEditRange } from "../../../shared/review-video-edit";
@@ -62,6 +63,8 @@ export function TimelineStrip({
 }) {
   const [details,setDetails] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [beatGrid, setBeatGrid] = useState(false);
+  const [bpm, setBpm] = useState(DEFAULT_MOTION_BPM);
   const [dragging, setDragging] = useState(false);
   const cutDrag = useRef<{ pointer: number; x: number; start: number } | null>(null);
   useEffect(()=>{if(!editing) setDetails(false)},[editing]);
@@ -233,6 +236,15 @@ export function TimelineStrip({
           {editing?"退出剪辑":"剪刀"}
         </button>}
         {editOriginHref && !editing && <a className="review-edit-source" href={editOriginHref}>打开原片</a>}
+        {!editing && <div className="review-bpm" aria-label="动效拍格">
+          <button type="button" className="app-button" aria-pressed={beatGrid} onClick={()=>setBeatGrid(value=>!value)}>
+            {beatGrid ? `${bpm} BPM` : "拍格"}
+          </button>
+          {beatGrid && <label>BPM
+            <input type="number" aria-label="审片 BPM" min={MIN_BPM} max={MAX_BPM} step={1} value={bpm}
+              onChange={event=>{const next=event.currentTarget.valueAsNumber; if(isMotionBpm(next)) setBpm(next);}} />
+          </label>}
+        </div>}
         <div className="review-zoom">
           <button
             type="button"
@@ -336,6 +348,10 @@ export function TimelineStrip({
                   className={tick.fraction === 1 ? "is-last" : tick.fraction ? "is-inner" : undefined}>
                   {tick.label}
                 </span>
+              ))}
+              {beatGrid && beatGridTicks(total / fps, bpm).map(tick => (
+                <i key={"beat-"+tick.beat} className="review-beat-tick" data-bar={tick.bar || undefined}
+                  style={{ left: pct(tick.time * fps) }} aria-hidden="true" />
               ))}
               <div
                 ref={playhead}

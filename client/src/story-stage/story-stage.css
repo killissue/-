@@ -157,6 +157,12 @@
 .story-shot canvas { display: block; touch-action: none; }
 .story-timeline { padding: 8px; min-inline-size: 0; }
 .story-timeline-heading { justify-content: space-between; margin-block-end: 5px; }
+.story-bpm { display:flex; align-items:center; gap:6px; min-inline-size:0; }
+.story-bpm .story-number { grid-template-columns:auto minmax(3.4rem,4.6rem); align-items:center; gap:5px; }
+.story-bpm .story-number span { font-size:.69rem; color:var(--stage-dim); }
+.story-beat-rail { position:relative; block-size:10px; margin:0 0 4px; }
+.story-beat-rail i { position:absolute; inset-block-end:0; inline-size:1px; block-size:5px; background:var(--stage-accent); opacity:.45; transform:translateX(-50%); }
+.story-beat-rail i[data-bar] { block-size:10px; opacity:.95; }
 .story-track { min-inline-size: 0; flex: 1; flex-wrap: nowrap; line-height: 1.35; }
 .story-track strong { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .story-track span, .story-inspector-at { color: var(--stage-dim); font-size: .69rem; white-space: nowrap; }
