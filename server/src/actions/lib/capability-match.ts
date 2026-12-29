@@ -15,6 +15,8 @@ import cineticStudio from "../../../../shared/capabilities/cinetic-studio.json";
 import cineticFx from "../../../../shared/capabilities/cinetic-fx.json";
 import cineticReview from "../../../../shared/capabilities/cinetic-review.json";
 import rain from "../../../../shared/capabilities/forma-vfx-rain.json";
+import spatialStage from "../../../../shared/capabilities/forma-spatial-stage.json";
+import renderDirection from "../../../../shared/capabilities/forma-render-direction.json";
 import motion from "../../../../shared/capabilities/forma-motion.json";
 import forma from "../../../../shared/capabilities/forma-3d.json";
 import vork from "../../../../shared/capabilities/vork.json";
@@ -43,7 +45,7 @@ import * as schema from "../../schema";
 import { capOut, isRetiredCatalogCapability, isRetiredPresetCapability, parseCapabilityContracts } from "./capability";
 
 const bundled = new Map([LOCAL_DELIVERY, MWG_CAPABILITY, forma, vork, matter, tone, rough, svg, motion, choreography, finnLight, finnQhd, raster,
-  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, ruleAdventure, preprocessGraph, preprocessProgression, rain, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
+  hardlight, aura, humanoid, paper, rhythm, revision, typography, rewrite, ruleAdventure, preprocessGraph, preprocessProgression, rain, spatialStage, renderDirection, manim, effectcraft, cineticStudio, cineticFx, cineticReview, ...CHAIN_CAPABILITIES.filter(c=>c.contracts?.length),...TECHNICAL_ROUTE_CAPABILITIES].map(manifest => [manifest.slug, {
   ...manifest, contracts: capabilityContractsSchema.parse(manifest.contracts),
 }]));
 

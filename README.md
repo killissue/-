@@ -81,7 +81,7 @@ node scripts/director.mjs resources --query "素材或工具"
 | 资源检索和复用 | [本地资料库](library/00-资料包说明.md) |
 | 按需资源包、GitHub Releases 与离线导入 | [资源包分发](docs/resource-packs.md) |
 | 区分角色动作和纸片舞台 | [动画包索引](docs/动画包.md) |
-| 三维剧情影棚、媒体工具和诊断 | [剧情影棚](docs/剧情影棚.md) · [本地媒体工具](docs/本地媒体工具.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
+| 三维剧情影棚、媒体工具和诊断 | [剧情影棚](docs/剧情影棚.md) · [渲染方向 V7](docs/render-direction-v7.md) · [V8 产品化](docs/render-direction-v8.md) · [本地媒体工具](docs/本地媒体工具.md) · [LCI 贡献诊断](docs/LCI本地能力诊断.md) |
 | 历史研究、初次迁移和清理状态 | [架构参考库](handover/architecture/INDEX.md) · [原始交接](handover/00-交接说明.md) · [旧工程收敛记录](docs/项目收敛与清理.md) |
 
 ## 本机维护与恢复

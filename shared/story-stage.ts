@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {renderDirectionSchema,DEFAULT_RENDER_DIRECTION,environmentSoundSchema,environmentSoundDefault} from "./render-direction-schema.ts";
 import {Vector3,Quaternion,Euler} from "three";
 import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
@@ -51,8 +52,13 @@ export type StoryStageContact=z.infer<typeof storyContactSchema>;
 export const storySpanSchema=z.strictObject({from_id:objectId,to_id:objectId,from_anchor:position,to_anchor:position});
 export type StorySpan=z.output<typeof storySpanSchema>;
 
+export const graphicSchema=z.union([
+ z.strictObject({kind:z.literal("text"),text:z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/)}),
+ z.strictObject({kind:z.enum(["star","ring","diamond"])})
+]);
 export const storyStageObjectSchema=objectPose.extend({
-  id:objectId,
+  graphic:graphicSchema.nullable().optional(),
+  id:objectId,field_track:objectId.nullable().optional(),field_delay:z.number().min(0).max(.35).optional(),field_response:z.enum(["不参与","生长","聚合","旋入"]).optional(),
   name,kind:storyStageKindSchema,model:storyStageModelSchema.optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i),scale,keys:z.array(objectKey).max(64),
   physics:storyPhysicsSchema.nullable().optional(),contact:storyContactSchema.nullable().optional(),rig:storyRigMappingSchema.nullable().optional(),face:faceTrackSchema.nullable().optional(),actor_look:actorLookSchema.nullable().optional(),surface_profile:surfaceProfileSchema.nullable().optional(),span:storySpanSchema.nullable().optional(),
 });
@@ -70,7 +76,46 @@ export const DEFAULT_STORY_STAGE_ENVIRONMENT:StoryStageEnvironment={
 };
 const ordered=(keys:readonly {time:number}[],duration:number)=>keys.every((key,i)=>key.time<=duration&&(i===0||key.time>keys[i-1]!.time));
 const distance=(a:StoryStageVector,b:StoryStageVector)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-export const storyStageSchema=z.strictObject({title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
+const unit=z.number().min(0).max(1);
+const progressKey=z.strictObject({at:unit,value:unit,ease:z.enum(["linear","smooth","hold"]).optional()});
+const fieldSettings=z.strictObject({
+ progress:z.array(progressKey).max(48).refine(v=>v.every((k,i)=>!i||k.at>v[i-1]!.at),"影响场进度点必须按时间递增").optional(),
+ set:z.enum(["溪谷","街道","仅对象"]).optional(),
+ mode:z.enum(["关","圆形","方形","横扫"]),style:z.enum(["晴昼","晚霞","月夜"]),
+ x:z.number().min(-5).max(5),z:z.number().min(-5).max(5),width:z.number().min(.4).max(4),
+ wind:z.number().min(0).max(2),noise:z.number().min(0).max(1),
+ reverse:z.boolean(),start:z.number().min(0).max(.8),end:z.number().min(.2).max(1)
+});
+export const springSchema=fieldSettings.refine(v=>v.end-v.start>=.05-1e-9,"结束应晚于开始至少 5%");
+export type Spring=z.infer<typeof springSchema>;
+export const springDefault:Spring={mode:"关",style:"晴昼",x:-2,z:0,width:1.6,wind:1,noise:.65,reverse:false,start:0,end:.86};
+const trackOptions=fieldSettings.omit({set:true,style:true}).partial();
+const fieldTrack=z.strictObject({id:objectId,target:z.enum(["街道","溪谷","对象"]),exit:z.boolean(),options:trackOptions});
+export type FieldTrack=z.infer<typeof fieldTrack>;
+const transferConfig=z.strictObject({
+ id:objectId,from:objectId,to:objectId,start:time,end:time,
+ count:z.number().int().min(64).max(8192),seed:z.number().int().min(1).max(2147483647),
+ arc:z.number().min(-10).max(10),bend:z.number().min(-10).max(10),spread:z.number().min(0).max(4),
+ turns:z.number().min(-5).max(5),tint:environmentColor,stagger:z.number().min(0).max(.6)
+});
+export type Transfer=z.infer<typeof transferConfig>;
+export const transferDefaults={count:2400,seed:73,arc:1,bend:0,spread:.55,turns:1,tint:"#ffb04d",stagger:.28};
+export const storyStageSchema=z.strictObject({render_direction:renderDirectionSchema.optional(),environment_audio:z.array(environmentSoundSchema).max(4).optional(),transfers:z.array(transferConfig).max(8).optional(),field_tracks:z.array(fieldTrack).max(12).optional(),spring:springSchema.optional(),title:name,duration:z.number().min(.5).max(120),camera:cameraSchema,environment:storyStageEnvironmentSchema.optional(),objects:z.array(storyStageObjectSchema).max(48)})
+ .refine(s=>{const audio=s.environment_audio??[];return new Set(audio.map(a=>a.id)).size===audio.length&&audio.every(a=>a.link!=="track"||!!a.track_id&&s.field_tracks?.some(t=>t.id===a.track_id))&&audio.reduce((sum,a)=>sum+a.asset.bytes,0)<=48*1024*1024;},"环境声音 ID 唯一，分轨引用必须存在，原件合计最多48MiB")
+ .refine(s=>s.objects.every(o=>!o.graphic||o.kind==="box"),"图文仅用于方块载体")
+ .refine(s=>{
+   const list=s.transfers??[],ids=list.flatMap(t=>[t.from,t.to]);
+   return new Set(list.map(t=>t.id)).size===list.length&&new Set(ids).size===ids.length&&
+    list.every(t=>t.end<=s.duration&&t.end-t.start>=.1-1e-9)&&
+    ids.every(id=>s.objects.some(o=>o.id===id))&&list.reduce((sum,t)=>sum+t.count,0)<=16384;
+ },{message:"转化端点必须存在且互不重复，ID 唯一，时段在片内且至少 0.1 秒，粒子总数最多 16384"})
+ .refine(s=>{
+   const tracks=s.field_tracks??[];
+   if(new Set(tracks.map(t=>t.id)).size!==tracks.length)return false;
+   if(["街道","溪谷"].some(target=>tracks.filter(t=>t.target===target).length>1))return false;
+   return tracks.every(t=>springSchema.safeParse({...springDefault,...s.spring,...t.options}).success)&&
+    s.objects.every(o=>!o.field_track||tracks.some(t=>t.id===o.field_track));
+ },{message:"检查影响轨 ID、布景重复绑定、起止区间及对象引用"})
  .refine(s=>s.objects.every(o=>(o.kind==="model")===!!o.model),{path:["objects"],message:"三维模型对象必须绑定完整 GLB 原件指纹，其他对象不能携带模型引用"})
  .refine(s=>s.objects.every(o=>!o.span||(o.kind==="model"&&!o.physics&&!o.contact&&!o.keys.length&&o.span.from_id!==o.id&&o.span.to_id!==o.id&&o.span.from_id!==o.span.to_id&&[o.span.from_id,o.span.to_id].every(id=>s.objects.some(t=>t.id===id&&!t.span)))),{path:["objects"],message:"空间连接仅用于标准 +Y GLB 线段；端点必须为其他非连接对象，不能同时施加约束、物理或变换关键帧"})
  .refine(s=>s.objects.every(o=>!o.surface_profile||!(o.kind==="actor"||o.kind==="model")),{path:["objects"],message:"内部赛璐珞材质配置目前支持基础几何；角色通过其画风选择"})
@@ -154,11 +199,20 @@ export function createDemoStoryStage():StoryStage{
  ]};
 }
 
-const stageChanges=z.strictObject({title:name.optional(),duration:z.number().min(.5).max(120).optional()});
+const stageChanges=z.strictObject({spring:springSchema.optional(),title:name.optional(),duration:z.number().min(.5).max(120).optional()});
 const cameraChanges=cameraSchema.omit({keys:true}).partial();
 const objectChanges=storyStageObjectSchema.omit({id:true,kind:true,keys:true}).partial();
 export const storyStageOperationSchema=z.discriminatedUnion("kind",[
  z.strictObject({kind:z.literal("update_scene"),changes:stageChanges}),
+ z.strictObject({kind:z.literal("set_render_direction"),changes:renderDirectionSchema.partial().refine(o=>Object.keys(o).length>0)}),
+ z.strictObject({kind:z.literal("clear_render_direction")}),
+ z.strictObject({kind:z.literal("set_environment_sound"),id:objectId,changes:environmentSoundSchema.omit({id:true}).partial()}),
+ z.strictObject({kind:z.literal("remove_environment_sound"),id:objectId}),
+ z.strictObject({kind:z.literal("set_transfer"),id:objectId,changes:transferConfig.omit({id:true}).partial()}),
+ z.strictObject({kind:z.literal("remove_transfer"),id:objectId}),
+ z.strictObject({kind:z.literal("set_field_track"),id:objectId,changes:fieldTrack.omit({id:true}).partial()}),
+ z.strictObject({kind:z.literal("remove_field_track"),id:objectId}),
+ z.strictObject({kind:z.literal("update_field"),changes:fieldSettings.partial().refine(o=>Object.keys(o).length>0,"请至少修改一个场参数")}),
  z.strictObject({kind:z.literal("update_environment"),changes:storyStageEnvironmentSchema.partial()}),
  z.strictObject({kind:z.literal("update_camera"),changes:cameraChanges}),
  z.strictObject({kind:z.literal("set_camera_key"),key:cameraKey}),
@@ -186,6 +240,39 @@ export function applyStoryStageOperations(stage:StoryStage,operations:StoryStage
  const next=structuredClone(stage);
  for(const op of operations){
   if(op.kind==="update_scene"){Object.assign(next,op.changes);continue;}
+  if(op.kind==="set_render_direction"){next.render_direction=renderDirectionSchema.parse({...DEFAULT_RENDER_DIRECTION,...next.render_direction,...op.changes});continue;}
+  if(op.kind==="clear_render_direction"){delete next.render_direction;continue;}
+  if(op.kind==="set_environment_sound"){
+   const list=next.environment_audio??=[],idx=list.findIndex(l=>l.id===op.id);
+   const item=environmentSoundSchema.parse({...environmentSoundDefault,...list[idx],...op.changes,id:op.id});
+   if(idx<0)list.push(item);else list[idx]=item;
+   next.environment_audio=list;continue;
+  }
+  if(op.kind==="remove_environment_sound"){if(!next.environment_audio?.some(a=>a.id===op.id))throw Error("找不到环境声："+op.id);next.environment_audio=next.environment_audio.filter(a=>a.id!==op.id);continue;}
+  if(op.kind==="set_transfer"){
+   const list=next.transfers??=[],idx=list.findIndex(t=>t.id===op.id);
+   const item=transferConfig.parse({...transferDefaults,...list[idx],...op.changes,id:op.id});
+   if(idx<0)list.push(item);else list[idx]=item;
+   next.transfers=list;continue;
+  }
+  if(op.kind==="remove_transfer"){
+   if(!next.transfers?.some(t=>t.id===op.id))throw Error("找不到转化："+op.id);
+   next.transfers=next.transfers.filter(t=>t.id!==op.id);continue;
+  }
+  if(op.kind==="set_field_track"){
+   const tracks=next.field_tracks??=[],idx=tracks.findIndex(t=>t.id===op.id),old=tracks[idx];
+   const item=fieldTrack.parse({target:"对象",exit:false,...old,...op.changes,id:op.id,options:{...old?.options,...op.changes.options}});
+   if(idx<0)tracks.push(item);else tracks[idx]=item;
+   next.field_tracks=tracks;continue;
+  }
+  if(op.kind==="remove_field_track"){
+   if(!next.field_tracks?.some(t=>t.id===op.id))throw Error("找不到影响轨："+op.id);
+   next.field_tracks=next.field_tracks.filter(t=>t.id!==op.id);continue;
+  }
+  if(op.kind==="update_field"){
+   next.spring=structuredClone({...springDefault,...next.spring,...op.changes});
+   continue;
+  }
   if(op.kind==="update_environment"){
    if(Object.keys(op.changes).length)next.environment=structuredClone({...DEFAULT_STORY_STAGE_ENVIRONMENT,...next.environment,...op.changes});
    continue;

@@ -313,7 +313,7 @@
     "buildStoryStageEnvironment": {
       "description": "3bff622d5670dfa8",
       "request": "4bb599aa0f9f29f6",
-      "response": "15071fd15924b693"
+      "response": "0cd6bf14e127b991"
     },
     "buildTaskPack": {
       "description": "f177d0ef34f1f876",
@@ -781,9 +781,9 @@
       "response": "7888a384f0d1d753"
     },
     "getStoryStage": {
-      "description": "e950f4d158293573",
-      "request": "dc383d7af64c4806",
-      "response": "76a51eb004cb886a"
+      "description": "64fa2ac4f0f39e25",
+      "request": "c516b4044ec4a189",
+      "response": "8de5b6d332127e86"
     },
     "getUnitManifest": {
       "description": "461383fba0f13928",
@@ -1031,14 +1031,14 @@
       "response": "e8869092460ee888"
     },
     "operateCreativeDraft": {
-      "description": "59a1069d27929098",
-      "request": "4ba9e3725ffd812e",
+      "description": "116c313342bfc293",
+      "request": "30d798ba52de5e73",
       "response": "2eb7cbd7bcba39ce"
     },
     "patchStoryStage": {
-      "description": "3bfe5709607236d5",
-      "request": "9dcfa5dc266e0be1",
-      "response": "76a51eb004cb886a"
+      "description": "073e34a838c8f292",
+      "request": "b150f9cfed7e5516",
+      "response": "9a8636fc8efaee03"
     },
     "planChange": {
       "description": "727a497869324484",
@@ -1281,9 +1281,9 @@
       "response": "3aeea8ed28bd2e43"
     },
     "saveStoryStage": {
-      "description": "cd19944ef06998a4",
-      "request": "8121c227b77d07a7",
-      "response": "76a51eb004cb886a"
+      "description": "8ce9fead165fd11b",
+      "request": "e1293619dacb8ce0",
+      "response": "9a8636fc8efaee03"
     },
     "saveVersion": {
       "description": "72a64d2ce653d8b1",
@@ -1481,5 +1481,5 @@
       "response": "fed7e34c70dfdbb4"
     }
   },
-  "recorded_at": "2026-12-29T07:53:48.696Z"
+  "recorded_at": "2026-12-29T13:14:55.745Z"
 }

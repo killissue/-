@@ -14,11 +14,11 @@ import { parseFormats, sceneDraftRevision, sceneOut } from "./lib/scene";
 import { projectActions } from "./projects";
 import { sceneActions } from "./scenes";
 import { storyboardActions } from "./storyboard";
-import { readStoryStage, storyStageActions } from "./story-stage";
+import { readStoryStage, storyStageActions, storyStageDirectorGuide } from "./story-stage";
 
 export const creativeDraftActions={
  operateCreativeDraft:defineAction({
-  description:"AI 脚本直接读取或编辑 Forma 现有稿件、分镜、设计画布和剧情影棚。单次只读或修改一个目标，必须指定已存在的项目与精确的当前版本。画布可选 inspection 读取实际插值脚本帧及量尺而非整稿。不允许新建/删除项目、执行 shell、发布、出片或外部访问。",
+  description:"AI 脚本直接读取或编辑 Forma 现有稿件、分镜、设计画布和剧情影棚。单次只读或修改一个目标，必须指定已存在的项目与精确的当前版本。画布可选 inspection 读取实际插值脚本帧及量尺而非整稿。剧情影棚读取附带空间渲染说明；patch_stage 可局部改影响场、粒子转化、渲染方向与环境声，不强制启用。不允许新建/删除项目、执行 shell、发布、出片或外部访问。",
   request:creativeDraftRequestSchema,response:creativeDraftResultSchema,
   async handler(ctx,args):Promise<CreativeDraftResult>{
    const db=ctx.db<typeof schema>(), p=schema.projects, v=schema.projectVersions, s=schema.scenes;
@@ -82,7 +82,7 @@ export const creativeDraftActions={
       const {revision,stage}=await readStoryStage(ctx,project.id);
       result.revision=revision;
       result.locator.stage_revision=revision;
-      result.state={stage};
+      result.state={stage,director_guide:storyStageDirectorGuide};
       return result;
      }
     }
