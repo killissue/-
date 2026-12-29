@@ -91,7 +91,7 @@ const editContext = {
   call: async (name: string, args: unknown) => (await managedAction(name, args)).data,
 };
 const videoExports = new VideoExports(editContext);
-const storyStageExports = new StoryStageExports({data:editContext.data,base:`http://127.0.0.1:${port}`,
+const storyStageExports = new StoryStageExports({data:editContext.data,library:libraryDir,base:`http://127.0.0.1:${port}`,
   readStage:project_id=>editContext.call("getStoryStage",{project_id}),
 });
 const jointLoop = new JointDebugLoop({

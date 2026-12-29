@@ -1,14 +1,17 @@
+import {renderPresets,environmentSoundSamples,type RenderDirection} from "../../../shared/render-direction";
+import {createEnvironmentSoundPlayer} from "./environment-sound-player";
+import {sampleTracks} from "../../../shared/spatial-field";
 import {storybookPersonas,storybookPersonaIds,type StorybookPersonaId} from "../../../shared/storybook-persona";
 import {stageActionLabels} from "../../../shared/skeletal-motion/action-library.mjs";
 import {useEffect,useRef,useState} from "react";
 import {api} from "../api";
 import {copyText} from "../app/shared";
-import {applyStoryStageOperations,createDemoStoryStage,createEmptyStoryStage,evaluateStoryStage,storyStageSchema,DEFAULT_STORY_STAGE_ENVIRONMENT,
+import {springDefault,type Spring,applyStoryStageOperations,createDemoStoryStage,createEmptyStoryStage,evaluateStoryStage,storyStageSchema,DEFAULT_STORY_STAGE_ENVIRONMENT,
  type StoryStage,type StoryStageEnvironment,type StoryStageObject,type StoryStageVector,type StoryStageOperation,type StoryStageKind,type StoryStageGesture,type StoryStageModel,storyStageModelSchema} from "../../../shared/story-stage";
 import {useDesignResourceCatalog} from "../design-resource-catalog";
 import {useLibraryFavorites} from "../library-favorites";
 import {favoriteFirst} from "../../../shared/library-ranking.mjs";
-import {findDesignResources,resourceInScope,isLocalModelFile} from "../../../shared/design-resources.mjs";
+import {findDesignResources,resourceInScope,isLocalModelFile,isLocalSoundFile} from "../../../shared/design-resources.mjs";
 import {StoryViewport,type StoryViewportHandle} from "./StoryViewport";
 import StoryStageOutput from "./StoryStageOutput";
 import {ClayDrivePanel} from "./ClayDrivePanel";
@@ -56,6 +59,7 @@ type DirectorSelection={revision:number;time:number;objectId?:string};
 export default function StoryStageEditor({projectId,onDirectorReference}:{projectId:number;onDirectorReference?:(selection:DirectorSelection)=>void}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(()=>getDraft(projectId));
  const [time,setTime]=useState(0),[play,setPlay]=useState(false),[view,setView]=useState<"editor"|"shot">("editor");
+
  const [tool,setTool]=useState<"translate"|"rotate"|"scale">("translate");
  const [selected,setSelected]=useState<string|null>(null),[pending,setPending]=useState(false);
  const [rigReports,setRigReports]=useState<Record<string,StoryRigReport>>({});
@@ -98,6 +102,22 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  const modelRows=modelPicker?favoriteFirst(findDesignResources((modelCatalog.data?.resources??[]).filter(item=>resourceInScope(item,projectId)),modelQuery,"model"),item=>favorites.resources.has(item.id)):[];
 
  const stage=snapshot?.stage, at=seconds(time), sample=stage?evaluateStoryStage(stage,time):null;
+ const audioPlayer=useRef<ReturnType<typeof createEnvironmentSoundPlayer>|null>(null);
+ const [soundPicker,setSoundPicker]=useState(false);
+ const soundCatalog=useDesignResourceCatalog(soundPicker);
+ const soundRows=(soundCatalog.data?.resources??[]).filter(item=>item.kind==="sound"&&resourceInScope(item,projectId)).flatMap(item=>(item.files??[]).filter(f=>isLocalSoundFile(f.ref)).map(f=>({name:item.title,ref:f.ref})));
+ useEffect(()=>{audioPlayer.current=createEnvironmentSoundPlayer(setError);return()=>{audioPlayer.current?.dispose();audioPlayer.current=null}},[projectId]);
+ useEffect(()=>{if(stage)void audioPlayer.current?.update(stage,time,play);},[stage,time,play]);
+ async function addEnvironmentSound(ref:string){
+  if(!stage||!isLocalSoundFile(ref))return;
+  try{
+   const response=await fetch(ref);if(!response.ok)throw Error("音源未安装或无法读取");
+   const data=await response.arrayBuffer();if(!data.byteLength||data.byteLength>20*1024*1024)throw Error("音源大小不受支持");
+   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data))).map(v=>v.toString(16).padStart(2,"0")).join("");
+   let n=1;while(stage.environment_audio?.some(a=>a.id==="ambience"+n))n++;
+   edit([{kind:"set_environment_sound",id:"ambience"+n,changes:{asset:{ref,sha256,bytes:data.byteLength},link:stage.spring?.mode!=="关"&&stage.spring?"master":"constant"}}]);setSoundPicker(false);
+  }catch(err){setError(err instanceof Error?err.message:String(err));}
+ }
  const active=stage?.objects.find(o=>o.id===selected);
  const pose=sample?.objects.find(o=>o.id===selected);
  const rigidMode=active?.physics?.mode;
@@ -162,12 +182,13 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
   }catch(e){const reason=String(e);setError(reason);setConflict(/修订|版本/.test(reason));}
   finally{setPending(false);}
  }
- function add(kind:StoryStageKind){
+ function add(kind:StoryStageKind,graphic?:StoryStageObject["graphic"]){
   if(!stage||play)return;
   if(kind==="model"){setModelPicker(value=>!value);return;}
   const count=stage.objects.length;
   const object:StoryStageObject={id:kind+"-"+crypto.randomUUID(),name:labels[kind]+" "+(stage.objects.filter(o=>o.kind===kind).length+1),kind,
    color:swatches[count%swatches.length]!,position:[(count%5-2)*.75,0,-Math.floor(count/5)*.7],rotation:[0,0,0],scale:[1,1,1],keys:[]};
+  if(graphic){object.graphic=graphic;object.name=graphic.kind==="text"?"文字":"图形";if(graphic.kind==="text")object.scale=[2,1,1];}
   if(kind==="actor")object.gesture="idle";
   if(edit([{kind:"add_object",object}])){setSelected(object.id);setView("editor");}
  }
@@ -208,11 +229,14 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  async function handoff(){
   if(!snapshot||snapshot.dirty||!snapshot.revision)return;
   const target=active?`优先查看对象 ${active.name}（ID ${active.id}）在 ${at} 秒的表演。`:`优先查看 ${at} 秒的机位和表演。`;
-  const ok=await copyText(`Forma 项目 ${projectId} 的剧情影棚，已保存 r${snapshot.revision}。\n${target}\n通过 node scripts/director.mjs call getStoryStage --json '{"project_id":${projectId}}' 读取完整场景。用 actions --name patchStoryStage 查看接口。按对象 ID 和秒数提交局部 operations，携带刚读到的 expected_revision；如果版本冲突，重读并对照目标对象，不覆盖人工改动。环境修改用 update_environment；它不改演员、走位和镜头。空白新场景可用 buildStoryStageEnvironment 一次搭好环境。只能写数据，不能在场景中执行脚本。`);
+  const ok=await copyText(`Forma 项目 ${projectId} 的剧情影棚，已保存 r${snapshot.revision}。\n${target}\n通过 node scripts/director.mjs call getStoryStage --json '{"project_id":${projectId}}' 读取完整场景。用 actions --name patchStoryStage 查看接口。按对象 ID 和秒数提交局部 operations，携带刚读到的 expected_revision；如果版本冲突，重读并对照目标对象，不覆盖人工改动。物体解构与重组用 set_transfer，先核对 from、to 和起止秒数。空间转场用 update_field，分轨用 set_field_track 和 remove_field_track，绑定对象用 update_object 的 field_response、field_delay。getStoryStage 传 director:true 获取说明，传 preview:{expected_revision,operations} 和 sample_seconds 试算后再提交。环境修改用 update_environment；光影与画质用 set_render_direction，环境声用 set_environment_sound。它们不改演员、走位和镜头。空白新场景可用 buildStoryStageEnvironment 一次搭好环境。只能写数据，不能在场景中执行脚本。`);
   setNotice(ok?"已复制给 AI 的接续指令。":"复制未成功，可导出场景 JSON。");
  }
  if(!stage||!snapshot||!sample)return <section aria-label="剧情影棚编辑器"><p role={error?"alert":"status"}>{error||"正在载入剧情影棚…"}</p>{error&&<button type="button" onClick={()=>void load(false)}>重试</button>}</section>;
  const blocked=play||pending;
+ const fx=stage.spring??springDefault;
+ const layers=sampleTracks(stage,time).tracks;
+ const setFx=(patch:Partial<Spring>)=>edit([{kind:"update_scene",changes:{spring:{...fx,...patch}}}]);
  const environment=stage.environment??DEFAULT_STORY_STAGE_ENVIRONMENT;
  const points=active?active.keys:stage.camera.keys;
  const referenceReady=Boolean(snapshot.revision&&!snapshot.dirty&&!blocked);
@@ -292,8 +316,84 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        title={referenceReady?"引用当前对象或机位和时间":blocked?"暂停播放后引用":"先保存场景再引用"}
        onClick={()=>onDirectorReference({revision:snapshot.revision,time:at,...(active?{objectId:active.id}:{})})}>引用导演数据</button>}
      </div>
+     <fieldset className="spring-controls" disabled={blocked}>
+      <strong>空间渲染</strong>
+      {(["关","圆形","方形","横扫"] as const).map(mode=><button key={mode} type="button" className="app-button" aria-pressed={fx.mode===mode} onClick={()=>setFx({mode})}>{mode}</button>)}
+      {fx.mode!=="关"&&<>
+       <select disabled={layers.some(l=>l.track.target!=="对象")} aria-label="场景布景" value={fx.set??"溪谷"} onChange={e=>setFx({set:e.currentTarget.value as Spring["set"]})}>{["溪谷","街道","仅对象"].map(v=><option key={v}>{v}</option>)}</select>
+       {active&&<label>所选对象<select aria-label="对象响应" value={active.field_response??"不参与"} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{field_response:e.currentTarget.value as StoryStageObject["field_response"]}}])}>{["不参与","生长","聚合","旋入"].map(v=><option key={v}>{v}</option>)}</select></label>}
+       <select aria-label="光影风格" value={fx.style} onChange={e=>setFx({style:e.currentTarget.value as Spring["style"]})}>{["晴昼","晚霞","月夜"].map(v=><option key={v}>{v}</option>)}</select>
+       <button type="button" className="app-button" aria-pressed={fx.reverse} onClick={()=>setFx({reverse:!fx.reverse})}>逆转</button>
+       {fx.progress?.length?<span>导演进度轨 · {fx.progress.length} 点 <button type="button" className="app-button" onClick={()=>setFx({progress:[]})}>恢复匀速</button></span>:null}
+       <details><summary>影响场参数</summary><div>
+       {([["x","起点 X",-5,5],["z","起点 Z",-5,5],["width","波宽",.4,4],["noise","扰动",0,1],["wind","风力",0,2],["start","开始比例",0,Math.min(.8,fx.end-.05)],["end","结束比例",Math.max(.2,fx.start+.05),1]] as const).map(([key,label,min,max])=>
+        <label key={key}>{label}<input type="range" disabled={fx.mode==="横扫"&&(key==="x"||key==="z")} aria-label={label} min={min} max={max} step=".01" value={fx[key]} onChange={e=>setFx({[key]:e.currentTarget.valueAsNumber})}/>{fx[key].toFixed(2)}</label>)}
+       </div></details>
+       {active&&layers.length>0&&<label>绑定轨道<select aria-label="绑定轨道" value={active.field_track??""} onChange={e=>edit([{kind:"update_object",id:active.id,changes:{field_track:e.currentTarget.value||null}}])}><option value="">主场</option>{layers.map(l=><option key={l.track.id}>{l.track.id}</option>)}</select></label>}
+       <details className="field-layers"><summary>导演分轨 · {layers.length}</summary>
+        {layers.map(({track,settings,progress})=>settings&&<section key={track.id}>
+         <strong>{track.target} · {track.id}</strong>
+         <progress value={progress} max={1}/>{Math.round(progress*100)}%
+         <button type="button" className="app-button" onClick={()=>edit([{kind:"set_field_track",id:track.id,changes:{exit:!track.exit}}])}>{track.exit?"退场":"入场"}</button>
+         {(["start","end"] as const).map(k=><label key={k}>{k==="start"?"起":"止"} {Number((settings[k]*stage.duration).toFixed(2))} 秒<input type="range" aria-label={track.id+" "+k} step=".01" min={k==="start"?0:Math.max(.2,settings.start+.05)} max={k==="end"?1:Math.min(.8,settings.end-.05)} value={settings[k]} onChange={e=>edit([{kind:"set_field_track",id:track.id,changes:{options:{[k]:e.currentTarget.valueAsNumber}}}])}/></label>)}
+         <button type="button" className="app-button" disabled={stage.objects.some(o=>o.field_track===track.id)} onClick={()=>edit([{kind:"remove_field_track",id:track.id}])}>移除</button>
+        </section>)}
+        {(["街道","溪谷","对象"] as const).map(target=><button type="button" className="app-button" key={target} disabled={layers.length>=12||(target!=="对象"&&layers.some(l=>l.track.target===target))} onClick={()=>{
+         let n=1;while(layers.some(l=>l.track.id==="fx"+n))n++;
+         edit([{kind:"set_field_track",id:"fx"+n,changes:{target}}]);
+        }}>＋{target}</button>)}
+       </details>
+      </>}
+     </fieldset>
+     <details className="transfer-panel">
+      <summary>粒子转化 · {stage.transfers?.length??0} 组</summary>
+      <fieldset disabled={blocked} className="spring-controls">
+       {stage.transfers?.map(t=><section key={t.id}>
+        <strong>{t.id}</strong>
+        {(["from","to"] as const).map(k=><label key={k}>{k==="from"?"来源":"目标"}<select aria-label={t.id+" "+k} value={t[k]} onChange={e=>edit([{kind:"set_transfer",id:t.id,changes:{[k]:e.currentTarget.value}}])}>{stage.objects.map(o=><option value={o.id} key={o.id} disabled={o.id!==t[k]&&stage.transfers?.some(x=>x.from===o.id||x.to===o.id)}>{o.name}</option>)}</select></label>)}
+        <button className="app-button" type="button" onClick={()=>seek((t.start+t.end)/2)}>看中点</button>
+        <button className="app-button" type="button" onClick={()=>edit([{kind:"remove_transfer",id:t.id}])}>移除</button>
+        <div>{([["start","开始秒",0,t.end-.1,.01],["end","结束秒",t.start+.1,stage.duration,.01],["arc","弧高",-10,10,.1],["bend","纵深",-10,10,.1],["spread","扩散",0,4,.01],["turns","旋转圈数",-5,5,.1],["count","粒子数",64,8192,1],["stagger","错峰",0,.6,.01]] as const).map(([k,label,min,max,step])=><Numeric key={k} label={label} min={min} max={max} step={step} value={t[k]} change={v=>edit([{kind:"set_transfer",id:t.id,changes:{[k]:v}}])}/>)}
+        <label>颜色<input type="color" value={t.tint} onChange={e=>edit([{kind:"set_transfer",id:t.id,changes:{tint:e.currentTarget.value}}])}/></label></div>
+       </section>)}
+       <button className="app-button" type="button" onClick={()=>{
+         const free=stage.objects.filter(o=>!stage.transfers?.some(t=>t.from===o.id||t.to===o.id));
+         if(!free[0]||!free[1]){setError("请先添加两个未参与转化的对象");return}
+         let n=1;while(stage.transfers?.some(t=>t.id==="flow"+n))n++;
+         edit([{kind:"set_transfer",id:"flow"+n,changes:{from:free[0].id,to:free[1].id,start:0,end:stage.duration}}]);
+       }}>＋ 新增转化</button>
+      </fieldset>
+     </details>
+     <details className="render-direction-panel">
+      <summary>渲染品质与环境声 {stage.render_direction?" · 已启用":" · 原始"} {stage.environment_audio?.length?(" · "+stage.environment_audio.length+" 声轨"):""}</summary>
+      <fieldset className="spring-controls" disabled={blocked}>
+       {!stage.render_direction?<button type="button" className="app-button" onClick={()=>edit([{kind:"set_render_direction",changes:renderPresets["自然柔光"]}])}>启用 V7 光影</button>:<>
+        <label>实时画质<select aria-label="实时画质" value={stage.render_direction.quality} onChange={e=>edit([{kind:"set_render_direction",changes:{quality:e.currentTarget.value as RenderDirection["quality"]}}])}><option value="draft">极速</option><option value="balanced">平衡</option><option value="auto">自动</option><option value="final">精细</option></select></label>
+        {Object.entries(renderPresets).map(([name,changes])=><button key={name} type="button" className="app-button" onClick={()=>edit([{kind:"set_render_direction",changes}])}>{name}</button>)}
+        <button type="button" className="app-button" onClick={()=>edit([{kind:"clear_render_direction"}])}>恢复原始</button>
+        <details><summary>美术参数</summary><div>
+         {([["exposure","曝光",.45,2.2],["saturation","饱和",0,1.8],["contrast","明暗对比",.55,1.55],["warmth","冷暖",-.35,.35],["bloom","柔光辉光",0,.8],["mist","空气透视",0,1],["rim","轮廓光",0,2],["detail","材质细节",0,1],["vignette","暗角",0,.6]] as const).map(([k,label,min,max])=><label key={k}>{label} {stage.render_direction![k].toFixed(2)}<input type="range" aria-label={label} min={min} max={max} step=".01" value={stage.render_direction![k]} onChange={e=>edit([{kind:"set_render_direction",changes:{[k]:e.currentTarget.valueAsNumber}}])}/></label>)}
+        </div></details>
+        <small>实时画质只影响预演；原生光栅导出完整细节。禁用恢复旧画面。</small>
+       </>}
+      </fieldset>
+      <fieldset className="spring-controls" disabled={blocked}>
+       <strong>环境声轨</strong><button className="app-button" type="button" disabled={(stage.environment_audio?.length??0)>=4} onClick={()=>setSoundPicker(v=>!v)}>＋ 从资料库添加音源</button>
+       {soundPicker&&<div className="environment-sound-picker">{soundCatalog.isPending?<span>正在读取声音库…</span>:soundRows.length?soundRows.map(row=><button type="button" className="app-button" key={row.ref} onClick={()=>void addEnvironmentSound(row.ref)}>{row.name}</button>):<span>未安装可用音源。</span>}</div>}
+       {(stage.environment_audio??[]).map(a=><section className="environment-sound-row" key={a.id}>
+        <strong>{a.id} · {a.asset.ref.split("/").at(-1)}</strong>
+        <label>增益<input type="range" aria-label={a.id+" 音量"} min="0" max=".8" step=".01" value={a.gain} onChange={e=>edit([{kind:"set_environment_sound",id:a.id,changes:{gain:e.currentTarget.valueAsNumber}}])}/></label>
+        <select aria-label={a.id+" 联动"} value={a.link} onChange={e=>{const link=e.currentTarget.value as typeof a.link;edit([{kind:"set_environment_sound",id:a.id,changes:{link,track_id:link==="track"?layers[0]?.track.id:null}}])}}><option value="constant">常量</option><option value="master">主影响场</option><option value="track" disabled={!layers.length}>独立分轨</option></select>
+        {a.link==="track"&&<select aria-label={a.id+" 声音分轨"} value={a.track_id??""} onChange={e=>edit([{kind:"set_environment_sound",id:a.id,changes:{track_id:e.currentTarget.value}}])}>{layers.map(l=><option key={l.track.id}>{l.track.id}</option>)}</select>}
+        <label><input type="checkbox" checked={a.invert} onChange={e=>edit([{kind:"set_environment_sound",id:a.id,changes:{invert:e.currentTarget.checked}}])}/>反向</label>
+        <small>当前 {Math.round((environmentSoundSamples(stage,time).find(g=>g.id===a.id)?.gain??0)*100)}%</small>
+        <button type="button" className="app-button" onClick={()=>edit([{kind:"remove_environment_sound",id:a.id}])}>移除</button>
+       </section>)}
+      <small>按播放开启本机声音，暂停或拖时间轴停止；已绑定环境声将进入光栅导出。</small>
+      </fieldset>
+     </details>
      <div className="story-time-row">
-      <button type="button" className="app-button story-primary" disabled={pending} onClick={()=>{if(play){setPlay(false);return;}timing.current=time>=stage.duration?0:time;if(time>=stage.duration)setTime(0);setPlay(true);}}>{play?"暂停":"播放"}</button>
+      <button type="button" className="app-button story-primary" disabled={pending} onClick={()=>{if(play){setPlay(false);return;}timing.current=time>=stage.duration?0:time;if(time>=stage.duration)setTime(0);if(stage.environment_audio?.length)void audioPlayer.current?.enable().catch(()=>setError("浏览器未允许播放声音"));setPlay(true);}}>{play?"暂停":"播放"}</button>
       <input type="range" aria-label="播放位置（秒）" disabled={pending} min="0" max={stage.duration} step=".01" value={time} onChange={e=>seek(e.currentTarget.valueAsNumber)}/>
       <output>{display(time)} / {display(stage.duration)}</output>
      </div>
@@ -344,6 +444,8 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     {!stage.objects.length&&<p className="story-hint story-empty">添加道具或演员开始摆场。</p>}
     <fieldset className="story-add" aria-label="放入场景" disabled={blocked||stage.objects.length>=48}>
      <legend>添加到场景</legend>
+     <button type="button" className="app-button" onClick={()=>add("box",{kind:"text",text:"飞鸟"})}>文字</button>
+     <button type="button" className="app-button" onClick={()=>add("box",{kind:"star"})}>图形</button>
      {(Object.keys(labels) as StoryStageKind[]).map(k=><button key={k} type="button" className="app-button" aria-expanded={k==="model"?modelPicker:undefined} aria-label={k==="model"?"三维模型":undefined} title={k==="model"?"从三维模型库添加":undefined} onClick={()=>add(k)}>
        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={propIcons[k]}/></svg>
        {k==="model"?"模型":labels[k]}</button>)}
@@ -370,6 +472,11 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     <fieldset disabled={blocked} className="story-inspector-fields">
      {active&&pose?<div key={active.id}>
       <div className="story-entity"><span>{labels[active.kind]}</span><h3>{active.name}</h3></div>
+      {active.kind==="box"&&<fieldset disabled={blocked}><label className="story-plain">图文类型<select aria-label="图文类型" value={active.graphic?.kind??"box"} onChange={e=>{
+       const k=e.currentTarget.value as "box"|"text"|"ring"|"star"|"diamond";
+       edit([{kind:"update_object",id:active.id,changes:{graphic:k==="box"?null:k==="text"?{kind:"text",text:"飞鸟"}:{kind:k}}}]);
+      }}>{[["box","方块"],["text","文字"],["star","星形"],["ring","圆环"],["diamond","菱形"]].map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+      {active.graphic?.kind==="text"&&<label className="story-plain">文字内容<input key={active.id+active.graphic.text} aria-label="文字内容" defaultValue={active.graphic.text} maxLength={24} onBlur={e=>{const text=e.currentTarget.value.trim();if(text)edit([{kind:"update_object",id:active.id,changes:{graphic:{kind:"text",text}}}]);else e.currentTarget.value=active.graphic?.kind==="text"?active.graphic.text:""}}/></label>}</fieldset>}
       {active.kind==="actor"&&<><label className="story-plain">角色画风<select aria-label="角色画风" value={active.actor_look?.kind??"original"} onChange={e=>{
        edit([{kind:"update_object",id:active.id,changes:{actor_look:e.target.value==="line-art"?{kind:"line-art",ink:"#25333c",stroke:.004}:null}}]);
       }}><option value="original">原始材质</option><option value="line-art">三维清线漫画</option></select></label>

@@ -1,3 +1,4 @@
+import {writeStoryEnvironmentMix} from "./story-environment-audio";
 import {randomUUID} from "node:crypto";
 import {spawn} from "node:child_process";
 import {lstat,mkdir,readdir,realpath,rmdir,unlink} from "node:fs/promises";
@@ -26,7 +27,7 @@ type Resolution=typeof storyRasterResolutions[number];
 type Plan={render_mode:RenderMode;width:number;height:number;fps:Fps;frames:number;duration_seconds:number;authored_duration_seconds:number};
 type Result=Plan&{id:string;revision:number;project_id:number;state:"working"|"ready"|"failed"|"cancelled";progress:number;bytes?:number;error?:string;warnings?:string[]};
 type Job={result:Result;controller:AbortController;path:string;cancelRequested:boolean;completion?:Promise<void>};
-type Context={data:string;base:string;readStage:(projectId:number)=>Promise<unknown>};
+type Context={data:string;base:string;library?:string;readStage:(projectId:number)=>Promise<unknown>};
 type Capture=typeof captureStoryStageFrames;
 
 /** Fixed authored seconds. Only i/fps < duration is sampled; a fractional
@@ -46,16 +47,21 @@ export function planStoryStageExport(duration:number,fps:Fps,render_mode:RenderM
  return {render_mode,width,height,fps,frames,duration_seconds:frames/fps,authored_duration_seconds:duration};
 }
 
-async function render(job:Job,base:string,stage:StoryStage,capture:Capture){
+async function render(job:Job,base:string,stage:StoryStage,capture:Capture,library?:string){
  const {path,result,controller}=job;
  const aborted=new AbortController();
  const signal=AbortSignal.any([controller.signal,aborted.signal]);
  controller.signal.throwIfAborted();
+ const mixed=stage.environment_audio?.length?resolve(dirname(path),"environment.wav"):null;
+ if(mixed){
+  if(!library)throw Error("未配置本机声音资料库");
+  await writeStoryEnvironmentMix(stage,result.duration_seconds,library,mixed,signal);
+ }
  // Stream one validated local PNG at a time. Do not retain a frame sequence
  // on disk, read arbitrary user paths, or overwrite any earlier export.
  const args=["-nostdin","-hide_banner","-v","error","-xerror","-n",
   "-f","image2pipe","-framerate",String(result.fps),"-c:v","png","-i","pipe:0",
-  "-map","0:v:0","-an","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
+  ...(mixed?["-i",mixed]:[]),"-map","0:v:0",...(mixed?["-map","1:a:0","-c:a","aac","-b:a","160k"]:["-an"]),"-sn","-dn","-map_metadata","-1","-map_chapters","-1",
   "-c:v","libx264","-preset","veryfast","-crf","19","-pix_fmt","yuv420p","-threads","4",
   "-vf","setsar=1","-fps_mode","passthrough","-movflags","+faststart",path];
  const child=spawn(mediaTool("ffmpeg"),args,{windowsHide:true,stdio:["pipe","ignore","pipe"]});
@@ -94,9 +100,10 @@ async function render(job:Job,base:string,stage:StoryStage,capture:Capture){
   // of audio or extra streams. Only certified outputs may become downloadable.
   await verifyVideoOutput(path,result);
   const {streams}=await probeStreams(path);
-  if(streams.length!==1||streams[0]?.codec_type!=="video"||streams[0]?.codec_name!=="h264"||
+  if(streams.length!==(mixed?2:1)||streams[0]?.codec_type!=="video"||streams[0]?.codec_name!=="h264"||
    streams[0]?.pix_fmt!=="yuv420p"||Math.abs(Number(streams[0]?.start_time??Infinity))>.002)
-    throw Error("影棚 MP4 编码或无声轨规格不符");
+    throw Error("影棚 MP4 编码或音轨规格不符");
+  if(mixed&&(streams[1]?.codec_type!=="audio"||streams[1]?.codec_name!=="aac"||Math.abs(Number(streams[1]?.duration)-result.duration_seconds)>.055))throw Error("环境声 AAC 与影片时长不一致");
   signal.throwIfAborted();
  } catch(error) {
   stop();await done;
@@ -104,6 +111,7 @@ async function render(job:Job,base:string,stage:StoryStage,capture:Capture){
  } finally {
   clearTimeout(timer);
   signal.removeEventListener("abort",stop);
+  if(mixed)await unlink(mixed).catch(()=>{});
  }
 }
 
@@ -118,7 +126,7 @@ export class StoryStageExports {
  private async finish(job:Job,stage:StoryStage){
   const {result}=job;
   try {
-   await render(job,this.ctx.base,stage,this.capture);
+   await render(job,this.ctx.base,stage,this.capture,this.ctx.library);
    const info=await lstat(job.path);
    if(!info.isFile()||!info.size)throw Error("影棚 MP4 文件无效");
    job.controller.signal.throwIfAborted();
@@ -126,6 +134,7 @@ export class StoryStageExports {
   } catch(error){
    result.state=job.cancelRequested?"cancelled":"failed";
    result.error=job.cancelRequested?"已取消":error instanceof Error?error.message.slice(0,300):"影棚视频导出失败";
+   await unlink(resolve(dirname(job.path),"environment.wav")).catch(()=>{});
    await this.remove(job.path);
   } finally {
    setTimeout(()=>{

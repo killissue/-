@@ -1,3 +1,9 @@
+import {createRenderLook} from "./render-look";
+import {adaptiveQuality,effectiveQuality,qualityBudget,type RenderDirection} from "../../../shared/render-direction";
+import {graphicNode} from "./graphic";
+import {transferLayer} from "./transfer-layer";
+import {sampleTracks} from "../../../shared/spatial-field";
+import {spring} from "./spring";
 import {createStoryStageArt} from "../../../shared/story-stage-art";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -65,6 +71,8 @@ export function createStoryViewport(
   scene.background = background;
   scene.fog = fog;
   const art = createStoryStageArt(scene,DEFAULT_STORY_STAGE_ENVIRONMENT.floor_color);
+  const responses=new Map<THREE.Object3D,{amount:number;effect:string}>();
+  let meadow:ReturnType<typeof spring>|undefined,styled=false;
   const hemi = new THREE.HemisphereLight("#e5edf4", "#8b7365", 2.0);
   scene.add(hemi);
   const key = new THREE.DirectionalLight(DEFAULT_STORY_STAGE_ENVIRONMENT.light_color, DEFAULT_STORY_STAGE_ENVIRONMENT.light_intensity);
@@ -83,6 +91,9 @@ export function createStoryViewport(
   const fill = new THREE.DirectionalLight("#9dc3f2", DEFAULT_STORY_STAGE_ENVIRONMENT.fill_intensity);
   fill.position.set(6,5,-3);
   scene.add(fill);
+  const rim=new THREE.DirectionalLight("#ffe7bd",0);rim.position.set(-5,6,-7);scene.add(rim);
+  let direction:RenderDirection|undefined,lookPipeline:ReturnType<typeof createRenderLook>|undefined;
+  const adaptive=adaptiveQuality();let lastDraw=0,previewRatio=-1,shadowMapSize=1024;
 
   let appliedEnvironment: StoryStageEnvironment = DEFAULT_STORY_STAGE_ENVIRONMENT;
   function applyEnvironment(environment = DEFAULT_STORY_STAGE_ENVIRONMENT) {
@@ -124,6 +135,7 @@ export function createStoryViewport(
   orbit.update();
 
   const nodes = new Map<string, StageNode>();
+  const transfers=transferLayer(scene,nodes);
   const models=createStoryModelPool();
   const box = new THREE.Box3();
   const outline = new THREE.Box3Helper(box, "#f1b573");
@@ -157,10 +169,28 @@ export function createStoryViewport(
     transform.pointerUp(null);
   }
   const drawingCamera = () => mode==="editor" ? inspection : shot;
-  const schedule = () => { if (!pending && !disposed) pending = requestAnimationFrame(draw); };
-  function draw() {
+  const schedule = () => { if (!pending && !disposed) pending = requestAnimationFrame(()=>draw()); };
+  function draw(capture=false,diagnostic=false) {
     pending = 0;
     if (disposed || contextLost) return;
+    const now=performance.now();
+    if(direction?.quality==="auto"&&!capture&&lastDraw)adaptive.observe(now-lastDraw);
+    if(!capture)lastDraw=now;
+    const effective=direction?effectiveQuality(direction,adaptive.level,capture):undefined;
+    const budget=effective?qualityBudget[effective]:null;
+    const ratio=direction?(capture?1:Math.min(window.devicePixelRatio||1,budget!.pixelRatio)):Math.min(window.devicePixelRatio||1,1.5);
+    if(previewRatio!==ratio){renderer.setPixelRatio(ratio);previewRatio=ratio;width=0;height=0;}
+    renderer.toneMappingExposure=direction&&!diagnostic?direction.exposure:1.16;
+    const shadowSize=budget?.shadowSize??1024;renderer.shadowMap.enabled=shadowSize>0;
+    if(shadowSize&&shadowMapSize!==shadowSize){key.shadow.map?.dispose();key.shadow.map=null;key.shadow.mapSize.set(shadowSize,shadowSize);shadowMapSize=shadowSize;}
+    rim.intensity=direction&&!diagnostic?direction.rim:0;
+    // Derive from the base distances every draw; repeated scrubbing must not accumulate fog.
+    const mist=direction&&!diagnostic?direction.mist:0;
+    fog.near=(styled?10:26)*(1-.65*mist);
+    fog.far=(styled?36:300)*(1-.80*mist);
+    meadow?.quality(budget?.density??1,direction?.detail??0);
+    if(direction){host.dataset.renderQuality=effective!;host.dataset.renderDensity=String(budget!.density);}
+    else {delete host.dataset.renderQuality;delete host.dataset.renderDensity;}
     const w = Math.max(1,host.clientWidth), h = Math.max(1,host.clientHeight);
     if (width !== w || height !== h) {
       width=w;height=h;
@@ -175,8 +205,26 @@ export function createStoryViewport(
     const selection = activeId ? nodes.get(activeId) : undefined;
     outline.visible = mode==="editor" && !faceFocusId && !!selection && (!selection.modelState||selection.modelState==="ready");
     if (outline.visible && selection) box.setFromObject(selection.object).expandByScalar(.031);
-    art.grid.visible = mode === "editor" && !faceFocusId;
-    renderer.render(scene,camera);
+    art.grid.visible = !styled && mode === "editor" && !faceFocusId;
+    // Render-only transforms never enter authored keys or the inspector.
+    const restore:Array<()=>void>=[];
+    try {
+      for(const [obj,{amount,effect}] of responses){
+        if(amount>=1||obj===activeTransform?.object)continue;
+        const y=obj.position.y,scale=obj.scale.clone(),orientation=obj.quaternion.clone(),visible=obj.visible;
+        restore.push(()=>{obj.position.y=y;obj.visible=visible;obj.scale.copy(scale);obj.quaternion.copy(orientation);obj.updateMatrixWorld(true)});
+        if(amount<=.0001){obj.visible=false;continue}
+        if(effect==="生长"){obj.scale.y*=amount;obj.position.y*=amount;}
+        else obj.scale.multiplyScalar(amount);
+        if(effect==="旋入")obj.rotateY((1-amount)*Math.PI);
+      }
+      transfers.paint(restore);
+      if(direction&&budget?.post&&!diagnostic){
+        lookPipeline??=createRenderLook(renderer,scene,camera);
+        lookPipeline.setSize(w,h,ratio);lookPipeline.draw(camera,direction);
+      }else renderer.render(scene,camera);
+    } finally {for(const reset of restore)reset()}
+
   }
   const resize = new ResizeObserver(schedule);
   resize.observe(host);
@@ -311,24 +359,49 @@ export function createStoryViewport(
       transform.enabled=enableTransform;
       if (transform.mode!==tool) transform.setMode(tool);
 
+      if(direction?.quality!==stage.render_direction?.quality){adaptive.reset();lastDraw=0;}
+      direction=stage.render_direction;
       applyEnvironment(stage.environment);
+      if(stage.spring&&stage.spring.mode!=="关")meadow??=spring(scene);
+      transfers.update(stage.transfers,time);
+      const stack=sampleTracks(stage,time);
+      const palette=meadow?.update(stage.spring,time,stage.duration,stack.tracks);
+      if(palette||styled){
+       const env=stage.environment??DEFAULT_STORY_STAGE_ENVIRONMENT;
+       styled=!!palette;
+       background.set(palette?.sky??env.background_color);
+       fog.near=palette?10:26;fog.far=palette?36:300;
+       fog.color.set(palette?.air??(env.background_color.toLowerCase()===DEFAULT_STORY_STAGE_ENVIRONMENT.background_color?LEGACY_FOG_COLOR:env.background_color));
+       art.setFloorColor(stage.spring?.set==="仅对象"?env.floor_color:palette?.floor??env.floor_color);key.color.set(palette?.sun??env.light_color);
+       key.intensity=env.light_intensity*(palette?.night ? .38 : 1);
+       hemi.intensity=palette?.night ? .48 : palette?.dusk ? 1.35 : 2;
+       hemi.color.set(palette?.air??"#e5edf4");fill.intensity=env.fill_intensity*(palette?.night ? .3 : 1);
+      }
       const frame=evaluateStoryStage(stage,time);
+      responses.clear();
+      const field=stack.main;
       const existing = new Set<string>();
       for (const sample of frame.objects) {
         existing.add(sample.id);
         let node=nodes.get(sample.id);
         const modelKey=sample.model?sample.model.ref+":"+sample.model.sha256:undefined;
-        const lookKey=sample.actorLook||sample.surfaceProfile?JSON.stringify([sample.actorLook,sample.surfaceProfile]):undefined;
+        const graphic=stage.objects.find(o=>o.id===sample.id)?.graphic;
+        const lookKey=graphic?JSON.stringify(graphic):sample.actorLook||sample.surfaceProfile?JSON.stringify([sample.actorLook,sample.surfaceProfile]):undefined;
         if (!node || node.kind!==sample.kind || node.modelKey!==modelKey || node.lookKey!==lookKey) {
           if (node) {
             if (transform.object===node.object) {cancelTransform();transform.detach();}
             release(node);
           }
-          node=art.build(sample);
+          node=graphic?graphicNode(graphic,sample.color):art.build(sample);
+          node.object.userData.storyId=sample.id;node.object.userData.graphic=!!graphic;
           nodes.set(sample.id,node);
           scene.add(node.object);
           node.modelKey=modelKey;node.lookKey=lookKey;
           if(sample.kind==="model")mountModel(node,sample);
+        }
+        const anchor=field&&stage.objects.find(o=>o.id===sample.id);
+        if(field&&anchor?.field_response&&anchor.field_response!=="不参与"){
+          responses.set(node.object,{amount:stack.amount(anchor),effect:anchor.field_response});
         }
         node.material?.color.set(sample.color);
         if (node.object!==activeTransform?.object) {
@@ -373,17 +446,20 @@ export function createStoryViewport(
       const debug=pass==="clay"?new THREE.MeshStandardMaterial({color:"#a6a6a6",roughness:.85,metalness:0}):
         pass==="wire"?new THREE.MeshBasicMaterial({color:"#ecece5",wireframe:true}):null;
       try{
-        if(debug)scene.overrideMaterial=debug;
+        if(debug){scene.overrideMaterial=debug;if(meadow)meadow.root.visible=false;}
         if(pass==="wire")scene.background=new THREE.Color("#20262c");
-        draw();
+        draw(true,!!debug);
         const png=canvas.toDataURL("image/png");
         return renderer.getContext().isContextLost() || !png.startsWith("data:image/png;base64,") ? null : png;
       }finally{
         scene.overrideMaterial=oldMaterial;scene.background=oldBackground;debug?.dispose();
-        if(debug)schedule();
+        if(debug){if(meadow)meadow.root.visible=styled;}if(debug||direction)schedule();
       }
     },
     async capturePathTrace(profile:"still"|"film"="still",denoise=true) {
+      if([...nodes.values()].some(n=>n.object.userData.graphic))throw Error("图文对象请使用原生光栅渲染");
+      if(transfers.active())throw Error("物体转化需要原生光栅渲染。");
+      if(styled||direction)throw Error("空间影响场或 V7 光影后期使用原生光栅，请选择光栅导出。");
       if(disposed||contextLost||activeTransform)throw Error("请结束当前变换并确认三维视口可用。");
       if([...nodes.values()].some(node=>node.lookKey))throw Error("三维清线使用真实背面描边与 WebGL 光栅渲染；当前路径追踪尚不支持背面剔除及赛璐珞材质，请使用原生光栅视频。");
       await Promise.all([...nodes.values()].flatMap(node=>node.ready?[node.ready]:[]));
@@ -419,6 +495,7 @@ export function createStoryViewport(
     },
     dispose() {
       disposed=true;
+      transfers.dispose();meadow?.dispose();
       cancelAnimationFrame(pending);
       resize.disconnect();
       cancelTransform();
@@ -435,7 +512,7 @@ export function createStoryViewport(
       art.dispose();
       outline.dispose();
       key.shadow.dispose();
-      renderer.dispose();
+      lookPipeline?.dispose();renderer.dispose();
       canvas.remove();
     },
   };
