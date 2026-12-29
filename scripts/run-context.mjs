@@ -2,6 +2,7 @@ import { guidance, frozenChecks } from "../shared/creative-guidance.mjs";
 import { masterReview } from "../shared/master-review.mjs";
 import { stageSummary } from "../shared/stage-summary.mjs";
 import { motionHandoff } from "../shared/motion-handoff-state.mjs";
+import { runAssist } from "./local-assist.mjs";
 // A read-only handoff view of live execution data; never consumes the inbox cursor.
 export function buildRunContext(run, annotations, base) {
   let pack = null;
@@ -43,7 +44,9 @@ export function buildRunContext(run, annotations, base) {
   const decisions = steps.flatMap(step => (step.decisions ?? []).map(decision => ({ ...decision, goal: step.key })))
     .sort((a, b) => a.at.localeCompare(b.at));
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
+  const localAssist=runAssist({project_id:run.project_id,film_type:pack?.project?.film_type,workflow:run.workflow,progress:{current:currentGoal,next:leaves.find(step=>step.status==="pending")},annotations,latest_batch:batch,...(terminal&&{inferred_stage:"review"})});
   return {
+    ...(localAssist.stageHint&&{local_assist:localAssist}),
     ...stageSummary(pack),
     creative_guidance:guidance(pack?.production_handoff,
       frozenChecks({check_scope:pack?.check_scope,checks:run.checks??[]}),pack?.require_batch_review===true),
