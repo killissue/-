@@ -98,21 +98,40 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
  },[focusMode]);
  const sceneTools=useRef<HTMLDetailsElement>(null);
  const [modelPicker,setModelPicker]=useState(false),[modelQuery,setModelQuery]=useState(""),[modelLimit,setModelLimit]=useState(8);
- const modelCatalog=useDesignResourceCatalog(modelPicker),favorites=useLibraryFavorites(modelPicker);
+ const [soundPicker,setSoundPicker]=useState(false),[soundQuery,setSoundQuery]=useState(""),[soundLimit,setSoundLimit]=useState(8);
+ const catalogOpen=modelPicker||soundPicker;
+ const modelCatalog=useDesignResourceCatalog(catalogOpen),favorites=useLibraryFavorites(catalogOpen);
  const modelRows=modelPicker?favoriteFirst(findDesignResources((modelCatalog.data?.resources??[]).filter(item=>resourceInScope(item,projectId)),modelQuery,"model"),item=>favorites.resources.has(item.id)):[];
+ const soundCatalog=modelCatalog;
+ const soundRows=soundPicker?favoriteFirst(findDesignResources((soundCatalog.data?.resources??[]).filter(item=>resourceInScope(item,projectId)),soundQuery,"sound"),item=>favorites.resources.has(item.id)).flatMap(item=>(item.files??[]).filter(f=>isLocalSoundFile(f.ref)).map(f=>({id:item.id,name:item.title,ref:f.ref,pack:item.pack}))):[];
 
  const stage=snapshot?.stage, at=seconds(time), sample=stage?evaluateStoryStage(stage,time):null;
  const audioPlayer=useRef<ReturnType<typeof createEnvironmentSoundPlayer>|null>(null);
- const [soundPicker,setSoundPicker]=useState(false);
- const soundCatalog=useDesignResourceCatalog(soundPicker);
- const soundRows=(soundCatalog.data?.resources??[]).filter(item=>item.kind==="sound"&&resourceInScope(item,projectId)).flatMap(item=>(item.files??[]).filter(f=>isLocalSoundFile(f.ref)).map(f=>({name:item.title,ref:f.ref})));
- useEffect(()=>{audioPlayer.current=createEnvironmentSoundPlayer(setError);return()=>{audioPlayer.current?.dispose();audioPlayer.current=null}},[projectId]);
+ const [previewQuality,setPreviewQuality]=useState<"draft"|"balanced"|"final"|null>(null);
+ const [soundIssues,setSoundIssues]=useState<string[]>([]);
+ useEffect(()=>{audioPlayer.current=createEnvironmentSoundPlayer(message=>setError(message));return()=>{audioPlayer.current?.dispose();audioPlayer.current=null}},[projectId]);
  useEffect(()=>{if(stage)void audioPlayer.current?.update(stage,time,play);},[stage,time,play]);
- async function addEnvironmentSound(ref:string){
+ useEffect(()=>{
+  const layers=stage?.environment_audio??[];
+  if(!layers.length){setSoundIssues([]);return;}
+  let cancelled=false;
+  void Promise.all(layers.map(async layer=>{
+   try{
+    const response=await fetch(layer.asset.ref);if(!response.ok)return layer.id+"：音源缺失或资源包未安装";
+    const data=await response.arrayBuffer();
+    if(data.byteLength!==layer.asset.bytes)return layer.id+"：音源大小与登记不符";
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data))).map(v=>v.toString(16).padStart(2,"0")).join("");
+    if(sha256!==layer.asset.sha256)return layer.id+"：音源指纹失效";
+    return null;
+   }catch{return layer.id+"：音源无法读取";}
+  })).then(rows=>{if(!cancelled)setSoundIssues(rows.filter((row):row is string=>!!row));});
+  return ()=>{cancelled=true;};
+ },[stage?.environment_audio]);
+ async function addEnvironmentSound(ref:string,title:string){
   if(!stage||!isLocalSoundFile(ref))return;
   try{
-   const response=await fetch(ref);if(!response.ok)throw Error("音源未安装或无法读取");
-   const data=await response.arrayBuffer();if(!data.byteLength||data.byteLength>20*1024*1024)throw Error("音源大小不受支持");
+   const response=await fetch(ref);if(!response.ok)throw Error(title+"：音源未安装或资源包缺失");
+   const data=await response.arrayBuffer();if(!data.byteLength||data.byteLength>20*1024*1024)throw Error(title+"：音源大小不受支持");
    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data))).map(v=>v.toString(16).padStart(2,"0")).join("");
    let n=1;while(stage.environment_audio?.some(a=>a.id==="ambience"+n))n++;
    edit([{kind:"set_environment_sound",id:"ambience"+n,changes:{asset:{ref,sha256,bytes:data.byteLength},link:stage.spring?.mode!=="关"&&stage.spring?"master":"constant"}}]);setSoundPicker(false);
@@ -307,7 +326,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
     </div>
     <div className="story-shot" data-story-view={view} data-guides={guides || undefined}>
      <StoryViewport ref={viewportRef} stage={stage} time={time} view={view} selectedId={selected} onSelect={setSelected} tool={effectiveTool}
-      onTransform={blocked||poseLocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}} onRigReports={setRigReports}/>
+      onTransform={blocked||poseLocked?undefined:(id,p,final)=>{if(final)objectPoint(id,p);}} onRigReports={setRigReports} onQuality={setPreviewQuality}/>
     </div>
     <div className="story-timeline" aria-label="剧情时间轴">
      <div className="story-timeline-heading">
@@ -364,24 +383,37 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
        }}>＋ 新增转化</button>
       </fieldset>
      </details>
+     <div className="story-render-status" aria-label="渲染状态">
+      <strong>渲染方向 {stage.render_direction?"已启用":"原始"}</strong>
+      {stage.render_direction&&<span>预览档位 {previewQuality==="draft"?"草稿":previewQuality==="final"?"精细":previewQuality==="balanced"?"均衡":stage.render_direction.quality==="draft"?"草稿":stage.render_direction.quality==="final"?"精细":"均衡"}</span>}
+      <span>声音 {stage.environment_audio?.length??0} 层</span>
+      {stage.render_direction?.quality==="auto"&&<small>最终导出固定走精细档</small>}
+      {soundIssues.map(issue=><small key={issue} className="environment-sound-issue">{issue}</small>)}
+     </div>
      <details className="render-direction-panel">
       <summary>渲染品质与环境声 {stage.render_direction?" · 已启用":" · 原始"} {stage.environment_audio?.length?(" · "+stage.environment_audio.length+" 声轨"):""}</summary>
       <fieldset className="spring-controls" disabled={blocked}>
-       {!stage.render_direction?<button type="button" className="app-button" onClick={()=>edit([{kind:"set_render_direction",changes:renderPresets["自然柔光"]}])}>启用 V7 光影</button>:<>
-        <label>实时画质<select aria-label="实时画质" value={stage.render_direction.quality} onChange={e=>edit([{kind:"set_render_direction",changes:{quality:e.currentTarget.value as RenderDirection["quality"]}}])}><option value="draft">极速</option><option value="balanced">平衡</option><option value="auto">自动</option><option value="final">精细</option></select></label>
+       {!stage.render_direction?<button type="button" className="app-button" onClick={()=>edit([{kind:"set_render_direction",changes:renderPresets["自然柔光"]}])}>启用渲染方向</button>:<>
+        <label>实时画质<select aria-label="实时画质" value={stage.render_direction.quality} onChange={e=>edit([{kind:"set_render_direction",changes:{quality:e.currentTarget.value as RenderDirection["quality"]}}])}><option value="draft">草稿</option><option value="balanced">均衡</option><option value="auto">自动</option><option value="final">精细</option></select></label>
         {Object.entries(renderPresets).map(([name,changes])=><button key={name} type="button" className="app-button" onClick={()=>edit([{kind:"set_render_direction",changes}])}>{name}</button>)}
         <button type="button" className="app-button" onClick={()=>edit([{kind:"clear_render_direction"}])}>恢复原始</button>
         <details><summary>美术参数</summary><div>
          {([["exposure","曝光",.45,2.2],["saturation","饱和",0,1.8],["contrast","明暗对比",.55,1.55],["warmth","冷暖",-.35,.35],["bloom","柔光辉光",0,.8],["mist","空气透视",0,1],["rim","轮廓光",0,2],["detail","材质细节",0,1],["vignette","暗角",0,.6]] as const).map(([k,label,min,max])=><label key={k}>{label} {stage.render_direction![k].toFixed(2)}<input type="range" aria-label={label} min={min} max={max} step=".01" value={stage.render_direction![k]} onChange={e=>edit([{kind:"set_render_direction",changes:{[k]:e.currentTarget.valueAsNumber}}])}/></label>)}
         </div></details>
-        <small>实时画质只影响预演；原生光栅导出完整细节。禁用恢复旧画面。</small>
+        <small>实时画质只影响预演；原生光栅导出固定精细档。关闭后恢复旧画面。</small>
        </>}
       </fieldset>
       <fieldset className="spring-controls" disabled={blocked}>
-       <strong>环境声轨</strong><button className="app-button" type="button" disabled={(stage.environment_audio?.length??0)>=4} onClick={()=>setSoundPicker(v=>!v)}>＋ 从资料库添加音源</button>
-       {soundPicker&&<div className="environment-sound-picker">{soundCatalog.isPending?<span>正在读取声音库…</span>:soundRows.length?soundRows.map(row=><button type="button" className="app-button" key={row.ref} onClick={()=>void addEnvironmentSound(row.ref)}>{row.name}</button>):<span>未安装可用音源。</span>}</div>}
+       <strong>环境声轨</strong><button className="app-button" type="button" disabled={(stage.environment_audio?.length??0)>=4} aria-expanded={soundPicker} onClick={()=>setSoundPicker(v=>!v)}>＋ 从资料库添加音源</button>
+       {soundPicker&&<section className="environment-sound-picker" aria-label="从声音资料库添加">
+        <label className="story-plain">搜索音源<input type="search" aria-label="搜索音源" value={soundQuery} onChange={e=>{setSoundQuery(e.target.value);setSoundLimit(8)}} disabled={blocked}/></label>
+        {soundCatalog.isError?<p role="alert">声音库读取失败</p>:soundCatalog.isPending?<span>正在读取声音库…</span>:soundRows.length?soundRows.slice(0,soundLimit).map(row=><button type="button" className="app-button" key={row.ref} onClick={()=>void addEnvironmentSound(row.ref,row.name)}>{favorites.resources.has(row.id)?"★ ":""}{row.name}</button>):<span>未安装可用音源。请先安装对应声音资源包。</span>}
+        {soundRows.length>soundLimit&&<button type="button" className="app-button" onClick={()=>setSoundLimit(n=>n+8)}>更多音源</button>}
+        <button type="button" className="app-button story-quiet" onClick={()=>setSoundPicker(false)}>收起声音库</button>
+       </section>}
        {(stage.environment_audio??[]).map(a=><section className="environment-sound-row" key={a.id}>
         <strong>{a.id} · {a.asset.ref.split("/").at(-1)}</strong>
+        {soundIssues.filter(issue=>issue.startsWith(a.id+"：")).map(issue=><small key={issue} className="environment-sound-issue">{issue}</small>)}
         <label>增益<input type="range" aria-label={a.id+" 音量"} min="0" max=".8" step=".01" value={a.gain} onChange={e=>edit([{kind:"set_environment_sound",id:a.id,changes:{gain:e.currentTarget.valueAsNumber}}])}/></label>
         <select aria-label={a.id+" 联动"} value={a.link} onChange={e=>{const link=e.currentTarget.value as typeof a.link;edit([{kind:"set_environment_sound",id:a.id,changes:{link,track_id:link==="track"?layers[0]?.track.id:null}}])}}><option value="constant">常量</option><option value="master">主影响场</option><option value="track" disabled={!layers.length}>独立分轨</option></select>
         {a.link==="track"&&<select aria-label={a.id+" 声音分轨"} value={a.track_id??""} onChange={e=>edit([{kind:"set_environment_sound",id:a.id,changes:{track_id:e.currentTarget.value}}])}>{layers.map(l=><option key={l.track.id}>{l.track.id}</option>)}</select>}
@@ -423,7 +455,7 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
       await new Promise(resolve=>window.setTimeout(resolve,80));
       return viewportRef.current?.captureShot(pass)??null;
     }}/>
-    <StoryStageOutput projectId={projectId} revision={snapshot.revision} dirty={snapshot.dirty} blocked={blocked} duration={stage.duration} onTrace={async denoise=>{
+    <StoryStageOutput projectId={projectId} revision={snapshot.revision} dirty={snapshot.dirty} blocked={blocked} duration={stage.duration} hasAudio={!!stage.environment_audio?.length} rasterOnly={!!(stage.render_direction||stage.spring&&stage.spring.mode!=="关"||stage.transfers?.length||stage.field_tracks?.length)} onTrace={async denoise=>{
       if(!viewportRef.current)throw Error("影棚视口还未就绪。");
       setPending(true);
       try{

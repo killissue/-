@@ -1,0 +1,35 @@
+{
+  "slug": "forma-render-direction",
+  "name": "Forma · 剧情影棚渲染方向与环境声",
+  "version": "v7-local",
+  "description": "剧情影棚可选的曝光、调色、泛光、薄雾、轮廓光、材质细节与暗角；实时预览可自动画质分级，原生光栅导出固定精细档。环境声可绑定主影响场或独立影响轨。默认关闭。",
+  "repo_url": "",
+  "license": "Forma 独立实现，未捆绑外部代码或素材",
+  "attribution": "Forma 剧情影棚原生能力",
+  "kind": "graphics-rendering",
+  "interfaces": [
+    {"face":"module","note":"shared/render-direction.ts、shared/render-direction-schema.ts；client/src/story-stage/render-look.ts、environment-sound-player.ts；server/src/story-environment-audio.ts。"},
+    {"face":"cli","note":"getStoryStage 传 director:true 读取参数范围。set_render_direction 可部分调节；clear_render_direction 恢复旧路径。环境声用 resources 取得本地 ref/sha256/bytes 后 set_environment_sound。"}
+  ],
+  "inputs": "已保存的剧情影棚。渲染方向参数见文档范围。环境声最多 4 层，须为本项目已登记的本地音源指纹。",
+  "outputs": "光栅预览画面；原生光栅 MP4。有环境声时封装 AAC，无声音层时保持无声。sample_seconds 可返回声音增益与源时间。",
+  "checks": [
+    "旧场景不写 render_direction / environment_audio 时仍走原渲染与无声导出",
+    "自动画质只影响实时预览，导出画面为精细档",
+    "音源缺失、大小或 SHA-256 不符时拒绝保存或导出，错误不包含本机绝对路径",
+    "路径追踪在启用渲染方向或空间场时明确不可用"
+  ],
+  "triggers": ["渲染方向","曝光","泛光","薄雾","轮廓光","自动画质","环境声","精细档导出","材质细节"],
+  "status": "wired",
+  "notes": "可与空间影响场、粒子转化、纸墨人物苔青等自由组合。不是 TTS，不自动配乐。预览播放声音需用户手势授权。V7 后期与空间场目前只支持光栅。不重渲染已完成作品。",
+  "contracts": [
+    {"id":"look","effect":"spatial-material","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["png"],
+     "gives":"为已编排影棚叠加可选曝光、饱和、对比、冷暖、泛光、薄雾、轮廓光、材质细节和暗角。","applies_when":"需要可调节的成片光影，且接受光栅渲染。","boundary":"默认关闭。参数越界拒绝。路径追踪不还原这些后期。","check":"启用前后对象、镜头与时长不变；clear_render_direction 回到原画面。"},
+    {"id":"adaptive-quality","effect":"ext:preview-quality","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["png"],
+     "gives":"实时预览在草稿、均衡、精细间自动降级与恢复，并显示当前实际档位。","applies_when":"低算力设备需要流畅预览，同时保留精细导出。","boundary":"只影响预览像素倍率、装饰密度和阴影。导出固定精细档，不改保存的 quality 字段。","check":"连续慢帧降低档位，连续快帧恢复；导出分辨率、帧数与时间轴不受预览档影响。"},
+    {"id":"environment-sound","effect":"audio-synthesis","dimension":"audio","mode":"authored","accepts":["story-stage-scene","local-sound-pin"],"produces":["aac-mix"],
+     "gives":"把最多 4 层本地环境声按固定增益、主影响场或指定影响轨混入光栅成片。","applies_when":"已有登记音源，需要与空间进度同步的环境声。","boundary":"每源最多 20 MiB、合计 48 MiB、增益 0..0.8、最长 120 秒。缺文件或指纹失效时失败并指出声音层，不泄露本机路径。","check":"sample_seconds 的 audio.gain 与画面进度一致；无声音层时导出无音轨。"},
+    {"id":"native-export","effect":"spatial-shot","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["mp4"],
+     "gives":"按已保存修订用原生光栅导出固定精细档 MP4，可选混入已绑定环境声。","applies_when":"场景已保存，需要与预览同一时间轴的成片。","boundary":"草稿不能导出。路径追踪仍是短时试片，且不支持空间场与 V7 后期。","check":"核对修订、分辨率、帧率、帧数、完整解码；有环境声时存在 AAC。"}
+  ]
+}

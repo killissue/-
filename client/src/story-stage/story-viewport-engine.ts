@@ -52,6 +52,7 @@ export function createStoryViewport(
   onTransform: StoryTransformCallback,
   onModels?: (loading:number,errors:string[])=>void,
   onRigs?: (reports:Record<string,StoryRigReport>)=>void,
+  onQuality?: (quality:"draft"|"balanced"|"final"|null)=>void,
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -191,6 +192,7 @@ export function createStoryViewport(
     meadow?.quality(budget?.density??1,direction?.detail??0);
     if(direction){host.dataset.renderQuality=effective!;host.dataset.renderDensity=String(budget!.density);}
     else {delete host.dataset.renderQuality;delete host.dataset.renderDensity;}
+    onQuality?.(effective??null);
     const w = Math.max(1,host.clientWidth), h = Math.max(1,host.clientHeight);
     if (width !== w || height !== h) {
       width=w;height=h;
