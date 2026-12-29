@@ -94,6 +94,17 @@ export function runAssist(brief) {
   };
 }
 
+// Focused context already carries the frozen film type in project_direction.
+// Reuse the same stage hint (only when configured), without pulling a bigger
+// brief, guessing a film type from text, or adding another required stage.
+export function focusedRunAssist(focus, requestedStage) {
+  const filmType=focus?.project_direction?.film_type;
+  if(typeof filmType!=="string"||!filmType)return undefined;
+  const stage=requestedStage??(focus.annotation?"revision":"production");
+  const assist=runAssist({...focus,film_type:filmType,inferred_stage:stage});
+  return assist.stageHint?assist:undefined;
+}
+
 function candidates(sections,stage,projectId,excluded) {
   const items=[],seen=new Set(),ids=new Set();
   const order=stage==="script"?["skills","lessons","projects"]:["skills","resources","guides","lessons","units","capabilities","projects"];

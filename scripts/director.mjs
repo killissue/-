@@ -7,7 +7,7 @@ import {uniqueScope,handoff} from "./auto-handoff.mjs";
 import { readFile, writeFile, mkdir, open } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { auditResources, localSources, projectAssist, runAssist } from "./local-assist.mjs";
+import { auditResources, localSources, projectAssist, runAssist, focusedRunAssist } from "./local-assist.mjs";
 import { buildRunContext } from "./run-context.mjs";
 import { parseDirectorArgs, parseActionInput, actionCatalogPath } from "./director-args.mjs";
 import { resourceAtLevel, designResourceBrief, designResourceIds, localDesignCatalogPath, resourceKinds, resourceInScope } from "../shared/design-resources.mjs";
@@ -157,7 +157,8 @@ async function main(){
           return data.runs.find(run => run.id === runId).batches;
         });
       }
-      result = { ...focused.data, frame_preview, review_url: new URL(`/?module=runs&run=${runId}`, base).href,
+      const local_assist=focusedRunAssist(focused.data,options.styleStage);
+      result = { ...focused.data, ...(local_assist&&{local_assist}), frame_preview, review_url: new URL(`/?module=runs&run=${runId}`, base).href,
         read_ms: Math.round(performance.now() - began) };
     } else if (!options.full) {
       try {
