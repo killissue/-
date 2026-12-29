@@ -7,6 +7,8 @@
 //  5) fluidity gate (v1.4 motion tools): a fight-like actionKeys+idle+hitDip
 //     sequence must have ~no frozen frames and bounded velocity jumps
 //     (《出口之争》v1: 33.1% near-static; v2 tool chain: 0%, velJump 0.308)
+//  6) contact gate (v1.5 contact tools): catch + handoff sequences, held-phase
+//     palm-to-contact error bounded (prototype measured 0.32px / 3.4px)
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { createRequire } from 'node:module';
 const req = createRequire(import.meta.url);
@@ -137,6 +139,34 @@ console.log(`fluidity mean joint delta: ${fluid.meanJointDelta.toFixed(3)} deg/f
 { const ok = fluid.mono && fluid.minSpeed > 0.5 && fluid.minSpeed < 0.85; if (!ok) fail = 1;
   console.log(`${ok ? 'PASS' : 'FAIL'} hitDip monotonic, min speed ${fluid.minSpeed.toFixed(3)}x (want 0.5-0.85, no freeze)`); }
 { const ok = fluid.growOk; if (!ok) fail = 1; console.log(`${ok ? 'PASS' : 'FAIL'} symbolGrow settles at scale 1`); }
+
+const contact = await pg.evaluate(() => {
+  // synthetic catch + handoff mirroring the prototype geometry (u=96, GY=1400):
+  // faller slides/leans with idle, holder pins to faller's hand; then both
+  // pin to a moving suitcase grip. Held phase = pin weight 1.
+  const U = 96, gy = 1400;
+  const slip = { spine: [26, 9, 0], armL: { sh: -96, el: 24 }, armR: { sh: 42, el: 30 }, legL: { th: -30, knee: 24 }, legR: { th: 48, knee: 6 } };
+  const brace = { spine: [-16, -6, 0], armL: { sh: -52, el: 30 }, armR: { sh: 66, el: 14 }, legL: { th: 26, knee: 18 }, legR: { th: -30, knee: 24 } };
+  const reach = { spine: [18, 6, 0], armL: { sh: -18, el: 22 }, armR: { sh: 44, el: 16 }, legL: { th: 12, knee: 8 }, legR: { th: -12, knee: 10 } };
+  const mk = (x, face, pose, t) => ({ x, y: gy - 3.38 * U + idleBob(t, { phase: x * .01 }), u: U, face, pose: idlePose(pose, t, { phase: x * .01 }) });
+  const catchErr = measureContact(t => {
+    const g = mk(345 + Math.sin(t * 2) * 6, 1, slip, t);
+    const r = mk(710, -1, brace, t);
+    const c = catchHand(r, g, 1);
+    return contactDist(palmSide(r), c);
+  }, 0, 2, 30);
+  const handErr = measureContact(t => {
+    const grip = [520 + 6 * 1.8, gy - 184 * 1.8];
+    const g = mk(355, 1, reach, t), r = mk(705, -1, reach, t);
+    return handoff(r, g, grip, 1, 1).handDist;
+  }, 0, 2, 30);
+  // reachability sanity: far target must report unreachable with overshoot
+  const far = contactReach(mk(355, 1, reach, 0), [355 + 6 * U, gy - 3.38 * U]);
+  return { catchMax: catchErr.maxPx, handMax: handErr.maxPx, farOk: !far.reachable && far.overshootPx > 0 };
+});
+chk('contact catch held error (px)', contact.catchMax, 2);
+chk('contact handoff two-hand error (px)', contact.handMax, 5);
+{ const ok = contact.farOk; if (!ok) fail = 1; console.log(`${ok ? 'PASS' : 'FAIL'} contactReach flags unreachable target`); }
 
 await b.close(); srv.close();
 console.log(fail ? 'AUDIT: FAIL' : 'AUDIT: PASS');
