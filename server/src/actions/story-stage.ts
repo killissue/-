@@ -37,7 +37,7 @@ async function save(ctx:Ctx,projectId:number,previous:Awaited<ReturnType<typeof 
  ctx.invalidateQueries(["getStoryStage"]);
  return {revision,stage};
 }
-const guide=[
+export const storyStageDirectorGuide=[
  "set_render_direction.changes 可独立设置 quality=draft/balanced/final/auto、exposure(0.45..2.2)、saturation(0..1.8)、contrast(0.55..1.55)、warmth(-0.35..0.35)、bloom(0..0.8)、mist(0..1)、rim(0..2)、detail(0..1)、vignette(0..0.6)。clear_render_direction 恢复原有渲染。画质自动分级仅实时预演，光栅导出固定完整画质；不改变镜头、物体、动作。",
  "set_environment_sound 按 id 局部更新最多4路环境声，首次须 asset:{ref,sha256,bytes} 为本项目已登记音源。gain 0..0.8、link=constant/master/track，track 须 track_id，invert 可反转增益，offset 为源起始秒数 0..120。remove_environment_sound 按 ID 删除。源文件循环，跟随时间轴，预演需人工点击播放授权音频；光栅出片自动混入已绑定环境声，旧场景仍无声。",
 
@@ -59,7 +59,7 @@ const inspectionResult=response.extend({
 });
 export const storyStageActions={
  getStoryStage: defineAction({
-   readOnly: true,description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。传 director:true 查看空间渲染操作，preview 可预演批量修改，sample_seconds 按秒采样。",request:inspection,response:inspectionResult,
+   readOnly: true,description:"读取项目的当前剧情影棚、修订、演员与道具、表演点和镜头；位置单位为米，角度为度，时间为秒；kind=model 的对象绑定原始 GLB 资源 ID、ref、sha256、bytes。可选空间影响场、粒子转化、渲染方向与环境声默认关闭。传 director:true 查看这些操作说明，preview 可只读预演批量修改，sample_seconds 按秒采样。",request:inspection,response:inspectionResult,
    handler:async(ctx,args)=>{
     const current=await readStoryStage(ctx,args.project_id);
     if(args.preview&&args.preview.expected_revision!==current.revision)throw conflict();
@@ -70,17 +70,17 @@ export const storyStageActions={
      const {main,tracks,amount}=sampleTracks(stage,seconds);
      return {seconds,progress:main?.progress??0,...(stage.transfers?.length?{transfers:stage.transfers.map(t=>({id:t.id,progress:Math.max(0,Math.min(1,(seconds-t.start)/(t.end-t.start)))}))}:{}),...(tracks.length?{tracks:tracks.map(t=>({id:t.track.id,progress:t.progress}))}:{}),objects:stage.objects.map(o=>({id:o.id,amount:amount(o)})),...(stage.environment_audio?.length?{audio:environmentSoundSamples(stage,seconds)}:{})};
     });
-    return {...current,...(args.director?{guide}:{}),...(args.preview?{proposed_stage:stage}:{}),...(samples?{samples}:{})};
+    return {...current,...(args.director?{guide:storyStageDirectorGuide}:{}),...(args.preview?{proposed_stage:stage}:{}),...(samples?{samples}:{})};
    }}),
  saveStoryStage:defineAction({
-  description:"用当前修订号保存完整剧情影棚。AI 局部改动优先用 patchStoryStage。",
+  description:"用当前修订号保存完整剧情影棚。未写入的空间影响场、粒子转化、渲染方向与环境声保持关闭。AI 局部改动优先用 patchStoryStage。",
   request:write.extend({stage:storyStageSchema}),response,
   handler:(ctx,args)=>audited(ctx,{module:"剧情影棚",action:"保存场景",targetType:"project",targetId:args.project_id},async()=>{
    const before=await readStoryStage(ctx,args.project_id);if(before.revision!==args.expected_revision)throw conflict();return save(ctx,args.project_id,before,args.stage);
   }),
  }),
  patchStoryStage:defineAction({
-  description:"空间渲染可用 update_field 局部调参、update_object 设置 field_response；先 getStoryStage 传 director:true 读说明和只读试算。按稳定对象 ID 和秒数原子化编辑剧情影棚；匹配当前修订才保存，未指明的对象、镜头和表演不变。模型先用 resources --id <资源ID> --level 3 取得原件 ref、sha256、bytes，add_object kind=model，model.resource_id 为资源 ID；scale 是原件米制倍率，set_object_key 可带 scale。表情为独立 face 轨；update_object 设置 face，set_face_key/remove_face_key 只编辑表情时间点，模型 face.binding 必须绑定原件指纹与实际 morph target。内置演员可用 update_object.actor_look(kind=line-art,ink,stroke) 切换原生三维清线；character 可选 human/cat，surface 可选 flat/cel；基础几何 surface_profile 可选 kind=cel 与 wood/water/fabric 等材质角色；null 恢复原材质。标准原点至 +Y 一米的 GLB 连接段可设 span.from_id/to_id 和局部 from_anchor/to_anchor；在本体物理和接触求值后自动确定线段姿态，非绳索物理。",
+  description:"空间渲染可用 update_field、set_field_track、set_transfer；光影用 set_render_direction / clear_render_direction；环境声用 set_environment_sound / remove_environment_sound。先 getStoryStage 传 director:true 读说明，preview 只读试算。按稳定对象 ID 和秒数原子化编辑剧情影棚；匹配当前修订才保存，未指明的对象、镜头和表演不变。旧场景不传这些字段时保持原渲染路径。模型先用 resources --id <资源ID> --level 3 取得原件 ref、sha256、bytes，add_object kind=model，model.resource_id 为资源 ID；scale 是原件米制倍率，set_object_key 可带 scale。表情为独立 face 轨；update_object 设置 face，set_face_key/remove_face_key 只编辑表情时间点，模型 face.binding 必须绑定原件指纹与实际 morph target。内置演员可用 update_object.actor_look(kind=line-art,ink,stroke) 切换原生三维清线；character 可选 human/cat，surface 可选 flat/cel；基础几何 surface_profile 可选 kind=cel 与 wood/water/fabric 等材质角色；null 恢复原材质。标准原点至 +Y 一米的 GLB 连接段可设 span.from_id/to_id 和局部 from_anchor/to_anchor；在本体物理和接触求值后自动确定线段姿态，非绳索物理。",
   request:write.extend({operations:storyStageOperationsSchema}),response,
   handler:(ctx,args)=>audited(ctx,{module:"剧情影棚",action:"定向修改场景",targetType:"project",targetId:args.project_id},async()=>{
    const before=await readStoryStage(ctx,args.project_id);if(before.revision!==args.expected_revision)throw conflict();

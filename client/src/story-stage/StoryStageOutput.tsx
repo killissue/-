@@ -12,13 +12,14 @@ async function request(body:JobRequest,signal?:AbortSignal):Promise<ExportJob>{
  if(!r.ok||!j.ok||!j.data)throw Error(j.error||"影棚导出请求失败");
  return j.data;
 }
-export default function StoryStageOutput({projectId,revision,dirty,blocked,duration,onTrace}:{projectId:number;revision:number;dirty:boolean;blocked:boolean;duration:number;onTrace:(denoise:boolean)=>Promise<string>}){
+export default function StoryStageOutput({projectId,revision,dirty,blocked,duration,onTrace,hasAudio=false,rasterOnly=false}:{projectId:number;revision:number;dirty:boolean;blocked:boolean;duration:number;onTrace:(denoise:boolean)=>Promise<string>;hasAudio?:boolean;rasterOnly?:boolean}){
  const [job,setJob]=useState<ExportJob|null>(null),[fps,setFps]=useState<12|24|30>(24);
  const [mode,setMode]=useState<RenderMode>("raster"),[denoise,setDenoise]=useState(true),[resolution,setResolution]=useState<Resolution>("540p");
  const dims=storyRasterSizes[resolution],maxDuration=storyExportMaxFrames(dims.width,dims.height)/fps;
  const overBudget=mode==="pathtrace"?duration>2:duration>Math.min(120,maxDuration);
  const [busy,setBusy]=useState(false),[tracing,setTracing]=useState(false),[error,setError]=useState(""),[traceNote,setTraceNote]=useState("");
  const scope=useRef(0);
+ useEffect(()=>{if(rasterOnly&&mode==="pathtrace")setMode("raster");},[rasterOnly,mode]);
  useEffect(()=>{
   const seq=++scope.current;setJob(null);setError("");setTraceNote("");setBusy(false);setTracing(false);
   // A locally initiated job can be resumed after closing the shadow panel.
@@ -38,7 +39,7 @@ export default function StoryStageOutput({projectId,revision,dirty,blocked,durat
   return ()=>{ctr.abort();if(timer!==undefined)window.clearTimeout(timer);};
  },[job?.id,job?.state]);
  async function start(){
-  if(dirty||!revision||busy||blocked||overBudget)return;
+  if(dirty||!revision||busy||blocked||overBudget||(mode==="pathtrace"&&rasterOnly))return;
   const seq=scope.current;setBusy(true);setError("");
   try{const next=await request({op:"start",project_id:projectId,expected_revision:revision,fps:mode==="pathtrace"?12:fps,render_mode:mode,...(mode==="raster"&&{resolution})});if(scope.current!==seq)return;setJob(next);try{sessionStorage.setItem("forma.story-stage.export."+projectId,next.id);}catch{}}
   catch(e){if(scope.current===seq)setError(String(e));}
@@ -58,14 +59,17 @@ export default function StoryStageOutput({projectId,revision,dirty,blocked,durat
   finally{if(seq===scope.current)setTracing(false);}
  }
  const working=job?.state==="working";
+ const pathBlocked=rasterOnly;
  return <details className="story-output-tools">
   <summary>渲染与导出</summary>
-  <p className="story-hint">原三维编辑器不变。按当前机位追踪单帧，或按已保存版本导出全片。</p>
-  <button type="button" className="app-button" disabled={blocked||tracing} onClick={()=>void trace()}>{tracing?"路径追踪中…":"路径追踪静帧 · 320×180"}</button>
-  <label className="story-plain"><span>几何引导降噪</span><input type="checkbox" aria-label="路径追踪静帧降噪" checked={denoise} disabled={tracing||blocked} onChange={e=>setDenoise(e.target.checked)}/></label>
+  <p className="story-hint">原三维编辑器不变。按当前机位追踪单帧，或按已保存版本导出全片。光栅导出固定精细档，不受预览画质影响。</p>
+  {rasterOnly&&<p className="story-hint" role="status">V7 后期与空间影响场仅支持原生光栅，路径追踪不可用。</p>}
+  <button type="button" className="app-button" disabled={blocked||tracing||pathBlocked} onClick={()=>void trace()}>{tracing?"路径追踪中…":"路径追踪静帧 · 320×180"}</button>
+  <label className="story-plain"><span>几何引导降噪</span><input type="checkbox" aria-label="路径追踪静帧降噪" checked={denoise} disabled={tracing||blocked||pathBlocked} onChange={e=>setDenoise(e.target.checked)}/></label>
   {traceNote&&<p role="status" className="story-hint">{traceNote}</p>}
   <label className="story-plain">视频渲染模式<select aria-label="视频渲染模式" value={mode} disabled={working||busy} onChange={e=>setMode(e.target.value as RenderMode)}>
-   <option value="raster">实时渲染 · 540p / 720p / 1080p</option><option value="pathtrace">路径追踪试片 · 320×180</option>
+   <option value="raster">实时渲染 · 540p / 720p / 1080p</option>
+   <option value="pathtrace" disabled={pathBlocked}>路径追踪试片 · 320×180</option>
   </select></label>
   <label className="story-plain">视频分辨率<select aria-label="影棚视频分辨率" value={mode==="pathtrace"?"trace":resolution} disabled={working||busy||mode==="pathtrace"} onChange={e=>setResolution(e.target.value as Resolution)}>
    {mode==="pathtrace"?<option value="trace">320×180（固定光追试片）</option>:storyRasterResolutions.map(r=><option key={r} value={r}>{r} · {storyRasterSizes[r].width}×{storyRasterSizes[r].height}</option>)}
@@ -73,8 +77,8 @@ export default function StoryStageOutput({projectId,revision,dirty,blocked,durat
   <label className="story-plain">视频帧率<select aria-label="影棚视频帧率" value={mode==="pathtrace"?12:fps} disabled={working||busy||mode==="pathtrace"} onChange={e=>setFps(Number(e.target.value) as 12|24|30)}>
    <option value={12}>12 fps</option><option value={24}>24 fps</option><option value={30}>30 fps</option>
   </select></label>
-  <button type="button" className="app-button" disabled={blocked||dirty||!revision||busy||working||overBudget} onClick={()=>void start()}>导出影棚 MP4（无声）</button>
-  {mode==="pathtrace"&&<p className="story-hint">光追试片固定 12 fps、4 样本/像素、3 路径段，启用降噪；最长 2 秒。CPU 逐帧生成较慢。{duration>2?"当前场景过长，请缩短或选择实时渲染。":""}</p>}
+  <button type="button" className="app-button" disabled={blocked||dirty||!revision||busy||working||overBudget||(mode==="pathtrace"&&pathBlocked)} onClick={()=>void start()}>{hasAudio&&mode==="raster"?"导出影棚 MP4（含环境声）":"导出影棚 MP4（无声）"}</button>
+  {mode==="pathtrace"&&<p className="story-hint">光追试片固定 12 fps、4 样本/像素、3 路径段，启用降噪；最长 2 秒。CPU 逐帧生成较慢。{duration>2?"当前场景过长，请缩短或选择实时渲染。":""}{pathBlocked?"当前场景启用了空间场或 V7 光影，请改用光栅导出。":""}</p>}
   {mode==="raster"&&<p className="story-hint">{resolution} / {fps} fps 当前最多 {Math.min(120,maxDuration).toFixed(1)} 秒。{overBudget?"场景超过渲染预算，请降低分辨率、帧率或分段导出。":"直接以选定像素尺寸生成，不放大低清原片。"}</p>}
   {dirty&&<p className="story-hint">先保存场景以冻结版本，再导出。</p>}
   {job&&<div className="story-export-job" aria-live="polite">

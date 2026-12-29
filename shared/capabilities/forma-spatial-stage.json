@@ -1,0 +1,33 @@
+{
+  "slug": "forma-spatial-stage",
+  "name": "Forma · 剧情影棚空间影响场与粒子转化",
+  "version": "v6-local",
+  "description": "剧情影棚可选的空间影响场、独立影响轨、对象响应，以及文本/几何/GLB 粒子转移。蒙皮模型按当前骨骼姿态取样表面。默认关闭，旧场景保持原渲染路径。",
+  "repo_url": "",
+  "license": "Forma 独立实现，未捆绑外部代码或素材",
+  "attribution": "Forma 剧情影棚原生能力",
+  "kind": "graphics-rendering",
+  "interfaces": [
+    {"face":"module","note":"shared/spatial-field.ts 的 spatialField / sampleTracks；client/src/story-stage/spring.ts、transfer-layer.ts、graphic.ts。场景字段见 shared/story-stage.ts。"},
+    {"face":"cli","note":"node scripts/director.mjs call getStoryStage --json '{\"project_id\":1,\"director\":true}'；局部修改用 patchStoryStage 或 operateCreativeDraft 的 patch_stage。preview 只读试算。"}
+  ],
+  "inputs": "已保存的剧情影棚场景。按需启用 spring、field_tracks、对象 field_response / field_track / field_delay，或 transfers。图文对象用 kind=box 加 graphic。",
+  "outputs": "同一场景修订上的空间场进度、对象响应量、粒子转化进度；光栅预览与原生光栅 MP4。不是路径追踪成片。",
+  "checks": [
+    "未写入 spring / field_tracks / transfers 的旧场景画面与时间轴保持原样",
+    "同一秒重复取样、倒放与跳转进度一致",
+    "转化端点存在且互不重复，粒子总数不超过 16384",
+    "删除影响轨前先解除对象与环境声引用"
+  ],
+  "triggers": ["空间影响场","影响轨","粒子转化","物体解构","图形转移","溪谷","街道","生长","聚合","旋入"],
+  "status": "wired",
+  "notes": "可与渲染方向、环境声、纸墨人物和蒙皮模型自由组合。路径追踪不支持空间场与粒子转化。不自动改写旧作品，不规定创作流程。蒙皮跟随依赖已加载网格的当前骨骼姿态，不是任意模型自动绑骨。",
+  "contracts": [
+    {"id":"spatial-field","effect":"ext:spatial-field","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["field-progress"],
+     "gives":"按场景时间取样主影响场进度，并驱动溪谷或街道布景显隐。","applies_when":"镜头需要空间扫过、生长或场景转换，且已有可保存的剧情影棚。","boundary":"默认关闭。mode=关 或不写 spring 时不改变旧画面。不是物理碰撞或流体。","check":"核对 start/end 区间、reverse 与对象 field_response；区域外对象不受影响。"},
+    {"id":"field-tracks","effect":"ext:spatial-field-track","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["field-progress"],
+     "gives":"最多 12 条独立影响轨，可分别绑定街道、溪谷或对象，并支持入场/退场。","applies_when":"同一镜头里不同对象或布景需要错开的空间进度。","boundary":"每种布景只能绑定一轨。删除轨道前须解除对象 field_track 与声音 track_id。","check":"samples.tracks 给出各轨进度；对象 amount 对应该轨或主场。"},
+    {"id":"graphic-transfer","effect":"ext:particle-transfer","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["transfer-progress"],
+     "gives":"在两个对象之间做固定种子粒子转移，支持文字、星环菱图形、基础几何和已登记 GLB。","applies_when":"需要可见的解构/重组，且两端对象已在场景中。","boundary":"最多 8 组、单组 64..8192、合计 16384 粒子。路径追踪不可用。不是布料或碰撞求解。","check":"中点可见粒子，两端对象显隐连续；蒙皮模型骨骼移动后粒子跟随，复位后位置回到原取样。"}
+  ]
+}

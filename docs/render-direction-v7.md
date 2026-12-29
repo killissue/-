@@ -45,4 +45,4 @@ npm run typecheck
 npm run build
 node_modules/.bin/bun test tests/{spring-field,spatial-field,field-tracks,graphic-transfer,transfer-layer,render-direction,story-stage-export,action-contract,storybook-persona,story-stage-model,story-stage-physics,story-stage-visibility}.test.ts
 ```
-V8 再进行完整产品集成、能力发现与完整回归。V7 本次合并仅包含已验证的 V6/V7 渲染能力，不提前引入 V8 的能力池或跨模块改造。
+V8 产品集成、能力发现与完整回归见 [render-direction-v8.md](render-direction-v8.md)。

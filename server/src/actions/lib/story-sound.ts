@@ -23,6 +23,10 @@ export function verifiedStorySoundPath(library:string,a:EnvironmentSound["asset"
   return real;
  }catch{throw new BusinessError("环境声原件缺失、改变或无效："+a.ref)}
 }
+export function publicStorySoundError(error:unknown){
+ const message=error instanceof Error?error.message:String(error);
+ return message.replace(/(?:file:\/\/)?(?:[A-Za-z]:[\\/]|\/(?:agent|home|Users|tmp|var|opt|usr)\/)[^\s'"]+/g,"[本机路径]").slice(0,300);
+}
 export function verifyStorySoundBindings(ctx:Ctx,projectId:number,before:StoryStage,next:StoryStage){
  const old=new Set((before.environment_audio??[]).map(l=>sig(l.asset)));
  const changed=(next.environment_audio??[]).filter(l=>!old.has(sig(l.asset)));

@@ -210,8 +210,10 @@ export function spring(scene:T.Scene){
   m.instanceMatrix.needsUpdate=true;m.instanceColor!.needsUpdate=true;attr.needsUpdate=true;
  }
  function quality(density:number,detail:number){
-  uniforms.detail.value=urban.detail.value=detail;
-  for(const [m,n] of maxCount)m.count=Math.max(1,Math.round(n*density));
+  const safeDensity=Number.isFinite(density)?Math.min(1,Math.max(0,density)):1;
+  const safeDetail=Number.isFinite(detail)?Math.min(1,Math.max(0,detail)):0;
+  uniforms.detail.value=urban.detail.value=safeDetail;
+  for(const [m,n] of maxCount)m.count=Math.max(1,Math.round(n*safeDensity));
  }
  return {root,quality,update(s:Spring|undefined,time:number,duration:number,rows:ReturnType<typeof sampleTracks>["tracks"]=[]){
   root.visible=!!s&&s.mode!=="关";if(!s||!root.visible)return;

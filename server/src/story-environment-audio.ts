@@ -4,7 +4,7 @@ import {writeFile} from "node:fs/promises";
 import {mediaTool} from "../../runtime/lib/video-output.mjs";
 import {environmentSoundSamples} from "../../shared/render-direction";
 import type {StoryStage} from "../../shared/story-stage";
-import {verifiedStorySoundPath} from "./actions/lib/story-sound";
+import {publicStorySoundError,verifiedStorySoundPath} from "./actions/lib/story-sound";
 
 const exec=promisify(execFile),sr=48000,block=480;
 export async function writeStoryEnvironmentMix(stage:StoryStage,seconds:number,library:string,dst:string,signal:AbortSignal){
@@ -15,8 +15,11 @@ export async function writeStoryEnvironmentMix(stage:StoryStage,seconds:number,l
   signal.throwIfAborted();
   const file=verifiedStorySoundPath(library,l.asset);
   // The renderer is bounded independently from the source container's length.
-  const {stdout}=await exec(mediaTool("ffmpeg"),["-nostdin","-v","error","-xerror","-i",file,"-map","0:a:0","-t","120","-ac","2","-ar",String(sr),"-f","f32le","pipe:1"],{encoding:"buffer",maxBuffer:sr*120*8+1024,timeout:120000,signal});
-  const pcm=Buffer.from(stdout);const frames=Math.floor(pcm.length/8);if(!frames)throw Error("环境声无法解码："+l.id);
+  let stdout:Buffer;
+  try{
+   ({stdout}=await exec(mediaTool("ffmpeg"),["-nostdin","-v","error","-xerror","-i",file,"-map","0:a:0","-t","120","-ac","2","-ar",String(sr),"-f","f32le","pipe:1"],{encoding:"buffer",maxBuffer:sr*120*8+1024,timeout:120000,signal}));
+  }catch(error){throw Error(publicStorySoundError("环境声层 "+l.id+" 无法解码："+(error instanceof Error?error.message:String(error))));}
+  const pcm=Buffer.from(stdout);const frames=Math.floor(pcm.length/8);if(!frames)throw Error("环境声层 "+l.id+" 无法解码");
   const norm=Math.max(1,sources.length*.65);
   for(let i=0;i<outFrames;i+=block){
    if(i%(sr*2)===0)signal.throwIfAborted();

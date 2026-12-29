@@ -345,3 +345,7 @@
 .environment-sound-row>strong {flex-basis:100%;overflow-wrap:anywhere;font-size:.72rem}
 .environment-sound-row label {flex:1 1 110px}
 .environment-sound-picker {display:flex;gap:4px;flex-wrap:wrap;width:100%}
+.story-render-status {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0;padding:6px 8px;border:1px solid var(--stage-line);border-radius:8px;background:var(--stage-alt);font-size:.78rem}
+.story-render-status strong {font-weight:650}
+.story-render-status small {color:var(--stage-dim)}
+.environment-sound-issue {flex-basis:100%;color:#f0b4a8;font-size:.74rem}

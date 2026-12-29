@@ -43,11 +43,12 @@ function point(m:Mark,out:T.Vector3){
  return out.copy(A).multiplyScalar(1-m.u).addScaledVector(B,m.u-m.v).addScaledVector(C,m.v).applyMatrix4(mesh.matrixWorld);
 }
 function makeCloud(scene:T.Scene,a:T.Object3D,b:T.Object3D,t:Transfer){
- const from=sampleSurface(a,t.count,t.seed),to=sampleSurface(b,t.count,t.seed^0x79b9);
+ const count=Math.max(64,Math.min(8192,Number.isFinite(t.count)?Math.trunc(t.count):64));
+ const from=sampleSurface(a,count,t.seed),to=sampleSurface(b,count,t.seed^0x79b9);
  if(!from.length||!to.length)return;
  const geom=new T.BufferGeometry();
- const pos=new T.BufferAttribute(new Float32Array(t.count*3),3);
- const weights=new T.BufferAttribute(new Float32Array(t.count),1);
+ const pos=new T.BufferAttribute(new Float32Array(count*3),3);
+ const weights=new T.BufferAttribute(new Float32Array(count),1);
  const rand=random(t.seed^937);
  const params=from.map(()=>[rand(),rand()*Math.PI*2,Math.sqrt(rand()),rand()-.5] as const);
  geom.setAttribute("position",pos);geom.setAttribute("intensity",weights);
@@ -70,12 +71,12 @@ function makeCloud(scene:T.Scene,a:T.Object3D,b:T.Object3D,t:Transfer){
  const dims=new T.Vector2();
  cloud.onBeforeRender=renderer=>{mat.uniforms.pixels!.value=renderer.getDrawingBufferSize(dims).y};
  const p=new T.Vector3(),q=new T.Vector3();
- return {a,b,cloud,seed:t.seed,count:t.count,dispose(){scene.remove(cloud);geom.dispose();mat.dispose()},
+ return {a,b,cloud,seed:t.seed,count,dispose(){scene.remove(cloud);geom.dispose();mat.dispose()},
  draw(cfg:Transfer,u:number){
   a.updateWorldMatrix(true,true);b.updateWorldMatrix(true,true);
   mat.uniforms.ink!.value.set(cfg.tint);
   const envelope=smooth(u/.13)*smooth((1-u)/.13);
-  for(let i=0;i<cfg.count;i++){
+  for(let i=0;i<count;i++){
    const [delay,theta,radius,jitter]=params[i]!;
    const f=smooth(((u-.08)/.84-cfg.stagger*delay)/(1-cfg.stagger));
    const h=Math.sin(f*Math.PI),angle=theta+Math.PI*2*f*cfg.turns;

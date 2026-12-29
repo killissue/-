@@ -1,4 +1,5 @@
 import {writeStoryEnvironmentMix} from "./story-environment-audio";
+import {publicStorySoundError} from "./actions/lib/story-sound";
 import {randomUUID} from "node:crypto";
 import {spawn} from "node:child_process";
 import {lstat,mkdir,readdir,realpath,rmdir,unlink} from "node:fs/promises";
@@ -133,7 +134,7 @@ export class StoryStageExports {
    result.bytes=info.size;result.progress=1;result.state="ready";
   } catch(error){
    result.state=job.cancelRequested?"cancelled":"failed";
-   result.error=job.cancelRequested?"已取消":error instanceof Error?error.message.slice(0,300):"影棚视频导出失败";
+   result.error=job.cancelRequested?"已取消":publicStorySoundError(error instanceof Error?error.message:"影棚视频导出失败");
    await unlink(resolve(dirname(job.path),"environment.wav")).catch(()=>{});
    await this.remove(job.path);
   } finally {
