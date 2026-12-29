@@ -3,7 +3,9 @@ import {
   DEFAULT_BEATS_PER_BAR,
   DEFAULT_MOTION_BPM,
   MAX_BPM,
+  MAX_MOTION_BPM,
   MIN_BPM,
+  MIN_MOTION_BPM,
   alignDurationToBars,
   assertMotionBpm,
   audioVisualErrorFrames,
@@ -34,6 +36,8 @@ test("120 BPM yields exact half-second beats, 2s bars, and integer frames at 24/
   expect(DEFAULT_MOTION_BPM).toBe(120);
   expect(MIN_BPM).toBe(40);
   expect(MAX_BPM).toBe(240);
+  expect(MIN_MOTION_BPM).toBe(40);
+  expect(MAX_MOTION_BPM).toBe(240);
   expect(DEFAULT_BEATS_PER_BAR).toBe(4);
   expect(beatDurationSec()).toBe(0.5);
   expect(barDurationSec()).toBe(2);

@@ -46,6 +46,7 @@ export { TOKEN_PRESETS, contrastRatio, resolveTokens, validateContrast } from ".
 export { escapeXml, wrapText } from "./text.ts";
 export {
   COMPOSITION_LIMITS,
+  assignTextSlots,
   createCompositionRng,
   gradationSeries,
   gridStagger,
@@ -57,6 +58,9 @@ export {
   truchetTile,
 } from "./composition.ts";
 export type {
+  AssignTextSlotsOptions,
+  AssignTextSlotsResult,
+  AssignedTextSlot,
   CompositionCell,
   CompositionCellRole,
   CompositionRect,
@@ -73,6 +77,10 @@ export type {
   MondrianSplitResult,
   PolarArrayItem,
   PolarArrayOptions,
+  SharedAxis,
+  SharedAxisKind,
+  TextSlotRole,
+  TextSlotSpec,
   TruchetArc,
   TruchetTile,
   TruchetTileOptions,
