@@ -37,3 +37,24 @@ test("cloth bends continuously and preserves indexed mesh, no extra skeleton",()
  for(const style of ["part","cap","elder","bob"] as const){const hair=storybookHair(style);expect(hair.index!.count).toBeGreaterThan(100);expect(Array.from(hair.getAttribute("position").array).every(Number.isFinite)).toBe(true);hair.dispose();}
  for(const p of Object.values(storybookPersonas)){const coat=storybookCoat(p.torso[0],p.accessory);expect(coat.index!.count).toBeGreaterThan(100);coat.dispose();}
 });
+
+test("moss short scarf has two neck wraps and two cloth ends attached to the actor torso only",()=>{
+ const base=createDemoStoryStage(),art=createStoryStageArt(new T.Scene(),"#d9d3c4");
+ for(const id of storybookPersonaIds){
+  const stage=applyStoryStageOperations(base,[{kind:"update_object",id:"actor",changes:{actor_look:{kind:"line-art",ink:"#4d3b34",stroke:.0052,surface:"storybook",character:"human",persona:id}}}]);
+  const obj=art.build(evaluateStoryStage(stage,1.5).objects.find(o=>o.id==="actor")!);
+  const scarf=obj.object.getObjectByName("forma-moss-short-scarf");
+  if(id!=="moss"){expect(scarf).toBeUndefined();}else{
+   expect(scarf).toBeDefined();expect(scarf!.children.filter(o=>o.name==="scarf-wrap")).toHaveLength(2);
+   for(const name of ["scarf-short-end","scarf-long-end"]){
+    const end=scarf!.getObjectByName(name) as T.Mesh;expect(end).toBeDefined();
+    expect(end.geometry.index!.count).toBeGreaterThan(100);
+    expect(Array.from(end.geometry.getAttribute("position").array).every(Number.isFinite)).toBe(true);
+   }
+   obj.pose!("wave",2.1,facePreset("happy",.8));obj.object.updateMatrixWorld(true);const before=scarf!.matrixWorld.toArray();
+   obj.pose!("walk",.4,facePreset("happy",.8));obj.object.updateMatrixWorld(true);expect(scarf!.matrixWorld.toArray()).not.toEqual(before);
+   obj.pose!("wave",2.1,facePreset("happy",.8));obj.object.updateMatrixWorld(true);expect(scarf!.matrixWorld.toArray()).toEqual(before);
+  }
+  obj.dispose?.();obj.material?.dispose();
+ }art.dispose();
+});

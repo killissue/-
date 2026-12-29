@@ -17,7 +17,8 @@ export function skullPoint(x:number,y:number,offset=.0022):FacePoint{
 function curve(id:string,point:(u:number)=>readonly [number,number],weight=1,offset=.003):InkCurve{
  return {id,weight,points:Array.from({length:FACE_STEPS+1},(_,i)=>{const [x,y]=point(i/FACE_STEPS);return skullPoint(x,y,offset);})};
 }
-export function lineExpression(values:FaceValues){
+export type FaceLayout={mouthY?:number;mouthWidth?:number;eyeWhite?:boolean;eyeWhiteColor?:string;mouthInterior?:boolean};
+export function lineExpression(values:FaceValues,layout:FaceLayout={}){
  const f=resolveFace(values),curves:InkCurve[]=[],pupils:{id:string;position:FacePoint;scale:FacePoint}[]=[];
  for(const side of [-1,1] as const){
   const name=side<0?"right":"left",x=side*.043,y=.022;
@@ -39,10 +40,28 @@ export function lineExpression(values:FaceValues){
  // Two arcs share endpoints for every parameter. A closed smile is a
  // continuous curve; opening it smoothly separates upper and lower lip,
  // instead of abruptly switching a line to a dot-matrix oval.
- const w=.037*(1-.42*f.pucker)+.004*values.cheekRaise;
+ const w=(.037*(layout.mouthWidth??1))*(1-.42*f.pucker)+.004*values.cheekRaise;
  const jaw=Math.max(0,Math.min(1,f.jaw)),smile=f.smile;
- const baseline=(u:number)=>-.032+.015*smile*((2*u-1)**2-.50);
- curves.push(curve("mouth-upper",u=>[(2*u-1)*w,baseline(u)+.009*jaw*Math.sin(Math.PI*u)],1.12,.003));
- curves.push(curve("mouth-lower",u=>[(2*u-1)*w,baseline(u)-.026*jaw*Math.sin(Math.PI*u)],1.12,.0028));
- return {curves,pupils};
+ const baseline=(u:number)=>(layout.mouthY??-.032)+.015*smile*((2*u-1)**2-.50);
+ const top=(u:number)=>baseline(u)+.009*jaw*Math.sin(Math.PI*u);
+ const bottom=(u:number)=>baseline(u)-.026*jaw*Math.sin(Math.PI*u);
+ curves.push(curve("mouth-upper",u=>[(2*u-1)*w,top(u)],1.12,.003));
+ curves.push(curve("mouth-lower",u=>[(2*u-1)*w,bottom(u)],1.12,.0028));
+ // Closed and open poses share topology. All color regions are bounded by
+ // the same lip functions and lie on the head surface, behind the ink.
+ const mouthRegions:{id:"cavity"|"tongue"|"teeth";points:FacePoint[]}[]=[];
+ if(layout.mouthInterior){
+  function region(id:"cavity"|"tongue"|"teeth",start:number,end:number,bounds:(s:number)=>[number,number],offset:number){
+   const points:FacePoint[]=[];
+   for(let i=0;i<=FACE_STEPS;i++){
+    const s=i/FACE_STEPS,u=start+(end-start)*s,[a,b]=bounds(s),lo=bottom(u),hi=top(u);
+    for(let j=0;j<=6;j++){const t=a+(b-a)*j/6;points.push(skullPoint((2*u-1)*w,hi+(lo-hi)*t,offset));}
+   }
+   mouthRegions.push({id,points});
+  }
+  region("cavity",0,1,()=>[0,1],.0015);
+  region("tongue",.12,.88,s=>[.99-.40*Math.sin(Math.PI*s),.99],.0021);
+  region("teeth",.17,.83,s=>[.035,.035+.20*Math.sin(Math.PI*s)],.0021);
+ }
+ return {curves,pupils,mouthRegions,mouthOpen:jaw>0};
 }

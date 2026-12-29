@@ -75,7 +75,7 @@ export function createCelMaterialBank(){
   }
   const tex=new T.DataTexture(data,n,n,T.RGBAFormat);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.needsUpdate=true;paperTextures.set(role,tex);return tex;
  }
- return {storybookMaterial(color:string,role:CelRole="plain"){return new T.MeshBasicMaterial({color,map:storybookTexture(role),toneMapped:false});},material(color:string,role:CelRole="plain"){return new T.MeshToonMaterial({color,gradientMap:gradient,map:texture(role)});},
+ return {storybookCelMaterial(color:string,role:CelRole="plain"){return new T.MeshToonMaterial({color,gradientMap:gradient,map:storybookTexture(role),toneMapped:false});},storybookMaterial(color:string,role:CelRole="plain"){return new T.MeshBasicMaterial({color,map:storybookTexture(role),toneMapped:false});},material(color:string,role:CelRole="plain"){return new T.MeshToonMaterial({color,gradientMap:gradient,map:texture(role)});},
   dispose(){for(const t of [...textures.values(),...paperTextures.values()])t.dispose();gradient.dispose();}
  };
 }
