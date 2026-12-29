@@ -1,0 +1,35 @@
+{
+  "slug": "forma-graphic-composition",
+  "name": "Forma · 平面构成（低视觉镜头）",
+  "version": "local-1",
+  "description": "可选的平面构成算子，给纯文字标题、概念说明、摘要/数据卡和章节转场补结构。默认关闭；不锁定皮肤或色板，不覆盖已有三维主体、产品模型或照片，并始终保留可读文字安全区。",
+  "repo_url": "",
+  "license": "Forma 独立实现，未捆绑外部代码或素材",
+  "attribution": "Forma 矢量设计单元原生能力",
+  "kind": "graphics-rendering",
+  "interfaces": [
+    {"face":"module","note":"shared/vector-design-unit/composition.ts：mondrianSplit、modularGridSubdivide、polarArray、mirrorSymmetry、gradationSeries、truchetTile、gridStagger、renderCompositionSvg。经 shared/vector-design-unit/index.ts 导出。"},
+    {"face":"cli","note":"作者按镜头调用纯函数；同一 seed 预览与成片逐帧一致。SVG 片段须再经 sanitizeSvg。"}
+  ],
+  "inputs": "画幅宽高、显式 seed、可选 textSafeZone / 强调色块预算 / 1x1·2x2·3x3 网格、极坐标与镜像参数。可与 design-unit@1 槽位和 120 BPM 错峰并用。",
+  "outputs": "确定性单元格、clipPath 边界、阵列/镜像/渐变/Truchet 坐标，以及通过消毒的 SVG 片段。不是成片，也不自动改写旧镜头。",
+  "checks": [
+    "同一 seed 重复调用得到逐字节相同的几何与 SVG",
+    "textSafeZone 保持低对比且不被强调色块侵入",
+    "单元格 <=144、生成节点 <=400、递归深度 <=6，非法 bpm 直接拒绝",
+    "生成 SVG 通过 sanitizeSvg，无外链、事件属性或宿主路径"
+  ],
+  "triggers": ["平面构成","低视觉镜头","纯文字标题","概念说明","章节转场","蒙德里安","模块网格","文字安全区"],
+  "status": "registered-manual",
+  "notes": "默认关闭。镜头已有三维主体、产品模型或照片时保持关闭，或只铺低对比底。可与 design-unit@1 和 120 BPM 节奏组合。不规定创作流程，不锁定视觉皮肤。",
+  "contracts": [
+    {"id":"asymmetric-split","effect":"planar-graphics","dimension":"2d","mode":"authored","accepts":["canvas-layout"],"produces":["composition-cells"],
+     "gives":"按固定种子做不对称正交分割，并预留文字安全区。","applies_when":"纯文字、概念或转场镜头缺少主体，需要低对比结构底。","boundary":"默认关闭。不锁定色板；有三维主体或照片时不启用或只作弱底。","check":"同一 seed 结果一致；安全区无强调块；单元格与深度不超上限。"},
+    {"id":"modular-grid","effect":"planar-graphics","dimension":"2d","mode":"authored","accepts":["canvas-layout"],"produces":["composition-cells"],
+     "gives":"生成 1x1 / 2x2 / 3x3 模块网格，可合并相邻格并给出 clipPath。","applies_when":"摘要卡、数据卡或章节页需要可裁切的格子结构。","boundary":"只产出几何与裁切边界，不规定字体、色板或皮肤。","check":"格子落在画幅内；clipPath 可被 SVG 消毒接受。"},
+    {"id":"repeat-symmetry","effect":"ext:graphic-repetition","dimension":"2d","mode":"authored","accepts":["canvas-layout"],"produces":["composition-transforms"],
+     "gives":"提供极坐标阵列、镜像对称、尺寸渐变和四分之一圆 Truchet 连续铺贴。","applies_when":"需要重复、对称、放射或渐变来组织空镜，而不是新增角色或模型。","boundary":"纯坐标与变换；数量超过 144 拒绝。不自动绘制最终风格。","check":"变换可复算；Truchet 相邻弧可接上；输出节点不超上限。"},
+    {"id":"diagonal-stagger","effect":"ext:grid-stagger","dimension":"any","mode":"authored","accepts":["grid-index"],"produces":["timing-offset"],
+     "gives":"按 (row+col)*stepBeats*(60/bpm) 计算对角波浪错峰，默认 120 BPM、四分之一拍。","applies_when":"格子或阵列需要沿对角线依次进入，且已有或默认 BPM。","boundary":"只返回秒偏移，不改时间轴、不分析音乐。非法 bpm 拒绝。","check":"默认 120 BPM 时 (0,0) 为 0，相邻对角相差 stepBeats 对应秒数。"}
+  ]
+}
