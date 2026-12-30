@@ -43,6 +43,10 @@ export function TechRegistry({ systemId, editable, selection, select: choose }: 
   const select = (id: string) => choose({id});
   const list = useRegistry(systemId);
   const rows = list.data ?? [];
+  const selectedHash = rows.find(r => r.id === selected)?.content_hash;
+  useEffect(() => {
+    if (selectedHash) setSearch("");
+  }, [selected, selectedHash]);
   if (list.isPending) return <p role="status">正在读取技术登记…</p>;
   if (list.isError) return <p role="alert">{errorText(list.error)}</p>;
   const mains = rows.filter(r => roleOf(r) === "main");
@@ -56,7 +60,7 @@ export function TechRegistry({ systemId, editable, selection, select: choose }: 
     <div className="ft-actions">
       <TextInput aria-label="搜索技术登记" placeholder="查找技术栈或路线" value={search} onChange={e => setSearch(e.target.value)} />
       {editable && (Object.keys(labels) as Role[]).map(kind =>
-        <GhostButton key={kind} onClick={() => { choose({ id: "", creating: kind }); }}>＋ {labels[kind]}</GhostButton>)}
+        <GhostButton key={kind} onClick={() => { setSearch(""); choose({ id: "", creating: kind }); }}>＋ {labels[kind]}</GhostButton>)}
     </div>
     <div className="ft-layout">
     <nav aria-label="技术树">
@@ -105,12 +109,15 @@ export function TechDetail({systemId, editable, selection, select: choose, inspe
     {selected && record.isError && <p role="alert">{errorText(record.error)}</p>}
     {selected && !current && list.isSuccess && !list.isFetching && <p>未找到这条登记，请重新选择。</p>}
     {selected && current && record.isPending && <p role="status">读取登记详情…</p>}
-    {role && (creating || record.data) && <Editor key={creating ?? record.data?.content_hash ?? selected}
+    {!notice && role && (creating || record.data) && <Editor key={creating ?? record.data?.content_hash ?? selected}
       systemId={systemId} role={role} rows={rows} current={current}
       existing={creating ? undefined : record.data} editable={editable}
       done={select} saved={async id => {
-        setNotice("登记已保存");
-        await list.refetch();
+        const refreshed = await list.refetch();
+        if (refreshed.isError || !refreshed.data?.some(row => row.id === id)) {
+          setNotice("已写入登记，但列表尚未同步。请刷新页面核对，避免重复提交。");
+          return;
+        }
         select(id);
       }} inspect={inspect} />}
   </div>;
@@ -166,6 +173,7 @@ function Editor({ systemId, rows, current, existing, role, done, saved, editable
       </>}
     </div>
     {editing ? <>
+      {route && !roots.length && <p role="status">请先在当前设计系统中登记主技术栈，再创建路线。</p>}
       <TextInput aria-label="登记名称" placeholder="名称" maxLength={120} value={name} onChange={e => setName(e.target.value)} />
       <TextArea aria-label="用途与步骤" placeholder={route ? "适用片种、制作顺序、输入和交付物" : "适用条件、限制与说明"}
         maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} />
