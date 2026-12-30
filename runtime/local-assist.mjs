@@ -2,7 +2,7 @@ import {fitsLessonFormat} from "../shared/lesson-format.mjs";
 import {compactCreativeReference} from "../shared/creative-reference-brief.mjs";
 import {creativeDiscretion} from "../shared/creative-discretion.mjs";
 import { auditResources } from "../shared/resource-audit.mjs";
-import {getFilmTypeStageHint} from "../shared/film-type-stage-hints.mjs";
+import {getFilmTypeStageHint, getFilmTypeFocusBundle} from "../shared/film-type-stage-hints.mjs";
 export { auditResources };
 // Read-only production handoff. All caches last one invocation and share in-flight requests.
 import {createHash} from "node:crypto";
@@ -69,7 +69,10 @@ function filmTypeOf(source) {
 function stageInstruction(stage,filmType) {
   const base=instructions[stage];
   const hint=getFilmTypeStageHint(filmType,stage);
-  return hint?{instruction:base+" "+hint,stageHint:hint}:{instruction:base};
+  const hinted=hint?{instruction:base+" "+hint,stageHint:hint}:{instruction:base};
+  const focusBundle=getFilmTypeFocusBundle(filmType,stage);
+  if(focusBundle.primary.length||focusBundle.stage.length) hinted.focusBundle=focusBundle;
+  return hinted;
 }
 export function runStage(brief) {
   if(brief.inferred_stage) return brief.inferred_stage;
