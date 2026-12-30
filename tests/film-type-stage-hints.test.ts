@@ -44,9 +44,11 @@ test("configured film-type stage cells inject the exact hint and stay free of st
     expect(FILM_TYPE_STAGES).toContain(stage);
     expect(hint.split(/[。！？]/).filter(Boolean).length).toBeLessThanOrEqual(2);
     expect(hint).not.toMatch(STYLE_LEAK);
-    expect(getFilmTypeStageHint(filmType, stage)).toBe(hint);
+    const composed = getFilmTypeStageHint(filmType, stage);
+    expect(composed).toBeTruthy();
+    expect(composed!.startsWith(hint)).toBe(true);
     const assisted = runAssist(briefFor(stage, { film_type: filmType }));
-    expect(assisted).toMatchObject({ stage, stageHint: hint, instruction: `${baseInstruction(stage)} ${hint}` });
+    expect(assisted).toMatchObject({ stage, stageHint: composed, instruction: `${baseInstruction(stage)} ${composed}` });
   }
 });
 
@@ -356,6 +358,52 @@ test("getFilmTypeFocusBundle is non-accumulating and emits observable keys", () 
   const other = runAssist(briefFor("script", { film_type: "other" }));
   expect(other.instruction).toBe(BASE.script);
   expect(other).not.toHaveProperty("focusBundle");
+});
+
+test("FILM_TYPE_PRIMARY_FOCUS has a single frozen source reused by film-types.ts", () => {
+  expect(FILM_TYPE_PRIMARY_FOCUS_TS).toBe(FILM_TYPE_PRIMARY_FOCUS);
+  expect(getFilmTypePrimaryFocusTs).toBeDefined();
+  expect(Object.isFrozen(FILM_TYPE_PRIMARY_FOCUS)).toBe(true);
+  expect(Object.isFrozen(FILM_TYPE_PRIMARY_FOCUS_TS)).toBe(true);
+  for (const id of ACTIVE_FILM_TYPES) {
+    expect(Object.isFrozen(FILM_TYPE_PRIMARY_FOCUS[id])).toBe(true);
+    expect(FILM_TYPE_PRIMARY_FOCUS_TS[id]).toBe(FILM_TYPE_PRIMARY_FOCUS[id]);
+    expect([...getFilmTypePrimaryFocusTs(id)]).toEqual([...FILM_TYPE_PRIMARY_FOCUS[id]!]);
+    expect(JSON.stringify(FILM_TYPE_PRIMARY_FOCUS[id])).not.toMatch(EXPANDED_STYLE_LEAK);
+  }
+});
+
+test("stored stage hints no longer repeat GLOBAL_STAGE_BASELINES clauses", () => {
+  const baselineNeedles = [
+    "次要标签在 720p H.264 压缩后仍须可读",
+    "次要清单与标签在 720p H.264 压缩后仍须可读",
+    "次要标签须在 720p H.264 交付压缩后仍可读",
+    "次要清单与标签须在 720p H.264 交付压缩后仍可读",
+    "次要标签在 720p 压缩后仍可读",
+    "先区分技术缺陷和方向变更",
+    "绑定新批次证据，不沿用过期检查",
+    "技术检查、可观察核对和人工判断分开记录",
+    "独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付",
+  ];
+  let duplicated = 0;
+  for (const [filmType, stages] of Object.entries(FILM_TYPE_STAGE_HINTS)) {
+    for (const [stage, hint] of Object.entries(stages)) {
+      for (const needle of baselineNeedles) {
+        if (hint.includes(needle)) duplicated += 1;
+      }
+      const composed = getFilmTypeStageHint(filmType, stage)!;
+      const baseline = getGlobalStageBaseline(stage);
+      if (baseline) expect(composed).toContain(baseline.replace(/。$/, ""));
+      expect(composed).not.toMatch(STYLE_LEAK);
+    }
+  }
+  expect(duplicated).toBe(0);
+  expect(getFilmTypeStageHint("feature-demo", "visual")).toMatch(/720p/);
+  expect(getFilmTypeStageHint("data-story", "production")).toMatch(/720p/);
+  expect(getFilmTypeStageHint("explainer", "review")).toMatch(/技术检查/);
+  expect(getFilmTypeStageHint("social", "delivery")).toMatch(/ffprobe/);
+  expect(FILM_TYPE_STAGE_HINTS["creative-short"]?.revision).toContain("仅涉及声音的批注");
+  expect(FILM_TYPE_STAGE_HINTS["data-story"]?.review).toMatch(/720p/);
 });
 
 test("GLOBAL_STAGE_BASELINES covers the four universal engineering rules", () => {

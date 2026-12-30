@@ -1,3 +1,4 @@
+import { getFilmTypeFocusBundle } from "../../../../shared/film-type-stage-hints.mjs";
 import { freezeStoryEventTrack } from "../../../../shared/story-event-track";
 import {readDiffusion} from "../../../../shared/creative-chain";
 import { resolveSelectedStyle } from "./style-tree";
@@ -184,6 +185,28 @@ export function matchLessonsForScenes(
   return { lessons, knownFailures };
 }
 
+function inferPackFocusStage(
+  project: { projectMode: string },
+  sceneCount: number,
+  script: string,
+) {
+  if (project.projectMode === "reverse") return "reverse";
+  if (!script.trim() && sceneCount === 0) return "script";
+  if (sceneCount === 0) return "visual";
+  return "production";
+}
+
+function filmTypeFocusField(filmType: string, stage: string) {
+  if (!filmType) return undefined;
+  const bundle = getFilmTypeFocusBundle(filmType, stage);
+  if (!bundle.primary.length && !bundle.stage.length) return undefined;
+  return {
+    primary: [...bundle.primary],
+    stage: [...bundle.stage],
+    keys: [...bundle.keys],
+  };
+}
+
 /** 组装任务包对象：计划（project/scenes/checks/designSystem）+ 已执行证据（receipts 汇总） */
 export async function buildPackObject(
   ctx: Ctx,
@@ -307,6 +330,7 @@ export async function buildPackObject(
         stackStyles: (stackResolved?.selected_units ?? []).filter((item) => item.kind === "style").map((item) => ({ id: item.id, system_id: item.system_id })),
       })
     : null;
+  const filmTypeFocus = filmTypeFocusField(p.filmType, inferPackFocusStage(p, sceneRows.length, latest?.script ?? ""));
   const kickoff=p.creativePathGroupId ? await readPathKickoff(ctx,projectId) : null;
   const creativeIntent = adoptedIntent(p.imaginationJson);
   const requirements=explicitRequirements(p.imaginationJson);
@@ -372,6 +396,7 @@ export async function buildPackObject(
       : {}),
     visual_direction: brief?.direction ?? directionFor(directionGoal, sceneRows),
     ...(brief ? { brief } : {}),
+    ...(filmTypeFocus ? { film_type_focus: filmTypeFocus } : {}),
     ...(stageSelection && { stage_style:stageStyle.phases, stage_style_unavailable:stageStyle.unavailable }),
     ...(stackResolved
       ? {

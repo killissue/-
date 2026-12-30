@@ -35,6 +35,28 @@ test("project types are listed, set and cleared, and only appear in the task pac
   const listed = (await app.call("listProjects", {})).data as { projects: { id: number; film_type: string }[] };
   expect(listed.projects.find(item => item.id === projectId)?.film_type).toBe("explainer");
   expect((await pack()).project.film_type).toBe("explainer");
+  expect((await pack()).film_type_focus).toEqual({
+    primary: ["因果顺序", "图文互补", "自然时序"],
+    stage: ["先因后果", "图文不复述"],
+    keys: ["film_type:explainer:primary", "stage:script:terms"],
+  });
+});
+
+test("task packs omit film_type_focus until a type is set, then keep primary focus without accumulating later stages", async () => {
+  const id = ((await app.call("createProject", { name: "社媒", goal: "第一秒给出信息", script: "" })).data as { id: number }).id;
+  expect((await pack(id)).film_type_focus).toBeUndefined();
+  await app.call("setProjectFilmType", { project_id: id, film_type: "social" });
+  const scriptPack = await pack(id);
+  expect(scriptPack.film_type_focus.primary).toEqual(["首秒钩子", "无声可读", "手机安全区"]);
+  expect(scriptPack.film_type_focus.stage).toEqual(["首秒信息", "结尾回扣"]);
+  expect(scriptPack.film_type_focus.keys).toEqual(["film_type:social:primary", "stage:script:terms"]);
+  await app.call("upsertScene", { project_id: id, title: "开场", slug: "hook", dur_frames: 90, intent: "第一秒有画面", style: "", camera: "", motion: "",
+    material: "", sound: "", keep: "", avoid: "", layers: [], marks: [], cues: [] });
+  const productionPack = await pack(id);
+  expect(productionPack.film_type_focus.primary).toEqual(["首秒钩子", "无声可读", "手机安全区"]);
+  expect(productionPack.film_type_focus.stage).toEqual([]);
+  expect(productionPack.film_type_focus.keys).toEqual(["film_type:social:primary"]);
+  expect(JSON.stringify(productionPack.film_type_focus)).not.toMatch(/styleCard|色板|配色|palette/i);
 });
 
 test("recommendations follow the type: standards, declared styles, not-for units and a duration check", async () => {
