@@ -1,9 +1,9 @@
 {
-  "schema":"director-unit/v1","id":"algorithms/facial-expression","kind":"algorithm","name":"共享面部表情与情绪关键帧","version":"1.0.0",
-  "description":"15 个归一化面部通道、9 种表情预设、独立绝对时间关键帧；内置演员面罩驱动与按原件指纹绑定的 GLB 形变目标。旧身体姿态、镜头与接触不变。",
+  "schema":"director-unit/v1","id":"algorithms/facial-expression","kind":"algorithm","name":"共享面部表情与情绪关键帧","version":"1.1.0",
+  "description":"15 个归一化面部通道、9 种表情预设、独立绝对时间关键帧；内置演员面罩驱动与按原件指纹绑定的 GLB 形变目标。旧身体姿态、镜头与接触不变。可选 toon-exaggerated 分支提供夸张卡通表演参数，默认关闭。",
   "source":{"origin":"Forma","attribution":"Forma"},
-  "tags":["角色","表情","面部动画","情绪","骨骼","形变"],
-  "triggers":["表情控制","面部动画","眨眼","情绪关键帧","眼神","角色表演","表情迁移"],
+  "tags":["角色","表情","面部动画","情绪","骨骼","形变","夸张卡通"],
+  "triggers":["表情控制","面部动画","眨眼","情绪关键帧","眼神","角色表演","表情迁移","夸张卡通表演"],
   "runtime":{"type":"node","entry":"shared/skeletal-motion/facial-expression.ts","requires":["zod","three"]},
   "checks":["同一时刻重复求值一致；原身体动画不受影响","旧角色原貌保留；实际形变绑定明确报错","真实预览、冻结场景与成片使用同一表情求值"],
   "status":"candidate","relations":{"uses":["algorithms/actor-motion","algorithms/action-library"]}
