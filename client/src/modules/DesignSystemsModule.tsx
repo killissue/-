@@ -1,4 +1,4 @@
-import { TechRegistry } from "./design-systems/TechRegistry";
+import { TechRegistry, TechDetail, type TechSelection } from "./design-systems/TechRegistry";
 import { ProjectPopup } from "./ProjectPopup";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 // 设计系统管理界面（综合体第 5 期）：左边系统列表，中间系统信息与分层单元，右边单元详情、证据、版本。
@@ -50,7 +50,7 @@ function CreateSystemForm({ sourceId, onDone }: { sourceId: string | null; onDon
   );
 }
 
-function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system: Catalog; onSelectUnit: (id: string) => void; selectedUnit: string; onDeleted: () => void }) {
+function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted, technology }: { technology: React.ReactNode; system: Catalog; onSelectUnit: (id: string) => void; selectedUnit: string; onDeleted: () => void }) {
   const invalidate = useInvalidate();
   const info = useQuery({ queryKey: ["design-system", system.id], queryFn: () => api.getDesignSystem({ id: system.id }) });
   const [kind, setKind] = useState("");
@@ -113,6 +113,7 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted }: { system
         </> : <span className="text-xs" style={{ color: "var(--dim)" }}>可基于此上游系统新建一套，再编辑新系统。</span>}
         {system.origin === "user" || system.origin === "fork" ? <GhostButton danger onClick={() => setMode(mode === "delete" ? "" : "delete")}>删除</GhostButton> : null}
       </div>
+      {technology}
       {mode === "edit" ? <div className="design-admin-form">
         <TextInput aria-label="名称" value={name} onChange={event => setName(event.target.value)} />
         <TextInput aria-label="版本" placeholder="版本号（只能提高）" value={version} onChange={event => setVersion(event.target.value)} />
@@ -177,26 +178,23 @@ export default function DesignSystemsModule({ project }: { project?: { id: numbe
   const current = systems.find(system => system.id === selected);
   const q = search.trim().toLowerCase();
   const visible = q ? systems.filter(system => [system.id, system.name, system.category].join(" ").toLowerCase().includes(q)) : systems;
-  const pick = (id: string) => { setSelected(id); setUnit(""); setCreating(""); };
+  const [tech, setTech] = useState<TechSelection>(null);
+  const showUnit = (id: string) => { setTech(null); setUnit(id); };
+  const showTech = (value: TechSelection) => { setUnit(""); setTech(value); };
+  const pick = (id: string) => { setSelected(id); showUnit(""); setCreating(""); };
   return (
     <section className="design-admin" aria-label="设计系统管理">
       {/* 视觉上不再重复显示“设计系统”（顶栏子选项本身已经是这个文字），但页面语义
          标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
       <h2 className="sr-only">设计系统</h2>
-      <div className="motion-resource-toolbar">
-        {current && <ProjectPopup key={"tech-" + current.id} title="技术栈与技术路线" lazy>
-          <p>{current.name}</p>
-          <TechRegistry systemId={current.id} editable={current.editable} inspect={setUnit} />
-        </ProjectPopup>}
-        {project && <>
+      {project && <div className="motion-resource-toolbar">
         <ProjectPopup key={project.id} title="项目设计系统">
           <p>{project.name}</p>
           <DesignStackPanel projectId={project.id} />
         </ProjectPopup>
         <span>{project.name}</span>
-        </>}
-      </div>
-      <div className="design-admin-layout">
+      </div>}
+      <div className="design-admin-layout ft-inline">
         <nav className="design-admin-list" aria-label="设计系统列表">
           <TextInput aria-label="搜索设计系统" placeholder="搜索设计系统" value={search} onChange={event => setSearch(event.target.value)} />
           <div className="mt-2 flex flex-wrap gap-2">
@@ -224,10 +222,12 @@ export default function DesignSystemsModule({ project }: { project?: { id: numbe
           })}
         </nav>
         <div className="design-admin-system">
-          {current ? <SystemPanel key={current.id} system={current} selectedUnit={unit} onSelectUnit={setUnit} onDeleted={() => pick("core")} /> : catalog.isSuccess ? <EmptyNote>没有找到设计系统「{selected}」。</EmptyNote> : null}
+          {current ? <SystemPanel key={current.id} system={current} selectedUnit={unit} onSelectUnit={showUnit}
+            technology={<TechRegistry systemId={current.id} editable={current.editable} selection={tech} select={showTech} />} onDeleted={() => pick("core")} /> : catalog.isSuccess ? <EmptyNote>没有找到设计系统「{selected}」。</EmptyNote> : null}
         </div>
         <aside className="design-admin-unit" aria-label="单元详情">
-          {unit && current ? <UnitDetail key={`${current.id}/${unit}`} systemId={current.id} id={unit} systemEditable={current.editable} onRemoved={() => setUnit("")} /> : <EmptyNote>选择一个单元查看详情、证据和版本。</EmptyNote>}
+          {tech && current ? <TechDetail key={current.id + (tech.id || tech.creating)} systemId={current.id}
+            editable={current.editable} selection={tech} select={showTech} inspect={showUnit} /> : unit && current ? <UnitDetail key={`${current.id}/${unit}`} systemId={current.id} id={unit} systemEditable={current.editable} onRemoved={() => setUnit("")} /> : <EmptyNote>选择一个单元查看详情、证据和版本。</EmptyNote>}
         </aside>
       </div>
     </section>
