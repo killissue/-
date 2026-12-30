@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import { designResourceBrief, designResourcePrompt } from "../shared/design-resources.mjs";
 import { runFfmpeg } from "../scripts/lib/video-output.mjs";
 import { checkInteractionMotion } from "./ui-interaction-motion.mjs";
+import {checkSemanticManagement} from "./ui-semantic-management.mjs";
 import { checkWorkspaceTransitions } from "./ui-workspace-transitions.mjs";
 import { BlobReader, BlobWriter, TextReader, TextWriter, Uint8ArrayWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
 import assert from "node:assert/strict";
@@ -113,6 +114,8 @@ try {
     await ledger.evaluate(element => { element.open = true; });
   };
   const step = async (name, run) => { await run(); checked.push(name); };
+
+  await step("调试模式语义管理 · 创建写稿技能、类别与阶段提示", async ()=>{await checkSemanticManagement(page,call);});
 
   await step("资源包导入范围、整包原样保存及按文件筛选", async () => {
     const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });

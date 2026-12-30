@@ -1,3 +1,4 @@
+import {readProjectSemantic} from "./semantic-categories";
 import { getFilmTypeFocusBundle } from "../../../../shared/film-type-stage-hints.mjs";
 import { freezeStoryEventTrack } from "../../../../shared/story-event-track";
 import {readDiffusion} from "../../../../shared/creative-chain";
@@ -324,9 +325,10 @@ export async function buildPackObject(
   const stackResolved = stackRecord ? await resolveDesignStack(ctx, stackRecord.stack, resourceWorkflow ? "" : stackCorpus(p, latest?.script ?? "", sceneRows)) : null;
   const continuity = checkContinuity(sceneRows, p.fps, p.filmType, p.goal);
   // 创作简报：只在设了项目类型时组装并带入任务包，没设类型的项目任务包与以前一致
+  const semantic=readProjectSemantic(ctx,p);
   const brief = p.filmType
     ? buildCreativeBrief({
-        goal:directionGoal, filmType: p.filmType, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
+        goal:directionGoal, filmType: p.filmType, semantic, fps: p.fps, scenes: sceneRows, units: (await loadDesignUnits(ctx)).units, continuity,
         stackStyles: (stackResolved?.selected_units ?? []).filter((item) => item.kind === "style").map((item) => ({ id: item.id, system_id: item.system_id })),
       })
     : null;
@@ -397,6 +399,7 @@ export async function buildPackObject(
     visual_direction: brief?.direction ?? directionFor(directionGoal, sceneRows),
     ...(brief ? { brief } : {}),
     ...(filmTypeFocus ? { film_type_focus: filmTypeFocus } : {}),
+    ...(semantic&&{semantic}),
     ...(stageSelection && { stage_style:stageStyle.phases, stage_style_unavailable:stageStyle.unavailable }),
     ...(stackResolved
       ? {

@@ -68,6 +68,13 @@ export function recipeRowHash(row: typeof schema.recipes3d.$inferSelect): string
 }
 
 // 比较实际执行计划，排除生成时间、执行收据等运行结果；避免脚本/帧率/画面变更仍显示一致。
+// Registry revision is a concurrency token; unrelated category edits do not change this project's semantic content.
+export function semanticFingerprint(value:unknown){
+ const record=asRecord(value);
+ if(!record)return undefined;
+ const {revision,...content}=record;
+ return stableStringify(content);
+}
 export function packFingerprint(pack: unknown, scopedChecks?: string[]): string | null {
   const o = asRecord(pack);
   if (!o || !asRecord(o.project) || !Array.isArray(o.scenes) || typeof o.fps !== "number") return null;
@@ -82,6 +89,7 @@ export function packFingerprint(pack: unknown, scopedChecks?: string[]): string 
     format: o.format, title: o.title, project: o.project, fps: o.fps, formats: o.formats,
     design: o.design, designSystem: o.designSystem, scenes: o.scenes,
     recipes: recipeRefs, capabilities: o.capabilities, checks: scopedChecks ?? o.checks,
+    ...(o.semantic ? { semantic:semanticFingerprint(o.semantic) } : {}),
     ...(o.stage_style ? { stage_style:o.stage_style, stage_style_unavailable:o.stage_style_unavailable } : {}),
     ...(o.script_layout ? { script_layout: o.script_layout } : {}),
     ...(o.story_event_track ? { story_event_track: o.story_event_track } : {}),

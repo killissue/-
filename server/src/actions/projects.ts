@@ -1,3 +1,5 @@
+import {semanticCategoryId,semanticCategories} from "../../../shared/semantic-categories";
+import {readSemanticRegistry} from "./lib/semantic-categories";
 import {matchResourceStages,resourceStageGuidanceSchema} from "./lib/resource-stage-guidance";
 import { routeBriefSchema, routeBriefSummarySchema } from "../../../shared/route-decision";
 import { probeLocalReadiness } from "../../../runtime/readiness-probe";
@@ -109,6 +111,7 @@ export const projectActions = {
       script: z.string().optional(),
       creative_intent: intentText.optional(),
       script_style: scriptStyleSchema.optional(),
+      semantic_category_id:semanticCategoryId.optional(),
       project_mode:z.enum(["production","reverse"]).optional(),
       keyword_hints:keywordHintRequest,
       view:z.enum(["full","compact"]).optional().describe("compact 默认使用短词表并为扩散提示附初始修订号；未指定保持原回执"),
@@ -131,11 +134,13 @@ export const projectActions = {
         async () => {
           if (!name) throw new Error("请写一句创作目标或项目名称，文稿可以稍后补。");
           const db = ctx.db<typeof schema>();
+          const category=args.semantic_category_id?semanticCategories(readSemanticRegistry(ctx)).find(c=>c.id===args.semantic_category_id&&c.enabled):undefined;
+          if(args.semantic_category_id&&(!category||args.project_mode==="reverse"))throw new BusinessError("项目类别不可用");
           const project = db.transaction(tx => {
             const row = tx.insert(schema.projects)
               .values({ name, goal,
                 imaginationJson:args.project_mode==="reverse"?"":JSON.stringify(initialImagination(args.creative_intent)),
-                scriptStyle: args.script_style,projectMode:args.project_mode })
+                scriptStyle: args.script_style,projectMode:args.project_mode, ...(category&&{filmType:category.base_type,semanticCategoryId:category.id.startsWith("custom-")?category.id:""}) })
               .returning({ id: schema.projects.id })
               .get();
             if (!row) throw new Error("createProject: insert returned no rows");

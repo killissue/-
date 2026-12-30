@@ -38,6 +38,7 @@ import { actionGroups } from "../server/src/actions/index";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
+import {semanticSnapshot,semanticSnapshotSchema,semanticRegistrySchema,semanticForStage,type SemanticSnapshot} from "../shared/semantic-categories";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
 import { draftNode, imagineProject, generateFirstDraft, generateScriptRelationGraph, generateSemanticPreprocess, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
@@ -556,8 +557,18 @@ const server = Bun.serve({
           if(input.operation==="imagine") return json({ok:true,data:await creation.during("projects",()=>imagineProject(input,request.signal))});
           const { preferences } = (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null } };
           const resourceGuidance=input.operation==="generate"?matchResourceStages(libraryDir,input.title+" "+input.goal,"script"):[];
-          const preferred = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
-          const slug=preferred||(input.operation==="generate"&&input.use_default?resourceGuidance.find(g=>g.skill_slug)?.skill_slug:null);
+          let semantic:SemanticSnapshot|undefined;
+          if(input.operation==="context"&&input.project_id){
+            const d=(await app.call("getProjectSemanticContext",{project_id:input.project_id})).data as {semantic:unknown};
+            semantic=semanticForStage(semanticSnapshotSchema.safeParse(d.semantic).data,"script");
+          }else if(input.operation==="generate"&&input.semantic_category_id){
+            const catalog=semanticRegistrySchema.parse((await app.call("getSemanticCatalog",{})).data);
+            const category=catalog.categories.find(c=>c.id===input.semantic_category_id&&c.enabled);
+            if(!category)return json({ok:false,error:"指定类别不可用"},400);
+            semantic=semanticForStage(semanticSnapshot(catalog,category.base_type,category.id),"script");
+          }
+          const preferred = !semantic?.writing_skills.length&&(input.operation === "context" || input.use_default) ? preferences.default_rewrite_skill : null;
+          const slug=preferred||(!semantic?.writing_skills.length&&input.operation==="generate"&&input.use_default?resourceGuidance.find(g=>g.skill_slug)?.skill_slug:null);
           let skill: TextAssistSkill | undefined;
           if (slug) {
             const catalog = (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] };
@@ -566,8 +577,8 @@ const server = Bun.serve({
             skill = resolved?.[0];
             if (!skill&&preferred) return json({ ok: false, error: "默认改写 Skill 已不可用。请换一个默认 Skill，或明确取消本次使用。" }, 400);
           }
-          if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
-          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill, undefined,resourceGuidance)) });
+          if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null,...(semantic&&{semantic}) } });
+          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill, undefined,resourceGuidance,semantic)) });
         }
         if(url.pathname==="/api/semantic-preprocess"){
           server.timeout(request,60);

@@ -8,6 +8,7 @@ import { customTransitionsSchema, transitionRegistryKey, transitionStatsKey, tra
 import { asc, eq } from "drizzle-orm";
 import { defineAction, z } from "../../../../runtime/actions";
 import { parseRunSteps } from "../../../../shared/execution";
+import {readSemanticRegistry} from "../lib/semantic-categories";
 import { parsePreferences } from "../../../../shared/preferences";
 import * as schema from "../../schema";
 import { exportRecordTables } from "../lib/backup-tables";
@@ -84,7 +85,9 @@ export const exportDataActions = {
       const favorites = await readLibraryFavorites(ctx);
       const favoriteCapabilityIds = new Set(favorites.capability_ids);
       const pathGroups=await db.select().from(schema.creativePathGroups);
+      const semanticRegistry=readSemanticRegistry(ctx);
       const data = {
+        ...(semanticRegistry.revision&&{semanticRegistry}),
         ...(pathGroups.length&&{creativePathGroups:pathGroups.map(row=>({id:row.id,name:row.name,board:JSON.parse(row.boardJson),...(row.outputsJson!=="[]"&&{outputs:JSON.parse(row.outputsJson)})}))}),
         format: "creative-harness/export@1",
         exported_at: new Date().toISOString(),
@@ -113,6 +116,7 @@ export const exportDataActions = {
           ...(p.diffusionJson&&{diffusion:readDiffusion(p.diffusionJson)}),
           ...(p.creativePathJson && {creative_path:JSON.parse(p.creativePathJson),creative_path_started:p.creativePathStarted}),
           film_type: p.filmType,
+          ...(p.semanticCategoryId&&{semantic_category_id:p.semanticCategoryId}),
           ...(p.scriptStyle ? { script_style: p.scriptStyle } : {}),
           created_at: p.createdAt.toISOString(),
           updated_at: p.updatedAt.toISOString(),

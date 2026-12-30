@@ -70,15 +70,18 @@ export type TextAssistResult = z.infer<typeof textAssistContentSchema> & {
   skill_references?: TextAssistSkillReference[];
 };
 
+import {semanticCategoryId} from "./semantic-categories";
+
 export const firstDraftBriefSchema = z.object({
   creative_intent:intentText.optional(),
+  semantic_category_id:semanticCategoryId.optional(),
   title: z.string().trim().min(1).max(160),
   goal: z.string().trim().min(1).max(2000),
   style: scriptStyleSchema,
 });
 
 export const firstDraftRequestSchema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("context") }),
+  z.object({ operation: z.literal("context"),project_id:z.number().int().positive().optional() }),
   imaginationInput.extend({operation:z.literal("imagine")}),
   firstDraftBriefSchema.extend({ operation: z.literal("generate"), use_default: z.boolean().default(true) }),
 ]);

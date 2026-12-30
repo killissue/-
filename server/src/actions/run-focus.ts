@@ -1,3 +1,4 @@
+import {semanticSnapshotSchema,semanticForStage} from "../../../shared/semantic-categories";
 import {latest as latestShot} from "./lib/shot-journal";
 import {enabled,inspectShot,summarySchema} from "./lib/shot-controls";
 import {matchResourceStages,resourceStageGuidanceSchema} from "./lib/resource-stage-guidance";
@@ -71,6 +72,7 @@ export const runFocusActions = {
       style_summary: styleSummarySchema.optional(),
       master_review: masterReviewSchema.optional(),
       stage_style: z.object({ stage: styleStageSchema, rules:z.array(stageStyleRuleSchema) }).optional(),
+      semantic:semanticSnapshotSchema.optional(),
       project_direction: z.object({ goal: z.string().max(240), film_type: z.string().max(80).optional(), truncated: z.boolean() }).optional(),
       scene: z.object({ id: z.string(), title: z.string(), first_frame: z.number(), end_frame: z.number(), fps: z.number(),
         intent: z.string(), constraints: z.array(z.string()), director_reference: directorReferenceSchema.optional(), director_note: directorNoteSchema.optional(), director_sound_resources: annotationDesignResourcesSchema.optional(), omitted_constraints: z.number(), truncated: z.boolean() }).nullable(),
@@ -119,6 +121,7 @@ export const runFocusActions = {
       const goal = typeof project?.goal === "string" ? project.goal.trim() : "";
       const typeStyle = briefStyleCardSchema.safeParse(asRecord(pack?.brief)?.type_style).data;
       const filmType = shorten(project?.film_type, 80);
+      const semantic=semanticForStage(semanticSnapshotSchema.safeParse(pack?.semantic).data,args.style_stage??(note?"revision":"production"));
       const fps = typeof pack?.fps === "number" ? pack.fps : 30;
       let first = 0;
       const scenes = (Array.isArray(pack?.scenes) ? pack.scenes : []).flatMap(value => {
@@ -257,6 +260,7 @@ export const runFocusActions = {
         ...(frozenIntent && {creative_intent:compactCreativeReference(frozenIntent,"context --run "+run.id+" --full")}),
         ...frozenPath(pack),...frozenDelivery(pack),
         ...(requirements && {creative_requirements:compactCreativeReference(requirements,"context --run "+run.id+" --full")}),
+        ...(semantic&&{semantic}),
         ...(selected && (goal || filmType) ? { project_direction: { goal: goal.slice(0, 240),
           ...(filmType && { film_type: filmType }), truncated: goal.length > 240 } } : {}),
         scene: selected ? { id: selected.id, title: shorten(selected.plan.title, 120), first_frame: selected.start, end_frame: selected.end,

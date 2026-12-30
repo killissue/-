@@ -16,6 +16,8 @@ import { directorReferenceSchema, parsedDirectorReference } from "../../../../sh
 import { annotationPaperSchema, parsedAnnotationPaper } from "../../../../shared/annotation-paper";
 import { masterReview } from "../../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../../shared/master-review-schema";
+import {readProjectSemantic} from "../lib/semantic-categories";
+import {semanticSnapshotSchema,semanticForStage} from "../../../../shared/semantic-categories";
 import { runStage } from "../../../../runtime/local-assist.mjs";
 import { stageSummary } from "../../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleSnapshotSchema, styleStageSchema, stageStyleRuleSchema } from "../../../../shared/stage-style";
@@ -31,7 +33,7 @@ import { sketchSubmissionSchema } from "../../../../shared/design-sketch";
 import { RECENT_RUN_PICKER_LIMIT, decisionSchema, effectiveStepStatus, goalSummary, parseRunSteps, runWorkflow, stepProgressSchema, stepStatusSchema, workflowSchema } from "../../../../shared/execution";
 import { motionHandoff, motionHandoffSchema, motionStepKeySchema } from "../../../../shared/motion-handoff";
 import * as schema from "../../schema";
-import { packFingerprint, stableStringify } from "../lib/hash";
+import { packFingerprint, stableStringify,semanticFingerprint } from "../lib/hash";
 import { asRecord } from "../lib/parse";
 import { parseFormats } from "../lib/scene";
 import { workflowDelivery, annotationBlocking, annotationStaleHandled, getRunRow, parsedAnchor, parsedAudioAnchor, parsedAnnotationResources, parseRunBatches, runOut, runOutputSchema, runOutSchema, runPurpose, type RunRow } from "../lib/run";
@@ -161,7 +163,7 @@ export const queryRunActions = {
     description: "只返回接手执行单所需的当前目标、谁来推进、最新批次、决定摘要与批注要求版本。指定 scene_id 时按需读取该场的冻结规划。不会推进批注游标。",
     request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional() }),
     response: z.object({
-      run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), film_type: z.string().optional(), workflow: workflowSchema,
+      run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), film_type: z.string().optional(), semantic:semanticSnapshotSchema.optional(), workflow: workflowSchema,
       resource_push:resourcePushSchema.optional(), inferred_stage:z.string().optional(),
       stage_style:z.object({stage:styleStageSchema,rules:z.array(stageStyleRuleSchema)}).optional(),
       planning: z.object({
@@ -245,7 +247,7 @@ export const queryRunActions = {
       // Only flag observed differences. A partial match is not proof of complete equivalence.
       const requirements=creativeRequirements.safeParse(pack?.creative_requirements).data;
       const frozenIntent=creativeIntent.safeParse(pack?.creative_intent).data;
-      const currentProject=db.select({raw:schema.projects.imaginationJson,goal:schema.projects.goal,name:schema.projects.name,fps:schema.projects.fps,formats:schema.projects.formatsJson,filmType:schema.projects.filmType}).from(schema.projects)
+      const currentProject=db.select({raw:schema.projects.imaginationJson,goal:schema.projects.goal,name:schema.projects.name,fps:schema.projects.fps,formats:schema.projects.formatsJson,filmType:schema.projects.filmType,semanticCategoryId:schema.projects.semanticCategoryId}).from(schema.projects)
         .where(eq(schema.projects.id,run.projectId)).get();
       const intentChanged=!!currentProject && (frozenIntent?.revision!==adoptedIntent(currentProject.raw)?.revision ||
         requirements?.revision!==explicitRequirements(currentProject.raw)?.revision);
@@ -256,7 +258,8 @@ export const queryRunActions = {
       const settingsChanged=!!currentProject && !!pack && (currentProject.goal!==frozenProject?.goal ||
         currentProject.name!==pack.title || currentProject.fps!==pack.fps ||
         stableStringify(parseFormats(currentProject.formats))!==stableStringify(pack.formats));
-      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (scriptChanged || settingsChanged || intentChanged || currentScenes!==frozen.length ||
+      const semanticChanged=!!currentProject&&semanticFingerprint(pack?.semantic)!==semanticFingerprint(readProjectSemantic(ctx,currentProject));
+      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (scriptChanged || settingsChanged || intentChanged || semanticChanged || currentScenes!==frozen.length ||
         sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>{
           const prior=asRecord(frozen[i])?.[key];
           // The new style_ref is optional in frozen packs; an unset live value is not a change.
@@ -275,6 +278,7 @@ export const queryRunActions = {
           scriptChanged?"项目文稿版本已变化。旧单保留冻结文稿；按新稿制作请重新建单。":
           settingsChanged?"项目目标或规格已变化。旧单保留冻结要求；使用新规划请重新建单。":
           intentChanged?"项目构思已变化。旧单保留原意图，采用新方向请重新建单。":
+          semanticChanged?"项目语义指导已变化。旧单保留冻结提示，采用新指导请重新建单。":
           changed && frozen.length?"项目分镜已变化。旧单仍用冻结场景，按新规划制作需重新建单。":
           frozen.length?"用 context --run "+run.id+" --scene <场景ID> 读该镜意图与指南，--full 查看文案挂载。":
           currentScenes?"原执行单没有冻结场景，当前规划已补录。用 listScenes 查看，后续制作请重新建单。":
@@ -293,9 +297,9 @@ export const queryRunActions = {
       if (args.contact_goal && !contactGoal) throw new Error("该目标未绑定动作触地帧");
       const contact_handoff = contactGoal && motionHandoff(contactGoal, steps);
       const sketch_requests = leaves.flatMap(step => step.sketch_request ? [{...step.sketch_request,key:step.key,status:step.status}] : []);
-      const inferred_stage=args.auto_guidance ? runStage({
-        workflow,progress:{current:active,next},annotations:unresolved,latest_batch:batch,
-      }) : undefined;
+      const actualStage=runStage({workflow,progress:{current:active,next},annotations:unresolved,latest_batch:batch});
+      const inferred_stage=args.auto_guidance ? actualStage : undefined;
+      const semantic=semanticForStage(semanticSnapshotSchema.safeParse(pack?.semantic).data,actualStage);
       const phase=styleStageSchema.safeParse(inferred_stage).data;
       const rules=phase && stageStyleSnapshotSchema.safeParse(pack?.stage_style).data?.[phase];
       const trials=steps.flatMap(step=>{
@@ -308,6 +312,7 @@ export const queryRunActions = {
       return { ...(trials.length&&{risk_trials:{pending:trials.filter(t=>t.status!=="passed").length,items:trials.slice(0,8)}}), ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         ...(filmType && { film_type: filmType }),
+        ...(semantic&&{semantic}),
         ...(pack?.require_batch_review === true && { require_batch_review: true as const }),
         ...(selectedStyle && { selected_style: selectedStyle }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }

@@ -59,6 +59,7 @@
     "0056_creative_chain.sql": "7c61ca0f9d76af54d22eab9caba8332aa3de5454f4fc411535fb3cf974a68389",
     "0057_scene_style_ref.sql": "c1c9fe92899a2056c2444b88c602146dda373f7f359d05a2e6a2b07adcf21897",
     "0058_shot_revisions.sql": "dcf9738a94f20200236a67e261f474ebba04436e5ce8f4e87293fd111814a5e2",
-    "0059_project_product_specs.sql": "251c82ea143f4fd3054378fea3a09190988dd0cd0b29d0db84c2f6154caec7a7"
+    "0059_project_product_specs.sql": "251c82ea143f4fd3054378fea3a09190988dd0cd0b29d0db84c2f6154caec7a7",
+    "0060_project_semantic_category.sql": "c1e360efd8d5e01ca146bdc48e45eb23639f66750b294e964a80a46b2b59fe45"
   }
 }
