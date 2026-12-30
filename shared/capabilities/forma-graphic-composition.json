@@ -9,7 +9,7 @@
   "kind": "graphics-rendering",
   "interfaces": [
     {"face":"module","note":"shared/vector-design-unit/composition.ts：mondrianSplit、modularGridSubdivide、assignTextSlots、pickContrastingInk、polarArray、mirrorSymmetry、gradationSeries、truchetTile、gridStagger、renderCompositionSvg。经 shared/vector-design-unit/index.ts 导出。"},
-    {"face":"cli","note":"作者按镜头调用纯函数；同一 seed 预览与成片逐帧一致。SVG 片段须再经 sanitizeSvg。"}
+    {"face":"cli","note":"外部调用 composeGraphicLayout：传入 width、height、seed 与 1–6 个 textSlots，可选 aspect、cellFills、allowAccent、preferAccent、bpm。同一 seed 预览与成片逐帧一致。返回 slots 与经 sanitizeSvg 消毒的 svg，不写磁盘。作者也可按镜头直接调用纯函数。"}
   ],
   "inputs": "画幅宽高、显式 seed、可选整幅分割或单框 textSafeZone、1–6 个文字槽规格、Z/column 阅读流、强调色块预算、可选 allowAccent / preferAccent 与单元格填色、1x1·2x2·3x3 网格、极坐标与镜像参数。BPM 与全库共用 40–240，默认 120。",
   "outputs": "确定性单元格、clipPath 边界、有序文字槽（含 sharedAxis、逐拍 revealSec，以及色块承载时的 onAccent 与黑/白 ink）、阵列/镜像/渐变/Truchet 坐标，以及通过消毒的 SVG 片段。不是成片，也不自动改写旧镜头。",

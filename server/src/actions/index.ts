@@ -49,6 +49,7 @@ import { designLibraryActions, designResourceManagementActions } from "./design-
 import { resourcePackActions } from "./resource-packs";
 import { mediaProviderActions } from "./media-provider";
 import { productSpecActions } from "./product-spec";
+import { graphicCompositionActions } from "./graphic-composition";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
@@ -141,6 +142,7 @@ const registry = {
   keywordBridge: {layer:"decision", actions:keywordBridgeActions},
   creativeChain: {layer:"decision", actions:creativeChainActions},
   productSpec: {layer:"production", actions:productSpecActions},
+  graphicComposition: {layer:"design", actions:graphicCompositionActions},
 } satisfies Record<string,{layer:keyof typeof layerLabels;actions:ActionsModule}>;
 
 type Group = keyof typeof registry;

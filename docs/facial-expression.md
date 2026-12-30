@@ -27,6 +27,9 @@ update_object 可设置完整 face（base/keys/binding）或置 null。
 set_face_key / remove_face_key 按稳定对象 ID 和秒数编辑独立轨，
 交由 applyStoryStageOperations 原子校验。场景内最多 640 表情点，
 每个角色最多 96 点；无效时间、通道范围、未知字段、非演员/未绑定模型拒绝。
+set_face_key.key 可选 `branch`（`standard` | `toon-exaggerated`，默认 `standard`）、
+`toon_preset`、`toon_strength` 与部分 `toon` 通道。夸张分支由服务端映射回既有 15 通道，
+并把 `toon` 留在关键帧上供时间轴回显；省略或 `standard` 时行为与原来完全一致。
 模型绑定只允许不同通道对应不同名字；实际目标缺失在加载后的输出前进行拦截。
 保存和导出继续用原生影棚的修订与媒体验证，不新增平行数据库。
 

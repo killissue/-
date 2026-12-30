@@ -10,8 +10,10 @@ export const renderDirectionSchema=z.strictObject({
  bloom:z.number().min(0).max(.8),mist:z.number().min(0).max(1),
  rim:z.number().min(0).max(2),detail:z.number().min(0).max(1),vignette:z.number().min(0).max(.6),
  // Optional: absent/zero means no shader or reflection allocation.
- floor_reflection:z.number().min(0).max(.85).optional(),reflection_ripple:z.number().min(0).max(1).optional(),
- world_grain:z.number().min(0).max(1).optional(),slope_shadows:z.boolean().optional()
+ floor_reflection:z.number().finite().min(0).max(.85).optional().describe("水平地面镜像反射强度，0..0.85；缺省或 0 为关闭"),
+ reflection_ripple:z.number().finite().min(0).max(1).optional().describe("反射水纹扰动，0..1；缺省或 0 为平静镜面"),
+ world_grain:z.number().finite().min(0).max(1).optional().describe("世界坐标材质颗粒，0..1；缺省或 0 为关闭"),
+ slope_shadows:z.boolean().optional().describe("接收面 PCF 坡度阴影修正；缺省为关闭")
 });
 export type RenderDirection=z.infer<typeof renderDirectionSchema>;
 export const DEFAULT_RENDER_DIRECTION:RenderDirection={quality:"balanced",exposure:1.16,saturation:1,contrast:1,warmth:0,bloom:0,mist:0,rim:0,detail:0,vignette:0};

@@ -6,7 +6,7 @@ import {sampleStoryCamera} from "./story-camera.mjs";
 import { isLocalModelFile } from "./design-resources.mjs";
 import { evaluateStoryPhysics } from "./story-physics.ts";
 import { storyRigMappingSchema } from "./story-model-rig.ts";
-import {faceTrackSchema,faceKeySchema,sampleFace,setFaceKey} from "./skeletal-motion/facial-expression.ts";
+import {faceTrackSchema,faceKeyWriteSchema,sampleFace,setFaceKey} from "./skeletal-motion/facial-expression.ts";
 import {storybookPersonaIds} from "./storybook-persona.ts";
 import {stageActionIds} from "./skeletal-motion/actor-motion.mjs";
 const coordinate=z.number().min(-100).max(100), angle=z.number().min(-180).max(180), size=z.number().min(.05).max(40), time=z.number().min(0).max(120);
@@ -223,7 +223,7 @@ export const storyStageOperationSchema=z.discriminatedUnion("kind",[
  z.strictObject({kind:z.literal("remove_object"),id:objectId}),
  z.strictObject({kind:z.literal("set_object_key"),id:objectId,key:objectKey}),
  z.strictObject({kind:z.literal("remove_object_key"),id:objectId,time}),
- z.strictObject({kind:z.literal("set_face_key"),id:objectId,key:faceKeySchema}),
+ z.strictObject({kind:z.literal("set_face_key"),id:objectId,key:faceKeyWriteSchema}),
  z.strictObject({kind:z.literal("remove_face_key"),id:objectId,time}),
 ]);
 export const storyStageOperationsSchema=z.array(storyStageOperationSchema).min(1).max(48);

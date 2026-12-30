@@ -449,6 +449,23 @@ test("renderCompositionSvg draws accent-hosted labels with contrasting ink", () 
   expect(sanitizeSvg(brightSvg)).toBe(brightSvg.endsWith("\n") ? brightSvg : brightSvg + "\n");
 });
 
+test("lookupCellFill ignores prototype keys and leftover accents deduct hosted slots", () => {
+  const polluted = Object.create({ "accent-a": "#1B263B" }) as Record<string, string>;
+  const cells = [
+    compositionCell("accent-a", 0, 0, 400, 200, "accent"),
+    compositionCell("field-b", 400, 0, 400, 200, "field"),
+    compositionCell("field-c", 0, 200, 800, 240, "field"),
+    compositionCell("accent-d", 0, 440, 400, 280, "accent"),
+    compositionCell("field-e", 400, 440, 400, 280, "field"),
+  ];
+  const hosted = assignTextSlots(cells, [
+    { id: "title", role: "headline", minWidth: 300, minHeight: 80, minFontPx: 28, preferAccent: true },
+  ], { allowAccent: true, accentBudget: 2, cellFills: polluted, accentFill: "#F4D35E" });
+  expect(hosted.slots[0]?.onAccent).toBe(true);
+  expect(hosted.slots[0]?.ink).toBe("#000000");
+  expect(hosted.accentCount).toBeLessThanOrEqual(2);
+});
+
 test("resources retrieval discovers the graphic composition guide", () => {
   const catalog = JSON.parse(readFileSync(resolve(root, "library/guides/design-assets/catalog.json"), "utf8")) as {
     resources: { id: string; title: string; summary: string; keywords: string[]; guide?: string }[];

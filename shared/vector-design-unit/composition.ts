@@ -701,16 +701,25 @@ function resolveAccentColorList(accentColors: AssignTextSlotsOptions["accentColo
   return undefined;
 }
 
+function ownFill(map: Record<string, string> | undefined, id: string): string | undefined {
+  if (!map || !Object.hasOwn(map, id)) return undefined;
+  const value = map[id];
+  return value || undefined;
+}
+
 function lookupCellFill(
   cellId: string,
   role: CompositionCellRole,
   options: AssignTextSlotsOptions,
   accentOrder: string[],
 ): string | undefined {
-  const fromCells = options.cellFills?.[cellId];
+  const fromCells = ownFill(options.cellFills, cellId);
   if (fromCells) return fromCells;
   const colors = options.accentColors;
-  if (colors && !Array.isArray(colors) && colors[cellId]) return colors[cellId];
+  if (colors && !Array.isArray(colors)) {
+    const fromAccents = ownFill(colors, cellId);
+    if (fromAccents) return fromAccents;
+  }
   if (Array.isArray(colors)) {
     const index = accentOrder.indexOf(cellId);
     if (index >= 0 && colors[index]) return colors[index];
@@ -953,7 +962,8 @@ export function assignTextSlots(
   const remaining = [...pool].sort((a, b) => b.w * b.h - a.w * a.h || flowCompare(flow, a, b));
   const reservedAccentIds = new Set(remaining.filter(isAccentCell).map(cell => cell.id));
   const accentCandidates = remaining.filter(cell => !reservedAccentIds.has(cell.id));
-  const extraAccentBudget = Math.max(0, accentBudget - reservedAccentIds.size);
+  const hostedAccentSlots = slots.filter(slot => slot.onAccent).length;
+  const extraAccentBudget = Math.max(0, accentBudget - reservedAccentIds.size - hostedAccentSlots);
   const accentIds = new Set([
     ...reservedAccentIds,
     ...accentCandidates.slice(0, Math.min(extraAccentBudget, accentCandidates.length)).map(cell => cell.id),
@@ -1158,12 +1168,12 @@ export function gridStagger(row: number, col: number, bpm = DEFAULT_MOTION_BPM, 
 }
 
 function lookupPaintFill(cell: CompositionCell, input: CompositionSvgInput): string | undefined {
-  const direct = input.cellFills?.[cell.id];
+  const direct = ownFill(input.cellFills, cell.id);
   if (direct) return direct;
   const slot = input.textSlots?.find(item => `slot-${item.id}` === cell.id);
   if (!slot) return undefined;
   for (const id of slot.cellIds ?? []) {
-    const fill = input.cellFills?.[id];
+    const fill = ownFill(input.cellFills, id);
     if (fill) return fill;
   }
   return undefined;

@@ -378,6 +378,7 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   updateExternalImageSettings: { module: "settings", action: "更新外部图片生成设置" },
   probeExternalImageProvider: { module: "settings", action: "探测外部图片生成连通性" },
   generateExternalImage: { module: "media-provider", action: "生成外部图片" },
+  composeGraphicLayout: { module: "design", action: "平面构成排版" },
   getRunRevisionPlan: { module: "run", action: "读取返工计划" },
   getProductSpec: { module: "产品规格", action: "读取规格" },
   saveProductSpec: { module: "产品规格", action: "保存规格" },
