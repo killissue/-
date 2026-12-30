@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {faceChannels,faceChannelLabels,facePreset,facePresetLabels,neutralFace,sampleFace,resolveExpressionBranch,toonPreset,toonPresetLabels,toonChannels,toonChannelLabels,toonChannelBounds,neutralToonExpression,clampToonExpression,mapToonToFace,DEFAULT_EXPRESSION_BRANCH,TOON_EXPRESSION_BRANCH,type FaceChannel,type FaceKey,type FacePreset,type FaceTrack,type FaceValues,type ExpressionBranch,type ToonExpressionValues,type ToonPreset} from "../../../shared/skeletal-motion/facial-expression";
 type Props={track?:FaceTrack|null;value?:FaceValues;at:number;duration:number;modelSha?:string;morphNames?:string[];faceError?:string;
  apply:(track:FaceTrack|null)=>void;record:(keys:FaceKey[])=>void;remove:()=>void;seek:(time:number)=>void};
@@ -10,7 +10,12 @@ export default function StoryFacePanel({track,value,at,duration,modelSha,morphNa
  const [toon,setToon]=useState<ToonExpressionValues>(neutralToonExpression);
  const current=value??neutralFace(),exact=track?.keys.find(k=>k.time===at);
  function write(v:FaceValues){record([{time:at,values:v,ease:exact?.ease??ease}]);}
- function writeToon(next:ToonExpressionValues){const clamped=clampToonExpression(next);setToon(clamped);write(mapToonToFace(clamped));}
+ function writeToon(next:ToonExpressionValues){const clamped=clampToonExpression(next);setToon(clamped);record([{time:at,values:mapToonToFace(clamped),ease:exact?.ease??ease,branch:TOON_EXPRESSION_BRANCH,toon:clamped}]);}
+ useEffect(()=>{
+  if(!exact)return;
+  if(exact.branch===TOON_EXPRESSION_BRANCH){setBranch(TOON_EXPRESSION_BRANCH);setToon(clampToonExpression(exact.toon??{}));}
+  else setBranch(DEFAULT_EXPRESSION_BRANCH);
+ },[at,exact?.branch,exact?.time]);
  const blinkEnd=round(at+.25),blinkMiddle=round(at+.12),canBlink=!!track&&(!modelSha||!!track.binding?.targets.blinkLeft&&!!track.binding?.targets.blinkRight)&&blinkEnd<=duration&&!track.keys.some(k=>k.time>at&&k.time<=blinkEnd);
  function blink(){if(!track||!canBlink)return;record([
   {time:at,values:sampleFace(track,at),ease:"smooth"},

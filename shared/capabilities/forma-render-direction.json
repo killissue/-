@@ -9,7 +9,7 @@
   "kind": "graphics-rendering",
   "interfaces": [
     {"face":"module","note":"shared/render-direction.ts、shared/render-direction-schema.ts；client/src/story-stage/render-look.ts、native-surface-effects.ts、environment-sound-player.ts；server/src/story-environment-audio.ts。"},
-    {"face":"cli","note":"getStoryStage 传 director:true 读取参数范围。set_render_direction 可部分调节；clear_render_direction 恢复旧路径。环境声用 resources 取得本地 ref/sha256/bytes 后 set_environment_sound。"}
+    {"face":"cli","note":"getStoryStage 传 director:true 读取参数范围。set_render_direction 可部分调节；clear_render_direction 恢复旧路径。表面能力默认关闭，调用示例：{\"kind\":\"set_render_direction\",\"changes\":{\"floor_reflection\":0.71,\"reflection_ripple\":0.32,\"world_grain\":0.45,\"slope_shadows\":true}}。floor_reflection 0..0.85，reflection_ripple 0..1，world_grain 0..1，slope_shadows 为布尔。环境声用 resources 取得本地 ref/sha256/bytes 后 set_environment_sound。"}
   ],
   "inputs": "已保存的剧情影棚。渲染方向参数见文档范围。环境声最多 4 层，须为本项目已登记的本地音源指纹。",
   "outputs": "光栅预览画面；原生光栅 MP4。有环境声时封装 AAC，无声音层时保持无声。sample_seconds 可返回声音增益与源时间。",

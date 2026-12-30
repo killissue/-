@@ -1,14 +1,43 @@
 // Facial performance is independent of the body and uses the same absolute time.
 // Values are semantic normalized controls, never renderer-specific morph names.
 import {z} from "zod";
+import {
+ STANDARD_EXPRESSION_BRANCH,TOON_EXPRESSION_BRANCH,expressionBranches,
+ resolveExpressionBranch,clampToonExpression,mapToonToFace,toonPreset,
+ toonChannels,toonChannelBounds,toonPresetLabels,
+ type ToonChannel,type ToonExpressionValues,type ToonPreset,
+} from "./toon-exaggerated.ts";
 export const faceChannels=["blinkLeft","blinkRight","eyeWide","browRaise","browFurrow","browSad","smile","frown","jawOpen","mouthPucker","cheekRaise","lookLeft","lookRight","lookUp","lookDown"] as const;
 export type FaceChannel=typeof faceChannels[number];
 const weight=z.number().min(0).max(1);
 export const faceValuesSchema=z.strictObject(Object.fromEntries(faceChannels.map(k=>[k,weight.default(0)])) as Record<FaceChannel,ReturnType<typeof weight.default>>);
 export type FaceValues=z.output<typeof faceValuesSchema>;
 export const neutralFace=():FaceValues=>faceValuesSchema.parse({});
-export const faceKeySchema=z.strictObject({time:z.number().min(0).max(120),values:faceValuesSchema,ease:z.enum(["linear","smooth","hold"]).default("smooth")});
+const toonPresetIds=Object.keys(toonPresetLabels) as [ToonPreset,...ToonPreset[]];
+export const toonPartialSchema=z.strictObject(Object.fromEntries(toonChannels.map(channel=>{
+ const [min,max]=toonChannelBounds[channel];
+ return [channel,z.number().finite().min(min).max(max).optional()];
+})) as Record<ToonChannel,z.ZodOptional<z.ZodNumber>>);
+const faceKeyFields={
+ time:z.number().min(0).max(120),
+ ease:z.enum(["linear","smooth","hold"]).default("smooth"),
+ branch:z.enum(expressionBranches).optional(),
+ toon_preset:z.enum(toonPresetIds).optional(),
+ toon_strength:z.number().finite().min(0).max(1).optional(),
+ toon:toonPartialSchema.optional(),
+};
+export const faceKeySchema=z.strictObject({...faceKeyFields,values:faceValuesSchema});
 export type FaceKey=z.output<typeof faceKeySchema>;
+export const faceKeyWriteSchema=z.strictObject({...faceKeyFields,values:faceValuesSchema.optional()}).superRefine((key,ctx)=>{
+ const branch=resolveExpressionBranch(key.branch);
+ if(branch!==TOON_EXPRESSION_BRANCH&&key.values===undefined){
+  ctx.addIssue({code:"custom",message:"标准表情需要 values",path:["values"]});
+ }
+ if(branch===STANDARD_EXPRESSION_BRANCH&&(key.toon_preset!==undefined||key.toon_strength!==undefined||key.toon!==undefined)){
+  ctx.addIssue({code:"custom",message:"标准表情分支不接受 toon 参数",path:["branch"]});
+ }
+});
+export type FaceKeyWrite=z.input<typeof faceKeyWriteSchema>;
 const target=z.string().trim().min(1).max(120);
 const morphMap=z.partialRecord(z.enum(faceChannels),target).refine(m=>Object.keys(m).length>0&&new Set(Object.values(m)).size===Object.keys(m).length,"至少绑定一个不重复的实际 morph target");
 export const faceTrackSchema=z.strictObject({
@@ -52,8 +81,29 @@ export function sampleFace(track:FaceTrack,time:number):FaceValues{
  }
  return {...left.values};
 }
-export function setFaceKey(track:FaceTrack,key:FaceKey):FaceTrack{
- return faceTrackSchema.parse({...track,keys:[...track.keys.filter(k=>k.time!==key.time),key].sort((a,b)=>a.time-b.time)});
+function resolveToonChannels(key:z.output<typeof faceKeyWriteSchema>):ToonExpressionValues{
+ const strength=key.toon_strength??1;
+ const base=key.toon_preset?toonPreset(key.toon_preset,strength):clampToonExpression({});
+ return key.toon?clampToonExpression({...base,...key.toon}):base;
+}
+export function resolveFaceKeyWrite(key:FaceKeyWrite):FaceKey{
+ const parsed=faceKeyWriteSchema.parse(key);
+ const branch=resolveExpressionBranch(parsed.branch);
+ if(branch===TOON_EXPRESSION_BRANCH){
+  const toon=resolveToonChannels(parsed);
+  return faceKeySchema.parse({
+   time:parsed.time,ease:parsed.ease,values:faceValuesSchema.parse(mapToonToFace(toon)),
+   branch:TOON_EXPRESSION_BRANCH,
+   ...(parsed.toon_preset!==undefined?{toon_preset:parsed.toon_preset}:{}),
+   ...(parsed.toon_strength!==undefined?{toon_strength:parsed.toon_strength}:{}),
+   toon,
+  });
+ }
+ return faceKeySchema.parse({time:parsed.time,ease:parsed.ease,values:parsed.values});
+}
+export function setFaceKey(track:FaceTrack,key:FaceKeyWrite):FaceTrack{
+ const resolved=resolveFaceKeyWrite(key);
+ return faceTrackSchema.parse({...track,keys:[...track.keys.filter(k=>k.time!==resolved.time),resolved].sort((a,b)=>a.time-b.time)});
 }
 /** Shared direction and antagonism rules, no generated blink or stateful smoothing.
  The authored sliders are retained; adapters use these resolved geometry values. */

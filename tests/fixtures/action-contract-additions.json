@@ -11,7 +11,8 @@
     "generateExternalImage",
     "getProductSpec",
     "saveProductSpec",
-    "compileProductSpec"
+    "compileProductSpec",
+    "composeGraphicLayout"
   ],
   "changed": [
     "buildStoryStageEnvironment",
