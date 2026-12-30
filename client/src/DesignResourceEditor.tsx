@@ -1,4 +1,5 @@
 // 设计资料库条目的新增与编辑表单。本地设计资料可上传海报、源码包和附件。
+import { ResourceStackPicker } from "./ResourceStackPicker";
 import { useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isProjectCache, resourceKinds, type MotionResource, type ResourceKind } from "../../shared/design-resources.mjs";
@@ -37,6 +38,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind, initialCache
   const [keep, setKeep] = useState(entry?.keep ?? "");
   const [replace, setReplace] = useState(entry?.replace ?? "");
   const [note, setNote] = useState(entry?.note ?? "");
+  const [stacks, setStacks] = useState(entry?.user_stacks ?? []);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [error, setError] = useState("");
 
@@ -60,6 +62,9 @@ export function DesignResourceEditor({ entry, onClose, initialKind, initialCache
         entry: {
           storage: cache ? "project_cache" : "long_term",
           kind, title, summary, author, source, guide, keep, replace, note,
+          ...(JSON.stringify(stacks) !== JSON.stringify(entry?.user_stacks ?? []) && {
+            user_stacks: stacks.map(({system_id,id,role}) => ({system_id,id,role})),
+          }),
           keywords: keywords.split(/[、,，\n]/).map(word => word.trim()).filter(Boolean),
         },
         files: await Promise.all(files.map(async ({ role, file }) => ({
@@ -126,6 +131,7 @@ export function DesignResourceEditor({ entry, onClose, initialKind, initialCache
     </label>
     <label>名称<input value={title} required maxLength={160} onChange={event => setTitle(event.target.value)} /></label>
     <label>简介<textarea value={summary} required maxLength={2000} rows={3} onChange={event => setSummary(event.target.value)} /></label>
+    <ResourceStackPicker value={stacks} onChange={setStacks} disabled={save.isPending} />
     <label>关键词（用顿号或逗号分隔）<input value={keywords} onChange={event => setKeywords(event.target.value)} /></label>
     <label>作者<input value={author} maxLength={200} onChange={event => setAuthor(event.target.value)} /></label>
     <label>来源<input value={source} maxLength={500} onChange={event => setSource(event.target.value)} /></label>
