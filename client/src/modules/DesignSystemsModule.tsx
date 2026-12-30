@@ -1,3 +1,4 @@
+import { TechRegistry } from "./design-systems/TechRegistry";
 import { ProjectPopup } from "./ProjectPopup";
 import { DesignStackPanel } from "./projects/DesignStackPanel";
 // 设计系统管理界面（综合体第 5 期）：左边系统列表，中间系统信息与分层单元，右边单元详情、证据、版本。
@@ -182,13 +183,19 @@ export default function DesignSystemsModule({ project }: { project?: { id: numbe
       {/* 视觉上不再重复显示“设计系统”（顶栏子选项本身已经是这个文字），但页面语义
          标题（heading 角色）必须保留，用 sr-only 只隐藏视觉呈现，不去掉语义结构。 */}
       <h2 className="sr-only">设计系统</h2>
-      {project && <div className="motion-resource-toolbar">
+      <div className="motion-resource-toolbar">
+        {current && <ProjectPopup key={"tech-" + current.id} title="技术栈与技术路线" lazy>
+          <p>{current.name}</p>
+          <TechRegistry systemId={current.id} editable={current.editable} inspect={setUnit} />
+        </ProjectPopup>}
+        {project && <>
         <ProjectPopup key={project.id} title="项目设计系统">
           <p>{project.name}</p>
           <DesignStackPanel projectId={project.id} />
         </ProjectPopup>
         <span>{project.name}</span>
-      </div>}
+        </>}
+      </div>
       <div className="design-admin-layout">
         <nav className="design-admin-list" aria-label="设计系统列表">
           <TextInput aria-label="搜索设计系统" placeholder="搜索设计系统" value={search} onChange={event => setSearch(event.target.value)} />
