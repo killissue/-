@@ -1,0 +1,31 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { routeIds,routeGuidance } from "../scripts/lib/tech-route-index.mjs";
+const ref={system_id:"core",id:"recipes/tech-motion"};
+const item={id:"ink",tech_routes:[ref]};
+const unit={...ref,origin:"manifest",kind:"recipe",tags:["forma-tech-v1","技术路线"],
+  name:"墨迹",status:"candidate",description:"x".repeat(350),relations:{uses:["recipes/tech-draw"]}};
+test("无索引和非法路径不发起请求",async()=>{
+  let calls=0;
+  for(const entry of [{},{tech_routes:[{...ref,id:"../x"}]}])
+    assert.equal(await routeGuidance(entry,()=>calls++),undefined);
+  assert.equal(calls,0);
+});
+test("入口只给编号，按需读取最新路线，不执行技术栈",async()=>{
+  assert.deepEqual(routeIds(item),[ref]);
+  const calls=[];
+  const result=await routeGuidance(item,(name,args)=>{calls.push([name,args]);return {unit}});
+  assert.deepEqual(calls,[["getDesignUnit",ref]]);
+  assert.equal(result.routes[0].guidance.length,240);
+  assert.deepEqual(result.routes[0].stacks,[{system_id:"core",id:"recipes/tech-draw"}]);
+});
+test("失效、跨系统及非路线不混入指引",async()=>{
+  for(const returns of [()=>{throw Error("missing")},()=>({unit:{...unit,system_id:"other"}}),
+    ()=>({unit:{...unit,status:"deprecated"}}),()=>({unit:{...unit,tags:["forma-tech-v1","主技术栈"]}})])
+    assert.deepEqual((await routeGuidance(item,returns)).routes,[{...ref,unavailable:true}]);
+});
+test("失效不影响同风格其他路线",async()=>{
+  const result=await routeGuidance({...item,tech_routes:[{...ref,id:"recipes/removed"},ref]},()=>({unit}));
+  assert.ok(result.routes[0].unavailable);
+  assert.equal(result.routes[1].name,"墨迹");
+});
