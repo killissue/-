@@ -50,7 +50,8 @@ export function readStoredExternalVideoSettings(dataDir: string): StoredExternal
     if (raw && typeof raw === "object" && "api_key" in raw) {
       delete raw["api_key"];
     }
-    const parsed = externalVideoSettingsSchema.safeParse(raw);
+    const videoRaw = videoSettingsRecord(raw);
+    const parsed = externalVideoSettingsSchema.safeParse(videoRaw);
     return { settings: parsed.success ? parsed.data : { ...DEFAULT_EXTERNAL_VIDEO_SETTINGS }, file_present: true };
   } catch {
     return { settings: { ...DEFAULT_EXTERNAL_VIDEO_SETTINGS }, file_present: true };
@@ -61,15 +62,46 @@ export function readExternalVideoSettings(dataDir: string): ExternalVideoSetting
   return readStoredExternalVideoSettings(dataDir).settings;
 }
 
-function writeExternalVideoSettings(dataDir: string, settings: ExternalVideoSettings): void {
+export function readMediaProviderConfigRecord(dataDir: string): Record<string, unknown> {
+  const file = mediaProviderConfigPath(dataDir);
+  if (!existsSync(file)) return {};
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    if ("api_key" in raw) delete raw["api_key"];
+    return raw;
+  } catch {
+    return {};
+  }
+}
+
+export function videoSettingsRecord(raw: Record<string, unknown>): Record<string, unknown> {
+  if (raw["video"] && typeof raw["video"] === "object" && !Array.isArray(raw["video"]) && !("preset" in raw)) {
+    return { ...(raw["video"] as Record<string, unknown>) };
+  }
+  const { audio: _audio, image: _image, video: _video, api_key: _key, ...video } = raw;
+  return video;
+}
+
+export function writeMediaProviderConfigRecord(dataDir: string, record: Record<string, unknown>): void {
   const dir = resolve(dataDir);
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
   }
   const file = mediaProviderConfigPath(dir);
   const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-  writeFileSync(tmp, JSON.stringify(settings, null, 2) + "\n", "utf8");
+  const sanitized = { ...record };
+  delete sanitized["api_key"];
+  writeFileSync(tmp, JSON.stringify(sanitized, null, 2) + "\n", "utf8");
   renameSync(tmp, file);
+}
+
+function writeExternalVideoSettings(dataDir: string, settings: ExternalVideoSettings): void {
+  const current = readMediaProviderConfigRecord(dataDir);
+  const next: Record<string, unknown> = { ...settings };
+  if (current["audio"] && typeof current["audio"] === "object") next["audio"] = current["audio"];
+  if (current["image"] && typeof current["image"] === "object") next["image"] = current["image"];
+  writeMediaProviderConfigRecord(dataDir, next);
 }
 
 export type UnifiedKeySource = "env" | "secrets-file" | "none";

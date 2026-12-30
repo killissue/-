@@ -1,13 +1,24 @@
 import { defineAction, z } from "../../../runtime/actions";
 import {
+  AUDIO_PROVIDER_PRESET_LIST,
+  IMAGE_PROVIDER_PRESET_LIST,
   MEDIA_PROVIDER_PRESET_LIST,
+  externalAudioGenerateRequestSchema,
+  externalAudioSettingsPatchSchema,
+  externalAudioSettingsViewSchema,
+  externalImageGenerateRequestSchema,
+  externalImageSettingsPatchSchema,
+  externalImageSettingsViewSchema,
+  externalSyncProbeResultSchema,
   externalVideoProbeResultSchema,
   externalVideoSettingsPatchSchema,
   externalVideoSettingsViewSchema,
+  externalMediaGenerateResultSchema,
   mediaJobRecordSchema,
   mediaJobStatusSchema,
   mediaJobSubmitRequestSchema,
   mediaProviderPresetMetaSchema,
+  syncMediaPresetMetaSchema,
 } from "../../../shared/media-provider";
 import {
   readExternalVideoSettingsView,
@@ -23,6 +34,19 @@ import {
   submitMediaJob,
 } from "../../../runtime/media-jobs";
 import { clearReadinessCache } from "../../../runtime/readiness-probe";
+import {
+  saveExternalAudioSettings,
+  saveExternalImageSettings,
+} from "../../../runtime/sync-media-config";
+import {
+  generateExternalAudio,
+  generateExternalImage,
+  getSyncMediaRuntimeStats,
+  probeExternalAudioProvider,
+  probeExternalImageProvider,
+  readAudioSettingsViewWithStats,
+  readImageSettingsViewWithStats,
+} from "../../../runtime/media-generate";
 import { audited, BusinessError } from "./lib/audit";
 
 const presetCatalog = MEDIA_PROVIDER_PRESET_LIST.map((p) => ({
@@ -33,6 +57,24 @@ const presetCatalog = MEDIA_PROVIDER_PRESET_LIST.map((p) => ({
   default_model: p.default_model,
   env_keys: [...p.env_keys],
   supported_modes: [...p.supported_modes],
+}));
+
+const audioPresetCatalog = AUDIO_PROVIDER_PRESET_LIST.map((p) => ({
+  id: p.id,
+  name: p.name,
+  description: p.description,
+  default_base_url: p.default_base_url,
+  default_model: p.default_model,
+  env_keys: [...p.env_keys],
+}));
+
+const imagePresetCatalog = IMAGE_PROVIDER_PRESET_LIST.map((p) => ({
+  id: p.id,
+  name: p.name,
+  description: p.description,
+  default_base_url: p.default_base_url,
+  default_model: p.default_model,
+  env_keys: [...p.env_keys],
 }));
 
 export const mediaProviderActions = {
@@ -187,6 +229,156 @@ export const mediaProviderActions = {
             return await cancelMediaJob(ctx.paths.data, args.job_id, {
               deliverablesDir: ctx.paths.deliverables,
             });
+          } catch (err) {
+            throw new BusinessError(err instanceof Error ? err.message : String(err));
+          }
+        },
+      );
+    },
+  }),
+
+  getExternalAudioSettings: defineAction({
+    description:
+      "读取外部配音（TTS）设置（脱敏只读视图，永不返回明文 API Key）及可用供应商预设清单、今日与本会话请求占用。",
+    readOnly: true,
+    request: z.strictObject({}),
+    response: z.strictObject({
+      settings: externalAudioSettingsViewSchema,
+      presets: z.array(syncMediaPresetMetaSchema),
+    }),
+    handler: (ctx) => {
+      const settings = readAudioSettingsViewWithStats(ctx.paths.data);
+      return { settings, presets: audioPresetCatalog };
+    },
+  }),
+
+  updateExternalAudioSettings: defineAction({
+    description:
+      "更新外部配音配置与本机隔离密钥（api_key 写入本机 0o600 密钥文件，永不写入 SQLite/日志/备份；不传 api_key 则保留原密钥，传 clear_api_key: true 清除）。",
+    request: externalAudioSettingsPatchSchema,
+    response: externalAudioSettingsViewSchema,
+    handler: async (ctx, args) => {
+      const keyAction = args.clear_api_key ? "清除密钥" : args.api_key?.trim() ? "更新密钥" : "保留密钥";
+      return audited(
+        ctx,
+        {
+          module: "settings",
+          action: "更新外部配音设置",
+          targetType: "media-provider",
+          detail: `preset=${args.preset ?? "unchanged"}, enabled=${args.enabled ?? "unchanged"}, ${keyAction}`,
+        },
+        async () => {
+          try {
+            const view = saveExternalAudioSettings(ctx.paths.data, args, getSyncMediaRuntimeStats(ctx.paths.data, "audio"));
+            ctx.invalidateQueries(["external-audio-settings"]);
+            return view;
+          } catch (err) {
+            throw new BusinessError(err instanceof Error ? err.message : String(err));
+          }
+        },
+      );
+    },
+  }),
+
+  probeExternalAudioProvider: defineAction({
+    description: "探测当前已配置的外部配音端点连通性与鉴权状态，返回延迟与就绪度（不触发计费生成）。",
+    request: z.strictObject({}),
+    response: externalSyncProbeResultSchema,
+    handler: async (ctx) => probeExternalAudioProvider(ctx.paths.data),
+  }),
+
+  generateExternalAudio: defineAction({
+    description:
+      "调用已启用的外部配音接口生成音频。受超时、并发与每日/会话请求上限保护；相同规范化参数命中本地 sha256 缓存时不重复外呼。本地限定素材默认禁止外传。",
+    request: externalAudioGenerateRequestSchema,
+    response: externalMediaGenerateResultSchema,
+    handler: async (ctx, args) => {
+      return audited(
+        ctx,
+        {
+          module: "media-provider",
+          action: "生成外部配音",
+          targetType: "media-audio",
+          detail: `idempotency_key=${args.idempotency_key}`,
+        },
+        async () => {
+          try {
+            return await generateExternalAudio(ctx.paths.data, args, { deliverablesDir: ctx.paths.deliverables });
+          } catch (err) {
+            throw new BusinessError(err instanceof Error ? err.message : String(err));
+          }
+        },
+      );
+    },
+  }),
+
+  getExternalImageSettings: defineAction({
+    description:
+      "读取外部图片生成设置（脱敏只读视图，永不返回明文 API Key）及可用供应商预设清单、今日与本会话请求占用。",
+    readOnly: true,
+    request: z.strictObject({}),
+    response: z.strictObject({
+      settings: externalImageSettingsViewSchema,
+      presets: z.array(syncMediaPresetMetaSchema),
+    }),
+    handler: (ctx) => {
+      const settings = readImageSettingsViewWithStats(ctx.paths.data);
+      return { settings, presets: imagePresetCatalog };
+    },
+  }),
+
+  updateExternalImageSettings: defineAction({
+    description:
+      "更新外部图片生成配置与本机隔离密钥（api_key 写入本机 0o600 密钥文件，永不写入 SQLite/日志/备份；不传 api_key 则保留原密钥，传 clear_api_key: true 清除）。",
+    request: externalImageSettingsPatchSchema,
+    response: externalImageSettingsViewSchema,
+    handler: async (ctx, args) => {
+      const keyAction = args.clear_api_key ? "清除密钥" : args.api_key?.trim() ? "更新密钥" : "保留密钥";
+      return audited(
+        ctx,
+        {
+          module: "settings",
+          action: "更新外部图片生成设置",
+          targetType: "media-provider",
+          detail: `preset=${args.preset ?? "unchanged"}, enabled=${args.enabled ?? "unchanged"}, ${keyAction}`,
+        },
+        async () => {
+          try {
+            const view = saveExternalImageSettings(ctx.paths.data, args, getSyncMediaRuntimeStats(ctx.paths.data, "image"));
+            ctx.invalidateQueries(["external-image-settings"]);
+            return view;
+          } catch (err) {
+            throw new BusinessError(err instanceof Error ? err.message : String(err));
+          }
+        },
+      );
+    },
+  }),
+
+  probeExternalImageProvider: defineAction({
+    description: "探测当前已配置的外部图片生成端点连通性与鉴权状态，返回延迟与就绪度（不触发计费生成）。",
+    request: z.strictObject({}),
+    response: externalSyncProbeResultSchema,
+    handler: async (ctx) => probeExternalImageProvider(ctx.paths.data),
+  }),
+
+  generateExternalImage: defineAction({
+    description:
+      "调用已启用的外部图片接口生成静帧。受超时、并发与每日/会话请求上限保护；相同规范化参数命中本地 sha256 缓存时不重复外呼。返回的下载 URL 必须通过 SSRF 校验。本地限定素材默认禁止外传。",
+    request: externalImageGenerateRequestSchema,
+    response: externalMediaGenerateResultSchema,
+    handler: async (ctx, args) => {
+      return audited(
+        ctx,
+        {
+          module: "media-provider",
+          action: "生成外部图片",
+          targetType: "media-image",
+          detail: `idempotency_key=${args.idempotency_key}`,
+        },
+        async () => {
+          try {
+            return await generateExternalImage(ctx.paths.data, args, { deliverablesDir: ctx.paths.deliverables });
           } catch (err) {
             throw new BusinessError(err instanceof Error ? err.message : String(err));
           }
