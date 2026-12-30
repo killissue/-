@@ -252,3 +252,31 @@ test("catalog changes reach a warm custom registry without manual refresh",async
   expect(await read()).toEqual([]);
   expect(await read(true)).toEqual([]);
 });
+
+test("风格索引仅引用专项路线，普通编辑保留，解除不删除公共栈", async () => {
+  const system_id = "core";
+  const stack = {system_id, id:"recipes/tech-test-stack"};
+  const route = {system_id, id:"recipes/tech-test-route"};
+  for (const ref of [stack,route]) {
+    await app.call("intakeUnit",{system_id,unit:{
+      id:ref.id,kind:"recipe",version:"1.0.0",name:ref.id,
+      tags:["forma-tech-v1",ref===stack?"主技术栈":"技术路线"],
+      source:{origin:"自制",license:"自制"},relations:{uses:ref===route?[stack.id]:[]}
+    }});
+  }
+  const save = async (id:string, expected:Entry|null, refs?:typeof route[]) =>
+    ((await app.call("saveDesignResource",{catalog:"design-assets",id,expected,
+      entry:{...base,title:id,...(refs && {tech_routes:refs})}})).data as {entry:Entry}).entry;
+  const id="style-index-one";
+  await expect(save(id,null,[stack])).rejects.toThrow("风格专项路线");
+  await expect(save(id,null,[route,route])).rejects.toThrow("重复");
+  const first=await save(id,null,[route]);
+  expect(entry("design-assets",id).tech_routes).toEqual([route]);
+  await expect(save("style-index-two",null,[route])).rejects.toThrow("已有所属风格");
+  const kept=await save(id,first);
+  expect(kept.tech_routes).toEqual([route]);
+  const cleared=await save(id,kept,[]);
+  expect(cleared.tech_routes).toBeUndefined();
+  expect((await app.call("getDesignUnit",stack)).data).toBeDefined();
+  expect((await app.call("getDesignUnit",route)).data).toBeDefined();
+});
