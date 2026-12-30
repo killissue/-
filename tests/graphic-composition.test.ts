@@ -20,11 +20,13 @@ import {
   mirrorSymmetry,
   modularGridSubdivide,
   mondrianSplit,
+  pickContrastingInk,
   polarArray,
   renderCompositionSvg,
   sanitizeSvg,
   truchetTile,
 } from "../shared/vector-design-unit/index.ts";
+import type { CompositionCell } from "../shared/vector-design-unit/index.ts";
 import manifest from "../shared/capabilities/forma-graphic-composition.json";
 
 const root = resolve(import.meta.dir, "..");
@@ -283,6 +285,170 @@ test("renderCompositionSvg draws multi-cell textSlots and omits unused Truchet d
   expect(inspectSvg(tileSvg).ok).toBe(true);
 });
 
+function compositionCell(
+  id: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  role: CompositionCell["role"],
+): CompositionCell {
+  return {
+    id,
+    x,
+    y,
+    w,
+    h,
+    role,
+    contrast: role === "accent" ? "high" : "low",
+    depth: 0,
+  };
+}
+
+test("pickContrastingInk chooses black or white from WCAG relative luminance", () => {
+  for (const color of ["#000000", "#1B263B", "#C1121F", "#1D3557", "#000"]) {
+    expect(pickContrastingInk(color)).toBe("#ffffff");
+  }
+  for (const color of ["#FFFFFF", "#F4D35E", "#E9C46A", "#F1FAEE", "#A8DADC", "#fff"]) {
+    expect(pickContrastingInk(color)).toBe("#000000");
+  }
+  expect(pickContrastingInk("  #1b263b  ")).toBe("#ffffff");
+  expect(pickContrastingInk("#FFF")).toBe("#000000");
+  expect(() => pickContrastingInk("navy")).toThrow(/#RGB|#RRGGBB/);
+  expect(() => pickContrastingInk("#12")).toThrow(/#RGB|#RRGGBB/);
+});
+
+test("assignTextSlots keeps default accent exclusion and can host text on accent cells", () => {
+  const cells = [
+    compositionCell("accent-a", 0, 0, 400, 200, "accent"),
+    compositionCell("field-b", 400, 0, 400, 200, "field"),
+    compositionCell("field-c", 0, 200, 800, 240, "field"),
+    compositionCell("accent-d", 0, 440, 400, 280, "accent"),
+    compositionCell("field-e", 400, 440, 400, 280, "field"),
+  ];
+  const headline = { id: "title", role: "headline" as const, minWidth: 300, minHeight: 80, minFontPx: 28 };
+  const caption = { id: "note", role: "caption" as const, minWidth: 180, minHeight: 48, minFontPx: 14 };
+
+  const reserved = assignTextSlots(cells, [headline, caption], { accentBudget: 2 });
+  expect(reserved.slots.every(slot => slot.onAccent === false)).toBe(true);
+  for (const slot of reserved.slots) {
+    expect(slot.cellIds).not.toContain("accent-a");
+    expect(slot.cellIds).not.toContain("accent-d");
+    for (const accent of cells.filter(cell => cell.role === "accent")) {
+      expect(overlapsInterior(slot, accent)).toBe(false);
+    }
+  }
+
+  const hosted = assignTextSlots(cells, [
+    { ...headline, preferAccent: true },
+    caption,
+  ], {
+    allowAccent: true,
+    accentBudget: 2,
+    bpm: 120,
+    beatStep: 1,
+    cellFills: {
+      "accent-a": "#1B263B",
+      "accent-d": "#F4D35E",
+      "field-b": "#F1FAEE",
+      "field-c": "#F1FAEE",
+      "field-e": "#F1FAEE",
+    },
+  });
+  const title = hosted.slots.find(slot => slot.id === "title")!;
+  expect(title.onAccent).toBe(true);
+  expect(title.cellIds).toContain("accent-a");
+  expect(title.ink).toBe("#ffffff");
+  expect(title.minFontPx).toBeGreaterThanOrEqual(14);
+  expect(hosted.slots.map(slot => slot.order)).toEqual([1, 2]);
+  for (let index = 1; index < hosted.slots.length; index += 1) {
+    const prev = hosted.slots[index - 1]!;
+    const next = hosted.slots[index]!;
+    expect(prev.y < next.y - 1e-4 || (Math.abs(prev.y - next.y) < 1e-4 && prev.x < next.x)).toBe(true);
+    expect(next.revealBeat).toBe(index);
+    expect(next.revealSec).toBe(index * 0.5);
+    expect(overlapsInterior(prev, next)).toBe(false);
+  }
+  expect(hosted.slots[0]?.revealBeat).toBe(0);
+  expect(hosted.cells.some(cell => cell.role === "accent" && overlapsInterior(cell, title))).toBe(true);
+
+  const bright = assignTextSlots(cells, [
+    { id: "kpi", role: "metric", minWidth: 300, minHeight: 200, minFontPx: 24, preferAccent: true, preferredZone: { x: 0, y: 440, w: 400, h: 280 } },
+  ], { accentFill: "#F4D35E", fieldFill: "#1D3557" });
+  expect(bright.slots[0]?.onAccent).toBe(true);
+  expect(bright.slots[0]?.ink).toBe("#000000");
+
+  expect(() => assignTextSlots(cells, [
+    { id: "tiny-type", role: "caption", minWidth: 80, minHeight: 40, minFontPx: 8, preferAccent: true },
+  ], { allowAccent: true })).toThrow(/字号下限/);
+});
+
+test("assignTextSlots never merges accent cells with field cells", () => {
+  const mixed = [
+    compositionCell("accent-a", 0, 0, 200, 200, "accent"),
+    compositionCell("field-b", 200, 0, 200, 200, "field"),
+    compositionCell("field-c", 0, 200, 200, 200, "field"),
+  ];
+  expect(() => assignTextSlots(mixed, [
+    { id: "wide", role: "headline", minWidth: 350, minHeight: 180, minFontPx: 28 },
+  ], { allowAccent: true })).toThrow(/不缩小字号/);
+
+  const accents = [
+    compositionCell("accent-a", 0, 0, 200, 200, "accent"),
+    compositionCell("accent-b", 200, 0, 200, 200, "accent"),
+    compositionCell("field-c", 0, 200, 200, 200, "field"),
+  ];
+  const merged = assignTextSlots(accents, [
+    { id: "wide", role: "headline", minWidth: 350, minHeight: 180, minFontPx: 28, preferAccent: true },
+  ], { accentColors: ["#1D3557", "#1D3557"] });
+  expect(merged.slots[0]?.onAccent).toBe(true);
+  expect(merged.slots[0]?.cellIds.sort()).toEqual(["accent-a", "accent-b"]);
+  expect(merged.slots[0]?.w).toBeGreaterThanOrEqual(350);
+  expect(merged.slots[0]?.ink).toBe("#ffffff");
+});
+
+test("renderCompositionSvg draws accent-hosted labels with contrasting ink", () => {
+  const cells = [
+    compositionCell("accent-a", 0, 0, 640, 360, "accent"),
+    compositionCell("field-b", 640, 0, 640, 360, "field"),
+    compositionCell("field-c", 0, 360, 1280, 360, "field"),
+  ];
+  const dark = assignTextSlots(cells, [
+    { id: "title", role: "headline", minWidth: 400, minHeight: 160, minFontPx: 28, preferAccent: true },
+  ], { accentFill: "#1B263B", fieldFill: "#F1FAEE" });
+  const darkSvg = renderCompositionSvg({
+    width: 1280,
+    height: 720,
+    cells: dark.cells,
+    textSlots: dark.slots,
+    fills: { accent: "#1B263B", field: "#F1FAEE" },
+    cellFills: { "accent-a": "#1B263B" },
+  });
+  expect(dark.slots[0]?.onAccent).toBe(true);
+  expect(dark.slots[0]?.ink).toBe("#ffffff");
+  expect(darkSvg).toContain('data-role="text-slot-label"');
+  expect(darkSvg).toContain('fill="#ffffff"');
+  expect(inspectSvg(darkSvg).ok).toBe(true);
+  expect(sanitizeSvg(darkSvg)).toBe(darkSvg.endsWith("\n") ? darkSvg : darkSvg + "\n");
+
+  const bright = assignTextSlots(cells, [
+    { id: "title", role: "headline", minWidth: 400, minHeight: 160, minFontPx: 28, preferAccent: true },
+  ], { accentFill: "#F4D35E" });
+  const brightSvg = renderCompositionSvg({
+    width: 1280,
+    height: 720,
+    cells: bright.cells,
+    textSlots: bright.slots,
+    fills: { accent: "#1B263B", field: "#1D3557" },
+    cellFills: { "accent-a": "#F4D35E" },
+  });
+  expect(bright.slots[0]?.ink).toBe("#000000");
+  expect(brightSvg).toContain('fill="#F4D35E"');
+  expect(brightSvg).toContain('fill="#000000"');
+  expect(inspectSvg(brightSvg).ok).toBe(true);
+  expect(sanitizeSvg(brightSvg)).toBe(brightSvg.endsWith("\n") ? brightSvg : brightSvg + "\n");
+});
+
 test("resources retrieval discovers the graphic composition guide", () => {
   const catalog = JSON.parse(readFileSync(resolve(root, "library/guides/design-assets/catalog.json"), "utf8")) as {
     resources: { id: string; title: string; summary: string; keywords: string[]; guide?: string }[];
@@ -293,4 +459,8 @@ test("resources retrieval discovers the graphic composition guide", () => {
   expect(entry?.guide).toBe("/guides/scene/graphic-composition.md");
   const guide = readFileSync(resolve(root, "library/guides/scene/graphic-composition.md"), "utf8");
   expect(guide.startsWith("# 给低视觉镜头补平面构成")).toBe(true);
+  expect(guide).toContain("pickContrastingInk");
+  expect(guide).toContain("allowAccent");
+  expect(guide).toContain("#000000");
+  expect(guide).toContain("#ffffff");
 });
