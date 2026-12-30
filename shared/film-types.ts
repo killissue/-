@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  FILM_TYPE_PRIMARY_FOCUS,
+  getFilmTypePrimaryFocus,
+} from "./film-type-stage-hints.mjs";
+
+export { FILM_TYPE_PRIMARY_FOCUS, getFilmTypePrimaryFocus };
 
 // 项目类型（借鉴 Leonxlnx/taste-skill：先判断这是哪一类片子，再按类型挑风格、标准和特效分寸）。
 // 单元可在 film_types 里声明适合哪些类型（空 = 不限）；没声明的按关键词匹配名称、说明、标签、触发词和影片风格的 suits。
@@ -39,26 +45,6 @@ export interface FilmTypeDef {
   styleCard?: FilmStyleCard;
   // 这一类片子全程优先核对的关系重点；other 省略
   primaryFocus?: readonly string[];
-}
-
-const EMPTY_FILM_TYPE_FOCUS: readonly string[] = Object.freeze([]);
-
-export const FILM_TYPE_PRIMARY_FOCUS = Object.freeze({
-  launch: Object.freeze(["主体识别", "卖点揭示", "结果落点"]),
-  teaser: Object.freeze(["悬念留白", "母题统一", "一瞥节奏"]),
-  "feature-demo": Object.freeze(["单步聚焦", "操作因果", "真实反馈"]),
-  explainer: Object.freeze(["因果顺序", "图文互补", "自然时序"]),
-  "engineering-process": Object.freeze(["定位基准", "承托与装配因果", "图字可读"]),
-  brand: Object.freeze(["独特意象", "情绪留白", "一致气质"]),
-  "data-story": Object.freeze(["单一对比", "数据溯源", "变化清晰"]),
-  "music-video": Object.freeze(["节拍呼吸", "段落反差", "视听同步"]),
-  social: Object.freeze(["首秒钩子", "无声可读", "手机安全区"]),
-  "creative-short": Object.freeze(["核心点子", "动作因果", "声画留白"]),
-});
-
-export function getFilmTypePrimaryFocus(id: string): readonly string[] {
-  if (typeof id !== "string" || !Object.hasOwn(FILM_TYPE_PRIMARY_FOCUS, id)) return EMPTY_FILM_TYPE_FOCUS;
-  return FILM_TYPE_PRIMARY_FOCUS[id as keyof typeof FILM_TYPE_PRIMARY_FOCUS] ?? EMPTY_FILM_TYPE_FOCUS;
 }
 
 export const FILM_TYPES: FilmTypeDef[] = [

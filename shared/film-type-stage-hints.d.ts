@@ -30,7 +30,18 @@ export const GLOBAL_STAGE_BASELINES: Readonly<{
   delivery: string;
 }>;
 
-export const FILM_TYPE_PRIMARY_FOCUS: Readonly<Record<string, readonly string[]>>;
+export const FILM_TYPE_PRIMARY_FOCUS: Readonly<{
+  launch: readonly string[];
+  teaser: readonly string[];
+  "feature-demo": readonly string[];
+  explainer: readonly string[];
+  "engineering-process": readonly string[];
+  brand: readonly string[];
+  "data-story": readonly string[];
+  "music-video": readonly string[];
+  social: readonly string[];
+  "creative-short": readonly string[];
+}>;
 
 export type FilmTypeStageTermMap = Readonly<
   Record<string, Readonly<Partial<Record<FilmTypeStage, readonly string[]>>>>

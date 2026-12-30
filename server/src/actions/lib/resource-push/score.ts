@@ -1,3 +1,4 @@
+import { getFilmTypeFocusBundle } from "../../../../../shared/film-type-stage-hints.mjs";
 import { fitsLessonFormat } from "../../../../../shared/lesson-format.mjs";
 import { and, desc, eq } from "drizzle-orm";
 import type { Ctx } from "../../../../../runtime/actions";
@@ -54,8 +55,16 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
       avoidText,
     ].filter(Boolean).join("。");
     const goal = stripNegated(rawGoal).toLowerCase().slice(0, 1500);
-    const local = terms(task), general = terms(goal);
     const stage = stages.find(pattern => pattern.test(task));
+    const filmType = typeof pack.project?.film_type === "string" ? pack.project.film_type : "";
+    const retrievalStage: ResourceStage | undefined = !stage ? undefined
+      : stage === stages[2] ? "script"
+      : stage === stages[3] ? "visual"
+      : stage === stages[4] ? "review"
+      : "production";
+    const focusBundle = getFilmTypeFocusBundle(filmType, retrievalStage ?? "");
+    const focusText = [...focusBundle.primary, ...focusBundle.stage].join(" ");
+    const local = terms(task), general = terms([goal, focusText].filter(Boolean).join(" "));
     const db = ctx.db<typeof schema>();
     const runs = schema.runs;
     const weights = acceptedWeights(db.select({ stepsJson: runs.stepsJson, batchesJson: runs.batchesJson })
@@ -69,15 +78,10 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
       ...mediumExclusions([goal, task, pack.project?.name, pack.project?.goal, shot?.style, shot?.material].join(" ")),
     ]);
     const hideReview = suppressReviewLessons(pack);
-    const retrievalStage: ResourceStage | undefined = !stage ? undefined
-      : stage === stages[2] ? "script"
-      : stage === stages[3] ? "visual"
-      : stage === stages[4] ? "review"
-      : "production";
     const retrievalQuery = {
-      query: [goal, task].join(" "),
+      query: [goal, task, focusText].filter(Boolean).join(" "),
       stage: retrievalStage,
-      film_type: typeof pack.project?.film_type === "string" ? pack.project.film_type : undefined,
+      film_type: filmType || undefined,
       require_batch_review: pack.require_batch_review === true,
     };
     const readiness = readinessLookup(ctx.paths);
@@ -125,7 +129,12 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
     }
     const saved = new Set(readFavoriteIds(ctx).resource_ids);
     if (!pack.resource_workflow) {
-      const liveLessons = new Map(db.select({ id: schema.lessons.id, rule: schema.lessons.rule, triggers: schema.lessons.triggersJson }).from(schema.lessons).all().map(l => [l.id, l]));
+      const liveLessonRows = db.select({
+        id: schema.lessons.id, rule: schema.lessons.rule, triggers: schema.lessons.triggersJson,
+        status: schema.lessons.status, styleStage: schema.lessons.styleStage,
+      }).from(schema.lessons).all();
+      const liveLessons = new Map(liveLessonRows.map(l => [l.id, l]));
+      const packedLessonIds = new Set<number>();
       for (const lesson of pack.lessons ?? []) {
         const tags = Array.isArray(lesson.matchedBy) ? lesson.matchedBy.filter((x: unknown) => typeof x === "string") : [];
         if (hideReview && isReviewLesson(String(lesson.rule ?? ""), tags)) continue;
@@ -133,7 +142,21 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
         const current = liveLessons.get(lesson.id);
         const declared = current && current.rule === lesson.rule ? parseStringArray(current.triggers) : tags;
         if (!fitsLessonFormat(lesson.rule, declared, pack.formats ?? [])) continue;
+        packedLessonIds.add(lesson.id);
         add("lesson:" + lesson.id, lesson.rule, tags, 0, "", "", lesson.rule);
+      }
+      const focusNeedles = [...focusBundle.primary, ...focusBundle.stage];
+      if (focusNeedles.length) {
+        for (const lesson of liveLessonRows) {
+          if (lesson.status !== "verified" || lesson.styleStage || packedLessonIds.has(lesson.id)) continue;
+          const tags = parseStringArray(lesson.triggers);
+          const haystack = [lesson.rule, ...tags].join(" ");
+          if (!focusNeedles.some(term => haystack.includes(term))) continue;
+          if (hideReview && isReviewLesson(lesson.rule, tags)) continue;
+          if (hitsExcluded(haystack, excluded)) continue;
+          if (!fitsLessonFormat(lesson.rule, tags, pack.formats ?? [])) continue;
+          add("lesson:" + lesson.id, lesson.rule, tags, 1, "", "片型焦点", lesson.rule);
+        }
       }
       try {
         const styleRef = shot?.style_ref || pack.selected_style?.ref || pack.diffusion?.fields?.style?.ref;
@@ -165,6 +188,30 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
       return saved.has(item.ref.slice(9)) ? { ...item, reason: item.reason + " · 收藏优先" } : item;
     });
   } catch { return []; }
+}
+
+export function traceFilmTypeFocus(raw: string, step?: { title?: string; tool?: string }) {
+  try {
+    const pack = JSON.parse(raw);
+    const filmType = typeof pack.project?.film_type === "string" ? pack.project.film_type : "";
+    const task = [step?.title, step?.tool].join(" ").toLowerCase();
+    const stage = stages.find(pattern => pattern.test(task));
+    const retrievalStage = !stage ? undefined
+      : stage === stages[2] ? "script"
+      : stage === stages[3] ? "visual"
+      : stage === stages[4] ? "review"
+      : "production";
+    const bundle = getFilmTypeFocusBundle(filmType, retrievalStage ?? "");
+    return {
+      film_type: filmType,
+      retrieval_stage: retrievalStage ?? null,
+      primary: [...bundle.primary],
+      stage: [...bundle.stage],
+      keys: [...bundle.keys],
+    };
+  } catch {
+    return { film_type: "", retrieval_stage: null, primary: [], stage: [], keys: [] };
+  }
 }
 
 export function recordFeedback(step: RunStep, feedback: { ref: string; state: "used" | "reference" | "skipped" }[] = []) {
