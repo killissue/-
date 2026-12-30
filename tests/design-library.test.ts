@@ -280,3 +280,25 @@ test("风格索引仅引用专项路线，普通编辑保留，解除不删除�
   expect((await app.call("getDesignUnit",stack)).data).toBeDefined();
   expect((await app.call("getDesignUnit",route)).data).toBeDefined();
 });
+
+test("资源面板可单独指定分支，普通保存保留，清空恢复自动",async()=>{
+  const system_id="core";
+  const main={system_id,id:"recipes/tech-picker-main",role:"main"};
+  const branch={system_id,id:"recipes/tech-picker-branch",role:"branch"};
+  for (const ref of [main,branch]) await app.call("intakeUnit",{system_id,unit:{
+    id:ref.id,kind:"recipe",name:ref.role,version:"1.0.0",source:{origin:"自制",license:"自制"},
+    tags:["forma-tech-v1",ref===main?"主技术栈":"分支技术栈"],relations:{uses:ref===main?[]:[main.id]}
+  }});
+  const save=async(expected:Entry|null,user_stacks?:typeof main[]) =>
+    ((await app.call("saveDesignResource",{catalog:"design-assets",id:"picker-test",expected,
+      entry:{...base,...(user_stacks && {user_stacks})}})).data as {entry:Entry}).entry;
+  await expect(save(null,[{...main,role:"branch"}])).rejects.toThrow("类型不符");
+  await expect(save(null,[main,main])).rejects.toThrow("重复");
+  const first=await save(null,[branch]);
+  expect(first.user_stacks).toEqual([{...branch,name:"branch",version:"1.0.0"}]);
+  const kept=await save(first);
+  expect(kept.user_stacks).toEqual(first.user_stacks);
+  const both=await save(kept,[main,branch]);
+  expect(both.user_stacks).toHaveLength(2);
+  expect((await save(both,[])).user_stacks).toBeUndefined();
+});
