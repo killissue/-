@@ -11,6 +11,7 @@ export const packRefPattern = /^pack:([a-z0-9][a-z0-9._-]{0,79})@([A-Za-z0-9][A-
  *   source: string, author?: string, duration?: number, width?: number, height?: number,
  *   original?: string, preview?: string, guide?: string, archive?: string, poster?: string,
  *   keep?: string, replace?: string, note?: string, origin?: "local-design", sha256?: string,
+ *   user_stacks?: {system_id:string,id:string,role:"main"|"branch",name:string,version:string}[],
  *   complete_workflow?: boolean,
  *   reverse_skill?: { kind: "visual" | "script", signature: string },
  *   storage?: "project_cache" | "long_term", project_id?: number,
@@ -182,6 +183,11 @@ function resourceBlock(entry) {
     designResourceToken(id) + " " + inline(entry.title) + "（" + type + "）",
     "定位  node scripts/director.mjs resources --id " + id,
     "入口  " + (files.length ? files.join(" ｜ ") : fallback),
+    ...(entry.user_stacks?.length ? [
+      "用户指定技术栈（优先于路线建议） " + entry.user_stacks.map(s =>
+        (s.role==="main"?"主栈":"分支")+" "+inline(s.name)+" ["+s.system_id+"/"+s.id+" @ "+inline(s.version)+"]").join("、"),
+      "用 getDesignUnit 核对编号、版本、状态与所属主栈。指定项不可替换，冲突或不可用时告知用户并等待决定。未指定部分自主选择。"
+    ] : []),
     "用法  " + method,
   ].join("\n");
 }
@@ -206,7 +212,7 @@ export function resourceAtLevel(resource,level){
   if(!Number.isInteger(level)||level<0||level>4)throw new RangeError("资料层级应为 0–4");
   if(level===4)return resource;
   const {id,title,kind,summary,keep,replace,note,guide,preview,poster}=resource;
-  return {id,title,kind,...(level>=1&&{summary}),...(level>=2&&{
+  return {id,title,kind,...(resource.user_stacks?.length && {user_stacks:resource.user_stacks}),...(level>=1&&{summary}),...(level>=2&&{
     keep:keep||null,replace:replace||null,note:note||null
   }),...(level>=3&&{guide:guide||null,preview:preview||null,poster:poster||null, ...(resource.kind==="model"&&{files:resource.files?.filter(file=>isLocalModelFile(file.ref))??[]})})};
 }
