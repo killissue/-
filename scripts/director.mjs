@@ -225,14 +225,18 @@ async function main(){
   else if (command === "resources") {
     const load = async (path) => (await get(path)).json();
     const { resources } = await load(localDesignCatalogPath);
+    const { routeIds, routeGuidance } = await import("./lib/tech-route-index.mjs");
     if(options.audit) result=await auditResources(resources,probe);
     else if (options.id) {
       const resource = resources.find(item => item.id === options.id);
       if (!resource) throw new Error(`设计资料不存在：${options.id}`);
       if(options.level!==undefined && options.level<4){
         result={level:options.level,resource:resourceAtLevel(resource,options.level)};
+        if(options.level===3 && routeIds(resource).length) result.tech_routes=routeIds(resource);
       }else{
         result = { catalog: localDesignCatalogPath, resource, prompt: designResourceBrief(resource) };
+        const shortcuts = await routeGuidance(resource, action);
+        if(shortcuts) result.tech_route_index = shortcuts;
         const localGuide = resource.reverse_skill && /^[a-z0-9][a-z0-9-]*$/.test(resource.id) ? "methods.md"
           : /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
           : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
@@ -249,7 +253,8 @@ async function main(){
       const saved = new Set(favorites.resource_ids);
       const scoped=designResourceIds(options.query).length?resources:resources.filter(entry=>resourceInScope(entry,options.projectId));
       const matches = searchResources(scoped, options.query, designResourceIds(options.query).length || 12, sources.modelCandidates, entry => resourceInScope(entry,options.projectId) && saved.has(entry.id));
-      result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(saved.has(item.id) ? { favorite: true } : {}) })),
+      const indexed = new Map(scoped.filter(r=>routeIds(r).length).map(r=>[r.id,routeIds(r).length]));
+      result = { ...matches, results: matches.results.map(({ label, ...item }) => ({ ...item, title: label, ...(indexed.has(item.id) ? {tech_route_count:indexed.get(item.id)} : {}), ...(saved.has(item.id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID> --level 1 看摘要，2 看取舍，3 看入口，4 看完整资料。", catalog: localDesignCatalogPath, local_catalog: localDesignCatalogPath };
     } else {
       const [{ data: favorites }, { data: usage }] = await Promise.all([
@@ -261,7 +266,7 @@ async function main(){
         (a, b) => (usage.counts[b.id] ?? 0) - (usage.counts[a.id] ?? 0));
       result = {
         total: matches.length,
-        results: matches.slice(0, 12).map(({ id, title, kind, summary, author }) => ({ id, title, kind: resourceKinds[kind], summary, author, ...(saved.has(id) ? { favorite: true } : {}) })),
+        results: matches.slice(0, 12).map(({ id, title, kind, summary, author, tech_routes }) => ({ id, ...(routeIds({tech_routes}).length ? {tech_route_count:routeIds({tech_routes}).length} : {}), title, kind: resourceKinds[kind], summary, author, ...(saved.has(id) ? { favorite: true } : {}) })),
         more: "resources --id <资源ID> --level 1 看摘要，2 看取舍，3 看入口，4 看完整资料。",
         catalog: localDesignCatalogPath,
         local_catalog: localDesignCatalogPath,
