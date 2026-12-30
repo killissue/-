@@ -12,7 +12,7 @@ import { type ActionsModule, type Ctx, defineAction, z } from "../../../runtime/
 import { isLocalSoundFile, isLocalModelFile, isProjectCache, resourceInScope } from "../../../shared/design-resources.mjs";
 import type { AnnotationDesignResource } from "../../../shared/annotation-resources";
 import { designSystemsDir } from "./lib/design-unit-lookup";
-import { invalidateDesignRegistry } from "../design-registry";
+import { loadDesignRegistry, invalidateDesignRegistry } from "../design-registry";
 import { readMergedDesignCatalog, writeCatalogState } from "../../../runtime/catalog-state";
 import * as schema from "../schema";
 import { audited, BusinessError } from "./lib/audit";
@@ -35,8 +35,14 @@ const idSchema = z.string().trim().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/, "标识�
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
+const routeRefs = z.array(z.strictObject({
+  system_id: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/),
+  id: z.string().regex(/^recipes\/[a-z0-9][a-z0-9._-]{0,151}$/),
+})).max(8);
+
 const entryInputSchema = z.object({
   kind: designResourceKindSchema,
+  tech_routes: routeRefs.optional().describe("AI 风格专项路线快捷索引。填技术路线配方的 system_id、id，省略保留，空数组解除。公共技术栈由路线引用。"),
   stage_guidance: stageMetadataSchema.nullable().optional().describe("可选阶段方法与适用分类；省略保留，null 清除。"),
   reverse_skill: z.object({ kind: z.enum(["visual","script"]), signature: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
   storage: z.enum(["project_cache", "long_term"]).optional().describe("工程产出存为 project_cache，资料库长期文件用 long_term。两类均能引用，编辑省略则保留。"),
@@ -343,6 +349,31 @@ export const designLibraryActions = {
           else delete next["complete_workflow"];
         }
         if(args.entry.stage_guidance!==undefined){if(args.entry.stage_guidance===null)delete next.stage_guidance;else next.stage_guidance=args.entry.stage_guidance;}
+        if (args.entry.tech_routes !== undefined) {
+          const refs = args.entry.tech_routes;
+          if (!refs.length) delete next.tech_routes;
+          else {
+            const registry = loadDesignRegistry(designSystemsDir(ctx), true);
+            const seen = new Set<string>();
+            for (const ref of refs) {
+              const key = ref.system_id + ":" + ref.id;
+              if (seen.has(key)) throw new BusinessError("技术路线重复：" + key);
+              seen.add(key);
+              const found = registry.units.filter(u => u.system_id === ref.system_id &&
+                u.manifest.id === ref.id && u.origin === "manifest");
+              const route = found.length === 1 ? found[0]?.manifest : undefined;
+              if (!route || route.kind !== "recipe" || route.status === "deprecated" ||
+                  !route.tags.includes("forma-tech-v1") || !route.tags.includes("技术路线") ||
+                  route.tags.includes("主技术栈") || route.tags.includes("分支技术栈"))
+                throw new BusinessError("需要已登记且未停用的风格专项路线：" + key);
+              if (resources.some(item => item.id !== args.id &&
+                Array.isArray(item.tech_routes) && item.tech_routes.some(r =>
+                  r?.system_id === ref.system_id && r?.id === ref.id)))
+                throw new BusinessError("该路线已有所属风格，请派生新路线并复用公共技术栈");
+            }
+            next.tech_routes = refs;
+          }
+        }
         next["kind"] = args.entry.kind;
         next["title"] = args.entry.title;
         next["summary"] = args.entry.summary;
