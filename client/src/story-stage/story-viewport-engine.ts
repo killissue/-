@@ -1,4 +1,5 @@
 import {createRenderLook} from "./render-look";
+import {configureNativeSurface,createGroundReflection} from "./native-surface-effects";
 import {adaptiveQuality,effectiveQuality,qualityBudget,type RenderDirection} from "../../../shared/render-direction";
 import {graphicNode} from "./graphic";
 import {transferLayer} from "./transfer-layer";
@@ -93,7 +94,7 @@ export function createStoryViewport(
   fill.position.set(6,5,-3);
   scene.add(fill);
   const rim=new THREE.DirectionalLight("#ffe7bd",0);rim.position.set(-5,6,-7);scene.add(rim);
-  let direction:RenderDirection|undefined,lookPipeline:ReturnType<typeof createRenderLook>|undefined;
+  let direction:RenderDirection|undefined,storySeconds=0,reflection:ReturnType<typeof createGroundReflection>|undefined,lookPipeline:ReturnType<typeof createRenderLook>|undefined;
   const adaptive=adaptiveQuality();let lastDraw=0,previewRatio=-1,shadowMapSize=1024;
 
   let appliedEnvironment: StoryStageEnvironment = DEFAULT_STORY_STAGE_ENVIRONMENT;
@@ -203,6 +204,19 @@ export function createStoryViewport(
       }
     }
     const camera = drawingCamera();
+    const grain=diagnostic?0:direction?.world_grain??0;
+    const slope=!diagnostic&&direction?.slope_shadows===true;
+    configureNativeSurface(art.floor.material,grain,slope);
+    for(const node of nodes.values())if(node.kind!=="actor"&&node.kind!=="model"&&node.material instanceof THREE.MeshStandardMaterial)
+      configureNativeSurface(node.material,grain,slope);
+    const reflect=direction?.floor_reflection??0;
+    if(reflect>0&&!diagnostic){
+      reflection??=createGroundReflection(scene,[art.grid,manipulator,outline]);
+      reflection.configure(w,h,effective??"balanced",reflect,direction?.reflection_ripple??0,storySeconds,camera.position.y>.005);
+    }else if(reflection){
+      if(!reflect){reflection.dispose();reflection=undefined;}
+      else reflection.configure(w,h,effective??"balanced",reflect,0,storySeconds,false);
+    }
     host.dataset.storyCamera = camera.position.toArray().map(value=>value.toFixed(3)).join(",");
     const selection = activeId ? nodes.get(activeId) : undefined;
     outline.visible = mode==="editor" && !faceFocusId && !!selection && (!selection.modelState||selection.modelState==="ready");
@@ -362,7 +376,7 @@ export function createStoryViewport(
       if (transform.mode!==tool) transform.setMode(tool);
 
       if(direction?.quality!==stage.render_direction?.quality){adaptive.reset();lastDraw=0;}
-      direction=stage.render_direction;
+      direction=stage.render_direction;storySeconds=time;
       applyEnvironment(stage.environment);
       if(stage.spring&&stage.spring.mode!=="关")meadow??=spring(scene);
       transfers.update(stage.transfers,time);
@@ -511,6 +525,7 @@ export function createStoryViewport(
       canvas.removeEventListener("webglcontextrestored",restore);
       for (const node of nodes.values()) release(node);
       nodes.clear();
+      reflection?.dispose();
       art.dispose();
       outline.dispose();
       key.shadow.dispose();

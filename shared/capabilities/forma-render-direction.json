@@ -2,13 +2,13 @@
   "slug": "forma-render-direction",
   "name": "Forma · 剧情影棚渲染方向与环境声",
   "version": "v7-local",
-  "description": "剧情影棚可选的曝光、调色、泛光、薄雾、轮廓光、材质细节与暗角；实时预览可自动画质分级，原生光栅导出固定精细档。环境声可绑定主影响场或独立影响轨。默认关闭。",
+  "description": "剧情影棚可选的曝光、调色、泛光、薄雾、轮廓光、材质细节与暗角；实时预览可自动画质分级，原生光栅导出固定精细档。环境声可绑定主影响场或独立影响轨。原生光栅可选水平地面镜面反射、水纹、世界空间材质颗粒和接收面 PCF 坡度修正。默认关闭。",
   "repo_url": "",
   "license": "Forma 独立实现，未捆绑外部代码或素材",
   "attribution": "Forma 剧情影棚原生能力",
   "kind": "graphics-rendering",
   "interfaces": [
-    {"face":"module","note":"shared/render-direction.ts、shared/render-direction-schema.ts；client/src/story-stage/render-look.ts、environment-sound-player.ts；server/src/story-environment-audio.ts。"},
+    {"face":"module","note":"shared/render-direction.ts、shared/render-direction-schema.ts；client/src/story-stage/render-look.ts、native-surface-effects.ts、environment-sound-player.ts；server/src/story-environment-audio.ts。"},
     {"face":"cli","note":"getStoryStage 传 director:true 读取参数范围。set_render_direction 可部分调节；clear_render_direction 恢复旧路径。环境声用 resources 取得本地 ref/sha256/bytes 后 set_environment_sound。"}
   ],
   "inputs": "已保存的剧情影棚。渲染方向参数见文档范围。环境声最多 4 层，须为本项目已登记的本地音源指纹。",
@@ -17,11 +17,13 @@
     "旧场景不写 render_direction / environment_audio 时仍走原渲染与无声导出",
     "自动画质只影响实时预览，导出画面为精细档",
     "音源缺失、大小或 SHA-256 不符时拒绝保存或导出，错误不包含本机绝对路径",
-    "路径追踪在启用渲染方向或空间场时明确不可用"
+    "路径追踪在启用渲染方向或空间场时明确不可用",
+    "新增 surface 字段缺失/关闭时不分配镜像渲染目标、不替换标准材质着色器；同秒重复取帧一致",
+    "地面镜像排除编辑辅助线；刚性道具和地面之外的角色、GLB 保持原材质"
   ],
-  "triggers": ["渲染方向","曝光","泛光","薄雾","轮廓光","自动画质","环境声","精细档导出","材质细节"],
+  "triggers": ["渲染方向","曝光","泛光","薄雾","轮廓光","自动画质","环境声","精细档导出","材质细节","水面倒影","镜面反射","水纹","世界坐标材质","阴影坡度"],
   "status": "wired",
-  "notes": "可与空间影响场、粒子转化、纸墨人物苔青等自由组合。不是 TTS，不自动配乐。预览播放声音需用户手势授权。V7 后期与空间场目前只支持光栅。不重渲染已完成作品。",
+  "notes": "可与空间影响场、粒子转化、纸墨人物苔青等自由组合。不是 TTS，不自动配乐。预览播放声音需用户手势授权。V7 后期与空间场目前只支持光栅。不重渲染已完成作品。原生表面能力仅作用于已有 Three.js 光栅，不安装或执行 Ashen，使用独立实现及 Three.js Reflector。",
   "contracts": [
     {"id":"look","effect":"spatial-material","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["png"],
      "gives":"为已编排影棚叠加可选曝光、饱和、对比、冷暖、泛光、薄雾、轮廓光、材质细节和暗角。","applies_when":"需要可调节的成片光影，且接受光栅渲染。","boundary":"默认关闭。参数越界拒绝。路径追踪不还原这些后期。","check":"启用前后对象、镜头与时长不变；clear_render_direction 回到原画面。"},
@@ -30,6 +32,7 @@
     {"id":"environment-sound","effect":"audio-synthesis","dimension":"audio","mode":"authored","accepts":["story-stage-scene","local-sound-pin"],"produces":["aac-mix"],
      "gives":"把最多 4 层本地环境声按固定增益、主影响场或指定影响轨混入光栅成片。","applies_when":"已有登记音源，需要与空间进度同步的环境声。","boundary":"每源最多 20 MiB、合计 48 MiB、增益 0..0.8、最长 120 秒。缺文件或指纹失效时失败并指出声音层，不泄露本机路径。","check":"sample_seconds 的 audio.gain 与画面进度一致；无声音层时导出无音轨。"},
     {"id":"native-export","effect":"spatial-shot","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["mp4"],
-     "gives":"按已保存修订用原生光栅导出固定精细档 MP4，可选混入已绑定环境声。","applies_when":"场景已保存，需要与预览同一时间轴的成片。","boundary":"草稿不能导出。路径追踪仍是短时试片，且不支持空间场与 V7 后期。","check":"核对修订、分辨率、帧率、帧数、完整解码；有环境声时存在 AAC。"}
+     "gives":"按已保存修订用原生光栅导出固定精细档 MP4，可选混入已绑定环境声。","applies_when":"场景已保存，需要与预览同一时间轴的成片。","boundary":"草稿不能导出。路径追踪仍是短时试片，且不支持空间场与 V7 后期。","check":"核对修订、分辨率、帧率、帧数、完整解码；有环境声时存在 AAC。"},
+    {"id":"native-surface","effect":"ext:native-surface","dimension":"3d","mode":"authored","accepts":["story-stage-scene"],"produces":["png","mp4"],"gives":"在当前地面添加镜像相机、实时反射和场景时间驱动的波纹；可选原生标准材质世界坐标颗粒及 PCF 接收面坡度深度修正。","applies_when":"镜头明确需要水平反射、尺度一致的刚性布景材质或斜面阴影采样修正。","boundary":"默认关闭；仅单一水平地面反射；颗粒和坡度仅原生标准材质的地面/刚性道具，不处理 GLB、演员、赛璐珞、任意高度反射面、真实流体或光追；不是 Ashen 的完整 caster slope 方法。","check":"同场景分别打开三项做像素对照；关回后原画面一致；波纹跳时可复现；冻结修订的 MP4 完整解码。"}
   ]
 }

@@ -86,7 +86,8 @@ export function currentCapabilityContracts(row: typeof schema.capabilities.$infe
   // Do not write any registration or re-freeze an earlier execution ticket.
   const previousStock=row.slug==="forma-motion"?{count:3,sha256:"0189538e136c2cd1e9dc0b05655f2cc77d05b491c3e919473d3360c698f338e4"}
     :row.slug==="forma-svg"?{count:1,sha256:"8f4ef699d25e1cf419e79d6d657ffdccfaf9416270fd7dd042d91f90cb0c978b"}
-    :row.slug==="forma-choreography"?{count:6,sha256:"13686094549e6cc6fe48d9f520396980e7700a0d4c47ddabb7f44a95feee858c"}:undefined;
+    :row.slug==="forma-choreography"?{count:6,sha256:"13686094549e6cc6fe48d9f520396980e7700a0d4c47ddabb7f44a95feee858c"}
+    :row.slug==="forma-render-direction"?{count:4,sha256:"11db12a69330db2651db2701c76b6338d6e17b34f5615406a1651462eb6c7980"}:undefined;
   if(previousStock&&fallback.length>previousStock.count&&stored.length===previousStock.count){
     const original=JSON.stringify(stored);
     if(original===JSON.stringify(fallback.slice(0,previousStock.count))&&
