@@ -13,6 +13,7 @@ import { parseRunBatches } from "../run";
 import { parseStringArray } from "../parse";
 import { isWiredUnverified, isCoreReviewSlug } from "../capability";
 import { stages, terms } from "./terms";
+import { addGraphObjectTerms } from "./graph-terms";
 import { hitsExcluded, isReviewLesson, mediumExclusions, suppressReviewLessons } from "./filters";
 import { stripNegated } from "../negation";
 import { capabilityDependencyStatus } from "../../../../../runtime/readiness-probe";
@@ -65,6 +66,7 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
     const focusBundle = getFilmTypeFocusBundle(filmType, retrievalStage ?? "");
     const focusText = [...focusBundle.primary, ...focusBundle.stage].join(" ");
     const local = terms(task), general = terms([goal, focusText].filter(Boolean).join(" "));
+    addGraphObjectTerms(general, ctx, projectId);
     const db = ctx.db<typeof schema>();
     const runs = schema.runs;
     const weights = acceptedWeights(db.select({ stepsJson: runs.stepsJson, batchesJson: runs.batchesJson })
@@ -103,7 +105,8 @@ export function recommend(ctx: Ctx, projectId: number, raw: string, step?: RunSt
       const related = stage?.test(text) && !asset && stage !== stages[3];
       if (asset && !styleMatch && !hits.some(t => !["配乐", "音效", "声音", "音频", "音乐", "合成", "剪辑", "导出", "编码", "旁白", "配音"].includes(t))) return;
       if (asset && stage && stage !== stages[3] && !direct.length) return;
-      if (asset && !styleMatch && !direct.length && hits.length < 2 && !weights.has(ref)) return;
+      const titleHit = hits.some(term => term.length >= 2 && title.toLowerCase().includes(term));
+      if (asset && !styleMatch && !direct.length && hits.length < 2 && !titleHit && !weights.has(ref)) return;
       if (stage && !related && !direct.length && !base && !(stage === stages[3] && hits.length && (asset || stages[3]?.test(text)))) return;
       const score = base + direct.length * 5 + hits.length + (related ? 3 : 0);
       if (score < MIN_SCORE) return;
