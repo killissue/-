@@ -38,7 +38,7 @@ async function save(ctx:Ctx,projectId:number,previous:Awaited<ReturnType<typeof 
  return {revision,stage};
 }
 export const storyStageDirectorGuide=[
- "set_render_direction.changes 可独立设置 quality=draft/balanced/final/auto、exposure(0.45..2.2)、saturation(0..1.8)、contrast(0.55..1.55)、warmth(-0.35..0.35)、bloom(0..0.8)、mist(0..1)、rim(0..2)、detail(0..1)、vignette(0..0.6)。clear_render_direction 恢复原有渲染。画质自动分级仅实时预演，光栅导出固定完整画质；不改变镜头、物体、动作。",
+ "set_render_direction.changes 可独立设置 quality=draft/balanced/final/auto、exposure(0.45..2.2)、saturation(0..1.8)、contrast(0.55..1.55)、warmth(-0.35..0.35)、bloom(0..0.8)、mist(0..1)、rim(0..2)、detail(0..1)、vignette(0..0.6)、floor_reflection(0..0.85)、reflection_ripple(0..1)、world_grain(0..1)、slope_shadows(boolean)。后三类表面能力默认关闭：反射仅水平地面，材质和坡度修正仅原生标准材质地面/刚性道具。clear_render_direction 恢复原有渲染。画质自动分级仅实时预演，光栅导出固定完整画质；不改变镜头、物体、动作。",
  "set_environment_sound 按 id 局部更新最多4路环境声，首次须 asset:{ref,sha256,bytes} 为本项目已登记音源。gain 0..0.8、link=constant/master/track，track 须 track_id，invert 可反转增益，offset 为源起始秒数 0..120。remove_environment_sound 按 ID 删除。源文件循环，跟随时间轴，预演需人工点击播放授权音频；光栅出片自动混入已绑定环境声，旧场景仍无声。",
 
  '图文用 kind=box 加 graphic:{kind:"text",text:"飞鸟"} 或 graphic:{kind:"star"|"ring"|"diamond"}。单行不超过24字符，scale 的 X/Y 是宽高，null 还原方块。用 update_object 局部替换 graphic。转化支持普通 GLB 网格，先登记并校验原件。',

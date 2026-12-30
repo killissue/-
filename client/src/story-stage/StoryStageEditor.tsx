@@ -407,6 +407,11 @@ export default function StoryStageEditor({projectId,onDirectorReference}:{projec
         <details><summary>美术参数</summary><div>
          {([["exposure","曝光",.45,2.2],["saturation","饱和",0,1.8],["contrast","明暗对比",.55,1.55],["warmth","冷暖",-.35,.35],["bloom","柔光辉光",0,.8],["mist","空气透视",0,1],["rim","轮廓光",0,2],["detail","材质细节",0,1],["vignette","暗角",0,.6]] as const).map(([k,label,min,max])=><label key={k}>{label} {stage.render_direction![k].toFixed(2)}<input type="range" aria-label={label} min={min} max={max} step=".01" value={stage.render_direction![k]} onChange={e=>edit([{kind:"set_render_direction",changes:{[k]:e.currentTarget.valueAsNumber}}])}/></label>)}
         </div></details>
+        <details><summary>空间表面与阴影（可选）</summary><div>
+         {([["floor_reflection","地面镜像反射",0,.85],["reflection_ripple","水纹扰动",0,1],["world_grain","世界空间材质颗粒",0,1]] as const).map(([k,label,min,max])=><label key={k}>{label} {(stage.render_direction![k]??0).toFixed(2)}<input type="range" aria-label={label} min={min} max={max} step=".01" value={stage.render_direction![k]??0} onChange={e=>edit([{kind:"set_render_direction",changes:{[k]:e.currentTarget.valueAsNumber}}])}/></label>)}
+         <label>阴影接收面坡度修正<input aria-label="阴影接收面坡度修正" type="checkbox" checked={stage.render_direction.slope_shadows??false} onChange={e=>edit([{kind:"set_render_direction",changes:{slope_shadows:e.currentTarget.checked}}])}/></label>
+         <small>反射限水平地面，保留真实遮挡，水纹按场景秒数；颗粒与坡度修正限原生标准材质的地面和刚性道具，不改演员或导入模型。</small>
+        </div></details>
         <small>实时画质只影响预演；原生光栅导出固定精细档。关闭后恢复旧画面。</small>
        </>}
       </fieldset>

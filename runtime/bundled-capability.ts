@@ -13,7 +13,7 @@ export async function installBundledCapability(slug: "forma-motion" | "forma-cho
     ? ["integrations/paper-bake/bake.mjs","integrations/paper-bake/legacy/print-fx.js","integrations/paper-bake/render.py","integrations/paper-bake/reference-evidence.json"]
     : slug === "forma-vfx-rain" ? ["shared/vfx/rain.ts","client/src/story-stage/vfx-rain-adapter.ts","examples/vfx-rain-baseline/sample.mjs","examples/vfx-rain-baseline/rain.json"]
     : slug === "forma-spatial-stage" ? ["shared/spatial-field.ts","shared/story-stage.ts","client/src/story-stage/spring.ts","client/src/story-stage/transfer-layer.ts","client/src/story-stage/graphic.ts"]
-    : slug === "forma-render-direction" ? ["shared/render-direction.ts","shared/render-direction-schema.ts","client/src/story-stage/render-look.ts","client/src/story-stage/environment-sound-player.ts","server/src/story-environment-audio.ts"]
+    : slug === "forma-render-direction" ? ["shared/render-direction.ts","shared/render-direction-schema.ts","client/src/story-stage/render-look.ts","client/src/story-stage/native-surface-effects.ts","client/src/story-stage/environment-sound-player.ts","server/src/story-environment-audio.ts"]
     : slug === "forma-graphic-composition" ? ["shared/vector-design-unit/composition.ts","shared/vector-design-unit/index.ts","shared/vector-design-unit/sanitize.ts","library/guides/scene/graphic-composition.md"]
     : slug === "forma-motion" ? ["shared/motion-score.ts", "client/src/live/scenes/pulse.live.ts"]
     : slug === "forma-choreography" ? ["shared/press-play.json","shared/press-motion.ts","shared/motion-optics.ts",
