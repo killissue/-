@@ -54,6 +54,17 @@ import { writeConditioningPacket } from "./story-conditioning-export";
 import { validatePacketAssets } from "./media-assets";
 import { writeConditioningUpload } from "./conditioning-upload";
 import { probeVideoProvider, saveVideoProviderSecrets, testVideoProvider, videoProviderStatus, type VideoProviderSaveInput } from "./video-provider-status";
+import {
+  audioProviderStatus,
+  imageProviderStatus,
+  probeAudioProvider,
+  probeImageProvider,
+  saveAudioProviderSecrets,
+  saveImageProviderSecrets,
+  testAudioProvider,
+  testImageProvider,
+  type SyncProviderSaveInput,
+} from "./sync-provider-status";
 import { conditioningPacketSchema } from "../shared/media-providers";
 import { renderReviewEdit, uploadReviewVideo } from "../server/src/review-video-edit";
 import { revisionOriginRequest } from "../shared/revision-origin";
@@ -243,6 +254,8 @@ const server = Bun.serve({
       }
       if(request.method==="GET" && url.pathname==="/api/resource-maintenance")return json({ok:true,data:maintenance.status()});
       if(request.method==="GET" && url.pathname==="/api/video-provider")return json({ok:true,data:videoProviderStatus(editContext.data)});
+      if(request.method==="GET" && url.pathname==="/api/audio-provider")return json({ok:true,data:audioProviderStatus(editContext.data)});
+      if(request.method==="GET" && url.pathname==="/api/image-provider")return json({ok:true,data:imageProviderStatus(editContext.data)});
       if(request.method==="GET" && url.pathname==="/api/story-stage-conditioning"){
         const projectId = Number(url.searchParams.get("project"));
         if (!Number.isSafeInteger(projectId) || projectId < 1) return json({ok:false,error:"项目无效"},400);
@@ -432,6 +445,20 @@ const server = Bun.serve({
           if (body.probe) return json({ ok: true, data: await probeVideoProvider(editContext.data) });
           if (body.test) return json({ ok: true, data: await testVideoProvider(editContext.data) });
           return json({ ok: true, data: saveVideoProviderSecrets(editContext.data, body) });
+        }
+        if(url.pathname==="/api/audio-provider"){
+          const body = await request.json() as SyncProviderSaveInput & { test?: boolean; probe?: boolean };
+          if (body.probe) return json({ ok: true, data: await probeAudioProvider(editContext.data) });
+          if (body.test) return json({ ok: true, data: await testAudioProvider(editContext.data) });
+          const { test: _test, probe: _probe, ...patch } = body;
+          return json({ ok: true, data: saveAudioProviderSecrets(editContext.data, patch) });
+        }
+        if(url.pathname==="/api/image-provider"){
+          const body = await request.json() as SyncProviderSaveInput & { test?: boolean; probe?: boolean };
+          if (body.probe) return json({ ok: true, data: await probeImageProvider(editContext.data) });
+          if (body.test) return json({ ok: true, data: await testImageProvider(editContext.data) });
+          const { test: _test, probe: _probe, ...patch } = body;
+          return json({ ok: true, data: saveImageProviderSecrets(editContext.data, patch) });
         }
         if(url.pathname==="/api/story-stage-conditioning-assets"){
           const body = await request.json() as { project_id: number; files: { name: string; data_url: string }[] };

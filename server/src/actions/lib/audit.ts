@@ -370,6 +370,14 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   getExternalVideoJob: { module: "media-provider", action: "读取外部视频生成任务" },
   listExternalVideoJobs: { module: "media-provider", action: "列出外部视频生成任务" },
   cancelExternalVideoJob: { module: "media-provider", action: "取消外部视频生成任务" },
+  getExternalAudioSettings: { module: "settings", action: "读取外部配音设置" },
+  updateExternalAudioSettings: { module: "settings", action: "更新外部配音设置" },
+  probeExternalAudioProvider: { module: "settings", action: "探测外部配音连通性" },
+  generateExternalAudio: { module: "media-provider", action: "生成外部配音" },
+  getExternalImageSettings: { module: "settings", action: "读取外部图片生成设置" },
+  updateExternalImageSettings: { module: "settings", action: "更新外部图片生成设置" },
+  probeExternalImageProvider: { module: "settings", action: "探测外部图片生成连通性" },
+  generateExternalImage: { module: "media-provider", action: "生成外部图片" },
   getRunRevisionPlan: { module: "run", action: "读取返工计划" },
 };
 
