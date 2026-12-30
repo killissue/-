@@ -278,6 +278,8 @@ async function main(){
   else if (command === "read") { process.stdout.write(await (await get(options.path)).text()); process.exit(0); }
   else if (command === "call") {
     const input = options.argsFile ? parseActionInput(await readFile(options.argsFile, "utf8")) : options.input;
+    if (options.action==="saveDesignResource" && input?.entry && Object.hasOwn(input.entry,"user_stacks"))
+      throw Error("请省略 user_stacks，保留用户在资源面板指定的技术栈。");
     result = (await post("/actions", { action: options.action, args: input })).data;
   }
   if(command==="context" && !result.unchanged && result.stage!=="imagination" && (options.projectId||options.runId)){
