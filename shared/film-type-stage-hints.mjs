@@ -81,3 +81,116 @@ export function getFilmTypeStageHint(filmType, stage) {
   const hint = stageMap[stage];
   return typeof hint === "string" && hint.trim() ? hint : null;
 }
+
+const EMPTY_STAGE_LIST = Object.freeze([]);
+
+// Universal engineering baselines, extracted from per-type hints so they stay
+// available without repeating them in every film-type cell.
+export const GLOBAL_STAGE_BASELINES = Object.freeze({
+  visual: "次要标签在 720p H.264 压缩后仍须可读。",
+  production: "次要标签须在 720p H.264 交付压缩后仍可读。",
+  revision: "先区分技术缺陷和方向变更，并绑定新批次证据，不沿用过期检查。",
+  review: "技术检查、可观察核对和人工判断分开记录。",
+  delivery: "独立目录导出后用 ffprobe 与关键帧取证，再 1:1 交付。",
+});
+
+export const FILM_TYPE_PRIMARY_FOCUS = Object.freeze({
+  launch: Object.freeze(["主体识别", "卖点揭示", "结果落点"]),
+  teaser: Object.freeze(["悬念留白", "母题统一", "一瞥节奏"]),
+  "feature-demo": Object.freeze(["单步聚焦", "操作因果", "真实反馈"]),
+  explainer: Object.freeze(["因果顺序", "图文互补", "自然时序"]),
+  "engineering-process": Object.freeze(["定位基准", "承托与装配因果", "图字可读"]),
+  brand: Object.freeze(["独特意象", "情绪留白", "一致气质"]),
+  "data-story": Object.freeze(["单一对比", "数据溯源", "变化清晰"]),
+  "music-video": Object.freeze(["节拍呼吸", "段落反差", "视听同步"]),
+  social: Object.freeze(["首秒钩子", "无声可读", "手机安全区"]),
+  "creative-short": Object.freeze(["核心点子", "动作因果", "声画留白"]),
+});
+
+// Sparse secondary terms for differentiating stages only. Each cell stays
+// independent; later stages do not accumulate earlier terms.
+export const FILM_TYPE_STAGE_TERMS = Object.freeze({
+  launch: Object.freeze({
+    visual: Object.freeze(["可辨轮廓", "卖点指向"]),
+    direction: Object.freeze(["动作先发生", "120 BPM 拍格"]),
+    review: Object.freeze(["认出产品", "结果停住"]),
+  }),
+  teaser: Object.freeze({
+    script: Object.freeze(["最少信息", "悬念未揭"]),
+    visual: Object.freeze(["局部露出", "母题贯穿"]),
+    direction: Object.freeze(["蓄势留白", "一瞥合拍"]),
+    review: Object.freeze(["悬念仍在", "揭示一瞥"]),
+  }),
+  "feature-demo": Object.freeze({
+    visual: Object.freeze(["单步操作", "局部聚焦"]),
+    direction: Object.freeze(["反馈先于下游", "运动关系"]),
+    review: Object.freeze(["步骤停住", "真实结果"]),
+  }),
+  explainer: Object.freeze({
+    script: Object.freeze(["先因后果", "图文不复述"]),
+    direction: Object.freeze(["自身时序", "语义对齐"]),
+    review: Object.freeze(["因果可跟", "图文不重复"]),
+  }),
+  "engineering-process": Object.freeze({
+    visual: Object.freeze(["贯穿基准", "可见接触"]),
+    direction: Object.freeze(["单次安装", "120 BPM 拍格"]),
+    review: Object.freeze(["承托顺序", "清单可读"]),
+  }),
+  brand: Object.freeze({
+    script: Object.freeze(["品牌经历", "不编造事实"]),
+    visual: Object.freeze(["可辨意象", "避免通用落版"]),
+  }),
+  "data-story": Object.freeze({
+    script: Object.freeze(["数字出处", "单一论证"]),
+    visual: Object.freeze(["一层对比", "转场清层"]),
+    review: Object.freeze(["出处可指", "对比单一"]),
+  }),
+  "music-video": Object.freeze({
+    direction: Object.freeze(["跟拍不每拍", "副歌前减法"]),
+  }),
+  social: Object.freeze({
+    script: Object.freeze(["首秒信息", "结尾回扣"]),
+    visual: Object.freeze(["首帧信息", "安全区扫读"]),
+    review: Object.freeze(["无声可懂", "安全区未超"]),
+  }),
+  "creative-short": Object.freeze({
+    script: Object.freeze(["可复述点子", "动作后果"]),
+    visual: Object.freeze(["物件预期", "后果留画"]),
+    direction: Object.freeze(["动作后切", "声音留白"]),
+    review: Object.freeze(["无解说可懂", "声画接点"]),
+  }),
+});
+
+export function getGlobalStageBaseline(stage) {
+  if (typeof stage !== "string" || !Object.hasOwn(GLOBAL_STAGE_BASELINES, stage)) return null;
+  const baseline = GLOBAL_STAGE_BASELINES[stage];
+  return typeof baseline === "string" && baseline.trim() ? baseline : null;
+}
+
+export function getFilmTypePrimaryFocus(filmType) {
+  if (typeof filmType !== "string" || !Object.hasOwn(FILM_TYPE_PRIMARY_FOCUS, filmType)) return EMPTY_STAGE_LIST;
+  const focus = FILM_TYPE_PRIMARY_FOCUS[filmType];
+  return Array.isArray(focus) ? focus : EMPTY_STAGE_LIST;
+}
+
+export function getFilmTypeStageTerms(filmType, stage) {
+  if (typeof filmType !== "string" || typeof stage !== "string") return EMPTY_STAGE_LIST;
+  if (!Object.hasOwn(FILM_TYPE_STAGE_TERMS, filmType)) return EMPTY_STAGE_LIST;
+  const stageMap = FILM_TYPE_STAGE_TERMS[filmType];
+  if (stageMap == null || typeof stageMap !== "object" || !Object.hasOwn(stageMap, stage)) return EMPTY_STAGE_LIST;
+  const terms = stageMap[stage];
+  return Array.isArray(terms) ? terms : EMPTY_STAGE_LIST;
+}
+
+export function getFilmTypeFocusBundle(filmType, stage) {
+  const primary = getFilmTypePrimaryFocus(filmType);
+  const stageTerms = getFilmTypeStageTerms(filmType, stage);
+  const keys = [];
+  if (primary.length && typeof filmType === "string") keys.push(`film_type:${filmType}:primary`);
+  if (stageTerms.length && typeof stage === "string") keys.push(`stage:${stage}:terms`);
+  return Object.freeze({
+    primary,
+    stage: stageTerms,
+    keys: Object.freeze(keys),
+  });
+}

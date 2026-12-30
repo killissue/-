@@ -3,7 +3,11 @@ import { resolve } from "node:path";
 import { createApplication } from "../runtime/application";
 import { testDir } from "../scripts/lib/test-work.mjs";
 import { localSources, projectAssist, runAssist } from "../scripts/local-assist.mjs";
-import { FILM_TYPE_STAGE_HINTS, FILM_TYPE_STAGES, getFilmTypeStageHint } from "../shared/film-type-stage-hints.mjs";
+import { FILM_TYPES as FILM_TYPE_DEFS, FILM_TYPE_PRIMARY_FOCUS as FILM_TYPE_PRIMARY_FOCUS_TS, getFilmTypePrimaryFocus as getFilmTypePrimaryFocusTs } from "../shared/film-types";
+import {
+  FILM_TYPE_PRIMARY_FOCUS, FILM_TYPE_STAGE_HINTS, FILM_TYPE_STAGE_TERMS, FILM_TYPE_STAGES,
+  GLOBAL_STAGE_BASELINES, getFilmTypeFocusBundle, getFilmTypeStageHint, getFilmTypeStageTerms, getGlobalStageBaseline,
+} from "../shared/film-type-stage-hints.mjs";
 import { masterPolicy, masterReview } from "../shared/master-review.mjs";
 
 const BASE = {
@@ -252,4 +256,123 @@ test("master review v2 keeps blank, missing, failed and superseded evidence pend
   expect(review({ id: "next", checks: [] })).toMatchObject({ phase: "verify", pending: ["主体"], failed: [] });
   expect(review({ id: "b", checks: [{ check: "主体", result: "pass", evidence: "now.mp4" }] }).pending).toEqual([]);
   expect(review(null, "running", true).phase).toBe("retest");
+});
+
+const ACTIVE_FILM_TYPES = [
+  "launch", "teaser", "feature-demo", "explainer", "engineering-process",
+  "brand", "data-story", "music-video", "social", "creative-short",
+] as const;
+const FOCUS_STAGES = ["script", "visual", "direction", "review"] as const;
+const EXPANDED_STYLE_LEAK = /styleCard|色板|配色|主题色|palette|低饱和|强调色|赛博|暖灰|扁平风|瑞士风|#[0-9a-f]{3,6}/i;
+const PROTO_KEYS = ["constructor", "__proto__", "toString"] as const;
+
+test("active film types expose 2–3 primaryFocus items synced with the frozen maps", () => {
+  expect(Object.keys(FILM_TYPE_PRIMARY_FOCUS).sort()).toEqual([...ACTIVE_FILM_TYPES].sort());
+  expect(Object.keys(FILM_TYPE_PRIMARY_FOCUS_TS).sort()).toEqual([...ACTIVE_FILM_TYPES].sort());
+  for (const id of ACTIVE_FILM_TYPES) {
+    const def = FILM_TYPE_DEFS.find(item => item.id === id);
+    expect(def?.primaryFocus).toBeDefined();
+    expect(def!.primaryFocus!.length).toBeGreaterThanOrEqual(2);
+    expect(def!.primaryFocus!.length).toBeLessThanOrEqual(3);
+    expect(def!.primaryFocus).toEqual(FILM_TYPE_PRIMARY_FOCUS_TS[id]);
+    expect(def!.primaryFocus).toEqual(FILM_TYPE_PRIMARY_FOCUS[id]);
+    expect(Object.isFrozen(def!.primaryFocus)).toBe(true);
+    expect([...(getFilmTypePrimaryFocusTs(id) ?? [])]).toEqual([...(def!.primaryFocus ?? [])]);
+    expect(JSON.stringify(def!.primaryFocus)).not.toMatch(EXPANDED_STYLE_LEAK);
+  }
+  const other = FILM_TYPE_DEFS.find(item => item.id === "other");
+  expect(other?.primaryFocus).toBeUndefined();
+  expect(getFilmTypePrimaryFocusTs("other")).toEqual([]);
+  expect(getFilmTypePrimaryFocusTs("unknown")).toEqual([]);
+  expect(Object.isFrozen(getFilmTypePrimaryFocusTs("other"))).toBe(true);
+  for (const key of PROTO_KEYS) {
+    expect(getFilmTypePrimaryFocusTs(key)).toEqual([]);
+  }
+  expect(FILM_TYPE_DEFS.find(item => item.id === "creative-short")?.keywords)
+    .toEqual(["机制隐喻", "创意短片", "原创设定", "视觉点子"]);
+  expect(FILM_TYPE_DEFS.find(item => item.id === "creative-short")?.keywords).not.toContain("短片");
+});
+
+test("FILM_TYPE_STAGE_TERMS stay sparse, 1–3 terms, and ignore prototype keys", () => {
+  const cells = Object.entries(FILM_TYPE_STAGE_TERMS).flatMap(([filmType, stages]) =>
+    Object.entries(stages).map(([stage, terms]) => ({ filmType, stage, terms })));
+  expect(cells.length).toBeGreaterThan(10);
+  for (const { filmType, stage, terms } of cells) {
+    expect((ACTIVE_FILM_TYPES as readonly string[]).includes(filmType)).toBe(true);
+    expect((FOCUS_STAGES as readonly string[]).includes(stage)).toBe(true);
+    expect(terms.length).toBeGreaterThanOrEqual(1);
+    expect(terms.length).toBeLessThanOrEqual(3);
+    expect(Object.isFrozen(terms)).toBe(true);
+    expect([...getFilmTypeStageTerms(filmType, stage)]).toEqual([...terms]);
+    expect(terms.join(" ")).not.toMatch(EXPANDED_STYLE_LEAK);
+  }
+  expect(getFilmTypeStageTerms("other", "script")).toEqual([]);
+  expect(getFilmTypeStageTerms("explainer", "production")).toEqual([]);
+  expect(getFilmTypeStageTerms("music-video", "script")).toEqual([]);
+  for (const key of PROTO_KEYS) {
+    expect(getFilmTypeStageTerms(key, "script")).toEqual([]);
+    expect(getFilmTypeStageTerms("explainer", key)).toEqual([]);
+    expect(getFilmTypeFocusBundle(key, "script")).toEqual({ primary: [], stage: [], keys: [] });
+    expect(getFilmTypeFocusBundle("explainer", key).stage).toEqual([]);
+    expect(getGlobalStageBaseline(key)).toBeNull();
+  }
+});
+
+test("expanded style-leak regex covers primary focus, stage terms and global baselines", () => {
+  for (const terms of Object.values(FILM_TYPE_PRIMARY_FOCUS)) {
+    expect(terms.join(" ")).not.toMatch(EXPANDED_STYLE_LEAK);
+  }
+  for (const stages of Object.values(FILM_TYPE_STAGE_TERMS)) {
+    for (const terms of Object.values(stages)) {
+      expect((terms ?? []).join(" ")).not.toMatch(EXPANDED_STYLE_LEAK);
+    }
+  }
+  for (const baseline of Object.values(GLOBAL_STAGE_BASELINES)) {
+    expect(baseline).not.toMatch(EXPANDED_STYLE_LEAK);
+  }
+});
+
+test("getFilmTypeFocusBundle is non-accumulating and emits observable keys", () => {
+  const script = getFilmTypeFocusBundle("explainer", "script");
+  const direction = getFilmTypeFocusBundle("explainer", "direction");
+  const production = getFilmTypeFocusBundle("explainer", "production");
+  expect([...script.primary]).toEqual([...(FILM_TYPE_PRIMARY_FOCUS.explainer ?? [])]);
+  expect(script.stage).toEqual(getFilmTypeStageTerms("explainer", "script"));
+  expect(script.keys).toEqual(["film_type:explainer:primary", "stage:script:terms"]);
+  expect(direction.stage).toEqual(getFilmTypeStageTerms("explainer", "direction"));
+  expect(direction.stage).not.toEqual(script.stage);
+  expect(direction.keys).toEqual(["film_type:explainer:primary", "stage:direction:terms"]);
+  expect(production.stage).toEqual([]);
+  expect(production.keys).toEqual(["film_type:explainer:primary"]);
+  expect(production.primary).toEqual(script.primary);
+  const assisted = runAssist(briefFor("script", { film_type: "explainer" }));
+  expect(assisted.instruction).toBe(`${BASE.script} ${getFilmTypeStageHint("explainer", "script")}`);
+  expect(assisted.stageHint).toBe(getFilmTypeStageHint("explainer", "script"));
+  expect(assisted.focusBundle).toEqual(script);
+  const visualExplainer = runAssist(briefFor("visual", { film_type: "explainer" }));
+  expect(visualExplainer.instruction).toBe(BASE.visual);
+  expect(visualExplainer).not.toHaveProperty("stageHint");
+  expect(visualExplainer.focusBundle?.keys).toEqual(["film_type:explainer:primary"]);
+  const other = runAssist(briefFor("script", { film_type: "other" }));
+  expect(other.instruction).toBe(BASE.script);
+  expect(other).not.toHaveProperty("focusBundle");
+});
+
+test("GLOBAL_STAGE_BASELINES covers the four universal engineering rules", () => {
+  expect(Object.keys(GLOBAL_STAGE_BASELINES).sort()).toEqual(["delivery", "production", "review", "revision", "visual"]);
+  expect(getGlobalStageBaseline("visual")).toMatch(/720p/);
+  expect(getGlobalStageBaseline("visual")).toMatch(/H\.264/);
+  expect(getGlobalStageBaseline("production")).toMatch(/720p/);
+  expect(getGlobalStageBaseline("production")).toMatch(/H\.264/);
+  expect(getGlobalStageBaseline("revision")).toMatch(/技术缺陷/);
+  expect(getGlobalStageBaseline("revision")).toMatch(/方向变更/);
+  expect(getGlobalStageBaseline("revision")).toMatch(/新批次/);
+  expect(getGlobalStageBaseline("review")).toMatch(/技术检查/);
+  expect(getGlobalStageBaseline("review")).toMatch(/可观察/);
+  expect(getGlobalStageBaseline("review")).toMatch(/人工/);
+  expect(getGlobalStageBaseline("delivery")).toMatch(/ffprobe/);
+  expect(getGlobalStageBaseline("delivery")).toMatch(/关键帧/);
+  expect(getGlobalStageBaseline("delivery")).toMatch(/1:1/);
+  expect(getGlobalStageBaseline("script")).toBeNull();
+  expect(getGlobalStageBaseline("direction")).toBeNull();
 });
