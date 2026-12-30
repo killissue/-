@@ -63,6 +63,10 @@ export type TextSlotSpec = {
   minFontPx?: number;
   priority?: number;
   preferredZone?: CompositionRect;
+  /** When true, this slot may occupy an `accent` cell even if global `allowAccent` is omitted. */
+  allowAccent?: boolean;
+  /** Prefer an `accent` cell for this slot; implies accent placement is allowed. */
+  preferAccent?: boolean;
 };
 
 export type AssignTextSlotsOptions = {
@@ -70,7 +74,17 @@ export type AssignTextSlotsOptions = {
   bpm?: number;
   beatStep?: number;
   accentBudget?: number;
+  /** Default false: accent cells stay outside text slots unless a slot opts in. */
+  allowAccent?: boolean;
+  /** Per-cell fill colors keyed by cell id. */
+  cellFills?: Record<string, string>;
+  /** Accent fills keyed by cell id, or listed in accent-cell order. */
+  accentColors?: Record<string, string> | string[];
+  accentFill?: string;
+  fieldFill?: string;
 };
+
+export type ContrastingInk = "#000000" | "#ffffff";
 
 export type SharedAxisKind = "left" | "top" | "baseline" | "none";
 
@@ -88,6 +102,8 @@ export type AssignedTextSlot = CompositionRect & {
   sharedAxis: SharedAxis;
   revealBeat: number;
   revealSec: number;
+  onAccent: boolean;
+  ink?: ContrastingInk;
 };
 
 export type AssignTextSlotsResult = {
@@ -204,6 +220,7 @@ export type CompositionSvgInput = {
   polar?: PolarArrayItem[];
   textSlots?: AssignedTextSlot[];
   fills?: Partial<Record<CompositionCellRole | "tile" | "polar" | "text-slot", string>>;
+  cellFills?: Record<string, string>;
 };
 
 const DEFAULT_ACCENT_BUDGET = 3;
@@ -473,7 +490,12 @@ function unitCells(width: number, height: number, grid: 1 | 2 | 3): CompositionC
   return cells;
 }
 
+function isAccentCell(cell: Pick<CompositionCell, "role">): boolean {
+  return cell.role === "accent";
+}
+
 function canMerge(a: CompositionCell, b: CompositionCell): boolean {
+  if (isAccentCell(a) !== isAccentCell(b)) return false;
   const sameRow = Math.abs(a.y - b.y) < 1e-3 && Math.abs(a.h - b.h) < 1e-3;
   const sameCol = Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.w - b.w) < 1e-3;
   const adjacentH = sameRow && (Math.abs(a.x + a.w - b.x) < 1e-3 || Math.abs(b.x + b.w - a.x) < 1e-3);
@@ -485,14 +507,56 @@ function mergeCells(a: CompositionCell, b: CompositionCell, id: string): Composi
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
   const box = rect(x, y, Math.max(a.x + a.w, b.x + b.w) - x, Math.max(a.y + a.h, b.y + b.h) - y);
+  const accent = isAccentCell(a) && isAccentCell(b);
   return {
     id,
     ...box,
-    role: "merged",
-    contrast: "low",
+    role: accent ? "accent" : "merged",
+    contrast: accent ? "high" : "low",
     depth: Math.max(a.depth, b.depth) + 1,
     clipPath: clipMeta(`clip-${id}`, box),
   };
+}
+
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+function parseHexRgb(hexColor: string): { r: number; g: number; b: number } {
+  if (typeof hexColor !== "string") fail("色值须为 #RGB 或 #RRGGBB");
+  const trimmed = hexColor.trim();
+  if (!HEX_COLOR.test(trimmed)) fail("色值须为 #RGB 或 #RRGGBB");
+  const raw = trimmed.slice(1);
+  const full = raw.length === 3 ? raw.split("").map(ch => ch + ch).join("") : raw;
+  return {
+    r: Number.parseInt(full.slice(0, 2), 16),
+    g: Number.parseInt(full.slice(2, 4), 16),
+    b: Number.parseInt(full.slice(4, 6), 16),
+  };
+}
+
+function linearizeSrgb(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(hexColor: string): number {
+  const { r, g, b } = parseHexRgb(hexColor);
+  return 0.2126 * linearizeSrgb(r) + 0.7152 * linearizeSrgb(g) + 0.0722 * linearizeSrgb(b);
+}
+
+/**
+ * Pick black or white ink for a fill using WCAG relative luminance.
+ * Threshold L > 0.1791 prefers #000000; otherwise #ffffff.
+ */
+export function pickContrastingInk(hexColor: string): ContrastingInk {
+  const luminance = relativeLuminance(hexColor);
+  const contrastWhite = 1.05 / (luminance + 0.05);
+  const contrastBlack = (luminance + 0.05) / 0.05;
+  if (contrastBlack > contrastWhite || luminance > 0.1791) return "#000000";
+  return "#ffffff";
+}
+
+function isHexColor(value: string | undefined): value is string {
+  return typeof value === "string" && HEX_COLOR.test(value.trim());
 }
 
 /** Deterministic 1x1 / 2x2 / 3x3 modular grid with optional adjacent merges. */
@@ -606,6 +670,65 @@ function assertSlotSpec(spec: TextSlotSpec, index: number): void {
     assertPositive(`${spec.id}.preferredZone.w`, spec.preferredZone.w);
     assertPositive(`${spec.id}.preferredZone.h`, spec.preferredZone.h);
   }
+  if (spec.allowAccent !== undefined && typeof spec.allowAccent !== "boolean") {
+    fail(`文字槽 ${spec.id} 的 allowAccent 必须是布尔值`);
+  }
+  if (spec.preferAccent !== undefined && typeof spec.preferAccent !== "boolean") {
+    fail(`文字槽 ${spec.id} 的 preferAccent 必须是布尔值`);
+  }
+}
+
+function slotAllowsAccent(spec: TextSlotSpec, options: AssignTextSlotsOptions): boolean {
+  return options.allowAccent === true || spec.allowAccent === true || spec.preferAccent === true;
+}
+
+function assertFillMap(name: string, fills: Record<string, string> | undefined): void {
+  if (fills === undefined) return;
+  if (!fills || typeof fills !== "object" || Array.isArray(fills)) fail(`${name} 必须是单元格到色值的映射`);
+  for (const [id, color] of Object.entries(fills)) {
+    if (!id.trim()) fail(`${name} 的单元格 id 不能为空`);
+    pickContrastingInk(color);
+  }
+}
+
+function resolveAccentColorList(accentColors: AssignTextSlotsOptions["accentColors"]): string[] | undefined {
+  if (accentColors === undefined) return undefined;
+  if (Array.isArray(accentColors)) {
+    accentColors.forEach(color => pickContrastingInk(color ?? ""));
+    return accentColors;
+  }
+  assertFillMap("accentColors", accentColors);
+  return undefined;
+}
+
+function lookupCellFill(
+  cellId: string,
+  role: CompositionCellRole,
+  options: AssignTextSlotsOptions,
+  accentOrder: string[],
+): string | undefined {
+  const fromCells = options.cellFills?.[cellId];
+  if (fromCells) return fromCells;
+  const colors = options.accentColors;
+  if (colors && !Array.isArray(colors) && colors[cellId]) return colors[cellId];
+  if (Array.isArray(colors)) {
+    const index = accentOrder.indexOf(cellId);
+    if (index >= 0 && colors[index]) return colors[index];
+  }
+  if (role === "accent") return options.accentFill;
+  return options.fieldFill;
+}
+
+function resolveWorkingFill(
+  cell: WorkingCell,
+  options: AssignTextSlotsOptions,
+  accentOrder: string[],
+): string | undefined {
+  for (const id of cell.sourceIds) {
+    const fill = lookupCellFill(id, cell.role, options, accentOrder);
+    if (fill) return fill;
+  }
+  return lookupCellFill(cell.id, cell.role, options, accentOrder);
 }
 
 function workingFrom(cell: CompositionCell): WorkingCell {
@@ -617,10 +740,17 @@ function mergeWorking(a: WorkingCell, b: WorkingCell, id: string): WorkingCell {
   return { ...merged, sourceIds: [...a.sourceIds, ...b.sourceIds] };
 }
 
+function preferAccentDelta(spec: TextSlotSpec, a: WorkingCell, b: WorkingCell): number {
+  if (spec.preferAccent !== true) return 0;
+  return Number(isAccentCell(b)) - Number(isAccentCell(a));
+}
+
 function pickFittingCell(pool: WorkingCell[], spec: TextSlotSpec, flow: "z" | "column"): WorkingCell | undefined {
   const fitting = pool.filter(cell => cellFitsSpec(cell, spec));
   if (!fitting.length) return undefined;
   fitting.sort((a, b) => {
+    const accentDelta = preferAccentDelta(spec, a, b);
+    if (accentDelta) return accentDelta;
     const zone = spec.preferredZone;
     if (zone) {
       const overlapDelta = overlapArea(b, zone) - overlapArea(a, zone);
@@ -668,6 +798,8 @@ function assignOneSlot(pool: WorkingCell[], spec: TextSlotSpec, flow: "z" | "col
   const direct = pickFittingCell(pool, spec, flow);
   if (direct) return direct;
   const seeds = [...pool].sort((a, b) => {
+    const accentDelta = preferAccentDelta(spec, a, b);
+    if (accentDelta) return accentDelta;
     const zone = spec.preferredZone;
     if (zone) {
       const overlapDelta = overlapArea(b, zone) - overlapArea(a, zone);
@@ -684,6 +816,8 @@ function assignOneSlot(pool: WorkingCell[], spec: TextSlotSpec, flow: "z" | "col
     fail(`文字槽 ${spec.id} 无法在不缩小字号的前提下放入单元格（需要 ${spec.minWidth}×${effectiveMinHeight(spec)}）`);
   }
   grown.sort((a, b) => {
+    const accentDelta = preferAccentDelta(spec, a, b);
+    if (accentDelta) return accentDelta;
     const zone = spec.preferredZone;
     if (zone) {
       const overlapDelta = overlapArea(b, zone) - overlapArea(a, zone);
@@ -707,6 +841,7 @@ function assertNoOverlap(rects: Array<CompositionRect & { id: string }>, label: 
 /**
  * Assign 1–6 semantic text slots onto a whole-canvas split.
  * Cells merge when a slot cannot fit; text is never shrunk to squeeze into a box.
+ * Accent cells stay outside slots unless `allowAccent` or a slot's `preferAccent` opts in.
  */
 export function assignTextSlots(
   cells: CompositionCell[],
@@ -726,6 +861,13 @@ export function assignTextSlots(
   const accentBudget = options.accentBudget ?? DEFAULT_ACCENT_BUDGET;
   if (!Number.isInteger(accentBudget) || accentBudget < 0) fail("accentBudget 必须是非负整数");
   if (accentBudget > COMPOSITION_LIMITS.maxCells) fail(`强调色块数量超过上限 ${COMPOSITION_LIMITS.maxCells}`);
+  if (options.allowAccent !== undefined && typeof options.allowAccent !== "boolean") {
+    fail("allowAccent 必须是布尔值");
+  }
+  assertFillMap("cellFills", options.cellFills);
+  resolveAccentColorList(options.accentColors);
+  if (options.accentFill !== undefined) pickContrastingInk(options.accentFill);
+  if (options.fieldFill !== undefined) pickContrastingInk(options.fieldFill);
 
   const seen = new Set<string>();
   specs.forEach((spec, index) => {
@@ -741,6 +883,7 @@ export function assignTextSlots(
     assertPositive(`${cell.id}.w`, cell.w);
     assertPositive(`${cell.id}.h`, cell.h);
   }
+  const accentOrder = pool.filter(isAccentCell).map(cell => cell.id);
 
   const ranked = specs
     .map((spec, index) => ({ spec, index, priority: spec.priority ?? DEFAULT_ROLE_PRIORITY[spec.role] }))
@@ -748,7 +891,13 @@ export function assignTextSlots(
 
   const placed: Array<{ spec: TextSlotSpec; cell: WorkingCell }> = [];
   for (const item of ranked) {
-    const chosen = assignOneSlot(pool, item.spec, flow);
+    const eligible = slotAllowsAccent(item.spec, options)
+      ? pool
+      : pool.filter(cell => !isAccentCell(cell));
+    if (!eligible.length) {
+      fail(`文字槽 ${item.spec.id} 无法在不缩小字号的前提下放入单元格（需要 ${item.spec.minWidth}×${effectiveMinHeight(item.spec)}）`);
+    }
+    const chosen = assignOneSlot(eligible, item.spec, flow);
     const consumed = new Set(chosen.sourceIds);
     pool = pool.filter(cell => cell.sourceIds.every(id => !consumed.has(id)));
     placed.push({ spec: item.spec, cell: chosen });
@@ -771,6 +920,8 @@ export function assignTextSlots(
   const slots: AssignedTextSlot[] = ordered.map((item, index) => {
     const order = index + 1;
     const revealBeat = round((order - 1) * beatStep);
+    const onAccent = isAccentCell(item.cell);
+    const fill = onAccent ? resolveWorkingFill(item.cell, options, accentOrder) : undefined;
     return {
       id: item.spec.id,
       role: item.spec.role,
@@ -784,6 +935,8 @@ export function assignTextSlots(
       y: item.cell.y,
       w: item.cell.w,
       h: item.cell.h,
+      onAccent,
+      ...(onAccent && fill ? { ink: pickContrastingInk(fill) } : {}),
     };
   });
 
@@ -798,7 +951,13 @@ export function assignTextSlots(
   assertNoOverlap(slots, "文字槽");
 
   const remaining = [...pool].sort((a, b) => b.w * b.h - a.w * a.h || flowCompare(flow, a, b));
-  const accentIds = new Set(remaining.slice(0, Math.min(accentBudget, remaining.length)).map(cell => cell.id));
+  const reservedAccentIds = new Set(remaining.filter(isAccentCell).map(cell => cell.id));
+  const accentCandidates = remaining.filter(cell => !reservedAccentIds.has(cell.id));
+  const extraAccentBudget = Math.max(0, accentBudget - reservedAccentIds.size);
+  const accentIds = new Set([
+    ...reservedAccentIds,
+    ...accentCandidates.slice(0, Math.min(extraAccentBudget, accentCandidates.length)).map(cell => cell.id),
+  ]);
   const leftover: CompositionCell[] = remaining.map(cell => {
     const accent = accentIds.has(cell.id);
     return {
@@ -819,13 +978,14 @@ export function assignTextSlots(
     y: slot.y,
     w: slot.w,
     h: slot.h,
-    role: "text-safe",
-    contrast: "low",
+    role: slot.onAccent ? "accent" : "text-safe",
+    contrast: slot.onAccent ? "high" : "low",
     depth: 0,
     clipPath: clipMeta(`clip-slot-${slot.id}`, slot),
   }));
   for (const accent of leftover.filter(cell => cell.role === "accent")) {
     for (const slot of slots) {
+      if (slot.onAccent) continue;
       if (overlapsInterior(accent, slot)) fail(`强调色块 ${accent.id} 侵入文字槽 ${slot.id}`);
     }
   }
@@ -840,7 +1000,7 @@ export function assignTextSlots(
     slots,
     cells: resultCells,
     sharedAxis,
-    accentCount: leftover.filter(cell => cell.role === "accent").length,
+    accentCount: resultCells.filter(cell => cell.role === "accent").length,
   };
 }
 
@@ -997,6 +1157,38 @@ export function gridStagger(row: number, col: number, bpm = DEFAULT_MOTION_BPM, 
   return round((row + col) * stepBeats * beatDurationSec(resolved));
 }
 
+function lookupPaintFill(cell: CompositionCell, input: CompositionSvgInput): string | undefined {
+  const direct = input.cellFills?.[cell.id];
+  if (direct) return direct;
+  const slot = input.textSlots?.find(item => `slot-${item.id}` === cell.id);
+  if (!slot) return undefined;
+  for (const id of slot.cellIds ?? []) {
+    const fill = input.cellFills?.[id];
+    if (fill) return fill;
+  }
+  return undefined;
+}
+
+function resolveSlotInk(slot: AssignedTextSlot, input: CompositionSvgInput): ContrastingInk | undefined {
+  if (slot.ink === "#000000" || slot.ink === "#ffffff") return slot.ink;
+  if (slot.onAccent !== true && slot.ink === undefined) return undefined;
+  const fills = input.fills ?? {};
+  for (const id of slot.cellIds ?? []) {
+    const fill = input.cellFills?.[id];
+    if (isHexColor(fill)) return pickContrastingInk(fill);
+  }
+  const host = input.cells?.find(cell =>
+    nearlyEqual(cell.x, slot.x)
+    && nearlyEqual(cell.y, slot.y)
+    && nearlyEqual(cell.w, slot.w)
+    && nearlyEqual(cell.h, slot.h),
+  );
+  const hostFill = host ? lookupPaintFill(host, input) ?? fills[host.role] : fills.accent;
+  if (isHexColor(hostFill)) return pickContrastingInk(hostFill);
+  if (isHexColor(fills.accent)) return pickContrastingInk(fills.accent);
+  return undefined;
+}
+
 function arcPath(arc: TruchetArc): string {
   const startRad = (arc.start * Math.PI) / 180;
   const endRad = (arc.end * Math.PI) / 180;
@@ -1024,8 +1216,11 @@ export function renderCompositionSvg(input: CompositionSvgInput): string {
     for (const cell of input.cells) {
       const clip = cell.clipPath ?? clipMeta(`clip-${cell.id}`, cell);
       defs.push(`<clipPath id="${escapeXml(clip.id)}"><rect x="${clip.x}" y="${clip.y}" width="${clip.w}" height="${clip.h}"/></clipPath>`);
-      const fill = fills[cell.role] ?? (cell.role === "text-safe" ? "none" : "currentColor");
-      const opacity = cell.role === "text-safe" ? "0" : cell.contrast === "high" ? "0.88" : "0.18";
+      const painted = lookupPaintFill(cell, input);
+      const fill = painted ?? fills[cell.role] ?? (cell.role === "text-safe" ? "none" : "currentColor");
+      const opacity = painted
+        ? "1"
+        : cell.role === "text-safe" ? "0" : cell.contrast === "high" ? "0.88" : "0.18";
       body.push(`<rect data-role="${cell.role}" data-kind="${cell.contrast}" x="${cell.x}" y="${cell.y}" width="${cell.w}" height="${cell.h}" fill="${escapeXml(fill)}" fill-opacity="${opacity}" clip-path="url(#${escapeXml(clip.id)})"/>`);
       nodes += 3;
     }
@@ -1054,7 +1249,9 @@ export function renderCompositionSvg(input: CompositionSvgInput): string {
       fail(`文字槽数量超过上限 ${COMPOSITION_LIMITS.maxTextSlots}`);
     }
     for (const slot of input.textSlots) {
-      const stroke = fills["text-slot"] ?? fills["text-safe"] ?? "currentColor";
+      const fallback = fills["text-slot"] ?? fills["text-safe"] ?? "currentColor";
+      const ink = resolveSlotInk(slot, input);
+      const stroke = ink ?? fallback;
       body.push(`<rect data-role="text-slot" data-kind="${escapeXml(slot.role)}" data-order="${slot.order}" x="${slot.x}" y="${slot.y}" width="${slot.w}" height="${slot.h}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="2"/>`);
       const fontSize = Math.max(HARD_TEXT_FLOOR_PX, slot.minFontPx);
       const labelY = round(slot.y + Math.min(slot.h - 4, fontSize + 4));
