@@ -64,3 +64,10 @@ export function resolveFace(v:FaceValues){
   smile:v.smile-v.frown,jaw:v.jawOpen,pucker:v.mouthPucker,
   gazeX:v.lookRight-v.lookLeft,gazeY:v.lookUp-v.lookDown};
 }
+export {
+ STANDARD_EXPRESSION_BRANCH,TOON_EXPRESSION_BRANCH,DEFAULT_EXPRESSION_BRANCH,expressionBranches,expressionBranchLabels,
+ toonChannels,toonChannelLabels,toonChannelBounds,toonPresetLabels,TALK_OPEN_JAW_MAX,TOON_REACTION_CHANNELS,
+ resolveExpressionBranch,neutralToonExpression,clampToonExpression,toonPreset,blendToonExpression,gateToonReaction,
+ evaluateSyllableLipSync,applySyllableLipSync,mapToonToFace,resolveToonExpression,resolveBranchedFace,
+} from "./toon-exaggerated.ts";
+export type {ExpressionBranch,ToonChannel,ToonExpressionValues,ToonPreset,SyllableLipSyncOptions} from "./toon-exaggerated.ts";
