@@ -28,6 +28,7 @@ import { copySketchKeyframe, parseSketchPaper, serializeSketchPaper } from "../.
 import { CanvasTools, SketchToolIcon } from "./sketch/canvas-chrome";
 import { blank, clamp, colors, flatKinds, frameId, moveShape, names, projectAspects, round, secondsLabel } from "./sketch/canvas-helpers";
 import { InkLayer } from "./sketch/InkLayer";
+import { api } from "./api";
 import "./sketch-canvas.css";
 
 const SketchScripts=lazy(()=>import("./SketchScripts"));
@@ -92,6 +93,18 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
   const [smooth,setSmooth]=useState(true);
   const [inkColor,setInkColor]=useState("#ff5936");
   const [inkWidth,setInkWidth]=useState(6);
+  const [productArt,setProductArt]=useState<{blueprint:string;specSheet:string}|null>(null);
+  const [underlay,setUnderlay]=useState<"off"|"blueprint"|"spec-sheet">("off");
+  useEffect(()=>{
+    let cancelled=false;
+    api.getProductSpec({project_id:projectId}).then(view=>{
+      if(cancelled)return;
+      if(view.artifacts) setProductArt({blueprint:view.artifacts.blueprint_svg,specSheet:view.artifacts.spec_sheet_svg});
+      else setProductArt(null);
+    }).catch(()=>{if(!cancelled)setProductArt(null);});
+    return ()=>{cancelled=true};
+  },[projectId]);
+  const underlaySvg = underlay==="blueprint" ? productArt?.blueprint : underlay==="spec-sheet" ? productArt?.specSheet : undefined;
   useEffect(()=>{
     if(!brush)return;
     const exit=(e:globalThis.KeyboardEvent)=>{if(e.key==="Escape")setBrush(false)};
@@ -974,6 +987,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       <div className="sketch-tools sketch-utilities" role="group" aria-label="草图操作">
         {!!isolated.length&&<button type="button" className="app-button" onClick={()=>isolate([])}>退出隔离</button>}
         {editing&&!drawing&&<button type="button" className="app-button" title="批量属性 F2 · 专注画布 F4" aria-pressed={quick} onClick={()=>{setCanvasFocus(false);setQuick(!quick)}}>属性</button>}
+        {productArt&&editing&&!drawing?<button type="button" className="app-button" aria-pressed={underlay!=="off"} onClick={()=>setUnderlay(underlay==="off"?"blueprint":"off")}>工程底图</button>:null}
         {editing&&!drawing&&<BoardRoom doc={doc} frame={frame} ids={selectedIds} select={setSelection} commit={commit} change={changeFrame} history={historyStep} closeSelection={()=>chooseFrame(0)}/>}
         {editing&&!drawing&&<DesignLoop tree={{projectId,sketchId,revision:liveRevision,parent,saveBranch,
           branchFrom:(next,at,id)=>{commit(next,id);chooseFrame(at)}}} doc={doc} frame={frame} cache={cache} ids={selectedIds} select={setSelection}
@@ -1044,6 +1058,11 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
       })}</label>
       <label>本帧背景<input type="color" value={frame.background} onChange={e=>changeFrame({background:e.target.value})} /></label>
       <label className="sketch-check"><input type="checkbox" checked={frame.lockBackground} onChange={e=>changeFrame({lockBackground:e.target.checked})} />保留背景色</label>
+      {productArt ? <label>工程底图<select aria-label="工程底图" value={underlay} onChange={event=>setUnderlay(event.target.value as "off"|"blueprint"|"spec-sheet")}>
+        <option value="off">关闭</option>
+        <option value="blueprint">蓝图</option>
+        <option value="spec-sheet">规格卡</option>
+      </select></label> : null}
     </div>
     <details className="sketch-advanced"><summary>投影光源{doc.light?" · 已设置":""}</summary>
       <label className="sketch-check"><input type="checkbox" checked={!!doc.light} disabled={!!work||conflict||drawing}
@@ -1116,7 +1135,7 @@ export default function SketchCanvas({ projectId,sketchId,segments,saved,seed,li
         {artwork ? <Suspense fallback={renderArtwork(<p role="status">正在加载动画预览…</p>)}>{renderArtwork(artwork)}</Suspense> :
         renderArtwork(actionPreview&&replayAction?<MotionReplay key={"action:"+replayAction.end.id} doc={replayDoc} interval={replayAction} timeOnly/>:
         adjusting&&interval?<MotionReplay key={interval.end.id+":"+interval.start.frame+":"+interval.end.frame}
-          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} light={saved?.light??doc.light} liveIds={live?.changed} liveRevision={liveRevision} /> : <SketchPicture frame={pictured} aspect={doc.aspect} light={doc.light} selected={painting||boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg}
+          doc={motionDraft?withMotion(motionDraft):doc} interval={interval}/>:liveFrame?<SketchPicture frame={liveFrame} aspect={drawingAspect} light={saved?.light??doc.light} liveIds={live?.changed} liveRevision={liveRevision} underlaySrc={underlaySvg} /> : <SketchPicture frame={pictured} aspect={doc.aspect} light={doc.light} selected={painting||boxMode?undefined:selectedShape?.id} selectedIds={selectedIds} marquee={marquee} route={route} canvasRef={svg} underlaySrc={underlaySvg}
           overlay={painting?penMode!=="draw"?<rect width={1000} height={sketchHeights[doc.aspect]} fill="transparent" style={{cursor:"crosshair",touchAction:"none"}} onPointerDown={e=>{if(e.button===0&&e.isPrimary)applyInkTool(e)}}/>:<InkLayer smooth={smooth} key={cursor+":"+doc.aspect} height={sketchHeights[doc.aspect]} width={inkWidth} color={inkColor}
             commit={item=>{if(insertShapes([item]))setSelection([]);else setMessage(frame.shapes.length>=256?"本帧已达 256 个元素上限":"当前无法添加笔画，请稍后再试")}}/>:preview&&guides.current.length?<g pointerEvents="none" stroke="#ff5caf" strokeWidth="1.4">
             {guides.current.map(({axis,at,gap},i)=><g key={i}>

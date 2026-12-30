@@ -21,6 +21,7 @@ import { reviewCaseRecordSchema } from "../../../../shared/review-case";
 import { runModeRecordSchema } from "../../../../shared/run-mode";
 import { projectResourceWorkflow, sceneResourcePlan } from "../../../../shared/scene-resources";
 import { storyStageRecordSchema } from "../../../../shared/story-stage";
+import { productSpecRecordSchema } from "../../../../shared/product-spec/record.ts";
 import * as schema from "../../schema";
 
 type Db = LocalDatabase<typeof schema>;
@@ -157,6 +158,21 @@ export const BACKUP_RECORD_TABLES: BackupTable[] = [
       runId:row.run_id,sceneId:row.scene_id,reviewJson:JSON.stringify(row),
     }))),
     keep:(record,data)=>backupIds(data,"runs").has(record.run_id),
+  }),
+  recordTable({
+    key:"projectProductSpecs", table:schema.projectProductSpecs, schema:productSpecRecordSchema,
+    select:async db=>await db.select().from(schema.projectProductSpecs).orderBy(asc(schema.projectProductSpecs.projectId)),
+    fromRow:row=>productSpecRecordSchema.parse({
+      project_id:row.projectId,
+      revision:row.revision,
+      spec:parseJson(row.specJson),
+      artifacts:row.artifactsJson ? parseJson(row.artifactsJson) : null,
+    }),
+    remove:db=>db.delete(schema.projectProductSpecs),
+    insert:(db,records)=>db.insert(schema.projectProductSpecs).values(records.map(row=>({
+      projectId:row.project_id, revision:row.revision, specJson:JSON.stringify(row.spec), artifactsJson:row.artifacts ? JSON.stringify(row.artifacts) : null,
+    }))),
+    keep:(record,data)=>backupIds(data,"projects").has(record.project_id),
   }),
   recordTable({
     key:"projectStoryStages", table:schema.projectStoryStages, schema:storyStageRecordSchema,

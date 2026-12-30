@@ -48,6 +48,7 @@ import { annotationTagActions } from "./annotation-tags";
 import { designLibraryActions, designResourceManagementActions } from "./design-library";
 import { resourcePackActions } from "./resource-packs";
 import { mediaProviderActions } from "./media-provider";
+import { productSpecActions } from "./product-spec";
 import { runModeActions } from "./run-mode";
 import { designAuthoringActions, unitVersionActions } from "./design-authoring";
 import { designStackActions } from "./design-stack";
@@ -139,6 +140,7 @@ const registry = {
   delivery: {layer:"interaction", actions:deliveryActions},
   keywordBridge: {layer:"decision", actions:keywordBridgeActions},
   creativeChain: {layer:"decision", actions:creativeChainActions},
+  productSpec: {layer:"production", actions:productSpecActions},
 } satisfies Record<string,{layer:keyof typeof layerLabels;actions:ActionsModule}>;
 
 type Group = keyof typeof registry;

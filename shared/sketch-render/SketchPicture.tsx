@@ -25,10 +25,11 @@ type Props = {
   finish?: (event: PointerEvent<SVGSVGElement>, cancelled: boolean) => void;
   clear?: (event:PointerEvent<SVGRectElement>) => void;
   characterSource?: (pose: keyof typeof sketchPoseFiles) => string;
+  underlaySrc?: string;
 };
 
 export function SketchPicture({ overlay, frame, aspect, light, selected, selectedIds, liveIds, liveRevision, marquee, route, canvasRef, style, select, resize, rotate, keyShape, move, finish, clear,
-  characterSource = pose => sketchPoseFiles[pose] }: Props) {
+  characterSource = pose => sketchPoseFiles[pose], underlaySrc }: Props) {
   const id = useId();
   const height = sketchHeights[aspect];
   const scale = height / 100;
@@ -42,7 +43,8 @@ export function SketchPicture({ overlay, frame, aspect, light, selected, selecte
         <feDropShadow dx="4" dy="8" stdDeviation="6" floodColor="#120f18" floodOpacity=".52" />
       </filter>
     </defs>
-    <rect width={1000} height={height} fill={frame.background} onPointerDown={clear} />
+    {underlaySrc ? <image href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(underlaySrc)}`} width={1000} height={height} preserveAspectRatio="xMidYMid meet" pointerEvents="none" opacity={0.92} /> : null}
+    <rect width={1000} height={height} fill={frame.background} fillOpacity={underlaySrc ? 0.28 : 1} onPointerDown={clear} />
     {frame.shapes.map(shape => {
       const { x,y,w,h } = {x:shape.x*10,y:shape.y*scale,w:shape.w*10,h:shape.h*scale};
       const active = shape.id === selected || !!selectedIds?.includes(shape.id);

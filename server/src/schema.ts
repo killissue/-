@@ -539,3 +539,10 @@ export const sketchBaselines=sqliteTable("sketch_baselines",{
   projectId:integer("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
   sketchId:text("sketch_id").notNull(),version:integer("version").notNull(),baseline:text("baseline").notNull(),
 },t=>[primaryKey({columns:[t.projectId,t.sketchId]})]);
+
+export const projectProductSpecs = sqliteTable("project_product_specs", {
+  projectId: integer("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  specJson: text("spec_json").notNull(),
+  artifactsJson: text("artifacts_json"),
+});

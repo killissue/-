@@ -48,7 +48,16 @@ export function renderBlueprint(scene,t,{width=1280,height=720,mode="draft",timi
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<320||height<320||width>7680||height>7680||width/height<.54||!["draft","wire"].includes(mode))throw Error("invalid view");
   const m=motionAt(t,timing), W=720*width/height, horizontal=W>=1000, ink="#e9f4ff", blue="#1b426c";
   const field={x:horizontal?42:24,y:111,w:horizontal?W*.71-28:W-48,h:horizontal?470:300};
-  const points=scene.parts.flatMap(p=>[...partAt(p,0),...partAt(p,1)]).concat(scene.measurement.points).map(project);
+  const explodePoses=[0,1];
+  const partPoints=scene.parts.flatMap(p=>explodePoses.flatMap(pose=>partAt(p,pose)));
+  const measured=scene.parts.find(p=>p.id===scene.measurement.part_id);
+  const measurePoints=explodePoses.flatMap(pose=>{
+    const shift=(measured?.explode??zero).map(x=>x*pose);
+    return scene.measurement.points.map(pt=>add(pt,shift));
+  });
+  const projected=partPoints.concat(measurePoints).map(project);
+  const calloutPad=[[28,0],[-28,0],[0,22],[0,-22],[22,-16]];
+  const points=projected.concat(projected.flatMap(p=>calloutPad.map(([dx,dy])=>[p[0]+dx,p[1]+dy])));
   const lo=[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1]))],hi=[Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))];
   const scale=Math.min((field.w-80)/(hi[0]-lo[0]||1),(field.h-80)/(hi[1]-lo[1]||1));
   const pos=v=>project(v).map((x,i)=>(i?field.y+field.h/2:field.x+field.w/2)+(x-(lo[i]+hi[i])/2)*scale);

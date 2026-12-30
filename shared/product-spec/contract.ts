@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { COLOR_ROLES, TOKEN_PRESET_IDS } from "../vector-design-unit/index.ts";
+import { cssSafeHexSchema } from "./color.ts";
 
 /** Product engineering single source of truth. Distinct from workbench actions. */
 export const PRODUCT_SPEC_SCHEMA = "product-spec@1" as const;
@@ -25,12 +26,20 @@ export const cupLidSchema = z.strictObject({
   fit_clearance_mm: z.number().finite().min(-5).max(8),
 });
 
+export const cupAppearanceColorsSchema = z.strictObject({
+  body: cssSafeHexSchema.optional(),
+  handle: cssSafeHexSchema.optional(),
+  lid: cssSafeHexSchema.optional(),
+  accent: cssSafeHexSchema.optional(),
+});
+
 export const cupAppearanceSchema = z.strictObject({
   token_preset: z.enum(TOKEN_PRESET_IDS),
   body_role: z.enum(COLOR_ROLES),
   handle_role: z.enum(COLOR_ROLES),
   lid_role: z.enum(COLOR_ROLES),
   accent_role: z.enum(COLOR_ROLES),
+  colors: cupAppearanceColorsSchema.optional(),
 });
 
 export const cupMaterialSchema = z.strictObject({
