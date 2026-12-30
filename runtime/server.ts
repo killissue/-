@@ -625,6 +625,11 @@ const server = Bun.serve({
         }
         if (url.pathname === "/actions" || url.pathname === "/api/actions") {
           const body = z.object({ action: z.string().min(1), args: z.unknown().optional() }).parse(await request.json());
+          if (body.action === "saveDesignResource" && (!origin || !isSameOrigin(origin, url.origin))) {
+            const entry = (body.args as {entry?:unknown} | undefined)?.entry;
+            if (entry && typeof entry === "object" && Object.hasOwn(entry,"user_stacks"))
+              return json({ok:false,error:"用户指定的技术栈仅可从本机设计资源编辑面板修改"},403);
+          }
           const result = await managedAction(body.action, body.args ?? {});
           if (result.invalidated) creation.written(body.action, body.args, external);
           return json({ ok: true, ...result });
