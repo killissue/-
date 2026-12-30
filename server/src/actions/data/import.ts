@@ -1,3 +1,4 @@
+import {semanticRegistrySchema,emptySemanticRegistry,semanticRegistryKey} from "../../../../shared/semantic-categories";
 import { chainRecord, diffusionState } from "../../../../shared/creative-chain";
 import { boardSchema } from "../../../../shared/collaboration";
 import { imaginationState } from "../../../../shared/project-imagination";
@@ -53,6 +54,7 @@ export const importDataActions = {
         { module: "data", action: "导入全量备份", targetType: "data" },
         async (): Promise<z.infer<typeof okResponse>> => {
       const data = parseBackup(args.json, BACKUP_RECORD_KEYS);
+      const semanticRegistry=semanticRegistrySchema.parse(data["semanticRegistry"]??emptySemanticRegistry);
       const arr = (key: string): Record<string, unknown>[] => {
         const v = data[key];
         if (!Array.isArray(v)) return [];
@@ -138,6 +140,7 @@ export const importDataActions = {
               : "",
             // 项目类型：旧导出没有此字段、或类型不认识时为空
             filmType: filmTypeSchema.safeParse(p["film_type"]).success ? str(p, "film_type") : "",
+            semanticCategoryId:semanticRegistry.categories.some(c=>c.id.startsWith("custom-")&&c.id===p["semantic_category_id"]&&c.base_type===p["film_type"])?str(p,"semantic_category_id"):"",
             scriptStyle: scriptStyleSchema.safeParse(p["script_style"]).data ?? "",
             projectMode:p["project_mode"] === "reverse" ? "reverse" : "production",
             collaborationJson:p["collaboration"]===undefined?"":JSON.stringify(boardSchema.parse(p["collaboration"])),
@@ -640,6 +643,7 @@ export const importDataActions = {
         'capability_ids', json((select json_group_array(id) from capabilities where slug in (select value from json_each(${slugs}))))
       )`;
       const restoreSettings = [
+        {key:semanticRegistryKey,value:JSON.stringify(semanticRegistry)},
         { key: libraryFavoritesKey, value: favoriteValue },
         { key: transitionRegistryKey, value: JSON.stringify(customTransitionsSchema.parse(data["scriptTransitionResources"] ?? [])) },
         { key: transitionStatsKey, value: JSON.stringify(transitionStatsSchema.parse(data["scriptTransitionStats"] ?? [])) },

@@ -1,3 +1,4 @@
+import {semanticCategoryActions} from "./semantic-categories";
 import {assembleActions} from "./assemble";
 import publishedOrder from "./published-order.json";
 import { shotRevisionActions } from "./shot-revisions";
@@ -143,6 +144,7 @@ const registry = {
   creativeChain: {layer:"decision", actions:creativeChainActions},
   productSpec: {layer:"production", actions:productSpecActions},
   graphicComposition: {layer:"design", actions:graphicCompositionActions},
+  semanticCategories: {layer:"decision", actions:semanticCategoryActions},
 } satisfies Record<string,{layer:keyof typeof layerLabels;actions:ActionsModule}>;
 
 type Group = keyof typeof registry;

@@ -44,9 +44,9 @@ export function buildRunContext(run, annotations, base) {
   const decisions = steps.flatMap(step => (step.decisions ?? []).map(decision => ({ ...decision, goal: step.key })))
     .sort((a, b) => a.at.localeCompare(b.at));
   const revisions = pending.filter(item => item.blocking || staleHandling(item)).map(item => item.id);
-  const localAssist=runAssist({project_id:run.project_id,film_type:pack?.project?.film_type,workflow:run.workflow,progress:{current:currentGoal,next:leaves.find(step=>step.status==="pending")},annotations,latest_batch:batch,...(terminal&&{inferred_stage:"review"})});
+  const localAssist=runAssist({project_id:run.project_id,film_type:pack?.project?.film_type,semantic:pack?.semantic,workflow:run.workflow,progress:{current:currentGoal,next:leaves.find(step=>step.status==="pending")},annotations,latest_batch:batch,...(terminal&&{inferred_stage:"review"})});
   return {
-    ...(localAssist.stageHint&&{local_assist:localAssist}),
+    ...((localAssist.stageHint||localAssist.semantic_category)&&{local_assist:localAssist}),
     ...stageSummary(pack),
     creative_guidance:guidance(pack?.production_handoff,
       frozenChecks({check_scope:pack?.check_scope,checks:run.checks??[]}),pack?.require_batch_review===true),

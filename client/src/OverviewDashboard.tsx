@@ -1,3 +1,4 @@
+import {SemanticManagementPanel} from "./SemanticManagementPanel";
 import {acceptanceBlocker,deliveryOutputs} from "./review/delivery-state";
 import {CreativeChainPanel} from "./CreativeChainPanel";
 import { Collaboration } from "./Collaboration";
@@ -116,6 +117,8 @@ function RunIntentToggle() {
     </div>
   </div>;
 }
+
+function DebugSemanticPanel(){ const {preferences}=usePreferences(); return preferences.default_run_intent==="pretrain"?<SemanticManagementPanel/>:null; }
 
 function PoolDetails({ id, record }: { id: string; record: RunPool }) {
   const { activation, result } = record;
@@ -490,6 +493,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       </div>}
     </section>
     <div className="dashboard-top-actions"><RunIntentToggle /></div>
+    <DebugSemanticPanel/>
     <ProcessingPriority projects={projects?.entities ?? []} runs={allRuns} />
     <div className="dashboard-compact-grid">
       <section className="dashboard-card"><div className="dashboard-card-heading"><h2>最近项目</h2><button type="button" onClick={() => onNavigate("projects")}>全部项目 ↗</button></div>

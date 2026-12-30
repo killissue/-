@@ -28,6 +28,7 @@ export const projects = sqliteTable("projects", {
   designSystemId: text("design_system_id").notNull().default(""),
   // 项目类型（shared/film-types.ts，"" = 未选）：按类型推荐风格、标准和特效分寸
   filmType: text("film_type").notNull().default(""),
+  semanticCategoryId: text("semantic_category_id").notNull().default(""),
   scriptStyle: text("script_style").notNull().default(""),
   projectMode: text("project_mode",{enum:["production","reverse"]}).notNull().default("production"),
   stageStyleJson: text("stage_style_json").notNull().default(""),

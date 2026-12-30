@@ -2,7 +2,7 @@ import {fitsLessonFormat} from "../shared/lesson-format.mjs";
 import {compactCreativeReference} from "../shared/creative-reference-brief.mjs";
 import {creativeDiscretion} from "../shared/creative-discretion.mjs";
 import { auditResources } from "../shared/resource-audit.mjs";
-import {getFilmTypeStageHint, getFilmTypeFocusBundle} from "../shared/film-type-stage-hints.mjs";
+import {getFilmTypeStageHint, getFilmTypeFocusBundle, getGlobalStageBaseline} from "../shared/film-type-stage-hints.mjs";
 export { auditResources };
 // Read-only production handoff. All caches last one invocation and share in-flight requests.
 import {createHash} from "node:crypto";
@@ -66,12 +66,20 @@ function filmTypeOf(source) {
   const value=source?.film_type??source?.filmType??source?.project?.film_type??source?.project?.filmType;
   return typeof value==="string"?value:"";
 }
-function stageInstruction(stage,filmType) {
+function stageInstruction(stage,filmType,semantic) {
   const base=instructions[stage];
-  const hint=getFilmTypeStageHint(filmType,stage);
+  const hint=semantic ? [semantic.stage_prompts?.[stage],getGlobalStageBaseline(stage)].filter(Boolean).join(" ") : getFilmTypeStageHint(filmType,stage);
   const hinted=hint?{instruction:base+" "+hint,stageHint:hint}:{instruction:base};
   const focusBundle=getFilmTypeFocusBundle(filmType,stage);
   if(focusBundle.primary.length||focusBundle.stage.length) hinted.focusBundle=focusBundle;
+  if(semantic){
+    const writing=stage==="script"?(semantic.writing_skills??[]):[];
+    hinted.semantic_category={id:semantic.id,label:semantic.label,description:semantic.description,revision:semantic.revision,base_type:semantic.base_type,
+      ...(semantic.general_prompt&&{general_prompt:semantic.general_prompt}),...(semantic.stage_prompts?.[stage]&&{stage_prompt:semantic.stage_prompts[stage]}),
+      ...(writing.length&&{writing_skills:writing.map(({id,label,prompt})=>({id,label,prompt}))})};
+    hinted.instruction+=" 类别指导以用户明确要求为先，不替代全局底线。"+(semantic.general_prompt?" "+semantic.general_prompt:"")+
+      writing.map(s=>" 写稿技能「"+s.label+"」："+s.prompt).join("");
+  }
   return hinted;
 }
 export function runStage(brief) {
@@ -89,7 +97,7 @@ export function runStage(brief) {
 export function runAssist(brief) {
   const stage=runStage(brief);
   const plan=brief.planning;
-  const hinted=stageInstruction(stage,filmTypeOf(brief));
+  const hinted=stageInstruction(stage,filmTypeOf(brief),brief.semantic);
   return {stage,...hinted,discretion:creativeDiscretion(stage),
     ...(plan && (plan.changed || plan.current_scenes!==plan.frozen_scenes) && {planning_changed:true,
       inspect_current:["context","--project",String(brief.project_id)]}),
@@ -105,7 +113,7 @@ export function focusedRunAssist(focus, requestedStage) {
   if(typeof filmType!=="string"||!filmType)return undefined;
   const stage=requestedStage??(focus.annotation?"revision":"production");
   const assist=runAssist({...focus,film_type:filmType,inferred_stage:stage});
-  return assist.stageHint?assist:undefined;
+  return assist.stageHint||assist.semantic_category?assist:undefined;
 }
 
 function candidates(sections,stage,projectId,excluded) {
@@ -213,7 +221,8 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   const snapshot={id,name:project.name,goal:short(project.goal,280),version:project.latest_version_no,fps,
     mode:project.project_mode??"production",scenes:scenes.length,frames:scenes.reduce((a,s)=>a+s.dur_frames,0),
     ...(filmType&&{film_type:filmType})};
-  const hinted=stageInstruction(stage,filmType);
+  const semantic=filmType?await load.optional("项目语义",action("getProjectSemanticContext",{project_id:id}),null):null;
+  const hinted=stageInstruction(stage,filmType,semantic?.semantic);
   const output={project:snapshot,stage,...hinted,...(detail.route_brief&&{route_brief:detail.route_brief}),issues:load.issues};
   if(state?.phase==="adopted") {
     const {revision,intent,constraints,references}=state;

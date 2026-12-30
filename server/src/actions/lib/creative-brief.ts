@@ -1,6 +1,7 @@
 // 按项目类型推荐单元（由 film-types.ts 迁出，供推荐动作与创作简报共用）与创作简报的组装。
 // 创作简报（借鉴 nextlevelbuilder/ui-ux-pro-max-skill 的「一次给出整套方案 + 交付前清单」）：
 // 类型、推荐段落结构与现有场景、风格、特效分寸、要避免的做法、交付前清单合成一张，AI 开工前先读。
+import type {SemanticSnapshot} from "../../../../shared/semantic-categories";
 import { directionFor, directionSchema, terms, type Direction, type DirectionScene } from "./visual-intent";
 import { z } from "../../../../runtime/actions";
 import { briefStyleCardSchema, filmTypeLabels, findFilmType, type FilmTypeDef } from "../../../../shared/film-types";
@@ -97,7 +98,7 @@ export function durationNote(type: FilmTypeDef, total: number | null): string {
 }
 
 export function buildCreativeBrief(input: {
-  filmType: string; fps: number; goal?: string;
+  filmType: string; fps: number; goal?: string; semantic?:SemanticSnapshot;
   scenes: (DirectionScene & { slug: string; title: string; durFrames: number })[];
   units: UnitDetail[];
   stackStyles: { id: string; system_id: string; name?: string }[];
@@ -132,9 +133,9 @@ export function buildCreativeBrief(input: {
     ...standards.filter(item => item.body.class === "finish").map(item => ({ item: item.unit.name, source: "收尾检查（只提示）" })),
   ];
   return {
-    film_type: type.id, label: type.label, description: type.description, effects: type.effects,
+    film_type: type.id, label: input.semantic?.label??type.label, description: input.semantic?.description??type.description, effects: type.effects,
     duration: { range: type.duration, total_seconds: total, note: durationNote(type, total) },
-    guidance: [...type.guidance, EFFECTS_TEXT[type.effects]],
+    guidance: [...(input.semantic?input.semantic.general_prompt.split("\n").filter(Boolean):type.guidance), EFFECTS_TEXT[type.effects]],
     structure: {
       beats: type.structure.map(beat => ({ ...beat, target_seconds: Math.round(target * beat.share * 10) / 10 })),
       current_scenes: input.scenes.map(scene => ({ slug: scene.slug, title: scene.title, seconds: seconds(scene.durFrames) })),

@@ -4,7 +4,8 @@ import { ReverseMindMap } from "./projects/ReversePackage";
 // 由 App.tsx 迁出（前端拆分第 3 组，2026-11-23），逻辑未改。
 import { api, requestImagination, requestFirstDraft } from "../api";
 import { findScriptStyle, SCRIPT_STYLE_PRESETS, type ScriptStyleId } from "../../../shared/script-styles";
-import { Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, TextArea, TextInput, useInvalidate } from "../app/shared";
+import type {SemanticCategory} from "../../../shared/semantic-categories";
+import { Select, Chip, EmptyNote, Field, fmtDate, GhostButton, PrimaryButton, type Project, RUN_STATUS_LABEL, type RunStatus, RunStatusBadge, TextArea, TextInput, useInvalidate } from "../app/shared";
 import { ProjectPopup } from "./ProjectPopup";
 import { FilmTypePanel } from "./projects/FilmTypePanel";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -257,6 +258,8 @@ export function ProjectsModule({
   const [creativeIntent,setCreativeIntent]=useState("");
   const [imagineFirst,setImagineFirst]=useState(true);
   const [imagining,setImagining]=useState(false);
+  const [semanticCategory,setSemanticCategory]=useState<SemanticCategory["id"]|"">("");
+  const semanticOptions=useQuery({queryKey:["semantic-category-options"],queryFn:()=>api.listSemanticCategories({})});
   const [scriptStyleId, setScriptStyleId] = useState<ScriptStyleId>("");
   const scriptStyleFieldId = useId();
   const newProjectForm=useRef<HTMLFormElement>(null);
@@ -287,7 +290,7 @@ export function ProjectsModule({
         setImagining(false);
         if(onlyImagine)return;
       }
-      const result = await requestFirstDraft({ title: name.trim()||Array.from(goal.trim()).slice(0,32).join(""), goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
+      const result = await requestFirstDraft({ title: name.trim()||Array.from(goal.trim()).slice(0,32).join(""), goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, ...(semanticCategory&&{semantic_category_id:semanticCategory}), use_default: useDefaultSkill }, controller.signal);
       if (controller.signal.aborted) return;
       if (!result.script) {
         setDraftNotice({ error: true, text: result.notice ?? "未能生成初稿，请重试。" });
@@ -308,7 +311,7 @@ export function ProjectsModule({
   const create = useMutation({
     mutationFn: (_openDesign: boolean) =>
       api.createProject({ name: name.trim(), goal, keyword_hints:false, script:projectMode==="reverse"?"":script,
-        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId,...(creativeIntent.trim() && {creative_intent:creativeIntent.trim()})}) }),
+        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId,...(semanticCategory&&{semantic_category_id:semanticCategory}),...(creativeIntent.trim() && {creative_intent:creativeIntent.trim()})}) }),
     onSuccess: async (r, openDesign) => {
       if(projectMode==="reverse") await list.refetch();
       setShowNew(false);
@@ -316,6 +319,7 @@ export function ProjectsModule({
       setName("");
       setGoal("");
       setScript("");
+      setSemanticCategory("");
       setCreativeIntent("");
       setImagineFirst(true);
       setScriptStyleId("");
@@ -468,6 +472,7 @@ export function ProjectsModule({
             </Field>
           </div>
           {projectMode==="production" ? <>
+          <Field label="项目类别（可选）"><Select aria-label="新项目类别" value={semanticCategory} disabled={draftPending||create.isPending} onChange={e=>setSemanticCategory(e.target.value as SemanticCategory["id"]|"")}><option value="">未选择</option>{semanticOptions.data?.categories.filter(c=>c.enabled).map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>
           <details className="mt-3 text-sm" open={!!script||!!creativeIntent||draftPending||undefined}>
             <summary className="cursor-pointer font-semibold">构思、文稿和风格（可选）</summary>
           <section className="my-3 rounded-lg border p-3 text-sm" style={{background:"var(--surface2)",borderColor:"var(--border)"}}>

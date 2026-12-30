@@ -8,11 +8,12 @@ const EFFECTS_LABEL: Record<string, string> = { restrained: "特效克制", mode
 
 export function FilmTypePanel({ projectId, current }: { projectId: number; current: string }) {
   const invalidate = useInvalidate();
-  const types = useQuery({ queryKey: ["film-types"], queryFn: () => api.listFilmTypes({view:"names"}), staleTime: Infinity });
+  const types = useQuery({ queryKey: ["semantic-category-options",projectId], queryFn: () => api.listSemanticCategories({project_id:projectId}) });
+  const selection=types.data?.selected??current;
   const rec = useQuery({ queryKey: ["film-type-recommend", projectId, current], queryFn: () => api.recommendForProject({ project_id: projectId }) });
   const [msg, setMsg] = useState("");
   const save = useMutation({
-    mutationFn: (filmType: string) => api.setProjectFilmType({ project_id: projectId, film_type: filmType as Parameters<typeof api.setProjectFilmType>[0]["film_type"] }),
+    mutationFn: (filmType: string) => api.setProjectSemanticCategory({project_id:projectId,category_id:filmType as Parameters<typeof api.setProjectSemanticCategory>[0]["category_id"]}),
     onSuccess: () => { setMsg(""); invalidate(); },
     onError: error => setMsg(`保存失败：${String(error)}`),
   });
@@ -35,10 +36,11 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
   return (
     <div>
       <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>项目类型<span className="ml-2 text-xs">参考项目目标和分镜，片型仅提供默认建议</span></span>
-      <Select aria-label="项目类型" value={current} disabled={save.isPending} onChange={event => save.mutate(event.target.value)}>
+      <Select aria-label="项目类型" value={selection} disabled={save.isPending||types.isPending} onChange={event => save.mutate(event.target.value)}>
         <option value="">未选择</option>
-        {(types.data?.types ?? []).map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
+        {(types.data?.categories ?? []).filter(type=>type.enabled||type.id===selection).map(type => <option key={type.id} value={type.id} disabled={!type.enabled}>{type.label}{!type.enabled?"（停用）":""}</option>)}
       </Select>
+      {selection.startsWith("custom-")&&<p className="text-xs" style={{color:"var(--dim)"}}>自定义类别 · 基础片型为 {types.data?.categories.find(c=>c.id===current)?.label??current}，语义提示以该类别为准。</p>}
       {msg ? <p role="alert" className="mt-1 text-xs">{msg}</p> : null}
       {data&&!data.type&&<div className="mt-2 text-xs" style={{color:"var(--dim)"}}>
         <p>{data.duration.note}</p>

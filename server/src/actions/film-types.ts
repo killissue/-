@@ -1,3 +1,4 @@
+import {readProjectSemantic} from "./lib/semantic-categories";
 import { creativeIntent, adoptedIntent, directionText } from "../../../shared/project-imagination";
 // 项目类型与按类型推荐（借鉴 Leonxlnx/taste-skill：先判断是哪一类片子，再决定风格、标准和特效分寸）。
 import { directionFor,terms as visualTerms } from "./lib/visual-intent";
@@ -74,7 +75,7 @@ export const filmTypeActions = {
         const db = ctx.db<typeof schema>();
         const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
         if (!project) throw new BusinessError(`项目 #${args.project_id} 不存在`);
-        await db.update(schema.projects).set({ filmType: args.film_type, updatedAt: new Date() }).where(eq(schema.projects.id, args.project_id));
+        await db.update(schema.projects).set({ filmType: args.film_type, semanticCategoryId:"", updatedAt: new Date() }).where(eq(schema.projects.id, args.project_id));
         ctx.invalidateQueries();
         return { film_type: args.film_type };
       }, result => ({ detail: result.film_type ? `类型：${filmTypeLabels[result.film_type as keyof typeof filmTypeLabels]}` : "清空类型" }));
@@ -176,7 +177,7 @@ export const filmTypeActions = {
       const note = durationNote(type, total);
       return recommendationView({
         film_type: type.id,
-        type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: [...direction.axes.map(a=>a.axis+" · "+a.values.join("、")), ...type.guidance] },
+        type: { label: type.label, description: type.description, duration: type.duration, effects: type.effects, guidance: [...direction.axes.map(a=>a.axis+" · "+a.values.join("、")), ...(readProjectSemantic(ctx,project)?.general_prompt.split("\n").filter(Boolean)??type.guidance)] },
         standards,
         styles: [...semanticStyles.filter(item=>item.id===styleCell?.ref || !notFor.some(row=>row.id===item.id&&row.system_id===item.system_id)), ...rankPickedStyles(picked).filter(item => !semanticStyles.some(s => s.id === item.id))].slice(0, LIMIT),
         units: recommendUnits(units,picked,notFor,LIMIT),
@@ -241,7 +242,7 @@ export const filmTypeActions = {
         const resolved = await resolveDesignStack(ctx, stack.stack, stackCorpus(project, latest?.script ?? "", scenes));
         stackStyles = resolved.selected_units.filter(item => item.kind === "style").map(item => ({ id: item.id, system_id: item.system_id }));
       }
-      return { ...direction,brief: buildCreativeBrief({ goal:directionText(project), filmType: project.filmType, fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType,project.goal) }) };
+      return { ...direction,brief: buildCreativeBrief({ goal:directionText(project), filmType: project.filmType, semantic:readProjectSemantic(ctx,project), fps: project.fps, scenes, units, stackStyles, continuity: checkContinuity(scenes, project.fps, project.filmType,project.goal) }) };
     },
   }),
 } satisfies ActionsModule;

@@ -12,7 +12,13 @@
     "getProductSpec",
     "saveProductSpec",
     "compileProductSpec",
-    "composeGraphicLayout"
+    "composeGraphicLayout",
+    "getSemanticCatalog",
+    "listSemanticCategories",
+    "saveSemanticCategory",
+    "saveWritingSkill",
+    "setProjectSemanticCategory",
+    "getProjectSemanticContext"
   ],
   "changed": [
     "buildStoryStageEnvironment",
@@ -20,6 +26,9 @@
     "operateCreativeDraft",
     "patchStoryStage",
     "saveStoryStage",
-    "saveDesignResource"
+    "saveDesignResource",
+    "createProject",
+    "getRunBrief",
+    "getRunFocus"
   ]
 }

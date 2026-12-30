@@ -412,3 +412,14 @@ node scripts/director.mjs operate --project 7 --target review --run 18 --batch b
 ### 能力匹配（制作前）
 
 制作目标先按对象拆出要实现的可验收结果，再用 `matchCapabilityNeeds` 匹配现有契约。把所选路线、版本和理由写入 `planRunSteps.steps[].capability_plan`。不需要用户说工具名；二维字幕不改变主体的三维路线。没有登记覆盖就保留缺口。预览可先登记；新计划的必需能力要在最新批次绑定实际证据，读 `getRunBrief.capability_acceptance` 核对。详见[能力界定与匹配](capability-matching.md)。
+
+### 语义管理（调试模式）
+
+工作台的「调试模式」展开「语义管理」，可编辑内置类别的总提示及八阶段提示，也可登记有独立名称的自定义类别。类别的基础片型只用于既有推荐、连续性及技术兼容；自定义语义不改变已有技术栈绑定或默认制作路线。新建类别之后基础片型固定，避免已选项目的技术语义漂移。停用类别只阻止新选择，已有项目仍保留原指引。
+
+- 新建项目或项目详情的「项目类别」选择实际类别。留空不强制分类；原项目类型接口保留兼容。
+- 写稿技能可登记纯文字写作方法、编辑、停用，并绑定最多三个类别专属方法。既有默认初稿 Skill 沿用原能力登记；当明确绑定启用的方法时优先采用类别方法。未绑定时仍由 AI 自主写作。
+- `getSemanticCatalog` 用于查看管理库，`listSemanticCategories` 是轻量名称索引；`saveSemanticCategory`、`saveWritingSkill` 必须处于调试模式，并带 `expected_revision`，冲突则刷新。
+- `context --project <id> --stage script` 显式带入选中类别的当前阶段提示和写稿方法；其他阶段不读取写稿方法。全局底线仍生效，用户明确要求优先。新单冻结已生效的类别和方法；旧单不追着后续编辑变化，紧凑、全文及聚焦上下文按冻结快照取用。
+- 新建项目「AI 写初稿」可先选择类别，内部生成文稿时传递对应语义；Agent 给已有空项目写稿，可以用 `getProjectSemanticContext` 或上述 context 命令，也可在 `/api/first-draft` 的 `context` 请求中带 `project_id`。
+- 全量备份恢复类别、方法和项目绑定；重置界面偏好不会删除语义数据。没有编辑任何内置类别的旧项目不增加语义快照，不改变既有阶段指引。
