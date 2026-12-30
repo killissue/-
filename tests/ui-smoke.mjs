@@ -1220,6 +1220,43 @@ try {
     await page.getByText(/影片风格 · 纸艺/).first().waitFor();
     await page.getByText(/本质（不能改）/).first().waitFor();
   });
+  await step("设计系统原页登记技术路线并刷新核对", async () => {
+    await page.goto(`${base}/?module=systems`, { waitUntil: "domcontentloaded" });
+    const tree = page.locator(".ft-registry");
+    const detail = page.getByRole("complementary", { name: "单元详情" });
+    const start = async (kind, name) => {
+      await tree.getByRole("button", { name: "＋ " + kind, exact: true }).click();
+      await detail.getByLabel("登记名称").fill(name);
+    };
+    const save = async (kind, name) => {
+      await detail.getByRole("button", { name: "保存登记" }).click();
+      await detail.getByText(kind + " · " + name, { exact:true }).waitFor();
+    };
+    const main = "测试三维主栈", branch = "测试材质分支", end = "测试后期主栈", route = "测试跨栈路线";
+    await start("主技术栈", main);
+    await save("主技术栈", main);
+    await start("分支技术栈", branch);
+    await detail.getByRole("checkbox", {name:main, exact:true}).check();
+    await save("分支技术栈", branch);
+    await start("主技术栈", end);
+    await save("主技术栈", end);
+    await tree.getByLabel("搜索技术登记").fill("旧搜索条件");
+    await start("技术路线", route);
+    assert.ok(await detail.getByRole("button", {name:"保存登记"}).isDisabled());
+    const add = detail.getByLabel("添加主技术栈", {exact:true});
+    await add.selectOption({label:main});
+    await detail.getByLabel("添加分支到" + main).selectOption({label:branch});
+    await add.selectOption({label:end});
+    await save("技术路线", route);
+    const link = tree.getByRole("button", {name:route,exact:true});
+    await link.waitFor();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await link.click();
+    await detail.getByText("技术路线 · " + route, {exact:true}).waitFor();
+    assert.deepEqual(await detail.locator(".ft-stage strong").allTextContents(), [main, end]);
+    await detail.locator(".ft-stage").first().getByRole("button", {name:branch,exact:true}).waitFor();
+    assert.equal(await page.locator("dialog[open]").count(),0);
+  });
   await step("项目类型与设计系统栈", async () => {
     await page.goto(`${base}/?module=projects&project=${projectId}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "项目信息", exact: true }).click();

@@ -19,6 +19,7 @@
     "getStoryStage",
     "operateCreativeDraft",
     "patchStoryStage",
-    "saveStoryStage"
+    "saveStoryStage",
+    "saveDesignResource"
   ]
 }
