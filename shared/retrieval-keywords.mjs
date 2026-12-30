@@ -23,7 +23,19 @@ export function retrievalTerms(query) {
     if (asciiWord.test(chunk)) { add(chunk); continue; }
     let pendingHan = "";
     let pendingEnd = -1;
-    const flush = () => { if (pendingHan) add(pendingHan); pendingHan = ""; pendingEnd = -1; };
+    const flush = () => {
+      if (pendingHan) {
+        add(pendingHan);
+        // ICU often tags unknown 2-character compounds as single Han characters.
+        // Adjacent singles are joined above; split even runs so 竖屏站位 also yields 竖屏 and 站位.
+        const chars = Array.from(pendingHan);
+        if (chars.length >= 4) {
+          for (let i = 0; i + 2 <= chars.length; i += 2) add(chars.slice(i, i + 2).join(""));
+        }
+      }
+      pendingHan = "";
+      pendingEnd = -1;
+    };
     for (const part of segmenter.segment(chunk)) {
       if (!part.isWordLike || stopWords.has(part.segment)) { flush(); continue; }
       if (singleHan.test(part.segment)) {

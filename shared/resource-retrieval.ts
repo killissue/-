@@ -1,4 +1,5 @@
 import { resourceRetrievalSchema, resourceStages, stageMetadataSchema, type ResourceRetrieval, type ResourceStage } from "./resource-stage-guidance";
+import { retrievalTerms } from "./retrieval-keywords.mjs";
 
 export type RetrievalRecord = {
   id: string;
@@ -124,7 +125,11 @@ function scoreRecord(record: RetrievalRecord, input: RetrievalQuery): { score: n
   const intentHits = queryHits(input.query, intent);
   const titleHits = queryHits(input.query, [title, record.id]);
   const keywordHits = intent.length ? [] : queryHits(input.query, keywords);
-  const hits = [...new Set([...intentHits, ...titleHits, ...keywordHits])];
+  // Inverted term-in-query matching misses short queries such as 竖屏站位.
+  // Title hits from segmented query terms recover vertical-framing records without
+  // treating incidental summary words such as 故事 as evidence.
+  const queryTermHits = retrievalTerms(input.query).filter(term => term.length >= 2 && hitsTerm(title, term));
+  const hits = [...new Set([...intentHits, ...titleHits, ...keywordHits, ...queryTermHits])];
   let score = hits.length * 4;
   if (intentHits.length) score += 6;
   if (input.film_type && retrieval?.film_types?.includes(input.film_type)) score += 5;

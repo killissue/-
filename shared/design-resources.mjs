@@ -1,3 +1,5 @@
+import { retrievalTerms } from "./retrieval-keywords.mjs";
+
 export const localDesignCatalogPath = "/guides/design-assets/catalog.json";
 export const localPackCatalogPath = "packs/catalog.json";
 export const packRefPattern = /^pack:([a-z0-9][a-z0-9._-]{0,79})@([A-Za-z0-9][A-Za-z0-9._-]{0,39})\/([A-Za-z0-9][A-Za-z0-9._\/-]{0,200})$/;
@@ -113,7 +115,10 @@ export function findDesignResources(resources, query, kind = "") {
     if (!words.length) return true;
     const haystack = [entry.id, entry.title, entry.author, entry.summary, entry.keep, entry.replace, ...entry.keywords]
       .join(" ").normalize("NFKC").toLowerCase();
-    return words.every(word => haystack.includes(word));
+    if (words.every(word => haystack.includes(word))) return true;
+    // Unspaced Chinese compounds such as 竖屏站位 should still hit 竖屏 or 站位 records.
+    if (words.length !== 1 || !/\p{Script=Han}/u.test(normalizedQuery)) return false;
+    return retrievalTerms(normalizedQuery).some(term => term !== normalizedQuery && haystack.includes(term));
   });
 }
 
