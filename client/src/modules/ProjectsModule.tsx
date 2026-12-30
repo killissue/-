@@ -242,6 +242,9 @@ export function ProjectsModule({
   // 展开/收起状态仍然是本组件自己的，不用提升到 App.tsx；只有按钮本身的渲染位置
   // 通过 headerActions 容器挂到顶栏那一行。
   const [showNew, setShowNew] = useState(false);
+  const [categoryId,setCategoryId]=useState("");
+  const categories=useQuery({queryKey:["semantic-categories"],enabled:showNew,queryFn:()=>api.getSemanticCategories({})});
+  const selectedCategory=categories.data?.categories.find(item=>item.id===categoryId);
   const [routeTrack, setRouteTrack] = useState<RouteTrack>("lightweight");
   const [pathOpen,setPathOpen]=useState(false);
   const [viewGroup,setViewGroup]=useState<number|null>(null);
@@ -287,7 +290,7 @@ export function ProjectsModule({
         setImagining(false);
         if(onlyImagine)return;
       }
-      const result = await requestFirstDraft({ title: name.trim()||Array.from(goal.trim()).slice(0,32).join(""), goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
+      const result = await requestFirstDraft({ ...(categoryId && {semantic_category:categoryId}), title: name.trim()||Array.from(goal.trim()).slice(0,32).join(""), goal, ...(intent && {creative_intent:intent}),style: scriptStyleId, use_default: useDefaultSkill }, controller.signal);
       if (controller.signal.aborted) return;
       if (!result.script) {
         setDraftNotice({ error: true, text: result.notice ?? "未能生成初稿，请重试。" });
@@ -308,7 +311,7 @@ export function ProjectsModule({
   const create = useMutation({
     mutationFn: (_openDesign: boolean) =>
       api.createProject({ name: name.trim(), goal, keyword_hints:false, script:projectMode==="reverse"?"":script,
-        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId,...(creativeIntent.trim() && {creative_intent:creativeIntent.trim()})}) }),
+        ...(projectMode==="reverse"?{project_mode:"reverse" as const}:{script_style:scriptStyleId,...(categoryId && {semantic_category:categoryId}),...(creativeIntent.trim() && {creative_intent:creativeIntent.trim()})}) }),
     onSuccess: async (r, openDesign) => {
       if(projectMode==="reverse") await list.refetch();
       setShowNew(false);
@@ -318,6 +321,7 @@ export function ProjectsModule({
       setScript("");
       setCreativeIntent("");
       setImagineFirst(true);
+      setCategoryId("");
       setScriptStyleId("");
       setUseDefaultSkill(true);
       setDraftNotice(null);
@@ -450,6 +454,14 @@ export function ProjectsModule({
             }
           }}
         >
+          {projectMode==="production" && <label className="flex flex-wrap gap-2 items-center text-sm">项目类别
+            <select className="app-button" aria-label="新项目类别" value={categoryId} disabled={draftPending||create.isPending}
+              onChange={e=>setCategoryId(e.target.value)}>
+              <option value="">未指定</option>
+              {categories.data?.categories.filter(c=>!c.archived).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {categories.isError && <span role="alert">类别读取失败，可不指定类别创建</span>}
+          </label>}
           {projectMode==="production" ? <RouteDecisionCard value={routeTrack} onChange={setRouteTrack} disabled={draftPending||create.isPending} /> : null}
           <fieldset className="mb-3 flex flex-wrap gap-3">
             <legend className="mb-1 text-sm font-semibold">项目入口</legend>
@@ -536,9 +548,9 @@ export function ProjectsModule({
               {draftPending ? "取消生成" : "AI 写初稿"}
             </button>
             <label className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--dim)" }}>
-              <input type="checkbox" checked={useDefaultSkill} disabled={draftPending}
+              <input type="checkbox" checked={useDefaultSkill && !selectedCategory?.disableSkill} disabled={draftPending || selectedCategory?.disableSkill}
                 onChange={event => setUseDefaultSkill(event.target.checked)} />
-              使用默认改写 Skill
+              {selectedCategory?.disableSkill ? "本类别不使用写稿技能" : selectedCategory?.skill ? "使用类别写稿技能 · "+selectedCategory.skill : "使用默认改写 Skill"}
             </label>
           </div>
           {draftPending ? <p role="status" className="text-sm">正在写初稿…</p> : null}

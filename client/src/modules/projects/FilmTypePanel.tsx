@@ -8,11 +8,15 @@ const EFFECTS_LABEL: Record<string, string> = { restrained: "特效克制", mode
 
 export function FilmTypePanel({ projectId, current }: { projectId: number; current: string }) {
   const invalidate = useInvalidate();
-  const types = useQuery({ queryKey: ["film-types"], queryFn: () => api.listFilmTypes({view:"names"}), staleTime: Infinity });
+  const types=useQuery({queryKey:["semantic-categories",projectId],queryFn:()=>api.getSemanticCategories({project_id:projectId})});
   const rec = useQuery({ queryKey: ["film-type-recommend", projectId, current], queryFn: () => api.recommendForProject({ project_id: projectId }) });
   const [msg, setMsg] = useState("");
   const save = useMutation({
-    mutationFn: (filmType: string) => api.setProjectFilmType({ project_id: projectId, film_type: filmType as Parameters<typeof api.setProjectFilmType>[0]["film_type"] }),
+    mutationFn: (id:string) => {
+      const selected=types.data?.categories.find(c=>c.id===id);
+      if(id&&!selected)throw Error("类别已变化，请刷新");
+      return api.setProjectFilmType({project_id:projectId,film_type:selected?.base??"",semantic_category:selected?.id});
+    },
     onSuccess: () => { setMsg(""); invalidate(); },
     onError: error => setMsg(`保存失败：${String(error)}`),
   });
@@ -35,10 +39,11 @@ export function FilmTypePanel({ projectId, current }: { projectId: number; curre
   return (
     <div>
       <span className="mb-1 block text-sm" style={{ color: "var(--dim)" }}>项目类型<span className="ml-2 text-xs">参考项目目标和分镜，片型仅提供默认建议</span></span>
-      <Select aria-label="项目类型" value={current} disabled={save.isPending} onChange={event => save.mutate(event.target.value)}>
+      <Select aria-label="项目类型" value={types.data?.selected??current} disabled={save.isPending || !types.data} onChange={event => save.mutate(event.target.value)}>
         <option value="">未选择</option>
-        {(types.data?.types ?? []).map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
+        {(types.data?.categories ?? []).filter(type=>!type.archived).map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
       </Select>
+      {types.isError && <p role="alert">类别读取失败，请刷新重试</p>}
       {msg ? <p role="alert" className="mt-1 text-xs">{msg}</p> : null}
       {data&&!data.type&&<div className="mt-2 text-xs" style={{color:"var(--dim)"}}>
         <p>{data.duration.note}</p>

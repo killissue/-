@@ -1,4 +1,6 @@
 import {matchResourceStages,resourceStageGuidanceSchema} from "./lib/resource-stage-guidance";
+import {categoryId,categorySchema} from "../../../shared/semantic-category";
+import {projectCategory,projectCategoryKey,resolveCategory} from "./lib/semantic-category";
 import { routeBriefSchema, routeBriefSummarySchema } from "../../../shared/route-decision";
 import { probeLocalReadiness } from "../../../runtime/readiness-probe";
 import { adviseRoute } from "../route-advisor";
@@ -104,6 +106,7 @@ export const projectActions = {
   createProject: defineAction({
     description: "只传 goal 即可创建。name 留空取目标开头，script 留空建立空白 v1，不调用模型。回执附匹配的文稿阶段资源指引（如有）与本地 candidate_keywords，keyword_hints=false 可关闭，view=compact 默认给较短词表且扩散入口自带初始修订号，可直接更新；keyword_hints={compact:true} 只回前 8 个或更少并标记是否可展开；用 inspectResourceKeywords 检测 AI 自选的查询词。",
     request: z.object({
+      semantic_category: categoryId.optional(),
       name: z.string().optional(),
       goal: z.string().optional(),
       script: z.string().optional(),
@@ -131,14 +134,17 @@ export const projectActions = {
         async () => {
           if (!name) throw new Error("请写一句创作目标或项目名称，文稿可以稍后补。");
           const db = ctx.db<typeof schema>();
+          const category=args.semantic_category && args.project_mode!=="reverse" ? resolveCategory(ctx,args.semantic_category) : undefined;
           const project = db.transaction(tx => {
             const row = tx.insert(schema.projects)
-              .values({ name, goal,
+              .values({ name, goal,...(category && {filmType:category.base}),
                 imaginationJson:args.project_mode==="reverse"?"":JSON.stringify(initialImagination(args.creative_intent)),
                 scriptStyle: args.script_style,projectMode:args.project_mode })
               .returning({ id: schema.projects.id })
               .get();
             if (!row) throw new Error("createProject: insert returned no rows");
+            if(category && category.id!==category.base)
+              tx.insert(schema.settings).values({key:projectCategoryKey(row.id),value:category.id}).run();
             tx.insert(schema.projectVersions).values({
               projectId: row.id,
               versionNo: 1,
@@ -421,6 +427,7 @@ export const projectActions = {
             db
               .delete(schema.projectVersions)
               .where(eq(schema.projectVersions.projectId, args.id)),
+            db.delete(schema.settings).where(eq(schema.settings.key,projectCategoryKey(args.id))),
             db.delete(schema.projects).where(eq(schema.projects.id, args.id)),
           ];
           const [firstDel, ...restDel] = deleteStmts;
@@ -439,7 +446,7 @@ export const projectActions = {
       "读取一个项目的详情与全部历史版本（只增不改，倒序），并附该项目执行单的状态计数与最近一张执行单摘要，以及「下一步建议」suggestions：按项目当前状态实时计算（不存状态、无忽略功能），固定顺序——无场景→先建场景（跳视觉规划）；有场景无执行单→生成执行单（跳视觉规划任务包区）；有已完成执行单但无评价→写评价（跳评价中心）；存在无任何时刻验证收据的场景→补执行验证（跳执行收据）；有三维配方但无关联收据→跑端到端回填证据（跳视觉规划三维配方区）；其后追加协同批注两条：本项目有 open 批注→「有 N 条批注待 AI 处理」、有 addressed 未 resolved 批注→「有批注已重渲，待你确认」（均跳执行收据对应执行单，anchor 为 run-<id>）。每条含 key/text/reason/target_module/target_anchor，一条不触发时为空数组。",
     request: z.object({ id: z.number().int().positive(), include_history_body: z.boolean().default(true), include_direction:z.boolean().optional() }),
     response: z.object({
-      project: projectOutSchema.nullable(),
+      project: projectOutSchema.nullable(), semantic_category:categorySchema.optional(),
       direction:z.object({phase:z.enum(["open","adopted","skipped"]),revision:z.number(),constraints:z.string(),
         has_notes:z.boolean(),intent:z.string().optional(),references:z.string().optional()}).optional(),
       versions: z.array(versionOutSchema),
@@ -624,6 +631,7 @@ export const projectActions = {
       return {
         project: projectOut(p, s.count, s.latest),
         ...(route_brief ? { route_brief } : {}),
+        ...(p.filmType && {semantic_category:projectCategory(ctx,p.id,p.filmType)}),
         ...(args.include_direction&&p.imaginationJson&&p.projectMode!=="reverse"?{direction:(()=>{
           const {phase,revision,constraints,references,intent}=readImagination(p.imaginationJson);
           return {phase,revision,constraints,has_notes:!!references,...(phase==="adopted"?{intent,references}:{})};

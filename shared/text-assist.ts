@@ -71,6 +71,7 @@ export type TextAssistResult = z.infer<typeof textAssistContentSchema> & {
 };
 
 export const firstDraftBriefSchema = z.object({
+  semantic_category:z.string().min(1).max(64).optional(),
   creative_intent:intentText.optional(),
   title: z.string().trim().min(1).max(160),
   goal: z.string().trim().min(1).max(2000),

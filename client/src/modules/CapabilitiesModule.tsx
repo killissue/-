@@ -51,6 +51,7 @@ export const emptyCapForm: CapFormState = {
   faces: {},
 };
 
+const SemanticManager = lazy(() => import("./SemanticManager"));
 const LciDiagnostics = lazy(() => import("../LciDiagnostics").then(m => ({ default: m.LciDiagnostics })));
 
 
@@ -88,6 +89,7 @@ export function CapabilitiesModule({ openResources = false }: { openResources?: 
       </button>
     </div>
     <div id="capability-diagnostics" hidden={!debug} className="mb-4">
+      {debug && preferences.default_run_intent==="pretrain" && <Suspense fallback={<p>正在读取语义管理…</p>}><SemanticManager /></Suspense>}
       {debug && <Suspense fallback={<p role="status">正在读取执行记录…</p>}><LciDiagnostics /></Suspense>}
     </div>
     {visited.size > 0 && <section aria-label="能力登记记录" hidden={view !== "registry"}>

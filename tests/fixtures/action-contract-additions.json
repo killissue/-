@@ -9,6 +9,8 @@
     "updateExternalImageSettings",
     "probeExternalImageProvider",
     "generateExternalImage",
+    "getSemanticCategories",
+    "saveSemanticCategory",
     "getProductSpec",
     "saveProductSpec",
     "compileProductSpec",
@@ -20,6 +22,11 @@
     "operateCreativeDraft",
     "patchStoryStage",
     "saveStoryStage",
-    "saveDesignResource"
+    "saveDesignResource",
+    "setProjectFilmType",
+    "getProject",
+    "createProject",
+    "getRunFocus",
+    "getRunBrief"
   ]
 }

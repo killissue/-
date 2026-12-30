@@ -101,6 +101,14 @@ function composeStageHint(specific, stage) {
   return specific + baseline;
 }
 
+export function semanticStageHint(category,stage) {
+  if (!category || !FILM_TYPE_STAGES.includes(stage)) return "";
+  const override=category.prompts?.[stage];
+  const hint=override===undefined ? getFilmTypeStageHint(category.base,stage) :
+    override ? composeStageHint(override,stage) : getGlobalStageBaseline(stage);
+  return [category.prompt,hint].filter(Boolean).join("\n");
+}
+
 export function getFilmTypeStageHint(filmType, stage) {
   if (typeof filmType !== "string" || typeof stage !== "string") return null;
   if (!Object.hasOwn(FILM_TYPE_STAGE_HINTS, filmType)) return null;

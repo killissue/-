@@ -2,7 +2,7 @@ import {fitsLessonFormat} from "../shared/lesson-format.mjs";
 import {compactCreativeReference} from "../shared/creative-reference-brief.mjs";
 import {creativeDiscretion} from "../shared/creative-discretion.mjs";
 import { auditResources } from "../shared/resource-audit.mjs";
-import {getFilmTypeStageHint, getFilmTypeFocusBundle} from "../shared/film-type-stage-hints.mjs";
+import {semanticStageHint, getFilmTypeStageHint, getFilmTypeFocusBundle} from "../shared/film-type-stage-hints.mjs";
 export { auditResources };
 // Read-only production handoff. All caches last one invocation and share in-flight requests.
 import {createHash} from "node:crypto";
@@ -66,12 +66,14 @@ function filmTypeOf(source) {
   const value=source?.film_type??source?.filmType??source?.project?.film_type??source?.project?.filmType;
   return typeof value==="string"?value:"";
 }
-function stageInstruction(stage,filmType) {
+function stageInstruction(stage,filmType,category) {
   const base=instructions[stage];
-  const hint=getFilmTypeStageHint(filmType,stage);
+  const hint=category ? semanticStageHint(category,stage) : getFilmTypeStageHint(filmType,stage);
   const hinted=hint?{instruction:base+" "+hint,stageHint:hint}:{instruction:base};
   const focusBundle=getFilmTypeFocusBundle(filmType,stage);
   if(focusBundle.primary.length||focusBundle.stage.length) hinted.focusBundle=focusBundle;
+  if(category) hinted.category={id:category.id,name:category.name,revision:category.revision,
+    ...(stage==="script"&&{writing_skill:category.disableSkill?"off":category.skill??"default"})};
   return hinted;
 }
 export function runStage(brief) {
@@ -89,7 +91,7 @@ export function runStage(brief) {
 export function runAssist(brief) {
   const stage=runStage(brief);
   const plan=brief.planning;
-  const hinted=stageInstruction(stage,filmTypeOf(brief));
+  const hinted=stageInstruction(stage,filmTypeOf(brief),brief.semantic_category);
   return {stage,...hinted,discretion:creativeDiscretion(stage),
     ...(plan && (plan.changed || plan.current_scenes!==plan.frozen_scenes) && {planning_changed:true,
       inspect_current:["context","--project",String(brief.project_id)]}),
@@ -105,7 +107,7 @@ export function focusedRunAssist(focus, requestedStage) {
   if(typeof filmType!=="string"||!filmType)return undefined;
   const stage=requestedStage??(focus.annotation?"revision":"production");
   const assist=runAssist({...focus,film_type:filmType,inferred_stage:stage});
-  return assist.stageHint?assist:undefined;
+  return assist.stageHint||assist.category?assist:undefined;
 }
 
 function candidates(sections,stage,projectId,excluded) {
@@ -213,7 +215,7 @@ export async function projectAssist({projectId:id,sceneId,stage:requested,query,
   const snapshot={id,name:project.name,goal:short(project.goal,280),version:project.latest_version_no,fps,
     mode:project.project_mode??"production",scenes:scenes.length,frames:scenes.reduce((a,s)=>a+s.dur_frames,0),
     ...(filmType&&{film_type:filmType})};
-  const hinted=stageInstruction(stage,filmType);
+  const hinted=stageInstruction(stage,filmType,detail.semantic_category);
   const output={project:snapshot,stage,...hinted,...(detail.route_brief&&{route_brief:detail.route_brief}),issues:load.issues};
   if(state?.phase==="adopted") {
     const {revision,intent,constraints,references}=state;

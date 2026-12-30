@@ -327,6 +327,8 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   recordRunAttempt: { module: "runmode", action: "记录执行尝试" },
   recordStandardOverride: { module: "runmode", action: "推翻判断标准" },
   checkProjectContinuity: { module: "scene", action: "检查规划连贯与节奏" },
+  getSemanticCategories: { module: "project", action: "读取语义类别" },
+  saveSemanticCategory: { module: "project", action: "保存语义类别" },
   listFilmTypes: { module: "project", action: "查询项目类型" },
   setProjectFilmType: { module: "project", action: "设置项目类型" },
   recommendForProject: { module: "project", action: "按类型推荐" },

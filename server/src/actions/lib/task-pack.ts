@@ -196,6 +196,7 @@ function inferPackFocusStage(
   return "production";
 }
 
+import {projectCategory} from "./semantic-category";
 function filmTypeFocusField(filmType: string, stage: string) {
   if (!filmType) return undefined;
   const bundle = getFilmTypeFocusBundle(filmType, stage);
@@ -396,6 +397,7 @@ export async function buildPackObject(
       : {}),
     visual_direction: brief?.direction ?? directionFor(directionGoal, sceneRows),
     ...(brief ? { brief } : {}),
+    ...(p.filmType && {semantic_category:projectCategory(ctx,projectId,p.filmType)}),
     ...(filmTypeFocus ? { film_type_focus: filmTypeFocus } : {}),
     ...(stageSelection && { stage_style:stageStyle.phases, stage_style_unavailable:stageStyle.unavailable }),
     ...(stackResolved

@@ -38,6 +38,8 @@ import { actionGroups } from "../server/src/actions/index";
 import { collectionMediaKey } from "../shared/collection";
 import { musicKeyPattern } from "../shared/music-timing";
 import { analyzeMusicUpload, musicDirectory } from "../server/src/music-analysis";
+import {semanticStageHint} from "../shared/film-type-stage-hints.mjs";
+import type {Category} from "../shared/semantic-category";
 import { firstDraftRequestSchema, textAssistRequestSchema } from "../shared/text-assist";
 import { draftNode, imagineProject, generateFirstDraft, generateScriptRelationGraph, generateSemanticPreprocess, generalizeLesson, reviewText, suggestCreativeOptions } from "../server/src/text-assist";
 import { creativeContextSchema, lessonFeedbackSchema } from "../shared/creative-suggestions";
@@ -556,8 +558,13 @@ const server = Bun.serve({
           if(input.operation==="imagine") return json({ok:true,data:await creation.during("projects",()=>imagineProject(input,request.signal))});
           const { preferences } = (await app.call("getPreferences", {})).data as { preferences: { default_rewrite_skill: string | null } };
           const resourceGuidance=input.operation==="generate"?matchResourceStages(libraryDir,input.title+" "+input.goal,"script"):[];
-          const preferred = input.operation === "context" || input.use_default ? preferences.default_rewrite_skill : null;
-          const slug=preferred||(input.operation==="generate"&&input.use_default?resourceGuidance.find(g=>g.skill_slug)?.skill_slug:null);
+          const categoryId=input.operation==="generate" ? input.semantic_category : undefined;
+          const category=categoryId ? ((await app.call("getSemanticCategories",{})).data as {categories:Category[]}).categories
+            .find(c=>c.id===categoryId&&!c.archived) : undefined;
+          if(categoryId&&!category)return json({ok:false,error:"所选类别已停用，请重新选择。"},400);
+          const allowSkill=input.operation==="context" || (input.use_default&&!category?.disableSkill);
+          const preferred = allowSkill ? category?.skill ?? preferences.default_rewrite_skill : null;
+          const slug=preferred||(input.operation==="generate"&&allowSkill?resourceGuidance.find(g=>g.skill_slug)?.skill_slug:null);
           let skill: TextAssistSkill | undefined;
           if (slug) {
             const catalog = (await app.call("listCapabilities", {})).data as { capabilities: TextAssistCatalogEntry[] };
@@ -567,7 +574,7 @@ const server = Bun.serve({
             if (!skill&&preferred) return json({ ok: false, error: "默认改写 Skill 已不可用。请换一个默认 Skill，或明确取消本次使用。" }, 400);
           }
           if (input.operation === "context") return json({ ok: true, data: { skill: skill ?? null } });
-          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill, undefined,resourceGuidance)) });
+          return json({ ok: true, data: await creation.during("projects", () => generateFirstDraft(input, request.signal, skill, undefined,resourceGuidance,category?{name:category.name,prompt:semanticStageHint(category,"script")}:undefined)) });
         }
         if(url.pathname==="/api/semantic-preprocess"){
           server.timeout(request,60);

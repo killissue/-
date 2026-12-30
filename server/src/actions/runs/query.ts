@@ -17,6 +17,7 @@ import { annotationPaperSchema, parsedAnnotationPaper } from "../../../../shared
 import { masterReview } from "../../../../shared/master-review.mjs";
 import { masterReviewSchema } from "../../../../shared/master-review-schema";
 import { runStage } from "../../../../runtime/local-assist.mjs";
+import {categorySchema} from "../../../../shared/semantic-category";
 import { stageSummary } from "../../../../shared/stage-summary.mjs";
 import { styleSummarySchema, stageStyleSnapshotSchema, styleStageSchema, stageStyleRuleSchema } from "../../../../shared/stage-style";
 import { isLateReview } from "../../../../shared/run-closeout";
@@ -174,6 +175,7 @@ export const queryRunActions = {
       creative_path_snapshot:pathSummarySchema.optional(),
       creative_requirements:creativeRequirements.optional(),
       resource_workflow: frozenResourceWorkflowSummary.optional(),
+      semantic_category: categorySchema.optional(),
       style_summary: styleSummarySchema.optional(),
       selected_style: selectedStyleSchema.optional(),
       master_review: masterReviewSchema.optional(),
@@ -312,6 +314,7 @@ export const queryRunActions = {
         ...(selectedStyle && { selected_style: selectedStyle }),
         ...(run.status === "done" && batch && !delivery ? { review_state: "mismatch" as const }
           : isLateReview(run.finishedAt?.toISOString(), batch?.reviewed_at) ? { review_state: "late" as const } : {}),
+        ...(pack?.semantic_category ? {semantic_category:categorySchema.parse(pack.semantic_category)} : {}),
         ...stageSummary(pack), ...masterReview(pack, delivery, scene?.plan, run.status),
         story_event_track:summarizeStoryEventTrack(pack?.story_event_track,args.scene_id),planning, workflow, ...(resourceWorkflow && { resource_workflow: resourceWorkflow }),
         ...(frozenIntent && {creative_intent:compactCreativeReference(frozenIntent,"context --run "+run.id+" --full")}),

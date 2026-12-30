@@ -53,7 +53,11 @@ function recommendationView(full:Recommendation,projectId:number,view:"full"|"co
     omitted:{styles:full.styles.length-styles.length,units:full.units.length-units.length,standards:full.standards.length,not_for:full.not_for.length},
     read_more:{action:"recommendForProject",args:{project_id:projectId}}};
 }
+import {semanticActions,resolveCategory,projectCategoryKey} from "./lib/semantic-category";
+import {categoryId} from "../../../shared/semantic-category";
+
 export const filmTypeActions = {
+  ...semanticActions,
   listFilmTypes: defineAction({
     readOnly: true,
     description: "只看名称传 view=names，按 id 可取单项。默认列出可选的项目类型（含创意短片等）：说明、常见总时长、特效分寸（restrained 克制 / moderate 适中 / rich 可以放开）、匹配关键词、建议优先核对的判断标准、制作要点、推荐的段落结构（各段占总时长的比例）和这一类要避免的做法。只读。",
@@ -67,14 +71,21 @@ export const filmTypeActions = {
 
   setProjectFilmType: defineAction({
     description: "设置项目类型（listFilmTypes 里的 id），传空字符串清空。类型写进任务包的 project.film_type，用于按类型推荐风格、标准和特效分寸；只是推荐，不限制使用其他单元。",
-    request: z.object({ project_id: positive, film_type: z.union([filmTypeSchema, z.literal("")]) }),
+    request: z.object({ project_id: positive, film_type: z.union([filmTypeSchema, z.literal("")]), semantic_category:categoryId.optional() }),
     response: z.object({ film_type: z.string() }),
     async handler(ctx, args) {
       return audited(ctx, { module: "project", action: "设置项目类型", targetType: "project", targetId: args.project_id }, async () => {
         const db = ctx.db<typeof schema>();
         const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, args.project_id)).limit(1);
         if (!project) throw new BusinessError(`项目 #${args.project_id} 不存在`);
-        await db.update(schema.projects).set({ filmType: args.film_type, updatedAt: new Date() }).where(eq(schema.projects.id, args.project_id));
+        const category=args.semantic_category?resolveCategory(ctx,args.semantic_category):undefined;
+        if(category && category.base!==args.film_type)throw new BusinessError("基础片种与类别不一致");
+        db.transaction(tx=>{
+          tx.update(schema.projects).set({ filmType: args.film_type, updatedAt: new Date() }).where(eq(schema.projects.id, args.project_id)).run();
+          const key=projectCategoryKey(args.project_id);
+          tx.delete(schema.settings).where(eq(schema.settings.key,key)).run();
+          if(category && category.id!==category.base)tx.insert(schema.settings).values({key,value:category.id}).run();
+        });
         ctx.invalidateQueries();
         return { film_type: args.film_type };
       }, result => ({ detail: result.film_type ? `类型：${filmTypeLabels[result.film_type as keyof typeof filmTypeLabels]}` : "清空类型" }));
