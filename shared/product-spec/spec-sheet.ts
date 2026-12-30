@@ -8,6 +8,7 @@ import {
   wrapText,
 } from "../vector-design-unit/index.ts";
 import type { ProductSpec } from "./contract.ts";
+import { resolveProductColors } from "./color.ts";
 import { assertVerified, formatMl, formatMm, type VerifyResult } from "./verify.ts";
 
 const CANVAS = { width: 1280, height: 900 };
@@ -39,16 +40,17 @@ export function renderSpecSheetSvg(spec: ProductSpec, verification: VerifyResult
   if (contrast.length) throw new Error(contrast.map(item => item.message).join("；"));
 
   const geo = verification.annotations.geometric;
-  const ink = tokens.colors.ink;
-  const muted = tokens.colors.inkMuted;
-  const surface = tokens.colors.surface;
-  const mutedSurface = tokens.colors.surfaceMuted;
-  const accent = tokens.colors.accent;
-  const accentInk = tokens.colors.accentInk;
-  const border = tokens.colors.border;
-  const body = tokens.colors[spec.appearance.body_role];
-  const handleColor = tokens.colors[spec.appearance.handle_role];
-  const lidColor = tokens.colors[spec.appearance.lid_role];
+  const colors = resolveProductColors(spec);
+  const ink = colors.ink;
+  const muted = colors.inkMuted;
+  const surface = colors.surface;
+  const mutedSurface = colors.surfaceMuted;
+  const accent = colors.accent;
+  const accentInk = colors.accentInk;
+  const border = colors.border;
+  const body = colors.body;
+  const handleColor = colors.handle;
+  const lidColor = colors.lid;
 
   const handleOut = spec.handle ? spec.handle.clearance_width_mm + spec.handle.thickness_mm : 0;
   const lidH = spec.lid ? spec.lid.height_mm + 6 : 0;

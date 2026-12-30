@@ -8,7 +8,10 @@
     "getExternalImageSettings",
     "updateExternalImageSettings",
     "probeExternalImageProvider",
-    "generateExternalImage"
+    "generateExternalImage",
+    "getProductSpec",
+    "saveProductSpec",
+    "compileProductSpec"
   ],
   "changed": [
     "buildStoryStageEnvironment",

@@ -20,6 +20,13 @@ test("same renderer works on a distinct model and portrait; bad geometry is reje
       const a=renderBlueprint(scene,1,{width,height}),b=renderBlueprint(scene,3.6,{width,height}),c=renderBlueprint(scene,5.8,{width,height});
       expect(a).not.toBe(b);expect(b).not.toBe(c);expect(b).toContain(mm+" mm");expect(b).not.toMatch(/(?:NaN|Infinity)/);
       expect(b).toContain("FIG. 02 / EXPLODED");
+      const view=b.match(/viewBox="0 0 ([0-9.]+) ([0-9.]+)"/)!;
+      const W=Number(view[1]), H=Number(view[2]);
+      for(const m of b.matchAll(/\b(?:x|y|cx|cy)="(-?[0-9.]+)"/g)){
+        const n=Number(m[1]);
+        expect(n).toBeGreaterThanOrEqual(-1);
+        expect(n).toBeLessThanOrEqual(Math.max(W,H)+1);
+      }
     }
   }
   expect(()=>box("x","bad",[0,0,0],[1,-1,2])).toThrow();

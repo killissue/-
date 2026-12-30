@@ -1,6 +1,7 @@
 export {
   CUP_MATERIALS,
   PRODUCT_SPEC_SCHEMA,
+  cupAppearanceColorsSchema,
   cupAppearanceSchema,
   cupHandleSchema,
   cupLidSchema,
@@ -45,12 +46,30 @@ export type {
 } from "./verify.ts";
 export { generateCupForma, sanitizeFormaComment } from "./cup-forma.ts";
 export { renderSpecSheetSvg } from "./spec-sheet.ts";
+export {
+  CSS_SAFE_HEX,
+  cssSafeHexSchema,
+  isCssSafeHex,
+  normalizeCssSafeHex,
+  parseCssSafeHex,
+  resolveProductColors,
+} from "./color.ts";
+export type { CupAppearanceColors, ResolvedProductColors } from "./color.ts";
+export {
+  blueprintMappedBoxes,
+  measureBlueprintFrame,
+  padBox,
+  renderBlueprintSvg,
+  unionBoxes,
+} from "./blueprint.ts";
+export type { BlueprintViewKind, Box } from "./blueprint.ts";
 export { PRODUCT_VIDEO_PLAN_SCHEMA, buildVideoPlan, parseProductVideoPlan } from "./video-plan.ts";
 export type { ProductVideoPlan, VideoPlanOptions, VideoShotPlan } from "./video-plan.ts";
 
 import { parseProductSpec, type ProductSpec } from "./contract.ts";
 import { generateCupForma } from "./cup-forma.ts";
 import { renderSpecSheetSvg } from "./spec-sheet.ts";
+import { renderBlueprintSvg } from "./blueprint.ts";
 import { verifyProductSpec, type VerifyResult } from "./verify.ts";
 import { buildVideoPlan, type ProductVideoPlan } from "./video-plan.ts";
 
@@ -59,6 +78,7 @@ export type ProductArtifacts = {
   verification: VerifyResult;
   forma: string;
   specSheetSvg: string;
+  blueprintSvg: string;
   videoPlan: ProductVideoPlan;
 };
 
@@ -74,6 +94,7 @@ export function buildProductArtifacts(input: unknown): ProductArtifacts {
     verification,
     forma: generateCupForma(spec, verification),
     specSheetSvg: renderSpecSheetSvg(spec, verification),
+    blueprintSvg: renderBlueprintSvg(spec, verification),
     videoPlan: buildVideoPlan(spec, verification),
   };
 }

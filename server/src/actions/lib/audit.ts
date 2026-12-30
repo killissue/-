@@ -379,6 +379,9 @@ export const PARAM_LOG_META: Record<string, LogMeta> = {
   probeExternalImageProvider: { module: "settings", action: "探测外部图片生成连通性" },
   generateExternalImage: { module: "media-provider", action: "生成外部图片" },
   getRunRevisionPlan: { module: "run", action: "读取返工计划" },
+  getProductSpec: { module: "产品规格", action: "读取规格" },
+  saveProductSpec: { module: "产品规格", action: "保存规格" },
+  compileProductSpec: { module: "产品规格", action: "编译工程图" },
 };
 
 // zod issue 路径 → 点分/下标文本（["shots",0,"ref"] → shots[0].ref）

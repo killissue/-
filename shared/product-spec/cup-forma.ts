@@ -1,5 +1,5 @@
-import { resolveTokens } from "../vector-design-unit/index.ts";
 import type { CupMaterial, ProductSpec } from "./contract.ts";
+import { parseCssSafeHex, resolveProductColors } from "./color.ts";
 import { formatMl, formatMm, type VerifyResult, assertVerified } from "./verify.ts";
 
 function n(value: number): string {
@@ -13,9 +13,10 @@ export function sanitizeFormaComment(text: string): string {
 }
 
 function hexToRgb01(hex: string): [number, number, number] {
-  const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
-  const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
-  const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
+  const safe = parseCssSafeHex(hex);
+  const r = Number.parseInt(safe.slice(1, 3), 16) / 255;
+  const g = Number.parseInt(safe.slice(3, 5), 16) / 255;
+  const b = Number.parseInt(safe.slice(5, 7), 16) / 255;
   return [Math.round(r * 1000) / 1000, Math.round(g * 1000) / 1000, Math.round(b * 1000) / 1000];
 }
 
@@ -35,7 +36,7 @@ function matCall(name: string, hex: string, material: CupMaterial): string {
 
 export function generateCupForma(spec: ProductSpec, verification: VerifyResult): string {
   assertVerified(verification);
-  const tokens = resolveTokens(spec.appearance.token_preset);
+  const colors = resolveProductColors(spec);
   const geo = verification.annotations.geometric;
   const topR = spec.top_diameter_mm / 2;
   const botR = spec.bottom_diameter_mm / 2;
@@ -63,7 +64,7 @@ export function generateCupForma(spec: ProductSpec, verification: VerifyResult):
     `  (${n(innerBotR)}, ${n(spec.bottom_thickness_mm)}),`,
     `  (0, ${n(spec.bottom_thickness_mm)})`,
     `], segs=48)`,
-    `  | ${matCall(spec.material.body, tokens.colors[spec.appearance.body_role], spec.material.body)}`,
+    `  | ${matCall(spec.material.body, colors.body, spec.material.body)}`,
   ];
 
   if (spec.handle) {
@@ -79,7 +80,7 @@ export function generateCupForma(spec: ProductSpec, verification: VerifyResult):
       ``,
       `# 把手净空高 ${formatMm(spec.handle.clearance_height_mm)} mm，净空宽 ${formatMm(spec.handle.clearance_width_mm)} mm，截面 ${formatMm(spec.handle.thickness_mm)} mm`,
       `cup_handle = arc_tube(center=(${n(centerX)}, 0, ${n(centerZ)}), rx=${n(rx)}, rz=${n(rz)}, start=-90, end=90, r=${n(tubeR)})`,
-      `  | ${matCall(handleMaterial, tokens.colors[spec.appearance.handle_role], handleMaterial)}`,
+      `  | ${matCall(handleMaterial, colors.handle, handleMaterial)}`,
     );
   }
 
@@ -90,7 +91,7 @@ export function generateCupForma(spec: ProductSpec, verification: VerifyResult):
       ``,
       `# 杯盖高 ${formatMm(spec.lid.height_mm)} mm，配合间隙 ${formatMm(spec.lid.fit_clearance_mm)} mm`,
       `cup_lid = cyl(${n(lidR)}, ${n(spec.lid.height_mm)}, segs=48, z0=${n(spec.height_mm + 0.4)})`,
-      `  | ${matCall(lidMaterial, tokens.colors[spec.appearance.lid_role], lidMaterial)}`,
+      `  | ${matCall(lidMaterial, colors.lid, lidMaterial)}`,
     );
   }
 

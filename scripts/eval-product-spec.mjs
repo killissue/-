@@ -20,7 +20,8 @@ const OUTPUT_LIMITS = {
   "video-plan.json": 64_000,
   "receipt.json": 64_000,
   "model.glb": 8_000_000,
-  "blueprint.svg": 512_000,
+  "blueprint.svg": 256_000,
+  "blueprint-3d.svg": 512_000,
   "preview.png": 2_000_000,
 };
 const BLUEPRINT_SECURITY_CODES = new Set([
@@ -168,7 +169,7 @@ function runForma3d(outDir, formaRel) {
     "forma", "eval", "--strict", "--scene",
     "--out", "model.glb",
     "--render", "preview.png",
-    "--draw", "blueprint.svg",
+    "--draw", "blueprint-3d.svg",
     formaRel,
   ];
   const child = spawnSync(npmCommand(), args, {
@@ -229,11 +230,15 @@ const artifacts = buildProductArtifacts(raw);
 const svgCheck = inspectSvg(artifacts.specSheetSvg);
 if (!svgCheck.ok) fail("规格卡 SVG 未通过安全校验", svgCheck.diagnostics);
 sanitizeSvg(artifacts.specSheetSvg);
+const blueprintCheck = inspectSvg(artifacts.blueprintSvg);
+if (!blueprintCheck.ok) fail("工程蓝图 SVG 未通过安全校验", blueprintCheck.diagnostics);
+sanitizeSvg(artifacts.blueprintSvg);
 
 mkdirSync(outDir.resolved, { recursive: true });
 resolveInsideCwd(outDir.resolved, "--out-dir");
 writeLimited(outDir.resolved, "product.forma", artifacts.forma);
 writeLimited(outDir.resolved, "spec-sheet.svg", artifacts.specSheetSvg);
+writeLimited(outDir.resolved, "blueprint.svg", artifacts.blueprintSvg);
 writeLimited(outDir.resolved, "video-plan.json", JSON.stringify(artifacts.videoPlan, null, 2) + "\n");
 
 let forma3d = { invoked: false, status: skip3d ? "skipped" : "pending", wt_ok: null, nm_zero: null, offline: false };
@@ -242,9 +247,9 @@ if (!skip3d) {
   forma3d = { invoked: true, ...runForma3d(outDir.resolved, "product.forma") };
   if (forma3d.ok) {
     assertFileLimit(outDir.resolved, "model.glb");
-    assertFileLimit(outDir.resolved, "blueprint.svg");
+    assertFileLimit(outDir.resolved, "blueprint-3d.svg");
     assertFileLimit(outDir.resolved, "preview.png");
-    blueprintSecurity = assertBlueprintSafe(readFileSync(resolve(outDir.resolved, "blueprint.svg"), "utf8"));
+    blueprintSecurity = assertBlueprintSafe(readFileSync(resolve(outDir.resolved, "blueprint-3d.svg"), "utf8"));
   }
 }
 
@@ -267,9 +272,10 @@ const receipt = {
   outputs: {
     forma: "product.forma",
     spec_sheet: "spec-sheet.svg",
+    blueprint_svg: "blueprint.svg",
     video_plan: "video-plan.json",
     model_glb: skip3d ? null : "model.glb",
-    blueprint_svg: skip3d ? null : "blueprint.svg",
+    blueprint_3d_svg: skip3d ? null : "blueprint-3d.svg",
     preview_png: skip3d ? null : "preview.png",
   },
   blueprint_svg_security: blueprintSecurity,

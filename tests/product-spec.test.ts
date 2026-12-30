@@ -55,6 +55,8 @@ test("valid office mug passes physics checks and builds homologous artifacts", (
   expect(artifacts.specSheetSvg).toContain(`${height} mm`);
   expect(artifacts.specSheetSvg).toContain("几何实算");
   expect(artifacts.specSheetSvg).toContain("渲染示意");
+  expect(artifacts.blueprintSvg).toContain("FIG. 02 爆炸");
+  expect(sanitizeSvg(artifacts.blueprintSvg)).toContain("cup-blueprint");
   expect(artifacts.videoPlan.shots.map(shot => shot.id)).toEqual([
     "hero-open", "orbit-dims", "section-capacity", "close-points",
   ]);
@@ -134,7 +136,7 @@ test("CLI skip-3d writes a delivery pack and rejects path traversal", async () =
     "--skip-3d",
   ]);
   expect(ok.exitCode).toBe(0);
-  for (const name of ["product.forma", "spec-sheet.svg", "video-plan.json", "receipt.json"]) {
+  for (const name of ["product.forma", "spec-sheet.svg", "blueprint.svg", "video-plan.json", "receipt.json"]) {
     expect(existsSync(resolve(outRel, name))).toBe(true);
   }
   const receipt = JSON.parse(readFileSync(resolve(outRel, "receipt.json"), "utf8"));
