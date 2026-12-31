@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
 import { Badge, Chip, EmptyNote, GhostButton, PrimaryButton, Select, TextInput, useInvalidate } from "../app/shared";
-import { errorText, KIND_LABEL, ORIGIN_LABEL, StatusBadge } from "./design-systems/shared";
+import { errorText, KIND_LABEL, StatusBadge } from "./design-systems/shared";
 import { UnitDetail } from "./design-systems/UnitDetail";
 import { UnitEditor } from "./design-systems/UnitEditor";
 import "./design-systems/design-admin.css";
@@ -95,10 +95,6 @@ function SystemPanel({ system, onSelectUnit, selectedUnit, onDeleted, technology
     <div className="grid gap-3">
       <header>
         <h3 className="font-display text-lg font-bold">{system.name}</h3>
-        <p className="text-xs" style={{ color: "var(--dim)" }}>
-          {system.id} · {ORIGIN_LABEL[system.origin]}{system.version ? ` · ${system.version}` : ""}
-          {data ? ` · 继承链 ${data.chain.join(" → ")}` : ""}{data?.forked_from ? ` · 派生自 ${data.forked_from.id} ${data.forked_from.version}` : ""}
-        </p>
         <div className="mt-1 flex flex-wrap gap-1">
           {system.used_by_projects.length ? <Chip>被 {system.used_by_projects.length} 个项目使用</Chip> : null}
           {system.issue_count ? <Badge tone="danger">扫描问题 {system.issue_count}</Badge> : null}

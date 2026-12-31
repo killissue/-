@@ -43,32 +43,33 @@ export function TechRegistry({ systemId, editable, selection, select: choose }: 
   const select = (id: string) => choose({id});
   const list = useRegistry(systemId);
   const rows = list.data ?? [];
-  const selectedHash = rows.find(r => r.id === selected)?.content_hash;
-  useEffect(() => {
-    if (selectedHash) setSearch("");
-  }, [selected, selectedHash]);
+  useEffect(() => { setSearch(""); }, [systemId]);
   if (list.isPending) return <p role="status">正在读取技术登记…</p>;
-  if (list.isError) return <p role="alert">{errorText(list.error)}</p>;
+  if (list.isError) return <p role="alert">{errorText(list.error)} <GhostButton onClick={() => void list.refetch()}>重试</GhostButton></p>;
   const mains = rows.filter(r => roleOf(r) === "main");
   const branches = rows.filter(r => roleOf(r) === "branch");
   const orphan = branches.filter(r => !mains.some(m => r.parents?.includes(m.id)));
   const matches = (r: Row) => (r.name + " " + r.id).toLowerCase().includes(search.trim().toLowerCase());
+  const routes = rows.filter(r => roleOf(r) === "route" && matches(r));
+  const unlinked = orphan.filter(matches);
+  const roots = mains.filter(root => matches(root) || branches.some(r => r.parents?.includes(root.id) && matches(r)));
+  const hasMatches = !!(roots.length || unlinked.length || routes.length);
   const node = (r: Row) => <button key={r.id} type="button" aria-pressed={selected === r.id}
     onClick={() => select(r.id)}>{r.name}{r.status === "deprecated" && " · 停用"}</button>;
   return <details className="ft-registry" open>
     <summary>技术栈与技术路线</summary>
     <div className="ft-actions">
-      <TextInput aria-label="搜索技术登记" placeholder="查找技术栈或路线" value={search} onChange={e => setSearch(e.target.value)} />
+      <TextInput onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) setSearch(""); }} aria-label="搜索技术登记" placeholder="查找技术栈或路线" value={search} onChange={e => setSearch(e.target.value)} />
+      {search && <GhostButton onClick={() => setSearch("")}>清除搜索</GhostButton>}
       {editable && (Object.keys(labels) as Role[]).map(kind =>
         <GhostButton key={kind} onClick={() => { setSearch(""); choose({ id: "", creating: kind }); }}>＋ {labels[kind]}</GhostButton>)}
     </div>
-    <div className="ft-layout">
+    {search.trim() && !hasMatches && <p role="status">没有匹配的技术栈或路线。</p>}
+    {hasMatches && <div className="ft-layout">
     <nav aria-label="技术树">
-      <h3>技术栈</h3>
-      {!mains.length && <p>先登记基础制作技术，再添加分支。</p>}
-      {mains.map(root => {
+      {!!roots.length && <h3>技术栈</h3>}
+      {roots.map(root => {
         const children = branches.filter(r => r.parents?.includes(root.id) && (matches(root) || matches(r)));
-        if (!matches(root) && !children.length) return null;
         return <details key={root.id} open>
           <summary>{root.name} · {children.length}{root.status === "deprecated" && " · 停用"}</summary>
           <div className="ft-children">
@@ -77,11 +78,11 @@ export function TechRegistry({ systemId, editable, selection, select: choose }: 
           </div>
         </details>;
       })}
-      {!!orphan.length && <><h3>待关联分支</h3>{orphan.filter(matches).map(node)}</>}
-      <h3>技术路线</h3>
-      {rows.filter(r => roleOf(r) === "route" && matches(r)).map(node)}
+      {!!unlinked.length && <><h3>待关联分支</h3>{unlinked.map(node)}</>}
+      {!!routes.length && <h3>技术路线</h3>}
+      {routes.map(node)}
     </nav>
-    </div>
+    </div>}
   </details>;
 }
 

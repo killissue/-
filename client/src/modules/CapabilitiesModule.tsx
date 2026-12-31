@@ -113,8 +113,8 @@ function CapabilityRegistry({ active, category, onCategory }: {
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const list = useQuery({
     enabled: active,
-    queryKey: ["capabilities", query],
-    queryFn: () => api.listCapabilities({ query }),
+    queryKey: ["capabilities", query.trim()],
+    queryFn: () => api.listCapabilities({ query: query.trim() }),
   });
   const allCaps: Capability[] = list.data?.capabilities ?? [];
   const favorites = useLibraryFavorites(active);
@@ -196,6 +196,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
       </p> : null}
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-48 max-w-md"><TextInput
+          onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) setQuery(""); }}
           aria-label="按关键词搜索能力"
           placeholder="按名称或触发关键词搜索"
           value={query}
@@ -227,6 +228,14 @@ function CapabilityRegistry({ active, category, onCategory }: {
           </div>
         </div>
       </div>
+      {(query || category !== "all" || onlyFavorites) && <div className="mb-3 flex items-center gap-2">
+        {!list.isPending && !list.isError && !(onlyFavorites && (favorites.isError || favorites.isPending)) &&
+          <span role="status">匹配 {caps.length} 项</span>}
+        <button type="button" className="app-button" onClick={() => {
+          setQuery(""); setOnlyFavorites(false); onCategory("all");
+        }}>清除筛选</button>
+      </div>}
+      {list.isError && <p role="alert">能力列表读取失败。<button type="button" className="app-button" onClick={() => void list.refetch()}>重试</button></p>}
       {favorites.isError ? <p role="alert">收藏读取失败。<button type="button" className="app-button" onClick={() => void favorites.refetch()}>重试</button></p> : null}
 
       {editing !== null ? (
@@ -357,7 +366,7 @@ function CapabilityRegistry({ active, category, onCategory }: {
       {skillsOnly ? <h3 className="mb-2 font-display text-base font-bold">已登记 Skill</h3> : routesOnly ? <h3 className="mb-2 font-display text-base font-bold">已登记技术路线</h3> : null}
       {list.isPending || (onlyFavorites && favorites.isPending) ? (
         <p style={{ color: "var(--dim)" }}>加载中…</p>
-      ) : caps.length === 0 ? (
+      ) : (list.isError && !list.data) || (onlyFavorites && favorites.isError) ? null : caps.length === 0 ? (
         <EmptyNote>{onlyFavorites ? "没有符合条件的收藏。点记录上的星标即可收藏。" : skillsOnly ? "没有匹配的已登记 Skill。" : "没有匹配的能力记录。"}</EmptyNote>
       ) : (
         <div className="space-y-3">
