@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { apiFetch } from "../control-auth";
@@ -14,11 +14,6 @@ export function EngineBackstage({ view, projectId }: { view: EngineView; project
     queryKey: ["runs", "engine", projectId],
     enabled: view==="runs" || view==="queues",
     queryFn: () => api.listRuns(projectId ? { project_id: projectId, view: "recent" } : { view: "recent" }),
-  });
-  const guides = useQuery({
-    queryKey: ["guides", "engine"],
-    queryFn: () => api.listGuides({ query: "" }),
-    enabled: view === "guides",
   });
   const health = useQuery({
     queryKey: ["local-health"],
@@ -42,20 +37,7 @@ export function EngineBackstage({ view, projectId }: { view: EngineView; project
     );
   }
 
-  if (view === "guides") {
-    const items = guides.data?.guides ?? [];
-    return (
-      <div className="engine-backstage">
-        <header className="page-heading"><h1>指引与资料推送</h1></header>
-        <p>资源按执行单上下文推送，已冻结的任务包保持不变。</p>
-        {guides.isError && <p role="alert">指南加载失败 <button onClick={()=>void guides.refetch()}>重试</button></p>}
-        {guides.isPending ? <p role="status">正在读取指南…</p> : null}
-        {items.length ? <ul className="engine-guide-list">{items.map(guide => (
-          <li key={guide.id}><strong>{guide.title}</strong><span>{guide.summary}</span></li>
-        ))}</ul> : guides.isSuccess ? <EmptyNote>还没有可展示的指南。</EmptyNote> : null}
-      </div>
-    );
-  }
+  if (view === "guides") return <GuideCenter key={projectId} initial={projectId} projects={projects.data?.projects ?? []} />;
 
   const project=projects.data?.projects.find(item=>item.id===projectId);
   const rows = view === "queues" ? queued : runList;
@@ -74,4 +56,89 @@ export function EngineBackstage({ view, projectId }: { view: EngineView; project
       ))}</ul> : runs.isSuccess ? <EmptyNote>{view === "queues" ? "当前没有排队中的任务。" : "还没有执行单。"}</EmptyNote> : null}
     </div>
   );
+}
+
+const feedback = {pending:"待反馈",used:"已采用",reference:"已参考",skipped:"已跳过",unreported:"未反馈"};
+function GuideCenter({initial,projects}:{initial:number|null;projects:{id:number;name:string}[]}) {
+  const [project,setProject] = useState(initial);
+  const [picked,setPicked] = useState<number|null>(null);
+  const [library,setLibrary] = useState(false);
+  const [query,setQuery] = useState("");
+  const [filter,setFilter] = useState("");
+  const runs = useQuery({
+    queryKey:["runs","guidance",project],
+    queryFn:()=>api.listRuns({...(project && {project_id:project}),view:"recent"}),
+    enabled:!library, refetchInterval:library ? false : 30000,
+  });
+  const rows = runs.data?.runs ?? [];
+  const run = rows.find(r=>r.id===picked) ?? rows[0];
+  const closed = run?.status==="done" || run?.status==="failed";
+  const brief = useQuery({
+    queryKey:["runs","guide-brief",project,run?.id,run?.updated_at],
+    queryFn:()=>api.getRunBrief({run_id:run!.id,include_push_history:true,...(!closed && {auto_guidance:true})}),
+    enabled:!!run && !library, refetchInterval:closed || library ? false : 15000,
+  });
+  const guides = useQuery({
+    queryKey:["guides","engine",query.trim()],
+    queryFn:()=>api.listGuides({query:query.trim()}), enabled:library,
+  });
+  const current = brief.data?.resource_push ?? [];
+  const history = brief.data?.push_history ?? [];
+  const visible = history.filter(item=>!filter || item.state===filter);
+  const fetching = library ? guides.isFetching : runs.isFetching || brief.isFetching;
+  const refresh = () => {
+    if (library) void guides.refetch();
+    else { void runs.refetch(); if (run) void brief.refetch(); }
+  };
+  return <div className="engine-backstage">
+    <header className="page-heading"><h1>指引与资料推送</h1></header>
+    <div className="flex flex-wrap items-center gap-2">
+      <button className="app-button" aria-pressed={!library} onClick={()=>setLibrary(false)}>执行单推送</button>
+      <button className="app-button" aria-pressed={library} onClick={()=>setLibrary(true)}>全部指南</button>
+      <button className="app-button ml-auto" disabled={fetching} onClick={refresh}>{fetching?"刷新中…":"刷新"}</button>
+    </div>
+    {library ? <>
+      <div className="engine-context">
+        <input type="search" aria-label="搜索指南" placeholder="搜索标题、分类或摘要" value={query} onChange={e=>setQuery(e.target.value)} />
+        {guides.data && <span role="status">匹配 {guides.data.guides.length} / {guides.data.total} 篇</span>}
+      </div>
+      {guides.isError ? <p role="alert">指南读取失败，请刷新重试。</p> : guides.isPending ? <p role="status">正在读取指南…</p> :
+        guides.data.guides.length ? <ul className="engine-guide-list">{guides.data.guides.map(g=>
+          <li key={g.id}><strong>{g.title}</strong><span>{g.summary}</span></li>)}</ul> : <EmptyNote>没有匹配的指南。</EmptyNote>}
+    </> : <>
+      <div className="engine-context guide-picker">
+        <select aria-label="推送项目" value={project??""} onChange={e=>{setProject(Number(e.target.value)||null);setPicked(null);setFilter("")}}>
+          <option value="">全部项目</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {run && <select aria-label="最近五张执行单" value={picked===run.id?picked:""} onChange={e=>{setPicked(Number(e.target.value)||null);setFilter("")}}>
+          <option value="">跟随最新执行单</option>{rows.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}
+        </select>}
+      </div>
+      {runs.isError || (run && brief.isError) ? <p role="alert">推送读取失败，请刷新重试。</p> :
+       runs.isPending || (run && brief.isPending) ? <p role="status">正在读取执行单…</p> :
+       !run ? <EmptyNote>还没有执行单。可在「全部指南」查阅资料。</EmptyNote> : <>
+        <div className="flex flex-wrap items-center gap-2">
+          <strong>{run.title}</strong><span>{RUN_STATUS_LABEL[run.status as RunStatus]}</span>
+          <a className="ml-auto underline" href={`?module=runs&run=${run.id}&project=${run.project_id}`}>查看执行单 ↗</a>
+        </div>
+        {!closed && <>
+          <h2>当前推荐</h2>
+          {current.length ? <ul className="engine-guide-list">{current.map(item=>
+            <li key={item.ref}><strong>{item.title}</strong><span>{item.reason}</span>{item.summary && <small>{item.summary}</small>}</li>)}</ul>
+            : <EmptyNote>当前步骤没有匹配的资料。</EmptyNote>}
+        </>}
+        <div className="flex flex-wrap items-center gap-2">
+          <h2>推送记录 · {history.length}</h2>
+          {history.length>0 && <select aria-label="反馈状态" className="ml-auto" value={filter} onChange={e=>setFilter(e.target.value)}>
+            <option value="">全部状态</option>{Object.entries(feedback).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          </select>}
+        </div>
+        {visible.length ? <ul className="engine-guide-list">{visible.map((item,i)=>
+          <li key={item.ref+i}><small>{item.step_title ?? "执行单"} · {feedback[item.state]}</small>
+            <strong>{item.title}</strong>{item.reason && <span>{item.reason}</span>}
+            {item.summary && <small>{item.summary}</small>}{item.ref!==item.title && <small>{item.ref}</small>}</li>)}</ul> :
+          <EmptyNote>{history.length?"没有符合该状态的记录。":"这张执行单暂无推送记录。"}</EmptyNote>}
+      </>}
+    </>}
+  </div>;
 }

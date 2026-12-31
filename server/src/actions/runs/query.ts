@@ -4,7 +4,7 @@ import { summarizeStoryEventTrack, storyEventSummarySchema } from "../../../../s
 import { resolveSelectedStyle, selectedStyleSchema } from "../lib/style-tree";
 import { compactCreativeReference } from "../../../../shared/creative-reference-brief.mjs";
 import { deliverySummary, frozenDelivery } from "../../../../shared/production-handoff";
-import { recommend } from "../lib/resource-push";
+import { readDeliveredRefs, recommend } from "../lib/resource-push";
 import { routeBriefSchema } from "../../../../shared/route-decision";
 import { probeLocalReadiness } from "../../../../runtime/readiness-probe";
 import { adviseRoute } from "../../route-advisor";
@@ -172,9 +172,10 @@ export const queryRunActions = {
   getRunBrief: defineAction({
     readOnly: true,
     description: "只返回接手执行单所需的当前目标、谁来推进、最新批次、决定摘要与批注要求版本。指定 scene_id 时按需读取该场的冻结规划。不会推进批注游标。",
-    request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional() }),
+    request: z.object({ run_id: z.number().int().positive(), scene_id: z.string().min(1).max(160).optional(), contact_goal: motionStepKeySchema.optional(), auto_guidance:z.boolean().optional(), include_push_history:z.literal(true).optional() }),
     response: z.object({
       run_id: z.number(), project_id: z.number(), title: z.string(), goal: z.string(), film_type: z.string().optional(), semantic:semanticSnapshotSchema.optional(), workflow: workflowSchema,
+      push_history:z.array(resourcePushSchema.element.extend({step_title:z.string().optional()})).optional(),
       resource_push:resourcePushSchema.optional(), inferred_stage:z.string().optional(),
       stage_style:z.object({stage:styleStageSchema,rules:z.array(stageStyleRuleSchema)}).optional(),
       planning: z.object({
@@ -339,7 +340,21 @@ export const queryRunActions = {
         return [{key:step.key,scene_id,question:p.question,start_frame:p.start_frame,end_frame:p.end_frame,
           status:state==="pass"?"passed" as const:state==="fail"?"failed" as const:"pending" as const}];
       }).sort((a,b)=>Number(a.status==="passed")-Number(b.status==="passed"));
-      return { ...(trials.length&&{risk_trials:{pending:trials.filter(t=>t.status!=="passed").length,items:trials.slice(0,8)}}), ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
+      const history = () => {
+        const items = steps.flatMap(step => (step.resource_push ?? []).map(item => ({...item, step_title:step.title})));
+        const known = new Set(items.map(item => item.ref));
+        const missing = [...readDeliveredRefs(ctx,run.id,run.stepsJson)].filter(ref => !known.has(ref));
+        // Legacy receipts only contain references. Never infer historical reasons or feedback.
+        const slugs = missing.filter(ref => /^(skill|capability):/.test(ref)).map(ref => ref.split(":")[1]!);
+        const c = schema.capabilities;
+        const names = new Map(slugs.length ? db.select({slug:c.slug,name:c.name}).from(c)
+          .where(inArray(c.slug,slugs)).all().map(row => [row.slug,row.name] as const) : []);
+        return [...items,...missing.map(ref => ({
+          ref, title:/^(skill|capability):/.test(ref) ? names.get(ref.split(":")[1]!) ?? ref : ref,
+          reason:"", state:"unreported" as const,
+        }))];
+      };
+      return { ...(args.include_push_history && {push_history:history()}), ...(trials.length&&{risk_trials:{pending:trials.filter(t=>t.status!=="passed").length,items:trials.slice(0,8)}}), ...(args.auto_guidance && {resource_push:active?.resource_push ?? recommend(ctx,run.projectId,run.taskPackJson,active ?? next)}), ...(inferred_stage && {inferred_stage}), ...(phase && rules?.length && {stage_style:{stage:phase,rules}}),
         run_id: run.id, project_id: run.projectId, title: run.title, goal: typeof goal === "string" ? goal.slice(0, 220) : "",
         ...(filmType && { film_type: filmType }),
         ...(semantic&&{semantic}),
