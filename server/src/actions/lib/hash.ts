@@ -90,9 +90,9 @@ export function packFingerprint(pack: unknown, scopedChecks?: string[]): string 
     design: o.design, designSystem: o.designSystem, scenes: o.scenes,
     recipes: recipeRefs, capabilities: o.capabilities, checks: scopedChecks ?? o.checks,
     // Feedback is a consumable queue. createRun moves it to annotations.
-    ...(o.creative_intent && { creative_intent:o.creative_intent }),
-    ...(o.creative_requirements && { creative_requirements:o.creative_requirements }),
-    ...(o.render_relations && { render_relations:o.render_relations }),
+    ...(o.creative_intent ? { creative_intent:o.creative_intent } : {}),
+    ...(o.creative_requirements ? { creative_requirements:o.creative_requirements } : {}),
+    ...(o.render_relations ? { render_relations:o.render_relations } : {}),
     ...(o.semantic ? { semantic:semanticFingerprint(o.semantic) } : {}),
     ...(o.stage_style ? { stage_style:o.stage_style, stage_style_unavailable:o.stage_style_unavailable } : {}),
     ...(o.script_layout ? { script_layout: o.script_layout } : {}),
