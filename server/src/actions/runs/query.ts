@@ -1,3 +1,5 @@
+import { readDesignLatest } from "../../design-space";
+import { freezeRenderRelations } from "../lib/render-relations";
 import { summarizeStoryEventTrack, storyEventSummarySchema } from "../../../../shared/story-event-track";
 import { resolveSelectedStyle, selectedStyleSchema } from "../lib/style-tree";
 import { compactCreativeReference } from "../../../../shared/creative-reference-brief.mjs";
@@ -118,6 +120,15 @@ export const queryRunActions = {
       for (const pid of new Set(rows.filter(({ run }) => runPurpose(run.taskPackJson) === "production").map(({ run }) => run.projectId))) {
         try {
           const pack = await buildPackObject(ctx, pid);
+          // Rebuild the same render contracts as createRun. A stale graph
+          // cannot establish equivalence and falls through to "unknown".
+          if (pack.scenes.length) {
+            const {state} = await readDesignLatest(ctx, pid);
+            if (state.script_relation_graph) {
+              pack.render_relations = freezeRenderRelations(state.script_relation_graph,
+                asRecord(pack.project)?.version, pack.fps, pack.scenes);
+            }
+          }
           currentFpByProject.set(pid, { library: packFingerprint(pack), scoped: packFingerprint(pack, []) });
         } catch { /* 项目不存在或当前规划不可读 */ }
       }
@@ -249,8 +260,9 @@ export const queryRunActions = {
       const frozenIntent=creativeIntent.safeParse(pack?.creative_intent).data;
       const currentProject=db.select({raw:schema.projects.imaginationJson,goal:schema.projects.goal,name:schema.projects.name,fps:schema.projects.fps,formats:schema.projects.formatsJson,filmType:schema.projects.filmType,semanticCategoryId:schema.projects.semanticCategoryId}).from(schema.projects)
         .where(eq(schema.projects.id,run.projectId)).get();
-      const intentChanged=!!currentProject && (frozenIntent?.revision!==adoptedIntent(currentProject.raw)?.revision ||
-        requirements?.revision!==explicitRequirements(currentProject.raw)?.revision);
+      const intentChanged=!!currentProject && (
+        stableStringify(frozenIntent)!==stableStringify(adoptedIntent(currentProject.raw)) ||
+        stableStringify(requirements)!==stableStringify(explicitRequirements(currentProject.raw)));
       const currentVersion=db.select({version:schema.projectVersions.versionNo}).from(schema.projectVersions)
         .where(eq(schema.projectVersions.projectId,run.projectId)).orderBy(desc(schema.projectVersions.versionNo)).limit(1).get()?.version;
       const frozenProject=asRecord(pack?.project);
@@ -259,7 +271,23 @@ export const queryRunActions = {
         currentProject.name!==pack.title || currentProject.fps!==pack.fps ||
         stableStringify(parseFormats(currentProject.formats))!==stableStringify(pack.formats));
       const semanticChanged=!!currentProject&&semanticFingerprint(pack?.semantic)!==semanticFingerprint(readProjectSemantic(ctx,currentProject));
-      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (scriptChanged || settingsChanged || intentChanged || semanticChanged || currentScenes!==frozen.length ||
+      let renderNotice = "";
+      let pendingReview = false;
+      if (currentProject && !pack?.voice_version_id && pack?.purpose!=="sketch" && sceneRows.length) {
+        try {
+          const {state} = await readDesignLatest(ctx, run.projectId);
+          const graph = state.script_relation_graph;
+          const live = graph && freezeRenderRelations(graph,currentVersion,currentProject.fps,sceneRows);
+          if (stableStringify(live)!==stableStringify(pack?.render_relations))
+            renderNotice = "镜头渲染关系已变化。旧单沿用冻结关系，采用新关系请重新建单。";
+        } catch {
+          renderNotice = "当前渲染关系无法核对，请检查编导图谱的文稿版本和镜头帧段。";
+        }
+        const r = schema.reviews;
+        pendingReview = !!db.select({id:r.id}).from(r).innerJoin(s,eq(s.id,r.nextSceneId))
+          .where(and(eq(r.projectId,run.projectId),eq(s.projectId,run.projectId))).limit(1).get();
+      }
+      const changed=!pack?.voice_version_id && pack?.purpose!=="sketch" && (scriptChanged || settingsChanged || intentChanged || semanticChanged || !!renderNotice || currentScenes!==frozen.length ||
         sceneRows.some((item,i)=>Object.entries(item).some(([key,value])=>{
           const prior=asRecord(frozen[i])?.[key];
           // The new style_ref is optional in frozen packs; an unset live value is not a change.
@@ -279,7 +307,9 @@ export const queryRunActions = {
           settingsChanged?"项目目标或规格已变化。旧单保留冻结要求；使用新规划请重新建单。":
           intentChanged?"项目构思已变化。旧单保留原意图，采用新方向请重新建单。":
           semanticChanged?"项目语义指导已变化。旧单保留冻结提示，采用新指导请重新建单。":
+          renderNotice ? renderNotice :
           changed && frozen.length?"项目分镜已变化。旧单仍用冻结场景，按新规划制作需重新建单。":
+          pendingReview ? "有新审片反馈等待下一张制作单领取。当前单仍按原批注执行。" :
           frozen.length?"用 context --run "+run.id+" --scene <场景ID> 读该镜意图与指南，--full 查看文案挂载。":
           currentScenes?"原执行单没有冻结场景，当前规划已补录。用 listScenes 查看，后续制作请重新建单。":
           skip?"按已登记的跳过理由执行。若已有分镜，请在交付时附 shots.md。":
