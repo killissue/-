@@ -49,6 +49,7 @@ export function findCapabilityPaths(input:Input,providers:CapabilityProvider[]):
   const permitted=(c:Candidate)=>dim(c)&&!exclude.includes(c.provider.slug);
   const compare=(a:Candidate,b:Candidate)=>Number(b.provider.status==="wired")-Number(a.provider.status==="wired")||
     a.contract.accepts.filter(f=>!goal.inputs.includes(f)).length-b.contract.accepts.filter(f=>!goal.inputs.includes(f)).length||
+    (b.provider.routeScores?.get(b.contract.id) ?? 0.5) - (a.provider.routeScores?.get(a.contract.id) ?? 0.5) ||
     a.provider.slug.localeCompare(b.provider.slug)||a.contract.id.localeCompare(b.contract.id);
   const eligible=all.filter(permitted).sort(compare);
   const byOutput=new Map<string,Candidate[]>();

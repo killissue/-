@@ -1,3 +1,7 @@
+import {desc, sql} from "drizzle-orm";
+import {parseRunSteps} from "../../../../shared/execution";
+import {parseRunBatches} from "./run";
+import {routeHistory} from "./route-history";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, isAbsolute, delimiter, join } from "node:path";
 import { createRequire } from "node:module";
@@ -119,7 +123,19 @@ function providersFromRows(rows:(typeof schema.capabilities.$inferSelect)[]) {
 }
 
 export async function currentCapabilityProviders(ctx:Ctx){
-  return providersFromRows(await ctx.db<typeof schema>().select().from(schema.capabilities));
+  return rankedProviders(ctx,await ctx.db<typeof schema>().select().from(schema.capabilities));
+}
+
+async function rankedProviders(ctx:Ctx, rows:(typeof schema.capabilities.$inferSelect)[]) {
+  const r = schema.runs;
+  const history = await ctx.db<typeof schema>()
+    .select({steps:r.stepsJson,batches:r.batchesJson}).from(r)
+    .where(sql`${r.status} in ('done','failed')`)
+    .orderBy(desc(r.id)).limit(48);
+  const scores = routeHistory(history.map(row=>({
+    steps:parseRunSteps(row.steps), batches:parseRunBatches(row.batches),
+  })));
+  return providersFromRows(rows).map(p=>({...p, routeScores:scores(p.slug,p.version)}));
 }
 
 export async function matchRegisteredCapabilities(ctx: Ctx, query: CapabilityQuery) {
@@ -265,7 +281,7 @@ async function probePath(paths:Ctx["paths"],slug:string,version:string,route:str
 }
 export async function findRegisteredCapabilityPaths(ctx:Ctx,input:z.output<typeof capabilityPathInput>){
   const rows=await ctx.db<typeof schema>().select().from(schema.capabilities);
-  const providers=providersFromRows(rows);
+  const providers=await rankedProviders(ctx,rows);
   const result=findCapabilityPaths(input,providers);
   const activeIds=new Set(activeCapabilityRows(rows).map(row=>row.id));
   const blockedBySlug=new Set<string>();

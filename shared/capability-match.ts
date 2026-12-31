@@ -96,11 +96,14 @@ export const frozenCapabilityMatchSchema = z.object({
 export type CapabilityContract = z.output<typeof capabilityContractSchema>;
 export type CapabilityQuery = z.output<typeof capabilityMatchInput>;
 export type CapabilityProvider = {
+  // Internal only. Missing/sparse evidence is neutral and never blocks a route.
+  routeScores?: ReadonlyMap<string, number>;
   slug: string; name: string; version: string; status: "wired" | "registered-manual"; contracts: CapabilityContract[];
 };
 
 export function matchCapabilityNeeds(query: CapabilityQuery, providers: CapabilityProvider[]): z.output<typeof capabilityMatchResult> {
   const excluded = new Set(query.exclude);
+  const scores = new Map(providers.map(p => [p.slug,p.routeScores] as const));
   return { results: query.needs.map(need => {
     const routes = providers.flatMap(row => row.contracts.filter(contract => contract.effect === need.effect)
       .map(contract => ({ row, contract })));
@@ -116,6 +119,7 @@ export function matchCapabilityNeeds(query: CapabilityQuery, providers: Capabili
       return { slug: row.slug, name: row.name, version: row.version, integration: row.status, contract, missing_inputs, readiness, ...(planned.length && {upstream_inputs:planned}) } as const;
     }).sort((a, b) => a.missing_inputs.length - b.missing_inputs.length ||
       Number(b.integration === "wired") - Number(a.integration === "wired") ||
+      (scores.get(b.slug)?.get(b.contract.id) ?? 0.5) - (scores.get(a.slug)?.get(a.contract.id) ?? 0.5) ||
       a.slug.localeCompare(b.slug) || a.contract.id.localeCompare(b.contract.id));
     return { need, candidates: matches.slice(0, 6), omitted: Math.max(0, matches.length - 6),
       gap: !routes.length ? "no-contract" : !compatible.length ? "incompatible" : !matches.length ? "excluded"

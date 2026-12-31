@@ -225,7 +225,7 @@ async function main(){
   else if (command === "resources") {
     const load = async (path) => (await get(path)).json();
     const { resources } = await load(localDesignCatalogPath);
-    const { routeIds, routeGuidance } = await import("./lib/tech-route-index.mjs");
+    const { routeIds, routeGuidance, capabilityGuidance } = await import("./lib/tech-route-index.mjs");
     if(options.audit) result=await auditResources(resources,probe);
     else if (options.id) {
       const resource = resources.find(item => item.id === options.id);
@@ -237,6 +237,8 @@ async function main(){
         result = { catalog: localDesignCatalogPath, resource, prompt: designResourceBrief(resource) };
         const shortcuts = await routeGuidance(resource, action);
         if(shortcuts) result.tech_route_index = shortcuts;
+        const links = await capabilityGuidance(resource, shortcuts, action);
+        if(links) result.capability_guidance = links;
         const localGuide = resource.reverse_skill && /^[a-z0-9][a-z0-9-]*$/.test(resource.id) ? "methods.md"
           : /^code-animation-[a-z0-9_-]+$/.test(resource.id) ? "prompt.md"
           : resource.complete_workflow === true && /^[a-z0-9_-]+$/.test(resource.id) ? "guide.md" : null;
