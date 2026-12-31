@@ -789,3 +789,7 @@
   .motion-resource-library .app-button { min-height:36px; font-size:14px; }
   .review-workspace :is(.review-timeline-heading,.review-timeline-foot,.review-transport) { flex-wrap:wrap; }
 }
+.engine-backstage :is(select,input[type=search]) {min-width:0;max-width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:inherit}
+.engine-backstage .guide-picker select {flex:1 1 220px}
+.engine-backstage .app-button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.engine-guide-list small {color:var(--dim)}
