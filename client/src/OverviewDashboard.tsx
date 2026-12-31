@@ -430,7 +430,7 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
       <PoolOverview runId={selected?.id} steps={steps} terminal={terminal} onOpen={(key, kind) => selectNode(key, kind)}
         emptyText={selected ? "尚未调用" : (runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending)) ? "读取中" : runs.isError || historic.isError ? "读取失败" : "暂无执行单"} />
 
-    {index.isError || runs.isError || historic.isError ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
+    {index.isError || (selected && (runs.isError || historic.isError)) ? <p role="alert" className="settings-error">工作台数据读取失败，请刷新重试。</p> : null}
     <div className="dashboard-stats" aria-label="工作台摘要">
       <button type="button" onClick={() => onNavigate("projects")}><strong>{index.isPending ? "—" : count("projects")}</strong> 个项目</button>
       <button type="button" aria-expanded={queue==="pending"} onClick={() => setQueue(queue==="pending" ? null : "pending")}><strong>{pending}</strong> 条待处理批注</button>
@@ -482,12 +482,14 @@ export function OverviewDashboard({ onNavigate, onProject, onRun, projectId, res
         </div>
         <footer className="execution-footer"><span>{latestUpdate ? `最近更新 ${clock(latestUpdate)}` : "AI 尚未开始执行"} · 状态随执行记录更新</span><button type="button" onClick={() => onRun(selected.id)}>查看执行单 ↗</button></footer>
       </> : <div className="execution-empty">
-        {runs.isPending || resolvingProject ? <strong>正在读取任务…</strong> : runs.isError ? <>
-          <strong>执行进度读取失败</strong><button type="button" className="app-button" onClick={() => void runs.refetch()}>重新读取</button>
+        {runs.isPending || resolvingProject || (historicalRunId !== null && historic.isPending) ? <strong role="status">正在读取任务…</strong> : runs.isError || historic.isError ? <>
+          <strong role="alert">执行进度读取失败</strong><button type="button" className="app-button" onClick={() => {
+            if (runs.isError) void runs.refetch();
+            if (historic.isError && historicalRunId !== null) void historic.refetch();
+          }}>重新读取</button>
+          {projectRuns.length > 0 && <button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看已有执行单</button>}
         </> : <>
           <strong>{runId ? `当前项目中找不到执行单 #${runId}` : "当前项目还没有执行单"}</strong>
-          <p>从项目的视觉规划创建制作任务后，这里会显示 AI 领取后的进度和实际使用的工具。</p>
-          <button type="button" className="app-button" onClick={() => onNavigate("plan")}>去视觉规划</button>
           {projectRuns.length ? <button type="button" className="app-button" onClick={() => onSelectRun(null, true)}>查看已有执行单</button> : null}
         </>}
       </div>}
